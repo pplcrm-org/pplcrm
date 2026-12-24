@@ -59,7 +59,7 @@ const PAGES: Array<{ key: string; page: Type<unknown>; rowsIn: string }> = [
   { key: 'formspageroot', page: FormsPageComponent, rowsIn: 'forms' },
 ];
 
-/** Cached pages built on pc-datagrid, which reloads on its service's refreshCount. */
+/** Cached pages built on pc-datagrid, which reloads by itself (datagrid.kept-page.spec.ts). */
 const DATAGRID_KEYS = [
   'persongridroot',
   'householdsgridroot',

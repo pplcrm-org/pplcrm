@@ -597,7 +597,8 @@ describe('GoogleOAuthService (integration)', () => {
         .where('tenant_id', '=', tenantId)
         .execute();
       expect(bells.map((bell) => String(bell.user_id)).sort()).toEqual(told);
-      expect(bells[0]?.link).toBe('/workspace/email-sync');
+      // The campaign of the mailbox: the person who follows the link may have another one selected.
+      expect(bells[0]?.link).toBe(`/workspace/email-sync?campaign=${campaignId}`);
       const mails = await ctx.trx
         .selectFrom('background_jobs')
         .select('payload')
@@ -605,6 +606,7 @@ describe('GoogleOAuthService (integration)', () => {
         .execute();
       expect(mails).toHaveLength(2);
       expect(JSON.stringify(mails)).toContain('&lt;b&gt;Ann');
+      expect(JSON.stringify(mails)).toContain(`/workspace/email-sync?campaign=${campaignId}`);
     });
 
     it.each([

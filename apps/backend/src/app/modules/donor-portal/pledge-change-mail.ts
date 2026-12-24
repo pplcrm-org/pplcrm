@@ -5,8 +5,12 @@ import { html, type TrustedHtml } from '../../lib/html-escape';
 /** What the donor changed on their own monthly gift. */
 export type PledgeChange =
   | { kind: 'amount'; oldAmountCents: number; newAmountCents: number }
-  | { kind: 'card'; amountCents: number }
+  /** `paymentsStopped`: Stripe gave up charging this gift, and a new card does not make it start again. */
+  | { kind: 'card'; amountCents: number; paymentsStopped: boolean }
   | { kind: 'cancelled'; amountCents: number };
+
+const PAYMENTS_STOPPED =
+  'Payments for this gift have stopped, and this change does not start them again. To keep giving, cancel this monthly gift on your giving page and start a new one.';
 
 export function formatPledgeAmount(cents: number, currency: string): string {
   return formatMoney(cents, toWorkspaceCurrency(currency));
@@ -23,7 +27,7 @@ function describe(change: PledgeChange, orgName: string, currency: string): { su
     case 'card':
       return {
         subject: `The card for your monthly gift to ${orgName} was changed`,
-        sentence: `The card for your monthly gift of ${money(change.amountCents)} to ${orgName} was changed. Your next payment will use the new card.`,
+        sentence: `The card for your monthly gift of ${money(change.amountCents)} to ${orgName} was changed. ${change.paymentsStopped ? PAYMENTS_STOPPED : 'Your next payment will use the new card.'}`,
       };
     case 'cancelled':
       return {

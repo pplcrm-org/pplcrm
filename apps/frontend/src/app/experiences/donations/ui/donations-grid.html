@@ -23,7 +23,8 @@
   <!-- Tabs (the standard pill tab bar; route-linked) -->
   <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
 
-  @if (_loading.visible()) {
+  <!-- Totals on screen stay as they are while they are read again. -->
+  @if (_loading.visible() && (summaryFailed() || !summary())) {
   <progress class="progress w-full text-primary mb-6"></progress>
   }
 
@@ -33,6 +34,13 @@
   <div class="alert alert-warning mb-6 flex items-center justify-between gap-4">
     <span class="text-sm">Donation totals could not be loaded. The gifts below are unaffected.</span>
     <button type="button" class="btn btn-sm" (click)="retrySummary()">Try again</button>
+  </div>
+  } @else if (!summary()) {
+  <!-- Totals that have not arrived are not totals of zero: hold the place of the five tiles. -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6" aria-hidden="true">
+    @for (tile of [1, 2, 3, 4, 5]; track tile) {
+    <div class="skeleton h-26 w-full"></div>
+    }
   </div>
   } @else {
   <!-- Stats Grid (Fig. 15: TOTAL RAISED, THIS MONTH, AVERAGE GIFT, monthly-donor, receipt-status).
@@ -115,6 +123,7 @@
     [disableExport]="true"
     [showColumnsButton]="false"
     [showQueryBuilder]="false"
+    (reloading)="retrySummary()"
   ></pc-datagrid>
 </div>
 

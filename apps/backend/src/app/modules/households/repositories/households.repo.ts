@@ -8,6 +8,7 @@ import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { loadBoundarySets, matchPointToLoadedSets, requiredSetIdsForTenant } from '../../../lib/gis/boundary-match';
 import { enqueueGeocodeJobs } from '../../../lib/gis/geocode-queue';
+import { runAgainAfterCollision } from '../../../lib/run-again';
 import {
   getHouseholdAreas,
   resolveSeatSetId,
@@ -528,13 +529,14 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     return { groups: sortedGroups, total };
   }
 
+  /** Run again when the database cancels it: a merge of the residents locks the same rows in another order. */
   public async mergeHouseholds(input: {
     tenant_id: string;
     target_id: string;
     source_id: string;
     user_id: string;
   }): Promise<{ success: boolean }> {
-    return this.mergeQuery.mergeHouseholds(input);
+    return runAgainAfterCollision(() => this.mergeQuery.mergeHouseholds(input));
   }
 
   /**

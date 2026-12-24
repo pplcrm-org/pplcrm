@@ -10,6 +10,7 @@ import type {
   BoundaryValidationType,
   UpdateBoundaryFeatureType,
   UploadBoundarySetType,
+  UploadedBoundarySetType,
 } from '@common';
 
 import { FilesService } from '../../../files/services/files.service';
@@ -93,7 +94,7 @@ export class BoundariesService extends TRPCService<BoundarySetRowType> {
     return result;
   }
 
-  public async uploadSet(input: UploadBoundarySetType): Promise<BoundarySetRowType> {
+  public async uploadSet(input: UploadBoundarySetType): Promise<UploadedBoundarySetType> {
     const result = await this.api.boundaries.upload.mutate(input);
     this.areaColumns.invalidate();
     return result;

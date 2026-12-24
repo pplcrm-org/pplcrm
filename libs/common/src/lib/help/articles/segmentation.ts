@@ -37,7 +37,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         items: [
           '**Rename** updates the label everywhere it is referenced: on people, in saved lists, on forms, in newsletters and in automations. One rename, one pass.',
           '**Merge into another tag/issue** ("Move everyone to…") folds a duplicate label into the one you pick; everyone carrying the old label ends up carrying the new one, and the old label is deleted. Lists, forms, newsletters and automations that used the old label use the new one. The merge itself does not start any automation, but from then on an automation that started from the old label starts whenever the new one is added.',
-          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind. A label cannot be deleted while a newsletter that has not been sent excludes it, because the people with it would then receive that newsletter. The message names the newsletter.',
+          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind. A label cannot be deleted while a newsletter that has not been sent excludes it, because the people with it would then receive that newsletter. The same goes for a newsletter that excludes a smart list with a rule that looks for the label. The message names the newsletter.',
           'The PEOPLE / PEOPLE INTERESTED count on each row is a door. Click it to open the People grid pre-filtered to that exact tag or issue.',
         ],
       },

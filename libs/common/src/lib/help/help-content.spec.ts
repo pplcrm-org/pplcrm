@@ -128,6 +128,18 @@ describe('help content integrity', () => {
     }
   });
 
+  // G5-3: parseHelpInline leaves a link to a heading or to another site as text, so the reader would see the markup.
+  it('shows no raw link markup to the reader', () => {
+    const raw = HELP_ARTICLES.flatMap((article) =>
+      article.blocks
+        .flatMap(inlineTexts)
+        .flatMap(parseHelpInline)
+        .filter((segment) => segment.kind === 'text' && /\]\([^)]*\)/.test(segment.text))
+        .map((segment) => `${article.id}: ${segment.text}`),
+    );
+    expect(raw).toEqual([]);
+  });
+
   it('gives every h2 a unique anchor id within its article', () => {
     for (const article of HELP_ARTICLES) {
       const anchors = article.blocks.filter((b) => b.kind === 'h2').map((b) => b.id);

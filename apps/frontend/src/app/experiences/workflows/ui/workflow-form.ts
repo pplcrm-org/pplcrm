@@ -13,6 +13,7 @@ import {
   LAPSED_MIN_DAYS,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
+  isPrivilegedRole,
   lapsedSupporterDays,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
@@ -35,9 +36,10 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
-import { CampaignsService } from '@experiences/campaigns/services/campaigns-service';
 import { EventsFrontendService } from '@experiences/events/services/events-frontend-service';
 import { QueryBuilderComponent, QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
+import { AuthService } from '../../../auth/auth-service';
+import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
@@ -65,6 +67,17 @@ interface OptionRow {
   id: string;
   name: string;
 }
+
+/** A list, form or event as its picker loads it. */
+interface CampaignOptionRow extends OptionRow {
+  campaign_id: string | null;
+}
+
+/** What a dropdown of this page chooses from. */
+type ChoiceSource = 'tags' | 'forms' | 'lists' | 'shift statuses' | 'events' | 'team members' | 'campaigns';
+
+/** Choices that belong to one campaign: the server sends an Editor those of their own campaign only. */
+const CAMPAIGN_CHOICES: readonly ChoiceSource[] = ['forms', 'lists', 'events', 'campaigns'];
 
 interface RunRow {
   id: string;
@@ -136,7 +149,7 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
     CdkDragPlaceholder,
   ],
   templateUrl: './workflow-form.html',
-  providers: [ShiftsService, TagsService, FormsService, ListsService, CampaignsService, EventsFrontendService],
+  providers: [ShiftsService, TagsService, FormsService, ListsService, EventsFrontendService],
 })
 export class WorkflowFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -148,7 +161,8 @@ export class WorkflowFormComponent implements OnInit {
   private readonly formsSvc = inject(FormsService);
   private readonly listsSvc = inject(ListsService);
   private readonly usersSvc = inject(UserService);
-  private readonly campaignsSvc = inject(CampaignsService);
+  private readonly campaignContext = inject(CampaignContextService);
+  private readonly currentUser = inject(AuthService).getUserSignal();
   private readonly eventsSvc = inject(EventsFrontendService);
   private readonly dialogs = inject(ConfirmDialogService);
   /** True once the user has left: a save or a deletion that ends after that must not open another page. */
@@ -207,16 +221,25 @@ export class WorkflowFormComponent implements OnInit {
 
   // Picker option lists.
   protected readonly tags = signal<OptionRow[]>([]);
-  protected readonly webForms = signal<OptionRow[]>([]);
+  private readonly webFormRows = signal<CampaignOptionRow[]>([]);
+  private readonly webForms = computed(() => this.namedWithCampaign(this.webFormRows()));
   protected readonly volunteerEvents = signal<OptionRow[]>([]);
   /** Active workspace users, for the Notify team step. */
   protected readonly teamMembers = signal<OptionRow[]>([]);
   private readonly pickersLoaded = signal(false);
-  /** Shown by a dropdown whose stored choice is not among its options. */
-  protected readonly unknownChoiceLabel = computed(() =>
-    this.pickersLoaded() ? 'Saved choice not found. Choose again.' : 'Loading…',
-  );
-  protected readonly events = signal<OptionRow[]>([]);
+  /** The choices whose request failed, so a stored one that is missing is not known to be gone. */
+  private readonly failedChoices = signal<readonly ChoiceSource[]>([]);
+  private readonly eventRows = signal<CampaignOptionRow[]>([]);
+  private readonly endedEventRows = signal<CampaignOptionRow[]>([]);
+  /** Upcoming events, and the stored one when it has ended: new registrations for others cannot arrive. */
+  private readonly events = computed<OptionRow[]>(() => {
+    const stored = this.payload().trigger_event_id;
+    const ended = this.namedWithCampaign(this.endedEventRows().filter((event) => event.id === stored));
+    return [
+      ...ended.map((event) => ({ ...event, name: `${event.name} (ended)` })),
+      ...this.namedWithCampaign(this.eventRows()),
+    ];
+  });
   // Rich list rows so the add-to-list step and the date trigger can filter by type.
   private readonly listRows = signal<ListOptionRow[]>([]);
   /**
@@ -224,18 +247,22 @@ export class WorkflowFormComponent implements OnInit {
    * members start a `list_joined` automation (smart lists compute their own members).
    */
   protected readonly staticPeopleLists = computed<OptionRow[]>(() =>
-    this.listRows()
-      .filter((l) => !l.is_dynamic && l.object === 'people')
-      .map((l) => ({ id: l.id, name: l.name })),
+    this.namedWithCampaign(this.listRows().filter((l) => !l.is_dynamic && l.object === 'people')),
   );
   /** date_arrives audience: any people list (enrollments are person rows). */
   protected readonly peopleLists = computed<OptionRow[]>(() =>
-    this.listRows()
-      .filter((l) => l.object === 'people')
-      .map((l) => ({ id: l.id, name: l.name })),
+    this.namedWithCampaign(this.listRows().filter((l) => l.object === 'people')),
   );
-  /** Campaigns that carry an end date — the only ones a date trigger can count down to. */
-  protected readonly datedCampaigns = signal<OptionRow[]>([]);
+  /**
+   * Campaigns that carry an end date — the only ones a date trigger can count down to. The label carries
+   * the date, so the author sees what the trigger counts down to. The stored one stays without its date.
+   */
+  protected readonly datedCampaigns = computed<OptionRow[]>(() =>
+    this.campaignContext
+      .campaigns()
+      .filter((c) => c.enddate || c.id === this.dateArrivesCampaignId())
+      .map((c) => ({ id: c.id, name: `${c.name} — ${c.enddate ? `ends ${c.enddate}` : 'no end date'}` })),
+  );
 
   // date_arrives config (encoded into trigger_event_id as DateArrivesConfigObj JSON).
   protected readonly dateArrivesDaysBefore = signal<number>(14);
@@ -362,6 +389,22 @@ export class WorkflowFormComponent implements OnInit {
     }
   });
 
+  /** Where the options of {@link triggerTargetOptions} come from. */
+  protected readonly triggerTargetSource = computed<ChoiceSource>(() => {
+    switch (this.payload().trigger_type) {
+      case 'web_form_submitted':
+        return 'forms';
+      case 'list_joined':
+        return 'lists';
+      case 'volunteer_shift_status':
+        return 'shift statuses';
+      case 'event_registered':
+        return 'events';
+      default:
+        return 'tags';
+    }
+  });
+
   constructor() {
     warnBeforeTabCloses(() => this.emailEditor()?.imageUploading() ?? false);
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
@@ -451,6 +494,37 @@ export class WorkflowFormComponent implements OnInit {
   /** True when something is stored but the dropdown has no option for it, so it needs its own. */
   protected isUnknownChoice(id: string | null | undefined, options: readonly OptionRow[]): boolean {
     return !!id && !options.some((option) => option.id === id);
+  }
+
+  /**
+   * Shown by a dropdown whose stored choice is not among its options. It asks for another choice only
+   * when the stored one is gone: the automation runs whether or not this page may show the choice.
+   */
+  protected unknownChoiceLabel(source: ChoiceSource): string {
+    if (!this.pickersLoaded()) return 'Loading…';
+    if (this.failedChoices().includes(source)) return 'Could not load the choices. Reload the page to see this one.';
+    const role = this.currentUser()?.role;
+    return role && !isPrivilegedRole(role) && CAMPAIGN_CHOICES.includes(source)
+      ? 'Not available in your campaign. Ask an administrator.'
+      : 'Saved choice not found. Choose again.';
+  }
+
+  /**
+   * Automations belong to the workspace, so an administrator chooses from the records of every campaign.
+   * Those of the selected campaign come first, and the others are named with their campaign.
+   */
+  private namedWithCampaign(rows: readonly CampaignOptionRow[]): OptionRow[] {
+    const selected = this.campaignContext.activeCampaignId();
+    const campaigns = new Map(this.campaignContext.campaigns().map((c) => [c.id, c]));
+    const others: OptionRow[] = [];
+    const own: OptionRow[] = [];
+    for (const { id, name, campaign_id } of rows) {
+      const campaign = campaign_id === null || campaign_id === selected ? undefined : campaigns.get(campaign_id);
+      if (!campaign) own.push({ id, name });
+      else
+        others.push({ id, name: `${name} — ${campaign.name}${campaign.status === 'archived' ? ' (archived)' : ''}` });
+    }
+    return [...own, ...others];
   }
 
   protected setTriggerTarget(id: string): void {
@@ -719,6 +793,12 @@ export class WorkflowFormComponent implements OnInit {
               if (this.payload() === raw) this.form().reset();
             };
 
+            // Sent only when it was changed on this page: somebody may have paused the automation from
+            // the list since, and sending the status this page read would switch it on again.
+            const { status, ...withoutStatus } = data;
+            const statusChanged = this.savedOutline().status !== status;
+            const changes = statusChanged ? data : withoutStatus;
+
             if (this.isNew()) {
               const { id: newId } = await this.workflowsSvc.addWithSteps(data, stepPayload);
               this.workflowId.set(newId);
@@ -737,9 +817,9 @@ export class WorkflowFormComponent implements OnInit {
                 // Steps that were never read are not written back. The editor withholds the step
                 // list in that state, so there are no step edits to lose.
                 if (stepsState.status !== 'loaded') {
-                  await this.workflowsSvc.update(id, data);
+                  await this.workflowsSvc.update(id, changes);
                 } else {
-                  await this.workflowsSvc.updateWithSteps(id, data, stepPayload, {
+                  await this.workflowsSvc.updateWithSteps(id, changes, stepPayload, {
                     // Removing every step ends every contact part-way through, so the server
                     // refuses an empty list unless told it is meant. It is meant only when this
                     // page read stored steps and the user then removed them all.
@@ -756,13 +836,21 @@ export class WorkflowFormComponent implements OnInit {
                   : 'Automation saved',
               );
               saved = true;
-              if (typeof done === 'function') done();
-              else void this.loadRuns();
+              if (typeof done === 'function') {
+                done();
+              } else {
+                void this.loadRuns();
+                if (id && !statusChanged) void this.showStoredStatus(id);
+              }
             }
           } catch (err) {
             this.alertSvc.showError(
               err instanceof Error && err.message ? err.message : 'Could not save the automation.',
             );
+            // Only an automation that is on refuses unfinished emails. When somebody switched it on elsewhere,
+            // this page must show that, or it offers no way to pause it.
+            const id = this.workflowId();
+            if (id && this.savedOutline().status === this.payload().status) void this.showStoredStatus(id);
           } finally {
             end();
           }
@@ -773,6 +861,27 @@ export class WorkflowFormComponent implements OnInit {
       this.saving.set(false);
     }
     return saved;
+  }
+
+  /** Shows the status the server holds when somebody changed it on another page since this one read it. */
+  private async showStoredStatus(id: string): Promise<void> {
+    const shown = this.payload().status;
+    let stored: 'active' | 'draft' | 'paused' | undefined;
+    try {
+      stored = (await this.workflowsSvc.getById(id))?.status;
+    } catch {
+      // The save itself worked, and the status is read again when the page is opened next.
+      return;
+    }
+    // Leave a choice made on this page in the meantime alone.
+    if (!stored || stored === shown || this.destroyed || this.payload().status !== shown) return;
+    this.payload.update((p) => ({ ...p, status: stored }));
+    this.savedOutline.update((saved) => ({ ...saved, status: stored }));
+    this.alertSvc.showInfo(
+      stored === 'active'
+        ? 'This automation is on. It was switched on elsewhere while this page was open.'
+        : 'This automation is paused. It was paused elsewhere while this page was open.',
+    );
   }
 
   /**
@@ -855,35 +964,32 @@ export class WorkflowFormComponent implements OnInit {
 
   // ── loaders ────────────────────────────────────────────────────────────────
   private async loadPickers(): Promise<void> {
-    const [tags, forms, listRaw, shifts, users, events, campaignsRaw] = await Promise.all([
-      this.safeRows(() => this.tagsSvc.getAll({ limit: 1000 })),
-      this.safeRows(() => this.formsSvc.getAll({ limit: 1000 })),
-      this.safeRawRows(() => this.listsSvc.getAll({ limit: 1000 })),
-      this.safeRows(() => this.volunteerEventsSvc.getAll({ limit: 1000 })),
+    const page = { limit: 1000 };
+    // The server answers someone limited to one campaign with that campaign's records only.
+    const everywhere = { allCampaigns: true };
+    const [tags, forms, lists, shifts, users, events, endedEvents] = await Promise.all([
+      this.rowsOf('tags', () => this.tagsSvc.getAll(page)),
+      this.rowsOf('forms', () => this.formsSvc.getAll(page, everywhere)),
+      this.rowsOf('lists', () => this.listsSvc.getAll(page, everywhere)),
+      this.rowsOf('shift statuses', () => this.volunteerEventsSvc.getAll(page)),
       this.loadUsers(),
-      this.safeRows(() => this.eventsSvc.getAll({ limit: 1000 })),
-      this.safeRawRows(() => this.campaignsSvc.getAll({ limit: 1000 })),
+      this.rowsOf('events', () => this.eventsSvc.getAll(page, everywhere)),
+      this.rowsOf('events', () => this.eventsSvc.getAllArchived(page, everywhere)),
+      this.campaignContext.ensureLoaded().catch(() => this.markFailed('campaigns')),
     ]);
-    this.tags.set(tags);
-    this.webForms.set(forms);
+    this.tags.set(tags.map(toOption));
+    this.webFormRows.set(forms.map(toCampaignOption));
     this.listRows.set(
-      listRaw.map((r) => ({
-        id: String(r['id']),
-        name: String(r['name'] ?? r['id']),
+      lists.map((r) => ({
+        ...toCampaignOption(r),
         is_dynamic: r['is_dynamic'] === true,
         object: r['object'] === 'households' ? 'households' : 'people',
       })),
     );
-    this.volunteerEvents.set(shifts);
+    this.volunteerEvents.set(shifts.map(toOption));
     this.teamMembers.set(users);
-    this.events.set(events);
-    // Only campaigns with an end date can anchor a countdown; label carries the date so the
-    // author sees what the trigger counts down to.
-    this.datedCampaigns.set(
-      campaignsRaw
-        .filter((r) => typeof r['enddate'] === 'string' && r['enddate'] !== '')
-        .map((r) => ({ id: String(r['id']), name: `${String(r['name'] ?? r['id'])} — ends ${String(r['enddate'])}` })),
-    );
+    this.eventRows.set(events.map(toCampaignOption));
+    this.endedEventRows.set(endedEvents.map(toCampaignOption));
     this.pickersLoaded.set(true);
   }
 
@@ -898,34 +1004,27 @@ export class WorkflowFormComponent implements OnInit {
           name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email,
         }));
     } catch {
+      this.markFailed('team members');
       return [];
     }
   }
 
-  /** Like safeRows but keeps the raw records, for pickers that need more than id+name. */
-  private async safeRawRows(fn: () => Promise<{ rows?: unknown[] } | undefined>): Promise<Record<string, unknown>[]> {
+  /** The records behind one picker; none when the request failed, and the picker then says so. */
+  private async rowsOf(
+    source: ChoiceSource,
+    read: () => Promise<{ rows?: unknown[] } | undefined>,
+  ): Promise<Record<string, unknown>[]> {
     try {
-      const res = await fn();
+      const res = await read();
       return (res?.rows ?? []).map((r) => r as Record<string, unknown>);
     } catch {
+      this.markFailed(source);
       return [];
     }
   }
 
-  private async safeRows(fn: () => Promise<{ rows?: unknown[] } | undefined>): Promise<OptionRow[]> {
-    try {
-      const res = await fn();
-      return (res?.rows ?? []).map((r) => {
-        const rec = r as Record<string, unknown>;
-        const name =
-          (rec['name'] as string) ||
-          `${(rec['first_name'] as string) || ''} ${(rec['last_name'] as string) || ''}`.trim() ||
-          String(rec['id']);
-        return { id: String(rec['id']), name };
-      });
-    } catch {
-      return [];
-    }
+  private markFailed(source: ChoiceSource): void {
+    this.failedChoices.update((failed) => [...failed, source]);
   }
 
   private async loadWorkflow(): Promise<void> {
@@ -1126,11 +1225,19 @@ const SHIFT_STATUS_OPTIONS: OptionRow[] = [
   { id: 'cancelled', name: 'Cancelled' },
 ];
 
-interface ListOptionRow {
-  id: string;
-  name: string;
+interface ListOptionRow extends CampaignOptionRow {
   is_dynamic: boolean;
   object: 'people' | 'households';
+}
+
+function toOption(record: Record<string, unknown>): OptionRow {
+  const id = String(record['id']);
+  return { id, name: String(record['name'] || id) };
+}
+
+function toCampaignOption(record: Record<string, unknown>): CampaignOptionRow {
+  const campaignId = record['campaign_id'];
+  return { ...toOption(record), campaign_id: campaignId == null ? null : String(campaignId) };
 }
 
 function emptyConditions(): QueryBuilderGroupNode {

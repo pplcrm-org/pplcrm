@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import type { BoundaryRole, BoundarySource } from '../jurisdictions/jurisdiction.types';
+import type { BoundaryRole, BoundarySource, JurisdictionId } from '../jurisdictions/jurisdiction.types';
 import { JURISDICTION_IDS } from '../jurisdictions/jurisdiction.types';
-import { MapViewportObj, descriptionSchema, idSchema, nameSchema } from './core.schema';
+import { JURISDICTIONS, regionsForCountry } from '../jurisdictions';
+import { MapViewportObj, idSchema, nameSchema } from './core.schema';
 import type { MapViewportType } from './core.schema';
 
 /**
@@ -240,16 +241,28 @@ const boundarySetCoreShape = {
 };
 
 /**
+ * Turf cutting looks for a map with the campaign's own region, or with none. A region of the other country
+ * would keep a map from ever being found, and no screen can change it afterwards.
+ */
+function checkRegion(value: { jurisdiction: JurisdictionId; region?: string | null }, ctx: z.RefinementCtx): void {
+  if (!value.region) return;
+  const regions = regionsForCountry(JURISDICTIONS[value.jurisdiction].country);
+  if (regions.some((region) => region.code === value.region)) return;
+  ctx.addIssue({
+    code: 'custom',
+    path: ['region'],
+    message: 'This province or state does not belong to the chosen level of government. Choose it again.',
+  });
+}
+
+/**
  * Create an empty layer for an admin to draw into.
  *
  * Creating it empty is deliberate: drawing is iterative, the map has to exist before the first
  * polygon can be attached to it, and an admin who draws one ward and stops still has a usable
  * layer.
  */
-export const AddDrawnBoundarySetObj = z.object({
-  ...boundarySetCoreShape,
-  description: descriptionSchema(500),
-});
+export const AddDrawnBoundarySetObj = z.object(boundarySetCoreShape).superRefine(checkRegion);
 export type AddDrawnBoundarySetType = z.infer<typeof AddDrawnBoundarySetObj>;
 
 /**
@@ -272,6 +285,7 @@ export const UploadBoundarySetObj = z
     name_property: z.string().trim().min(1).max(80, 'Property name is too long'),
     code_property: z.string().trim().max(80, 'Property name is too long').nullable().optional(),
   })
+  .superRefine(checkRegion)
   .superRefine((value, ctx) => {
     const hasFile = value.file_id != null;
     const hasInline = value.geojson !== undefined;
@@ -359,6 +373,9 @@ export const BoundarySetObj = z.object({
   updated_at: z.string().nullable(),
 });
 export type BoundarySetRowType = z.infer<typeof BoundarySetObj>;
+
+/** The map an upload made. `unreadable_count` areas of the file are not in it: their outlines are broken. */
+export type UploadedBoundarySetType = BoundarySetRowType & { unreadable_count: number };
 
 /**
  * One boundary map, described as a grid column.

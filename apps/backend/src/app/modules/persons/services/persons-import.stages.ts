@@ -121,6 +121,8 @@ export interface PersonsImportRun {
   cachedBlankHouseholdId: string | null;
   /** Companies resolved by committed chunks, keyed by lower(name). */
   readonly companyIdByName: Map<string, string>;
+  /** Tags found or created by committed chunks, keyed by the lower-case name in the file. */
+  readonly tagIdByName: Map<string, string>;
   autoTagId: string | null;
   /** The static list imported people join, once a committed chunk has found or created it. */
   staticListId: string | null;
@@ -147,6 +149,7 @@ export interface PersonsChunkOutcome {
   householdsCreatedDelta: number;
   blankHouseholdId: string | null;
   companyIdByName: Map<string, string>;
+  tagIdByName: Map<string, string>;
   autoTagId: string | null;
   staticListId: string | null;
 }
@@ -194,43 +197,110 @@ function hasPlace(address: ValidEntry['sanitized']): boolean {
   return fingerprintGeocodeRequest(address) !== null;
 }
 
+/** Records why a row was skipped, or what is missing from it, unless the import already keeps enough reasons. */
+export function addChunkSkipReason(
+  tally: ChunkTally,
+  skipReasons: readonly ImportSkipReason[],
+  entry: ValidEntry,
+  reason: string,
+): void {
+  if (skipReasons.length + tally.chunkSkipReasons.length >= SKIP_REASONS_CAP) return;
+  tally.chunkSkipReasons.push({ row: entry.rowNumber, email: entry.sanitized.email, reason });
+}
+
+type NameParts = { first_name?: string | null; last_name?: string | null };
+
+const fullName = (name: NameParts): string => [name.first_name, name.last_name].filter(Boolean).join(' ');
+
 /**
- * Chunk stage 2e, inside the transaction but with no query. Returns the rows to insert with later
- * same-email rows of this chunk removed. Mutates the tally: each removed row is counted as skipped
- * and, below the cap, given a reason.
+ * Why nobody was added for a row that was merged into the person of an earlier row of the same file,
+ * or null when both rows can be about one person. Two people of one home often share one address, and
+ * the merged count alone does not show that one of them is missing.
  */
-export function dropWithinFileDuplicates(
+export function personLostInMerge(entry: ValidEntry, earlier: NameParts): string | null {
+  const { sanitized } = entry;
+  // A row without a name got one from its email address; that says nothing about who it is.
+  if (sanitized.email && sanitized.first_name === nameFromEmail(sanitized.email)) return null;
+  const differs = (a?: string | null, b?: string | null): boolean =>
+    !!a?.trim() && !!b?.trim() && a.trim().toLowerCase() !== b.trim().toLowerCase();
+  if (!differs(sanitized.first_name, earlier.first_name) && !differs(sanitized.last_name, earlier.last_name)) {
+    return null;
+  }
+  return (
+    `Same email address as an earlier row in this file, so this row was merged into ${fullName(earlier)}. ` +
+    `${fullName(sanitized)} was not added as a separate person`
+  );
+}
+
+/** The columns a merge fills when the earlier row left them blank. The email is the same in both rows. */
+const FILLED_FROM_LATER_ROW = [
+  'first_name',
+  'middle_names',
+  'last_name',
+  'email2',
+  'mobile',
+  'home_phone',
+  'notes',
+  'company',
+] as const;
+
+/**
+ * One row that holds what `earlier` says, and what `later` says where `earlier` is blank. The same
+ * rules as merging a row into a person on file: nothing is replaced, both rows' tags are kept, and the
+ * address of the later row counts only when the earlier row has none.
+ */
+function mergeRows(earlier: ValidEntry, later: ValidEntry): ValidEntry {
+  const sanitized = { ...earlier.sanitized, tags: [...earlier.sanitized.tags, ...later.sanitized.tags] };
+  for (const column of FILLED_FROM_LATER_ROW) sanitized[column] ||= later.sanitized[column];
+  if (earlier.householdKey !== null || later.householdKey === null) return { ...earlier, sanitized };
+  const { street_num, street1, street2, apt, city, state, zip, country } = later.sanitized;
+  return {
+    ...earlier,
+    sanitized: { ...sanitized, street_num, street1, street2, apt, city, state, zip, country },
+    householdKey: later.householdKey,
+    fp_street: later.fp_street,
+    fp_full: later.fp_full,
+  };
+}
+
+/**
+ * Chunk stage 2e, inside the transaction but with no query. Two rows of this chunk with one email
+ * cannot both be inserted with it, so the duplicate decision is applied to the later row here, as
+ * `splitByExistingEmail` applies it to a row whose email a person on file has:
+ *  - 'skip': the row is left out, counted as skipped and named.
+ *  - 'merge': the row fills the blanks of the earlier one. It is returned in `mergedRows`.
+ *  - 'import_new': the row is inserted without its email.
+ * No two returned rows have the same email, which `pairPersonsWithTags` relies on.
+ */
+export function resolveWithinFileDuplicates(
   insertEntries: ValidEntry[],
+  duplicateDecision: PersonsImportContext['duplicateDecision'],
   skipReasons: readonly ImportSkipReason[],
   tally: ChunkTally,
-): ValidEntry[] {
-  const { chunkSkipReasons } = tally;
-  // 2e. Within-file duplicates: two rows of this chunk sharing one email cannot both
-  // insert — the batch insert's ON CONFLICT DO NOTHING used to drop the later row
-  // silently, which (a) left a skipped count with no matching skip-reason row and
-  // (b) made the returned rows fewer than the attempted rows, breaking the positional
-  // row↔person pairing that carries each row's Tags column. Drop the later rows here,
-  // named, before the insert. ('import_new' rows had their email cleared above, so they
-  // are never dropped by this.)
-  const emailsSeenInChunk = new Set<string>();
+): { attemptEntries: ValidEntry[]; mergedRows: ValidEntry[] } {
   const attemptEntries: ValidEntry[] = [];
+  const mergedRows: ValidEntry[] = [];
+  const indexByEmail = new Map<string, number>();
   for (const entry of insertEntries) {
     const emailKey = entry.sanitized.email?.toLowerCase();
-    if (emailKey && emailsSeenInChunk.has(emailKey)) {
+    const index = emailKey === undefined ? undefined : indexByEmail.get(emailKey);
+    const earlier = index === undefined ? undefined : attemptEntries[index];
+    if (index === undefined || earlier === undefined) {
+      if (emailKey !== undefined) indexByEmail.set(emailKey, attemptEntries.length);
+      attemptEntries.push(entry);
+    } else if (duplicateDecision === 'merge') {
+      const lost = personLostInMerge(entry, earlier.sanitized);
+      if (lost) addChunkSkipReason(tally, skipReasons, entry, lost);
+      attemptEntries[index] = mergeRows(earlier, entry);
+      mergedRows.push(entry);
+    } else if (duplicateDecision === 'import_new') {
+      attemptEntries.push({ ...entry, sanitized: { ...entry.sanitized, email: undefined } });
+    } else {
       tally.skippedDelta += 1;
-      if (skipReasons.length + chunkSkipReasons.length < SKIP_REASONS_CAP) {
-        chunkSkipReasons.push({
-          row: entry.rowNumber,
-          email: entry.sanitized.email,
-          reason: 'Duplicate of an earlier row in this file (same email address)',
-        });
-      }
-      continue;
+      addChunkSkipReason(tally, skipReasons, entry, 'Duplicate of an earlier row in this file (same email address)');
     }
-    if (emailKey) emailsSeenInChunk.add(emailKey);
-    attemptEntries.push(entry);
   }
-  return attemptEntries;
+  return { attemptEntries, mergedRows };
 }
 
 /**
@@ -306,9 +376,19 @@ export function pairPersonsWithTags(args: {
   return personTags;
 }
 
+/** The most digits one phone number has. */
+const PHONE_MAX_DIGITS = 15;
+
+/**
+ * A phone cell as it is stored: an ordinary number as its digits. A cell with more in it, such as an
+ * extension, a remark or a second number, keeps its text, as the person form does. Its digits alone
+ * would be one longer, wrong number.
+ */
 function sanitizePhone(v?: string) {
   if (!v) return undefined;
   const digits = v.replace(/[^0-9+]/g, '');
+  const digitCount = digits.replace(/\+/g, '').length;
+  if (digitCount > PHONE_MAX_DIGITS || (digitCount > 0 && /[\p{L}/;,|&#\n]/u.test(v))) return v.trim();
   if (digits.startsWith('+')) return '+' + digits.slice(1).replace(/[^0-9]/g, '');
   return digits.replace(/[^0-9]/g, '');
 }

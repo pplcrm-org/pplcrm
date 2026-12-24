@@ -302,6 +302,23 @@ describe('HouseholdView', () => {
       expect(component['subtitle']()).not.toContain('3 people');
     });
 
+    // A04-12: a page opened directly or reloaded has the household before the selected campaign.
+    it('asks about the area of the selected campaign, also when that arrives after the household', async () => {
+      let active: string | null = null;
+      let loaded: () => void = () => undefined;
+      Object.assign(mockCampaignContext, {
+        activeCampaignId: () => active,
+        ensureLoaded: () => new Promise<void>((resolve) => (loaded = resolve)),
+      });
+      mockHouseholdsSvc.getSeatStatus = vi.fn().mockResolvedValue('in');
+      await moveOn();
+      expect(heading()).toContain('Next Street');
+      active = 'c2';
+      loaded();
+      await vi.waitFor(() => expect(component['seatStatus']()).toBe('in'));
+      expect(mockHouseholdsSvc.getSeatStatus.mock.calls).toEqual([[NEXT_ID, 'c2']]);
+    });
+
     // F5:REC-7
     it('does not show a late answer about the area of the previous household', async () => {
       let answer: (status: string) => void = () => undefined;

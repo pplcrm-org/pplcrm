@@ -104,6 +104,35 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
     return rows.map((r) => ({ turf_id: String(r.turf_id), expired: assignmentExpired(r) }));
   }
 
+  /**
+   * Whether this volunteer's place is in an archived campaign: they are assigned to one of its turfs, or
+   * were until the turf was retired, which archiving does to every delivery outing.
+   */
+  public async placedInArchivedCampaign(
+    input: { tenant_id: string; volunteer_person_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    const row = await this.getSelect(trx)
+      .innerJoin('turfs', (join) =>
+        join
+          .onRef('turfs.id', '=', 'turf_assignments.turf_id')
+          .onRef('turfs.tenant_id', '=', 'turf_assignments.tenant_id'),
+      )
+      .innerJoin('campaigns', (join) =>
+        join
+          .onRef('campaigns.id', '=', 'turfs.campaign_id')
+          .onRef('campaigns.tenant_id', '=', 'turf_assignments.tenant_id'),
+      )
+      .select('turf_assignments.id')
+      .where('turf_assignments.tenant_id', '=', input.tenant_id)
+      .where('turf_assignments.volunteer_person_id', '=', input.volunteer_person_id)
+      .where('campaigns.status', '=', 'archived')
+      .where((eb) => eb.or([eb('turf_assignments.status', '=', 'active'), eb('turfs.status', '=', 'retired')]))
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   public async create(
     input: {
       tenant_id: string;

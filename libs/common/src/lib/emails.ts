@@ -186,6 +186,22 @@ export const FOLDER_BY_ID = Object.freeze(Object.fromEntries(EMAIL_FOLDERS.map((
   Record<Folder['id'], Folder>
 >;
 
+/**
+ * The connected mailbox of a campaign that its outgoing email leaves through. With both providers
+ * connected it is Google when that mailbox is the sender's own address, otherwise Microsoft. Shared
+ * by the send route and by the line in the compose window that names the mailbox.
+ */
+export function outboundProvider(mailboxes: {
+  google: boolean;
+  ms: boolean;
+  googleEmail: string | null | undefined;
+  userEmail: string | null | undefined;
+}): 'google' | 'ms' {
+  if (!mailboxes.google) return 'ms';
+  if (!mailboxes.ms) return 'google';
+  return mailboxes.googleEmail?.toLowerCase() === mailboxes.userEmail?.toLowerCase() ? 'google' : 'ms';
+}
+
 // ---------- Attachment payload policy ----------
 //
 // Synced mail arrives as metadata; the bytes are fetched separately. Where that fetch is allowed
@@ -227,3 +243,6 @@ export function allowsEagerAttachmentFetch(folderId: string | number | null | un
 export function allowsInlineImages(folderId: string | number | null | undefined): boolean {
   return String(folderId ?? '') !== ALL_FOLDERS.SPAM;
 }
+
+/** The most files one email from the shared inbox can carry. The composer and the send route both check it. */
+export const MAX_EMAIL_ATTACHMENTS = 10;

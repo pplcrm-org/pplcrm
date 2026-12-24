@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TooManyRequestsError } from '../errors/app-errors';
-import { assertWithinRateLimit, checkRateLimit, isRateLimited } from './rate-limiter';
+import { assertWithinRateLimit, checkRateLimit, isRateLimited, isRateLimitedCountingAccepted } from './rate-limiter';
 
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -45,5 +45,20 @@ describe('rate-limiter', () => {
     }
     vi.advanceTimersByTime(780_000);
     expect(() => assertWithinRateLimit(key, 2, WINDOW_MS)).not.toThrow();
+  });
+
+  it('isRateLimitedCountingAccepted refuses only what is over the limit, however often a refused caller asks', () => {
+    const key = 'spec:counts-accepted';
+    // 70 phones that each ask twice a minute, against a limit of 120 requests a minute.
+    const limit = 120;
+    const requests = 140;
+    const minute = 60_000;
+    let accepted = 0;
+    for (let i = 0; i < requests * 10; i++) {
+      if (!isRateLimitedCountingAccepted(key, limit, minute)) accepted++;
+      vi.advanceTimersByTime(minute / requests);
+    }
+    expect(accepted).toBeGreaterThanOrEqual(limit * 9);
+    expect(accepted).toBeLessThanOrEqual(limit * 10);
   });
 });

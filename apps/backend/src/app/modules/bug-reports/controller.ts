@@ -1,7 +1,7 @@
 import type { IAuthKeyPayload, AddBugReportType } from '../../../../../../libs/common/src';
 
 import { BaseController } from '../../lib/base.controller';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, ForbiddenError } from '../../errors/app-errors';
 import { currentFileReader } from '../../lib/file-access';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { BugReportsRepo } from './repositories/bug-reports.repo';
@@ -23,6 +23,10 @@ export class BugReportsController extends BaseController<'bug_reports', BugRepor
     checkRateLimit(`bug-report:${auth.tenant_id}:${auth.user_id}`, REPORTS_PER_HOUR, RATE_WINDOW_MS);
 
     if (input.screenshot_file_id) {
+      // Attaching gives a workspace file an owner, and a Viewer may not change the workspace's records.
+      if (auth.role === 'viewer') {
+        throw new ForbiddenError('Viewers cannot attach a screenshot. Remove it and try again.');
+      }
       const file = await this.getRepo().findScreenshotFile({
         tenant_id: auth.tenant_id,
         file_id: input.screenshot_file_id,

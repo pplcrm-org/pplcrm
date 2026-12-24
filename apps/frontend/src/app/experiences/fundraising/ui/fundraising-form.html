@@ -149,8 +149,13 @@
                   [formField]="form.description"
                   class="textarea textarea-bordered w-full"
                   rows="2"
-                  placeholder="Internal note about this donation page..."
+                  placeholder="Donors see this text on the donation page"
+                  [class.textarea-error]="form.description().invalid() && (form.description().dirty() || form.description().touched())"
                 ></textarea>
+                @if (form.description().invalid() && (form.description().dirty() || form.description().touched())) {
+                @for (err of form.description().errors(); track err) {
+                <p class="mt-1 text-xs text-error">{{ err.message }}</p>
+                } }
               </div>
 
               <!-- Redirect URL -->
@@ -166,6 +171,10 @@
                   placeholder="https://mywebsite.com/thank-you"
                   [class.input-error]="form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())"
                 />
+                @if (form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())) {
+                @for (err of form.redirect_url().errors(); track err) {
+                <p class="mt-1 text-xs text-error">{{ err.message }}</p>
+                } }
                 <p class="mt-1 text-[11px] text-base-content/50">
                   Donors go here after they pay. If blank, they see a standard thank-you page.
                 </p>
@@ -256,17 +265,21 @@
                     Try again
                   </button>
                 </div>
-                } @else if (!availableLists().length) {
-                <p class="text-xs text-base-content/50">No lists created yet. Donors can still be tagged below.</p>
+                } @else { @if (!choosableLists().length) {
+                <p class="text-xs text-base-content/50">
+                  No static lists of people yet. Donors can still be tagged below.
+                </p>
                 } @else {
                 <select class="select select-bordered select-sm w-full" (change)="handleListSelect($event)">
                   <option value="">Select a list to target</option>
-                  @for (list of availableLists(); track list.id) {
+                  @for (list of choosableLists(); track list.id) {
                   <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
                   }
                 </select>
+                <p class="mt-1 text-[11px] text-base-content/50">Only static lists of people are offered.</p>
+                }
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                  @if (!selectedLists().length) {
+                  @if (!selectedLists().length && choosableLists().length) {
                   <span class="text-[11px] text-base-content/50">No lists selected.</span>
                   } @else { @for (listId of selectedLists(); track listId) {
                   <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
@@ -288,8 +301,7 @@
                 </div>
                 <p class="mt-1 text-[11px] text-base-content/50">
                   A system tag <code class="badge badge-sm badge-neutral">Source: [Page Name]</code> will be applied
-                  automatically. The system tag <code class="badge badge-sm badge-success">Donor</code> will also be
-                  applied to all submissions.
+                  automatically.
                 </p>
               </div>
             </pc-card>

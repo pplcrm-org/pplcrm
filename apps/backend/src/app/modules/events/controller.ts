@@ -13,6 +13,7 @@ import {
 } from '../../lib/public-submission';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { isRateLimited } from '../../lib/rate-limiter';
+import { MISSING_REFERENCE, runAgainAfterCollision } from '../../lib/run-again';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName, publicWorkspaceCurrency, publicWorkspaceTimeZone } from '../../lib/public-tenant';
 import { logger } from '../../logger';
@@ -631,7 +632,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         {
           tenant_id: auth.tenant_id,
           id,
-          row: { ...(returning ? { checked_in_at: null } : {}), ...payload },
+          row: { ...(payload.status && payload.status !== 'attended' ? { checked_in_at: null } : {}), ...payload },
           user_id: auth.user_id,
         },
         trx,
@@ -735,100 +736,112 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const answers = readPublicEventAnswers(payload, event.fields);
     const { firstName, lastName, mobile, notes, address } = answers;
 
-    await this.getRepo()
-      .transaction()
-      .execute(async (trx: Transaction<Models>) => {
-        // Asked again, because the campaign may have been archived since the event was loaded.
-        await this.assertRegistrationOpen(event, trx);
-        const tenantRow = await this.rsvpRepo.findTenantSignupDefaults(trx, tenantId);
+    const saveRegistration = () =>
+      this.getRepo()
+        .transaction()
+        .execute(async (trx: Transaction<Models>) => {
+          // Asked again, because the campaign may have been archived since the event was loaded.
+          await this.assertRegistrationOpen(event, trx);
+          const tenantRow = await this.rsvpRepo.findTenantSignupDefaults(trx, tenantId);
 
-        const householdId = tenantRow?.placeholder_household_id;
-        const creatorId = tenantRow?.admin_id;
+          const householdId = tenantRow?.placeholder_household_id;
+          const creatorId = tenantRow?.admin_id;
 
-        if (!householdId || !creatorId) {
-          throw new Error('Tenant configuration is incomplete.');
-        }
-
-        // Before anything else, so that people going for the last seat take turns.
-        const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
-
-        // Find or create person
-        const existing = await this.rsvpRepo.findPersonByEmail(trx, {
-          tenant_id: tenantId,
-          lowercase_email: email.toLowerCase(),
-        });
-
-        let personId: string;
-
-        if (existing) {
-          personId = String(existing.id);
-          const updateRow: any = { updatedby_id: creatorId, updated_at: sql`now()` };
-          if (!existing.first_name && firstName) updateRow.first_name = firstName;
-          if (!existing.last_name && lastName) updateRow.last_name = lastName;
-          Object.assign(updateRow, slugAfterRename(updateRow, existing));
-          if (!existing.mobile && mobile) updateRow.mobile = mobile;
-          // Notes stay on the registration: anyone can type this person's address, so a visitor must
-          // not be able to write in their record.
-          if (Object.keys(updateRow).length > 2) {
-            await this.rsvpRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
-          }
-        } else {
-          // `persons.campaign_id` is NOT NULL, so a campaign must be resolved before insert
-          // (there is no "campaign-less" person).
-          const campaignRow = await this.rsvpRepo.findOldestCampaignId(trx, tenantId);
-
-          if (!campaignRow) {
+          if (!householdId || !creatorId) {
             throw new Error('Tenant configuration is incomplete.');
           }
-          const campaignId = String(campaignRow.id);
 
-          const insertRow = {
+          // Before anything else, so that people going for the last seat take turns.
+          const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
+
+          // Find or create person
+          const byEmail = { tenant_id: tenantId, lowercase_email: email.toLowerCase() };
+          let existing = await this.rsvpRepo.findPersonByEmail(trx, byEmail);
+          let personId: string | undefined;
+
+          if (!existing) {
+            // `persons.campaign_id` is NOT NULL, so a campaign must be resolved before insert
+            // (there is no "campaign-less" person).
+            const campaignRow = await this.rsvpRepo.findOldestCampaignId(trx, tenantId);
+
+            if (!campaignRow) {
+              throw new Error('Tenant configuration is incomplete.');
+            }
+            const campaignId = String(campaignRow.id);
+
+            const insertRow = {
+              tenant_id: tenantId,
+              campaign_id: campaignId,
+              household_id: householdId,
+              createdby_id: creatorId,
+              updatedby_id: creatorId,
+              first_name: firstName,
+              last_name: lastName,
+              email,
+              mobile,
+              notes,
+            };
+
+            const insertRes = await this.rsvpRepo.insertPerson(trx, insertRow);
+            if (insertRes) {
+              personId = String(insertRes.id);
+              if (address) {
+                const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
+                await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
+              }
+
+              try {
+                await emitDomainEvent(
+                  { type: 'person.created', tenantId, personId, origin: 'event_registration' },
+                  trx,
+                );
+              } catch (err) {
+                logger.error({ err }, 'Failed to trigger contact_created workflow in rsvpPublic');
+              }
+            } else {
+              // Another submission of this visitor added them a moment ago.
+              existing = await this.rsvpRepo.findPersonByEmail(trx, byEmail);
+            }
+          }
+
+          if (existing) {
+            personId = String(existing.id);
+            const updateRow: any = { updatedby_id: creatorId, updated_at: sql`now()` };
+            if (!existing.first_name && firstName) updateRow.first_name = firstName;
+            if (!existing.last_name && lastName) updateRow.last_name = lastName;
+            Object.assign(updateRow, slugAfterRename(updateRow, existing));
+            if (!existing.mobile && mobile) updateRow.mobile = mobile;
+            // Notes stay on the registration: anyone can type this person's address, so a visitor must
+            // not be able to write in their record.
+            if (Object.keys(updateRow).length > 2) {
+              await this.rsvpRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
+            }
+          }
+          // Only possible when that person was deleted in the instant between the two statements.
+          if (personId === undefined) throw new Error('The registering person was neither found nor added.');
+
+          // Refuses a second registration and a full event; brings back one they cancelled.
+          await this.register(trx, lockedEvent, {
             tenant_id: tenantId,
-            campaign_id: campaignId,
-            household_id: householdId,
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-            first_name: firstName,
-            last_name: lastName,
-            email,
-            mobile,
-            notes,
-          };
+            person_id: personId,
+            ticket_type_id: null,
+            status: 'registered',
+            notes: existing ? notesWithAddress(answers) : notes,
+            user_id: String(creatorId),
+            already_registered_message: 'You are already registered for this event.',
+          });
 
-          const insertRes = await this.rsvpRepo.insertPerson(trx, insertRow);
-          personId = String(insertRes.id);
-          if (address) {
-            const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
-            await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
-          }
-
+          // Unlike contact_created above (new people only), this fires for EVERY registrant —
+          // an existing supporter registering is exactly the moment an event follow-up
+          // automation exists for.
           try {
-            await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'event_registration' }, trx);
+            await emitDomainEvent({ type: 'event.registered', tenantId, personId, eventId: String(event.id) }, trx);
           } catch (err) {
-            logger.error({ err }, 'Failed to trigger contact_created workflow in rsvpPublic');
+            logger.error({ err }, 'Failed to trigger event_registered workflow in rsvpPublic');
           }
-        }
-
-        // Refuses a second registration and a full event; brings back one they cancelled.
-        await this.register(trx, lockedEvent, {
-          tenant_id: tenantId,
-          person_id: personId,
-          ticket_type_id: null,
-          status: 'registered',
-          notes: existing ? notesWithAddress(answers) : notes,
-          user_id: String(creatorId),
-          already_registered_message: 'You are already registered for this event.',
         });
-
-        // Unlike contact_created above (new people only), this fires for EVERY registrant —
-        // an existing supporter registering is exactly the moment an event follow-up
-        // automation exists for.
-        try {
-          await emitDomainEvent({ type: 'event.registered', tenantId, personId, eventId: String(event.id) }, trx);
-        } catch (err) {
-          logger.error({ err }, 'Failed to trigger event_registered workflow in rsvpPublic');
-        }
-      });
+    // Staff can merge this person away between the lookup and the registration. A new run finds the kept one.
+    await runAgainAfterCollision(saveRegistration, { also: [MISSING_REFERENCE] });
 
     return { success: true };
   }

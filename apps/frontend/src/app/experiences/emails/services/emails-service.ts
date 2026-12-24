@@ -1,7 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { EmailStatus, jsend } from '../../../../../../../libs/common/src';
 
-import { HasRow } from '../../../../../../../libs/common/src/lib/emails';
+import { HasRow, outboundProvider } from '../../../../../../../libs/common/src/lib/emails';
 import type { MovableFolderId } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { EmailType } from '../../../../../../../libs/common/src/lib/models';
 import { environment } from '../../../../environments/environment';
@@ -75,8 +75,7 @@ export async function readSendResponse(res: Response): Promise<EmailType> {
     // A plain Error (not a subclass), so getUserErrorMessage shows the route's message.
     throw draftId ? Object.assign(error, { draftId }) : error;
   }
-  if (jsend.isFail(body)) return jsend.unwrap<EmailType>(body);
-  throw new Error(res.ok ? sendFailureMessage(res.status) : (restErrorText(body) ?? sendFailureMessage(res.status)));
+  throw new Error(refusalText(body) ?? sendFailureMessage(res.status));
 }
 
 /** The saved draft's id, or a plain Error with a message the user can read (see readSendResponse). */
@@ -84,8 +83,14 @@ async function readDraftResponse(res: Response): Promise<{ id: string }> {
   const body = parseJsonOrNull(await res.text());
   if (jsend.isSuccess<{ id: string }>(body)) return body.data;
   if (jsend.isError(body) && body.message) throw new Error(body.message);
-  const reason = jsend.isFail(body) ? body.data['message'] : restErrorText(body);
-  throw new Error(typeof reason === 'string' && reason ? reason : draftFailureMessage(res.status));
+  throw new Error(refusalText(body) ?? draftFailureMessage(res.status));
+}
+
+/** The reason in an answer that refuses the request, or null when it holds none. */
+function refusalText(body: unknown): string | null {
+  if (!jsend.isFail(body)) return restErrorText(body);
+  const reason = body.data['message'];
+  return typeof reason === 'string' && reason ? reason : null;
 }
 
 function draftIdIn(data: unknown): string | null {
@@ -243,7 +248,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   /** Saves through a REST route: pasted pictures are part of the HTML, and tRPC bodies are limited to 1 MiB. */
   public async saveDraft(input: DraftPayload): Promise<{ id: string }> {
     const fd = new FormData();
-    fd.set('campaignId', await this.campaignId());
+    fd.set('campaignId', input.campaignId ?? (await this.campaignId()));
     if (input.id) fd.set('id', input.id);
     fd.set('to', JSON.stringify(input.to));
     fd.set('cc', JSON.stringify(input.cc));
@@ -257,7 +262,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
 
   /** Sends an email through the REST route (it carries file uploads, which tRPC does not). */
   public async sendEmail(input: ComposePayload): Promise<EmailType> {
-    const campaignId = await this.campaignId();
+    const campaignId = input.campaignId ?? (await this.campaignId());
     const fd = new FormData();
     fd.set('campaignId', campaignId);
     fd.set('to', JSON.stringify(input.to));
@@ -409,11 +414,12 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   }
 
   /**
-   * The addresses of the campaign's connected mailboxes. A reply to everyone leaves them out, so
-   * the campaign does not send a copy to itself. A status that cannot be read gives no address.
+   * The addresses of the connected mailboxes of a campaign, the selected one unless named. A reply
+   * to everyone leaves them out, so the campaign does not send a copy to itself. A status that
+   * cannot be read gives no address.
    */
-  public async getConnectedMailboxAddresses(): Promise<string[]> {
-    const campaignId = await this.campaignId();
+  public async getConnectedMailboxAddresses(ofCampaign?: string): Promise<string[]> {
+    const campaignId = ofCampaign ?? (await this.campaignId());
     const options = { context: { skipErrorHandler: true } };
     const [google, ms] = await Promise.allSettled([
       this.api.googleSync.getConnectionStatus.query({ campaignId }, options),
@@ -425,6 +431,27 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     }
     if (ms.status === 'fulfilled' && ms.value.connected && ms.value.msEmail) addresses.push(ms.value.msEmail);
     return addresses;
+  }
+
+  /**
+   * The address of the mailbox that a campaign's email leaves through; null when the campaign has no
+   * connected mailbox. `userEmail` is the address of the person who sends. Rejects, without an
+   * app-wide message, when a status cannot be read.
+   */
+  public async getSendingMailbox(campaignId: string, userEmail: string | null): Promise<string | null> {
+    const options = { context: { skipErrorHandler: true } };
+    const [google, ms] = await Promise.all([
+      this.api.googleSync.getConnectionStatus.query({ campaignId }, options),
+      this.api.msSync.getConnectionStatus.query({ campaignId }, options),
+    ]);
+    if (!google.connected && !ms.connected) return null;
+    const provider = outboundProvider({
+      google: google.connected,
+      ms: ms.connected,
+      googleEmail: google.googleEmail,
+      userEmail,
+    });
+    return provider === 'google' ? google.googleEmail : ms.msEmail;
   }
 
   /** The sync state of each connected mailbox, or null when a status could not be read. */

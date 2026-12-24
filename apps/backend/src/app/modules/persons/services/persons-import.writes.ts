@@ -4,8 +4,10 @@ import type { Transaction } from 'kysely';
 import { slugAfterRename } from '@common';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { isBlankAddress } from '../../../lib/address-normalize';
+import { RecordGoneError } from '../../../lib/run-again';
 import { ensureImportedBoundarySets, writeImportedAreas } from '../../households/electoral-areas';
-import { SKIP_REASONS_CAP } from './persons-import.stages';
+import { lockHouseholdAddresses } from '../../households/submitted-address';
+import { addChunkSkipReason, personLostInMerge } from './persons-import.stages';
 import type {
   ChunkTally,
   ImportSkipReason,
@@ -80,10 +82,18 @@ export async function findExistingHouseholdsByAddress(
   ctx: PersonsImportContext,
   validEntries: ValidEntry[],
 ): Promise<Map<string, string>> {
-  const { tenant_id } = ctx;
   // 2b. Batch-resolve addressed households with a single IN query
-  const householdIdByKey = new Map<string, string>(); // ValidEntry.householdKey -> household_id
   const uniqueFps = [...new Set(validEntries.map((e) => e.fp_full).filter((fp): fp is string => fp !== null))];
+  return householdsAt(trx, ctx.tenant_id, uniqueFps);
+}
+
+/** The household of each of these full-address fingerprints the workspace has one for. */
+async function householdsAt(
+  trx: Transaction<Models>,
+  tenant_id: string,
+  uniqueFps: string[],
+): Promise<Map<string, string>> {
+  const householdIdByKey = new Map<string, string>(); // ValidEntry.householdKey -> household_id
   if (uniqueFps.length > 0) {
     const existingHouseholds = await trx
       .selectFrom('households')
@@ -100,7 +110,8 @@ export async function findExistingHouseholdsByAddress(
 
 /**
  * Step 2c. Creates a household for each address of the chunk that `householdIdByKey` does not hold yet.
- * Mutates `householdIdByKey` (adds each new household) and the tally (counts it).
+ * Mutates `householdIdByKey` (adds each new household) and the tally (counts it). Waits for another import
+ * or a public submission that is adding one of these addresses, and then uses its household.
  */
 export async function createMissingHouseholds(
   trx: Transaction<Models>,
@@ -110,6 +121,11 @@ export async function createMissingHouseholds(
   tally: ChunkTally,
 ): Promise<void> {
   const { households, tenant_id, campaign_id, user_id, import_id } = ctx;
+  const newFps = [
+    ...new Set(validEntries.flatMap(({ fp_full }) => (fp_full && !householdIdByKey.has(fp_full) ? [fp_full] : []))),
+  ];
+  await lockHouseholdAddresses(trx, tenant_id, newFps);
+  for (const [key, id] of await householdsAt(trx, tenant_id, newFps)) householdIdByKey.set(key, id);
   // 2c. Create only missing households (deduplicated within this chunk)
   for (const entry of validEntries) {
     const { sanitized, householdKey, fp_street, fp_full } = entry;
@@ -284,7 +300,8 @@ export async function resolveCompanies(
 /**
  * Step 2d. Sorts the chunk's rows by whether their email matches a person already on file and by
  * the duplicate decision. Mutates the tally: under the Skip decision each matching row is counted
- * as skipped and, below the cap, given a reason.
+ * as skipped and, below the cap, given a reason. Under the Merge decision a row about another person of
+ * this file is given one too.
  */
 export async function splitByExistingEmail(
   trx: Transaction<Models>,
@@ -294,7 +311,6 @@ export async function splitByExistingEmail(
   tally: ChunkTally,
 ): Promise<{ mergeEntries: MergeEntry[]; insertEntries: ValidEntry[] }> {
   const { tenant_id, duplicateDecision } = ctx;
-  const { chunkSkipReasons } = tally;
   // 2d. Duplicate-email resolution (spec §17 Review step — a single
   // decision governs every row whose email matches a person that
   // already exists; email is the match key app-wide, same as
@@ -311,11 +327,16 @@ export async function splitByExistingEmail(
   const candidateEmails = [
     ...new Set(validEntries.map((e) => e.sanitized.email).filter((email): email is string => !!email)),
   ];
-  const existingByEmail = new Map<string, Omit<MergeEntry, 'entry'>>();
+  type Match = Omit<MergeEntry, 'entry'> & {
+    first_name: string | null;
+    last_name: string | null;
+    isFromThisFile: boolean;
+  };
+  const existingByEmail = new Map<string, Match>();
   if (candidateEmails.length > 0) {
     const existing = await trx
       .selectFrom('persons')
-      .select(['id', 'email', 'household_id', 'company_id'])
+      .select(['id', 'email', 'household_id', 'company_id', 'first_name', 'last_name', 'file_id'])
       .where('tenant_id', '=', tenant_id)
       .where(
         'email',
@@ -329,6 +350,9 @@ export async function splitByExistingEmail(
         personId: String(p.id),
         householdId: String(p.household_id),
         companyId: p.company_id == null ? null : String(p.company_id),
+        first_name: p.first_name,
+        last_name: p.last_name,
+        isFromThisFile: p.file_id != null && String(p.file_id) === ctx.import_id,
       });
     }
   }
@@ -340,20 +364,17 @@ export async function splitByExistingEmail(
       continue;
     }
     if (duplicateDecision === 'merge') {
-      mergeEntries.push({ entry, ...match });
+      const lost = match.isFromThisFile ? personLostInMerge(entry, match) : null;
+      if (lost) addChunkSkipReason(tally, skipReasons, entry, lost);
+      const { personId, householdId, companyId } = match;
+      mergeEntries.push({ entry, personId, householdId, companyId });
     } else if (duplicateDecision === 'import_new') {
       // Keep the row, but the email must go so the insert doesn't
       // collide with the existing person's email.
       insertEntries.push({ ...entry, sanitized: { ...entry.sanitized, email: undefined } });
     } else {
       tally.skippedDelta += 1;
-      if (skipReasons.length + chunkSkipReasons.length < SKIP_REASONS_CAP) {
-        chunkSkipReasons.push({
-          row: entry.rowNumber,
-          email: entry.sanitized.email,
-          reason: 'Matches a person you already have. Duplicate decision was Skip',
-        });
-      }
+      addChunkSkipReason(tally, skipReasons, entry, 'Matches a person you already have. Duplicate decision was Skip');
     }
   }
   return { mergeEntries, insertEntries };
@@ -456,7 +477,8 @@ function fillIfBlank(column: MergeableTextColumn, value: string | undefined) {
 
 /**
  * Step 3b. Fills the blank fields of each matched person from its row, and moves those in `moves`
- * into the household of their row. Returns the ids of the persons merged into.
+ * into the household of their row. Returns the ids of the persons merged into. Throws RecordGoneError
+ * when one was merged away or deleted since the chunk looked them up; the chunk is then run again.
  */
 export async function fillBlankFieldsOfMatchedPersons(
   trx: Transaction<Models>,
@@ -469,7 +491,10 @@ export async function fillBlankFieldsOfMatchedPersons(
   const { tenant_id, user_id } = ctx;
   // 3b. Merge decision: fill only the existing person's blank fields — never overwrite.
   const mergedPersonIds: string[] = [];
-  for (const { entry, personId } of mergeEntries) {
+  // In id order, so that two files with the same people wait for each other. The rows of one person keep
+  // their order.
+  const inIdOrder = [...mergeEntries].sort((a, b) => Number(a.personId) - Number(b.personId));
+  for (const { entry, personId } of inIdOrder) {
     const person = await trx
       .updateTable('persons')
       .set({
@@ -488,9 +513,10 @@ export async function fillBlankFieldsOfMatchedPersons(
       .where('id', '=', personId)
       .returning(['first_name', 'last_name', 'public_id', 'slug'])
       .executeTakeFirst();
+    if (!person) throw new RecordGoneError(`Person ${personId} was removed while the import was updating them`);
     // A name that was blank until now also goes into the person's web address.
-    const { slug } = person ? slugAfterRename(person, person) : {};
-    if (slug && slug !== person?.slug) {
+    const { slug } = slugAfterRename(person, person);
+    if (slug && slug !== person.slug) {
       await trx
         .updateTable('persons')
         .set({ slug })
@@ -564,9 +590,11 @@ export async function queueAutomationTriggers(
 ): Promise<void> {
   const { tenant_id } = ctx;
   const tagAddedPairs: Array<{ person_id: string; tag_id: string; tag_name: string }> = [];
+  // Two names of the file can be one tag, when the tag was renamed while the file was read.
+  const toAnnounce = new Set(newTagPairs);
   for (const [personId, records] of personTags) {
     for (const { id: tagId, name } of records) {
-      if (newTagPairs.has(`${personId}:${tagId}`)) {
+      if (toAnnounce.delete(`${personId}:${tagId}`)) {
         tagAddedPairs.push({ person_id: personId, tag_id: tagId, tag_name: name });
       }
     }

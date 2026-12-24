@@ -3,6 +3,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { form, FormField, validateStandardSchema, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
+  ADDRESS_COUNTRIES,
   AddWebFormObj,
   MAX_PAGE_SIZE,
   ONLINE_DONATION_MAX_CENTS,
@@ -10,6 +11,7 @@ import {
   onlineDonationLimitsLabel,
 } from '../../../../../../../libs/common/src';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { toTargetLists, type TargetList } from '@experiences/forms/form-target-lists';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Tags } from '@experiences/tags/ui/tags';
@@ -25,6 +27,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { changedValues } from '../../../shared/changed-values';
 import { markSaved } from '../../../shared/saved-form';
 
 type LoadState = 'loading' | 'loaded' | 'failed';
@@ -93,7 +96,9 @@ export class FundraisingFormComponent implements OnInit {
   // Defaults to true so no false "paused" banner flashes before the context loads.
   protected readonly residencyAcknowledged = signal(true);
 
-  protected readonly availableLists = signal<Array<{ id: string; name: string }>>([]);
+  /** Every list, also those a page cannot add donors to: an older page can still have one. */
+  protected readonly availableLists = signal<TargetList[]>([]);
+  protected readonly choosableLists = computed(() => this.availableLists().filter((list) => list.choosable));
   protected readonly selectedLists = signal<string[]>([]);
   protected readonly selectedTags = signal<string[]>([]);
   protected readonly selectedFields = signal<string[]>(['first_name', 'last_name', 'email', 'mobile', 'notes']);
@@ -122,6 +127,8 @@ export class FundraisingFormComponent implements OnInit {
     'form fields': selectionKey(this.selectedFields()),
   }));
   private readonly savedSelections = signal(this.currentSelections());
+  /** The page as loaded or last saved, as `values()` builds it. A save sends the differences. */
+  private stored: ReturnType<typeof this.values> | null = null;
   private readonly changedSelections = computed(() =>
     SELECTION_NAMES.filter((name) => this.currentSelections()[name] !== this.savedSelections()[name]),
   );
@@ -151,6 +158,10 @@ export class FundraisingFormComponent implements OnInit {
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">${this.amountLabel()} *</label>
     <input type="number" name="amount" ${limits} placeholder="E.g. 50.00" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`;
+
+    const countries = ADDRESS_COUNTRIES.map(({ code, name }) => `      <option value="${code}">${name}</option>`).join(
+      '\n',
+    );
 
     const submitLabel = recurring ? 'Start Monthly Pledge' : 'Donate Now';
 
@@ -186,10 +197,7 @@ export class FundraisingFormComponent implements OnInit {
   <div style="margin-bottom: 12px;">
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Country of Residence *</label>
     <select name="country" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
-      <option value="CA">Canada</option>
-      <option value="US">United States</option>
-      <option value="GB">United Kingdom</option>
-      <option value="AU">Australia</option>
+${countries}
     </select>
   </div>
 
@@ -222,8 +230,8 @@ export class FundraisingFormComponent implements OnInit {
       void this.loadPageDetails();
     } else {
       this.pageState.set('loaded');
+      void this.loadLists();
     }
-    void this.loadLists();
     void this.loadResidencyContext();
   }
 
@@ -345,27 +353,20 @@ export class FundraisingFormComponent implements OnInit {
       action: async () => {
         const values = this.payload();
         const selections = this.currentSelections();
+        const sent = this.values();
         // What was typed while the save ran is not stored, and stays an unsaved change.
         const keepOnlyLaterChanges = (): void => {
           markSaved(this.form, this.payload, values);
           this.savedSelections.set(selections);
+          this.stored = sent;
         };
 
         try {
           if (this.isNew()) {
-            const payload = {
-              name: values.name?.trim() ?? '',
-              description: values.description?.trim() || null,
-              redirect_url: values.redirect_url?.trim() || null,
-              target_tags: this.selectedTags().length ? this.selectedTags() : null,
-              target_lists: this.selectedLists().length ? this.selectedLists() : null,
-              status: values.status,
-              fields: this.selectedFields(),
-              send_confirmation: !!values.send_confirmation,
-              send_alert: !!values.send_alert,
-              form_type: values.form_type,
+            const result = (await this.formsSvc.add({ ...sent, form_type: values.form_type })) as {
+              id: string;
+              slug?: string | null;
             };
-            const result = (await this.formsSvc.add(payload)) as { id: string; slug?: string | null };
             // From here on this is that page: saving again must not create a second one.
             this.formId.set(result.id);
             this.formSlug.set(result.slug ?? null);
@@ -377,18 +378,7 @@ export class FundraisingFormComponent implements OnInit {
             else void this.router.navigate(['/donation-pages', result.id]);
           } else {
             const id = this.formId()!;
-            const payload = {
-              name: values.name?.trim() ?? '',
-              description: values.description?.trim() || null,
-              redirect_url: values.redirect_url?.trim() || null,
-              target_tags: this.selectedTags().length ? this.selectedTags() : null,
-              target_lists: this.selectedLists().length ? this.selectedLists() : null,
-              status: values.status,
-              fields: this.selectedFields(),
-              send_confirmation: !!values.send_confirmation,
-              send_alert: !!values.send_alert,
-            };
-            await this.formsSvc.update(id, payload);
+            await this.formsSvc.update(id, changedValues(this.stored, sent));
             keepOnlyLaterChanges();
             this.alertSvc.showSuccess('Donation page updated.');
             saved = true;
@@ -411,23 +401,41 @@ export class FundraisingFormComponent implements OnInit {
     return saved;
   }
 
+  /** The fields of the form as the server takes them. */
+  private values() {
+    const raw = this.payload();
+    return {
+      name: raw.name?.trim() ?? '',
+      description: raw.description?.trim() || null,
+      redirect_url: raw.redirect_url?.trim() || null,
+      target_tags: this.selectedTags().length ? this.selectedTags() : null,
+      target_lists: this.selectedLists().length ? this.selectedLists() : null,
+      status: raw.status,
+      fields: this.selectedFields(),
+      send_confirmation: !!raw.send_confirmation,
+      send_alert: !!raw.send_alert,
+    };
+  }
+
   public canDeactivate(): Promise<boolean> {
     const name = this.payload().name || 'this donation page';
     return this.unsavedChanges.confirmDiscardIfDirty(name, () => this.save(() => undefined));
   }
 
+  /** The campaign of the stored page, which may not be the selected one; its lists are the ones on offer. */
+  private pageCampaignId: string | undefined;
+
   protected async loadLists(): Promise<void> {
     const end = this._loading.begin();
     this.listsState.set('loading');
     try {
-      const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
+      const result = await this.listsSvc.getAll({
+        campaignId: this.pageCampaignId,
+        startRow: 0,
+        endRow: MAX_PAGE_SIZE,
+      });
       const rows = Array.isArray(result?.rows) ? result.rows : [];
-      this.availableLists.set(
-        rows.map((row: any) => ({
-          id: String(row.id),
-          name: String(row.name),
-        })),
-      );
+      this.availableLists.set(toTargetLists(rows));
       this.listsState.set('loaded');
     } catch (err) {
       console.error('Failed to load lists', err);
@@ -446,6 +454,8 @@ export class FundraisingFormComponent implements OnInit {
     try {
       const record = (await this.formsSvc.getById(id)) as any;
       if (!record) throw new Error('This donation page could not be found.');
+      this.pageCampaignId = record.campaign_id ? String(record.campaign_id) : undefined;
+      void this.loadLists();
       const fields = typeof record.fields === 'string' ? JSON.parse(record.fields) : record.fields;
       this.formSlug.set(record.slug ?? null);
       this.loadedAsDraft.set(record.status === 'draft');
@@ -464,6 +474,7 @@ export class FundraisingFormComponent implements OnInit {
       if (Array.isArray(fields)) this.selectedFields.set(fields);
       // What was loaded is what is saved — anything the user changes from here is unsaved work.
       this.savedSelections.set(this.currentSelections());
+      this.stored = this.values();
       this.pageState.set('loaded');
     } catch (err) {
       console.error('Failed to load page details', err);

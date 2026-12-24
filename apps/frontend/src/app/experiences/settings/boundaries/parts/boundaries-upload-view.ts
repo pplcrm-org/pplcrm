@@ -139,7 +139,7 @@ export class BoundariesUploadViewComponent {
     this.saving.set(true);
     try {
       const fileId = await this.boundaries.uploadOriginalFile(file);
-      const created = await this.boundaries.uploadSet({
+      const { unreadable_count: leftOut, ...created } = await this.boundaries.uploadSet({
         ...this.state.setInputFromForm(),
         file_id: fileId,
         name_property: this.state.uploadPayload().nameProperty,
@@ -149,6 +149,13 @@ export class BoundariesUploadViewComponent {
       this.alerts.showSuccess(
         `${created.label} added with ${created.feature_count.toLocaleString()} areas. Matching your households against it has been queued.`,
       );
+      if (leftOut > 0) {
+        const areas = leftOut === 1 ? '1 area was' : `${leftOut.toLocaleString()} areas were`;
+        const outlines = leftOut === 1 ? 'its outline' : 'their outlines';
+        this.alerts.showWarn(
+          `${areas} left out because ${outlines} could not be read. Draw what is missing on the map, or export the file again, delete this map and add the new file.`,
+        );
+      }
       await this.state.openMap(created);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not add that map.'));

@@ -30,6 +30,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import type { JurisdictionId, SeatAreaSuggestionType } from '../../../../../../../libs/common/src';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { OrgModeService } from '../../../services/org-mode.service';
@@ -109,14 +110,31 @@ const MULTI_MEMBER_JURISDICTIONS: readonly JurisdictionId[] = ['us_state', 'us_l
  */
 const AREA_SUGGESTION_LIMIT = 8;
 
+/** Saved together: these fields describe one seat, and the server checks them as one. */
+const OFFICE_GROUP = [
+  [
+    'jurisdiction',
+    'office_region',
+    'office_locality',
+    'chamber',
+    'seat_type',
+    'seat_name',
+    'seat_position',
+    'seat_label_override',
+    'office_title',
+  ],
+] as const;
+
 interface SeatArea {
   name: string;
   set_id: string | null;
+  /** The area's code on that map. Two areas of one map can share a name; see `CampaignAreaInputObj`. */
+  code: string | null;
 }
 
 /** The same text for the same areas, whatever order they were chosen in. */
 function areasKey(areas: readonly SeatArea[]): string {
-  return JSON.stringify(areas.map((area) => JSON.stringify([area.name, area.set_id])).sort());
+  return JSON.stringify(areas.map((area) => JSON.stringify([area.name, area.set_id, area.code])).sort());
 }
 
 /**
@@ -205,6 +223,8 @@ export class CampaignFormComponent implements OnInit {
 
   /** The areas this campaign represents (see below). `set_id` is the map a name came from, null when typed. */
   protected readonly seatAreas = signal<SeatArea[]>([]);
+  /** The campaign as loaded or last saved, without its areas. A save sends the differences. */
+  private stored: UpdateCampaignType | null = null;
   /** The areas as last read or saved; they are chosen in a list of their own, not in the form. */
   private readonly savedAreas = signal<readonly SeatArea[]>([]);
   protected readonly unsavedChanges = injectUnsavedChanges(
@@ -333,6 +353,18 @@ export class CampaignFormComponent implements OnInit {
       .slice(0, AREA_SUGGESTION_LIMIT);
   });
 
+  /** The names more than one suggestion has, lower-cased. Their buttons show the code as well. */
+  private readonly repeatedAreaNames = computed(() => {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const { name } of this.areaSuggestions()) {
+      const key = name.toLowerCase();
+      if (seen.has(key)) repeated.add(key);
+      seen.add(key);
+    }
+    return repeated;
+  });
+
   /** True when what has been typed is not among the suggestions, so "add it anyway" is the answer. */
   protected readonly canAddTypedArea = computed<boolean>(() => {
     const typed = this.areaDraft().name.trim();
@@ -421,6 +453,7 @@ export class CampaignFormComponent implements OnInit {
 
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) done.preventDefault();
+    if (this.saving()) return false;
 
     this.form().markAsTouched();
     if (this.form().invalid()) return false;
@@ -449,6 +482,7 @@ export class CampaignFormComponent implements OnInit {
         this.campaignsSvc.triggerRefresh();
         this.detail.set(result);
         this.form().reset();
+        this.rememberStored();
         this.savedAreas.set(this.seatAreas());
         await this.refreshCampaignContext();
         this.alerts.showSuccess('Campaign created');
@@ -456,11 +490,7 @@ export class CampaignFormComponent implements OnInit {
         else if (!stayPut) await this.router.navigate(['/workspace/campaigns']);
       } else {
         const payload: UpdateCampaignType = {
-          name: raw.name.trim() || undefined,
-          description: raw.description.trim() || null,
-          notes: raw.notes.trim() || null,
-          startdate: raw.startdate || null,
-          enddate: raw.enddate || null,
+          ...this.generalFields(),
           // A workspace that runs no elections never sees the office card, so it has no answers to
           // send. Sending the form's defaults instead would overwrite what is already stored.
           //
@@ -471,7 +501,8 @@ export class CampaignFormComponent implements OnInit {
           // campaign itself has always known its areas.
           ...(this.isElectoral() ? this.officeFields(this.isNew() || this.areasLoaded()) : {}),
         };
-        const result = await this.campaignsSvc.update(existingId, payload);
+        const stored = this.stored && { ...this.stored, seat_areas: [...this.savedAreas()] };
+        const result = await this.campaignsSvc.update(existingId, changedValues(stored, payload, OFFICE_GROUP));
         this.campaignsSvc.triggerRefresh();
         this.detail.set(result);
         this.savedAreas.set(this.seatAreas());
@@ -507,6 +538,22 @@ export class CampaignFormComponent implements OnInit {
     }
   }
 
+  private rememberStored(): void {
+    this.stored = { ...this.generalFields(), ...this.officeFields(false) };
+  }
+
+  /** The fields of the name card as an update takes them. */
+  private generalFields(): UpdateCampaignType {
+    const raw = this.payload();
+    return {
+      name: raw.name.trim() || undefined,
+      description: raw.description.trim() || null,
+      notes: raw.notes.trim() || null,
+      startdate: raw.startdate || null,
+      enddate: raw.enddate || null,
+    };
+  }
+
   /**
    * The nine office fields as the API takes them.
    *
@@ -514,17 +561,23 @@ export class CampaignFormComponent implements OnInit {
    * are `other` and `district`, which is exactly what the database would default to anyway.
    */
   /** Add an area, either chosen from a map (with its set) or typed by hand (without one). */
-  protected addArea(name: string, setId: string | null): void {
+  protected addArea(name: string, setId: string | null, code: string | null = null): void {
     const trimmed = name.trim();
     if (trimmed === '' || this.atAreaLimit()) return;
     if (this.chosenAreaKeys().has(trimmed.toLowerCase())) return;
-    this.seatAreas.update((areas) => [...areas, { name: trimmed, set_id: setId }]);
+    this.seatAreas.update((areas) => [...areas, { name: trimmed, set_id: setId, code }]);
     this.areaDraft.set({ name: '' });
   }
 
   /** Add exactly what was typed, for an area no map offers — the ordinary case for a ward. */
   protected addTypedArea(): void {
     this.addArea(this.areaDraft().name, null);
+  }
+
+  /** What a suggestion's button says: the name, and the code when another suggestion has the same name. */
+  protected suggestionLabel(suggestion: SeatAreaSuggestionType): string {
+    const repeated = suggestion.code !== null && this.repeatedAreaNames().has(suggestion.name.toLowerCase());
+    return repeated ? `${suggestion.name} (${suggestion.code})` : suggestion.name;
   }
 
   protected removeArea(name: string): void {
@@ -599,7 +652,7 @@ export class CampaignFormComponent implements OnInit {
       // and sends an empty list — which clears any areas left behind by an earlier district answer.
       ...(includeAreas
         ? {
-            seat_areas: atLarge ? [] : this.seatAreas().map((area) => ({ name: area.name, set_id: area.set_id })),
+            seat_areas: atLarge ? [] : [...this.seatAreas()],
           }
         : {}),
     };
@@ -661,6 +714,9 @@ export class CampaignFormComponent implements OnInit {
       seat_label_override: this.text(c, 'seat_label_override'),
       office_title: this.text(c, 'office_title'),
     });
+    // Before the values are remembered: an answer that is dropped here was not changed by the user.
+    this.dropAnswersThatNoLongerApply(this.jurisdiction(), this.isAtLarge());
+    this.rememberStored();
 
     // The areas live in their own table, so they are fetched rather than read off the campaign row.
     const id = c['id'];
@@ -680,7 +736,7 @@ export class CampaignFormComponent implements OnInit {
     void this.campaignsSvc
       .getAreas(campaignId)
       .then((areas) => {
-        const stored = areas.map((area) => ({ name: area.name, set_id: area.set_id }));
+        const stored = areas.map(({ name, set_id, code }) => ({ name, set_id, code }));
         this.seatAreas.set(stored);
         this.savedAreas.set(stored);
         this.areasLoaded.set(true);

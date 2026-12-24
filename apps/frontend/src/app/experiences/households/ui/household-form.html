@@ -38,7 +38,11 @@
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->
-      <form (submit)="$event.preventDefault()" class="flex flex-col gap-6 lg:col-span-2">
+      <form
+        (submit)="$event.preventDefault()"
+        [attr.inert]="saving() ? '' : null"
+        class="flex flex-col gap-6 lg:col-span-2"
+      >
         <fieldset
           [disabled]="isLoading() || waitingForRecord() || (household()?.is_placeholder ?? false)"
           class="flex flex-col gap-6"

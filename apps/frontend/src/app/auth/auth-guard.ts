@@ -3,6 +3,7 @@ import type { CanActivateFn } from '@angular/router';
 import { RedirectCommand, Router } from '@angular/router';
 
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { mayOpenApp } from './auth-utils';
 
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
@@ -17,7 +18,7 @@ export const authGuard: CanActivateFn = () => {
     return router.navigateByUrl('/signin');
   }
 
-  if (!user.email_verified) {
+  if (!mayOpenApp(user)) {
     return router.navigateByUrl(`/signin?verificationPending=true&email=${encodeURIComponent(user.email)}`);
   }
 

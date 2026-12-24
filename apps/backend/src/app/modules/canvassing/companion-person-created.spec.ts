@@ -149,7 +149,7 @@ describe('a person added at the door', () => {
     await post(op);
     expect(await enrolledIn(w, onAnyTag)).toEqual([ack?.person_id]);
     expect(await toZapier('person_tag_added')).toEqual([
-      { person_id: ack?.person_id, tag_name: 'Added at door', tag_type: 'tag' },
+      { person_id: ack?.person_id, tag_name: 'added at door', tag_type: 'tag' },
     ]);
   });
 

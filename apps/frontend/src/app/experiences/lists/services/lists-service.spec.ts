@@ -169,6 +169,17 @@ describe('ListsService', () => {
       );
     });
 
+    it('reads every campaign the user may see when the page asks for that', async () => {
+      mockApi.lists.getAllWithCounts.query.mockResolvedValue({ rows: [], count: 0 });
+
+      await service.getAll({ limit: 1000 } as any, { allCampaigns: true });
+
+      expect(mockApi.lists.getAllWithCounts.query).toHaveBeenCalledWith(
+        { limit: 1000 },
+        { signal: (service as any).ac.signal },
+      );
+    });
+
     it('exports only the lists of the active campaign', async () => {
       mockApi.exports = { queue: { mutate: vi.fn().mockResolvedValue({ id: '1' }) } };
 

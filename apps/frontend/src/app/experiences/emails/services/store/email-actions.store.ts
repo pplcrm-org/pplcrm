@@ -183,6 +183,8 @@ export class EmailActionsStore {
 
   public async saveDraft(input: DraftPayload): Promise<{ id: string }> {
     const saved = await this.svc.saveDraft(input);
+    // Said once, for a new draft.
+    if (!input.id) this.sayWhereDraftIs(input.campaignId);
     // The draft is saved, so its id goes back to the compose window whatever the reload does.
     // Without the id the next save would create a second draft instead of updating this one.
     const inDrafts = this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS;
@@ -211,7 +213,7 @@ export class EmailActionsStore {
       try {
         created = await this.svc.sendEmail(input);
       } catch (e) {
-        this.reportSendFailure(e);
+        this.reportSendFailure(e, input);
         throw e;
       }
     } finally {
@@ -282,7 +284,7 @@ export class EmailActionsStore {
     try {
       // The inbox has loaded the campaign context before anything can be composed; reading it
       // without ensureLoaded() keeps this check from starting a load of its own.
-      const campaignId = this.campaignContext.activeCampaignId();
+      const campaignId = input.campaignId ?? this.campaignContext.activeCampaignId();
       if (!campaignId) return true;
       const res = await this.svc.api.emails.checkRecipients.mutate(
         { campaignId, addresses },
@@ -329,11 +331,20 @@ export class EmailActionsStore {
     }
   }
 
+  /** The Drafts folder shows the selected campaign, so a draft filed in another one is not in it. */
+  private sayWhereDraftIs(campaignId: string | undefined): void {
+    if (!campaignId || campaignId === this.campaignContext.activeCampaignId()) return;
+    const name = this.campaignContext.campaigns().find((c) => c.id === campaignId)?.name;
+    if (!name) return;
+    this.alerts.showInfo(`Your draft is in the campaign “${name}”. Select that campaign to find it in Drafts.`);
+  }
+
   /** Shows why a send failed and, when the route kept the text in a draft, reloads Drafts. */
-  private reportSendFailure(e: unknown): void {
+  private reportSendFailure(e: unknown, input: ComposePayload): void {
     this.alerts.showError(getUserErrorMessage(e, 'Could not send the email. Please try again.'));
     // The route kept the text in a draft: show it in the Drafts count (and list, when open).
     if (draftIdOfSendError(e)) {
+      if (!input.draftId) this.sayWhereDraftIs(input.campaignId);
       void this.refreshAfterChange({
         folder: this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS,
         counts: true,

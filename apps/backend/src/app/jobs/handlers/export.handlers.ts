@@ -14,7 +14,6 @@ import { findUserToNotify } from '../../lib/tenant-members';
 import {
   LONG_STATEMENT_TIMEOUT_MS,
   WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS,
-  errorMessageOf,
   executeWithStatementTimeout,
   withStatementTimeout,
 } from '../../lib/statement-timeout';
@@ -30,6 +29,7 @@ import {
   EXPORT_TABLE_COLUMNS,
   electoralExportColumns,
   isComputedPersonColumn,
+  type ComputedPersonColumn,
   resolveExportColumns,
   type ElectoralExportColumn,
 } from '../../modules/exports/export-tables';
@@ -38,6 +38,7 @@ import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { PERSON_ADDRESS_SQL, PERSON_NAME_SQL } from '../../modules/persons/repositories/persons-grid-query.repo';
 import { PersonsRepo } from '../../modules/persons/repositories/persons.repo';
+import { householdNotPlaceholderCondition } from '../../modules/households/repositories/households-grid-query.repo';
 import { HouseholdRepo } from '../../modules/households/repositories/households.repo';
 import { CompaniesRepo } from '../../modules/companies/repositories/companies.repo';
 import { TagsRepo } from '../../modules/tags/repositories/tags.repo';
@@ -124,13 +125,14 @@ const FILTERED_PAGE_FETCHERS: Record<
 
 /**
  * Tables whose page leaves out some records, with the page's own condition: archived tasks and
- * past events unless they are asked for, and deleted users always. An export with no filters
- * applies it here; a filtered one gets it from the page's query.
+ * past events unless they are asked for, and deleted users and the household for people without an
+ * address always. An export with no filters applies it here; a filtered one gets it from the page's query.
  */
 const PAGE_CONDITIONS: Readonly<Record<string, (archived: boolean) => RawBuilder<boolean>>> = {
   tasks: taskArchiveCondition,
   volunteer_events: eventArchiveCondition,
   authusers: userNotDeletedCondition,
+  households: householdNotPlaceholderCondition,
 };
 
 /**
@@ -298,10 +300,18 @@ const ofPersonsHousehold = (value: string): RawBuilder<string | null> =>
   sql<string | null>`(SELECT ${sql.raw(value)} FROM households
     WHERE households.id = persons.household_id AND households.tenant_id = persons.tenant_id)`;
 
-/** The People grid's Name and Address columns, with the same text the grid shows. */
-const PERSON_COMPUTED_COLUMNS: Readonly<Record<'name' | 'address', RawBuilder<string | null>>> = {
+/** The People grid's Name and Address columns, with the same text the grid shows, and the parts of the address. */
+const PERSON_COMPUTED_COLUMNS: Readonly<Record<ComputedPersonColumn, RawBuilder<string | null>>> = {
   name: sql<string | null>`${sql.raw(PERSON_NAME_SQL)}`,
   address: ofPersonsHousehold(PERSON_ADDRESS_SQL),
+  street_num: ofPersonsHousehold('households.street_num'),
+  apt: ofPersonsHousehold('households.apt'),
+  street1: ofPersonsHousehold('households.street1'),
+  street2: ofPersonsHousehold('households.street2'),
+  city: ofPersonsHousehold('households.city'),
+  state: ofPersonsHousehold('households.state'),
+  zip: ofPersonsHousehold('households.zip'),
+  country: ofPersonsHousehold('households.country'),
 };
 
 /**
@@ -659,10 +669,9 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
       }
     }
   } catch (err) {
+    // The worker may try again, so the row is not marked failed here: exportFailureHook does that once
+    // no attempt is left.
     logger.error({ err }, `Export job ${exportId} failed`);
-    await exportsRepo.updateStatus(exportId, tenantId, 'failed', {
-      error: exportFailureText(errorMessageOf(err)),
-    });
     throw err;
   }
 }

@@ -12,6 +12,7 @@ import {
   normForm,
   slugifyRecordName,
 } from '../../../../../../libs/common/src';
+import { BadRequestError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { uniqueSlug } from '../../lib/slug';
 import { WebFormsRepo } from './repositories/web-forms.repo';
@@ -25,6 +26,10 @@ import { PublicSubmissionService } from './services/public-submission.service';
 import { normalizeForm, safeJson } from './services/web-forms-shared';
 
 export { WORKSPACE_DAILY_SUBMISSION_LIMIT } from './services/public-submission.service';
+
+/** No name: the reader may not be allowed to open the campaign of the list. */
+const OTHER_CAMPAIGN_LIST =
+  'One of the lists belongs to another campaign. Remove it, and choose a list of the campaign that this form belongs to.';
 
 export class WebFormsController extends BaseController<'web_forms', WebFormsRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
@@ -47,8 +52,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return this.publicSubmission.getDonationFormPublic(tenantId, slug);
   }
 
-  public isCampaignArchived(form: { tenant_id: string; campaign_id: string }): Promise<boolean> {
-    return this.publicSubmission.isCampaignArchived(form);
+  public isClosedToVisitors(form: { tenant_id: string; campaign_id: string }): Promise<boolean> {
+    return this.publicSubmission.isClosedToVisitors(form);
   }
 
   public async submitFormPublic(
@@ -288,6 +293,11 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
    * targeting — the JSONB target_lists column is still dual-written during
    * the transition, but nothing reads it for behavior anymore). Ids that
    * don't resolve to a live list in the tenant are dropped.
+   *
+   * Only a static list of people keeps the people a form adds: the next refresh of a smart list
+   * replaces its members, and a list of households shows no person. Another list is refused unless the
+   * form already has it, so that such a form can still be saved. The same goes for a list of another
+   * campaign than the form's.
    */
   private async syncTargetLists(
     trx: Transaction<Models>,
@@ -299,6 +309,20 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     let liveIds: string[] = [];
     if (candidates.length > 0) {
       const rows = await this.getRepo().findLiveListIds(trx, { tenant_id: auth.tenant_id, ids: candidates });
+      const unsuitable = rows.filter((list) => list.is_dynamic || list.object !== 'people');
+      const campaignId = await this.getRepo().findCampaignId(trx, { tenant_id: auth.tenant_id, id: formId });
+      const foreign = rows.filter((list) => String(list.campaign_id) !== campaignId);
+      if (unsuitable.length + foreign.length > 0) {
+        const target = { tenant_id: auth.tenant_id, web_form_id: formId };
+        const present = new Set((await this.getRepo().findTargetListIds(trx, target)).map((r) => String(r.list_id)));
+        const added = unsuitable.find((list) => !present.has(String(list.id)));
+        if (added) {
+          throw new BadRequestError(
+            `Form responses can only be added to a static list of people. Remove "${added.name}", then save again.`,
+          );
+        }
+        if (foreign.some((list) => !present.has(String(list.id)))) throw new BadRequestError(OTHER_CAMPAIGN_LIST);
+      }
       liveIds = rows.map((r) => String(r.id));
     }
 

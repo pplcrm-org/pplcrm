@@ -7,12 +7,14 @@ import { EmailIngesterService } from '../emails/services/email-ingester.service'
 import {
   FolderRetryList,
   MailboxSyncRun,
+  MessageStarts,
   ProviderRefusedError,
   parseSyncState,
   recordFailedSave,
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
 import { MailboxReconnectRequiredError } from '../emails/services/mailbox-reconnect';
+import { bracketedAddress, splitAddressList } from '../../lib/mail/address-list';
 import { plainTextToHtml } from '../emails/services/email-body-text';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
@@ -144,6 +146,22 @@ function decodeText(bytes: Buffer, charset: string | null): string {
   return bytes.toString('utf8');
 }
 
+/** The usual ending where the second half of the MIME type is not one. */
+const ENDINGS: Partial<Record<string, string>> = {
+  'image/jpeg': 'jpg',
+  'image/svg+xml': 'svg',
+  'text/plain': 'txt',
+  'text/calendar': 'ics',
+  'message/rfc822': 'eml',
+};
+
+/** A file name for a part that has none: `image.png`, `attachment.ics`, or `attachment`. */
+function nameFromType(mimeType: string | undefined): string {
+  const [kind = '', format = ''] = (mimeType ?? '').split('/');
+  const ending = ENDINGS[mimeType ?? ''] ?? (/^[a-z0-9]{2,5}$/.test(format) ? format : '');
+  return `${kind === 'image' ? 'image' : 'attachment'}${ending ? `.${ending}` : ''}`;
+}
+
 export class GoogleSyncService {
   private readonly ingester: EmailIngesterService;
 
@@ -245,11 +263,18 @@ export class GoogleSyncService {
       // Process all messages fetched, then the ones earlier syncs could not save
       const listedIds = new Set(allMessageIds);
       const retryList = new FolderRetryList(state.retries[folder.label]);
+      const starts = new MessageStarts(run, state, { provider: 'google', tenantId, campaignId, folder: folder.label });
       const idsToSave = [...new Set([...allMessageIds, ...retryList.untriedIds()])];
       for (const [index, msgId] of idsToSave.entries()) {
         // Also before the first one: the listing above took time, and a disconnect or a reconnect
         // with another account must not have this run file the old account's mail.
         if (index % MESSAGES_BETWEEN_RUN_CHECKS === 0 && !(await run.isCurrent())) return { inserted };
+        const start = await starts.begin(msgId);
+        if (start === 'stop') return { inserted };
+        if (start === 'skip') {
+          retryList.resolve(msgId);
+          continue;
+        }
         try {
           const wasSaved = await this.syncMessageDetails(
             accessToken,
@@ -263,8 +288,10 @@ export class GoogleSyncService {
             run,
           );
           if (wasSaved) inserted++;
+          starts.end(msgId);
           retryList.resolve(msgId);
         } catch (err) {
+          starts.end(msgId);
           if (err instanceof ProviderRefusedError) {
             // Every further request would be refused as well. Keep this message and the ones not
             // reached yet for the next sync, without using up a try.
@@ -285,6 +312,7 @@ export class GoogleSyncService {
 
       state.positions[folder.label] = currentSyncTime;
       state.retries[folder.label] = retryList.toJSON();
+      delete state.started?.[folder.label];
 
       // Reconcile disappearances. Gmail has no tombstones, so the only way to notice a message that
       // is no longer in this label is to compare against what the server just returned. "No longer
@@ -381,8 +409,7 @@ export class GoogleSyncService {
     // Parse email addresses from "Name <email@domain.com>" format
     const extractEmail = (val: string | null): string | null => {
       if (!val) return null;
-      const match = val.match(/<([^>]+)>/);
-      return match ? (match[1] as string) : val.trim();
+      return bracketedAddress(val) ?? val.trim();
     };
 
     const fromEmail = extractEmail(fromVal);
@@ -428,13 +455,8 @@ export class GoogleSyncService {
 
     const parseRecipientHeader = (val: string | null, kind: 'to' | 'cc' | 'bcc') => {
       if (!val) return;
-      // Split by comma, respecting quotes
-      const list = val.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
-      list.forEach((item) => {
-        const trimmed = item.trim();
-        if (!trimmed) return;
-        const emailMatch = trimmed.match(/<([^>]+)>/);
-        const email = emailMatch ? (emailMatch[1] as string) : trimmed;
+      splitAddressList(val).forEach((trimmed) => {
+        const email = bracketedAddress(trimmed) ?? trimmed;
         const nameMatch = trimmed.match(/^([^<]+)/);
         let name = nameMatch ? (nameMatch[1] as string).trim() : null;
         if (name) {
@@ -493,16 +515,19 @@ export class GoogleSyncService {
       const filename = part.filename;
       const body = part.body;
 
-      if (filename && body?.attachmentId) {
+      // Some programs leave the name of a picture inside the message out.
+      if (body?.attachmentId) {
         const headers = part.headers ?? [];
         const contentDisposition =
           headers.find((h: any) => h.name.toLowerCase() === 'content-disposition')?.value ?? '';
-        const isInline = contentDisposition.toLowerCase().includes('inline');
         const contentIdHeader = headers.find((h: any) => h.name.toLowerCase() === 'content-id')?.value ?? '';
         const cid = contentIdHeader ? contentIdHeader.replace(/[<>]/g, '') : null;
+        // A part with a content id and no disposition is one that the body can show. Whether the body
+        // does show it is decided when the message is stored.
+        const isInline = contentDisposition ? contentDisposition.toLowerCase().includes('inline') : cid !== null;
 
         attachments.push({
-          filename,
+          filename: filename || nameFromType(mimeType),
           mimeType: part.mimeType,
           attachmentId: body.attachmentId,
           size: body.size ?? 0,

@@ -42,13 +42,6 @@ export class MapTeamsPersonsRepo extends BaseRepository<'map_teams_persons'> {
       .executeTakeFirst();
   }
 
-  public async deleteByPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
-    await this.getDelete(trx)
-      .where('tenant_id', '=', input.tenant_id)
-      .where('person_id', '=', input.person_id)
-      .executeTakeFirst();
-  }
-
   public async deleteByPersonIds(input: { tenant_id: string; person_ids: string[] }, trx?: Transaction<Models>) {
     if (!input.person_ids.length) return;
     await this.getDelete(trx)

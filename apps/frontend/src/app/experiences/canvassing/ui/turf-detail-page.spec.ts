@@ -82,6 +82,7 @@ function detail(overrides: Partial<TurfDetail> = {}): TurfDetail {
     status: 'in_field',
     list_id: null,
     list_name: null,
+    target_doors: null,
     campaign_name: 'Test campaign',
     boundary_name: 'W1',
     boundary_set_id: 'set-1',
@@ -201,6 +202,43 @@ describe('TurfDetailPage', () => {
     await open();
     expect(text()).toMatch(/Cut from ?The approved requests/);
     expect(text()).not.toContain('Built by hand');
+  });
+
+  // G4-4: such a turf was called "Built by hand", and its refresh was switched off.
+  describe('a turf cut from Everyone', () => {
+    const everyone = { list_id: null, list_name: null, target_doors: 60 };
+    const refreshButton = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) =>
+        b.textContent?.trim().startsWith('Refresh doors'),
+      );
+
+    it('says where its doors came from and offers the refresh', async () => {
+      svc.getTurfDetail.mockResolvedValue(detail({ ...everyone, doors: [], door_count: 0 }));
+      await open();
+      expect(text()).toContain('Everyone — the whole workspace');
+      expect(text().toLowerCase()).not.toContain('built by hand');
+      expect(refreshButton()?.textContent?.trim()).toBe('Refresh doors from Everyone');
+      expect(refreshButton()?.disabled).toBe(false);
+    });
+
+    it('refreshes after the question, which names Everyone', async () => {
+      const refreshFromList = vi
+        .fn()
+        .mockResolvedValue({ added: 2, removed: 0, boundary_map_missing: false, left_out: 0 });
+      Object.assign(svc, { refreshFromList });
+      svc.getTurfDetail.mockResolvedValue(detail(everyone));
+      await open();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(true);
+      await component['refreshFromList']();
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Re-read "Everyone"?' }));
+      expect(refreshFromList).toHaveBeenCalledWith('turf-1');
+    });
+
+    it('control: a turf built by hand has no refresh', async () => {
+      await open();
+      expect(text()).toContain('Built by hand');
+      expect(refreshButton()?.disabled).toBe(true);
+    });
   });
 
   describe('what the statuses are called', () => {

@@ -23,7 +23,7 @@ const ACCOUNT_LABEL: Record<MailboxProvider, string> = { google: 'Google', ms: '
 export class MailboxReconnectRequiredError extends PreconditionFailedError {
   constructor(provider: MailboxProvider, opts?: { cause?: unknown }) {
     super(
-      `${ACCOUNT_LABEL[provider]} no longer gives pplCRM access to this mailbox. Please reconnect it in Settings.`,
+      `${ACCOUNT_LABEL[provider]} no longer gives pplCRM access to this mailbox. Please reconnect it under Workspace → Email sync.`,
       undefined,
       opts,
     );
@@ -37,7 +37,10 @@ export function renewalFailedError(provider: MailboxProvider): PreconditionFaile
   );
 }
 
-/** The settings page with the Reconnect button. Only Admins and Owners can open it. */
+/**
+ * The settings page with the Reconnect button; `?campaign=` names the campaign of the mailbox, which
+ * may not be the one that is selected. Only Admins and Owners can open it.
+ */
 const RECONNECT_PATH = '/workspace/email-sync';
 
 interface MarkedMailbox {
@@ -94,7 +97,8 @@ async function notifyAdmins(db: Kysely<Models>, { provider, tenantId, campaignId
   const account = ACCOUNT_LABEL[provider];
   const mailbox = `${address ?? `The ${account} mailbox`}${campaign ? ` (${campaign.name})` : ''}`;
   const message = `${mailbox} has stopped syncing because ${account} no longer gives pplCRM access to it. Reconnect it to receive new email here.`;
-  const url = `${env.appUrl}${RECONNECT_PATH}`;
+  const link = `${RECONNECT_PATH}?campaign=${campaignId}`;
+  const url = `${env.appUrl}${link}`;
 
   await db
     .insertInto('notifications')
@@ -106,7 +110,7 @@ async function notifyAdmins(db: Kysely<Models>, { provider, tenantId, campaignId
         message,
         type: 'warning',
         read: false,
-        link: RECONNECT_PATH,
+        link,
       })),
     )
     .execute();

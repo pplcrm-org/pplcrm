@@ -2,11 +2,12 @@ import { Component, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { upgradeQuillHtml } from './legacy-quill-html';
 import { RichTextEditor } from './rich-text-editor';
-import { normalizeLinkUrl, videoEmbedUrl } from './rich-text-extensions';
+import { Video, normalizeLinkUrl, videoEmbedUrl } from './rich-text-extensions';
 
 describe('upgradeQuillHtml', () => {
   it('returns HTML with no Quill class unchanged', () => {
@@ -64,13 +65,43 @@ describe('videoEmbedUrl', () => {
     ['youtube.com/watch?feature=x&v=abc', 'https://www.youtube.com/embed/abc?showinfo=0'],
     ['https://youtu.be/abc', 'https://www.youtube.com/embed/abc?showinfo=0'],
     ['https://vimeo.com/12345', 'https://player.vimeo.com/video/12345/'],
-    ['https://example.org/embed/7', 'https://example.org/embed/7'],
+    ['https://www.youtube.com/shorts/abc_123?feature=share', 'https://www.youtube.com/embed/abc_123?showinfo=0'],
+    ['m.youtube.com/live/abc-123', 'https://www.youtube.com/embed/abc-123?showinfo=0'],
+    ['https://www.youtube.com/embed/abc?start=30', 'https://www.youtube.com/embed/abc?start=30'],
   ])('turns %s into an embed address', (raw, expected) => {
     expect(videoEmbedUrl(raw)).toBe(expected);
   });
 
-  it.each(['mailto:ada@example.org', 'javascript:alert(1)', ''])('refuses %s', (raw) => {
+  // G4-7: sanitizeHtml removes every other player when the text is shown, so the video would be lost.
+  it.each([
+    'mailto:ada@example.org',
+    'javascript:alert(1)',
+    '',
+    'https://example.org/embed/7',
+    'https://www.loom.com/embed/0123456789abcdef',
+    'https://www.youtube.com/@channel',
+  ])('refuses %s', (raw) => {
     expect(videoEmbedUrl(raw)).toBeNull();
+  });
+});
+
+describe('a video that is pasted or read from saved HTML', () => {
+  const read = (src: string): string => {
+    const editor = new Editor({
+      extensions: [StarterKit, Video],
+      content: `<p>a</p><iframe src="${src}"></iframe><p>b</p>`,
+    });
+    const html = editor.getHTML();
+    editor.destroy();
+    return html;
+  };
+
+  it('keeps a YouTube player', () => {
+    expect(read('https://www.youtube.com/embed/abc')).toContain('src="https://www.youtube.com/embed/abc"');
+  });
+
+  it('leaves out a player that would disappear after saving', () => {
+    expect(read('https://www.loom.com/embed/0123456789abcdef')).toBe('<p>a</p><p>b</p>');
   });
 });
 

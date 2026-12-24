@@ -9,6 +9,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -39,6 +40,7 @@ export class ListView implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly dates = inject(DateFormatService);
   protected loading = signal<boolean>(false);
   protected refreshing = signal<boolean>(false);
   protected memberCount = signal<number>(0);
@@ -217,7 +219,7 @@ export class ListView implements OnDestroy {
     if (!value) return '—';
     const date = value instanceof Date ? value : new Date(value);
     if (isNaN(date.getTime())) return '—';
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return this.dates.formatDateTime(date);
   }
 
   protected formatPercent(value: number | null | undefined): string {

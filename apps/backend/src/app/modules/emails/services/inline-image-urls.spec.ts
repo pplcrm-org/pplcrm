@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { signedEmailAttachmentUrl, verifyEmailAttachmentToken } from '../../../lib/signed-download';
-import { signInlineImageUrls } from './inline-image-urls';
+import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
+import { linkInlineImages, shownContentIds, signInlineImageUrls } from './inline-image-urls';
 
 const opts = { apiUrl: 'https://api.example.com', emailId: '42', tenantId: '7' };
 const stored = (emailId: string, cid: string): string =>
@@ -49,5 +50,31 @@ describe('signInlineImageUrls', () => {
   it('leaves other addresses alone', () => {
     const html = `${stored('43', 'logo')}<img src="https://elsewhere.example/a.png"><a href="https://api.example.com/api/emails/42/attachments/cid/logo">l</a>`;
     expect(signInlineImageUrls(html, opts)).toBe(html);
+  });
+});
+
+describe('linkInlineImages', () => {
+  const link = (html: string, cids: string[]): string =>
+    linkInlineImages(sanitizeHtml(html), { apiUrl: 'https://api.example.com', emailId: '42', cids });
+  const address = 'https://api.example.com/api/emails/42/attachments/cid';
+
+  it('links only the pictures that the email has', () => {
+    expect(link('<img src="cid:Logo"><img src="cid:other">', ['logo'])).toBe(
+      `<img src="${address}/logo"><img src="cid:other">`,
+    );
+    expect(link('<img src="cid:a&amp;b">', ['a&b'])).toBe(`<img src="${address}/a&amp;b">`);
+  });
+
+  // The sender writes both the body and the Content-ID, and the body is not cleaned after this step.
+  it.each([`<img src="cid:x' onerror=alert(1) y=">`, `<img alt="src='cid:x' onerror=alert(1) y=">`])(
+    'a quote inside %s does not add an attribute to the element',
+    (html) => {
+      expect(link(html, ['x'])).toBe(sanitizeHtml(html));
+    },
+  );
+
+  it('knows which Content-IDs the body shows as an image', () => {
+    const isShown = shownContentIds(sanitizeHtml('<img src="cid:Logo"><p>cid:text</p>'));
+    expect([isShown('logo'), isShown('text')]).toEqual([true, false]);
   });
 });

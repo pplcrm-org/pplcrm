@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark, withoutFormulaGuard } from './csv';
+import {
+  csvFromCells,
+  decodeCsvBytes,
+  escapeCsvCell,
+  withByteOrderMark,
+  withoutByteOrderMark,
+  withoutFormulaGuard,
+} from './csv';
 
 describe('escapeCsvCell', () => {
   it.each([
@@ -74,5 +81,24 @@ describe('withByteOrderMark', () => {
     expect(withByteOrderMark(once)).toBe(once);
     expect(withoutByteOrderMark(once)).toBe('Name');
     expect(withoutByteOrderMark('Name')).toBe('Name');
+  });
+});
+
+describe('decodeCsvBytes', () => {
+  const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+  it('reads UTF-8, and keeps the byte-order mark for the caller', () => {
+    expect(decodeCsvBytes(utf8('Zo\u00eb \u674e'))).toBe('Zo\u00eb \u674e');
+    expect(decodeCsvBytes(utf8('\uFEFFname'))).toBe('\uFEFFname');
+  });
+
+  it('reads bytes that are not UTF-8 as Windows-1252', () => {
+    // "Jos\u00e9" and the euro sign, as Excel's plain CSV choice writes them.
+    expect(decodeCsvBytes(Uint8Array.of(0x4a, 0x6f, 0x73, 0xe9, 0x20, 0x80))).toBe('Jos\u00e9 \u20ac');
+  });
+
+  it('reads the first part of a UTF-8 file that ends in the middle of a character', () => {
+    const cut = utf8('Zo\u00eb').slice(0, 3);
+    expect(decodeCsvBytes(cut, { cutOff: true })).toBe('Zo');
   });
 });

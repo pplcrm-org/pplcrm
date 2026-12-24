@@ -58,7 +58,7 @@ export const TasksRouter = router({
         .min(1, 'At least one ID is required')
         .max(MAX_BULK_IDS, 'Too many items selected for one action'),
     )
-    .mutation(({ input, ctx }) => tasks.deleteMany(ctx.auth.tenant_id, input)),
+    .mutation(({ input, ctx }) => tasks.deleteManyAndLog(ctx.auth.tenant_id, input, ctx.auth.user_id)),
   getAll: authProcedure.input(getAllOptions).query(({ input, ctx }) => tasks.getAllTasks(ctx.auth, input)),
   getArchived: authProcedure.input(getAllOptions).query(({ input, ctx }) => tasks.getArchivedTasks(ctx.auth, input)),
   exportCsv: authProcedure

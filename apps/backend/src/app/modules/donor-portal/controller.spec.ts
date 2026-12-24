@@ -857,6 +857,21 @@ describe('DonorPortalController (integration)', () => {
         expect(await donorMails()).toHaveLength(2);
       });
 
+      it('that a new card does not start the payments of a stopped gift again', async () => {
+        await db
+          .updateTable('donation_pledges')
+          .set({ status: 'unpaid' })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', pledgeId)
+          .execute();
+        await controller.confirmCardUpdate(link, 'cs_card_1');
+        const [mail] = await donorMails();
+        const text = String(mail['text']);
+        expect(text).not.toMatch(/next payment/i);
+        expect(text).toContain('Payments for this gift have stopped, and this change does not start them again.');
+        expect(text).toContain('cancel this monthly gift');
+      });
+
       it('nothing when Stripe refuses the change', async () => {
         platform.subscriptionUpdate.mockRejectedValue(new Error('card declined'));
         await expect(controller.confirmCardUpdate(link, 'cs_card_1')).rejects.toThrow();

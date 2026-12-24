@@ -37,6 +37,7 @@ import {
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
 
 /** For the calls whose failure this page shows itself. */
 const QUIET = { skipErrorHandler: true };
@@ -166,7 +167,7 @@ export class HouseholdFilterGrid {
 
   protected col: ColDef[] = [
     {
-      field: 'address',
+      field: 'household',
       headerName: 'Address',
       valueGetter: (params: any) => {
         const data = params?.data;
@@ -181,7 +182,7 @@ export class HouseholdFilterGrid {
         return parts.join(', ').trim() || 'No household assigned';
       },
     },
-    { field: 'people_count', headerName: 'People' },
+    { field: 'persons_count', headerName: 'People' },
     { field: 'tags', headerName: 'Tags' },
   ];
 
@@ -398,16 +399,28 @@ export class ListForm implements OnInit {
   }
 
   private async loadOnInit(): Promise<void> {
-    // The electoral rule field is labelled with the campaign's own word, so the context has to be
-    // loaded before the picker is drawn.
-    await this.campaignCtx.ensureLoaded();
-    const id = this.route.snapshot.paramMap.get('id');
     const mode = this.route.snapshot.data['mode'] as 'new' | 'edit' | undefined;
+    const id = mode === 'edit' ? this.route.snapshot.paramMap.get('id') : null;
+    // Set before anything is read, so the address of a stored list never shows the form of a new one.
     this.isNew.set(mode !== 'edit');
-    if (id && mode === 'edit') {
-      this.id.set(id);
-      await this.loadList();
+    this.id.set(id);
+    // The edit form has no rule picker, so it does not wait for the campaigns.
+    if (id) return this.loadList();
+    // The electoral rule field of a new list is labelled with the campaign's own word. A failure costs
+    // that word only, and the app-wide message reports it.
+    try {
+      await this.campaignCtx.ensureLoaded();
+    } catch (err) {
+      console.error('Failed to load the campaigns for the rule labels', err);
     }
+  }
+
+  /** The name and description of the stored list as loaded or last saved. A save sends the differences. */
+  private stored: UpdateListType | null = null;
+
+  private values(): UpdateListType {
+    const { name, description } = this.payload();
+    return { name, description: description || null };
   }
 
   protected async loadList() {
@@ -425,6 +438,7 @@ export class ListForm implements OnInit {
           object: list.object === 'households' ? 'households' : 'people',
           is_dynamic: list.is_dynamic === true,
         });
+        this.stored = this.values();
 
         const definition = list.definition as any;
         if (definition) {
@@ -686,7 +700,7 @@ export class ListForm implements OnInit {
       doneFn = done;
     }
 
-    // Every field is sent, so saving a form that was never filled in would erase the record.
+    // Without the stored values every field would be sent, and an empty form would erase the record.
     if (this.loadState() !== 'loaded') {
       this.alertSvc.showError('This list has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
@@ -709,6 +723,7 @@ export class ListForm implements OnInit {
     }
 
     const formValue = this.payload();
+    const values = this.values();
     const listId = this.id();
     if (!this.isNew() && !listId) return false;
 
@@ -730,17 +745,14 @@ export class ListForm implements OnInit {
       payload.definition = { filterModel: { tags_expression: rules }, advancedFilterModel: rules };
       savePromise = this.listsSvc.add(payload);
     } else {
-      const payload: UpdateListType = {
-        name: formValue.name,
-        description: formValue.description || null,
-      };
-      savePromise = this.listsSvc.update(listId ?? '', payload, QUIET);
+      savePromise = this.listsSvc.update(listId ?? '', changedValues(this.stored, values), QUIET);
     }
 
     try {
       await savePromise;
       // Nothing is unsaved any more: without this the leave guard asks about the name just saved.
       this.form().reset();
+      this.stored = values;
       this.savedRules.set(rules);
       this.alertSvc.showSuccess(this.isNew() ? 'List added' : 'List updated');
       this.listsRefresh.trigger();
@@ -795,6 +807,7 @@ export class ListForm implements OnInit {
     try {
       await this.listsSvc.delete(id);
       this.listsRefresh.trigger();
+      this.form().reset(); // there is nothing left to save, so leaving must not ask
       this.alertSvc.showSuccess('List deleted');
       await this.router.navigate(['/lists']);
     } catch (err) {

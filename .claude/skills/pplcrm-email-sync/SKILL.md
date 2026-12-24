@@ -192,8 +192,21 @@ folder with >~10k changes re-read the same pages forever). A cut-off **first** s
 `resume-initial:<window start ms>:<url>` so the next run keeps the 48h per-message check and skips
 the sweep.
 
+**One message cannot stop a mailbox for good.** `MessageStarts` (same file) stores under `_started`, in
+the stored position, which message is being processed and how often that was begun without an end. A
+message that ended the process `MAX_UNFINISHED_STARTS` times is left out and logged.
+
 ## Body and attachment decoding
 
+- **HTML is measured before it is cleaned** (`lib/mail/html-limits.ts`: depth, parts, attributes per
+  element), and the cleaning is stopped after 5 seconds (`lib/time-limit.ts`), because no count holds
+  every kind of slow HTML. Without this one message can block the API for minutes. Received
+  mail above a limit is stored as text with a notice; mail that a user writes is refused
+  (`sanitizeComposedHtml`), never altered silently. Address headers go through
+  `lib/mail/address-list.ts`, which reads them once; do not split them with a regular expression.
+- Pictures inside a body are linked when it is read (`linkInlineImages` in `getEmailBody`), not only when
+  it is stored, so a message that leaves Spam shows them. This runs AFTER cleaning: match double quotes
+  only, or a quote in the sender's `cid:` value adds an attribute to the element.
 - Plain-text-only bodies are escaped and wrapped (`plainTextToHtml` in `email-body-text.ts`) before
   being treated as HTML — DOMPurify used to strip `<jane@x.org>` and collapse line breaks. Graph is
   also sent `Prefer: outlook.body-content-type="html"`.
@@ -264,9 +277,13 @@ download is free, and the file then survives the message being deleted upstream.
   the composer warns before sending to a do-not-contact recipient (`emails.checkRecipients`:
   person DNC for email, or a `spam_complaint`/`manual` suppression; bounces and unsubscribes do not
   count).
+- **Campaign of an answer:** a reply, a forward and their drafts belong to the campaign of the email
+  they answer, not to the selected one. The client sends that campaign; the server decides with
+  `campaignForAnswer` (`inbox-campaign-scope.ts`), for `/send` and for a new draft. A user limited to
+  another campaign gets a 403. A stored draft keeps its campaign.
 - **Reply threading:** Reply / Reply all send `inReplyToEmailId` (+ `replyAll`), resolved in
-  `routes/reply-threading.ts` within tenant + the send's campaign (not found → sent as a new
-  conversation, no error). Gmail gets `In-Reply-To` / `References` and the original's `threadId`;
+  `routes/reply-threading.ts` within tenant + the original's campaign (original no longer
+  exists → sent as a new conversation, no error). Gmail gets `In-Reply-To` / `References` and the original's `threadId`;
   Graph creates the draft with `createReply` / `createReplyAll` on the original `ms:` id, then PATCHes
   our subject, body and recipients (404 → normal unthreaded path). Message-ID stays the first line
   of our stored `raw_headers` (the generated `internet_message_id` column reads it).

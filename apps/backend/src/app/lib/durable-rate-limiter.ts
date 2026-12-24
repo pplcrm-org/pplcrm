@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import { BaseRepository } from './base.repo';
 import { TooManyRequestsError } from '../errors/app-errors';
 import { logger } from '../logger';
-import { checkRateLimit } from './rate-limiter';
+import { checkRateLimit, forgetNewestHit } from './rate-limiter';
 import { runAcrossTenants } from './tenant-context';
 
 /**
@@ -120,6 +120,35 @@ export async function checkDurableRateLimit(
 export async function checkSharedRateLimit(key: string, limit: number, windowMs: number): Promise<void> {
   checkRateLimit(key, limit, windowMs);
   await checkDurableRateLimit(key, limit, windowMs);
+}
+
+/**
+ * As {@link checkSharedRateLimit}, for a limit on failures that many people share, such as everyone
+ * behind one office address. The attempt is counted before it runs, so that attempts sent at the same
+ * moment cannot all pass. Call the returned function when it succeeds: it takes this one attempt off
+ * the count again, and leaves the failures of others on it.
+ */
+export async function takeSharedAttempt(key: string, limit: number, windowMs: number): Promise<() => Promise<void>> {
+  // The attempt can end in a later window than the one it was counted in.
+  const start = windowStart(Date.now(), windowMs);
+  await checkSharedRateLimit(key, limit, windowMs);
+  return async () => {
+    forgetNewestHit(key);
+    try {
+      await unscopedDb((db) =>
+        db
+          .updateTable('rate_limits')
+          .set({ count: sql<number>`count - 1` })
+          .where('key', '=', key)
+          .where('window_start', '=', start)
+          .where('count', '>', 0)
+          .execute(),
+      );
+    } catch (err) {
+      // The attempt itself succeeded. It only stays on the count until the window ends.
+      logger.warn({ err, key }, 'Failed to take a successful attempt off a rate limit');
+    }
+  };
 }
 
 /** Read the current count for `key` without recording a hit. */

@@ -5,9 +5,8 @@ import { handleTriggerContactCreated, handleTriggerTagAdded } from './triggers.h
 
 /**
  * Both handlers unpack an import-enqueued payload and call the workflows controller once per
- * item, each in its own try/catch (see the handler file's doc comments): a bug in one person's
- * trigger evaluation must not stop the rest of the batch, and the loop must not throw back into
- * the job worker. The controller is imported dynamically inside the handler
+ * item: a failure for one person must not stop the rest of the batch, and must fail the job at the
+ * end, so that the worker runs it again. The controller is imported dynamically inside the handler
  * (`await import('../../modules/workflows/controller')`), so the whole module is mocked here
  * rather than spying on an instance -- `vi.mock` (hoisted above every import by the Vitest
  * transform, regardless of where it's written) intercepts that dynamic import too.
@@ -45,7 +44,7 @@ describe('handleTriggerContactCreated', () => {
     expect(triggerWorkflowMock).toHaveBeenNthCalledWith(3, 't1', 'p3', 'contact_created', null);
   });
 
-  it('keeps evaluating later people when an earlier trigger call throws, and does not throw itself', async () => {
+  it('keeps evaluating later people when an earlier trigger call throws, and then fails', async () => {
     triggerWorkflowMock
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('boom'))
@@ -56,7 +55,7 @@ describe('handleTriggerContactCreated', () => {
       person_ids: ['p1', 'p2', 'p3'],
     };
 
-    await expect(handleTriggerContactCreated(payload)).resolves.toBeUndefined();
+    await expect(handleTriggerContactCreated(payload)).rejects.toThrow('boom');
 
     expect(triggerWorkflowMock).toHaveBeenCalledTimes(3);
     expect(triggerWorkflowMock).toHaveBeenNthCalledWith(3, 't1', 'p3', 'contact_created', null);
@@ -97,7 +96,7 @@ describe('handleTriggerTagAdded', () => {
     expect(triggerTagAddedMock).toHaveBeenNthCalledWith(2, 't1', 'p2', 'tag-b', 'Donor');
   });
 
-  it('keeps evaluating later pairs when an earlier trigger call throws, and does not throw itself', async () => {
+  it('keeps evaluating later pairs when an earlier trigger call throws, and then fails', async () => {
     triggerTagAddedMock.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(undefined);
     const payload: JobPayloadOf<'trigger_tag_added'> = {
       type: 'trigger_tag_added',
@@ -108,7 +107,7 @@ describe('handleTriggerTagAdded', () => {
       ],
     };
 
-    await expect(handleTriggerTagAdded(payload)).resolves.toBeUndefined();
+    await expect(handleTriggerTagAdded(payload)).rejects.toThrow('boom');
 
     expect(triggerTagAddedMock).toHaveBeenCalledTimes(2);
     expect(triggerTagAddedMock).toHaveBeenNthCalledWith(2, 't1', 'p2', 'tag-b', 'Donor');

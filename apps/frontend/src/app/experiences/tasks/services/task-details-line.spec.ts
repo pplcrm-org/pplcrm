@@ -12,6 +12,7 @@ describe('taskDetailsLine', () => {
     ['<p>Tom &amp; Jerry</p>', 'Tom & Jerry'],
     ['Waiting on the printer quote', 'Waiting on the printer quote'],
     ['First line\nSecond line', 'First line'],
+    ['Reply to Ann Lee <ann@example.org>\nBook the hall', 'Reply to Ann Lee <ann@example.org>'],
   ])('reads the first line of %s', (details, line) => {
     expect(taskDetailsLine(details)).toBe(line);
   });

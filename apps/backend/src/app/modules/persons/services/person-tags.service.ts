@@ -69,8 +69,12 @@ export class PersonTagsService extends PersonsServiceBase {
                     .where('m.tag_id', '=', tagId),
                 ),
               ),
-            ),
+            )
+            // Two bulk tags of the same people wait for each other's rows in the same order.
+            .orderBy('p.id'),
         )
+        // Another request may be saving the same tag: its rows are not visible to the check above.
+        .onConflict((oc) => oc.columns(['tenant_id', 'person_id', 'tag_id']).doNothing())
         .returning('person_id')
         .execute();
       const personIds = inserted.map((r) => String(r.person_id));
@@ -177,6 +181,7 @@ export class PersonTagsService extends PersonsServiceBase {
     return result;
   }
 
+  /** Changes no team, whatever the tag is called: who can be in a team follows `volunteer_status`. */
   public async detachTag(input: {
     tenant_id: string;
     person_id: string;
@@ -236,40 +241,7 @@ export class PersonTagsService extends PersonsServiceBase {
       logger.error({ err: e }, 'Failed to announce a removed tag to Zapier');
     }
 
-    const isVolunteerTag = input.name.trim().toLowerCase() === 'volunteer';
-    if (!isVolunteerTag) {
-      return { removed_team_ids: [], removed_teams: [] };
-    }
-
-    const teams = await this.mapTeamsPersonsRepo.getTeamsForPerson({
-      tenant_id: input.tenant_id,
-      person_id: input.person_id,
-    });
-
-    if (!teams.length) {
-      return { removed_team_ids: [], removed_teams: [] };
-    }
-
-    await this.mapTeamsPersonsRepo.deleteByPerson({ tenant_id: input.tenant_id, person_id: input.person_id });
-
-    for (const team of teams) {
-      if (team.is_captain && team.team_id) {
-        await this.teamsRepo.clearCaptain({ tenant_id: input.tenant_id, team_id: team.team_id });
-      }
-    }
-
-    const removedTeams = teams
-      .filter((team) => team.team_id)
-      .map((team) => ({
-        id: team.team_id,
-        name: team.team_name ?? '',
-        was_captain: team.is_captain,
-      }));
-
-    return {
-      removed_team_ids: removedTeams.map((team) => team.id),
-      removed_teams: removedTeams,
-    };
+    return { removed };
   }
 
   private async addToMap(row: {

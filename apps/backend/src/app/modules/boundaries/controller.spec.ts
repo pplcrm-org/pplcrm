@@ -128,6 +128,15 @@ describe('BoundariesController', () => {
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
 
+  it('keeps the accented letters of a map name, without their accents, in its address', async () => {
+    const created = await controller.createDrawnSet(auth, {
+      label: 'Équipe Côté-Nord',
+      jurisdiction: 'other',
+      role: 'subdivision',
+    });
+    expect(created.slug).toBe('equipe-cote-nord');
+  });
+
   describe('validateSet', () => {
     it('reports a real pass over a layer with polygons', async () => {
       const setId = await makeSet('wards', 'drawn');

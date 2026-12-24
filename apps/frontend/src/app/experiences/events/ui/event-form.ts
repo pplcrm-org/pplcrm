@@ -26,6 +26,10 @@ import { EventsFrontendService } from '../services/events-frontend-service';
 import { injectTypedTimes } from './typed-times';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
+
+/** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
+const TOGETHER = [['start_time', 'end_time']] as const;
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
 function isZeroCapacity(capacity: number | null): boolean {
@@ -108,6 +112,8 @@ export class EventFormComponent implements OnInit {
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddEventObj);
   });
+  /** The event as loaded or last saved, as `values()` builds it. A save sends the differences. */
+  private stored: ReturnType<typeof this.values> | null = null;
   /** The collected fields as last loaded or saved; they are ticked in a picker, not in the form. */
   private readonly savedFields = signal<readonly string[]>(this.selectedFields());
   protected readonly unsavedChanges = injectUnsavedChanges(
@@ -311,6 +317,8 @@ export class EventFormComponent implements OnInit {
         this.selectedFields.set(event.fields);
         this.savedFields.set(event.fields);
       }
+      const [start, end] = [this.times.start(), this.times.end()];
+      this.stored = start && end ? this.values(start, end) : null;
       await this.loadTicketTypes();
     } catch (err) {
       this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load event');
@@ -339,8 +347,29 @@ export class EventFormComponent implements OnInit {
     );
   }
 
+  /** The fields of the form as the server takes them. */
+  private values(start: Date, end: Date) {
+    const raw = this.payload();
+    return {
+      name: raw.name.trim(),
+      slug: raw.slug.trim(),
+      description: raw.description?.trim() || null,
+      location_address: raw.location_address?.trim() || null,
+      start_time: start,
+      end_time: end,
+      capacity: raw.capacity ? Number(raw.capacity) : null,
+      contact_email: raw.contact_email?.trim() || null,
+      contact_phone: raw.contact_phone?.trim() || null,
+      is_published: !!raw.is_published,
+      send_reminder: !!raw.send_reminder,
+      send_registration_confirmation: !!raw.send_registration_confirmation,
+      fields: this.selectedFields(),
+    };
+  }
+
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) done.preventDefault();
+    if (this.saving()) return false;
     this.form().markAsTouched();
     if (this.form().invalid()) {
       focusFirstInvalidField(this.host.nativeElement);
@@ -376,22 +405,7 @@ export class EventFormComponent implements OnInit {
     this.saving.set(true);
     this.error.set(null);
 
-    const raw = this.payload();
-    const data = {
-      name: raw.name.trim(),
-      slug: raw.slug.trim(),
-      description: raw.description?.trim() || null,
-      location_address: raw.location_address?.trim() || null,
-      start_time,
-      end_time,
-      capacity: raw.capacity ? Number(raw.capacity) : null,
-      contact_email: raw.contact_email?.trim() || null,
-      contact_phone: raw.contact_phone?.trim() || null,
-      is_published: !!raw.is_published,
-      send_reminder: !!raw.send_reminder,
-      send_registration_confirmation: !!raw.send_registration_confirmation,
-      fields: this.selectedFields(),
-    };
+    const data = this.values(start_time, end_time);
 
     try {
       if (this.isNew()) {
@@ -402,11 +416,13 @@ export class EventFormComponent implements OnInit {
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
       } else {
-        await this.eventsFrontendSvc.update(this.id()!, data as UpdateEventType);
+        const changes = changedValues(this.stored, data, TOGETHER);
+        await this.eventsFrontendSvc.update(this.id()!, changes as UpdateEventType);
         this.eventsFrontendSvc.triggerRefresh();
         this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
+        this.stored = data;
         this.form().reset();
         if (typeof done === 'function') {
           done();

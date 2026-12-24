@@ -2,7 +2,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { TooManyRequestsError } from '../errors/app-errors';
 import { BaseRepository } from './base.repo';
-import { checkDurableRateLimit, consumeRateLimit, peekRateLimit, resetRateLimit } from './durable-rate-limiter';
+import {
+  checkDurableRateLimit,
+  consumeRateLimit,
+  peekRateLimit,
+  resetRateLimit,
+  takeSharedAttempt,
+} from './durable-rate-limiter';
 
 /**
  * The Postgres-backed limiter against the real database. Only `Date` is faked: the bucket start is
@@ -54,6 +60,28 @@ describe('durable rate limiter', () => {
     const key = newKey();
     await checkDurableRateLimit(key, 1, WINDOW_MS);
     await expect(checkDurableRateLimit(key, 1, WINDOW_MS)).rejects.toBeInstanceOf(TooManyRequestsError);
+  });
+
+  it('takeSharedAttempt counts an attempt until it succeeds, and leaves other attempts counted', async () => {
+    const key = newKey();
+    await takeSharedAttempt(key, 2, WINDOW_MS); // fails: never taken off
+    for (let i = 0; i < 5; i++) {
+      const succeeded = await takeSharedAttempt(key, 2, WINDOW_MS);
+      expect(await peekRateLimit(key, WINDOW_MS)).toBe(2);
+      await succeeded();
+    }
+    expect(await peekRateLimit(key, WINDOW_MS)).toBe(1);
+    await takeSharedAttempt(key, 2, WINDOW_MS);
+    await expect(takeSharedAttempt(key, 2, WINDOW_MS)).rejects.toBeInstanceOf(TooManyRequestsError);
+  });
+
+  it('a success that ends after its window does not change the count of the next one', async () => {
+    const key = newKey();
+    const succeeded = await takeSharedAttempt(key, 3, WINDOW_MS);
+    vi.setSystemTime(midHour(1));
+    await consumeRateLimit(key, 3, WINDOW_MS);
+    await succeeded();
+    expect(await peekRateLimit(key, WINDOW_MS)).toBe(1);
   });
 
   it('counts 10 concurrent calls exactly, so a limit of 5 admits exactly 5', async () => {

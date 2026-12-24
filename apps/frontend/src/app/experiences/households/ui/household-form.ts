@@ -18,6 +18,7 @@ import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 
 import type { Selectable } from 'kysely';
+import { changedValues } from '../../../shared/changed-values';
 import { HouseholdsService } from '../services/households-service';
 import { readHouseholdAreas, isWaitingForDailyLimit } from '../services/household-areas';
 import { Households, AddressType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -48,6 +49,9 @@ const EMPTY_FORM = {
 
 /** The address fields that decide the place on the map. A unit number does not move the building. */
 const LOCATION_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'] as const;
+
+/** Saved together: the parts of an address and its place on the map mean something only as a set. */
+const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 'lat', 'lng']] as const;
 
 function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>): string {
   return JSON.stringify(LOCATION_FIELDS.map((field) => address[field].trim()));
@@ -95,6 +99,8 @@ export class HouseholdForm {
     const id = this.household()?.id;
     return id == null ? null : String(id);
   });
+  /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
+  private stored: Partial<UpdateHouseholdsType> | null = null;
   protected readonly loadFailed = signal(false);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
 
@@ -314,7 +320,9 @@ export class HouseholdForm {
       await this.householdsSvc.delete(id);
       this.recordLists.reload('households');
       this.alertSvc.showSuccess('Household deleted');
-      if (this.recordId() === id) await this.router.navigate(['/households']);
+      if (this.recordId() !== id) return;
+      this.form().reset(); // there is nothing left to save, so leaving must not ask
+      await this.router.navigate(['/households']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -340,29 +348,12 @@ export class HouseholdForm {
 
   protected async save(done?: () => unknown, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
-    // Every field is sent, so saving a form that was never filled in would erase the record.
+    // Without the stored values every field would be sent, and an empty form would erase the record.
     if (this.waitingForRecord()) {
       this.alertSvc.showError('This household has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
     }
-    const raw = this.payload();
-    const outdated = this.locationOutdated();
-    const data: UpdateHouseholdsType = {
-      home_phone: raw.home_phone,
-      street_num: raw.street_num,
-      street1: raw.street1,
-      street2: raw.street2,
-      apt: raw.apt,
-      city: raw.city,
-      state: raw.state,
-      zip: raw.zip,
-      country: raw.country,
-      notes: raw.notes,
-      formatted_address: outdated ? null : raw.formatted_address || null,
-      type: outdated ? null : raw.type || null,
-      lat: outdated ? null : raw.lat || null,
-      lng: outdated ? null : raw.lng || null,
-    };
+    const data = this.values();
     if (!this.id()) {
       this.saving.set(true);
       const end = this._loading.begin();
@@ -395,7 +386,29 @@ export class HouseholdForm {
         this.saving.set(false);
       }
     }
-    return this.update(data, done);
+    return this.update(changedValues(this.stored, data, ADDRESS_GROUP), done);
+  }
+
+  /** The fields of the form as the server takes them. */
+  private values(): UpdateHouseholdsType {
+    const raw = this.payload();
+    const outdated = this.locationOutdated();
+    return {
+      home_phone: raw.home_phone,
+      street_num: raw.street_num,
+      street1: raw.street1,
+      street2: raw.street2,
+      apt: raw.apt,
+      city: raw.city,
+      state: raw.state,
+      zip: raw.zip,
+      country: raw.country,
+      notes: raw.notes,
+      formatted_address: outdated ? null : raw.formatted_address || null,
+      type: outdated ? null : raw.type || null,
+      lat: outdated ? null : raw.lat || null,
+      lng: outdated ? null : raw.lng || null,
+    };
   }
 
   /** The address may have had a household already: then no second one is made, and its own phone and notes are kept. */
@@ -527,6 +540,7 @@ export class HouseholdForm {
       notes: household.notes ?? '',
     });
     this.locatedAddress.set(locationKey(this.payload()));
+    this.stored = this.values();
     this.form().reset();
   }
 
@@ -544,6 +558,7 @@ export class HouseholdForm {
       this.recordLists.reload('households');
       // The form can show another household by now: it stays open, with what was typed for that one.
       if (this.recordId() !== id) return true;
+      this.stored = { ...this.stored, ...data };
       this.form().reset();
       done?.();
       return true;

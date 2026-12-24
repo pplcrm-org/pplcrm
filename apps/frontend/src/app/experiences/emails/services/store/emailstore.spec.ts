@@ -153,7 +153,7 @@ describe('EmailsStore.syncEmails', () => {
     [
       'must be reconnected',
       { ...google, failed: true, needsReconnect: true },
-      'Google sync failed. Reconnect the account under Settings → Email sync.',
+      'Google sync failed. Reconnect the account under Workspace → Email sync.',
     ],
   ])('shows an error, not success, for a mailbox that %s', async (_what, state, message) => {
     const { store, alerts } = await sync([[{ ...google, provider: 'Microsoft' }, state]]);

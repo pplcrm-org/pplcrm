@@ -28,6 +28,7 @@ function statsFixture() {
   return {
     unassignedCount: 0,
     totalOpenCount: 0,
+    statisticsOpenCount: 0,
     field: { doorsKnocked7d: 0, conversations7d: 0, turfsKnockingNow: 0 },
     userLive: [],
     contactsGrowth: [],

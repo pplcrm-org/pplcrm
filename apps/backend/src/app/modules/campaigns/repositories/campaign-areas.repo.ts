@@ -1,6 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { exactChamberFirst } from '../../../lib/gis/boundary-set-order';
 import type { SeatAreaSuggestionsType } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -58,7 +59,7 @@ export class CampaignAreasRepo extends BaseRepository<'campaign_areas'> {
       tenant_id: string;
       campaign_id: string;
       user_id: string;
-      areas: readonly { name: string; set_id: string | null }[];
+      areas: readonly { name: string; set_id: string | null; code: string | null }[];
     },
     trx: Transaction<Models>,
   ): Promise<void> {
@@ -70,6 +71,7 @@ export class CampaignAreasRepo extends BaseRepository<'campaign_areas'> {
           campaign_id: input.campaign_id,
           name: row.name,
           set_id: row.set_id,
+          code: row.code,
           createdby_id: input.user_id,
         })),
       )
@@ -78,17 +80,18 @@ export class CampaignAreasRepo extends BaseRepository<'campaign_areas'> {
 
   /**
    * The tenant's seat-area boundary sets for a jurisdiction. A region or chamber, when given,
-   * keeps the sets that name the same one and the sets that name none.
+   * keeps the sets that name the same one and the sets that name none. The map that decides whether an
+   * address is in the campaign's territory (`resolveSeatSetId`) comes first.
    */
   public findSeatAreaSets(input: {
     tenant_id: string;
     jurisdiction: SeatAreaSuggestionsType['jurisdiction'];
     region: string | undefined;
     chamber: SeatAreaSuggestionsType['chamber'];
-  }): Promise<Pick<BoundarySetRow, 'id' | 'label'>[]> {
+  }): Promise<Pick<BoundarySetRow, 'id' | 'label' | 'region'>[]> {
     let query = this.db
       .selectFrom('boundary_sets')
-      .select(['id', 'label'])
+      .select(['id', 'label', 'region'])
       .where('tenant_id', '=', input.tenant_id)
       .where('role', '=', 'seat_area')
       .where('jurisdiction', '=', input.jurisdiction);
@@ -101,7 +104,11 @@ export class CampaignAreasRepo extends BaseRepository<'campaign_areas'> {
       query = query.where((eb) => eb.or([eb('chamber', 'is', null), eb('chamber', '=', input.chamber ?? null)]));
     }
 
-    return query.execute();
+    return query
+      .orderBy(exactChamberFirst(input.chamber ?? null), 'desc')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
   }
 
   /** The ids, out of those given, of boundary sets that belong to the tenant. */

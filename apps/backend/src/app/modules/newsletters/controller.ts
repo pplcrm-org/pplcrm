@@ -17,8 +17,9 @@ import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { NewsletterEventsRepo } from './repositories/newsletter-events.repo';
 import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
-import { BadRequestError, ConflictError } from '../../errors/app-errors';
-import { readTargetListIds, notPeopleListsMessage } from './target-lists';
+import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
+import { RECORD_GONE_MESSAGE } from '../../lib/base.repo';
+import { OTHER_CAMPAIGN_LIST_MESSAGE, readTargetListIds, notPeopleListsMessage } from './target-lists';
 import { NewsletterDuplicateService } from './services/newsletter-duplicate.service';
 import { NewsletterReportService } from './services/newsletter-report.service';
 import type { NewsletterDeps } from './services/newsletter-service.base';
@@ -79,6 +80,11 @@ const AUTOSAVE_ALLOWED_FROM = ['draft'] as const;
 const AUTOSAVE_SCHEDULED_REFUSAL =
   'This newsletter was scheduled after you opened it here. Save draft would cancel its schedule, and it would not be sent.';
 
+/** Shown as a message, or in the composer's status line after "Not saved." The text stays on that page. */
+const CHANGED_SINCE_LOADED_REFUSAL =
+  'This newsletter was changed after you opened it here, so your changes were not saved. ' +
+  'Copy the text you want to keep, open the newsletter again and add it there.';
+
 export class NewslettersController extends BaseController<'newsletters', NewslettersRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
   private readonly eventsRepo = new NewsletterEventsRepo();
@@ -132,7 +138,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       if (hasLists) {
         await this.syncTargetLists(
           String(pending['tenant_id']),
-          String(result.id),
+          { id: String(result.id), campaign_id: String(result.campaign_id) },
           pending['target_lists'],
           String(pending['createdby_id'] ?? result.createdby_id),
           tx,
@@ -188,8 +194,15 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       id: string;
       row: OperationDataType<'newsletters', 'update'>;
     },
-    options: { skipActivity?: boolean } = {},
+    options: {
+      skipActivity?: boolean;
+      /** `updated_at` as the page last read it. Without it, as from an older page, nothing is compared. */
+      loadedAt?: Date;
+      /** The page sends the newsletter to its audience as soon as this save is done. */
+      beforeSend?: boolean;
+    } = {},
   ) {
+    const { loadedAt } = options;
     const isAutosave = options.skipActivity === true;
     const rowObj = input.row as Record<string, unknown>;
     // The current row is needed by both the frozen-content and the scheduling checks — fetch it
@@ -254,19 +267,32 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     const mayCancelSchedule = !isAutosave && rowObj['status'] === 'draft';
     let cancelsSchedule = false;
     const write = async (trx?: Transaction<Models>) => {
-      if (trx && mayCancelSchedule) {
-        cancelsSchedule = (await this.getRepo().holdStatus(input, trx)) === 'scheduled';
+      if (trx && (mayCancelSchedule || loadedAt)) {
+        const held = await this.getRepo().holdForUpdate(input, trx);
+        cancelsSchedule = mayCancelSchedule && held?.status === 'scheduled';
+        // A page saves the whole newsletter, so its old text would replace what was written since.
+        // The same person's own last change is no reason to refuse: the answer to that save may have
+        // been lost. Of a scheduled newsletter, Save draft cancels the schedule and says so, and an
+        // automatic save is refused below; sending or scheduling the old text is refused here.
+        const goesOut = !isAutosave && (options.beforeSend === true || rowObj['status'] === 'scheduled');
+        const isCompared = held?.status === 'draft' || (held?.status === 'scheduled' && goesOut);
+        const changedByOthers = isCompared && String(held.updatedby_id) !== String(rowObj['updatedby_id'] ?? '');
+        if (loadedAt && changedByOthers && held.updated_at.getTime() !== loadedAt.getTime()) {
+          // Somebody limited to one campaign is told only that a newsletter of another one is not there.
+          await this.getRepo().assertWithinPin({ tenant_id: input.tenant_id, ids: [input.id] }, trx);
+          throw new ConflictError(CHANGED_SINCE_LOADED_REFUSAL);
+        }
       }
       if (trx && scheduledIn != null) await this.holdCampaignForSchedule(input.tenant_id, scheduledIn, trx);
       const updated = isAutosave
         ? await this.getRepo().update(input, trx, AUTOSAVE_ALLOWED_FROM)
         : trx
-          ? await super.update(input, options, trx)
-          : await super.update(input, options);
+          ? await super.update(input, { ...options, allowMissing: true }, trx)
+          : await super.update(input, { ...options, allowMissing: true });
       if (trx && updated && setsLists) {
         await this.syncTargetLists(
           input.tenant_id,
-          input.id,
+          { id: input.id, campaign_id: String(updated.campaign_id) },
           rowObj['target_lists'],
           String(rowObj['updatedby_id'] ?? updated.createdby_id),
           trx,
@@ -274,13 +300,12 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       }
       return updated;
     };
-    const needsTransaction = setsLists || scheduledIn != null || mayCancelSchedule;
+    const needsTransaction = setsLists || scheduledIn != null || mayCancelSchedule || loadedAt !== undefined;
     const result = needsTransaction ? await this.getRepo().transaction().execute(write) : await write();
 
-    if ((setsStatus || isAutosave) && result === undefined) {
+    if (result === undefined) {
       // The write that sets a status only matches a row still in draft/scheduled (an automatic save:
-      // still in draft), so no row came back. Either the newsletter does not exist for this tenant (the
-      // generic update's ordinary "nothing to update" result, returned as before), or its status moved
+      // still in draft), so no row came back. Either the newsletter was deleted, or its status moved
       // on: it was scheduled, or a concurrent send claimed it after the read above. In that case nothing
       // was written, and the caller is told so instead of being shown a save that did not happen.
       const now = (await this.getOneById({ tenant_id: input.tenant_id, id: input.id })) as
@@ -294,6 +319,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
             : statusChangeRefusal(now['status']),
         );
       }
+      throw new NotFoundError(RECORD_GONE_MESSAGE);
     }
     return result && cancelsSchedule ? { ...result, schedule_cancelled: true } : result;
   }
@@ -347,15 +373,18 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
   /**
    * Replace the newsletter's map_newsletters_lists rows; ids that don't resolve to a live list in the
    * tenant are dropped. A list of households is refused: the recipient query reads people only, so
-   * including one would reach nobody and excluding one would exclude nobody.
+   * including one would reach nobody and excluding one would exclude nobody. A list of another campaign
+   * is refused too: only subscribers of the newsletter's own campaign receive it, so such a list would
+   * reach fewer people than it shows. One that the newsletter already has is kept, so that it can be saved.
    */
   private async syncTargetLists(
     tenant_id: string,
-    newsletterId: string,
+    newsletter: { id: string; campaign_id: string },
     rawTargetLists: unknown,
     actorId: string,
     trx: Transaction<Models>,
   ): Promise<void> {
+    const newsletterId = newsletter.id;
     const { include, exclude } = readTargetListIds(rawTargetLists);
 
     const candidates = [...new Set([...include, ...exclude])].filter((id) => /^\d+$/.test(id));
@@ -364,6 +393,12 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       const rows = await this.getRepo().findExistingLists({ tenant_id, ids: candidates }, trx);
       const notPeople = rows.filter((r) => r.object !== 'people').map((r) => r.name);
       if (notPeople.length > 0) throw new BadRequestError(notPeopleListsMessage(notPeople));
+      const foreign = rows.filter((r) => String(r.campaign_id) !== newsletter.campaign_id);
+      if (foreign.length > 0) {
+        const target = { tenant_id, newsletter_id: newsletterId };
+        const present = new Set((await this.getRepo().findTargetListModes(target, trx)).map((t) => String(t.list_id)));
+        if (foreign.some((r) => !present.has(String(r.id)))) throw new BadRequestError(OTHER_CAMPAIGN_LIST_MESSAGE);
+      }
       liveIds = new Set(rows.map((r) => String(r.id)));
     }
 

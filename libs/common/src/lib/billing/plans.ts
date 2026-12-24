@@ -270,7 +270,7 @@ export const PLANS: readonly PlanDef[] = [
       'Shared inbox with Gmail & Microsoft mailbox sync',
       'Forms & donations',
       'Automations & lists (segments)',
-      'API access & 300+ integrations',
+      'API access and integrations',
       'Volunteer management (teams & events)',
       'Email support',
     ],
@@ -702,7 +702,7 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
       },
       { label: 'Forms', values: { free: false, grassroots: true, movement: true } },
       { label: 'Donations', values: { free: false, grassroots: true, movement: true } },
-      { label: 'API access & 300+ integrations', values: { free: false, grassroots: true, movement: true } },
+      { label: 'API access and integrations', values: { free: false, grassroots: true, movement: true } },
       { label: 'Automations', values: { free: false, grassroots: true, movement: true } },
       { label: 'Lists (segments)', values: { free: false, grassroots: true, movement: true } },
       {

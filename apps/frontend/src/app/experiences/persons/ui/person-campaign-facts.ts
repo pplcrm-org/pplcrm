@@ -59,11 +59,14 @@ export class PersonCampaignFacts {
    * Facts a canvasser can record at a door (§13). Both live here rather than on the edit
    * form because both are standing rather than contact detail — and `deceased_at` in
    * particular belongs next to do-not-contact, which it sets.
+   *
+   * These two and the household are required: a page that left them out showed a deceased person
+   * as living, and offered to record the death again with today's date.
    */
-  readonly deceasedAt = input<string | null>(null);
-  readonly senior = input<boolean | null>(null);
+  readonly deceasedAt = input.required<Date | string | null>();
+  readonly senior = input.required<boolean | null>();
   /** The person's household (null = no address) — drives the yard-sign standing control. */
-  readonly householdId = input<string | null>(null);
+  readonly householdId = input.required<string | null>();
 
   protected readonly context = inject(CampaignContextService);
   private readonly orgMode = inject(OrgModeService);

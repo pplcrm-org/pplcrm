@@ -97,7 +97,7 @@ export function freeTierSetupMessage(email: string, policy: FromAddressPolicy): 
   if (!verified || verified.subuserAssociated === true) return null;
   return (
     `${verified.domain ?? 'Your domain'} is being set up for sending on the Free plan. If this takes more than a ` +
-    'few minutes, open Workspace → Domains and select Check DNS records.'
+    'few minutes, open Workspace → Domain verification and select Check DNS records.'
   );
 }
 
@@ -144,6 +144,6 @@ export function unsendableFromAddressMessage(email: string, policy: FromAddressP
   const domain = email.split('@')[1] ?? 'that domain';
   return (
     'Bulk email can only be sent from a domain you have verified, or from your own pplCRM sending ' +
-    `address. Verify ${domain} under Domains, or choose your pplCRM address and set this one as your Reply-to.`
+    `address. Verify ${domain} under Workspace → Domain verification, or choose your pplCRM address and set this one as your Reply-to.`
   );
 }

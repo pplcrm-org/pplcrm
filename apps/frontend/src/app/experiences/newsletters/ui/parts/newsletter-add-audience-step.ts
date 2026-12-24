@@ -3,7 +3,7 @@ import { FormField, type FieldTree } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 
-import { estimatedPeopleLabel, formatCount } from '../newsletter-add.helpers';
+import { ONLY_SUBSCRIBED_TEXT, estimatedPeopleLabel, formatCount } from '../newsletter-add.helpers';
 import {
   FROM_ADDRESS_COACH,
   FROM_NAME_COACH,
@@ -66,6 +66,7 @@ export class NewsletterAddAudienceStepComponent {
   protected readonly verifySenderLink = VERIFY_SENDER_LINK;
   protected readonly formatCount = formatCount;
   protected readonly estimatedPeopleLabel = estimatedPeopleLabel;
+  protected readonly onlySubscribedText = ONLY_SUBSCRIBED_TEXT;
 
   // --- Suggestion chips (a list/tag already used in one bucket isn't offered in it) ---
 

@@ -58,6 +58,13 @@ export class BulkActionsController {
     return 'Unnamed Record';
   }
 
+  /** A ticked row with its fields. A row of another page is held as an id only, so its record is read. */
+  private async withRecord(row: { id: string }): Promise<{ id: string } | null> {
+    if (Object.keys(row).length > 1) return row;
+    const record = await this.grid.readRecord(row.id);
+    return record && { ...record, id: row.id };
+  }
+
   public async confirmMerge() {
     const svc = this.grid.gridSvc as unknown as MergeableService;
     const mergeFn = svc.merge || svc.mergePersons || svc.mergeCompanies || svc.mergeHouseholds;
@@ -73,8 +80,12 @@ export class BulkActionsController {
       return;
     }
 
-    const [row1, row2] = selectedRows;
-    if (!row1 || !row2) return;
+    const [first, second] = selectedRows;
+    if (!first || !second) return;
+    const row1 = await this.withRecord(first);
+    if (!row1) return;
+    const row2 = await this.withRecord(second);
+    if (!row2) return;
     const name1 = this.getRowDisplayName(row1);
     const name2 = this.getRowDisplayName(row2);
 
@@ -189,8 +200,6 @@ export class BulkActionsController {
     this.grid.clearAllSelection();
     this.reloadOtherLists();
     await this.grid.reloadAfterChange();
-    // Nothing listens to a removed grid, and its outputs throw.
-    if (!this.grid.isDestroyed()) this.grid.rowsDeleted.emit();
   }
 
   public doConfirmDelete() {
@@ -307,7 +316,7 @@ export class BulkActionsController {
           .replace('.csv', '')
           .replace(/-/g, '_')) as QueueExportInputType['entity'],
       options,
-      columns: this.visibleColumnFields(),
+      columns: this.exportColumnFields(),
       fileName: this.grid.config.messages.exportFileName,
       ...(selectedIds ? { selectedIds } : {}),
     });
@@ -331,17 +340,19 @@ export class BulkActionsController {
       });
   }
 
-  private visibleColumnFields(): string[] {
+  /** The fields a CSV holds: those of the columns that are not hidden, each once, with their `exportParts`. */
+  private exportColumnFields(): string[] {
     const visibility = this.grid.colVisibility();
-    return this.grid.colDefsWithEdit
-      .map((col) => (typeof col.field === 'string' ? col.field : null))
-      .filter((field): field is string => !!field && visibility[field] !== false);
+    const fields = this.grid.colDefsWithEdit
+      .filter((col) => !!col.field && visibility[col.field] !== false)
+      .flatMap((col) => [col.field ?? '', ...(col.exportParts ?? [])]);
+    return [...new Set(fields)];
   }
 
-  /** These rows, with the columns that are not hidden. Reads through valueGetter, because a
+  /** These rows, with the columns of an export. Reads through valueGetter, because a
    * column such as a person's Name is computed and is not a property of the row. */
   private tableForExport(gridRows: GridRow[]): GridExportTable {
-    const columns = this.visibleColumnFields();
+    const columns = this.exportColumnFields();
     const rows = gridRows.map((row) =>
       columns.map((field) => {
         const col = this.grid.getColDefById(field);

@@ -32,7 +32,7 @@
   </div>
   }
 
-  <form class="grid gap-6" (submit)="save($event)" novalidate>
+  <form class="grid gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
     <pc-card>
       <div class="grid gap-4 sm:grid-cols-3">
         <pc-input

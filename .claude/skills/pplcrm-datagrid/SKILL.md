@@ -30,6 +30,7 @@ providers: [
 Template: `<pc-datagrid title="Teams" [colDefs]="col" [disableDelete]="false" [disableView]="false"
 [addRoute]="'add'" plusIcon="add-group">`. Toolbar features are opt-in/out via inputs —
 `disableDelete`/`disableView`/`disableExport`/`disableImport`/`disableMerge`/`disableRefresh`,
+`disableBulkTag` (leaves "Add tag" out of the bulk bar; set it when the records have no tags, as Companies does),
 `allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon`,
 `showColumnsButton` (the toolbar Columns picker; off for fixed-column grids like Donations),
 `showQueryBuilder` (the Advanced-query-builder entry points; off keeps simple filters) — read the
@@ -94,6 +95,9 @@ via `anyFilterActive()`) · Filter-panel (query builder) · │ · Columns · Ar
 `+ New {noun}` button **outside** the group, always right-most. The Tags/Issues/Lists icon buttons were removed from
 the desktop toolbar (the mobile toolbar still has its own combined filter dropdown).
 
+The query builder edits a draft (`advFilter.draftRoot`). Only Apply copies it into `advFilterRoot`,
+which requests, exports, the selection and the chips read. Do not bind the builder to `advFilterRoot`.
+
 The All/Donors/Volunteers segmented control (`narrowTypeOptions`/`showNarrowTypeFilter`) is still
 a shared capability but is **no longer wired on the People grid** — donor/volunteer are tag
 filters. To re-enable a segmented control on some grid, pass `[narrowTypeOptions]`.
@@ -103,7 +107,8 @@ filters. To re-enable a segmented control on some grid, pass `[narrowTypeOptions
 `{ field, headerName, editable }` is the common case. Also supported: `valueFormatter`
 (display), `valueGetter`/`valueSetter` (read/write indirection), `cellRenderer` (returns string
 or `HTMLElement`), `cellClass`, `comparator`, `hide`, `tagColumn`, `onCellClicked`,
-`isCellInteractive`. Props beyond that interface are silently ignored — don't paste AG Grid
+`isCellInteractive`, `sortable: false` (for a column the list query cannot sort by: the server drops
+an unknown sort without an error, so the heading must not offer one). Props beyond that interface are silently ignored — don't paste AG Grid
 options and expect them to work. Rows are `GridRow = Record<string, unknown>` (`types.ts`);
 formatters/getters receive `CellParams` (`data`, `value`, `newValue`, `colDef`).
 
@@ -121,11 +126,24 @@ gate. `totalCountAll` comes from the response `count`; paging math derives from 
 
 ### Reloading a grid after something writes a row
 
-The grid re-fetches its current page when `AbstractAPIService.refreshCount` increments, which is
-what `svc.triggerRefresh()` does (`datagrid.ts` constructor effect). So an add/edit page calls
-`triggerRefresh()` on the entity service after saving, and the list grid picks it up — including
-while it sits detached in the route-reuse cache (`data: { shouldReuse: true }`), because the
-effect runs when the view is shown again.
+The grid re-fetches the pages it holds (`datagrid.ts` constructor effect on `changeMark`) when:
+
+- `AbstractAPIService.refreshCount` increments, which is what `svc.triggerRefresh()` does. So an
+  add/edit page calls `triggerRefresh()` on the entity service after saving;
+- its kept page (`data: { shouldReuse: true }`) is shown again (`CachedPageShownService`). A save
+  in this tab raises `refreshCount`; a public form, a colleague or a background job does not, so
+  the visit itself is the trigger. A save made while the page was hidden plus the visit is one
+  request, and the first visit makes no second one;
+- the user presses Refresh, or a bulk action finishes.
+
+Page, filters, sort, selection, scroll position and undo history stay. While a cell is being edited
+the reload waits, and an answer that arrives during an edit or after a save is dropped and asked
+for again. Ticked rows that no longer exist (or no longer match) are unticked.
+
+**Totals outside the grid** (summary sentence, grain tabs, tiles) belong to the page. Load them on
+the grid's `(reloading)` output, which fires once for each reload above and never for the first
+load, for paging or for a filter change. Guard the request with `createRequestGuard()` so a slow
+older answer cannot replace a newer one. Do not add your own `refreshCount` effect for them.
 
 **Trap — a component-scoped entity service breaks that.** Most entity services are root
 singletons, so any component can reach the grid's instance. The donations grid instead provides
@@ -155,7 +173,9 @@ to `name` (`shouldBlockEdit`).
 Selection state is a `selectedIdSet` in `GridStoreService`; `selectAllMatching()` asks the
 backend for **all ids matching the current filters** (not just the page), enabling the
 "all N matching" selection sentence and bulk actions. Delete/export run through
-`ConfirmDialogService` with copy from the config token.
+`ConfirmDialogService` with copy from the config token. A CSV holds the visible columns; a column whose
+text is put together from other fields (People's Name and Address) names them in `exportParts`, and
+the CSV gets those too, so the file can be imported again.
 
 On record open the grid calls `captureRecordNavContext(entityKey)` →
 `fetchCtrl.selectAllMatching()` → `recordNav.setContext(entityKey, ids, count)`. That context is

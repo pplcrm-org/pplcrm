@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from 'kysely';
+import type { Kysely, Transaction, Updateable } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
 
@@ -10,18 +10,31 @@ import { logger } from '../../../logger';
 export const MAX_SAVE_TRIES = 10;
 
 /**
+ * How often reading one message may be started without reaching an end before it is left out. A start
+ * without an end means that the process stopped in the middle, so this message may be the reason. The
+ * folder's position is stored only after the whole folder, and without this count the message would be
+ * read again, with the same result, after every restart. A few are allowed because the process also
+ * stops for other reasons, such as a deployment.
+ */
+export const MAX_UNFINISHED_STARTS = 3;
+
+/**
  * Where the lists live inside the stored position JSON (`delta_link`), beside the folder names.
  * A folder's list and its position must be written as one value: two runs of the same mailbox can
  * overlap, and whichever saves last must leave a position and a list that describe the same moment.
  */
 const RETRY_KEY = '_retry';
+/** Where the unfinished starts live, beside the lists. */
+const STARTED_KEY = '_started';
 
-/** Message id → how many syncs have already failed to save it. */
+/** Message id → how many syncs have already failed to save it, or have started to read it. */
 type TriesById = Record<string, number>;
 
 export interface SyncState<TPosition> {
   positions: Record<string, TPosition>;
   retries: Record<string, TriesById>;
+  /** Per folder, the messages whose reading was started and has not ended. */
+  started?: Record<string, TriesById>;
 }
 
 /** The provider turned the request away for reasons that have nothing to do with the message. */
@@ -57,26 +70,89 @@ export function parseSyncState<TPosition>(
     if (folder !== RETRY_KEY && isPosition(value)) state.positions[folder] = value;
   }
 
-  const lists = parsed[RETRY_KEY];
-  if (isRecord(lists)) {
-    for (const [folder, list] of Object.entries(lists)) {
-      if (!isRecord(list)) continue;
-      const tries: TriesById = {};
-      for (const [id, count] of Object.entries(list)) {
-        if (typeof count === 'number') tries[id] = count;
-      }
-      state.retries[folder] = tries;
-    }
-  }
+  state.retries = readCounts(parsed[RETRY_KEY]);
+  const started = readCounts(parsed[STARTED_KEY]);
+  if (Object.keys(started).length > 0) state.started = started;
   return state;
 }
 
+/** Counts per message, per folder. Anything else in the stored value is left out. */
+function readCounts(stored: unknown): Record<string, TriesById> {
+  const counts: Record<string, TriesById> = {};
+  if (!isRecord(stored)) return counts;
+  for (const [folder, list] of Object.entries(stored)) {
+    if (!isRecord(list)) continue;
+    const byId: TriesById = {};
+    for (const [id, count] of Object.entries(list)) {
+      if (typeof count === 'number') byId[id] = count;
+    }
+    counts[folder] = byId;
+  }
+  return counts;
+}
+
+/** The folders that have at least one message, under `key`; nothing when there are none. */
+function storedCounts(key: string, counts: Record<string, TriesById>): Record<string, unknown> {
+  const filled = Object.entries(counts).filter(([, byId]) => Object.keys(byId).length > 0);
+  return filled.length > 0 ? { [key]: Object.fromEntries(filled) } : {};
+}
+
 export function serializeSyncState<TPosition>(state: SyncState<TPosition>): string {
-  const lists = Object.entries(state.retries).filter(([, tries]) => Object.keys(tries).length > 0);
   return JSON.stringify({
     ...state.positions,
-    ...(lists.length > 0 ? { [RETRY_KEY]: Object.fromEntries(lists) } : {}),
+    ...storedCounts(RETRY_KEY, state.retries),
+    ...storedCounts(STARTED_KEY, state.started ?? {}),
   });
+}
+
+/**
+ * Notes in the stored position, before a message of one folder is read, that its reading starts.
+ *
+ * It protects against a message that ends the process: then no error can be caught or counted, and
+ * the folder's position is not stored. The note is a database write per message, which is little
+ * beside the provider request and the rows that a message costs.
+ */
+export class MessageStarts<TPosition> {
+  private readonly counts: Map<string, number>;
+  /** The state as it was before this folder. The caller changes its own copy while it reads. */
+  private readonly before: SyncState<TPosition>;
+
+  constructor(
+    private readonly run: Pick<MailboxSyncRun, 'noteStart'>,
+    state: SyncState<TPosition>,
+    private readonly context: { provider: 'google' | 'ms'; tenantId: string; campaignId: string; folder: string },
+  ) {
+    this.before = { positions: { ...state.positions }, retries: { ...state.retries }, started: { ...state.started } };
+    this.counts = new Map(Object.entries(state.started?.[context.folder] ?? {}));
+  }
+
+  /**
+   * 'read': the start is noted, read the message now. 'skip': it was started too often and never
+   * ended, leave it out. 'stop': the connection changed, the run must end.
+   */
+  public async begin(messageId: string): Promise<'read' | 'skip' | 'stop'> {
+    const starts = this.counts.get(messageId) ?? 0;
+    if (starts >= MAX_UNFINISHED_STARTS) {
+      // It stays counted until the folder's position is stored, in case another message of the
+      // folder ends the process too.
+      logger.error(
+        { ...this.context, messageId, starts },
+        'Mailbox sync leaves out a message: the process stopped each time while reading it',
+      );
+      return 'skip';
+    }
+    this.counts.set(messageId, starts + 1);
+    const state: SyncState<TPosition> = {
+      ...this.before,
+      started: { ...this.before.started, [this.context.folder]: Object.fromEntries(this.counts) },
+    };
+    return (await this.run.noteStart(serializeSyncState(state))) ? 'read' : 'stop';
+  }
+
+  /** The reading ended, with a saved message or with an error that was caught. */
+  public end(messageId: string): void {
+    this.counts.delete(messageId);
+  }
 }
 
 /**
@@ -295,13 +371,28 @@ export class MailboxSyncRun {
    */
   public async checkpoint(deltaLink: string): Promise<boolean> {
     const now = new Date();
-    const set = {
+    return this.write({
       delta_link: deltaLink,
       synced_at: now,
       last_sync_error: null,
       last_sync_error_at: null,
       updated_at: now,
-    };
+    });
+  }
+
+  /**
+   * Store which message the run is about to read (see MessageStarts). It proves nothing about the
+   * connection, so `synced_at` and the last error stay as they are. Same condition and same answer as
+   * `checkpoint`.
+   */
+  public async noteStart(deltaLink: string): Promise<boolean> {
+    return this.write({ delta_link: deltaLink, updated_at: new Date() });
+  }
+
+  /** Write to the connection row, only while it is still as this run last saw it. */
+  private async write(
+    set: Updateable<Models['google_oauth_tokens' | 'ms_oauth_tokens']> & { delta_link: string },
+  ): Promise<boolean> {
     const saved =
       this.provider === 'google'
         ? await this.db
@@ -331,7 +422,7 @@ export class MailboxSyncRun {
       );
       return false;
     }
-    this.expectedDeltaLink = deltaLink;
+    this.expectedDeltaLink = set.delta_link;
     return true;
   }
 }

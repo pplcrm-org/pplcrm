@@ -86,6 +86,7 @@ function detail(overrides: Partial<TurfDetail> = {}): TurfDetail {
     status: 'in_field',
     list_id: null,
     list_name: null,
+    target_doors: null,
     campaign_name: 'Test campaign',
     campaign_id: 'camp-1',
     boundary_name: 'W1',

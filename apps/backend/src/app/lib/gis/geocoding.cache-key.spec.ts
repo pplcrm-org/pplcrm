@@ -14,6 +14,8 @@ import { geocodeAndMapHousehold } from './geocoding';
  */
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
+/** Written out: entries stored under this key must keep answering, whatever `fingerprintFull` does. */
+const BUILDING_KEY = '100 main street ottawa on k1a 0a1';
 const BUILDING = { street_num: '100', street1: 'Main St', city: 'Ottawa', state: 'ON', zip: 'K1A 0A1' } as const;
 
 describe('geocodeAndMapHousehold cache key', () => {
@@ -97,7 +99,7 @@ describe('geocodeAndMapHousehold cache key', () => {
       .select('address_fp')
       .where('tenant_id', '=', tenantId)
       .execute();
-    expect(keys.map((k) => k.address_fp)).toEqual([fingerprintFull(BUILDING)]);
+    expect(keys.map((k) => k.address_fp)).toEqual([BUILDING_KEY]);
   });
 
   it('still answers from a cache entry written under the earlier key for an address with no apt', async () => {
@@ -105,7 +107,7 @@ describe('geocodeAndMapHousehold cache key', () => {
       .insertInto('geocode_cache')
       .values({
         tenant_id: tenantId,
-        address_fp: fingerprintFull(BUILDING) ?? '',
+        address_fp: BUILDING_KEY,
         status: 'success',
         lat: 45.1,
         lng: -75.1,
@@ -117,6 +119,21 @@ describe('geocodeAndMapHousehold cache key', () => {
     await geocodeAndMapHousehold(await addHousehold({}), tenantId, ctx.trx);
 
     expect(googleCalls).not.toHaveBeenCalled();
+  });
+
+  it('looks up two streets in another alphabet separately', async () => {
+    for (const street1 of ['Ερμού', 'Αιόλου']) {
+      const id = await addHousehold({});
+      await ctx.trx
+        .updateTable('households')
+        .set({ street1 })
+        .where('id', '=', id)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      await geocodeAndMapHousehold(id, tenantId, ctx.trx);
+    }
+
+    expect(googleCalls).toHaveBeenCalledTimes(2);
   });
 
   it('keeps units written in street2 apart, because street2 is sent to Google', async () => {

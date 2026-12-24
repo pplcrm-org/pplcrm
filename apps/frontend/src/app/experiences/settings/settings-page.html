@@ -215,6 +215,13 @@
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [formField]="section.form[field.controlName]"
               />
+              } @case ('time') {
+              <input
+                [id]="field.controlName"
+                type="time"
+                class="input input-bordered focus:input-primary w-full bg-base-200/30"
+                [formField]="section.form[field.controlName]"
+              />
               } @case ('day-toggles') {
               <div class="flex flex-wrap gap-1.5 pt-0.5" role="group" [attr.aria-label]="field.config.label">
                 @for (day of dayChips; track day.value) {
@@ -506,7 +513,7 @@
                 </svg>
                 Microsoft Office 365
               </h3>
-              <pc-ms-sync-settings></pc-ms-sync-settings>
+              <pc-ms-sync-settings [campaign]="campaign()"></pc-ms-sync-settings>
             </div>
 
             <!-- Google Suite Card -->
@@ -532,7 +539,7 @@
                 </svg>
                 Google Suite (Gmail)
               </h3>
-              <pc-google-sync-settings></pc-google-sync-settings>
+              <pc-google-sync-settings [campaign]="campaign()"></pc-google-sync-settings>
             </div>
           </div>
           } @case ('campaigns') {

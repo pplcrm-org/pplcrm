@@ -87,6 +87,15 @@ describe('demo datasets', () => {
     }
   });
 
+  // G8-6: "not home" is a result for one resident. Volunteers record "no answer" for a door.
+  it('records every door result without a resident as one the volunteer app has for a door', () => {
+    const doorResults: readonly string[] = ['conversation', 'no_answer', 'inaccessible', 'refused', 'moved'];
+    const knocks = seeded.flatMap(([, dataset]) => dataset.turfs.flatMap((turf) => turf.knocks ?? []));
+    const atDoor = knocks.filter((knock) => !knock.person).map((knock) => knock.outcome);
+    expect(atDoor.length).toBeGreaterThan(0);
+    expect([...new Set(atDoor)].filter((outcome) => !doorResults.includes(outcome))).toEqual([]);
+  });
+
   const packs: [string, PlacePack][] = Object.entries(PLACE_PACKS);
 
   /**

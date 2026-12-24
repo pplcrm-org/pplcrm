@@ -31,6 +31,13 @@ describe('taskEmailDetails', () => {
     expect(details.text).not.toContain('x()');
   });
 
+  // G4-1: the New task page stores the description as it was typed.
+  it('keeps the lines and the text between angle brackets of a description typed as plain text', () => {
+    const details = taskEmailDetails('Reply to Ann Lee <ann@example.org>\nBook the hall');
+    expect(String(details.html)).toBe('<p>Reply to Ann Lee &lt;ann@example.org&gt;<br>Book the hall</p>');
+    expect(details.text).toBe('Reply to Ann Lee <ann@example.org>\nBook the hall');
+  });
+
   it.each([null, undefined, '', '<p></p>', '<script>alert(1)</script>'])(
     'shows "None" for an empty description (%s)',
     (value) => {

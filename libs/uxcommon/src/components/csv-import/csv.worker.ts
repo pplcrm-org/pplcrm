@@ -1,6 +1,6 @@
 // CSV/TSV parsing web worker (shared)
 // Receives: { type: 'parse', text: string }
-// Posts: { type: 'result', headers: string[], rows: Array<Record<string,string>> } or { type: 'error', message }
+// Posts: { type: 'result', headers: string[], rows: string[][] } or { type: 'error', message }
 //
 // The tokenizer parses the whole text with quote-aware state, so a quoted field may
 // contain the delimiter and line breaks and still counts as ONE record — matching the
@@ -23,7 +23,8 @@ const MAX_QUOTED_CELL_LINES = 500;
 
 export interface ParsedCsv {
   headers: string[];
-  rows: Array<Record<string, string>>;
+  /** The cells of each row in file order, like the server's records. Two columns can have one heading. */
+  rows: string[][];
 }
 
 /** One tokenized record: its trimmed cells plus the raw source text it came from. */
@@ -151,16 +152,14 @@ export function parseCsvText(text: string): ParsedCsv {
 
   const headerRecord = records.find((r) => !!r.raw && !PAGE_MARKER.test(r.raw));
   const headers = headerRecord ? headerRecord.cells : [];
-  const rows: Array<Record<string, string>> = [];
+  const rows: string[][] = [];
 
   for (const record of records) {
     if (!record.raw) continue;
     if (headerRecord && record.raw === headerRecord.raw) continue; // header + repeated header lines
     if (PAGE_MARKER.test(record.raw)) continue;
     if (record.cells.every((c) => !c || c.trim().length === 0)) continue;
-    const row: Record<string, string> = {};
-    headers.forEach((h, idx) => (row[h] = record.cells[idx] ?? ''));
-    rows.push(row);
+    rows.push(record.cells);
   }
 
   return { headers, rows };

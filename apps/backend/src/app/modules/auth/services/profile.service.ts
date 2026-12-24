@@ -11,6 +11,8 @@ import {
   TourStateObj,
   isAuthRole,
   canChangeAnotherUsersEmail,
+  effectiveAuthRole,
+  isEmailChangePending,
   isPrivilegedRole,
 } from '../../../../../../../libs/common/src';
 import type {
@@ -100,7 +102,17 @@ export class AuthProfileService extends AuthServiceBase {
       throw new UnauthorizedError();
     }
     const options = {
-      columns: ['id', 'email', 'first_name', 'role', 'campaign_id', 'verified', 'passkey_setup_dismissed_at'],
+      columns: [
+        'id',
+        'email',
+        // The app stays open while a changed address waits for confirmation, so that it can be undone.
+        'previous_email',
+        'first_name',
+        'role',
+        'campaign_id',
+        'verified',
+        'passkey_setup_dismissed_at',
+      ],
     } as QueryParams<'authusers'>;
 
     try {
@@ -284,6 +296,15 @@ export class AuthProfileService extends AuthServiceBase {
       throw new ForbiddenError('You do not have permission to update other users.');
     }
 
+    // A Viewer reaches this method only for the notification switches (see VIEWER_ALLOWED_MUTATIONS in
+    // trpc.ts); the profile page shows them their name, email and mobile number read-only.
+    if (
+      callerRole === 'viewer' &&
+      Object.entries(data).some(([field, value]) => value !== undefined && field !== 'notification_preferences')
+    ) {
+      throw new ForbiddenError('Viewers can change only their own notification settings here.');
+    }
+
     const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: String(id) });
     if (!existing) throw new NotFoundError('User not found');
     const existingUser = existing as AuthUsersType;
@@ -291,7 +312,9 @@ export class AuthProfileService extends AuthServiceBase {
     // the rules about your own account below depend on that comparison.
     const userId = String(existingUser.id);
 
-    const isRoleChange = data.role !== undefined && data.role !== existingUser.role;
+    // While somebody confirms a new email address their stored role reads 'viewer'.
+    const currentRole = effectiveAuthRole(existingUser);
+    const isRoleChange = data.role !== undefined && data.role !== currentRole;
 
     // Nobody edits their own role — not even an owner. Losing owner/admin by accident is a
     // lockout risk, and granting yourself more access must go through another admin/owner.
@@ -315,17 +338,13 @@ export class AuthProfileService extends AuthServiceBase {
     }
 
     if (callerRole === 'admin') {
-      if (existingUser.role === 'owner') {
+      if (currentRole === 'owner') {
         if (data.role !== undefined && data.role !== 'owner') {
           throw new ForbiddenError('Admins cannot demote an owner.');
         }
       } else {
         if (data.role === 'owner') {
           throw new ForbiddenError('Admins cannot promote a non-owner to an owner.');
-        }
-        // While an owner confirms a new email address their role reads 'viewer'.
-        if (isRoleChange && existingUser.previous_email && existingUser.previous_role === 'owner') {
-          throw new ForbiddenError('Admins cannot demote an owner.');
         }
       }
     }
@@ -367,7 +386,9 @@ export class AuthProfileService extends AuthServiceBase {
       } else {
         const normalized = normalizeE164(raw);
         if (!normalized) {
-          throw new BadRequestError('Enter a mobile number we can text, including the area code.');
+          throw new BadRequestError(
+            'Enter a mobile number we can text, including the area code. For a number outside North America, start with + and the country code.',
+          );
         }
         profileData = { ...data, mobile: normalized };
       }
@@ -413,7 +434,7 @@ export class AuthProfileService extends AuthServiceBase {
     // unchanged role sent with an own email change must not undo the viewer role set above.
     if (isRoleChange) row['role'] = data.role;
     // Confirming a pending email change restores previous_role, which would undo this decision.
-    if (isRoleChange && existingUser.previous_email) row['previous_role'] = data.role;
+    if (isRoleChange && isEmailChangePending(existingUser)) row['previous_role'] = data.role;
     // Campaigns §15 — campaign assignment is an admin/owner decision; users never
     // reassign themselves (that would be self-service context switching).
     if (data.campaign_id !== undefined) {

@@ -23,7 +23,7 @@ import { PeopleInHousehold } from './people-in-household';
 import { UserService } from '../../../services/user.service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { electoralAreaSuffix, seatStatusLabelFor } from '../../households/services/household-areas';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { PersonsService } from '../services/persons-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { DonationsService } from '../../../services/api/donations-service';
@@ -258,10 +258,8 @@ export class PersonView {
     const householdId = this.householdId();
     if (!householdId) return;
     try {
-      const status = await this.householdsSvc.getSeatStatus(
-        String(householdId),
-        this.campaignContext.activeCampaignId(),
-      );
+      const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+      const status = await this.householdsSvc.getSeatStatus(String(householdId), campaignId ?? null);
       if (isCurrent()) this.seatStatus.set(status);
     } catch {
       // Already null.

@@ -1,9 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { instantFromZonedInput } from '@common';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
+import { DateFormatService } from '../../../shared/services/date-format.service';
+import { injectWorkspaceZone } from '../../../shared/workspace-zone';
 import { NewslettersService } from '../services/newsletters-service';
 import type { SavedNewsletterTemplate } from '../services/newsletters-service';
 import { errorMessage } from './newsletter-add.helpers';
@@ -58,8 +61,26 @@ export class NewsletterComposeState {
     return !raw.scheduledDate || !raw.scheduledTime;
   });
 
-  /** The template the draft currently starts from; the review step shows its name. */
-  public readonly selectedTemplate = signal<TemplateSelection>({ kind: 'preset', id: 'empty' });
+  // --- The send time, typed on the workspace's clock ------------------------
+
+  private readonly dates = inject(DateFormatService);
+  private readonly workspaceZone = injectWorkspaceZone();
+  /** The workspace's zone, or null until it is known. */
+  public readonly zone = this.workspaceZone.zone;
+
+  /** The moment the picked date and time stand for. Null while one is missing or the zone is not known. */
+  public readonly scheduledAt = computed(() => {
+    const { scheduledDate, scheduledTime } = this.payload();
+    const zone = this.zone();
+    if (!zone || !scheduledDate || !scheduledTime) return null;
+    return instantFromZonedInput(`${scheduledDate}T${scheduledTime}`, zone);
+  });
+
+  /**
+   * The template the draft currently starts from; the review step shows its name. Null when it is not
+   * known: a stored draft does not say which template it was made from.
+   */
+  public readonly selectedTemplate = signal<TemplateSelection | null>({ kind: 'preset', id: 'empty' });
 
   // --- Saved templates ("Your templates") -----------------------------------
 
@@ -116,9 +137,27 @@ export class NewsletterComposeState {
     this.revision.update((n) => n + 1);
   }
 
-  /** The display name of the template the draft currently starts from. */
-  public selectedTemplateName(): string {
+  /** Waits until `scheduledAt` can be worked out. Rejects with a message to show. */
+  public waitForZone(): Promise<string> {
+    return this.workspaceZone.wait();
+  }
+
+  /** The picked date, for example "March 15, 2027"; empty without one. */
+  public scheduledDateLabel(): string {
+    const { scheduledDate } = this.payload();
+    // Noon, so that it is the same day whatever the time zone does.
+    return this.dates.format(instantFromZonedInput(`${scheduledDate}T12:00`, this.dates.timeZone()));
+  }
+
+  /** The picked date with the time when there is one, for example "March 15, 2027, 9:30 AM EDT". */
+  public scheduledWhenLabel(): string {
+    return this.dates.formatDateTime(this.scheduledAt()) || this.scheduledDateLabel();
+  }
+
+  /** The display name of the template the draft currently starts from, or null when it is not known. */
+  public selectedTemplateName(): string | null {
     const selection = this.selectedTemplate();
+    if (!selection) return null;
     if (selection.kind === 'preset') {
       return TEMPLATE_OPTIONS.find((t) => t.id === selection.id)?.name ?? 'Template';
     }
@@ -132,11 +171,32 @@ export class NewsletterComposeState {
    */
   public applyTemplate(preset: TemplatePreset): void {
     this.selectedTemplate.set({ kind: 'preset', id: preset });
-    this.payload.update((p) => ({
-      ...p,
-      htmlContent: compileTemplateHtml(preset),
-      plainTextContent: compileTemplatePlainText(preset),
-    }));
+    this.setTemplateContent(compileTemplateHtml(preset), compileTemplatePlainText(preset));
+  }
+
+  /** Selects a saved template and overwrites the draft's HTML and plain text with its stored content. */
+  public applySavedTemplate(template: SavedNewsletterTemplate): void {
+    this.selectedTemplate.set({ kind: 'saved', id: template.id });
+    this.setTemplateContent(template.html_content, template.plain_text_content);
+  }
+
+  /**
+   * True when the draft holds content that choosing a template would destroy. Empty content and the
+   * unchanged content of a template are not lost: the template can be chosen again. All templates
+   * are compared, because a stored draft does not say which one it started from, and because a
+   * saved template that was deleted meanwhile cannot be chosen again.
+   */
+  public hasWrittenContent(): boolean {
+    const html = this.payload().htmlContent;
+    if (!html.trim()) return false;
+    return (
+      !TEMPLATE_OPTIONS.some((t) => compileTemplateHtml(t.id) === html) &&
+      !this.savedTemplates().some((t) => t.html_content === html)
+    );
+  }
+
+  private setTemplateContent(htmlContent: string, plainTextContent: string): void {
+    this.payload.update((p) => ({ ...p, htmlContent, plainTextContent }));
   }
 
   /** Loads the workspace's saved templates. A failure is silent: the built-in templates still serve. */
@@ -155,11 +215,15 @@ export class NewsletterComposeState {
     return this.allLists().find((list) => list.id === id)?.name ?? 'List';
   }
 
-  /** Loads the lists the audience pickers offer. A failure shows a toast and leaves the list empty. */
-  public async loadLists(): Promise<void> {
+  /**
+   * Loads the lists the audience pickers offer: those of the stored newsletter's own campaign, which may
+   * not be the selected one, or of the selected campaign for a new newsletter. A failure shows a toast
+   * and leaves the list empty.
+   */
+  public async loadLists(campaignId?: string): Promise<void> {
     this.loadingLists.set(true);
     try {
-      const result = await this.listsSvc.getAll({ limit: AUDIENCE_PICKER_LIMIT, startRow: 0 }, QUIET);
+      const result = await this.listsSvc.getAll({ campaignId, limit: AUDIENCE_PICKER_LIMIT, startRow: 0 }, QUIET);
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.allLists.set(
         rows

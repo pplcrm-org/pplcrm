@@ -32,8 +32,12 @@ export interface BreachedEmailCandidate {
 /** The open inbox emails of one assignee (null: nobody), and when the oldest of them arrived. */
 export interface OpenInboxCountRow {
   assigned_to: Selectable<Models['emails']>['assigned_to'];
+  /** In the counted campaign, or in all of them. */
   cnt: string;
-  oldest: Date;
+  /** The arrival of the oldest of those; null when there is none. */
+  oldest: Date | null;
+  /** In every campaign the caller may see. */
+  cnt_all: string;
 }
 
 /** The live (not precomputed) reads of the dashboard. Every one is limited to one workspace. */
@@ -44,8 +48,8 @@ export class DashboardRepo extends BaseRepository<'emails'> {
 
   /**
    * Open inbox emails created at or before `cutoff` that are not marked as replied, oldest first, each
-   * with the time of its first comment and of the first sent email to its sender. `pin` limits the
-   * result to one campaign.
+   * with the time of its first comment and of the first email its campaign sent to its sender.
+   * `campaignId` limits the result to one campaign.
    *
    * The replied marker is needed besides the sent mail: a reply goes to the Reply-To address, which can
    * differ from the sender's. It holds the time of the latest reply, so it is not a first-response time.
@@ -55,26 +59,26 @@ export class DashboardRepo extends BaseRepository<'emails'> {
    */
   public async findBreachedEmailCandidates(
     tenant_id: string,
-    pin: string | null,
+    campaignId: string | null,
     cutoff: Date,
   ): Promise<BreachedEmailCandidate[]> {
     const res = await sql<BreachedEmailCandidate>`
       WITH candidates AS MATERIALIZED (
         SELECT
-          e.id, e.from_email, e.subject, e.created_at, e.assigned_to, btrim(e.from_email) AS address
+          e.id, e.campaign_id, e.from_email, e.subject, e.created_at, e.assigned_to, btrim(e.from_email) AS address
         FROM emails e
         WHERE e.tenant_id = ${tenant_id}
           AND e.folder_id = ${INBOX_FOLDER_ID}
           AND e.status = 'open'
           AND e.detached_at IS NULL
           AND e.replied_at IS NULL
-          AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
+          AND (${campaignId}::bigint IS NULL OR e.campaign_id = ${campaignId}::bigint)
           AND e.created_at <= ${cutoff}
         ORDER BY e.created_at ASC, e.id ASC
         LIMIT ${BREACH_CANDIDATE_CAP}
       ),
       sent AS MATERIALIZED (
-        SELECT r.email AS address, e2.created_at
+        SELECT e2.campaign_id, r.email AS address, e2.created_at
         FROM emails e2
         JOIN email_recipients r ON r.email_id = e2.id AND r.tenant_id = ${tenant_id} AND r.kind = 'to'
         WHERE e2.tenant_id = ${tenant_id}
@@ -85,12 +89,13 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       timeline AS (
         SELECT id, from_email, subject, created_at, assigned_to,
           -- An arrival sorts before mail sent at the same moment, so that mail is not its reply.
+          -- Mail of another campaign to the same person does not answer this one.
           min(created_at) FILTER (WHERE id IS NULL)
-            OVER (PARTITION BY address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
+            OVER (PARTITION BY campaign_id, address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
         FROM (
-          SELECT id, from_email, subject, created_at, assigned_to, address FROM candidates
+          SELECT id, campaign_id, from_email, subject, created_at, assigned_to, address FROM candidates
           UNION ALL
-          SELECT NULL, NULL, NULL, created_at, NULL, address FROM sent WHERE address IS NOT NULL
+          SELECT NULL, campaign_id, NULL, NULL, created_at, NULL, address FROM sent WHERE address IS NOT NULL
         ) mail
       )
       SELECT
@@ -144,11 +149,25 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .execute();
   }
 
-  /** The number of open inbox emails per assignee, with the arrival time of the oldest one. */
-  public countOpenInboxEmailsByAssignee(tenant_id: string, campaignPin: string | null): Promise<OpenInboxCountRow[]> {
+  /**
+   * The number of open inbox emails per assignee in one campaign (null: all), with the arrival time of
+   * the oldest one, and their number in every campaign the caller may see. `campaignPin` is the only
+   * campaign of a caller who is limited to one.
+   */
+  public countOpenInboxEmailsByAssignee(
+    tenant_id: string,
+    campaignPin: string | null,
+    campaignId: string | null,
+  ): Promise<OpenInboxCountRow[]> {
+    const counted = sql`FILTER (WHERE ${campaignId}::bigint IS NULL OR campaign_id = ${campaignId}::bigint)`;
     return this.db
       .selectFrom('emails')
-      .select(['assigned_to', sql<string>`count(*)`.as('cnt'), sql<Date>`min(created_at)`.as('oldest')])
+      .select([
+        'assigned_to',
+        sql<string>`count(*) ${counted}`.as('cnt'),
+        sql<Date | null>`min(created_at) ${counted}`.as('oldest'),
+        sql<string>`count(*)`.as('cnt_all'),
+      ])
       .where('tenant_id', '=', tenant_id)
       .where('folder_id', '=', INBOX_FOLDER_ID)
       .where('status', '=', 'open')
@@ -158,29 +177,47 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .execute();
   }
 
-  /** The number of people added per UTC date ("2026-11-28") since `from`. Dates with nobody are absent. */
-  public countNewContactsByDay(tenant_id: string, from: Date): Promise<{ day: string; count: number }[]> {
-    const day = sql<string>`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+  /**
+   * The number of people added since `from` on each day. A day is its position in `dayStarts` (1 is the
+   * first), the moments at which the days begin, in order. Days with nobody are absent.
+   */
+  public countNewContactsByDay(
+    tenant_id: string,
+    from: Date,
+    dayStarts: readonly Date[],
+  ): Promise<{ day: number; count: number }[]> {
+    const day = sql<number>`width_bucket(created_at, ${dayStarts.map((start) => start.toISOString())}::timestamptz[])`;
     return this.db
       .selectFrom('persons')
       .select([day.as('day'), sql<number>`count(id)`.as('count')])
       .where('tenant_id', '=', tenant_id)
       .where('created_at', '>=', from)
-      .groupBy(day)
+      .groupBy(sql`1`)
       .execute();
   }
 
-  /** The most recently edited draft newsletter. */
+  /** The most recently edited draft newsletter that can be sent: one of an archived campaign cannot. */
   public findLatestDraftNewsletter(
     tenant_id: string,
-    campaignPin: string | null,
+    campaignId: string | null,
   ): Promise<Pick<Selectable<Models['newsletters']>, 'id' | 'name' | 'total_recipients'> | undefined> {
     return this.db
       .selectFrom('newsletters')
       .select(['id', 'name', 'total_recipients'])
       .where('tenant_id', '=', tenant_id)
       .where('status', '=', 'draft')
-      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('campaigns')
+              .select('campaigns.id')
+              .where('campaigns.tenant_id', '=', tenant_id)
+              .whereRef('campaigns.id', '=', 'newsletters.campaign_id')
+              .where('campaigns.status', '=', 'archived'),
+          ),
+        ),
+      )
+      .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
       .orderBy('updated_at', 'desc')
       .limit(1)
       .executeTakeFirst();
@@ -270,7 +307,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /** Route stops marked delivered in the last 7 days. */
-  public countSignsDeliveredByStop(tenant_id: string, campaignPin: string | null): Promise<{ n: number } | undefined> {
+  public countSignsDeliveredByStop(tenant_id: string, campaignId: string | null): Promise<{ n: number } | undefined> {
     return this.db
       .selectFrom('delivery_route_stops as s')
       .innerJoin('delivery_requests as r', (join) =>
@@ -280,15 +317,12 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .where('s.tenant_id', '=', tenant_id)
       .where('s.status', '=', 'delivered')
       .where('s.acted_at', '>=', sql<Date>`now() - interval '7 days'`)
-      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
+      .$if(campaignId !== null, (qb) => qb.where('r.campaign_id', '=', campaignId))
       .executeTakeFirst();
   }
 
   /** Requests marked delivered in the last 7 days that have no delivered route stop. */
-  public countSignsDeliveredDirectly(
-    tenant_id: string,
-    campaignPin: string | null,
-  ): Promise<{ n: number } | undefined> {
+  public countSignsDeliveredDirectly(tenant_id: string, campaignId: string | null): Promise<{ n: number } | undefined> {
     return this.db
       .selectFrom('delivery_requests as r')
       .select([sql<number>`count(*)`.as('n')])
@@ -306,7 +340,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           ),
         ),
       )
-      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
+      .$if(campaignId !== null, (qb) => qb.where('r.campaign_id', '=', campaignId))
       .executeTakeFirst();
   }
 }

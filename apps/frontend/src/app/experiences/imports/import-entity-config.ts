@@ -158,14 +158,31 @@ const TASKS_HEADER_TO_FIELD: Record<string, string> = {
   owner: 'assigned_to',
 };
 
+/** A heading or field key without case, spaces and punctuation, as the tables above spell them. */
+function headerKey(text: string): string {
+  return (text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function autoMapWith(table: Record<string, string>): (header: string) => string {
-  return (header: string) => {
-    const key = (header || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]/g, '');
-    return table[key] || '';
-  };
+  return (header: string) => table[headerKey(header)] || '';
+}
+
+/** Headings of our own exports whose text is put together from other columns of the same file. */
+const COMBINED_HEADER_KEYS: ReadonlySet<string> = new Set(['name', 'address']);
+
+/**
+ * The field each heading of a file most likely means, or '' for none. A Name or Address column is left
+ * out when the file also has the column it would fill (First name, Street 1), as a People export has:
+ * the first column of a field is the one that is imported, so the whole name would become the first name.
+ */
+export function autoMapHeaders(config: ImportEntityConfig, headers: readonly string[]): string[] {
+  const keys = headers.map(headerKey);
+  return headers.map((header, idx) => {
+    const field = config.autoMapHeader(header);
+    if (!field || !COMBINED_HEADER_KEYS.has(keys[idx] ?? '')) return field;
+    const partKey = headerKey(field);
+    return partKey !== keys[idx] && keys.includes(partKey) ? '' : field;
+  });
 }
 
 export const IMPORT_ENTITY_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {

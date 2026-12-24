@@ -152,6 +152,7 @@
             [style.minWidth.px]="columnMinWidthPx(h.column.id)"
           >
             <div class="flex items-center gap-2" data-header-content>
+              @if (isSortable(getColDefById(h.column.id))) {
               <!-- text-transform: a button does not inherit the header's capitals by itself -->
               <button
                 type="button"
@@ -161,6 +162,9 @@
               >
                 {{ h.column.columnDef.header || h.column.id }}
               </button>
+              } @else {
+              <span class="flex-grow" data-header-label>{{ h.column.columnDef.header || h.column.id }}</span>
+              }
               <pc-icon [name]="sortIndicatorForHeader(h)" [size]="4"></pc-icon>
               @if (showColumnMenus()) {
               <!-- Opens only when chosen. A menu that opens on focus would put all its items in the Tab order. -->
@@ -265,7 +269,7 @@
                       }
                     </ul>
                   </li>
-                  }
+                  } @if (isSortable(col)) {
                   <li class="dropdown dropdown-right">
                     <label tabindex="0" class="flex w-full items-center justify-between"
                       ><span i18n="Datagrid|Label for column sort option@@datagrid.columns.sortLabel">Sort</span
@@ -301,6 +305,7 @@
                       </li>
                     </ul>
                   </li>
+                  }
                   <li class="dropdown dropdown-right">
                     <label tabindex="0" class="flex w-full items-center justify-between"
                       ><span i18n="Datagrid|Label for column visibility sub-menu@@datagrid.columns.columnMenuLabel"
@@ -638,7 +643,7 @@
         </button>
       </pc-empty-state>
     </div>
-    } @else if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
+    } @else if (hasLoaded() && anyFilterActive() && !visibleTableRows().length) {
     <div class="sticky left-0 bg-base-100 px-4 py-2">
       <!-- `bordered` off: the table shell already frames this (see pc-empty-state). -->
       <pc-empty-state
@@ -793,7 +798,7 @@
   </p>
 
   <pc-query-builder
-    [group]="advFilterRoot()"
+    [group]="advFilterDraft()"
     [fields]="advancedFilterFields()"
     [tagSvc]="tagsSvc ?? undefined"
     [showSummary]="true"

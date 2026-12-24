@@ -43,7 +43,9 @@ export class ReceiptCancellationService extends ReceiptsService {
     }
     if (receipt.status !== 'issued') throw new ConflictError('This receipt is already cancelled.');
 
-    await this.getRepo().cancelReceipt(auth.tenant_id, receiptId, auth.user_id, reason);
+    await this.getRepo()
+      .transaction()
+      .execute((trx) => this.cancelAndRedraw(trx, auth.tenant_id, receipt, auth.user_id, reason));
     await this.lookups.logActivity(
       undefined,
       auth.tenant_id,
@@ -54,6 +56,23 @@ export class ReceiptCancellationService extends ReceiptsService {
     const updated = await this.getRepo().getReceiptById(auth.tenant_id, receiptId);
     if (!updated) throw new NotFoundError('Receipt not found');
     return updated;
+  }
+
+  /**
+   * Cancel one document, and queue a new PDF of it that is marked CANCELLED with the reason. Nothing is
+   * emailed. A year-end summary has no such mark; the next run writes a new one.
+   */
+  private async cancelAndRedraw(
+    trx: Transaction<Models>,
+    tenantId: string,
+    receipt: Pick<ReceiptRow, 'id' | 'kind'>,
+    userId: string,
+    reason: string,
+    options: { reissueRequired?: boolean } = {},
+  ): Promise<void> {
+    const redraw = receipt.kind !== 'statement';
+    await this.getRepo().cancelReceipt(tenantId, receipt.id, userId, reason, { ...options, dropPdf: redraw, trx });
+    if (redraw) await this.issuance.enqueueRenderJob(trx, tenantId, receipt.id, userId, false);
   }
 
   /**
@@ -106,9 +125,12 @@ export class ReceiptCancellationService extends ReceiptsService {
 
     const perGiftDonation = predecessor.kind === 'per_gift' ? surviving[0] : null;
     const { donor, hasAddress } = perGiftDonation
-      ? await this.lookups.resolveDonor(tenantId, predecessor.person_id, perGiftDonation)
+      ? await this.lookups.resolveDonorForReplacement(tenantId, predecessor.person_id, perGiftDonation)
       : await this.lookups.resolveDonorForGifts(tenantId, predecessor.person_id, () => Promise.resolve(surviving));
-    if (!donor || !hasAddress) {
+    if (!donor) {
+      throw new PreconditionFailedError('This donor has no name on file. Add one to their record, then reissue.');
+    }
+    if (!hasAddress) {
       throw new PreconditionFailedError(
         'This donor has no mailing address on file. Add one to their household, then reissue.',
       );
@@ -140,7 +162,7 @@ export class ReceiptCancellationService extends ReceiptsService {
         await this.lookups.assertGiftsUnchanged(trx, tenantId, surviving);
         if (predecessor.status === 'issued') {
           // reason is validated non-empty above when the predecessor is still issued.
-          await this.getRepo().cancelReceipt(tenantId, receiptId, auth.user_id, String(reason), { trx });
+          await this.cancelAndRedraw(trx, tenantId, predecessor, auth.user_id, String(reason));
         } else {
           await this.getRepo().clearReissueRequired(trx, tenantId, receiptId);
         }
@@ -241,12 +263,13 @@ export class ReceiptCancellationService extends ReceiptsService {
     const live = await this.getRepo().getLiveReceiptsForDonation(tenantId, donationId, trx);
     for (const receipt of live) {
       const reissueRequired = receipt.kind !== 'statement';
-      await this.getRepo().cancelReceipt(
+      await this.cancelAndRedraw(
+        trx,
         tenantId,
-        receipt.id,
+        receipt,
         userId,
         reissueRequired ? `Donation ${change} — reissue required` : `A covered donation was ${change}`,
-        { reissueRequired, trx },
+        { reissueRequired },
       );
       logger.info(
         { tenantId, receiptId: receipt.id, kind: receipt.kind, donationId, change },
@@ -279,10 +302,7 @@ export class ReceiptCancellationService extends ReceiptsService {
         receipt.kind === 'per_gift' || receipt.kind === 'acknowledgement'
           ? `Donation ${verb}`
           : `A covered donation was ${verb}`;
-      await this.getRepo().cancelReceipt(tenantId, receipt.id, userId, reason, {
-        reissueRequired: isCumulative,
-        trx,
-      });
+      await this.cancelAndRedraw(trx, tenantId, receipt, userId, reason, { reissueRequired: isCumulative });
       logger.info(
         { tenantId, receiptId: receipt.id, kind: receipt.kind, donationId },
         'Cancelled receipt because a covered donation was reversed',

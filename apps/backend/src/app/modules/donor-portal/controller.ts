@@ -548,7 +548,11 @@ export class DonorPortalController {
         trx,
       );
       if (!updated) return false;
-      await this.emailPledgeChange(trx, link, pledge, { kind: 'card', amountCents: pledge.monthly_amount });
+      await this.emailPledgeChange(trx, link, pledge, {
+        kind: 'card',
+        amountCents: pledge.monthly_amount,
+        paymentsStopped: pledge.status === 'unpaid',
+      });
       return true;
     });
     if (changed) {

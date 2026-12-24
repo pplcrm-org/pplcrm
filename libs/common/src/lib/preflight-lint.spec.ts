@@ -164,6 +164,27 @@ describe('lintNewsletterContent boundaries and robustness', () => {
     expect(codes(lintNewsletterContent({ subject: 'Update', html }))).toContain('anchor-domain-mismatch');
   });
 
+  // G5-6: a point also stands in file names and between two words.
+  it.each(['report.pdf', 'agenda.docx', 'Download report.pdf (2 MB)', 'Rev.Smith', 'Read more.Thank you'])(
+    'does not read "%s" as the address of another site',
+    (text) => {
+      const html = `<p>${'text '.repeat(60)}</p><a href="https://oakville-food-bank.ca/files/1">${text}</a>`;
+      expect(codes(lintNewsletterContent({ subject: 'Update', html }))).not.toContain('anchor-domain-mismatch');
+    },
+  );
+
+  it.each([
+    'mybank.com',
+    'MyBank.Com',
+    'https://mybank.com/files/report.pdf',
+    'www.Mybank.Bank',
+    'report.pdf from mybank.com',
+    'statement.zip',
+  ])('still blocks "%s" on a link to another site', (text) => {
+    const html = `<p>${'text '.repeat(60)}</p><a href="https://evil.test/login">${text}</a>`;
+    expect(codes(lintNewsletterContent({ subject: 'Update', html }))).toContain('anchor-domain-mismatch');
+  });
+
   it('does not flag a text-only email as image-only', () => {
     expect(codes(lintNewsletterContent({ subject: 'Update', html: '<p>Hi</p>' }))).not.toContain('image-only-body');
   });

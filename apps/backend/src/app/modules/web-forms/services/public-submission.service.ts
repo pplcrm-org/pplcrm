@@ -16,8 +16,9 @@ import {
   requireSubmissionEmail,
 } from '../../../lib/public-submission';
 import { isRateLimited } from '../../../lib/rate-limiter';
+import { MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
-import { assertPlanFeature } from '../../../lib/plan-gate';
+import { assertPlanFeature, hasPlanFeature } from '../../../lib/plan-gate';
 import { BadRequestError, InternalError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { assertTurnstilePassed } from '../turnstile';
 import { WebFormsService } from './web-forms-service.base';
@@ -129,13 +130,22 @@ export class PublicSubmissionService extends WebFormsService {
 
   /** Refuses a submission to a form of an archived campaign. */
   private async assertCampaignOpen(form: PublishedForm, trx?: Transaction<Models>): Promise<void> {
-    if (!(await this.isCampaignArchived(form, trx))) return;
-    throw isDonationType(form.form_type)
+    if (await this.isCampaignArchived(form, trx)) throw this.closedError(form);
+  }
+
+  private closedError(form: PublishedForm): PublicPageClosedError {
+    return isDonationType(form.form_type)
       ? new PublicPageClosedError(
           'This donation page is closed',
           'Your gift was not submitted and you have not been charged.',
         )
       : new PublicPageClosedError('This form is closed', 'Your response was not saved.');
+  }
+
+  /** Whether the public page of a published form shows "closed": its campaign is archived, or the plan has no forms. */
+  public async isClosedToVisitors(form: { tenant_id: string; campaign_id: string }): Promise<boolean> {
+    if (await this.isCampaignArchived(form)) return true;
+    return !(await hasPlanFeature(this.getRepo().db, String(form.tenant_id), 'forms'));
   }
 
   /**
@@ -217,10 +227,11 @@ export class PublicSubmissionService extends WebFormsService {
     // 4. Plan gate. The web-forms tRPC router already gates authoring, but a downgrade left every
     // already-embedded form quietly accepting submissions — the gate only stopped you editing.
     // Enforced here rather than on the route so the keyless embed and the keyed server-side
-    // submit are covered by one check. `assertPlanFeature` throws FORBIDDEN, which the public
-    // route renders as its 403 page, so the visitor sees a real message rather than a blank fail.
+    // submit are covered by one check. A visitor reads that the form is closed, as its page says; an
+    // integration with the workspace's own key belongs to staff, so it is told which plan is needed.
     // A tenant is warned about exactly this before the downgrade goes through (BillingController).
-    await assertPlanFeature(this.getRepo().db, tenantId, 'forms');
+    if (opts?.skipIpRateLimit) await assertPlanFeature(this.getRepo().db, tenantId, 'forms');
+    else if (!(await hasPlanFeature(this.getRepo().db, tenantId, 'forms'))) throw this.closedError(form);
     const formId = String(form.id);
 
     // 5. Durable per-tenant-per-IP ceiling. Runs after the form is known (it needs the tenant) but
@@ -273,21 +284,26 @@ export class PublicSubmissionService extends WebFormsService {
     const mayConfirm = trusted || (await maySendConfirmationLink(tenantId, email));
 
     // 11. Find or Create person & apply merges/tags
-    const { resolvedPersonId, resolvedCreatorId, formMailJobId } = await this.getRepo()
-      .transaction()
-      .execute((trx: Transaction<Models>) =>
-        this.writeSubmission(trx, {
-          tenantId,
-          form,
-          formId,
-          fieldArray,
-          payload,
-          email,
-          contact,
-          thankSubmitter,
-          mayConfirm,
-        }),
-      );
+    const write: SubmissionWrite = {
+      tenantId,
+      form,
+      formId,
+      fieldArray,
+      payload,
+      email,
+      contact,
+      thankSubmitter,
+      mayConfirm,
+    };
+    // Staff can merge this person away between the lookup and the first row that names them. A new run
+    // finds the kept one.
+    const { resolvedPersonId, resolvedCreatorId, formMailJobId } = await runAgainAfterCollision(
+      () =>
+        this.getRepo()
+          .transaction()
+          .execute((trx: Transaction<Models>) => this.writeSubmission(trx, write)),
+      { also: [MISSING_REFERENCE] },
+    );
 
     // 12. If donation/recurring form, initialize checkout session after transactional writes commit
     if (form.form_type === 'donation' || form.form_type === 'recurring_donation') {
@@ -610,7 +626,10 @@ export class PublicSubmissionService extends WebFormsService {
     });
     if (holder && (await this.confirmPerson(tenantId, String(holder.id)))) return { success: true };
 
-    throw new BadRequestError('This link no longer matches a subscription. To receive these emails, sign up again.');
+    // Signing up again does not subscribe someone who unsubscribed, because anyone can type an address.
+    throw new BadRequestError(
+      'This link no longer matches a subscription. If you unsubscribed and want these emails again, contact the organization that sent the link. Otherwise, sign up again.',
+    );
   }
 
   /**
@@ -673,8 +692,8 @@ export class PublicSubmissionService extends WebFormsService {
 
   /**
    * Public config for the unauthenticated /f/:slug page. Returns only what the public page renders,
-   * plus the org name; closed forms (unpublished, archived, or of an archived campaign) return a status
-   * the page shows as a "closed" card. Throws NOT_FOUND when the slug doesn't exist at all.
+   * plus the org name; closed forms (unpublished, archived, of an archived campaign, or of a workspace
+   * whose plan has no forms) return a status the page shows as a "closed" card. Throws NOT_FOUND when the slug doesn't exist at all.
    */
   public async getPublicFormBySlug(slug: string, tenantId: string) {
     const form = await this.getRepo().getBySlugPublic(tenantId, slug);
@@ -684,7 +703,7 @@ export class PublicSubmissionService extends WebFormsService {
       throw new NotFoundError('Form not found.');
     }
     const orgName = await publicOrgName(String(form.tenant_id));
-    if (form.status !== 'published' || (await this.isCampaignArchived(form))) {
+    if (form.status !== 'published' || (await this.isClosedToVisitors(form))) {
       return { status: 'closed' as const, orgName, name: String(form.name) };
     }
     const normalized = normalizeForm(form) as {

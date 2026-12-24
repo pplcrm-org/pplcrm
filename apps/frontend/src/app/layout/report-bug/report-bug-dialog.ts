@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormField, form, maxLength, required } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
@@ -7,6 +7,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { FilesService } from '@experiences/files/services/files.service';
+import { AuthService } from '../../auth/auth-service';
 import { BugReportsService } from '../../services/api/bug-reports-service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 
@@ -35,6 +36,10 @@ export class ReportBugDialog {
   private readonly router = inject(Router);
 
   private readonly _loading = createLoadingGate();
+
+  private readonly user = inject(AuthService).getUserSignal();
+  /** A screenshot is stored as a workspace file, and the server lets no Viewer add one. */
+  protected readonly canAttach = computed(() => this.user()?.role !== 'viewer');
 
   protected readonly dialogSvc = inject(BugReportDialogService);
 

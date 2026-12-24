@@ -169,7 +169,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
           // Set back to idle if no definition
           await this.update(
             { tenant_id, id, row: { status: 'idle', updated_at: new Date(), updatedby_id: user_id } },
-            { skipActivity: true },
+            { skipActivity: true, allowMissing: true },
           );
           return list;
         }
@@ -198,7 +198,8 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
             updatedby_id: user_id,
           },
         },
-        { skipActivity: true },
+        // Deleted during the refresh: the error below is the one to report.
+        { skipActivity: true, allowMissing: true },
       );
       throw error;
     }

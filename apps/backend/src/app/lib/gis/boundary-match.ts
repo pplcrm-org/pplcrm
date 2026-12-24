@@ -220,7 +220,7 @@ export async function applyHouseholdMatches(
 /**
  * Match one household that already has coordinates, and store the result.
  *
- * Called straight after a successful geocode and from the batch job. It makes no external call, so
+ * Called straight after a successful geocode, and when an address edit brings its position. It makes no external call, so
  * it is safe to run on the request path once coordinates exist.
  */
 export async function matchHouseholdBoundaries(
@@ -248,6 +248,18 @@ export async function matchHouseholdBoundaries(
     [{ householdId, matches }],
     sets.map((set) => set.id),
   );
+  // Tested against every map, so "in none of its areas" is now an answer. Not when a map could not be
+  // read, and not when the household was given another position in the meantime.
+  if (sets.length === setIds.length) {
+    await db
+      .updateTable('households')
+      .set({ boundary_checked_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', householdId)
+      .where('lat', '=', lat)
+      .where('lng', '=', lng)
+      .execute();
+  }
   return matches;
 }
 

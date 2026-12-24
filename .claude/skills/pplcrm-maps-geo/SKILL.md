@@ -160,8 +160,9 @@ may be re-run as often as anyone likes — every time a map is drawn, redrawn,
 uploaded or deleted. Do not add a gate or a budget to matching, and do not
 bypass the cache/queue on the geocoding side.
 
-`geocode_cache` (per tenant, keyed on the `households.address_fp_full` address
-fingerprint) caches **`zero_results` as well as `success`** — a permanent "no
+`geocode_cache` (per tenant, keyed on `fingerprintGeocodeRequest` in
+`lib/address-normalize.ts` — not on `households.address_fp_full`, whose spelling
+rules may change while this key must stay the same) caches **`zero_results` as well as `success`** — a permanent "no
 such address" is worth as much as a positive answer, otherwise every typo is
 billable forever. It deliberately has **no foreign key to households**: it must
 survive household deletion, which is what stops import → delete → re-import from
@@ -287,6 +288,11 @@ Overlapping hand-drawn areas are resolved by a fixed sort (name, then code, by
 code point — not `localeCompare`, whose collation varies by Node/ICU build) so
 the same household never flips between two areas between runs; overlaps are
 reported through validation counts instead of being resolved silently.
+
+`households.boundary_checked_at` means "this position was tested against **every** map". Clear it wherever
+the position is cleared or replaced. A pass over one map renews it only for households already tested
+against the current version of the other maps; if any household is left, that pass queues an `unmatched`
+pass over all maps. `matchHouseholdBoundaries` sets it for one household.
 
 Two background jobs (`jobs/handlers/boundaries.handlers.ts`):
 `match_boundaries` (enqueued inside the transaction of any boundary write;

@@ -163,8 +163,6 @@ export class PricingPage {
   // Keep the feature flags from the shared matrix while describing availability accurately.
   protected featureLabel(label: string): string {
     switch (label) {
-      case 'API access & 300+ integrations':
-        return 'API access and integrations';
       case 'AI deliverability check on every send':
         return 'Newsletter content checks';
       default:

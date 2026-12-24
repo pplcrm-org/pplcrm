@@ -202,6 +202,108 @@ describe('the audience of a newsletter', () => {
 
       expect(await labelsLeft()).toEqual([]);
     });
+
+    // Audit G7-2: the smart list is worked out again at the send, and is empty without the tag.
+    describe('that a smart list looks for', () => {
+      type Rule = { field: string; op: string; value: string };
+      let listsMade = 0;
+
+      /** A smart list with one rule inside a nested group, and its members as of now. */
+      async function smartList(rule: Rule, memberIds: string[] = []): Promise<string> {
+        const id = await addList(w, `Press ${++listsMade}`, memberIds);
+        const nested = {
+          kind: 'group',
+          id: 'nested',
+          conjunction: 'OR',
+          rules: [{ kind: 'rule', id: 'r1', ...rule }],
+        };
+        const definition = {
+          advancedFilterModel: { kind: 'group', id: 'root', conjunction: 'AND', rules: [nested] },
+        };
+        await db
+          .updateTable('lists')
+          .set({ is_dynamic: true, definition: JSON.stringify(definition) })
+          .where('id', '=', id)
+          .execute();
+        return id;
+      }
+
+      it.each([
+        ['tag', { field: 'tags', op: 'equals', value: 'journalist' }],
+        ['tag', { field: 'tag', op: 'eq', value: 'Journalist' }],
+        ['issue', { field: 'issues', op: 'contains', value: 'journalist' }],
+        ['tag', { field: 'tags', op: 'contains', value: 'Journ' }],
+        ['tag', { field: 'tags', op: 'startsWith', value: 'jour' }],
+        ['tag', { field: 'tags', op: 'endsWith', value: 'list' }],
+        ['tag', { field: 'tags', op: 'equals', value: 'j*nal*t' }],
+      ] as const)('is refused for a %s while an unsent newsletter excludes the list (%o)', async (type, rule) => {
+        const label = await addLabel(w, 'journalist', [ben], type);
+        const everyone = await addList(w, 'Everyone', [anna, ben]);
+        const press = await smartList(rule, [ben]);
+        const id = await addNewsletter(w, {
+          name: 'May update',
+          status: 'scheduled',
+          includeLists: [everyone],
+          excludeLists: [press],
+        });
+
+        await expect(tags.deleteMany(w.tenantId, [label])).rejects.toThrow(/“journalist”.*“May update”.*smart list/);
+        await expect(tags.delete(w.tenantId, label, w.userId)).rejects.toThrow(/“May update”/);
+
+        await newsletters.refreshTargetLists(w.tenantId, await newsletterRow(w, id), w.userId);
+        expect(await recipientsOf(w, id)).toEqual(['anna']);
+      });
+
+      it('is refused for a newsletter that has no tags and issues of its own', async () => {
+        const label = await addLabel(w, 'journalist', [ben]);
+        const press = await smartList({ field: 'tags', op: 'equals', value: 'journalist' }, [ben]);
+        const id = await addNewsletter(w, { excludeLists: [press] });
+        await db.updateTable('newsletters').set({ segments: null }).where('id', '=', id).execute();
+
+        await expect(tags.deleteMany(w.tenantId, [label])).rejects.toThrow(/smart list/);
+      });
+
+      it('control: is allowed when the newsletter was sent, includes the list, or the rule is about another name', async () => {
+        const label = await addLabel(w, 'journalist', [ben]);
+        const press = await smartList({ field: 'tags', op: 'equals', value: 'journalist' }, [ben]);
+        const issues = await smartList({ field: 'issues', op: 'equals', value: 'journalist' });
+        const other = await smartList({ field: 'tags', op: 'equals', value: 'journalists' });
+        const parts = [
+          await smartList({ field: 'tags', op: 'equals', value: 'journal' }),
+          await smartList({ field: 'tags', op: 'startsWith', value: 'list' }),
+          await smartList({ field: 'tags', op: 'endsWith', value: 'jour' }),
+          await smartList({ field: 'tags', op: 'contains', value: 'list*jour' }),
+          await smartList({ field: 'tags', op: 'notContains', value: 'journ' }),
+        ];
+        await addNewsletter(w, { status: 'sent', excludeLists: [press] });
+        await addNewsletter(w, { includeLists: [press], excludeLists: [issues, other, ...parts] });
+
+        await tags.deleteMany(w.tenantId, [label]);
+
+        expect(await labelsLeft()).toEqual([]);
+      });
+
+      // "Has one not equal to journalist" finds people with some other tag, and the deletion takes no other
+      // tag away. So the same people are found afterwards, whether the newsletter includes or excludes them.
+      it.each(['notEquals', 'notContains'])('control: a rule with %s finds the same people afterwards', async (op) => {
+        const label = await addLabel(w, 'journalist', [anna, ben]);
+        await addLabel(w, 'donor', [anna]);
+        const list = await smartList({ field: 'tags', op, value: 'journalist' });
+        const everyone = await addList(w, 'Everyone', [anna, ben]);
+        const included = await addNewsletter(w, { includeLists: [list] });
+        const excluded = await addNewsletter(w, { includeLists: [everyone], excludeLists: [list] });
+        const audiences = async (): Promise<string[][]> => {
+          await newsletters.refreshTargetLists(w.tenantId, await newsletterRow(w, included), w.userId);
+          return [await recipientsOf(w, included), await recipientsOf(w, excluded)];
+        };
+        const before = await audiences();
+        expect(before).toEqual([['anna'], ['ben']]);
+
+        await tags.deleteMany(w.tenantId, [label]);
+
+        expect(await audiences()).toEqual(before);
+      });
+    });
   });
 
   // D2:3: the deletion took the exclusion away, and a scheduled newsletter then reached the people.

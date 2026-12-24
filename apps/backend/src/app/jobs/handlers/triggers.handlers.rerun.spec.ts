@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import type { AutomationWorkspace } from '../../lib/test-utils/automation-workspace';
@@ -11,6 +11,7 @@ import {
   removeWorkspace,
   seedAutomationWorkspace,
 } from '../../lib/test-utils/automation-workspace';
+import { WorkflowsController } from '../../modules/workflows/controller';
 import { executeJob } from '../job-handlers';
 
 /**
@@ -31,6 +32,7 @@ describe('a trigger job that is run again', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await removeWorkspace(w);
   });
 
@@ -57,6 +59,25 @@ describe('a trigger job that is run again', () => {
     await run();
 
     expect(await enrolledIn(w, automation)).toEqual([personId]);
+  });
+
+  // A05-10: the job ended as completed, so the worker never ran it again.
+  it.each(jobs)('%s: fails when one person could not be enrolled, after trying the others', async (...job) => {
+    const [trigger, target, payload] = job;
+    const automation = await addAutomation(w, { trigger_type: trigger, trigger_event_id: target });
+    const jobId = randomId();
+    const run = (): Promise<void> =>
+      executeJob({ ...payload([personId, otherPersonId]), tenant_id: w.tenantId }, db, jobId);
+    vi.spyOn(WorkflowsController.prototype, 'enrollPerson').mockRejectedValueOnce(
+      new Error('canceling statement due to lock timeout'),
+    );
+
+    await expect(run()).rejects.toThrow(/lock timeout/);
+    expect(await enrolledIn(w, automation)).toEqual([otherPersonId]);
+    await completeEnrollments(w);
+    await run();
+
+    expect(await enrolledIn(w, automation)).toEqual([otherPersonId, personId]);
   });
 
   it('enrolls in the second run the people the first run did not reach', async () => {

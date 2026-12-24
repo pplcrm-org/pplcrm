@@ -9,6 +9,8 @@ import {
   IUserStatsSnapshot,
   UpdateAuthUserType,
   authRoleLabel,
+  effectiveAuthRole,
+  isEmailChangePending,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -28,10 +30,12 @@ import { Input as PcInput } from '@uxcommon/components/input/input';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { changedValues } from '../../../shared/changed-values';
 import { markSaved, showStoredValues } from '../../../shared/saved-form';
 import {
   userEmailLockReason,
   userIsDeactivated,
+  userIsInvited,
   userLastActiveLabel,
   userRoleLockReason,
   userRoleOptions,
@@ -130,12 +134,18 @@ export class UserViewComponent {
   });
   protected readonly isInvited = computed(() => {
     const user = this.detail();
-    return !!user && !user.verified && !userIsDeactivated(user);
+    return !!user && userIsInvited(user);
+  });
+
+  /** Their real role. While they confirm a new email address the stored one reads 'viewer'. */
+  protected readonly targetRole = computed(() => {
+    const user = this.detail();
+    return user ? effectiveAuthRole(user) : null;
   });
 
   /** Admins may not manage owner accounts — only another owner can. */
   protected readonly canManageTarget = computed(
-    () => !(this.currentUserRole() === 'admin' && this.detail()?.role === 'owner'),
+    () => !(this.currentUserRole() === 'admin' && this.targetRole() === 'owner'),
   );
   protected readonly canDelete = computed(() => !!this.detail() && !this.isSelf() && this.canManageTarget());
   protected readonly showDeactivateAction = computed(
@@ -147,7 +157,7 @@ export class UserViewComponent {
     return user ? userStatus(user) : null;
   });
 
-  protected readonly roleLabel = computed(() => authRoleLabel(this.detail()?.role));
+  protected readonly roleLabel = computed(() => authRoleLabel(this.targetRole()));
 
   protected readonly roleLock = computed(() => {
     const user = this.detail();
@@ -155,12 +165,12 @@ export class UserViewComponent {
     return userRoleLockReason({
       isSelf: this.isSelf(),
       callerRole: this.currentUserRole(),
-      targetRole: user.role,
+      targetRole: this.targetRole(),
       deactivated: this.isDeactivated(),
     });
   });
 
-  protected readonly roleChoices = computed(() => userRoleOptions(this.currentUserRole(), this.detail()?.role));
+  protected readonly roleChoices = computed(() => userRoleOptions(this.currentUserRole(), this.targetRole()));
 
   protected roleLabelFor(role: string): string {
     return authRoleLabel(role);
@@ -188,7 +198,7 @@ export class UserViewComponent {
   protected readonly showCampaignControl = computed(() => this.campaignOptions().length > 1);
   /** Admins/owners can work in every campaign, so the assignment doesn't scope them. */
   protected readonly targetIsCampaignScoped = computed(() => {
-    const role = this.detail()?.role;
+    const role = this.targetRole();
     return role !== 'admin' && role !== 'owner';
   });
   private campaignName(id: string | null): string {
@@ -256,6 +266,14 @@ export class UserViewComponent {
         text: `Deletion scheduled${when ? ` for ${when}` : ''}. Signing back in cancels it`,
         action: canAct ? 'reactivate' : null,
         actionLabel: 'Reactivate user',
+      };
+    }
+    if (isEmailChangePending(user)) {
+      return {
+        tone: 'warning',
+        text: `Has not confirmed ${user.email} yet. They can only view until they do`,
+        action: null,
+        actionLabel: '',
       };
     }
     if (!user.verified) {
@@ -358,7 +376,9 @@ export class UserViewComponent {
     if (this.form().invalid() || !id) {
       return false;
     }
-    const payload = this.buildPayload();
+    const user = this.detail();
+    // Only what differs from the values on screen, so a change made elsewhere meanwhile is kept.
+    const payload = changedValues(user ? this.toUpdate(this.formValues(user)) : null, this.toUpdate(this.payload()));
     const sent = this.payload();
 
     // Changing a teammate's email address ends every session they have open and refuses their
@@ -366,7 +386,7 @@ export class UserViewComponent {
     // a plain "User updated" toast, so say it before it happens.
     const previousEmail = this.detail()?.email?.trim().toLowerCase() ?? '';
     const nextEmail = this.payload().email?.trim().toLowerCase() ?? '';
-    // A locked email is never sent (see buildPayload), so there is nothing to confirm.
+    // A locked email is never sent (see toUpdate), so there is nothing to confirm.
     const emailChanging = this.emailLock() === null && !!previousEmail && !!nextEmail && previousEmail !== nextEmail;
     const ownEmailChanging = emailChanging && this.isSelf();
     // Correcting the address on an invitation mails the new address a verification link only.
@@ -398,6 +418,8 @@ export class UserViewComponent {
       );
       this.users.triggerRefresh();
       if (this.recordId() === id) markSaved(this.form, this.payload, sent);
+      // Known without the read below, which can fail: the next save compares with what is stored now.
+      this.patchDetail(id, { ...sent, email: payload.email ?? user?.email ?? sent.email });
       await this.load(true);
       return true;
     } catch (err) {
@@ -425,19 +447,22 @@ export class UserViewComponent {
     const select = eventTarget.target as HTMLSelectElement;
     const role = select.value;
     const id = this.recordId();
-    const user = this.detail();
-    if (!role || !id || !user || role === user.role) return;
+    const previousRole = this.targetRole();
+    if (!role || !id || role === previousRole) return;
     const name = this.displayName();
 
     this.roleSaving.set(true);
     try {
       await this.users.update(id, { role } as UpdateAuthUserType);
-      this.patchDetail(id, { role });
+      // The server stores the new role in both places while an email change waits.
+      this.detail.update((d) =>
+        d && String(d.id) === id ? { ...d, role, ...(isEmailChangePending(d) ? { previous_role: role } : {}) } : d,
+      );
       this.users.triggerRefresh();
       this.flashRole();
       this.alerts.showSuccess(`Role updated. ${name} is now ${authRoleLabel(role)}`);
     } catch (err) {
-      if (this.recordId() === id) select.value = user.role ?? '';
+      if (this.recordId() === id) select.value = previousRole ?? '';
       this.alerts.showError(getUserErrorMessage(err, 'Unable to update the role'));
     } finally {
       this.roleSaving.set(false);
@@ -600,8 +625,7 @@ export class UserViewComponent {
     };
   }
 
-  private buildPayload(): UpdateAuthUserType {
-    const raw = this.payload();
+  private toUpdate(raw: ReturnType<typeof this.formValues>): UpdateAuthUserType {
     const lastName = raw.last_name?.trim() ?? '';
     const identity = {
       first_name: raw.first_name?.trim() ?? '',

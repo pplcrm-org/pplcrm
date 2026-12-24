@@ -70,6 +70,22 @@ describe('DataGrid direct export', () => {
     ]);
   });
 
+  it('writes the parts of a column after it, each once, also when their own columns are hidden', async () => {
+    fixture = TestBed.createComponent<DataGrid<'persons', unknown>>(DataGrid);
+    fixture.componentRef.setInput('colDefs', [
+      { ...COLUMNS[0], exportParts: ['first', 'last', 'email'] },
+      { field: 'first', headerName: 'First name', hide: true },
+      COLUMNS[1],
+    ]);
+    await settle();
+    fixture.componentInstance.doConfirmExport();
+    await settle();
+    expect(downloadCsv).toHaveBeenCalledWith('grid-export.csv', [
+      ['name', 'first', 'last', 'email'],
+      ['Jane Doe', 'Jane', 'Doe', 'jane@example.com'],
+    ]);
+  });
+
   it('leaves out a column the person hides', async () => {
     const grid = fixture.componentInstance as unknown as {
       colVisibility: { update: (fn: (v: Record<string, boolean>) => Record<string, boolean>) => void };

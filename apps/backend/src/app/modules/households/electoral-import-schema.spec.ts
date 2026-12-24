@@ -20,6 +20,7 @@ import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { PersonsService } from '../persons/services/persons.service';
 import { StorageService } from '../../lib/storage.service';
 import { HouseholdsController } from './controller';
+import { GENERAL_IMPORT_SLUGS } from '../../lib/gis/boundary-set-order';
 import { IMPORTED_AREA_SETS } from './electoral-areas';
 import { ELECTORAL_IMPORT_ROW_FIELDS } from './electoral-import-schema';
 
@@ -179,5 +180,13 @@ describe('electoral import columns survive to the entity processors', () => {
     // And the mapping schemas refuse to target it at all.
     expect(PersonsImportMappingObj.safeParse({ '0': 'not_a_real_column' }).success).toBe(false);
     expect(HouseholdsImportMappingObj.safeParse({ '0': 'not_a_real_column' }).success).toBe(false);
+  });
+});
+
+describe('imported columns that can name any level of government', () => {
+  it('are the ones the map order puts last', () => {
+    expect([...GENERAL_IMPORT_SLUGS]).toEqual(
+      IMPORTED_AREA_SETS.filter((spec) => spec.level === null).map((spec) => spec.slug),
+    );
   });
 });

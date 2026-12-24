@@ -13,7 +13,7 @@ name: Verify
 #             (CLAUDE.md §6):
 #             `nx lint` carries the multi-tenant local/no-unscoped-db-query rule; plain root
 #             eslint carries no-floating-promises / no-misused-promises, which nx lint does NOT
-#             enforce for frontend and uxcommon. On a pull request also the names of new migrations.
+#             enforce for frontend and uxcommon. Also the names of new migrations.
 #   test    — needs a REAL Postgres: backend specs run against a disposable `pplcrm_test` DB
 #             (apps/backend/vite.config.ts globalSetup), there is no DB mocking layer.
 #   build   — the four deployables, production config, same command deploy.yml uses.
@@ -56,11 +56,29 @@ jobs:
       # The other jobs only ever migrate an empty database, where the order of the files does not
       # matter. In production a migration that sorts before one already applied, or an applied one that
       # is gone, stops the release at the migrate job of deploy.yml.
+      #
+      # A pull request is compared with its target branch, a push to main with the commit that main had
+      # before it. That commit is not known after a manual start or a first push, and then the previous
+      # commit is used.
       - name: Migration names fit after those on the target branch
-        if: github.event_name == 'pull_request'
         env:
-          TARGET_BRANCH: origin/${{ github.base_ref }}
-        run: node tools/deploy/check-migration-names.mjs "$TARGET_BRANCH"
+          PULL_REQUEST_TARGET: ${{ github.base_ref }}
+          PUSHED_AFTER: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PULL_REQUEST_TARGET" ]; then
+            base="origin/$PULL_REQUEST_TARGET"
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            base="origin/main"
+          elif [ -n "$PUSHED_AFTER" ] && git cat-file -e "$PUSHED_AFTER^{commit}" 2>/dev/null; then
+            base="$PUSHED_AFTER"
+          elif git rev-parse --verify --quiet 'HEAD^' >/dev/null; then
+            base="$(git rev-parse 'HEAD^')"
+          else
+            echo "There is no earlier commit to compare with. Skipping."
+            exit 0
+          fi
+          node tools/deploy/check-migration-names.mjs "$base"
       - run: npm ci
       # Formatting is enforced ONLY by .husky/pre-commit (lint-staged -> prettier --write), and a
       # `git commit --no-verify` walks straight past it. eslint is no backstop: the root config

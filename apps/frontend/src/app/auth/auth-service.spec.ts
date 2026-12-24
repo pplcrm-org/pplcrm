@@ -42,8 +42,7 @@ import { silentRefresh } from '../services/api/trpc-refreshlink';
 
 /**
  * A tRPC error that reached the server and came back: it carries a server-authored `data`
- * payload. The sign-out route clears the refresh cookie before the handler runs, so even an
- * error answer means the session in this browser is closed.
+ * payload.
  */
 function serverAnsweredError(code = 'INTERNAL_SERVER_ERROR'): TRPCClientError<never> {
   const err = new TRPCClientError('boom');
@@ -385,15 +384,23 @@ describe('AuthService', () => {
       expect(mockTokenService.isSignOutPending()).toBe(true);
     });
 
-    it('counts a server-authored error as signed out — the reply clears the refresh cookie anyway', async () => {
-      mockApi.auth.signOut.mutate.mockRejectedValue(serverAnsweredError());
+    // G1-6: the refresh cookie and the session survive such an answer, and a later page load signed the
+    // user in again after they had been told that they were signed out.
+    it.each(['INTERNAL_SERVER_ERROR', 'TOO_MANY_REQUESTS'])(
+      'does not call it a sign-out when the server answers %s',
+      async (code) => {
+        mockApi.auth.signOut.mutate.mockRejectedValue(serverAnsweredError(code));
+        mockDialog.choose.mockResolvedValue('this-device');
 
-      const result = await service.signOut();
+        const result = await service.signOut();
 
-      expect(result).toEqual({ status: 'signed-out' });
-      expect(mockDialog.choose).not.toHaveBeenCalled();
-      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
-    });
+        expect(result).toEqual({ status: 'signed-out-locally' });
+        expect(mockTokenService.isSignOutPending()).toBe(true);
+        const { message } = mockDialog.choose.mock.calls[0]?.[0] as { message: string };
+        expect(message).toContain('The server had a problem');
+        expect(message).not.toContain('online');
+      },
+    );
 
     it('counts an already-dead session (UNAUTHORIZED) as signed out', async () => {
       mockApi.auth.signOut.mutate.mockRejectedValue(serverAnsweredError('UNAUTHORIZED'));
@@ -572,7 +579,7 @@ describe('AuthService', () => {
       expect(mockApi.auth.currentUser.query).not.toHaveBeenCalled();
     });
 
-    it('retries the revoke in the background and clears the marker once the server answers', async () => {
+    it('retries the revoke in the background and clears the marker once the session has ended', async () => {
       mockTokenService.markSignOutPending();
       vi.mocked(silentRefresh).mockResolvedValue('fresh-access-token');
       mockApi.auth.signOut.mutate.mockResolvedValue({ success: true });
@@ -587,15 +594,19 @@ describe('AuthService', () => {
       expect(mockAreaColumns.invalidate).toHaveBeenCalled();
     });
 
-    it('keeps the marker when the background retry still cannot reach the server', async () => {
+    it.each([
+      ['keeps the marker when the background retry still cannot reach the server', transportError(), true],
+      ['keeps the marker when the server answers with a fault of its own', serverAnsweredError(), true],
+      ['clears the marker when there is no session left', serverAnsweredError('UNAUTHORIZED'), false],
+    ])('%s', async (_name, error, pending) => {
       mockTokenService.markSignOutPending();
       vi.mocked(silentRefresh).mockResolvedValue('fresh-access-token');
-      mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
+      mockApi.auth.signOut.mutate.mockRejectedValue(error);
 
       await service.init();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(mockTokenService.isSignOutPending()).toBe(true);
+      expect(mockTokenService.isSignOutPending()).toBe(pending);
     });
   });
 

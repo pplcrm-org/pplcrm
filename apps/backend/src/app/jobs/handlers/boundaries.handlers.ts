@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import type { Kysely } from 'kysely';
+import type { ExpressionBuilder, Kysely } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -44,6 +44,41 @@ interface HouseholdPoint {
   id: string;
   lat: number;
   lng: number;
+  /** When a match pass last tested this household against every map the workspace held. */
+  checkedAt: Date | null;
+}
+
+/** The households that can be matched: the address was found, and the position is stored. */
+function locatedHouseholds(db: Kysely<Models>, tenantId: string) {
+  return db
+    .selectFrom('households')
+    .where('tenant_id', '=', tenantId)
+    .where('lat', 'is not', null)
+    .where('lng', 'is not', null)
+    .where('geocoding_status', '=', 'success');
+}
+
+/** True for a household no pass has stamped since the newest change of the maps. */
+function notTestedSince(newestSetChange: Date | null) {
+  return (eb: ExpressionBuilder<Models, 'households'>) => {
+    const neverChecked = eb('boundary_checked_at', 'is', null);
+    return newestSetChange === null
+      ? neverChecked
+      : eb.or([neverChecked, eb('boundary_checked_at', '<', newestSetChange)]);
+  };
+}
+
+async function hasUntestedHousehold(
+  db: Kysely<Models>,
+  tenantId: string,
+  newestSetChange: Date | null,
+): Promise<boolean> {
+  const row = await locatedHouseholds(db, tenantId)
+    .select('id')
+    .where(notTestedSince(newestSetChange))
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
 }
 
 /**
@@ -66,25 +101,13 @@ async function fetchHouseholdPage(
   newestSetChange: Date | null,
   cursor: string | null,
 ): Promise<HouseholdPoint[]> {
-  let query = db
-    .selectFrom('households')
-    .select(['id', 'lat', 'lng'])
-    .where('tenant_id', '=', tenantId)
-    .where('lat', 'is not', null)
-    .where('lng', 'is not', null)
-    .where('geocoding_status', '=', 'success')
+  let query = locatedHouseholds(db, tenantId)
+    .select(['id', 'lat', 'lng', 'boundary_checked_at'])
     .orderBy('id', 'asc')
     .limit(BOUNDARY_MATCH_BATCH_SIZE);
 
   if (cursor !== null) query = query.where('id', '>', cursor);
-  if (scope === 'unmatched') {
-    query = query.where((eb) => {
-      const neverChecked = eb('boundary_checked_at', 'is', null);
-      return newestSetChange === null
-        ? neverChecked
-        : eb.or([neverChecked, eb('boundary_checked_at', '<', newestSetChange)]);
-    });
-  }
+  if (scope === 'unmatched') query = query.where(notTestedSince(newestSetChange));
 
   const rows = await query.execute();
   const points: HouseholdPoint[] = [];
@@ -92,7 +115,7 @@ async function fetchHouseholdPage(
     const lat = asCoordinate(row.lat);
     const lng = asCoordinate(row.lng);
     if (lat === null || lng === null) continue;
-    points.push({ id: String(row.id), lat, lng });
+    points.push({ id: String(row.id), lat, lng, checkedAt: row.boundary_checked_at });
   }
   return points;
 }
@@ -178,6 +201,11 @@ export async function handleMatchBoundaries(
 
   const sets = await loadBoundarySets(db, tenantId, setIds);
   const newestSetChange = await newestSetChangeAt(db, tenantId, setIds);
+  // The maps this pass does not test. Only a pass over one named map has any.
+  const otherSetIds = targetSetId
+    ? (await requiredSetIdsForTenant(db, tenantId)).filter((id) => !setIds.includes(id))
+    : [];
+  const newestOtherChange = otherSetIds.length > 0 ? await newestSetChangeAt(db, tenantId, otherSetIds) : null;
   const households = await fetchHouseholdPage(db, tenantId, scope, newestSetChange, cursor);
 
   if (households.length > 0) {
@@ -199,7 +227,11 @@ export async function handleMatchBoundaries(
     // presence of a district row — is what the 'unmatched' scope reads, so a household outside
     // every polygon is checked once per map change instead of once per night forever.
     //
-    // Only when every requested layer actually loaded. The stamp means "tested against the current
+    // Only for households that are now tested against every map. The stamp is one time per
+    // household, so a pass over one named map may renew it only where the stamp says that the
+    // household was already tested against the current version of all the other maps.
+    //
+    // And only when every requested layer actually loaded. The stamp means "tested against the current
     // maps"; writing it while a layer's file was unreadable would make households never tested
     // against that map read as `outside` instead of `unknown` until the set next changes
     // (REVIEW6 T2-19). Skipping it leaves them in the 'unmatched' scope, so the next pass retries
@@ -209,7 +241,13 @@ export async function handleMatchBoundaries(
     // checked against the current maps (a prior overlapping pass got there first), and the stamp
     // is the only column this UPDATE touches, so rewriting the whole household row again would be
     // pure dead-tuple churn (REVIEW6 T2-5).
-    if (sets.length === setIds.length) {
+    const tested =
+      otherSetIds.length === 0
+        ? households
+        : households.filter(
+            ({ checkedAt }) => checkedAt !== null && (newestOtherChange === null || checkedAt >= newestOtherChange),
+          );
+    if (sets.length === setIds.length && tested.length > 0) {
       let stampQuery = db
         .updateTable('households')
         .set({ boundary_checked_at: new Date() })
@@ -217,7 +255,7 @@ export async function handleMatchBoundaries(
         .where(
           'id',
           'in',
-          households.map((household) => household.id),
+          tested.map((household) => household.id),
         );
       if (newestSetChange !== null) {
         const cutoff = newestSetChange;
@@ -226,7 +264,7 @@ export async function handleMatchBoundaries(
         );
       }
       await stampQuery.execute();
-    } else {
+    } else if (sets.length !== setIds.length) {
       logger.warn(
         { correlationId, tenantId, requested: setIds.length, loaded: sets.length },
         'Boundary match: a requested layer failed to load — freshness stamp skipped so these households are retried',
@@ -256,6 +294,14 @@ export async function handleMatchBoundaries(
       'Boundary match page complete — continuation queued',
     );
     return;
+  }
+
+  // A pass over one map leaves unstamped the households that were not tested against the others:
+  // another map was added at the same time, or its own job failed. They are tested now rather than in
+  // the coming night. That pass covers every map, so it queues nothing itself.
+  if (otherSetIds.length > 0 && sets.length === setIds.length) {
+    const newest = await newestSetChangeAt(db, tenantId, [...setIds, ...otherSetIds]);
+    if (await hasUntestedHousehold(db, tenantId, newest)) await enqueueBoundaryMatch(db, tenantId, null, 'unmatched');
   }
 
   logger.info({ correlationId, tenantId, targetSetId, scope, matchedRows }, 'Boundary match complete');

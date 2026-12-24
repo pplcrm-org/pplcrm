@@ -332,6 +332,7 @@ export const dashboardRoutes: Routes = [
       {
         path: ':id',
         loadComponent: () => import('./experiences/tasks/ui/task-view').then((m) => m.TaskView),
+        canDeactivate: [unsavedChangesGuard],
       },
     ],
   },

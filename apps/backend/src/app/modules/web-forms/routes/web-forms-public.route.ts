@@ -592,7 +592,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         return reply.send(errorHtml('Web form not found or inactive.'));
       }
 
-      if (await webFormsController.isCampaignArchived(form)) {
+      if (await webFormsController.isClosedToVisitors(form)) {
         reply.status(403).type('text/html');
         return reply.send(errorHtml('It isn’t taking new gifts.', 'This donation page is closed'));
       }
@@ -618,7 +618,10 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       reply.type('text/html');
       const isMonthly = form.form_type === 'recurring_donation';
       const currency = await donationsController.getWorkspaceCurrency(tenant.id);
-      return reply.send(renderFormHtml(submitAction, formName, formDescription, fields, isMonthly, currency));
+      const countries = await donationsController.donorCountries(tenant.id);
+      return reply.send(
+        renderFormHtml(submitAction, formName, formDescription, fields, isMonthly, currency, countries),
+      );
     } catch (err) {
       // Never surface internal error detail to an unauthenticated visitor — log it, show generic
       // copy (SECURITY-REVIEW 5.2, consistent with the tRPC sanitization boundary).
@@ -1038,6 +1041,7 @@ const renderFormHtml = (
   fields: string[],
   isMonthly: boolean,
   currency: WorkspaceCurrency,
+  countries: readonly { code: string; name: string }[],
 ): string => {
   const isFieldRequired = (name: string): boolean =>
     DONATION_REQUIRED_FIELDS.includes(name) || fields.includes(`${name}:required`);
@@ -1106,10 +1110,7 @@ const renderFormHtml = (
       <div class="form-group">
         <label for="country">Country ${isFieldRequired('country') ? '*' : ''}</label>
         <select id="country" name="country" ${isFieldRequired('country') ? 'required' : ''}>
-          <option value="CA">Canada</option>
-          <option value="US">United States</option>
-          <option value="GB">United Kingdom</option>
-          <option value="AU">Australia</option>
+${countries.map((c) => `          <option value="${escapeHtml(c.code)}">${escapeHtml(c.name)}</option>`).join('\n')}
         </select>
       </div>`
           : ''

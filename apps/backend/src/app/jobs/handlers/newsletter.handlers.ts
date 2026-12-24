@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, Kysely, Selectable } from 'kysely';
+import type { ExpressionBuilder, Kysely, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
@@ -18,7 +18,6 @@ import {
 import {
   LONG_STATEMENT_TIMEOUT_MS,
   executeWithStatementTimeout,
-  extendStatementTimeout,
   withStatementTimeout,
 } from '../../lib/statement-timeout';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
@@ -42,12 +41,16 @@ import { DAY_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 import { findStaffAlertRecipient, findUserToNotify } from '../../lib/tenant-members';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { isSendableFromAddress, loadFromAddressPolicy } from '../../lib/mail/from-address-policy';
-import { FilesRepo } from '../../modules/files/repositories/files.repo';
 import { StorageService } from '../../lib/storage.service';
 import { getPlanDef } from '@common';
-import { getPlanLimits } from '../../modules/billing/usage-limits';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { SHORTEST_EVENT_RETENTION_DAYS } from '../../modules/newsletters/services/newsletter-statistics';
+import {
+  DELETE_IN_STORAGE,
+  NewsletterFilesError,
+  findNewsletterFiles,
+  newsletterFilesRefusal,
+} from '../../modules/newsletters/newsletter-files';
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import {
   hasPaymentHold,
@@ -562,9 +565,76 @@ export async function handlePruneNewsletterEvents(db: Kysely<Models>): Promise<v
   await scheduleNextRun(db, 'prune_newsletter_events', CRON_JOBS.prune_newsletter_events);
 }
 
-// Event types that warrant keeping a per-newsletter engagement record.
-// Delivery-only events (delivered, deferred, processed) are not stored.
-const ENGAGEMENT_EVENT_TYPES = new Set(['open', 'click', 'unsubscribe', 'group_unsubscribe', 'bounce', 'spamreport']);
+/**
+ * How many events one statement folds and deletes. When a workspace moves to a smaller plan, up to 75
+ * days of events expire in one night, which can be millions. Read into this process at once they used up
+ * its memory, and the API ended with it.
+ */
+const EVENTS_PER_FOLD = 20_000;
+
+/**
+ * Adds up to `EVENTS_PER_FOLD` expired events of a workspace to `person_newsletter_engagements`, one row
+ * per newsletter and address, and deletes them. Returns how many were deleted. It is one statement, so
+ * an event is never counted twice and never lost, and the events stay in the database.
+ *
+ * Events about delivery only (delivered, deferred, processed, dropped) are deleted without a record.
+ */
+async function foldExpiredEvents(trx: Transaction<Models>, tenantId: string, cutoff: Date): Promise<number> {
+  const result = await sql<{ removed: string }>`
+    WITH expired AS (
+      DELETE FROM newsletter_events
+      -- An array is read once and its rows are found by their key. With IN (SELECT ...) PostgreSQL can
+      -- run the inner query for every event when its statistics about the table are old.
+      WHERE tenant_id = ${tenantId} AND id = ANY (ARRAY(
+        SELECT id FROM newsletter_events
+        WHERE tenant_id = ${tenantId} AND created_at < ${cutoff}
+        ORDER BY created_at
+        LIMIT ${EVENTS_PER_FOLD}
+      ))
+      RETURNING newsletter_id, email, event_type, bounce_type, timestamp
+    ),
+    folded AS (
+      INSERT INTO person_newsletter_engagements AS kept (
+        tenant_id, newsletter_id, email, open_count, click_count, has_unsubscribed, hard_bounced, soft_bounced,
+        first_opened_at, last_opened_at, first_clicked_at, last_clicked_at, bounced_at, unsubscribed_at
+      )
+      SELECT
+        ${tenantId}::bigint,
+        newsletter_id,
+        email,
+        count(*) FILTER (WHERE event_type = 'open'),
+        count(*) FILTER (WHERE event_type = 'click'),
+        -- A spam complaint is not an unsubscribe: the report counts the two apart.
+        bool_or(event_type IN ('unsubscribe', 'group_unsubscribe')),
+        -- SendGrid calls a temporary refusal 'blocked'. Anything else, or no type, is permanent.
+        bool_or(event_type = 'bounce' AND bounce_type IS DISTINCT FROM 'blocked'),
+        bool_or(event_type = 'bounce' AND bounce_type IS NOT DISTINCT FROM 'blocked'),
+        min(timestamp) FILTER (WHERE event_type = 'open'),
+        max(timestamp) FILTER (WHERE event_type = 'open'),
+        min(timestamp) FILTER (WHERE event_type = 'click'),
+        max(timestamp) FILTER (WHERE event_type = 'click'),
+        min(timestamp) FILTER (WHERE event_type = 'bounce'),
+        min(timestamp) FILTER (WHERE event_type IN ('unsubscribe', 'group_unsubscribe'))
+      FROM expired
+      WHERE event_type IN ('open', 'click', 'unsubscribe', 'group_unsubscribe', 'bounce', 'spamreport')
+      GROUP BY newsletter_id, email
+      ON CONFLICT (tenant_id, newsletter_id, email) DO UPDATE SET
+        open_count = kept.open_count + excluded.open_count,
+        click_count = kept.click_count + excluded.click_count,
+        has_unsubscribed = kept.has_unsubscribed OR excluded.has_unsubscribed,
+        hard_bounced = kept.hard_bounced OR excluded.hard_bounced,
+        soft_bounced = kept.soft_bounced OR excluded.soft_bounced,
+        first_opened_at = LEAST(kept.first_opened_at, excluded.first_opened_at),
+        last_opened_at = GREATEST(kept.last_opened_at, excluded.last_opened_at),
+        first_clicked_at = LEAST(kept.first_clicked_at, excluded.first_clicked_at),
+        last_clicked_at = GREATEST(kept.last_clicked_at, excluded.last_clicked_at),
+        bounced_at = COALESCE(kept.bounced_at, excluded.bounced_at),
+        unsubscribed_at = COALESCE(kept.unsubscribed_at, excluded.unsubscribed_at)
+    )
+    SELECT count(*) AS removed FROM expired
+  `.execute(trx);
+  return Number(result.rows[0]?.removed ?? 0);
+}
 
 async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
   const tenants: { id: string; subscription_plan: string | null }[] = await db
@@ -594,147 +664,12 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
           .execute(),
       );
 
-      // Fetch events older than the retention window that are engagement events.
-      const expiringEvents: {
-        newsletter_id: string;
-        email: string;
-        event_type: string;
-        bounce_type: string | null;
-        timestamp: Date;
-      }[] = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        trx
-          .selectFrom('newsletter_events')
-          .select(['newsletter_id', 'email', 'event_type', 'bounce_type', 'timestamp'])
-          .where('tenant_id', '=', tenantId)
-          .where('created_at', '<', cutoff)
-          .execute(),
-      );
-
-      // Group by (newsletter_id, email) to produce one upsert per recipient.
-      const grouped = new Map<
-        string,
-        {
-          newsletter_id: string;
-          email: string;
-          open_count: number;
-          click_count: number;
-          has_unsubscribed: boolean;
-          hard_bounced: boolean;
-          soft_bounced: boolean;
-          first_opened_at: Date | null;
-          last_opened_at: Date | null;
-          first_clicked_at: Date | null;
-          last_clicked_at: Date | null;
-          bounced_at: Date | null;
-          unsubscribed_at: Date | null;
-        }
-      >();
-
-      for (const ev of expiringEvents) {
-        if (!ENGAGEMENT_EVENT_TYPES.has(ev.event_type)) continue;
-
-        const { email } = ev;
-        const key = `${ev.newsletter_id}::${email}`;
-        let agg = grouped.get(key);
-        if (!agg) {
-          agg = {
-            newsletter_id: ev.newsletter_id,
-            email,
-            open_count: 0,
-            click_count: 0,
-            has_unsubscribed: false,
-            hard_bounced: false,
-            soft_bounced: false,
-            first_opened_at: null,
-            last_opened_at: null,
-            first_clicked_at: null,
-            last_clicked_at: null,
-            bounced_at: null,
-            unsubscribed_at: null,
-          };
-          grouped.set(key, agg);
-        }
-        const ts = new Date(ev.timestamp);
-
-        if (ev.event_type === 'open') {
-          agg.open_count++;
-          if (!agg.first_opened_at || ts < agg.first_opened_at) agg.first_opened_at = ts;
-          if (!agg.last_opened_at || ts > agg.last_opened_at) agg.last_opened_at = ts;
-        } else if (ev.event_type === 'click') {
-          agg.click_count++;
-          if (!agg.first_clicked_at || ts < agg.first_clicked_at) agg.first_clicked_at = ts;
-          if (!agg.last_clicked_at || ts > agg.last_clicked_at) agg.last_clicked_at = ts;
-        } else if (ev.event_type === 'unsubscribe' || ev.event_type === 'group_unsubscribe') {
-          agg.has_unsubscribed = true;
-          if (!agg.unsubscribed_at || ts < agg.unsubscribed_at) agg.unsubscribed_at = ts;
-        } else if (ev.event_type === 'bounce') {
-          // SendGrid calls a temporary refusal 'blocked'. Anything else, or no type, is permanent.
-          if (ev.bounce_type === 'blocked') agg.soft_bounced = true;
-          else agg.hard_bounced = true;
-          if (!agg.bounced_at) agg.bounced_at = ts;
-        } else if (ev.event_type === 'spamreport') {
-          agg.has_unsubscribed = true;
-          if (!agg.unsubscribed_at || ts < agg.unsubscribed_at) agg.unsubscribed_at = ts;
-        }
-      }
-
-      // Upsert aggregated rows, then delete the raw events.
-      if (grouped.size > 0) {
-        await db.transaction().execute(async (trx) => {
-          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
-          for (const row of grouped.values()) {
-            await trx
-              .insertInto('person_newsletter_engagements')
-              .values({
-                tenant_id: tenantId,
-                newsletter_id: row.newsletter_id,
-                email: row.email,
-                open_count: row.open_count,
-                click_count: row.click_count,
-                has_unsubscribed: row.has_unsubscribed,
-                hard_bounced: row.hard_bounced,
-                soft_bounced: row.soft_bounced,
-                first_opened_at: row.first_opened_at,
-                last_opened_at: row.last_opened_at,
-                first_clicked_at: row.first_clicked_at,
-                last_clicked_at: row.last_clicked_at,
-                bounced_at: row.bounced_at,
-                unsubscribed_at: row.unsubscribed_at,
-              })
-              .onConflict((oc) =>
-                oc.columns(['tenant_id', 'newsletter_id', 'email']).doUpdateSet((eb) => ({
-                  open_count: sql`person_newsletter_engagements.open_count + ${eb.ref('excluded.open_count')}`,
-                  click_count: sql`person_newsletter_engagements.click_count + ${eb.ref('excluded.click_count')}`,
-                  has_unsubscribed: sql`person_newsletter_engagements.has_unsubscribed OR excluded.has_unsubscribed`,
-                  hard_bounced: sql`person_newsletter_engagements.hard_bounced OR excluded.hard_bounced`,
-                  soft_bounced: sql`person_newsletter_engagements.soft_bounced OR excluded.soft_bounced`,
-                  first_opened_at: sql`LEAST(person_newsletter_engagements.first_opened_at, excluded.first_opened_at)`,
-                  last_opened_at: sql`GREATEST(person_newsletter_engagements.last_opened_at, excluded.last_opened_at)`,
-                  first_clicked_at: sql`LEAST(person_newsletter_engagements.first_clicked_at, excluded.first_clicked_at)`,
-                  last_clicked_at: sql`GREATEST(person_newsletter_engagements.last_clicked_at, excluded.last_clicked_at)`,
-                  bounced_at: sql`COALESCE(person_newsletter_engagements.bounced_at, excluded.bounced_at)`,
-                  unsubscribed_at: sql`COALESCE(person_newsletter_engagements.unsubscribed_at, excluded.unsubscribed_at)`,
-                })),
-              )
-              .execute();
-          }
-
-          await trx
-            .deleteFrom('newsletter_events')
-            .where('tenant_id', '=', tenantId)
-            .where('created_at', '<', cutoff)
-            .execute();
-        });
-      } else {
-        // No engagement events to aggregate — still prune non-engagement events.
-        await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-          trx
-            .deleteFrom('newsletter_events')
-            .where('tenant_id', '=', tenantId)
-            .where('created_at', '<', cutoff)
-            .execute(),
+      let removed: number;
+      do {
+        removed = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+          foldExpiredEvents(trx, tenantId, cutoff),
         );
-      }
+      } while (removed === EVENTS_PER_FOLD);
     } catch (err) {
       logger.error({ err }, `[prune_newsletter_events] Failed for tenant ${tenant.id}`);
     }
@@ -742,12 +677,11 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
 }
 
 /**
- * Fetches files attached to this newsletter (entity_type = 'newsletter') and downloads them as
- * base64 email attachments. If the tenant is at or over its storage quota, attachments are skipped
- * (the newsletter still sends, just without them) — mirrors the Storage settings quota warning.
+ * Downloads the files that go out with a newsletter (see `findNewsletterFiles`) as base64 attachments.
  *
- * A resend is a newsletter row of its own, so it also gets the files of the newsletter it repeats
- * (`resendOfId`). The file rows are not copied: two rows sharing a stored file make deleting unsafe.
+ * Throws when a file cannot be read or when they are too large together. Called before the first batch
+ * of every run, so nobody is mailed without a file that others received: the job is tried again and in
+ * the end the newsletter is paused with a notice that holds the error's message.
  */
 export async function buildNewsletterAttachments(
   db: Kysely<Models>,
@@ -755,46 +689,33 @@ export async function buildNewsletterAttachments(
   newsletterId: string,
   resendOfId?: string,
 ): Promise<NewsletterAttachment[] | undefined> {
-  const filesRepo = new FilesRepo();
-  const rows: { filename: string; storage_key: string; mime_type: string | null }[] = [];
-  for (const entityId of resendOfId ? [resendOfId, newsletterId] : [newsletterId]) {
-    const files = await filesRepo.getAllWithCounts({
-      tenant_id: tenantId,
-      options: { entityType: 'newsletter', entityId },
-    });
-    rows.push(...files.rows);
-  }
-  if (rows.length === 0) return undefined;
-
-  const tenant = await db
-    .selectFrom('tenants')
-    .select(['subscription_plan', 'subscription_quantity'])
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
-  const quotaBytes = getPlanLimits(tenant?.subscription_plan, tenant?.subscription_quantity ?? 1).storageBytes;
-  const usedBytes = await filesRepo.getTotalBytes(tenantId);
-  if (usedBytes >= quotaBytes) {
-    logger.warn(
-      `Newsletter ${newsletterId} for tenant ${tenantId} is at/over its storage quota — sending without attachments.`,
-    );
-    return undefined;
-  }
+  const files = await findNewsletterFiles(db, tenantId, newsletterId, resendOfId);
+  if (files.length === 0) return undefined;
+  const refusal = newsletterFilesRefusal(files);
+  if (refusal) throw new NewsletterFilesError(refusal);
 
   const storageService = new StorageService();
   const attachments: NewsletterAttachment[] = [];
-  for (const file of rows) {
+  for (const file of files) {
+    let buffer: Buffer;
     try {
-      const buffer = await storageService.download(file.storage_key);
-      attachments.push({
-        content: buffer.toString('base64'),
-        filename: file.filename,
-        type: file.mime_type || undefined,
-      });
+      buffer = await storageService.download(file.storage_key);
     } catch (err) {
-      logger.error({ err }, `Failed to download newsletter attachment ${file.storage_key}`);
+      logger.error({ err, tenantId, newsletterId }, `Failed to download newsletter attachment ${file.storage_key}`);
+      throw new NewsletterFilesError(
+        `The attached file "${file.filename}" could not be read, and nobody is emailed without it. ` +
+          `Open the newsletter and choose Resume sending. If it pauses again, ${DELETE_IN_STORAGE} and resume: ` +
+          'the remaining people then get the newsletter without this file.',
+        { cause: err },
+      );
     }
+    attachments.push({
+      content: buffer.toString('base64'),
+      filename: file.filename,
+      type: file.mime_type || undefined,
+    });
   }
-  return attachments.length > 0 ? attachments : undefined;
+  return attachments;
 }
 
 /**
@@ -1004,7 +925,7 @@ export const newsletterSendFailureHook: JobFailureHook = {
   name: 'newsletter-send',
   requiresRowMarkedFailed: true,
   matches: (payload) => payload.type === 'send-newsletter',
-  async onPermanentFailure({ cause, db, jobId, payload }) {
+  async onPermanentFailure({ cause, db, err, jobId, payload }) {
     if (cause === 'worker-died') {
       // Stale recovery read this payload from the row as it marked it failed.
       await pauseNewsletterAfterFailedJob(db, payload);
@@ -1017,6 +938,7 @@ export const newsletterSendFailureHook: JobFailureHook = {
       .select('payload')
       .where('id', '=', jobId)
       .executeTakeFirst();
-    await pauseNewsletterAfterFailedJob(db, failedJob?.payload);
+    const failure = err instanceof NewsletterFilesError ? err.message : undefined;
+    await pauseNewsletterAfterFailedJob(db, failedJob?.payload, failure);
   },
 };

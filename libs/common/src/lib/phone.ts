@@ -10,8 +10,13 @@
  * second implementation would eventually disagree with this one.
  */
 
-const NANP_LENGTH = 10;
 const NANP_WITH_COUNTRY_LENGTH = 11;
+/**
+ * Ten digits as written in Canada, the US and the Caribbean, where no area code begins with 0 or 1. A
+ * local number of another country that begins with one, such as 0412 345 678, is therefore refused.
+ * One that begins with 2 to 9 cannot be told apart here.
+ */
+const NANP_NUMBER = /^[2-9]\d{9}$/;
 
 /** Normalize a free-text phone number to E.164, or null if it can't be done safely. */
 export function normalizeE164(raw: string | null | undefined): string | null {
@@ -27,7 +32,6 @@ export function normalizeE164(raw: string | null | undefined): string | null {
     if (digits.length < 8 || digits.length > 15) return null;
     return `+${digits}`;
   }
-  if (digits.length === NANP_LENGTH) return `+1${digits}`;
-  if (digits.length === NANP_WITH_COUNTRY_LENGTH && digits.startsWith('1')) return `+${digits}`;
-  return null;
+  const national = digits.length === NANP_WITH_COUNTRY_LENGTH && digits.startsWith('1') ? digits.slice(1) : digits;
+  return NANP_NUMBER.test(national) ? `+1${national}` : null;
 }

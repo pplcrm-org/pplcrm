@@ -93,7 +93,7 @@ function makeFakeDb(data: Record<string, unknown>) {
   const state = { transactionCalls: 0 };
 
   const rowsFor = (table: string): unknown[] => {
-    const v = data[table];
+    const v = data[table.replace(/ as \w+$/, '')];
     if (v === undefined) return [];
     return Array.isArray(v) ? v : [v];
   };
@@ -118,6 +118,7 @@ function makeFakeDb(data: Record<string, unknown>) {
     ]) {
       b[m] = vi.fn(chain);
     }
+    b['$if'] = vi.fn((condition: boolean, change: (qb: unknown) => unknown) => (condition ? change(b) : b));
     b['set'] = vi.fn((values: Record<string, unknown>): Record<string, unknown> => {
       updates.push({ table, values });
       return b;
@@ -161,15 +162,15 @@ const DUE_ENROLLMENT = {
 
 describe('handleProcessDripWorkflows plan gate', () => {
   it('defers enrollments of a tenant whose plan lacks automations without running anything', async () => {
-    const { db, updates, state } = makeFakeDb({
+    const { db, inserts, updates } = makeFakeDb({
       workflow_enrollments: [DUE_ENROLLMENT],
       tenants: { subscription_plan: 'free' },
     });
     await handleProcessDripWorkflows(db as any);
 
-    // Behaves like paused: no step ran (the transaction is never opened), the enrollment is
-    // only pushed forward so it resumes cleanly after an upgrade.
-    expect(state.transactionCalls).toBe(0);
+    // No step ran, so nothing was recorded: the enrollment is only pushed forward so it resumes
+    // cleanly after an upgrade.
+    expect(inserts).toEqual([]);
     const deferrals = updates.filter((u) => u.table === 'workflow_enrollments');
     expect(deferrals).toHaveLength(1);
     expect(deferrals[0].values['next_run_at']).toBeInstanceOf(Date);
@@ -193,7 +194,7 @@ describe('handleProcessDripWorkflows plan gate', () => {
   // processing stays deferred for UNPAID workspaces: a run ends in outbound email, and the
   // seeded demo contacts are reserved example.com addresses that can only bounce.
   it('defers enrollments of an unpaid demo-mode tenant', async () => {
-    const { db, updates, state } = makeFakeDb({
+    const { db, inserts, updates } = makeFakeDb({
       workflow_enrollments: [DUE_ENROLLMENT],
       // The realistic unpaid demo state is a free/null stored plan (free has no automations
       // feature, so the plan half of the gate already defers; the demo clause additionally
@@ -202,7 +203,7 @@ describe('handleProcessDripWorkflows plan gate', () => {
     });
     await handleProcessDripWorkflows(db as any);
 
-    expect(state.transactionCalls).toBe(0);
+    expect(inserts).toEqual([]);
     const deferrals = updates.filter((u) => u.table === 'workflow_enrollments');
     expect(deferrals).toHaveLength(1);
     expect((deferrals[0].values['next_run_at'] as Date).getTime()).toBeGreaterThan(Date.now());
@@ -477,6 +478,8 @@ describe('handleDetectDateArrivals', () => {
   const DATE_WORKFLOW = { id: 'w1', tenant_id: '42', trigger_event_id: CONFIG };
   const TENANT = { admin_id: 'u9', subscription_plan: 'movement' };
   const [P1, P2] = [{ id: 'p1' }, { id: 'p2' }];
+  /** The key that stops a second enrollment of this person for the same end date. */
+  const keyOf = (personId: string, daysToEnd = 14): string => `date:${utcDateString(daysToEnd)}:14:${personId}`;
 
   beforeEach(() => {
     // Pin the JS clock (the handler reads "today" from `new Date()`), so the day offsets built
@@ -504,8 +507,8 @@ describe('handleDetectDateArrivals', () => {
     await handleDetectDateArrivals(db as any);
 
     expect(enrollSpy).toHaveBeenCalledTimes(2);
-    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined);
-    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined, keyOf('p1'));
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined, keyOf('p2'));
   });
 
   it('still fires inside the grace window, so a missed worker day cannot skip the send', async () => {
@@ -519,8 +522,8 @@ describe('handleDetectDateArrivals', () => {
     });
     await handleDetectDateArrivals(db as any);
     expect(enrollSpy).toHaveBeenCalledTimes(2);
-    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined);
-    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined, keyOf('p1', 13));
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined, keyOf('p2', 13));
   });
 
   it('does nothing before the target day', async () => {
@@ -546,7 +549,7 @@ describe('handleDetectDateArrivals', () => {
     });
     await handleDetectDateArrivals(db as any);
     expect(enrollSpy).toHaveBeenCalledTimes(1);
-    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined, keyOf('p2'));
   });
 
   it('skips an active workflow whose config does not parse', async () => {

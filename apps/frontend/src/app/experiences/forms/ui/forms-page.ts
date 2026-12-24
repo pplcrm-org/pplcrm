@@ -45,6 +45,7 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
 import { FormRenderComponent } from './form-render';
+import { toTargetLists, type TargetList } from '../form-target-lists';
 import { DonationFormRenderComponent } from './donation-render';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { environment } from '../../../../environments/environment';
@@ -159,6 +160,8 @@ function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDet
   return confirm_email_on === undefined ? shown : { ...shown, send_confirmation: confirm_email_on };
 }
 
+const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead.';
+
 @Component({
   selector: 'pc-forms-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -229,7 +232,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly archivedOpen = signal(false);
   protected readonly mutating = signal(false);
   protected readonly orgName = signal('Your organization');
-  protected readonly lists = signal<{ id: string; name: string }[]>([]);
+  /** Every list, also those a form cannot add people to: an older form can still have one. */
+  protected readonly lists = signal<TargetList[]>([]);
+  protected readonly choosableLists = computed(() => this.lists().filter((list) => list.choosable));
 
   protected readonly submissions = signal<FormSubmissionRow[]>([]);
   protected readonly submissionsTotal = signal(0);
@@ -433,7 +438,23 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
     this.selectedId.set(first?.id ?? null);
     await this.router.navigate(this.formUrl(first?.id ?? null), { replaceUrl: true });
-    this.alerts.showInfo('That form no longer exists. Showing your forms instead.');
+    this.alerts.showInfo(await this.whyNotShown(routeId));
+  }
+
+  /** The list holds the forms of the selected campaign only, so a form that is not in it may still exist. */
+  private async whyNotShown(id: string): Promise<string> {
+    try {
+      const form = await this.formsSvc.getById(id, { skipErrorHandler: true });
+      if (!form) return 'That form no longer exists. Showing your forms instead.';
+      const campaignId = String(form.campaign_id);
+      if (campaignId === this.campaignContext.activeCampaignId()) return FORM_NOT_OPENED;
+      const name = this.campaignContext.campaigns().find((c) => c.id === campaignId)?.name;
+      return name
+        ? `That form belongs to the campaign “${name}”. Select that campaign to open it.`
+        : 'That form belongs to another campaign. Select that campaign to open it.';
+    } catch {
+      return FORM_NOT_OPENED;
+    }
   }
 
   private async loadOrg(): Promise<void> {
@@ -449,8 +470,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private async loadLists(): Promise<void> {
     try {
       const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: MAX_PAGE_SIZE });
-      const rows = (res?.rows ?? []) as Array<Record<string, unknown>>;
-      this.lists.set(rows.map((r) => ({ id: String(r['id']), name: String(r['name'] ?? '') })));
+      this.lists.set(toTargetLists(res?.rows ?? []));
     } catch {
       /* audience list picker degrades gracefully to empty */
     }

@@ -20,9 +20,7 @@
  * direct path import, and keeping it out of the barrel keeps it out of the production surface.
  *
  * Known, deliberate limits of the shared expectations:
- *  - No ragged rows: the server keeps extra/missing cells as-is while the browser preview keys
- *    cells by header (padding short rows, dropping extras). Each side pins its own behavior in
- *    its own spec; the shared fixtures only cover shapes where one expectation fits both.
+ *  - No rows with more or fewer cells than there are headings: each side has its own spec for those.
  *  - A quoted line break is expressed with LF: the browser worker normalizes CRLF everywhere
  *    (including inside quotes) while the server preserves quoted bytes verbatim, so a quoted
  *    CRLF parses as "a\r\nb" on the server and "a\nb" in the preview. Both still count ONE row.
@@ -148,13 +146,3 @@ export const CSV_PARSER_FIXTURES: readonly CsvParserFixture[] = [
     rows: [['Amira', 'ok']],
   },
 ];
-
-/**
- * The fixture's expected rows in the browser preview's shape: one object per row, keyed by
- * header. Derived from the shared cell-array expectation so the two shapes cannot drift.
- */
-export function csvFixtureRowsAsObjects(fixture: CsvParserFixture): Array<Record<string, string>> {
-  return fixture.rows.map((cells) =>
-    Object.fromEntries(fixture.headers.map((header, idx) => [header, cells[idx] ?? ''])),
-  );
-}

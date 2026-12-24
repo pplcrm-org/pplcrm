@@ -182,6 +182,20 @@ describe('NewslettersService', () => {
     expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Draft' }), silent);
   });
 
+  it('tells the server when the page last read the newsletter that it saves', async () => {
+    mockApi.newsletters.update.mutate.mockResolvedValue({ id: '1' });
+    const loadedAt = new Date('2026-12-20T10:00:00Z');
+
+    await service.update('1', { name: 'Draft' } as never, { loadedAt, beforeSend: true });
+
+    expect(mockApi.newsletters.update.mutate.mock.calls[0]?.[0]).toEqual({
+      id: '1',
+      data: { name: 'Draft' },
+      loadedAt,
+      beforeSend: true,
+    });
+  });
+
   it('should send a newsletter', async () => {
     mockApi.newsletters.send.mutate.mockResolvedValue({ success: true });
 

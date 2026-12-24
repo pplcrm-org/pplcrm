@@ -303,6 +303,14 @@ describe('ComposeEmailComponent: replies carry the original email', () => {
     );
   });
 
+  it('sends a reopened draft for the campaign it is stored in', async () => {
+    actions.getDraft.mockResolvedValue({ id: 'd-9', campaign_id: '7', to_list: ['ada@example.org'] });
+    await fixture.componentInstance.loadDraft('d-9');
+    await fixture.componentInstance.onSend();
+
+    expect(actions.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ campaignId: '7', draftId: 'd-9' }));
+  });
+
   it('drops the link when a saved draft that answers nothing is opened in its place', async () => {
     fixture.componentRef.setInput('initial', {
       to: 'ada@example.org',
@@ -709,6 +717,21 @@ describe('ComposeEmailComponent: drag-and-drop attachments', () => {
 
     expect(fixture.componentInstance.attachments()).toEqual([pdf, png]);
     expect(drop.defaultPrevented).toBe(true); // the browser does not open the file
+  });
+
+  it('attaches up to 10 files and names the ones it leaves out', async () => {
+    const showError = vi.spyOn(TestBed.inject(AlertService), 'showError');
+    const photos = Array.from({ length: 12 }, (_, i) => new File(['x'], `photo-${i + 1}.png`, { type: 'image/png' }));
+
+    await fire(panel(), 'drop', photos.slice(0, 10));
+    expect(fixture.componentInstance.attachments()).toEqual(photos.slice(0, 10));
+    expect(showError).not.toHaveBeenCalled();
+
+    await fire(panel(), 'drop', photos.slice(10));
+    expect(fixture.componentInstance.attachments()).toEqual(photos.slice(0, 10));
+    expect(showError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/up to 10 files.*“photo-11.png”, “photo-12.png”/),
+    );
   });
 
   it('attaches a non-image file dropped on the message text', async () => {

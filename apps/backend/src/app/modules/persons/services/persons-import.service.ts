@@ -9,14 +9,15 @@ import { backfillMissingSlugs } from '../../../lib/slug';
 import { backfillPersonPublicIds } from '../../../lib/person-public-id';
 import { resolveCampaignPin } from '../../../lib/campaign-pin';
 import { importRowsFailureText } from '../../../lib/failure-text';
+import { LOCK_TIMEOUT, MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { logger } from '../../../logger';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { createUploadImport } from '../../imports/upload-intake';
 import { PersonsServiceBase } from './persons-service.base';
 import {
   classifyChunkRows,
-  dropWithinFileDuplicates,
   pairPersonsWithTags,
+  resolveWithinFileDuplicates,
   SKIP_REASONS_CAP,
 } from './persons-import.stages';
 import type {
@@ -309,17 +310,19 @@ export class PersonsImportService extends PersonsServiceBase {
     // Companies resolved so far, keyed by lower(name) — merged from each chunk's
     // transaction only after it commits, so a rolled-back create is never reused.
     const companyIdByName = new Map<string, string>();
+    const tagIdByName = new Map<string, string>();
     const autoTagId: string | null = resuming && importState?.tag_id != null ? String(importState.tag_id) : null;
     const autoTag = tags.find((t) => t.startsWith('Imported-')) || tags[0];
     // Static list every imported/merged person joins (spec §17), resolved lazily inside the
     // first chunk transaction that has members for it and cached for the rest of the run.
     const staticListId: string | null = null;
 
-    // Which jurisdiction a boundary map created by this import belongs to. A spreadsheet never says,
-    // so the importing campaign's own jurisdiction is the best available answer, and 'other' is the
-    // honest default for a workspace that has not declared one. Same rule as the households
-    // importer (modules/households/controller.ts), so a workspace that imports both files ends up
-    // with one set of maps rather than two.
+    // Which jurisdiction a boundary map created by this import belongs to, unless its column names one
+    // level of government (a state house district). A spreadsheet never says, so the importing
+    // campaign's own jurisdiction is the best available answer, and 'other' is the honest default for a
+    // workspace that has not declared one. Same rule as the households importer
+    // (modules/households/controller.ts), so a workspace that imports both files ends up with one set
+    // of maps rather than two.
     const importCampaign = campaign_id
       ? await this.personsRepo.db
           .selectFrom('campaigns')
@@ -355,6 +358,7 @@ export class PersonsImportService extends PersonsServiceBase {
         errorMessages,
         cachedBlankHouseholdId,
         companyIdByName,
+        tagIdByName,
         autoTagId,
         staticListId,
         rowsSeen,
@@ -366,7 +370,9 @@ export class PersonsImportService extends PersonsServiceBase {
    * Imports one chunk's valid rows in a single transaction: claims the chunk's slice of the file by
    * moving the resume cursor, then writes the rows and the counters. Returns true when the
    * transaction committed. Mutates the run: after a commit it adds the chunk's totals, skip reasons
-   * and caches; after a rollback it counts every row of the chunk as an error and names it. When
+   * and caches; after a rollback it counts every row of the chunk as an error and names it. A chunk the
+   * database cancelled because of other work at the same moment (a second import, a merge) is run again
+   * first, which leaves the run as it was. When
    * another run of the same import has moved the cursor it rethrows that `ConflictError` and
    * leaves the run alone.
    */
@@ -383,32 +389,36 @@ export class PersonsImportService extends PersonsServiceBase {
     // error to count and carry on from — it aborts the run (see the rethrow in the catch).
     let offsetConflict = false;
     try {
-      const outcome = await this.personsRepo.transaction().execute(async (trx) => {
-        // Claim this chunk's slice of the file before doing any work in the transaction.
-        // The cursor moves by compare-and-set: the update only lands while the stored offset
-        // is still exactly where this run read it. Two concurrent deliveries of one import
-        // (a continuation queued before the first job's completion write landed, then that
-        // job requeued) both start from the same offset; whichever reaches this statement
-        // second matches no row, throws, and the whole transaction — inserts included —
-        // rolls back. This importer's email dedupe only covers the default 'skip' duplicate
-        // decision, so this is what stops 'import_new' and 'merge' runs writing rows twice.
-        // Doing it first also takes the cursor row's lock before any insert work is wasted.
-        const advanced = await trx
-          .updateTable('data_imports')
-          .set({ processed_row_offset: run.rowsSeen })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', import_id)
-          .where('processed_row_offset', '=', chunkStartRow)
-          .executeTakeFirst();
-        if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
-          offsetConflict = true;
-          throw new ConflictError(
-            `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
-          );
-        }
+      const importChunk = () =>
+        this.personsRepo.transaction().execute(async (trx) => {
+          // Claim this chunk's slice of the file before doing any work in the transaction.
+          // The cursor moves by compare-and-set: the update only lands while the stored offset
+          // is still exactly where this run read it. Two concurrent deliveries of one import
+          // (a continuation queued before the first job's completion write landed, then that
+          // job requeued) both start from the same offset; whichever reaches this statement
+          // second matches no row, throws, and the whole transaction — inserts included —
+          // rolls back. This importer's email dedupe only covers the default 'skip' duplicate
+          // decision, so this is what stops 'import_new' and 'merge' runs writing rows twice.
+          // Doing it first also takes the cursor row's lock before any insert work is wasted.
+          const advanced = await trx
+            .updateTable('data_imports')
+            .set({ processed_row_offset: run.rowsSeen })
+            .where('tenant_id', '=', tenant_id)
+            .where('id', '=', import_id)
+            .where('processed_row_offset', '=', chunkStartRow)
+            .executeTakeFirst();
+          if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+            offsetConflict = true;
+            throw new ConflictError(
+              `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+            );
+          }
 
-        return this.writeChunkRows(trx, ctx, run, validEntries);
-      });
+          return this.writeChunkRows(trx, ctx, run, validEntries);
+        });
+      // The ids kept from earlier chunks stay: each run checks that they still exist. Looking the records
+      // up by the names in the file instead would add a renamed tag, list or company a second time.
+      const outcome = await runAgainAfterCollision(importChunk, { also: [MISSING_REFERENCE, LOCK_TIMEOUT] });
 
       // The workflow triggers and the static-list memberships were queued/written inside
       // the transaction above; nothing per-person runs out here any more.
@@ -419,6 +429,7 @@ export class PersonsImportService extends PersonsServiceBase {
       skipReasons.push(...outcome.chunkSkipReasons);
       if (outcome.blankHouseholdId) run.cachedBlankHouseholdId = outcome.blankHouseholdId;
       for (const [lowerName, companyId] of outcome.companyIdByName) companyIdByName.set(lowerName, companyId);
+      for (const [lowerName, tagId] of outcome.tagIdByName) run.tagIdByName.set(lowerName, tagId);
       if (outcome.autoTagId) run.autoTagId = outcome.autoTagId;
       if (outcome.staticListId) run.staticListId = outcome.staticListId;
       return true;
@@ -470,7 +481,12 @@ export class PersonsImportService extends PersonsServiceBase {
     // Decide what happens to each row before creating anything for it, so a skipped row leaves no
     // empty household, company or tag behind.
     const { mergeEntries, insertEntries } = await splitByExistingEmail(trx, ctx, validEntries, skipReasons, tally);
-    const attemptEntries = dropWithinFileDuplicates(insertEntries, skipReasons, tally);
+    const { attemptEntries, mergedRows } = resolveWithinFileDuplicates(
+      insertEntries,
+      ctx.duplicateDecision,
+      skipReasons,
+      tally,
+    );
     const keptEntries = [...attemptEntries, ...mergeEntries.map((m) => m.entry)];
     const moves = await findMergesThatAddAnAddress(trx, ctx, mergeEntries);
 
@@ -508,9 +524,16 @@ export class PersonsImportService extends PersonsServiceBase {
       moves,
       householdIdByKey,
     );
+    // A row merged into an earlier row of this chunk counts as merged into the person of that row.
+    const insertedIdByEmail = new Map(insertedPersons.map((p) => [p.email?.toLowerCase(), String(p.id)]));
+    for (const row of mergedRows) {
+      const personId = insertedIdByEmail.get(row.sanitized.email?.toLowerCase());
+      if (personId) mergedPersonIds.push(personId);
+      else tally.skippedDelta += 1; // The earlier row was not inserted; `pairPersonsWithTags` says why.
+    }
 
-    const tagged = await this.upsertChunkTags(trx, ctx, keptEntries, localAutoTagId);
-    const { tagRecords } = tagged;
+    const tagged = await this.upsertChunkTags(trx, ctx, keptEntries, localAutoTagId, run.tagIdByName);
+    const { tagRecords, tagIdByName } = tagged;
     localAutoTagId = tagged.localAutoTagId;
     const personTags = pairPersonsWithTags({
       tags,
@@ -580,6 +603,7 @@ export class PersonsImportService extends PersonsServiceBase {
       householdsCreatedDelta: tally.householdsCreatedDelta,
       blankHouseholdId: localBlankHouseholdId,
       companyIdByName: localCompanyIdByName,
+      tagIdByName,
       autoTagId: localAutoTagId,
       staticListId: localStaticListId,
     };
@@ -589,16 +613,17 @@ export class PersonsImportService extends PersonsServiceBase {
    * Chunk step 4. Finds or creates each tag the chunk uses, once per distinct name. Returns the tag
    * records and the import's own tag id. That id is read again for each chunk, because staff can
    * delete the tag between two chunks; `knownAutoTagId` is the answer only when the import has no tag
-   * of its own. Must run inside the chunk's transaction.
+   * of its own. `remembered` holds the tags of the chunks before this one: after a rename they are not
+   * found by the name in the file. Must run inside the chunk's transaction.
    */
   private async upsertChunkTags(
     trx: Transaction<Models>,
     ctx: PersonsImportContext,
     keptEntries: ValidEntry[],
     knownAutoTagId: string | null,
-  ): Promise<{ tagRecords: TagRecord[]; localAutoTagId: string | null }> {
+    remembered: ReadonlyMap<string, string>,
+  ): Promise<{ tagRecords: TagRecord[]; tagIdByName: Map<string, string>; localAutoTagId: string | null }> {
     const { tenant_id, user_id, tags, autoTag } = ctx;
-    let localAutoTagId = knownAutoTagId;
     // 4. Upsert each unique tag name exactly once (not once per row) —
     // the batch-level tags plus every name from a mapped Tags column,
     // deduplicated case-insensitively (first casing wins).
@@ -606,23 +631,18 @@ export class PersonsImportService extends PersonsServiceBase {
     for (const name of [...tags, ...keptEntries.flatMap((e) => e.sanitized.tags)]) {
       if (!uniqueTagNames.has(name.toLowerCase())) uniqueTagNames.set(name.toLowerCase(), name);
     }
-    const tagIdByLowerName = new Map<string, string>();
-    const tagRecords: Array<{ name: string; id: string }> = [];
-    for (const name of uniqueTagNames.values()) {
-      const row = {
-        name,
-        tenant_id,
-        createdby_id: user_id,
-        updatedby_id: user_id,
-      } as OperationDataType<'tags', 'insert'>;
-      const tag = await this.tagsRepo.addOrGet({ row, onConflictColumn: 'name' }, trx);
-      if (name === autoTag && tag?.id != null) localAutoTagId = String(tag.id);
-      if (tag?.id) {
-        tagRecords.push({ name, id: String(tag.id) });
-        tagIdByLowerName.set(name.toLowerCase(), String(tag.id));
-      }
-    }
-    return { tagRecords, localAutoTagId };
+    const tagIdByName = await this.tagsRepo.findOrAddAll(trx, {
+      tenant_id,
+      user_id,
+      names: uniqueTagNames.keys(),
+      remembered,
+    });
+    const tagRecords = [...tagIdByName].map(([lowerName, id]) => ({
+      name: uniqueTagNames.get(lowerName) ?? lowerName,
+      id,
+    }));
+    const autoTagId = autoTag === undefined ? undefined : tagIdByName.get(autoTag.toLowerCase());
+    return { tagRecords, tagIdByName, localAutoTagId: autoTagId ?? knownAutoTagId };
   }
 
   /**

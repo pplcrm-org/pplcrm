@@ -123,14 +123,15 @@
     <div class="flex flex-col gap-1.5">
       <label class="text-xs font-semibold">Limit per Donor ({{ money.currency() }})</label>
       <div class="relative max-w-xs">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-bold"
-          >{{ money.currency() }}</span
-        >
         <input
           type="number"
           class="input input-sm input-bordered bg-base-200/30 pl-12 w-full no-spinner"
           [formField]="newPeriodLimitForm"
         />
+        <span
+          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-bold"
+          >{{ money.currency() }}</span
+        >
       </div>
     </div>
     <div class="flex items-center gap-2 pt-1">
@@ -154,9 +155,6 @@
       donation.
     </p>
     <div class="relative max-w-xs">
-      <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-semibold"
-        >{{ money.currency() }}</span
-      >
       <input
         id="donation_limit"
         type="number"
@@ -166,9 +164,13 @@
         [value]="donationLimit()"
         (input)="donationLimit.set($any($event.target).value)"
       />
+      <span
+        class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-semibold"
+        >{{ money.currency() }}</span
+      >
     </div>
     @if (donationLimitInvalid()) {
-    <p class="text-[11px] text-error mt-1">Enter an amount of at least $1.</p>
+    <p class="text-[11px] text-error mt-1">Enter an amount of at least {{ money.formatUnits(1) }}.</p>
     }
   </div>
 </div>

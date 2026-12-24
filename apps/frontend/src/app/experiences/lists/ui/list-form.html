@@ -6,7 +6,7 @@
   </div>
   } @else if (!isNew()) {
   <!-- Simple Edit Form -->
-  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" (submit)="save($event)">
+  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" [attr.inert]="saving() ? '' : null" (submit)="save($event)">
     <div class="flex items-center justify-between border-b border-base-200 pb-4 mb-6">
       <div class="flex items-center gap-3">
         <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
@@ -65,7 +65,7 @@
   </form>
   } @else {
   <!-- Stepper Form for New Lists -->
-  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10">
+  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" [attr.inert]="saving() ? '' : null">
     <!-- Header -->
     <div class="flex items-center justify-between border-b border-base-200 pb-4">
       <div class="flex items-center gap-3">

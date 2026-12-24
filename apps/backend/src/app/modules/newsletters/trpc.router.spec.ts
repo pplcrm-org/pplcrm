@@ -95,6 +95,20 @@ describe('NewslettersRouter', () => {
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ id: '3' }), { skipActivity: true });
   });
 
+  it('passes on when the page loaded the newsletter, and that it is sent next', async () => {
+    const spy = vi.spyOn(NewslettersController.prototype, 'update').mockResolvedValue({ id: '3' } as any);
+    const loadedAt = new Date('2026-12-20T10:00:00.123Z');
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    await caller.update({ id: '3', data: { name: 'Draft' }, loadedAt, beforeSend: true });
+
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ id: '3' }), {
+      skipActivity: false,
+      loadedAt,
+      beforeSend: true,
+    });
+  });
+
   // MAIL-3: the status decides whether `send` may claim a newsletter, so a client may only ever
   // ask for the two statuses the composer writes. Everything else is refused at the input schema,
   // before the controller runs.

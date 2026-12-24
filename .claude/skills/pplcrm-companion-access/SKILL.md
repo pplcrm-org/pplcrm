@@ -166,6 +166,10 @@ existing `/t/:token` caller depends on its link-first check.
 `app.canvass_volunteer_roam` setting for one person; null inherits. See
 `pplcrm-canvassing` → "Session-first access, and roaming".
 
+**Archived campaign**: `accessForJoin` answers `need_identity` with `closed: true`, and `JoinService`
+refuses everyone but an approved volunteer (`JOIN_CLOSED`). `createJoinCode` refuses a new link for it
+or for one of its turfs; the links it already has can still be renamed, rotated and turned off.
+
 ### The organizer's launch page (`/o/:token`)
 
 At a real launch the organizer is standing next to the people signing up, so texting an
@@ -259,7 +263,10 @@ no token and no text, which is correct: they couldn't approve anyway.
   `delivery_routes.findByTokenHash`; listed in `pplcrm-tenant-safety`.
 - Verification codes and sessions store **hashes only**; if you ever need to show a
   token again, you can't — mint a new one.
-- Rate limiting is in-process (SECURITY-REVIEW §4.1 caveat applies).
+- The limits per address and per phone are in-process (SECURITY-REVIEW §4.1 caveat applies) and do not
+  count refused requests, because phones keep asking: 300 a minute per address on `/api/companion`, 600
+  per address and 120 per device session on the canvassing routes. Sending and guessing codes have their
+  own limits per link and per volunteer in Postgres; never loosen those for a busy address.
 - `resolveLink`'s route branch enforces the delivery link's 30-day expiry only
   while the Workspace → App policy allows (`app.volunteer_links_expire`, default
   ON — `lib/volunteer-link-policy.ts`); keep it in lockstep with

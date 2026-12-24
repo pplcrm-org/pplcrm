@@ -49,6 +49,31 @@ export async function assertDraftInCampaign(
 }
 
 /**
+ * The campaign a new email or draft belongs to when it answers (replies to or forwards) `email_id`:
+ * the campaign of that email, whatever campaign the request named. An Admin can open an email of a
+ * campaign that is not selected, and the answer must leave through the mailbox that received it.
+ *
+ * A caller who is limited to one campaign and names an email of another gets FORBIDDEN. Without an
+ * answered email, or when it no longer exists, the campaign of the request stays.
+ */
+export async function campaignForAnswer(
+  db: Kysely<Models>,
+  input: { tenant_id: string; pin: string | null; campaign_id: string; email_id: string | undefined },
+): Promise<string> {
+  if (!input.email_id) return input.campaign_id;
+  const email = await db
+    .selectFrom('emails')
+    .select('campaign_id')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('id', '=', input.email_id)
+    .executeTakeFirst();
+  if (!email) return input.campaign_id;
+  const campaignId = String(email.campaign_id);
+  if (input.pin !== null && campaignId !== input.pin) throw new ForbiddenError(OTHER_CAMPAIGN_MAIL);
+  return campaignId;
+}
+
+/**
  * Batch form of {@link assertMailInCampaign} for operations on several emails (no draft fallback).
  * One email of another campaign rejects the whole batch.
  */

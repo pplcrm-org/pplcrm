@@ -187,7 +187,7 @@
             (change)="changeRole($event)"
           >
             @for (r of roleChoices(); track r) {
-            <option [value]="r" [selected]="r === detail()?.role">{{ roleLabelFor(r) }}</option>
+            <option [value]="r" [selected]="r === targetRole()">{{ roleLabelFor(r) }}</option>
             }
           </select>
           <p class="mt-1 text-xs text-base-content/50">Applies immediately. No save needed.</p>

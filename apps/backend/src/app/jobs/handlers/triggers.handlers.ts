@@ -21,6 +21,28 @@ export function oncePerJob(
 }
 
 /**
+ * Calls `trigger` for every item, also when it fails for some of them, and then throws the first
+ * failure. The worker runs the failed job again, which tries everyone once more; the key of
+ * `oncePerJob` keeps it from starting an automation again for the people it already started for.
+ */
+export async function triggerForEach<T>(
+  items: readonly T[],
+  trigger: (item: T) => Promise<unknown>,
+  onFailure: (item: T, err: unknown) => void,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      await trigger(item);
+    } catch (err) {
+      onFailure(item, err);
+      failures.push(err);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+}
+
+/**
  * Fire the `contact_created` automation trigger once for each person a CSV import inserted.
  *
  * Enqueued by PersonsService.processImportRows inside each chunk's transaction (so a rolled-back
@@ -28,9 +50,8 @@ export function oncePerJob(
  * import used to run this loop inline in the import job, one awaited trigger evaluation per
  * inserted person — minutes of extra wall-clock at scale.
  *
- * Each person is evaluated in its own try/catch: one contact whose trigger evaluation fails must
- * not stop the remaining contacts in the chunk, and must not fail the job into a retry that
- * would re-fire every trigger that already succeeded.
+ * One contact whose trigger evaluation fails does not stop the remaining contacts in the chunk; the
+ * job fails at the end and is run again (see triggerForEach).
  */
 export async function handleTriggerContactCreated(
   payload: JobPayloadOf<'trigger_contact_created'>,
@@ -43,29 +64,23 @@ export async function handleTriggerContactCreated(
   const { WorkflowsController } = await import('../../modules/workflows/controller');
   const controller = new WorkflowsController();
 
-  for (const personId of payload.person_ids) {
-    try {
-      await controller.triggerWorkflow(
-        payload.tenant_id,
-        personId,
-        'contact_created',
-        null,
-        ...oncePerJob(jobId, personId),
-      );
-    } catch (err) {
+  await triggerForEach(
+    payload.person_ids,
+    (personId) =>
+      controller.triggerWorkflow(payload.tenant_id, personId, 'contact_created', null, ...oncePerJob(jobId, personId)),
+    (personId, err) =>
       logger.error(
         { err, tenantId: payload.tenant_id, personId },
         'Failed to fire the contact_created automation trigger for an imported contact',
-      );
-    }
-  }
+      ),
+  );
 }
 
 /**
  * Fire the `tag_added` automation trigger once for each person/tag pair a CSV import actually
  * created. The import enqueues only `.returning()`-confirmed new map_peoples_tags rows, so pairs
  * the contact already carried (re-import of an overlapping file) never re-fire. Same
- * in-transaction chunked enqueue and per-pair fault isolation as handleTriggerContactCreated.
+ * in-transaction chunked enqueue and handling of failures as handleTriggerContactCreated.
  */
 export async function handleTriggerTagAdded(payload: JobPayloadOf<'trigger_tag_added'>, jobId?: string): Promise<void> {
   if (payload.pairs.length === 0) return;
@@ -74,20 +89,21 @@ export async function handleTriggerTagAdded(payload: JobPayloadOf<'trigger_tag_a
   const controller = new WorkflowsController();
 
   const byWorkflowId = payload.by_workflow_id;
-  for (const pair of payload.pairs) {
-    try {
+  await triggerForEach(
+    payload.pairs,
+    (pair) => {
       const once = oncePerJob(jobId, pair.person_id, pair.tag_id);
       const source: readonly [trx?: undefined, triggerKey?: string, exceptWorkflowId?: string] = byWorkflowId
         ? [undefined, once[1], byWorkflowId]
         : once;
-      await controller.triggerTagAdded(payload.tenant_id, pair.person_id, pair.tag_id, pair.tag_name, ...source);
-    } catch (err) {
+      return controller.triggerTagAdded(payload.tenant_id, pair.person_id, pair.tag_id, pair.tag_name, ...source);
+    },
+    (pair, err) =>
       logger.error(
         { err, tenantId: payload.tenant_id, personId: pair.person_id, tagId: pair.tag_id },
         'Failed to fire the tag_added automation trigger for an imported contact',
-      );
-    }
-  }
+      ),
+  );
 }
 
 /**

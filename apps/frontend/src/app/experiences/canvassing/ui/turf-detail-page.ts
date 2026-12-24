@@ -33,10 +33,12 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { CanvassingService, type TurfDetail, type TurfDoor, type TurfLive } from '../services/canvassing-service';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import {
+  EVERYONE,
   TURF_MODE_TONE,
   TURF_STATUS_HINT,
   TURF_STATUS_LABEL,
   TURF_STATUS_TONE,
+  canRefreshTurf,
   poolRefreshResultMessage,
   refreshFromListExplainer,
   refreshFromPoolExplainer,
@@ -165,6 +167,8 @@ export class TurfDetailPage {
   /** Guards the header button while the code is fetched or created — a double click must not mint two codes. */
   protected readonly copyingJoinLink = signal(false);
 
+  protected readonly canRefresh = canRefreshTurf;
+  protected readonly everyone = EVERYONE;
   protected readonly statusLabel = TURF_STATUS_LABEL;
   protected readonly statusHint = TURF_STATUS_HINT;
   protected readonly modeLabel = TURF_MODE_LABELS;
@@ -214,7 +218,7 @@ export class TurfDetailPage {
     return Math.min(100, Math.round((d.attempted / d.door_count) * 100));
   });
 
-  /** Conversations per door attempted — the same reading the field report uses. */
+  /** Conversations per door attempted. The field report's rate counts results instead: a door can have several. */
   protected readonly contactRatePct = computed<number>(() => {
     const d = this.detail();
     if (!d || d.attempted <= 0) return 0;
@@ -450,18 +454,21 @@ export class TurfDetailPage {
     }
   }
 
+  protected cutFromEveryone(d: TurfDetail): boolean {
+    return d.mode !== 'delivery' && d.list_name == null && d.target_doors != null;
+  }
+
   protected async refreshFromList(): Promise<void> {
     const detail = this.detail();
     if (!detail) return;
-    // A delivery turf re-reads the request pool; any other turf needs a list to re-read.
+    if (!canRefreshTurf(detail)) return;
+    // A delivery turf re-reads the request pool; any other turf its list, or everyone when it has none.
     const isDelivery = detail.mode === 'delivery';
-    const listName = detail.list_name;
-    if (!isDelivery && !listName) return;
+    const listName = detail.list_name ?? EVERYONE;
     const mapMissing = detail.boundary_name != null && detail.boundary_set_id == null;
     const ok = await this.confirm.confirm({
       title: isDelivery ? 'Re-check the request pool?' : `Re-read "${listName}"?`,
-      message:
-        isDelivery || !listName ? refreshFromPoolExplainer(mapMissing) : refreshFromListExplainer(listName, mapMissing),
+      message: isDelivery ? refreshFromPoolExplainer(mapMissing) : refreshFromListExplainer(listName, mapMissing),
       confirmText: 'Refresh doors',
     });
     if (!ok) return;
@@ -469,9 +476,7 @@ export class TurfDetailPage {
     const end = this._loading.begin();
     try {
       const res = await this.svc.refreshFromList(detail.id);
-      this.alerts.showSuccess(
-        isDelivery || !listName ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res),
-      );
+      this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res));
       await this.load();
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to refresh turf.');

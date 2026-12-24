@@ -20,7 +20,8 @@ import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { EXPORT_FILTER_SUPPORT } from '../../modules/exports/export-filters';
 import { ALLOWED_EXPORT_TABLES } from '../../modules/exports/export-tables';
-import { handleExportCsv } from './export.handlers';
+import { errorMessageOf } from '../../lib/statement-timeout';
+import { exportFailureHook, handleExportCsv } from './export.handlers';
 
 /**
  * A filtered background export must contain the rows its filters match, or fail. These tests read
@@ -73,7 +74,7 @@ describe('a filtered background export', () => {
   const lastExport = () =>
     db
       .selectFrom('data_exports')
-      .select(['status', 'error', 'row_count'])
+      .select(['id', 'status', 'error', 'row_count'])
       .where('tenant_id', '=', tenantId)
       .orderBy('id', 'desc')
       .executeTakeFirstOrThrow();
@@ -446,8 +447,19 @@ describe('a filtered background export', () => {
     ['persons', { filterModel: { area_set_999999999: { value: 'Ward 4' } } }, 'area_set_999999999'],
     ['user_activity', { tags: ['donor'] }, 'tags'],
   ])('fails, and writes no file, when %s cannot apply %o', async (table, options, named) => {
-    await expect(run(table, options)).rejects.toThrow(named);
+    const err: unknown = await run(table, options).catch((reason: unknown) => reason);
+    expect(errorMessageOf(err)).toContain(named);
     expect(StorageService.prototype.uploadStream).not.toHaveBeenCalled();
+    // What the worker does when no attempt is left.
+    await exportFailureHook.onPermanentFailure({
+      cause: 'attempts-exhausted',
+      db,
+      err,
+      errorMsg: errorMessageOf(err),
+      jobId: '1',
+      payload: { type: 'export_csv', export_id: (await lastExport()).id, tenant_id: tenantId },
+      rowMarkedFailed: true,
+    });
     const saved = await lastExport();
     expect(saved.status).toBe('failed');
     expect(saved.error).toContain(named);

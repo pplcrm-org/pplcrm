@@ -299,13 +299,13 @@ describe('canvass-public.route results batch validation', () => {
     expect(op?.type === 'survey' ? op.payload.notes : null).toBe('Dog in the yard. Use the side gate.');
   });
 
-  it('keeps the per-device rate limit in front of validation: the request past the limit is a 429', async () => {
+  it('keeps the per-address rate limit in front of validation: the request past the limit is a 429', async () => {
     const controller = ackingController('postCompanionResultsBySession');
     const remoteAddress = '203.0.113.77';
     const send = (): Promise<{ statusCode: number }> =>
       app.inject({ method: 'POST', url: '/turf/42/results', remoteAddress, payload: { ops: [door('op-rate-00001')] } });
 
-    const RATE_MAX = 120;
+    const RATE_MAX = 600;
     for (let i = 0; i < RATE_MAX; i++) expect((await send()).statusCode).toBe(200);
     expect((await send()).statusCode).toBe(429);
     expect(controller.received()).toHaveLength(RATE_MAX);

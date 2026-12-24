@@ -104,12 +104,13 @@ describe('UserProfilesController', () => {
       updatedby_id: userId,
     } as any)) as { id: string };
 
-    const result = await controller.update({
-      tenant_id: rand(),
-      id: String(created.id),
-      row: { last_name: 'Hijacked' } as any,
-    });
-    expect(result).toBeUndefined();
+    await expect(
+      controller.update({
+        tenant_id: rand(),
+        id: String(created.id),
+        row: { last_name: 'Hijacked' } as any,
+      }),
+    ).rejects.toThrow(/deleted or merged/);
 
     const stillOriginal = await db.selectFrom('profiles').selectAll().where('id', '=', created.id).executeTakeFirst();
     expect(stillOriginal.last_name).toBe('Original');

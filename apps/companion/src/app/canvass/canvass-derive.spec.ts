@@ -443,6 +443,62 @@ describe('applyLocalOps', () => {
     expect(statusAfter(survey, outcome('op-3', 'refused'))).toBe('outcome:refused');
   });
 
+  // A11-1: the server decides the same way, see `knockStands`.
+  describe('a household survey and a door outcome recorded after it', () => {
+    const at = (minute: number) => `2026-12-23T15:0${minute}:00.000Z`;
+    const survey: CompanionOpType = {
+      op_id: 'op-1',
+      recorded_at: at(1),
+      type: 'survey',
+      payload: {
+        household_id: '10',
+        person_id: null,
+        support: 'supporter',
+        issues: [],
+        wants_volunteer: false,
+        wants_yard_sign: false,
+        yard_sign_delivered: false,
+        set_dnc: false,
+        subscribe: false,
+      },
+    };
+    const nobodyHome: CompanionOpType = {
+      op_id: 'op-2',
+      recorded_at: at(2),
+      type: 'door_outcome',
+      payload: { household_id: '10', outcome: 'no_answer' },
+    };
+    const clear: CompanionOpType = {
+      op_id: 'op-3',
+      recorded_at: at(3),
+      type: 'clear_outcome',
+      payload: { household_id: '10' },
+    };
+
+    it('leaves the survey when the outcome is taken back', () => {
+      const [h] = applyLocalOps(base(), [{ op: survey }, { op: nobodyHome }, { op: clear }]);
+      expect(h).toMatchObject({ door_outcome: null, hh_survey: { support: 'supporter' } });
+    });
+
+    it('shows a survey that was not sent yet, next to the later outcome a colleague sent', () => {
+      const [door] = base();
+      const onFile = { ...door, door_outcome: 'no_answer' as const, door_recorded_at: at(2) };
+      const [h] = applyLocalOps([onFile], [{ op: survey }]);
+      expect(h).toMatchObject({
+        door_outcome: 'no_answer',
+        hh_survey: { support: 'supporter' },
+        door_recorded_at: at(2),
+      });
+    });
+
+    it('control: does not replace a survey on file at a door with a later result', () => {
+      const [door] = base();
+      const onFile = { ...door, hh_survey: prefill({ support: 'undecided' }), door_recorded_at: at(2) };
+      const [h] = applyLocalOps([onFile], [{ op: survey }]);
+      expect(h?.hh_survey?.support).toBe('undecided');
+    });
+  });
+
   describe('answers of a survey that also change the door', () => {
     const survey = (person_id: string | null, answers: Partial<SurveyPayload>): CompanionOpType => ({
       op_id: 'op-1',

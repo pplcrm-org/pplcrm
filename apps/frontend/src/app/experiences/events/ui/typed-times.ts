@@ -1,8 +1,7 @@
-import { computed, inject, type Signal, signal } from '@angular/core';
+import { computed, type Signal, signal } from '@angular/core';
 import { instantFromZonedInput, zonedInputText } from '@common';
 
-import { DateFormatService } from '../../../shared/services/date-format.service';
-import { SettingsService } from '../../settings/services/settings-service';
+import { injectWorkspaceZone } from '../../../shared/workspace-zone';
 
 /** The texts of the start and end inputs of the event and shift forms. */
 interface TimeTexts {
@@ -29,10 +28,7 @@ interface StoredTimes {
  * read once: a text that was made in one zone must not be read back in another.
  */
 export function injectTypedTimes(typed: Signal<TimeTexts>) {
-  const settings = inject(SettingsService);
-  const dates = inject(DateFormatService);
-  const settingsAreKnown = Object.keys(settings.snapshotSignal()).length > 0;
-  const zone = signal<string | null>(settingsAreKnown ? dates.timeZone() : null);
+  const { zone, wait: waitForZone } = injectWorkspaceZone();
   const shown = signal<{ start: ShownTime | null; end: ShownTime | null }>({ start: null, end: null });
 
   /** The stored instant while its text is unchanged: the text has no seconds, and an hour can occur twice. */
@@ -53,26 +49,15 @@ export function injectTypedTimes(typed: Signal<TimeTexts>) {
     start,
     end,
     /** The workspace's zone, or null until it is known. */
-    zone: zone.asReadonly(),
+    zone,
     /** The moment whose zone name is shown: "EST" or "EDT" depends on the day. */
     zoneNameAt: computed(() => start() ?? new Date()),
     endsBeforeItStarts: computed(() => {
       const [from, to] = [start(), end()];
       return from !== null && to !== null && to <= from;
     }),
-    /** Rejects when the settings cannot be read, with a message to show: the default zone could be hours away from the real one. */
-    async waitForZone(): Promise<string> {
-      const known = zone();
-      if (known !== null) return known;
-      try {
-        await settings.load(false, { skipErrorHandler: true });
-      } catch {
-        throw new Error('We couldn’t load your workspace’s time zone. Refresh the page to try again.');
-      }
-      const timeZone = dates.timeZone();
-      zone.set(timeZone);
-      return timeZone;
-    },
+    /** Rejects when the settings cannot be read, with a message to show. */
+    waitForZone,
     /** The texts for a stored event. `timeZone` is the answer of `waitForZone()`. */
     show(event: StoredTimes, timeZone: string): TimeTexts {
       const next = { start: showOne(event.start_time, timeZone), end: showOne(event.end_time, timeZone) };

@@ -369,6 +369,7 @@ describe('CampaignFormComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Try again');
       expect(fixture.nativeElement.querySelector('#campaign-area-search')).toBeNull();
 
+      setOffice({ office_title: 'MLA for Calgary-Elbow' });
       await component['save']();
 
       const sent = mockCampaignsSvc.update.mock.calls[0][1];
@@ -426,8 +427,32 @@ describe('CampaignFormComponent', () => {
       await vi.waitFor(() => expect(countWhenLeaving).toBe(0));
       expect(mockCampaignsSvc.update).toHaveBeenCalledWith(
         'c-1',
-        expect.objectContaining({ seat_areas: [{ name: 'Ward 4', set_id: null }] }),
+        expect.objectContaining({ seat_areas: [{ name: 'Ward 4', set_id: null, code: null }] }),
       );
+    });
+
+    it('saves which of two areas with the same name was chosen, and keeps it on the next save', async () => {
+      mockCampaignsSvc.getById.mockResolvedValue(provincialCampaign);
+      mockCampaignsSvc.update.mockResolvedValue(provincialCampaign);
+      const area = (code: string) => ({ name: 'Precinct 1', code, set_id: '7', set_label: 'Precincts' });
+      mockCampaignsSvc.getAreaSuggestions.mockResolvedValue([area('ADAMS-1'), area('WAYNE-1')]);
+      await createComponent('c-1');
+      await vi.waitFor(() => expect(component['areaSuggestions']()).toHaveLength(2));
+      fixture.detectChanges();
+      const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('button')];
+      buttons.find((button) => button.textContent?.trim() === 'Precinct 1 (WAYNE-1)')?.click();
+
+      const chosen = { name: 'Precinct 1', set_id: '7', code: 'WAYNE-1' };
+      await component['save'](undefined, true);
+      expect(mockCampaignsSvc.update.mock.calls[0]?.[1].seat_areas).toEqual([chosen]);
+
+      // The areas are read back after a save, and the next save leaves the stored ones alone.
+      mockCampaignsSvc.getAreas.mockResolvedValue([{ id: 'a-1', ...chosen }]);
+      component['retryLoadSeatAreas']();
+      await vi.waitFor(() => expect(component['areasLoaded']()).toBe(true));
+      await component['save'](undefined, true);
+      expect(component['seatAreas']()).toEqual([chosen]);
+      expect(mockCampaignsSvc.update.mock.calls[1]?.[1]).not.toHaveProperty('seat_areas');
     });
 
     it('asks nothing on the way out after creating a campaign with areas', async () => {
@@ -483,10 +508,7 @@ describe('CampaignFormComponent', () => {
       setOffice({ name: 'Ward 5, 2026' });
       await component['save']();
       expect(mockCampaignsSvc.add).toHaveBeenCalledTimes(1);
-      expect(mockCampaignsSvc.update).toHaveBeenCalledWith(
-        'new-id',
-        expect.objectContaining({ name: 'Ward 5, 2026', seat_areas: [] }),
-      );
+      expect(mockCampaignsSvc.update).toHaveBeenCalledWith('new-id', expect.objectContaining({ name: 'Ward 5, 2026' }));
     });
 
     it('reports an existing campaign as updated', async () => {

@@ -310,26 +310,31 @@ export class AuthSessionService extends AuthServiceBase {
 
   /**
    * Signing in cancels a scheduled deletion of the account, as the deletion email promises, and an email
-   * confirms it. False means the daily deletion job has erased the account since `user` was read; it
-   * then has no account to sign in to.
+   * confirms it. The email is queued, so that a failing mail service does not stop the sign-in. False
+   * means the daily deletion job has erased the account since `user` was read; it then has no account
+   * to sign in to.
    */
   private async restoreScheduledAccount(user: AuthUsersType): Promise<boolean> {
     if (!user.deletion_scheduled_at) return true;
-    const restored = await this.getRepo().cancelScheduledDeletion({
-      user_id: String(user.id),
-      tenant_id: String(user.tenant_id),
-    });
-    if (!restored) return false;
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const account = { user_id: String(user.id), tenant_id: String(user.tenant_id) };
+        if (!(await this.getRepo().cancelScheduledDeletion(account, trx))) return false;
 
-    await this.mailService.sendMail({
-      to: user.email,
-      tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-      subject: 'Your account has been restored',
-      text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
-      html: `<h2>Account restored</h2>
+        await this.mailService.enqueueMail(
+          {
+            to: user.email,
+            tenant_id: account.tenant_id,
+            subject: 'Your account has been restored',
+            text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
+            html: `<h2>Account restored</h2>
 <p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
-    });
-    return true;
+          },
+          trx,
+        );
+        return true;
+      });
   }
 
   public async verify2FA(email: string, code: string, ipAddress?: string, userAgent?: string, rememberMe?: boolean) {

@@ -27,7 +27,10 @@ describe('Zapier "Person updated"', () => {
     const campaignId = rand();
     const householdId = rand();
     const by = { createdby_id: userId, updatedby_id: userId };
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Person updated' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Person updated', subscription_plan: 'grassroots' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({
@@ -116,7 +119,7 @@ describe('Zapier "Person updated"', () => {
   });
 
   it('is not told about a person who does not exist', async () => {
-    await save({ first_name: 'Nobody' }, rand());
+    await expect(save({ first_name: 'Nobody' }, rand())).rejects.toThrow(/deleted or merged/);
     expect(await told()).toBe(0);
   });
 

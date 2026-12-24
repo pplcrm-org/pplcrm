@@ -74,6 +74,8 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
     formatted_address: geocoded.formatted_address,
     type: geocoded.type,
     geocoding_status: 'success',
+    // Belongs to the position before this one. The match below sets it again.
+    boundary_checked_at: null,
   });
   if (!stored) return;
 
@@ -96,7 +98,9 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
 async function updateIfAddressUnchanged(
   db: Kysely<Models>,
   lookedUp: Household,
-  outcome: Partial<Pick<Household, 'lat' | 'lng' | 'formatted_address' | 'type' | 'geocoding_status'>>,
+  outcome: Partial<
+    Pick<Household, 'lat' | 'lng' | 'formatted_address' | 'type' | 'geocoding_status' | 'boundary_checked_at'>
+  >,
 ): Promise<boolean> {
   const { id, tenant_id } = lookedUp;
   const store = async (trx: Kysely<Models>): Promise<boolean> => {
@@ -131,7 +135,7 @@ async function updateIfAddressUnchanged(
  * place. Areas assigned by a CSV import are left alone — see `applyHouseholdMatches`.
  */
 async function markGeocodingFailed(db: Kysely<Models>, hh: Household): Promise<void> {
-  if (!(await updateIfAddressUnchanged(db, hh, { geocoding_status: 'failed' }))) return;
+  if (!(await updateIfAddressUnchanged(db, hh, { geocoding_status: 'failed', boundary_checked_at: null }))) return;
   // Deliberately unscoped, unlike a re-match: an unplaceable address invalidates every
   // geometry-derived row, not just the layers the workspace currently requires.
   await applyHouseholdMatches(db, hh.tenant_id, hh.id, []);

@@ -160,6 +160,7 @@ describe('PersonForm', () => {
   });
 
   it('should save updates when in edit mode', async () => {
+    mockPersonsSvc.getById.mockResolvedValue({ id: 'p1', first_name: 'John', company_id: '5', assigned_to: '8' });
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
     await component['loadOnInit']();
@@ -178,6 +179,54 @@ describe('PersonForm', () => {
     expect(updateCallArg.assigned_to).toBeNull();
     expect(updateCallArg.company_id).toBeNull();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Saved'));
+  });
+
+  // G3-3: a phone number that a volunteer stored after the page was opened was erased by the next save.
+  describe('sends the server', () => {
+    beforeEach(async () => {
+      mockPersonsSvc.getById.mockResolvedValue({
+        id: 'p1',
+        first_name: 'John',
+        notes: 'Likes tea',
+        company_id: '5',
+        assigned_to: '8',
+      });
+      fixture.componentRef.setInput('mode', 'edit');
+      fixture.componentRef.setInput('id', 'p1');
+      await component['loadOnInit']();
+    });
+
+    const saveWith = async (change: object): Promise<unknown> => {
+      mockPersonsSvc.update.mockClear();
+      component['payload'].update((p) => ({ ...p, ...change }));
+      expect(await component.save()).toBe(true);
+      return mockPersonsSvc.update.mock.calls[0]?.[1];
+    };
+
+    it('the changed field only', async () => {
+      expect(await saveWith({ first_name: 'Jon' })).toEqual({ first_name: 'Jon' });
+    });
+
+    it('a field that was cleared', async () => {
+      expect(await saveWith({ notes: '', company_id: '', assigned_to: '' })).toEqual({
+        notes: '',
+        company_id: null,
+        assigned_to: null,
+      });
+    });
+
+    it('the changes since the last save', async () => {
+      await saveWith({ notes: 'Likes coffee' });
+      expect(await saveWith({ mobile: '555-0100' })).toEqual({ mobile: '555-0100' });
+      expect(await saveWith({ notes: 'Likes tea' })).toEqual({ notes: 'Likes tea' });
+    });
+
+    it('the changes again when the last save failed', async () => {
+      mockPersonsSvc.update.mockRejectedValueOnce(new Error('No connection'));
+      component['payload'].update((p) => ({ ...p, notes: 'Likes coffee' }));
+      expect(await component.save()).toBe(false);
+      expect(await saveWith({})).toEqual({ notes: 'Likes coffee' });
+    });
   });
 
   it('should add new person when in new mode', async () => {
@@ -469,15 +518,12 @@ describe('PersonForm', () => {
       await settle();
 
       expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      expect(component['payload']()).toMatchObject({ first_name: 'Ann', email: 'ann@x.test', notes: 'about Ann' });
+      component['payload'].update((p) => ({ ...p, mobile: '555-0100' }));
       await component.save();
 
       expect(mockPersonsSvc.update).toHaveBeenCalledTimes(1);
-      expect(mockPersonsSvc.update.mock.calls[0]?.[0]).toBe('1');
-      expect(mockPersonsSvc.update.mock.calls[0]?.[1]).toMatchObject({
-        first_name: 'Ann',
-        email: 'ann@x.test',
-        notes: 'about Ann',
-      });
+      expect(mockPersonsSvc.update.mock.calls[0]?.slice(0, 2)).toEqual(['1', { mobile: '555-0100' }]);
     });
 
     it('saves nothing until that person has loaded', async () => {

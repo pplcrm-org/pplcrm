@@ -157,14 +157,16 @@ describe('process_drip_workflows Job Handler', () => {
         selectAll: () => ({
           where: () => ({
             where: () => ({
-              orderBy: () => ({
+              where: () => ({
                 orderBy: () => ({
-                  limit: (lim: number) => {
-                    limitValue = lim;
-                    return {
-                      execute: async () => Array.from({ length: 500 }, (_, i) => ({ id: i })),
-                    };
-                  },
+                  orderBy: () => ({
+                    limit: (lim: number) => {
+                      limitValue = lim;
+                      return {
+                        execute: async () => Array.from({ length: 500 }, (_, i) => ({ id: i })),
+                      };
+                    },
+                  }),
                 }),
               }),
             }),
@@ -208,10 +210,12 @@ describe('process_drip_workflows Job Handler', () => {
         selectAll: () => ({
           where: () => ({
             where: () => ({
-              orderBy: () => ({
+              where: () => ({
                 orderBy: () => ({
-                  limit: () => ({
-                    execute: async () => Array.from({ length: 10 }, (_, i) => ({ id: i })),
+                  orderBy: () => ({
+                    limit: () => ({
+                      execute: async () => Array.from({ length: 10 }, (_, i) => ({ id: i })),
+                    }),
                   }),
                 }),
               }),
@@ -288,7 +292,7 @@ describe('executeJob import dispatch', () => {
     expect(handleImportCsvJob).not.toHaveBeenCalled();
   });
 
-  it('passes the running job row id to the CSV handler so it can spot a rival continuation', async () => {
+  it('passes the running job row id and the worker id to the CSV handler so it can spot a rival continuation', async () => {
     vi.mocked(handleImportCsvJob).mockClear();
 
     await executeJob(
@@ -303,9 +307,10 @@ describe('executeJob import dispatch', () => {
       },
       db,
       'job-row-99',
+      'worker-7',
     );
 
-    expect(vi.mocked(handleImportCsvJob).mock.calls[0]?.[2]).toEqual({ jobId: 'job-row-99' });
+    expect(vi.mocked(handleImportCsvJob).mock.calls[0]?.[2]).toEqual({ jobId: 'job-row-99', workerId: 'worker-7' });
   });
 
   it('still dead-letters a payload whose declared type is unknown', async () => {

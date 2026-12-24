@@ -273,8 +273,8 @@
           [routerLink]="['/people', person.id]"
           class="font-semibold text-primary hover:underline cursor-pointer truncate"
         >
-          {{ person.first_name || person.last_name ? (person.first_name + ' ' + (person.last_name || '')).trim() :
-          (email()!.from_name || email()!.from_email) }}
+          {{ person.first_name || person.last_name ? ((person.first_name || '') + ' ' + (person.last_name || '')).trim()
+          : (email()!.from_name || email()!.from_email) }}
         </a>
         <div class="inline-block">
           <button
@@ -345,7 +345,7 @@
                   } @else {
                   <div class="group flex items-center gap-1.5">
                     <h3 class="font-bold text-sm">
-                      {{ person.first_name || person.last_name ? (person.first_name + ' ' + (person.last_name ||
+                      {{ person.first_name || person.last_name ? ((person.first_name || '') + ' ' + (person.last_name ||
                       '')).trim() : 'Add a name' }}
                     </h3>
                     <button

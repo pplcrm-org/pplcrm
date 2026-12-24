@@ -128,17 +128,31 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
       .execute();
   }
 
-  /** Which of these list ids are lists of the workspace. `ids` must not be empty. */
+  /** Those of these list ids that are lists of the workspace, with their kind and campaign. `ids` must not be empty. */
   public async findLiveListIds(
     trx: Transaction<Models>,
     input: { tenant_id: string; ids: string[] },
-  ): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
+  ): Promise<Pick<Selectable<Models['lists']>, 'campaign_id' | 'id' | 'name' | 'object' | 'is_dynamic'>[]> {
     return trx
       .selectFrom('lists')
-      .select('id')
+      .select(['campaign_id', 'id', 'name', 'object', 'is_dynamic'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', 'in', input.ids)
       .execute();
+  }
+
+  /** The campaign that a form belongs to. */
+  public async findCampaignId(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string },
+  ): Promise<string | undefined> {
+    const form = await trx
+      .selectFrom('web_forms')
+      .select('campaign_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+    return form && String(form.campaign_id);
   }
 
   /** Remove every target list of a form. */
@@ -219,6 +233,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
       .select([
         'web_forms.id',
         'web_forms.tenant_id',
+        'web_forms.campaign_id',
         'web_forms.name',
         'web_forms.description',
         'web_forms.redirect_url',

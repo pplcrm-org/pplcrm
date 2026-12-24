@@ -118,11 +118,13 @@ export class HouseholdsController extends BaseController<'households', Household
     if (safeIds.length === 0) return false;
     // Members move to the tenant's placeholder household (persons.household_id is
     // NOT NULL) rather than being cascade-deleted along with the household.
-    return this.getRepo().deleteManyReassigningPersons({
+    const deleted = await this.getRepo().deleteManyReassigningPersons({
       tenant_id: auth.tenant_id,
       ids: safeIds,
       user_id: auth.user_id,
     });
+    if (deleted) await this.logBulkDelete(auth.tenant_id, auth.user_id, new Set(safeIds).size);
+    return deleted;
   }
 
   /**
@@ -438,7 +440,9 @@ export class HouseholdsController extends BaseController<'households', Household
   }
 
   public async mergeHouseholds(target_id: string, source_id: string, auth: IAuthKeyPayload) {
-    return this.duplicates.mergeHouseholds(target_id, source_id, auth);
+    const result = await this.duplicates.mergeHouseholds(target_id, source_id, auth);
+    await this.logMerge(auth, target_id, source_id);
+    return result;
   }
 
   public async getLastFingerprintRecomputation(tenantId: string): Promise<{ lastRunAt: string | null }> {

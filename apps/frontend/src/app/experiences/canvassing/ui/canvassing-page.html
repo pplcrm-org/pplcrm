@@ -428,18 +428,18 @@
     <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
       <div class="flex h-3 w-full overflow-hidden rounded-full">
-        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, canvassedDoors(r))"></div>
-        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, canvassedDoors(r))"></div>
-        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, canvassedDoors(r))"></div>
+        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, canvassedResults(r))"></div>
+        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, canvassedResults(r))"></div>
+        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, canvassedResults(r))"></div>
         <div
           class="h-full bg-base-content/30"
-          [style.width.%]="barPct(r.responseMix.not_voting, canvassedDoors(r))"
+          [style.width.%]="barPct(r.responseMix.not_voting, canvassedResults(r))"
         ></div>
-        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, canvassedDoors(r))"></div>
+        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, canvassedResults(r))"></div>
         <div
           class="h-full bg-base-300"
           data-mix="no_answer"
-          [style.width.%]="barPct(r.responseMix.no_answer, canvassedDoors(r))"
+          [style.width.%]="barPct(r.responseMix.no_answer, canvassedResults(r))"
         ></div>
       </div>
       <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
@@ -455,9 +455,9 @@
       </div>
     </div>
 
-    <!-- Doors knocked per day -->
+    <!-- Every result recorded, per day. One door can have several. -->
     <div class="card pc-panel mb-4 p-4">
-      <h3 class="mb-3 text-sm font-semibold">Doors knocked</h3>
+      <h3 class="mb-3 text-sm font-semibold">Results per day</h3>
       <div class="flex items-end gap-2" style="height: 120px">
         @for (d of r.perDay; track d.day) {
         <div class="flex flex-1 flex-col items-center justify-end gap-1">
@@ -514,16 +514,24 @@
         <div class="flex items-end gap-1" style="height: 100px">
           @for (h of r.byHour; track h.hour) {
           <div class="flex flex-1 flex-col items-center justify-end gap-1">
+            <!-- The column has the height that the bar's percentage is a part of, and is there to
+                 point at when nobody answered. -->
             <div
-              class="w-full rounded-t bg-info"
-              [style.height.%]="barPct(h.attempts, maxByHour())"
-              [title]="hourLabel(h.hour) + ': ' + h.attempts"
-            ></div>
+              class="flex w-full flex-col justify-end"
+              style="height: 80px"
+              [attr.data-hour]="h.hour"
+              [title]="hourTitle(h)"
+            >
+              <div class="w-full rounded-t bg-info" [style.height.%]="barPct(answeredPct(h), maxAnsweredPct())"></div>
+            </div>
             <div class="text-[9px] text-base-content/50">{{ hourLabel(h.hour) }}</div>
           </div>
           }
         </div>
-        <p class="mt-2 text-xs text-base-content/60">Evenings answer best. Schedule shifts 4–8 pm when you can.</p>
+        <p class="mt-2 text-xs text-base-content/60">
+          The higher the bar, the larger the share of knocks that led to a conversation. @if (eveningsAnswerBest(r)) {
+          Evenings answer best. Schedule shifts 4–8 pm when you can. }
+        </p>
         } @else {
         <p class="text-sm text-base-content/60">Not enough knocks to show a pattern yet.</p>
         }
@@ -548,9 +556,9 @@
     </div>
 
     <p class="mt-4 text-xs text-base-content/50">
-      Every number here flows in from synced Canvass Companions. Nothing is entered by hand. Contact rate counts
-      conversations per door attempted, without sign and flyer deliveries; support IDs are strong + lean support. Totals
-      include retired turfs.
+      Every number here flows in from synced Canvass Companions. Nothing is entered by hand. A door counts once, however
+      many results were recorded there. Contact rate is the share of results that are conversations, without sign and
+      flyer deliveries; support IDs are strong + lean support. Totals include retired turfs.
     </p>
     } }
   </section>

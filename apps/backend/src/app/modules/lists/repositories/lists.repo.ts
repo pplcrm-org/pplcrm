@@ -125,6 +125,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
       .select(() => [
         'lists.id',
         'lists.name',
+        'lists.campaign_id',
         'lists.description',
         'lists.object',
         'lists.is_dynamic',
@@ -172,6 +173,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
         // lists.tenant_id from outer query".
         'lists.tenant_id',
         'lists.name',
+        'lists.campaign_id',
         'lists.description',
         'lists.object',
         'lists.is_dynamic',
@@ -243,14 +245,14 @@ export class ListsRepo extends BaseRepository<'lists'> {
   public async findIdByName(
     tenantId: string,
     name: string,
-    pin: string | null,
+    campaignId: string,
   ): Promise<Pick<Selectable<Models['lists']>, 'id'> | undefined> {
     return this.db
       .selectFrom('lists')
       .select('id')
       .where('tenant_id', '=', tenantId)
       .where('name', '=', name)
-      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
+      .where('campaign_id', '=', campaignId)
       .executeTakeFirst();
   }
 

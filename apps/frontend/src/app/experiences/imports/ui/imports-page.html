@@ -105,7 +105,7 @@
             <div class="text-xs text-error">{{ item.errorCount }} errors</div>
             }
             <!-- Follows the stored reasons, not the counts: a task imported without its due date or
-            assignee has a reason but is neither skipped nor an error. -->
+            assignee, or a person merged into an earlier row, has a reason but is neither skipped nor an error. -->
             @if (item.canDownloadSkipped) {
             <button type="button" class="link link-primary text-xs" (click)="downloadSkipped(item)">
               download reasons

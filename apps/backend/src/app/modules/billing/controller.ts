@@ -27,12 +27,14 @@ import {
   cancelSupersededSubscription,
   isAlreadyCancelledInStripe,
   isModifiableSubscriptionStatus,
+  plannedCancellation,
   planForPriceId,
   PRICE_ID_BY_PLAN,
   subscriptionPeriodEnd,
   tenantsRepo,
   UNPAID_PLAN_COLUMNS,
   UNPAID_STATUS,
+  withoutCancellation,
 } from './services/billing-shared';
 import { BillingWebhookService } from './services/billing-webhook.service';
 
@@ -89,7 +91,7 @@ export class BillingController {
     // Whether a period-end cancellation is already scheduled. Read live from Stripe (we do not
     // store the flag) so the page can show "your plan ends on X" and offer to resume; a Stripe
     // hiccup degrades to `false` rather than failing the whole billing page.
-    let cancelAtPeriodEnd = false;
+    let cancellation: ReturnType<typeof plannedCancellation> = { planned: false };
     if (
       !isMockMode &&
       stripe &&
@@ -98,9 +100,9 @@ export class BillingController {
     ) {
       try {
         const subscription = await getStripe().subscriptions.retrieve(String(tenant.stripe_subscription_id));
-        cancelAtPeriodEnd = !!subscription.cancel_at_period_end;
+        cancellation = plannedCancellation(subscription);
       } catch (err) {
-        logger.warn({ err }, `[getBillingDetails] Could not read cancel_at_period_end for tenant ${auth.tenant_id}`);
+        logger.warn({ err }, `[getBillingDetails] Could not read a planned cancellation for tenant ${auth.tenant_id}`);
       }
     }
 
@@ -108,7 +110,9 @@ export class BillingController {
       plan: tenant.subscription_plan || 'free',
       status: tenant.subscription_status || 'inactive',
       interval: asBillingInterval(tenant.subscription_interval),
-      endsAt: tenant.subscription_ends_at ? new Date(tenant.subscription_ends_at) : null,
+      endsAt:
+        (cancellation.planned && cancellation.date) ||
+        (tenant.subscription_ends_at ? new Date(tenant.subscription_ends_at) : null),
       stripeCustomerId: tenant.stripe_customer_id || null,
       stripeSubscriptionId: tenant.stripe_subscription_id || null,
       hasActiveSubscription: hasSettledPlan(tenant.subscription_status),
@@ -116,7 +120,7 @@ export class BillingController {
       // `past_due`, so a tenant whose card failed can still downgrade or cancel (REVIEW4 T1-10).
       canModifySubscription:
         !!tenant.stripe_subscription_id && isModifiableSubscriptionStatus(tenant.subscription_status),
-      cancelAtPeriodEnd,
+      cancelAtPeriodEnd: cancellation.planned,
       isMockMode,
     };
   }
@@ -155,7 +159,7 @@ export class BillingController {
     return { endsAt: subscriptionPeriodEnd(subscription), immediate: false };
   }
 
-  /** Undo a scheduled period-end cancellation — the subscription keeps renewing as before. */
+  /** Undo a scheduled cancellation — the subscription keeps renewing as before. */
   public async resumeSubscription(auth: { tenant_id: string }): Promise<{ resumed: boolean }> {
     if (isMockMode) {
       throw new BadRequestError('Mock subscriptions cancel immediately, so there is nothing to resume.');
@@ -166,7 +170,9 @@ export class BillingController {
     if (!tenant?.stripe_subscription_id) {
       throw new BadRequestError('There is no subscription to resume.');
     }
-    await getStripe().subscriptions.update(String(tenant.stripe_subscription_id), { cancel_at_period_end: false });
+    const subscriptionId = String(tenant.stripe_subscription_id);
+    const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+    await getStripe().subscriptions.update(subscriptionId, withoutCancellation(subscription));
     logger.info(`[resumeSubscription] Tenant ${auth.tenant_id} resumed their subscription`);
     return { resumed: true };
   }
@@ -377,7 +383,7 @@ export class BillingController {
     const updated = await getStripe().subscriptions.update(subscriptionId, {
       items: [{ id: item.id, price: priceId, quantity }],
       proration_behavior: 'always_invoice',
-      cancel_at_period_end: false,
+      ...withoutCancellation(current),
     });
 
     await tenantsRepo.update({

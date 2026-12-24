@@ -21,6 +21,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
+import { CachedPageShownService } from '@frontend/routing/cached-page-shown.service';
 import { SEARCH_TYPING_PAUSE_MS, SearchService } from '@frontend/services/api/search-service';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { Icon } from '@icons/icon';
@@ -43,7 +44,6 @@ import {
   type GridFilterOption,
   MAX_PAGE_SIZE,
   QueryBuilderGroupNode,
-  cloneQueryBuilderNode,
   getAllOptionsType,
   isOfferedGridFilter,
 } from '../../../../../../../libs/common/src';
@@ -252,7 +252,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       !this.isLoading() &&
       !this.showLoadError() &&
       this.totalCountAll() === 0 &&
-      !this.hasActiveFilters(),
+      !this.anyFilterActive(),
   );
   /**
    * The latest load failed and there are no earlier rows to keep showing. Nothing is known about
@@ -590,8 +590,12 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // viewport handled by controller
 
   public readonly importCSV = output<string>();
-  /** Fires after a delete flow completes and the grid has refreshed, so pages can re-query header counts. */
-  public readonly rowsDeleted = output<void>();
+  /**
+   * The grid asks for its rows again because records may have changed: a save or bulk action in this
+   * tab, the Refresh button, or this kept page being shown again. A page loads the totals it shows
+   * beside the grid on this. A filter, sort or page change does not fire it: it changes no total.
+   */
+  public readonly reloading = output<void>();
   public readonly showArchiveIcon = input<boolean>(false);
   public readonly archiveIcon = input<PcIconNameType>('archive-box');
   public readonly archiveTip = input<string>('See archived tasks');
@@ -669,6 +673,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public filterFields = input<GridFilterFields | null>(null);
   public disableDelete = input<boolean>(true);
   public disableMerge = input<boolean>(true);
+  /** Leaves "Add tag" out of the bulk bar, for a page whose records have no tags. */
+  public disableBulkTag = input<boolean>(false);
   public disableExport = input<boolean>(false);
   /** A page's own delete flow. See `DeleteOverrideResult` for what its answer means. */
   public confirmDeleteOverride = input<
@@ -850,6 +856,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Proxy aliases — same public names used by the toolbar and datagrid.html
   public readonly showAdvancedFilterBuilder = this.advFilter.showAdvancedFilterBuilder;
   public readonly advFilterRoot = this.advFilter.advFilterRoot;
+  protected readonly advFilterDraft = this.advFilter.draftRoot;
   public readonly hasActiveAdvancedFilters = this.advFilter.hasActiveAdvancedFilters;
 
   protected readonly advancedFilterFields = computed<QueryBuilderField[]>(() => {
@@ -891,12 +898,22 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.advFilter.clear(() => void this.loadPage(0));
   }
   public onAdvancedFilterChanged() {
-    this.advFilterRoot.update((root) => cloneQueryBuilderNode(root) as QueryBuilderGroupNode);
+    this.advFilter.draftEdited();
   }
 
   private _initialized = false;
   private _destroyed = false;
   private _lastPageSize: number | null = null;
+
+  private readonly pageShown = inject(CachedPageShownService);
+  /** Changes when records may have changed: a save in this tab, or this kept page being shown again. */
+  private readonly changeMark = computed(() => `${this.gridSvc.refreshCount()}/${this.pageShown.count()}`);
+  /** `changeMark` when the newest request for rows was sent, or null when its answer was not used. */
+  private loadedMark: string | null = untracked(this.changeMark);
+  /** `changeMark` when `reloading` was last fired. */
+  private announcedMark = untracked(this.changeMark);
+  /** Where the rows were scrolled to. The browser forgets it when a kept page leaves the screen. */
+  private scrolledTo = { top: 0, left: 0 };
 
   constructor() {
     if (this.store) {
@@ -915,15 +932,21 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     // BreadcrumbDefaultsService — the grid no longer publishes its own. (Publishing
     // here broke on route-reuse: detached grids never ran their clear-on-destroy.)
 
-    // Records changed elsewhere. The first load covers every change made before the grid existed.
-    let seenRefreshCount = untracked(this.gridSvc.refreshCount);
+    // Records changed elsewhere, or may have while this kept page was off screen: `refreshCount` does
+    // not count the saves of colleagues, public forms and jobs. The first load covers every change
+    // made before the grid existed. A reload waits until an open cell editor is closed. It is decided
+    // a microtask later, so that one load answers several signals and any load they start themselves.
     effect(() => {
-      const count = this.gridSvc.refreshCount();
-      if (count === seenRefreshCount) return;
-      seenRefreshCount = count;
-      untracked(() => {
-        void this.refresh();
-      });
+      this.changeMark();
+      this.editingCell();
+      queueMicrotask(() => this.reloadIfChanged());
+    });
+    effect(() => {
+      this.pageShown.count();
+      const scroller = this.scrollerRef()?.nativeElement;
+      if (!scroller) return;
+      scroller.scrollTop = this.scrolledTo.top;
+      scroller.scrollLeft = this.scrolledTo.left;
     });
 
     // A tag or issue was made, renamed or deleted: the Tags and Issues filters must offer it.
@@ -1228,7 +1251,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   /** One record from the server, or null when there is none to use: not readable, or the person left the page. */
-  private async readRecord(id: string): Promise<unknown> {
+  public async readRecord(id: string): Promise<GridRow | null> {
     const { url } = this.router;
     const end = this._loading.begin();
     try {
@@ -1790,8 +1813,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Theme no-op (unused)
 
   // Sorting
-  protected isSortable(col: ColDef): boolean {
-    return !!col.field; // simple toggle; extend as needed
+  protected isSortable(col: ColDef | undefined): boolean {
+    return !!col?.field && col.sortable !== false;
   }
 
   // TanStack helpers
@@ -1974,9 +1997,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Virtualization helpers
   protected onScroll(event: Event) {
-    // No infinite scroll or virtualization-driven paging; ignore scroll.
-    // Keep handler to allow future enhancements.
-    void event;
+    if (!(event.target instanceof HTMLElement)) return;
+    this.scrolledTo = { top: event.target.scrollTop, left: event.target.scrollLeft };
   }
 
   // Prevent drag-reorder when grabbing selection resizer
@@ -2075,8 +2097,41 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     await this.loadPage(this.pageIndex() - 1);
   }
 
+  /** Ask for the page on screen again, because records may have changed. Filters, sort and selection stay. */
   public async refresh(): Promise<void> {
-    await this.loadPage(this.fetchCtrl.pageToReload());
+    this.announceReload();
+    await this.reloadRows();
+  }
+
+  private announceReload(): void {
+    this.announcedMark = untracked(this.changeMark);
+    if (!this._destroyed) this.reloading.emit();
+  }
+
+  private reloadIfChanged(): void {
+    if (this._destroyed || this.editingCell()) return;
+    const mark = this.changeMark();
+    if (mark !== this.announcedMark) this.announceReload();
+    if (mark !== this.loadedMark) void this.reloadRows();
+  }
+
+  /**
+   * An answer that arrives while a cell is edited, or after a cell was saved, may hold the values from
+   * before that edit. It is not shown; the rows are asked for again once no cell is being edited.
+   */
+  private async reloadRows(): Promise<void> {
+    const saves = this.store.editCommitCount();
+    let unused = false;
+    await this.loadPage(this.fetchCtrl.pageToReload(), false, () => {
+      unused = this.editingCell() !== null || this.store.editCommitCount() !== saves;
+      return unused;
+    });
+    if (unused) {
+      this.loadedMark = null;
+      this.reloadIfChanged();
+    } else {
+      await this.fetchCtrl.dropMissingFromSelection();
+    }
   }
 
   /**
@@ -2418,12 +2473,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // selection resize handled by ResizingController
 
-  public async loadPage(index: number, append = false) {
+  public async loadPage(index: number, append = false, isUnusable?: () => boolean) {
     if (!this.fetchCtrl) return;
+    this.loadedMark = untracked(this.changeMark);
     // This request already carries a typed filter that was still waiting, so the waiting load is
     // dropped. A page number chosen before that filter applied belongs to the earlier result.
-    if (this.cancelTypedFilterLoad()) await this.fetchCtrl.loadPage(0);
-    else await this.fetchCtrl.loadPage(index, append);
+    if (this.cancelTypedFilterLoad()) await this.fetchCtrl.loadPage(0, false, isUnusable);
+    else await this.fetchCtrl.loadPage(index, append, isUnusable);
   }
 
   private typedFilterTimer: ReturnType<typeof setTimeout> | null = null;

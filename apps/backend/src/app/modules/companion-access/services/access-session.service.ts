@@ -420,7 +420,8 @@ export class AccessSessionService extends CompanionAccessService {
    * here, and must not be shown a dead link because someone else took the last place.
    *
    * A full link still asks who is there. A volunteer who joined by QR has no personal link, so this
-   * is how they sign in on a new phone. `full` lets the page tell everyone else to ask for a new one.
+   * is how they sign in on a new phone. `full` lets the page tell everyone else to ask for a new one,
+   * and `closed` does the same for the link of an archived campaign.
    */
   private async accessForJoin(code: string, sessionToken: string | null): Promise<CompanionAccessPayload> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
@@ -444,6 +445,9 @@ export class AccessSessionService extends CompanionAccessService {
     }
 
     if (!this.lookups.joinCodeTakesRequests(joinCode)) return { state: 'dead' };
+    if (await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id)) {
+      return { ...shared, state: 'need_identity', closed: true };
+    }
     return { ...shared, state: 'need_identity', ...(joinLinkFull(joinCode) ? { full: true } : {}) };
   }
 

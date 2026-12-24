@@ -38,14 +38,17 @@ const BULK_SLUG_SOURCES = {
   companies: { fallback: 'company', source: `coalesce(name, '')` },
 } as const;
 
+/** The accents that `normalize(..., NFKD)` splits off their letters; the ones `slugifyRecordName` removes. */
+const COMBINING_ACCENTS = '[\u0300-\u036f]';
+
 export type SluggedTable = keyof typeof BULK_SLUG_SOURCES;
 
 /**
  * Fill in slugs for every row of `table` in `tenant_id` that has none yet —
  * the set-based companion to {@link uniqueSlug} for bulk insert paths (CSV
- * import workers, onboarding seeds). Slugify + all-digit guard match the
- * 2026-07-07-record-slugs migration; collision handling differs from the
- * interactive path: the first row of a base keeps the bare slug only when no
+ * import workers, onboarding seeds). The name becomes the same text as with
+ * `slugifyRecordName`: change the two together. Collision handling differs from
+ * the interactive path: the first row of a base keeps the bare slug only when no
  * existing row holds it, and every other row gets an id suffix (`{base}-{id}`)
  * — always unique in one statement, no per-row query loop.
  */
@@ -54,7 +57,9 @@ export async function backfillMissingSlugs(db: Kysely<Models>, table: SluggedTab
   await sql`
     WITH base AS (
       SELECT id, tenant_id,
-        left(btrim(regexp_replace(lower(${sql.raw(source)}), '[^a-z0-9]+', '-', 'g'), '-'), 80) AS b
+        rtrim(left(btrim(regexp_replace(lower(regexp_replace(
+          normalize(${sql.raw(source)}, NFKD), ${COMBINING_ACCENTS}, '', 'g'
+        )), '[^a-z0-9]+', '-', 'g'), '-'), 80), '-') AS b
       FROM ${sql.table(table)}
       WHERE slug IS NULL AND tenant_id = ${tenant_id}
     ),

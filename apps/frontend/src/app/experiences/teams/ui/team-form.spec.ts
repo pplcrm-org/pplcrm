@@ -362,14 +362,7 @@ describe('TeamFormComponent', () => {
 
     await component['save']();
 
-    expect(mockTeamsSvc.update).toHaveBeenCalledWith('team-123', {
-      name: 'Updated Outreach Team',
-      description: 'Community Outreach',
-      team_captain_id: '1',
-      team_lead_user_id: null,
-      volunteer_ids: [],
-      list_ids: [],
-    });
+    expect(mockTeamsSvc.update).toHaveBeenCalledWith('team-123', { name: 'Updated Outreach Team' });
     expect(mockTeamsSvc.triggerRefresh).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Team updated');
   });

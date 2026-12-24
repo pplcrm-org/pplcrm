@@ -38,6 +38,7 @@ import {
   readTargetListIds,
   unfinishedListsMessage,
 } from '../target-lists';
+import { findNewsletterFiles, newsletterFilesRefusal } from '../newsletter-files';
 import { NewsletterService } from './newsletter-service.base';
 import { markNewsletterImagesSent } from '../../../lib/newsletter-images';
 
@@ -236,6 +237,12 @@ export class NewsletterSendService extends NewsletterService {
 
     // Anti-abuse gate: identity prerequisites, tripwire pauses, free-tier warm-up cap.
     await assertTenantMaySendNewsletter(db, tenant_id, recipientsToMail);
+
+    // SendGrid refuses a message above its size limit on every try, so such files stop it here.
+    const originalId = newsletter['resend_of_id'];
+    const files = await findNewsletterFiles(db, tenant_id, id, originalId ? String(originalId) : undefined);
+    const filesRefusal = newsletterFilesRefusal(files);
+    if (filesRefusal) throw new BadRequestError(filesRefusal);
 
     // Content gate: the deliverability score must clear the blocked band. A check the composer
     // already ran on this exact content is reused from the cache — no recompute, no AI spend.
@@ -524,7 +531,8 @@ export class NewsletterSendService extends NewsletterService {
 
     // Test sends are single-recipient but still outbound mail: blocked while the tenant is
     // suspended/paused, and throttled so they can't be scripted into a bulk channel.
-    assertTenantSendingNotBlocked(await loadSendingTenant(db, tenant_id));
+    const sendingTenant = await loadSendingTenant(db, tenant_id);
+    assertTenantSendingNotBlocked(sendingTenant);
     checkRateLimit(`sendTestEmail:${tenant_id}`, 20, 60 * 60 * 1000);
 
     // A test send is a preview to YOURSELF. The recipient is pinned to the caller's own account
@@ -584,7 +592,9 @@ export class NewsletterSendService extends NewsletterService {
     const fromEmail = input.fromEmail || settingsMap['communications.default_from_email'] || DEFAULT_FROM_EMAIL;
     const replyTo = settingsMap['communications.reply_to'] || undefined;
     const sendgridApiKey = settingsMap['communications.sendgrid_api_key'];
-    const subuserUsername = settingsMap['communications.sendgrid_subuser_username'];
+    // The account the real send uses (newsletter.handlers.ts), so that a test shows its signing too.
+    const freeTierSubuser = sendingTenant.plan === 'free' && !sendgridApiKey ? env.sendgridFreeTierSubuser : undefined;
+    const subuserUsername = settingsMap['communications.sendgrid_subuser_username'] || freeTierSubuser;
 
     // Apply the same send-time render as the real send so the test reflects what recipients receive:
     // block-JSON stripped, relative images made absolute, merge tokens resolved (to their fallbacks

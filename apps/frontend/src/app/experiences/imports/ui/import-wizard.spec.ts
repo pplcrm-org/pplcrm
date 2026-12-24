@@ -20,17 +20,10 @@ import { PersonsService } from '../../persons/services/persons-service';
 import { TasksService } from '../../tasks/services/tasks-service';
 
 /** Minimal CSV splitter mirroring libs/uxcommon's csv.worker.ts header/row shape, used to stub `parseCsv`. */
-function splitCsv(text: string): { headers: string[]; rows: Array<Record<string, string>> } {
+function splitCsv(text: string): { headers: string[]; rows: string[][] } {
   const [headerLine, ...dataLines] = text.trim().split('\n');
   const headers = headerLine.split(',');
-  const rows = dataLines
-    .filter((l) => l.trim().length > 0)
-    .map((line) => {
-      const cells = line.split(',');
-      const row: Record<string, string> = {};
-      headers.forEach((h, i) => (row[h] = cells[i] ?? ''));
-      return row;
-    });
+  const rows = dataLines.filter((l) => l.trim().length > 0).map((line) => line.split(','));
   return { headers, rows };
 }
 
@@ -184,9 +177,143 @@ describe('ImportWizard', () => {
     expect(component['rowCount']()).toBe(0);
   });
 
+  describe('a file with two columns of the same heading', () => {
+    /** The value the import job stores: it reads by column index, and the first filled column of a field wins. */
+    const asTheServerReads = (cells: string[]): Record<string, string> => {
+      const out: Record<string, string> = {};
+      component['mapping']().forEach((field, idx) => {
+        const value = (cells[idx] ?? '').trim();
+        if (field && value && !(field in out)) out[field] = value;
+      });
+      return out;
+    };
+
+    it.each([
+      ['the first', ['Amira', 'amira@example.com', '']],
+      ['the second', ['Amira', '', 'amira@example.com']],
+      ['each', ['Amira', 'amira@example.com', 'work@example.com']],
+    ])('shows and checks the email address that the server stores when %s is filled', async (_which, cells) => {
+      await createComponent();
+      await uploadFile(`First Name,Email,Email\n${cells.join(',')}\n`);
+      expect(component['mapping']()).toEqual(['first_name', 'email', 'email']);
+      expect(component['mappedRows']()).toEqual([asTheServerReads(cells)]);
+      expect(component['sampleValues'](1)).toBe(cells[1]);
+      expect(component['sampleValues'](2)).toBe(cells[2]);
+    });
+  });
+
+  describe('a file that holds one email address twice', () => {
+    const FILE = 'First Name,Email\nAnn,home@example.com\nBob,HOME@example.com\nCy,cy@example.com\n';
+    const reviewText = async (): Promise<string> => {
+      await component['goToReview']();
+      await flushAsync();
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    };
+
+    it('says so and offers the choice, instead of saying that there are no duplicates', async () => {
+      await createComponent();
+      await uploadFile(FILE);
+      const text = await reviewText();
+      expect(text).not.toContain('No duplicate emails');
+      expect(text).toContain('1 row repeats an email address of an earlier row in this file');
+      expect(text).toContain('Skip the 1 duplicate row');
+      expect(text).toContain('Creates 1 duplicate to resolve later');
+    });
+
+    it('counts a row once when it also matches a person already in the workspace', async () => {
+      mockPersonsSvc.checkDuplicateEmails.mockResolvedValue([
+        { email: 'home@example.com', person_id: '9', name: 'Ann Lee', slug: null },
+      ]);
+      await createComponent();
+      await uploadFile(FILE);
+      const text = await reviewText();
+      expect(text).toContain('2 rows match people you already have');
+      expect(text).toContain('Skip the 2 duplicate rows');
+    });
+
+    it('still says that a file without duplicates has none', async () => {
+      await createComponent();
+      await uploadFile('First Name,Email\nAnn,ann@example.com\nBob,bob@example.com\n');
+      const text = await reviewText();
+      expect(text).toContain('No duplicate emails and no email problems found in this file.');
+      expect(text).not.toContain('Merge into existing');
+    });
+
+    it('offers the choice without a count when the check failed', async () => {
+      mockPersonsSvc.checkDuplicateEmails.mockRejectedValue(new Error('offline'));
+      await createComponent();
+      await uploadFile(FILE);
+      const text = await reviewText();
+      expect(text).toContain('Skip duplicate rows');
+      expect(text).toContain('Merge into existing');
+    });
+  });
+
+  describe('the columns of an exported file', () => {
+    it('imports the parts of a name and an address, not the text put together from them', async () => {
+      await createComponent();
+      await uploadFile(
+        'name,first_name,last_name,address,street_num,apt,street1,city,email\n' +
+          'Ada Lovelace,Ada,Lovelace,Apt 4 12 Elm St Ottawa,12,4,Elm St,Ottawa,ada@example.com\n',
+      );
+      expect(component['mapping']()[0]).toBe('');
+      expect(component['mapping']()[3]).toBe('');
+      expect(component['mappedRows']()).toEqual([
+        {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          street_num: '12',
+          apt: '4',
+          street1: 'Elm St',
+          city: 'Ottawa',
+          email: 'ada@example.com',
+        },
+      ]);
+    });
+
+    it('still reads a Name and an Address column that are the only ones', async () => {
+      await createComponent();
+      await uploadFile('Name,Last name,Address\nAda,Lovelace,12 Elm St\n');
+      expect(component['mapping']()).toEqual(['first_name', 'last_name', 'street1']);
+      component['setEntity']('companies');
+      expect(component['mapping']()[0]).toBe('name');
+    });
+  });
+
+  describe('the encoding of the file', () => {
+    /** The text that reaches the parser for a file of these bytes. */
+    async function parsedText(bytes: Uint8Array<ArrayBuffer>, sizeBytes?: number): Promise<string> {
+      await createComponent();
+      const parseCsv = vi.fn().mockResolvedValue({ headers: ['First Name'], rows: [['x']] });
+      (component as any).parseCsv = parseCsv;
+      const file = new File([bytes], 'people.csv', { type: 'text/csv' });
+      if (sizeBytes !== undefined) Object.defineProperty(file, 'size', { value: sizeBytes });
+      const input = document.createElement('input');
+      Object.defineProperty(input, 'files', { value: [file] });
+      component['onFileSelected']({ target: input } as unknown as Event);
+      await vi.waitFor(() => expect(parseCsv).toHaveBeenCalled());
+      return String(parseCsv.mock.calls[0]?.[0]);
+    }
+    const TEXT = 'First Name\nJos\u00e9\n';
+    const windows1252 = Uint8Array.from(TEXT, (character) => character.charCodeAt(0));
+
+    it('reads the Windows encoding that Excel writes for its plain CSV choice', async () => {
+      expect(await parsedText(windows1252)).toBe(TEXT);
+    });
+
+    it('reads the head of a large file in that encoding', async () => {
+      expect(await parsedText(windows1252, PREVIEW_MODE_SIZE)).toBe(TEXT.trimEnd());
+    });
+
+    it('reads UTF-8', async () => {
+      expect(await parsedText(new TextEncoder().encode(TEXT))).toBe(TEXT);
+    });
+  });
+
   /** Upload a stubbed-parse file with exactly `rowCount` data rows through the real handler. */
   async function uploadParsedRows(rowCount: number): Promise<void> {
-    const rows = Array.from({ length: rowCount }, (_, i) => ({ 'First Name': `P${i}`, Email: '' }));
+    const rows = Array.from({ length: rowCount }, (_, i) => [`P${i}`, '']);
     (component as any).parseCsv = vi.fn().mockResolvedValue({ headers: ['First Name', 'Email'], rows });
     const input = document.createElement('input');
     Object.defineProperty(input, 'files', { value: [makeCsvFile('First Name,Email\n')] });

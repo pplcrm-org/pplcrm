@@ -140,7 +140,9 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
         cancelText: 'Keep editing',
       });
       // A failed save keeps the user on the form with their edits intact (the toast says why).
-      if (choice === 'save') return save();
+      // A save that was already running may have stored everything meanwhile. A second one would then add
+      // a new record a second time.
+      if (choice === 'save') return dirtyCount() === 0 || save();
       return choice === 'discard';
     },
   };

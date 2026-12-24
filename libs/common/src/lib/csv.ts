@@ -55,6 +55,23 @@ export function withoutByteOrderMark(text: string): string {
   return text.startsWith(UTF8_BYTE_ORDER_MARK) ? text.slice(UTF8_BYTE_ORDER_MARK.length) : text;
 }
 
+/**
+ * The text of a CSV file, or of one cell of it. Read as UTF-8, and as Windows-1252 when the bytes are
+ * not valid UTF-8: Excel's plain "CSV (Comma delimited)" choice writes that. The import page and the
+ * import job both use this function, so that what the page shows is what the job stores.
+ *
+ * Pass `cutOff` for the first part of a file, which can end in the middle of a character.
+ */
+export function decodeCsvBytes(bytes: Uint8Array, options: { cutOff?: boolean } = {}): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes, {
+      stream: options.cutOff ?? false,
+    });
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 /** Build CSV text from rows of cells. Include the header as the first row. */
 export function csvFromCells(rows: ReadonlyArray<readonly unknown[]>): string {
   return rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');

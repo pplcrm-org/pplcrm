@@ -21,14 +21,19 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { UserActivityRepo, type UserActivityType } from '../../lib/user-activity.repo';
 import { purgeUnreferencedFiles } from '../../lib/file-references';
-import { sanitizeHtml } from '../../lib/mail/sanitize-util';
+import { sanitizeComposedHtml, sanitizeHtml } from '../../lib/mail/sanitize-util';
 import { StorageService } from '../../lib/storage.service';
 import { signedEmailAttachmentUrl } from '../../lib/signed-download';
 import { logger } from '../../logger';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { pinnedCampaignId } from '../../lib/tenant-context';
-import { signInlineImageUrls } from './services/inline-image-urls';
-import { assertDraftInCampaign, assertMailInCampaign, assertManyMailInCampaign } from './inbox-campaign-scope';
+import { linkInlineImages, signInlineImageUrls } from './services/inline-image-urls';
+import {
+  assertDraftInCampaign,
+  assertMailInCampaign,
+  assertManyMailInCampaign,
+  campaignForAnswer,
+} from './inbox-campaign-scope';
 import { html } from '../../lib/html-escape';
 
 export class EmailsController extends BaseController<'emails', EmailRepo> {
@@ -527,6 +532,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       if (!draft) throw new NotFoundError('Draft not found');
       return {
         id: draft.id,
+        campaign_id: String(draft.campaign_id),
         to_list: jsonStringArray(draft.to_list),
         cc_list: jsonStringArray(draft.cc_list),
         bcc_list: jsonStringArray(draft.bcc_list),
@@ -549,10 +555,13 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         Selectable<Models['email_bodies']> | undefined;
       if (email) {
         // The HTML may live in blob storage rather than on the row; getBodyHtml resolves either.
-        const html = await this.bodiesRepo.getBodyHtml(tenant_id, value);
+        const html = sanitizeHtml(await this.bodiesRepo.getBodyHtml(tenant_id, value));
+        // Stored in Spam, a body keeps its own references to its pictures. Once the email has left
+        // Spam they are linked here.
+        const cids = html.includes('cid:') ? await this.attachmentsRepo.getShownContentIds(tenant_id, value) : [];
         return {
           ...email,
-          body_html: signInlineImageUrls(sanitizeHtml(html), {
+          body_html: signInlineImageUrls(linkInlineImages(html, { apiUrl: env.apiUrl, emailId: String(value), cids }), {
             apiUrl: env.apiUrl,
             emailId: String(value),
             tenantId: tenant_id,
@@ -800,15 +809,24 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       body_html?: string;
       answering?: EmailAnswerLink | null;
     },
+    /** The one campaign the caller may use, null for any. A REST route passes it: only tRPC records it. */
+    pin: string | null = pinnedCampaignId(),
   ) {
-    if (draft.id) {
-      await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: draft.id });
-    }
+    if (draft.id) await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id: draft.id });
+    // A new draft of an answer is filed with the email it answers. A stored draft keeps its campaign.
+    const campaignId = draft.id
+      ? campaign_id
+      : await campaignForAnswer(this.getRepo().db, {
+          tenant_id,
+          pin,
+          campaign_id,
+          email_id: draft.answering?.emailId,
+        });
     try {
       if (draft.body_html) {
-        draft.body_html = sanitizeHtml(draft.body_html);
+        draft.body_html = sanitizeComposedHtml(draft.body_html);
       }
-      const saved = await this.draftsRepo.saveDraft(tenant_id, campaign_id, user_id, draft);
+      const saved = await this.draftsRepo.saveDraft(tenant_id, campaignId, user_id, draft);
       // An update that matched nothing: the draft was deleted, or it is someone else's.
       if (!saved && draft.id) throw new NotFoundError('Draft not found');
       if (!saved) throw new InternalError('Failed to save draft');

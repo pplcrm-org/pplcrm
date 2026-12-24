@@ -9,7 +9,7 @@ import {
   type CompanionOpType,
 } from '../../../../../../../libs/common/src';
 import { CanvassingController } from '../controller';
-import { isRateLimited } from '../../../lib/rate-limiter';
+import { isRateLimitedCountingAccepted } from '../../../lib/rate-limiter';
 import { publicMessageOf as messageOf } from '../../../lib/public-route-errors';
 
 /**
@@ -27,12 +27,16 @@ import { publicMessageOf as messageOf } from '../../../lib/public-route-errors';
 
 const controller = new CanvassingController();
 
-// Per-IP fixed-window rate limit (same shape as deliveries-public.route.ts).
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 120;
-/** Delegates to the shared limiter so these counters are swept instead of growing forever. */
+/**
+ * Everyone at a launch on one venue's wifi shares an address. A phone with its turf open sends about
+ * two requests a minute, plus those that open a turf and send results, so this fits well over 100
+ * phones. One phone has its own, lower limit, which CompanionSessionService checks with its session.
+ */
+const RATE_MAX_PER_ADDRESS = 600;
+/** Refused requests are not counted: with too many phones on one address, only the excess is refused. */
 function rateLimited(ip: string): boolean {
-  return isRateLimited(`canvass-public:${ip}`, RATE_MAX, RATE_WINDOW_MS);
+  return isRateLimitedCountingAccepted(`canvass-public:${ip}`, RATE_MAX_PER_ADDRESS, RATE_WINDOW_MS);
 }
 
 /** Narrow an unknown thrown value to an HTTP status without leaking internals. */

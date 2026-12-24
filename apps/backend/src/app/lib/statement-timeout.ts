@@ -57,7 +57,7 @@ export async function extendStatementTimeout(trx: Transaction<Models>, timeoutMs
   await sql`select set_config('statement_timeout', ${String(timeoutMs)}, true)`.execute(trx);
 }
 
-function isOpenTransaction(db: Kysely<Models>): db is Transaction<Models> {
+export function isOpenTransaction(db: Kysely<Models>): db is Transaction<Models> {
   return db.isTransaction;
 }
 

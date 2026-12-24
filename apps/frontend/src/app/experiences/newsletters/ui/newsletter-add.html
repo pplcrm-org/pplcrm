@@ -122,7 +122,7 @@
     }
   </main>
 
-  <!-- Persistent footer: Back/Cancel · Save draft · [spacer] · Next / Send to N people -->
+  <!-- Persistent footer: Back/Cancel · Save draft · [spacer] · Next / Send newsletter -->
   @if (!isEditing || editLoaded()) {
   <footer class="hidden items-center gap-3 border-t border-base-200 bg-base-100 px-6 py-4 sm:flex">
     <button type="button" class="btn btn-ghost btn-sm" (click)="handleBack()">
@@ -166,8 +166,7 @@
       >
         @if (saving()) { <span class="loading loading-spinner loading-xs"></span> } @else {
         <pc-icon name="paper-airplane" [size]="4"></pc-icon> } @if (regularPayload().timingMode === 'schedule') {
-        Schedule for {{ estimatedPeopleLabel(estimatedAudienceCount()) }} } @else { Send to {{
-        estimatedPeopleLabel(estimatedAudienceCount()) }} }
+        Schedule newsletter } @else { Send newsletter }
       </button>
     </span>
     }

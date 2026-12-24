@@ -1,8 +1,10 @@
 import type { AliasedRawBuilder, Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { AREA_SET_FIELD_PREFIX } from '../../../../../../libs/common/src';
+import type { Chamber, JurisdictionId } from '../../../../../../libs/common/src';
+import { AREA_SET_FIELD_PREFIX, isJurisdictionId, JURISDICTIONS } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
+import { exactChamberFirst, GENERAL_COLUMN_LAST } from '../../lib/gis/boundary-set-order';
 
 type Db = Kysely<Models> | Transaction<Models>;
 
@@ -29,10 +31,11 @@ type Db = Kysely<Models> | Transaction<Models>;
 export const ELECTORAL_AREA_SEPARATOR = ' · ';
 
 /**
- * Orders sets that have polygons before the others: sets that only hold area names from an imported
- * file, and drawn sets nobody has drawn an area in yet (created with a count of 0).
+ * Orders sets by what they can answer: a map with polygons first, then a set that only holds area
+ * names from an imported file, and last a drawn set nobody has drawn an area in yet (created with a
+ * count of 0).
  */
-const HAS_POLYGONS = sql`(source <> 'import' and feature_count is distinct from 0)`;
+const SET_CONTENT_RANK = sql`(case when source = 'import' then 1 when feature_count is distinct from 0 then 2 else 0 end)`;
 
 /**
  * Which boundary set supplies the single-valued `electoral_area` column.
@@ -50,6 +53,10 @@ const HAS_POLYGONS = sql`(source <> 'import' and feature_count is distinct from 
  * In both 1 and 2, among sets of the same role, a map with polygons comes before a set made by
  * importing a spreadsheet, however new. An imported set knows only the households in its file, so
  * choosing it would blank the column for everyone else.
+ *
+ * In 1, what is known about a set comes before its age: a set of exactly the campaign's chamber before
+ * a set that names none, and an imported column whose level of government is known (a congressional
+ * district) before one that can mean any level (a "legislative district").
  */
 export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: string | null): Promise<string | null> {
   const campaign = campaignId
@@ -81,7 +88,9 @@ export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: st
     // `id desc` breaks created_at ties deterministically: one multi-row INSERT (an import creating
     // several sets) stamps every row with the same now().
     const matched = await matchQuery
-      .orderBy(HAS_POLYGONS, 'desc')
+      .orderBy(SET_CONTENT_RANK, 'desc')
+      .orderBy(exactChamberFirst(chamber), 'desc')
+      .orderBy(GENERAL_COLUMN_LAST)
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
       .limit(1)
@@ -94,7 +103,7 @@ export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: st
     .select('id')
     .where('tenant_id', '=', tenantId)
     .orderBy(sql`(role = 'seat_area')`, 'desc')
-    .orderBy(HAS_POLYGONS, 'desc')
+    .orderBy(SET_CONTENT_RANK, 'desc')
     .orderBy('created_at', 'desc')
     // Same tie: single-statement inserts share now(), so the newest id decides.
     .orderBy('id', 'desc')
@@ -125,12 +134,18 @@ export type SeatStatus = 'in' | 'other' | 'outside' | 'unknown';
  * Normalises an area name for seat-status comparison: trimmed and case-folded, so "Milton " typed
  * into a campaign form and "milton" read off a publisher's map count as the same riding.
  *
- * Shared by {@link seatStatusSelect} (which builds its `= any(...)` parameter list from this) and
- * {@link seatStatusForHousehold} (which applies it directly in JS) so the one rule that decides "is
+ * Shared by {@link seatStatusSelect} (which builds its parameter list from this) and
+ * {@link seatStatusForHousehold} (which applies it through {@link isSeatArea}) so the one rule that decides "is
  * this the same area" cannot drift between the grid and the record page.
  */
 function normalizeSeatAreaName(name: string): string {
   return name.trim().toLowerCase();
+}
+
+/** Whether a household's area is this area of the campaign: the same name, and no different code. */
+function isSeatArea(seatArea: SeatArea, name: string, code: string | null): boolean {
+  if (normalizeSeatAreaName(seatArea.name) !== normalizeSeatAreaName(name)) return false;
+  return seatArea.code === null || code === null || seatArea.code === code;
 }
 
 /**
@@ -149,6 +164,18 @@ function isCheckedAgainstSet(checkedAt: Date | null, setStampedAt: Date | null):
   return setStampedAt == null || checkedAt >= setStampedAt;
 }
 
+/** One area the campaign represents, as it is compared with a household's area on the seat set. */
+export interface SeatArea {
+  name: string;
+  /**
+   * The area's code, when the campaign chose the area from the seat set itself. It tells apart the
+   * areas of one map that share a name: a national map holds a "Congressional District 12" for every
+   * state that has twelve. Null for an area that was typed, or chosen from another map, whose codes
+   * mean something else; such an area is compared by its name alone.
+   */
+  code: string | null;
+}
+
 /** The seat set, when it was added, and every area the campaign represents. */
 export interface SeatContext {
   setId: string | null;
@@ -157,7 +184,7 @@ export interface SeatContext {
   /** False when the set came from an imported file: no household can be tested against it. */
   setHasPolygons: boolean;
   /**
-   * Every area the campaign represents, trimmed. Empty when it represents none.
+   * Every area the campaign represents, names trimmed. Empty when it represents none.
    *
    * Usually one — a provincial candidate contests one riding. Several for a seat made of several
    * areas, such as a regional councillor elected by two wards; a door in either is in their
@@ -168,7 +195,7 @@ export interface SeatContext {
    * NOT `campaigns.seat_name`, which is the single district name printed on a tax receipt and, for
    * a municipal candidate, is the city rather than the ward.
    */
-  seatAreaNames: readonly string[];
+  seatAreas: readonly SeatArea[];
 }
 
 /**
@@ -193,28 +220,33 @@ export async function resolveSeatContext(db: Db, tenantId: string, campaignId?: 
   const areas = campaignId
     ? await db
         .selectFrom('campaign_areas')
-        .select(['name'])
+        .select(['name', 'code', 'set_id'])
         .where('tenant_id', '=', tenantId)
         .where('campaign_id', '=', campaignId)
         .execute()
     : [];
 
-  const seatAreaNames = areas.map((area) => area.name.trim()).filter((name) => name.length > 0);
+  const seatAreas = areas
+    .map((area) => ({
+      name: area.name.trim(),
+      code: area.set_id != null && String(area.set_id) === setId ? area.code : null,
+    }))
+    .filter((area) => area.name.length > 0);
   const stamped = set?.updated_at ?? set?.created_at ?? null;
 
   return {
     setId,
     setStampedAt: stamped == null ? null : new Date(stamped),
     setHasPolygons: set != null && set.source !== 'import',
-    seatAreaNames,
+    seatAreas,
   };
 }
 
 /**
  * The `seat_status` column: in my riding, another riding, outside the map, or not answered yet.
  *
- * Reads two things the lateral join cannot supply on its own — `hd_areas.electoral_area` from the
- * lateral, and `households.boundary_checked_at` from the outer query — so this belongs in the outer
+ * Reads two things the lateral join cannot supply on its own — `hd_areas.electoral_area` (and its
+ * code) from the lateral, and `households.boundary_checked_at` from the outer query — so this belongs in the outer
  * SELECT next to them, not inside `electoralAreaSelects`.
  *
  * The `boundary_checked_at` comparison is what makes `outside` truthful. That column records when a
@@ -224,15 +256,25 @@ export async function resolveSeatContext(db: Db, tenantId: string, campaignId?: 
  * answer, so a stamp older than the map itself reads as `unknown` until the match job catches up.
  */
 export function seatStatusSelect(
+  ...seat: Parameters<typeof seatStatusExpression>
+): AliasedRawBuilder<SeatStatus | null, 'seat_status'> {
+  return seatStatusExpression(...seat).as('seat_status');
+}
+
+/**
+ * The value of the {@link seatStatusSelect} column, for a query that sorts by it without selecting it.
+ * In ascending order the campaign's own areas come first.
+ */
+export function seatStatusExpression(
   seatSetId: string | null,
-  seatAreaNames: readonly string[],
+  seatAreas: readonly SeatArea[],
   setStampedAt: Date | null,
   setHasPolygons: boolean,
-): AliasedRawBuilder<SeatStatus | null, 'seat_status'> {
+): RawBuilder<SeatStatus | null> {
   // No map, or an office that represents no named area: the question does not apply, and NULL says
   // so more honestly than inventing a fifth state.
-  if (seatSetId == null || seatAreaNames.length === 0) {
-    return sql<SeatStatus | null>`null::text`.as('seat_status');
+  if (seatSetId == null || seatAreas.length === 0) {
+    return sql<SeatStatus | null>`null::text`;
   }
 
   // The match job stamps a household without testing it against an imported set, so its stamp says
@@ -243,17 +285,23 @@ export function seatStatusSelect(
       ? sql<boolean>`households.boundary_checked_at is not null`
       : sql<boolean>`households.boundary_checked_at is not null and households.boundary_checked_at >= ${setStampedAt}`;
 
-  // `= any(...)` rather than a chain of ORs so a seat made of a dozen areas builds one parameter
-  // instead of a dozen. See `normalizeSeatAreaName` for why each name is trimmed and lowered first.
-  const wanted = seatAreaNames.map(normalizeSeatAreaName);
+  // Two array parameters rather than a chain of ORs, so a seat made of a dozen areas builds two
+  // parameters instead of two dozen. The comparison is `isSeatArea`, written in SQL.
+  const names = seatAreas.map((area) => normalizeSeatAreaName(area.name));
+  const codes = seatAreas.map((area) => area.code);
 
   return sql<SeatStatus>`case
     when hd_areas.electoral_area is not null
-      and lower(btrim(hd_areas.electoral_area)) = any(${wanted}) then 'in'
+      and exists (
+        select 1 from unnest(${names}::text[], ${codes}::text[]) as wanted(name, code)
+        where wanted.name = lower(btrim(hd_areas.electoral_area))
+          and (wanted.code is null or hd_areas.electoral_area_code is null
+            or wanted.code = hd_areas.electoral_area_code)
+      ) then 'in'
     when hd_areas.electoral_area is not null then 'other'
     when ${checked} then 'outside'
     else 'unknown'
-  end`.as('seat_status');
+  end`;
 }
 
 /**
@@ -277,12 +325,12 @@ export async function seatStatusForHousehold(
   if (!householdId) return null;
 
   const seat = await resolveSeatContext(db, tenantId, campaignId);
-  if (seat.setId == null || seat.seatAreaNames.length === 0) return null;
+  if (seat.setId == null || seat.seatAreas.length === 0) return null;
 
   const [area, household] = await Promise.all([
     db
       .selectFrom('household_districts')
-      .select(['name'])
+      .select(['name', 'code'])
       .where('tenant_id', '=', tenantId)
       .where('household_id', '=', householdId)
       .where('set_id', '=', seat.setId)
@@ -296,8 +344,8 @@ export async function seatStatusForHousehold(
   ]);
 
   if (area?.name) {
-    const wanted = new Set(seat.seatAreaNames.map(normalizeSeatAreaName));
-    return wanted.has(normalizeSeatAreaName(area.name)) ? 'in' : 'other';
+    const { name, code } = area;
+    return seat.seatAreas.some((seatArea) => isSeatArea(seatArea, name, code)) ? 'in' : 'other';
   }
 
   const checkedAt = household?.boundary_checked_at == null ? null : new Date(household.boundary_checked_at);
@@ -451,7 +499,7 @@ function advancedNodeReferencesElectoral(node: unknown): boolean {
 }
 
 /**
- * The two aggregate expressions selected inside a lateral join over `household_districts`.
+ * The aggregate expressions selected inside a lateral join over `household_districts`.
  *
  * The caller aliases the table as `hd` and correlates it to its own household, e.g.
  *
@@ -473,13 +521,19 @@ function advancedNodeReferencesElectoral(node: unknown): boolean {
  */
 export function electoralAreaSelects(
   seatSetId: string | null,
-): [AliasedRawBuilder<string | null, 'electoral_area'>, AliasedRawBuilder<string | null, 'any_electoral_area'>] {
-  const seat =
+): [
+  AliasedRawBuilder<string | null, 'electoral_area'>,
+  AliasedRawBuilder<string | null, 'electoral_area_code'>,
+  AliasedRawBuilder<string | null, 'any_electoral_area'>,
+] {
+  // A household has at most one row per set, so both aggregates read the same row.
+  const ofSeatSet = (column: 'name' | 'code') =>
     seatSetId == null
       ? sql<string | null>`null::text`
-      : sql<string | null>`max(hd.name) filter (where hd.set_id = ${seatSetId})`;
+      : sql<string | null>`max(${sql.ref(`hd.${column}`)}) filter (where hd.set_id = ${seatSetId})`;
   return [
-    seat.as('electoral_area'),
+    ofSeatSet('name').as('electoral_area'),
+    ofSeatSet('code').as('electoral_area_code'),
     sql<string | null>`string_agg(distinct hd.name, ${sql.lit(ELECTORAL_AREA_SEPARATOR)} order by hd.name)`.as(
       'any_electoral_area',
     ),
@@ -604,6 +658,14 @@ export interface ImportedAreaSetSpec {
   label: string;
   /** `boundary_sets.role` — where an area's meaning lives. */
   role: 'seat_area' | 'subdivision';
+  /**
+   * The level of government whose areas the column names, stored as `boundary_sets.jurisdiction`.
+   * 'municipal' is the municipal level of the importing campaign's country. Null for a column that
+   * can name the areas of any level; it is taken to be the importing campaign's.
+   */
+  level: 'us_federal' | 'us_state' | 'municipal' | null;
+  /** `boundary_sets.chamber`, when the column names one house's districts. */
+  chamber: Chamber | null;
 }
 
 export const IMPORTED_AREA_SETS: readonly ImportedAreaSetSpec[] = [
@@ -612,42 +674,70 @@ export const IMPORTED_AREA_SETS: readonly ImportedAreaSetSpec[] = [
     slug: 'imported-electoral-district',
     label: 'Districts / ridings (from a spreadsheet)',
     role: 'seat_area',
+    level: null,
+    chamber: null,
   },
   {
     field: 'congressional_district',
     slug: 'imported-congressional-district',
     label: 'Congressional districts (from a spreadsheet)',
     role: 'seat_area',
+    level: 'us_federal',
+    chamber: null,
   },
   {
     field: 'legislative_district',
     slug: 'imported-legislative-district',
     label: 'Legislative districts (from a spreadsheet)',
     role: 'seat_area',
+    level: null,
+    chamber: null,
   },
   {
     field: 'state_house_district',
     slug: 'imported-state-house-district',
     label: 'State house districts (from a spreadsheet)',
     role: 'seat_area',
+    level: 'us_state',
+    chamber: 'lower',
   },
   {
     field: 'state_senate_district',
     slug: 'imported-state-senate-district',
     label: 'State senate districts (from a spreadsheet)',
     role: 'seat_area',
+    level: 'us_state',
+    chamber: 'upper',
   },
-  { field: 'ward', slug: 'imported-ward', label: 'Wards (from a spreadsheet)', role: 'seat_area' },
+  {
+    field: 'ward',
+    slug: 'imported-ward',
+    label: 'Wards (from a spreadsheet)',
+    role: 'seat_area',
+    level: 'municipal',
+    chamber: null,
+  },
   {
     field: 'precinct',
     slug: 'imported-precinct',
     label: 'Precincts / polling divisions (from a spreadsheet)',
     role: 'subdivision',
+    level: null,
+    chamber: null,
   },
 ] as const;
 
 /** The import field keys, in the order the wizard should offer them. */
 export const IMPORTED_AREA_FIELDS: readonly string[] = IMPORTED_AREA_SETS.map((s) => s.field);
+
+/** The jurisdiction an imported column's set is stored with, for a file imported into this campaign. */
+function importedSetJurisdiction(spec: ImportedAreaSetSpec, campaignJurisdiction: string): string {
+  if (spec.level === null) return campaignJurisdiction;
+  if (spec.level !== 'municipal') return spec.level;
+  const country = isJurisdictionId(campaignJurisdiction) ? JURISDICTIONS[campaignJurisdiction].country : null;
+  const municipal: Record<'CA' | 'US', JurisdictionId> = { CA: 'ca_municipal', US: 'us_local' };
+  return country === 'CA' || country === 'US' ? municipal[country] : campaignJurisdiction;
+}
 
 const SPEC_BY_FIELD = new Map(IMPORTED_AREA_SETS.map((s) => [s.field, s]));
 
@@ -668,6 +758,9 @@ export function readImportedAreas(raw: Record<string, string>): Record<string, s
  * Create the `source: 'import'` boundary sets for the fields this file actually carried, on first
  * use, and return their ids by field. Sets carry no polygons at all — the area name arrived already
  * assigned per household, so there is nothing to match against.
+ *
+ * `jurisdiction` is the importing campaign's. It is stored only for the columns that do not say which
+ * level of government they belong to; see {@link ImportedAreaSetSpec.level}.
  *
  * Idempotent: UNIQUE (tenant_id, slug) absorbs a concurrent or repeated import.
  */
@@ -690,7 +783,8 @@ export async function ensureImportedBoundarySets(
             tenant_id: tenantId,
             slug: spec.slug,
             label: spec.label,
-            jurisdiction,
+            jurisdiction: importedSetJurisdiction(spec, jurisdiction),
+            chamber: spec.chamber,
             role: spec.role,
             source: 'import',
             createdby_id: userId,

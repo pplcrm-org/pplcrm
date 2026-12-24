@@ -13,7 +13,7 @@ import {
   type StatementRunRow,
 } from '../../modules/donations/repositories/receipts.repo';
 import { logger } from '../../logger';
-import { UnprintableTextError } from '../../lib/pdf/pdf-common';
+import { torontoDateString, UnprintableTextError } from '../../lib/pdf/pdf-common';
 import { buildStatementPdf } from '../../lib/pdf/statement-pdf';
 import { TransactionalEmailService, type MailAttachment } from '../../lib/mail/transactional-mail.service';
 import {
@@ -227,13 +227,17 @@ async function ensureReceiptFile(
       .returning('id')
       .executeTakeFirstOrThrow();
     const fileId = String(fileRow.id);
-    await trx
+    const saved = await trx
       .updateTable('donation_receipts')
       // Storing the PDF clears any earlier failure, as ReceiptsRepo.setFile does.
       .set({ file_id: fileId, pdf_failed_at: null, pdf_error: null, updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', receiptId)
-      .execute();
+      .where('status', '=', current.status)
+      .executeTakeFirst();
+    // Cancelled while it was drawn: this PDF lacks the CANCELLED mark. No row points at it; the job is
+    // tried again, and the cancellation queued a drawing of its own.
+    if (saved.numUpdatedRows === 0n) throw new Error('The receipt changed while its PDF was drawn.');
     return { ...current, file_id: fileId };
   });
 }
@@ -484,6 +488,27 @@ function blockedRunMessage(err: TransactionalSendBlockedError): string {
   }
 }
 
+/** Donors named in the message about the donors a run left out. */
+const LEFT_OUT_LISTED = 10;
+
+/** What staff read when donors got no document for want of a name and an email address. */
+function leftOutMessage(donors: { phone: string | null; gift_at: Date }[], year: number): string | null {
+  if (donors.length === 0) return null;
+  const listed = donors
+    .slice(0, LEFT_OUT_LISTED)
+    .map((donor) => {
+      const gift = `gift of ${torontoDateString(donor.gift_at)}`;
+      return donor.phone ? `${donor.phone} (${gift})` : gift;
+    })
+    .join('; ');
+  const more = donors.length > LEFT_OUT_LISTED ? `; and ${donors.length - LEFT_OUT_LISTED} more` : '';
+  const who = donors.length === 1 ? '1 donor has' : `${donors.length} donors have`;
+  return (
+    `${who} no name and no email address on file, so no document was made: ${listed}${more}. ` +
+    `Add a name to the person, then run ${year} again.`
+  );
+}
+
 interface RunCounters {
   generated: number;
   official: number;
@@ -712,6 +737,7 @@ export async function handleRunYearEndStatements(
 
   await updateRunCounters(db, tenantId, job.run_id, {
     status: 'completed',
+    error: leftOutMessage(await repo.listUnnameableStatementDonors(tenantId, job.year), job.year),
     cursor_person_id: null,
     generated_count: counters.generated,
     official_count: counters.official,

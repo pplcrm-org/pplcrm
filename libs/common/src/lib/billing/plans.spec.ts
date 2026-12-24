@@ -264,7 +264,7 @@ describe('FEATURE_MATRIX ↔ GATED_FEATURES', () => {
     inbox: ['Shared inbox (Gmail & Microsoft mailbox sync)'],
     forms: ['Forms'],
     donations: ['Donations'],
-    api: ['API access & 300+ integrations'],
+    api: ['API access and integrations'],
     automations: ['Automations'],
     lists: ['Lists (segments)'],
     volunteers: ['Volunteer management (teams & events)'],
@@ -315,6 +315,17 @@ describe('FEATURE_MATRIX ↔ GATED_FEATURES', () => {
       if (typeof row.values.free !== 'boolean') continue;
       expect(row.values.free, `"${row.label}" is shown as paid-only but nothing gates it`).toBe(true);
     }
+  });
+});
+
+// G5-11: the billing page prints these labels unchanged, and nothing in the product backs a number.
+describe('plan labels', () => {
+  it('state no number of integrations', () => {
+    const labels = [
+      ...Object.values(PLANS_BY_KEY).flatMap((plan) => plan.features),
+      ...FEATURE_MATRIX.flatMap((group) => group.rows.map((row) => row.label)),
+    ];
+    expect(labels.filter((label) => /\d.*integration/i.test(label))).toEqual([]);
   });
 });
 

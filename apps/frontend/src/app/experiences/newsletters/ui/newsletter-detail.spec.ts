@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MAX_NEWSLETTER_FILES_BYTES } from '../../../../../../../libs/common/src';
 import { NewsletterDetailComponent } from './newsletter-detail';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
@@ -357,6 +358,20 @@ describe('NewsletterDetailComponent', () => {
       expect(component['attachments']().map((a) => a.id)).toEqual(['b']);
     });
 
+    // A06-7: SendGrid refuses a larger message, so such a file is not even uploaded.
+    it('refuses a file that makes the files too large together, and names them', async () => {
+      const original = { id: 'a', filename: 'plan.pdf', size_bytes: MAX_NEWSLETTER_FILES_BYTES };
+      await open({ id: '24', status: 'draft', resend_of_id: '7' }, { '7': [original] });
+      mockFilesSvc.uploadFileDirectly.mockClear();
+
+      await component['onAttachmentSelected']({ target: { files: [new File(['x'], 'map.pdf')], value: '' } } as any);
+
+      expect(mockFilesSvc.uploadFileDirectly).not.toHaveBeenCalled();
+      expect(mockAlerts.showError).toHaveBeenCalledWith(
+        expect.stringMatching(/"map\.pdf" was not attached.*"plan\.pdf"/),
+      );
+    });
+
     it('says so when the original’s files cannot be loaded', async () => {
       await open({ id: '23', status: 'draft', resend_of_id: '7' }, { '7': new Error('offline') });
       expect(text()).toContain('could not be loaded');
@@ -476,6 +491,13 @@ describe('NewsletterDetailComponent', () => {
         }
       },
     );
+
+    it.each(['draft', 'scheduled'])('calls the number of a %s newsletter the people chosen', async (status) => {
+      const text = await open({ status, total_recipients: 364, send_offset: 0 });
+      expect(text).toContain('People chosen 364 people');
+      expect(text).toContain('Only people who are subscribed in this newsletter’s campaign receive it');
+      expect(text).not.toContain('364 recipients');
+    });
 
     it.each(['sending', 'paused', 'failed'])('is the part reached so far for a %s newsletter', async (status) => {
       const text = await open({ status, total_recipients: 500, send_offset: 200, delivered_count: 190 });

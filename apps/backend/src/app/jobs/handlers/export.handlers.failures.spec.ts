@@ -34,8 +34,8 @@ vi.mock('../../lib/statement-timeout', async (importOriginal) => ({
 
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
-import { STATEMENT_TIMEOUT_MESSAGE } from '../../lib/statement-timeout';
-import { handleExportCsv } from './export.handlers';
+import { STATEMENT_TIMEOUT_MESSAGE, errorMessageOf } from '../../lib/statement-timeout';
+import { exportFailureHook, handleExportCsv } from './export.handlers';
 
 const db = (BaseRepository as any)._db;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
@@ -75,6 +75,25 @@ describe('an export that fails while it is streaming', () => {
       paused = true;
       await new Promise((resolve) => setTimeout(resolve, SLOW_UPLOAD_MS));
     }
+  };
+  /** Runs the job until it fails, then does what the worker does when no attempt is left. */
+  const failAndGiveUp = async (): Promise<unknown> => {
+    const err = await runExport().then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    // Another attempt follows, so the Exports tab must not say "Failed" yet.
+    expect(await savedExport()).toMatchObject({ status: 'processing', error: null });
+    await exportFailureHook.onPermanentFailure({
+      cause: 'attempts-exhausted',
+      db,
+      err,
+      errorMsg: errorMessageOf(err),
+      jobId: '1',
+      payload: { type: 'export_csv', export_id: exportId, tenant_id: tenantId },
+      rowMarkedFailed: true,
+    });
+    return err;
   };
   const savedExport = () =>
     db
@@ -128,7 +147,7 @@ describe('an export that fails while it is streaming', () => {
 
   it('fails the job with a plain message when the query is cancelled', async () => {
     vi.spyOn(StorageService.prototype, 'uploadStream').mockImplementation(uploadSlowly);
-    await expect(runExport()).rejects.toMatchObject({ code: '57014' });
+    expect(await failAndGiveUp()).toMatchObject({ code: '57014' });
     expect(await savedExport()).toMatchObject({ status: 'failed', error: STATEMENT_TIMEOUT_MESSAGE });
     expect(uncaught).toEqual([]);
   });
@@ -146,8 +165,20 @@ describe('an export that fails while it is streaming', () => {
       await new Promise((resolve) => stream.once('readable', resolve));
       throw new Error('storage is down');
     });
-    await expect(runExport()).rejects.toThrow('storage is down');
+    expect(await failAndGiveUp()).toMatchObject({ message: 'storage is down' });
     expect(await savedExport()).toMatchObject({ status: 'failed', error: EXPORT_FAILED_MESSAGE });
     expect(uncaught).toEqual([]);
+  });
+
+  it('completes on the next attempt', async () => {
+    limits.exportMs = 20_000;
+    const upload = vi.spyOn(StorageService.prototype, 'uploadStream').mockRejectedValue(new Error('storage is down'));
+    await expect(runExport()).rejects.toThrow('storage is down');
+    expect(await savedExport()).toMatchObject({ status: 'processing', error: null });
+    upload.mockImplementation(async (_key, stream) => {
+      for await (const _chunk of stream) void _chunk;
+    });
+    await runExport();
+    expect(await savedExport()).toMatchObject({ status: 'completed', row_count: ROWS });
   });
 });

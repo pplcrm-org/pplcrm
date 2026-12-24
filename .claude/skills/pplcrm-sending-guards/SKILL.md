@@ -268,9 +268,18 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
    (jsonb) and rendered into the import-completion email. Pure logic (`evaluateImportListQuality`,
    `classifyEmails`, `classifyDomainError`) is unit-tested in `email-verifier.service.spec.ts` — no DNS.
 
-**To un-pause / un-suspend** (support action, no UI): clear `tenants.sending_paused_at` (+
-`sending_paused_reason`) or `tenants.suspended_at` in the DB. A paused newsletter is then
-re-sent from the UI and resumes at its `send_offset`.
+**To un-pause / un-suspend** (support action, no UI), in ONE statement:
+
+```sql
+UPDATE tenants
+SET sending_paused_at = NULL, sending_paused_reason = NULL, suspended_at = NULL, sending_resumed_at = now()
+WHERE id = <tenant id>;
+```
+
+`sending_resumed_at` is required. The bounce and complaint tripwires count only events stored after
+it. Without it they count the reviewed bounces again, and the next open or delivery of the same
+newsletter pauses the workspace once more. New bounces after that time still count. A paused
+newsletter is then re-sent from the UI and resumes at its `send_offset`.
 
 **Website claims:** the 5% bounce / 1% complaint tripwires, the **import list-quality pause + DNS/disposable
 suppression on import** (EULA §8, security page — both updated 2026-07-24), the warm-up cap, the
@@ -424,6 +433,9 @@ this ships, leaving the portal for invoices/payment methods only.
   unauthenticated caller. Gating only key ISSUANCE (`SettingsController.createApiKey`, which also
   calls `assertPlanFeature`) would leave every already-issued key working forever, so a downgrade
   would not actually revoke API access.
+  The check itself is `tenantMayUseApi()` in `lib/api-access.ts` (plan and suspension). It also runs in
+  `queueZapierTriggers`, so webhooks are not called while the workspace may not use the API. The one
+  request that skips it is `DELETE /api/zapier/subscribe/:id`, so that a Zap can still be switched off.
 - **`forms`** — enforced in `WebFormsController.submitFormPublic`, not on the route, so the keyless
   embed (`?t=`) and the keyed server-side submit are covered by one check. Before this, the
   web-forms router gated authoring only: a downgraded tenant could not edit a form, but every

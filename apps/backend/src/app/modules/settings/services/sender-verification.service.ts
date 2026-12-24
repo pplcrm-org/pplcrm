@@ -52,7 +52,9 @@ export class SenderVerificationService extends SettingsService {
     await assertPlanSelected(this.getRepo().db, auth.tenant_id);
     const normalized = normalizeE164(phone);
     if (!normalized) {
-      throw new BadRequestError('Enter a valid mobile number, including the country code for non-US numbers.');
+      throw new BadRequestError(
+        'Enter a valid mobile number, including the area code. For a number outside North America, start with + and the country code.',
+      );
     }
     // Throttle per tenant (code farming) and per destination number (SMS-bombing a victim).
     // Durable (Postgres-backed), because each pass costs a Twilio SMS: an in-memory counter

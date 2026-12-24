@@ -64,6 +64,14 @@ function isCompanionDoorOutcome(v: string): v is CompanionDoorOutcome {
 }
 
 /**
+ * True for a result that volunteers record for a resident and never for a door. Stored without a
+ * person, it belonged to somebody whose record was deleted since.
+ */
+function isResidentOnlyResult(v: string): boolean {
+  return personResultOf(v) !== null && !isCompanionDoorOutcome(v);
+}
+
+/**
  * The stored knock outcome as a person card reads it, or null.
  *
  * Null covers `cleared` and anything a future vocabulary adds: an outcome this build does
@@ -178,12 +186,18 @@ export class CompanionTurfService extends CanvassingService {
         : Promise.resolve(new Set<string>()),
     ]);
 
-    // Index the latest knock per (household, person).
+    // Index the latest knock per (household, person), and the latest survey of each whole household.
     const doorState = new Map<string, (typeof state)[number]>();
+    const householdSurvey = new Map<string, (typeof state)[number]>();
     const personState = new Map<string, (typeof state)[number]>();
     for (const s of state) {
-      if (s.person_id == null) doorState.set(s.household_id, s);
-      else personState.set(`${s.household_id}:${s.person_id}`, s);
+      if (s.person_id != null) {
+        personState.set(`${s.household_id}:${s.person_id}`, s);
+        continue;
+      }
+      if (s.outcome === 'conversation') householdSurvey.set(s.household_id, s);
+      const other = doorState.get(s.household_id);
+      if (other == null || recordedAfter(s, other)) doorState.set(s.household_id, s);
     }
 
     const households: CompanionHousehold[] = doorRows.map((d, i) => {
@@ -196,8 +210,15 @@ export class CompanionTurfService extends CanvassingService {
           const ps = personState.get(`${d.household_id}:${p.id}`);
           return ps != null && ps.outcome === 'conversation' && recordedAfter(ps, ds);
         });
-      const doorOutcome = ds != null && !talkedSince && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
-      const hhSurvey = ds && ds.outcome === 'conversation' ? this.toPrefill(ds) : null;
+      const surveyed = householdSurvey.get(d.household_id);
+      let doorOutcome = ds != null && !talkedSince && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
+      // Turf progress counts the visit to a resident deleted since. When nothing else is known about the
+      // door, the phone shows it as tried too.
+      const nothingElseRecorded = !surveyed && residents.every((p) => !personState.has(`${d.household_id}:${p.id}`));
+      if (ds != null && isResidentOnlyResult(ds.outcome) && nothingElseRecorded) doorOutcome = 'no_answer';
+      // A "do not contact" tick after a later result for the door is applied as a new refusal, so the phone
+      // must not send the old one again: staff may have removed the mark. The mark itself is in `dnc`.
+      const hhSurvey = surveyed ? { ...this.toPrefill(surveyed), set_dnc: surveyed.set_dnc && surveyed === ds } : null;
       const lastKnock = lastKnocks.get(d.household_id);
       return {
         id: d.household_id,
@@ -328,25 +349,27 @@ export class CompanionTurfService extends CanvassingService {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
 
-    const [assigned, rows, progress, canvassers, mayRoam, campaigns, boundary, ended] = await Promise.all([
-      this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
-      this.turfsRepo().getTurfs(tenant_id),
-      this.knocks.getProgressByTenant(tenant_id),
-      this.assignments.canvassersByTurf({ tenant_id }),
-      volunteerMayRoam(this.knocks.db, { tenant_id, can_roam: session.can_roam }),
-      this.campaignsRepo.getSwitcherList({ tenant_id }),
-      // The picker can span campaigns, so there is no single campaign to read the word from. The
-      // workspace's office context supplies it, which is the same default every other unscoped
-      // campaign read takes.
-      resolveTurfBoundary(this.knocks.db, { tenant_id, campaign_id: null }),
-      endedCampaignIds(this.knocks.db, tenant_id),
-    ]);
+    const [assigned, placedInArchived, rows, progress, canvassers, mayRoam, campaigns, boundary, ended] =
+      await Promise.all([
+        this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+        this.assignments.placedInArchivedCampaign({ tenant_id, volunteer_person_id: session.person_id }),
+        this.turfsRepo().getTurfs(tenant_id),
+        this.knocks.getProgressByTenant(tenant_id),
+        this.assignments.canvassersByTurf({ tenant_id }),
+        volunteerMayRoam(this.knocks.db, { tenant_id, can_roam: session.can_roam }),
+        this.campaignsRepo.getSwitcherList({ tenant_id }),
+        // The picker can span campaigns, so there is no single campaign to read the word from. The
+        // workspace's office context supplies it, which is the same default every other unscoped
+        // campaign read takes.
+        resolveTurfBoundary(this.knocks.db, { tenant_id, campaign_id: null }),
+        endedCampaignIds(this.knocks.db, tenant_id),
+      ]);
 
     // An expired assignment opens nothing, so its turf is offered again instead of listed as theirs.
     // It still counts for the campaigns they may reach: leaving it out would open the others to them.
     const mineSet = new Set(assigned.filter((a) => !a.expired).map((a) => a.turf_id));
     const mineIds = assigned.map((a) => a.turf_id);
-    const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: rows });
+    const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, placedInArchived, session, turfs: rows });
     const campaignNames = new Map(campaigns.map((c) => [String(c.id), c.name]));
 
     const toChoice = (r: (typeof rows)[number]): CompanionTurfChoice => {
@@ -389,11 +412,17 @@ export class CompanionTurfService extends CanvassingService {
    * they came in some other way. Archived campaigns are read-only history: they are never
    * a bootstrap, and `mineIds` already leaves out the volunteer's turfs in one.
    *
+   * Archiving a campaign ends the access of its volunteers (owner's decision, 2026-12-24): those who
+   * joined through its link, and those whose only places are on its turfs. The archive must not open the
+   * other campaigns to them, so they wait for an organizer to put them on a turf or to give them the join
+   * link of an active campaign.
+   *
    * Both the picker and self-claim read this, so a listed turf is always claimable.
    */
   private roamableCampaigns(input: {
     campaigns: readonly { id: unknown; status: string }[];
     mineIds: readonly string[];
+    placedInArchived: boolean;
     session: { join_campaign_id: string | null };
     turfs: readonly TurfRow[];
   }): Set<string> {
@@ -403,8 +432,8 @@ export class CompanionTurfService extends CanvassingService {
 
     const active = new Set(input.campaigns.filter((c) => c.status !== 'archived').map((c) => String(c.id)));
     const fromJoinCode = input.session.join_campaign_id;
-    if (fromJoinCode && active.has(fromJoinCode)) return new Set([fromJoinCode]);
-    return active;
+    if (fromJoinCode) return new Set(active.has(fromJoinCode) ? [fromJoinCode] : []);
+    return input.placedInArchived ? new Set() : active;
   }
 
   /**
@@ -439,13 +468,14 @@ export class CompanionTurfService extends CanvassingService {
 
     // Same campaign guard as the picker, so a guessed turf id cannot reach further
     // than the list would have offered.
-    const [assigned, all, campaigns] = await Promise.all([
+    const [assigned, placedInArchived, all, campaigns] = await Promise.all([
       this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+      this.assignments.placedInArchivedCampaign({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.campaignsRepo.getSwitcherList({ tenant_id }),
     ]);
     const mineIds = assigned.map((a) => a.turf_id);
-    const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: all });
+    const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, placedInArchived, session, turfs: all });
     if (!myCampaigns.has(String(turf.campaign_id ?? ''))) {
       throw new ForbiddenError('That turf belongs to another campaign.');
     }

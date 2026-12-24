@@ -1,3 +1,5 @@
+import { classifyHelpRoute } from './help-links';
+
 import type { HelpArticle, HelpBlock } from './help-types';
 
 /**
@@ -39,4 +41,15 @@ export function blockToMarkdown(block: HelpBlock): string {
 /** A whole article as Markdown: `# title`, the summary intro, then each block. */
 export function articleToMarkdown(article: HelpArticle): string {
   return [`# ${article.title}`, article.summary, ...article.blocks.map(blockToMarkdown)].join('\n\n');
+}
+
+/**
+ * Markdown for readers outside the app: `/help/:id` becomes the article's page on the website, and every other
+ * in-app address opens the app. The HTML pages of the website follow the same rule (docs-rich-text.ts).
+ */
+export function toPublicLinks(markdown: string, sites: { appUrl: string; siteUrl: string }): string {
+  return markdown.replace(/\]\((\/[^)]*)\)/g, (_link, route: string) => {
+    const target = classifyHelpRoute(route);
+    return target.kind === 'help' ? `](${sites.siteUrl}/docs/${target.id})` : `](${sites.appUrl}${target.path})`;
+  });
 }

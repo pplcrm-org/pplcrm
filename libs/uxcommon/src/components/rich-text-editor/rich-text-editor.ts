@@ -97,7 +97,8 @@ const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 type HeadingLevel = (typeof HEADING_LEVELS)[number];
 
 const LINK_ERROR = 'Enter a web address (https://…), an email link (mailto:…) or a phone link (tel:…).';
-const VIDEO_ERROR = 'Enter a YouTube or Vimeo link, or another https:// address that can be embedded.';
+const VIDEO_ERROR =
+  'Enter the address of a YouTube or Vimeo video. For a video on another site, add a link to it instead.';
 
 /** Toolbar state read from the editor after each change; drives pressed buttons and select values. */
 interface FormatState {

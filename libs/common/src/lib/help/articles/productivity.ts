@@ -32,7 +32,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click the description, or **Edit description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save description** to keep your changes, or **Cancel** to discard them.',
+        text: 'Click the description, or **Edit description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save description** to keep your changes, or **Cancel** to discard them. If you open another task or page while a description, comment, subtask or attachment you typed is not saved, pplCRM asks before it discards the text, and your browser asks when you close or reload the tab.',
       },
       { kind: 'h2', id: 'accountability', text: 'Assignment, due dates, and SLAs' },
       {
@@ -66,7 +66,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'attach', text: 'Attach a file' },
       {
         kind: 'p',
-        text: 'Open the record that should carry the file (e.g. a draft or scheduled newsletter) and use its "Attach file" button. Attachments can only be added or removed before the record has sent.',
+        text: 'Open the record that should carry the file (e.g. a draft or scheduled newsletter) and use its "Attach file" button. Attachments can only be added or removed before the record has sent. The files of one newsletter can have up to 20 MB together.',
       },
       { kind: 'h2', id: 'storage', text: 'Check total usage' },
       {
@@ -87,7 +87,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Quota affects newsletter sending',
-        text: 'If your workspace is at 100% of its storage quota, newsletters still send but skip their attachments. Free up space first if attachments matter for that send.',
+        text: 'If your workspace is at 100% of its storage quota, newsletters still send but skip their attachments. Free up space first if attachments matter for that send. When a file cannot be read for another reason, nobody is emailed without it: the newsletter is paused, and a notice names the file.',
       },
     ],
   },

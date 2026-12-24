@@ -26,6 +26,7 @@ function statsFixture(overrides: Record<string, unknown> = {}) {
   return {
     unassignedCount: 0,
     totalOpenCount: 0,
+    statisticsOpenCount: 0,
     field: { doorsKnocked7d: 0, conversations7d: 0, turfsKnockingNow: 0 },
     userLive: [],
     contactsGrowth: [],
@@ -103,6 +104,25 @@ describe('summary', () => {
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Cleanup');
     });
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Sat, 9:00 PM PDT · 5 spots');
+  });
+
+  it('compares closed emails of all campaigns with open emails of all campaigns', async () => {
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({
+        totalOpenCount: 1,
+        statisticsOpenCount: 5,
+        snapshot: {
+          computedAt: new Date().toISOString(),
+          refreshPending: false,
+          windows: { d7: emptyWindow(), d30: emptyWindow({ closedCount: 15 }), d60: emptyWindow(), d90: emptyWindow() },
+        },
+      }),
+    );
+    component = TestBed.createComponent(Summary).componentInstance;
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(component['totalOpenCount']()).toBe(1));
+    expect(component['resolutionRate']()).toBe(75);
   });
 
   it('should manage isRefreshing state with minimum duration delay', async () => {
@@ -209,8 +229,16 @@ describe('summary', () => {
   // mail-jobs-9: a draft without an audience has no recipient count yet.
   it.each([
     [0, 'Draft newsletter "June update"Review & send', '“June update” is a draft.'],
-    [1, 'Draft newsletter "June update" · 1 recipientReview & send', '“June update” is a draft for 1 person.'],
-    [12, 'Draft newsletter "June update" · 12 recipientsReview & send', '“June update” is a draft for 12 people.'],
+    [
+      1,
+      'Draft newsletter "June update" · 1 person chosenReview & send',
+      '“June update” is a draft with 1 person chosen.',
+    ],
+    [
+      12,
+      'Draft newsletter "June update" · 12 people chosenReview & send',
+      '“June update” is a draft with 12 people chosen.',
+    ],
   ])('describes a draft newsletter with %i recipients', async (total_recipients, card, sentence) => {
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({ draftNewsletter: { id: '5', name: 'June update', total_recipients } }),
@@ -229,6 +257,7 @@ describe('summary', () => {
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({
         totalOpenCount: 10,
+        statisticsOpenCount: 10,
         snapshot: {
           computedAt: new Date().toISOString(),
           refreshPending: false,

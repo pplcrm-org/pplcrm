@@ -348,16 +348,19 @@ export interface ResolvedExportColumns {
 /**
  * Columns a grid shows that are not columns of the table, which the export job can work out in SQL.
  * Without them a queued People export arrived with no names: the grid shows one Name column and
- * hides the first- and last-name columns. Included only when asked for. The SQL for each one is in
+ * hides the first- and last-name columns. The parts of the address are here because they are columns of
+ * the household; an import needs them one by one. Included only when asked for. The SQL for each one is in
  * jobs/handlers/export.handlers.ts.
  */
-export const EXPORT_COMPUTED_COLUMNS = { persons: ['name', 'address'] } as const;
+export const EXPORT_COMPUTED_COLUMNS = {
+  persons: ['name', 'address', 'street_num', 'apt', 'street1', 'street2', 'city', 'state', 'zip', 'country'],
+} as const;
+
+/** The name of a column that `EXPORT_COMPUTED_COLUMNS` lists for people. */
+export type ComputedPersonColumn = (typeof EXPORT_COMPUTED_COLUMNS.persons)[number];
 
 /** Whether `column` of `table` is one of `EXPORT_COMPUTED_COLUMNS`. */
-export function isComputedPersonColumn(
-  table: string,
-  column: string,
-): column is (typeof EXPORT_COMPUTED_COLUMNS.persons)[number] {
+export function isComputedPersonColumn(table: string, column: string): column is ComputedPersonColumn {
   return table === 'persons' && EXPORT_COMPUTED_COLUMNS.persons.some((name) => name === column);
 }
 

@@ -33,6 +33,11 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
 
+/** First and last name, without the part that is not on file; '' when neither is. */
+function personName(person: { first_name?: string | null; last_name?: string | null }): string {
+  return `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim();
+}
+
 @Component({
   selector: 'pc-event-view',
   imports: [
@@ -245,7 +250,7 @@ export class EventViewComponent {
   protected selectPerson(person: any) {
     this.personSearchGuard.begin(); // A search still running must not open the list again.
     this.selectedPersonId.set(String(person.id));
-    this.personSearch.set(`${person.first_name} ${person.last_name}`.trim());
+    this.personSearch.set(personName(person) || person.email || 'No name');
     this.personSearchResults.set([]);
   }
 
@@ -304,7 +309,7 @@ export class EventViewComponent {
         if (!(await this.confirmOverCapacity(reg, err))) return false;
         await this.eventsSvc.checkInOverCapacity(String(reg.id));
       }
-      this.alertSvc.showSuccess(`${reg.first_name} checked in`);
+      this.alertSvc.showSuccess(`${reg.first_name || personName(reg) || 'Guest'} checked in`);
       await this.reloadRegistrations();
       return true;
     } catch (err) {
@@ -314,7 +319,7 @@ export class EventViewComponent {
   }
 
   private confirmOverCapacity(reg: any, err: unknown): Promise<boolean> {
-    const name = `${reg.first_name ?? ''} ${reg.last_name ?? ''}`.trim() || 'this person';
+    const name = personName(reg) || 'this person';
     const reason = err instanceof Error && err.message ? err.message : 'This event is at full capacity.';
     return this.dialogs.confirm({
       title: 'Check in anyway?',
@@ -340,7 +345,7 @@ export class EventViewComponent {
   protected async deleteRegistration(reg: any) {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove registration',
-      message: `Remove ${reg.first_name} ${reg.last_name} from this event?`,
+      message: `Remove ${personName(reg) || 'this person'} from this event?`,
       variant: 'danger',
       confirmText: 'Remove',
     });

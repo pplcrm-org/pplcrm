@@ -34,10 +34,24 @@ export class BoundariesFitCardComponent {
   protected readonly validating = this.state.validating;
   protected readonly validationStale = this.state.validationStale;
 
+  /** There are located households, and the server checked none of them: it found no areas to check them against. */
+  protected readonly noAreas = computed(() => {
+    const result = this.validation();
+    return result != null && result.examined === 0 && result.total_geocoded > 0;
+  });
+
   /** How many households this map places nowhere, in the workspace's own words. */
   protected readonly validationSummary = computed<string | null>(() => {
     const result = this.validation();
     if (!result) return null;
+    if (this.noAreas()) {
+      if (!this.set().editable) {
+        return 'The areas of this map could not be read, so no household was checked. Press Check again in a few minutes.';
+      }
+      // Past tense: the text stays until the next check, also after somebody has drawn the first area.
+      const reason = 'No household was checked, because this map had no areas.';
+      return this.canEdit() ? `${reason} Draw an area, then press Check again.` : reason;
+    }
     if (result.examined === 0) {
       return 'No household has coordinates yet, so there is nothing to check this map against.';
     }

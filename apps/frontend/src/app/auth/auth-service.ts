@@ -10,13 +10,11 @@ import { AreaColumnsService } from '../services/area-columns.service';
 import { TRPCService } from '../services/api/trpc-service';
 import { silentRefresh } from '../services/api/trpc-refreshlink';
 import { TRPCError } from '@trpc/server';
-import { TRPCClientError } from '@trpc/client';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
-import { ApiError } from '../services/api/api-error';
 import { claimStorageForUser } from '../services/account-scoped-storage';
 import { registerSessionDiscard } from '../services/error.service';
-import { isBrowserOffline, isServerUnreachable, isTemporaryFailure } from '../services/api/user-message';
+import { getServerErrorCode, isBrowserOffline, isTemporaryFailure } from '../services/api/user-message';
 import { leaveForSignIn, replaceDocument, takeSessionEndReason } from '../routing/session-end';
 import type { SessionEndReason } from '../routing/session-end';
 
@@ -32,12 +30,12 @@ type FailedSignOutChoice = 'retry' | 'this-device';
 
 /** What actually happened when the user asked to sign out. */
 export type SignOutResult =
-  /** The server answered, so the refresh cookie is cleared and this browser cannot resume. */
+  /** The server ended the session or said that it had ended, so this browser cannot resume it. */
   | { status: 'signed-out' }
-  /** The server never answered and the user chose to leave anyway. This browser has stopped using
-   *  the session, but it stays open server-side until this device gets back online. */
+  /** The server did not end the session and the user chose to leave anyway. This browser has stopped
+   *  using the session, but it stays open server-side until a later page load can finish the sign-out. */
   | { status: 'signed-out-locally' }
-  /** The server never answered and the user chose to stay signed in. Nothing changed. */
+  /** The server did not end the session and the user chose to stay signed in. Nothing changed. */
   | { status: 'still-signed-in' };
 
 @Service()
@@ -264,7 +262,7 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   /**
-   * Sign out, and only tell the user they are signed out if the server actually answered.
+   * Sign out, and only tell the user they are signed out if the server ended the session.
    *
    * The refresh cookie is HttpOnly, so this one request is the only thing that can clear it and
    * revoke the session row. If it never arrives (offline, DNS failure, timeout, CORS rejection, an
@@ -273,8 +271,8 @@ export class AuthService extends TRPCService<'authusers'> {
    * cookie with no user action at all. So a request that never got an answer is treated as a
    * failure — no navigation, and the user is asked what they want to do.
    *
-   * A request that DID get an answer, even an error answer, counts as signed out: the server
-   * clears the cookie before running the handler and the reply carries that header out either way.
+   * An error answer is a failure too: the server clears the cookie only after it has ended the
+   * session. The exception is UNAUTHORIZED, which says that there is no session left to end.
    */
   public signOut(): Promise<SignOutResult> {
     // One attempt at a time. An unreachable server keeps this pending until it times out, and a
@@ -307,8 +305,8 @@ export class AuthService extends TRPCService<'authusers'> {
         const attempt = await this.requestSignOut();
         if (attempt.ok) return this.finishSignOut();
 
-        console.error('Sign out did not reach the server:', attempt.error);
-        const choice = await this.askAfterFailedSignOut();
+        console.error('Sign out did not go through:', attempt.error);
+        const choice = await this.askAfterFailedSignOut(attempt.error);
         if (choice === 'retry') continue;
         if (choice === 'this-device') return this.signOutOnThisDeviceOnly();
         // The user took this sign-out back, so the next start must not finish it. If another dialog replaced
@@ -342,7 +340,7 @@ export class AuthService extends TRPCService<'authusers'> {
       });
       return { ok: true };
     } catch (error) {
-      return isSignOutTransportFailure(error) ? { ok: false, error } : { ok: true };
+      return hasNoSessionLeft(error) ? { ok: true } : { ok: false, error };
     }
   }
 
@@ -352,19 +350,23 @@ export class AuthService extends TRPCService<'authusers'> {
     return { status: 'signed-out' };
   }
 
-  private askAfterFailedSignOut(): Promise<FailedSignOutChoice | null> {
+  private askAfterFailedSignOut(error: unknown): Promise<FailedSignOutChoice | null> {
+    const answered = getServerErrorCode(error) !== null;
     const lead = isBrowserOffline()
       ? 'You are offline, so the sign-out never reached the server.'
-      : 'The app could not reach the server, so the sign-out did not go through.';
+      : answered
+        ? 'The server had a problem, so the sign-out did not go through.'
+        : 'The app could not reach the server, so the sign-out did not go through.';
+    const next = answered ? 'Try again in a minute.' : 'Try again once you are back online.';
+    const finish = answered ? 'when you next open it' : 'as soon as this device reconnects';
 
     return this.dialog.choose<FailedSignOutChoice>({
       title: 'You are still signed in',
       message:
         `${lead} Closing a session is something only the server can do, so we have not signed you out.\n\n` +
-        'Try again once you are back online. If you have to leave this computer now, choose "Sign out on this ' +
-        'device". The app locks you out here straight away and finishes signing you out from the server as soon ' +
-        'as this device reconnects. On a shared computer, change your password afterwards to close the session ' +
-        'immediately.',
+        `${next} If you have to leave this computer now, choose "Sign out on this device". The app locks you ` +
+        `out here straight away and finishes signing you out from the server ${finish}. On a shared computer, ` +
+        'change your password afterwards to close the session immediately.',
       variant: 'warning',
       choices: [
         { label: 'Try again', value: 'retry', variant: 'info' },
@@ -388,7 +390,7 @@ export class AuthService extends TRPCService<'authusers'> {
    * Finish a sign-out that an earlier visit could not complete. Runs in the background at start-up.
    *
    * The in-memory access token is gone on a cold load, so the session has to be re-opened long
-   * enough to revoke it. The pending marker is cleared only when the server answers; leaving it
+   * enough to revoke it. The pending marker is cleared only when the session has ended; leaving it
    * set costs nothing, because signing in clears it and there is nothing else it blocks.
    *
    * Sign-in waits for this to finish. Run side by side, the revoke could close the session the next
@@ -407,7 +409,7 @@ export class AuthService extends TRPCService<'authusers'> {
       });
       this.tokenService.clearSignOutPending();
     } catch (error) {
-      if (!isSignOutTransportFailure(error)) this.tokenService.clearSignOutPending();
+      if (hasNoSessionLeft(error)) this.tokenService.clearSignOutPending();
     } finally {
       this.user.set(null);
       this.tokenService.clearAll();
@@ -571,15 +573,9 @@ export class AuthService extends TRPCService<'authusers'> {
 }
 
 /**
- * True when the sign-out request never got an answer, which is the only case that leaves the
- * refresh cookie (and therefore a usable session) in the browser.
- *
- * The server clears the cookie before it runs the sign-out handler, and the reply carries that
- * header out even when the handler then throws, so any server-authored answer — including an
- * error one — means the cookie is gone. An error that is not a tRPC error at all cannot be shown
- * to have reached the server, so it counts as a failure too.
+ * True when a failed sign-out means that there was no session left to end. Every other failure, with or
+ * without an answer from the server, leaves the refresh cookie and a usable session in the browser.
  */
-function isSignOutTransportFailure(error: unknown): boolean {
-  if (error instanceof ApiError || error instanceof TRPCClientError) return isServerUnreachable(error);
-  return true;
+function hasNoSessionLeft(error: unknown): boolean {
+  return getServerErrorCode(error) === 'UNAUTHORIZED';
 }

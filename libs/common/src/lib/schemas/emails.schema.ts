@@ -95,6 +95,8 @@ export interface EmailAnswerMark {
 
 export const EmailDraftObj = z.object({
   id: z.string(),
+  /** The campaign whose mailbox the draft is sent from. */
+  campaign_id: z.string(),
   to_list: z.array(z.string()),
   cc_list: z.array(z.string()),
   bcc_list: z.array(z.string()),
@@ -117,6 +119,8 @@ export const EmailFolderObj = z.object({
 
 export const EmailObj = z.object({
   id: z.string(),
+  /** The campaign whose mailbox holds the email. An email opened through a link carries it. */
+  campaign_id: z.string().optional(),
   folder_id: z.string(),
   from_email: z.string().optional(),
   from_name: z.string().optional(),

@@ -16,7 +16,6 @@ import {
   normalizeLabelName,
   rewriteLabelRules,
 } from '../../../lib/tag-rules';
-import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -278,22 +277,17 @@ export class ListsService {
     }
   }
 
-  /**
-   * `nameScope` is the campaign whose lists the new name must differ from, for a caller that looks up
-   * and creates lists of one campaign. Without it the name is compared as described below.
-   */
-  public async addList(
-    payload: AddListType,
-    auth: IAuthKeyPayload,
-    nameScope: string | null = null,
-  ): Promise<CreatedList> {
-    // Enforce unique list names per tenant. This check is the friendly path; two concurrent
+  public async addList(payload: AddListType, auth: IAuthKeyPayload): Promise<CreatedList> {
+    // The context this segment belongs to (§15); defaults to the office.
+    const campaign_id = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: payload.campaign_id,
+    });
+
+    // List names are unique within a campaign. This check is the friendly path; two concurrent
     // creates can both pass it, so uq_lists_tenant_campaign_name is the real guarantee and the
     // 23505 below turns the loser of that race into the same CONFLICT rather than a 500.
-    // Someone limited to one campaign is checked against that campaign's lists only (§15): they
-    // cannot see another campaign's list of the same name, and the index allows it.
-    const nameCampaignId = pinnedCampaignId() ?? nameScope;
-    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, nameCampaignId);
+    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, campaign_id);
     // Thrown as a TRPCError, as before the move: the newsletters and canvassing modules catch this
     // with `err instanceof TRPCError && err.code === 'CONFLICT'`.
     if (existing) throw toTRPCError(new ConflictError('A list with this name already exists.'));
@@ -305,11 +299,7 @@ export class ListsService {
       is_dynamic: payload.is_dynamic ?? false,
       definition: payload.definition ? withStoredLabelNames(payload.definition) : null,
       tenant_id: auth.tenant_id,
-      // The context this segment belongs to (§15); defaults to the office.
-      campaign_id: await this.campaignsRepo.resolveForWrite({
-        tenant_id: auth.tenant_id,
-        campaign_id: payload.campaign_id,
-      }),
+      campaign_id,
       createdby_id: auth.user_id,
       updatedby_id: auth.user_id,
       status: (payload.is_dynamic ?? false) ? 'refreshing' : 'idle',

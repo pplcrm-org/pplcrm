@@ -175,7 +175,9 @@
             >
               <option value="" [selected]="!payload().trigger_event_id">Any</option>
               @if (isUnknownChoice(payload().trigger_event_id, triggerTargetOptions())) {
-              <option [value]="payload().trigger_event_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+              <option [value]="payload().trigger_event_id" [selected]="true">
+                {{ unknownChoiceLabel(triggerTargetSource()) }}
+              </option>
               } @for (opt of triggerTargetOptions(); track opt.id) {
               <option [value]="opt.id" [selected]="opt.id === payload().trigger_event_id">{{ opt.name }}</option>
               }
@@ -213,7 +215,9 @@
               >
                 <option value="" [selected]="!dateArrivesCampaignId()">Choose a campaign…</option>
                 @if (isUnknownChoice(dateArrivesCampaignId(), datedCampaigns())) {
-                <option [value]="dateArrivesCampaignId()" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                <option [value]="dateArrivesCampaignId()" [selected]="true">
+                  {{ unknownChoiceLabel('campaigns') }}
+                </option>
                 } @for (opt of datedCampaigns(); track opt.id) {
                 <option [value]="opt.id" [selected]="opt.id === dateArrivesCampaignId()">{{ opt.name }}</option>
                 }
@@ -229,7 +233,7 @@
               >
                 <option value="" [selected]="!dateArrivesListId()">Choose the list to enroll…</option>
                 @if (isUnknownChoice(dateArrivesListId(), peopleLists())) {
-                <option [value]="dateArrivesListId()" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                <option [value]="dateArrivesListId()" [selected]="true">{{ unknownChoiceLabel('lists') }}</option>
                 } @for (opt of peopleLists(); track opt.id) {
                 <option [value]="opt.id" [selected]="opt.id === dateArrivesListId()">{{ opt.name }}</option>
                 }
@@ -383,7 +387,7 @@
               >
                 <option value="" [selected]="!step.config.tag_id">Choose a tag…</option>
                 @if (isUnknownChoice(step.config.tag_id, tags())) {
-                <option [value]="step.config.tag_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                <option [value]="step.config.tag_id" [selected]="true">{{ unknownChoiceLabel('tags') }}</option>
                 } @for (tag of tags(); track tag.id) {
                 <option [value]="tag.id" [selected]="tag.id === step.config.tag_id">{{ tag.name }}</option>
                 }
@@ -395,7 +399,7 @@
               >
                 <option value="" [selected]="!step.config.list_id">Choose a static list…</option>
                 @if (isUnknownChoice(step.config.list_id, staticPeopleLists())) {
-                <option [value]="step.config.list_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                <option [value]="step.config.list_id" [selected]="true">{{ unknownChoiceLabel('lists') }}</option>
                 } @for (list of staticPeopleLists(); track list.id) {
                 <option [value]="list.id" [selected]="list.id === step.config.list_id">{{ list.name }}</option>
                 }
@@ -419,7 +423,9 @@
               >
                 <option value="" [selected]="!step.config.notify_user_id">Automation owner</option>
                 @if (isUnknownChoice(step.config.notify_user_id, teamMembers())) {
-                <option [value]="step.config.notify_user_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                <option [value]="step.config.notify_user_id" [selected]="true">
+                  {{ unknownChoiceLabel('team members') }}
+                </option>
                 } @for (member of teamMembers(); track member.id) {
                 <option [value]="member.id" [selected]="member.id === step.config.notify_user_id">
                   {{ member.name }}

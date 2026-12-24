@@ -25,7 +25,7 @@ import { Households } from '../../../../../../../libs/common/src/lib/kysely.mode
 import { replaceAddress } from '../../../routing/replace-address';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { YardSignStanding } from '../../deliveries/ui/yard-sign-standing';
 import { Card as PcCard } from '@uxcommon/components/card/card';
@@ -228,7 +228,8 @@ export class HouseholdView {
   private async loadSeatStatus(householdId: string, isCurrent: () => boolean): Promise<void> {
     this.seatStatus.set(null); // never the previous household's answer
     try {
-      const status = await this.householdsSvc.getSeatStatus(householdId, this.campaignContext.activeCampaignId());
+      const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+      const status = await this.householdsSvc.getSeatStatus(householdId, campaignId ?? null);
       if (isCurrent()) this.seatStatus.set(status);
     } catch {
       // Already null.

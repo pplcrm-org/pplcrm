@@ -2,6 +2,7 @@ import { BaseController } from '../../lib/base.controller';
 import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { isRateLimited } from '../../lib/rate-limiter';
+import { MISSING_REFERENCE, runAgainAfterCollision } from '../../lib/run-again';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { VolunteerEventsRepo, type ShiftStatus } from './repositories/volunteer-events.repo';
 import { ShiftReminderJobsRepo } from './repositories/shift-reminder-jobs.repo';
@@ -621,162 +622,171 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     const { firstName, lastName, mobile, notes, address } = answers;
 
     // 5. Transaction to find/create person, tags, and shift
-    await this.getRepo()
-      .transaction()
-      .execute(async (trx: Transaction<Models>) => {
-        const tenantRow = await this.signupRepo.findTenantSignupDefaults(trx, tenantId);
+    const saveSignup = () =>
+      this.getRepo()
+        .transaction()
+        .execute(async (trx: Transaction<Models>) => {
+          const tenantRow = await this.signupRepo.findTenantSignupDefaults(trx, tenantId);
 
-        const householdId = tenantRow?.placeholder_household_id;
-        const creatorId = tenantRow?.admin_id;
+          const householdId = tenantRow?.placeholder_household_id;
+          const creatorId = tenantRow?.admin_id;
 
-        if (!householdId) {
-          throw new Error('Tenant placeholder household is not configured.');
-        }
-        if (!creatorId) {
-          throw new Error('Tenant admin_id is not configured.');
-        }
-
-        // Before anything is written, so that people going for the last place take turns.
-        const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
-
-        const campaignId = await this.getCampaignId(tenantId, trx);
-
-        // Check if email already exists
-        const existing = await this.signupRepo.findPersonByEmail(trx, {
-          tenant_id: tenantId,
-          lowercase_email: email.toLowerCase(),
-        });
-
-        let personId: string;
-
-        if (existing) {
-          personId = String(existing.id);
-          const updateRow: UpdateObject<Models, 'persons'> = {
-            updatedby_id: creatorId,
-            updated_at: sql`now()`,
-          };
-          if (!existing.first_name && firstName) updateRow.first_name = firstName;
-          if (!existing.last_name && lastName) updateRow.last_name = lastName;
-          Object.assign(updateRow, slugAfterRename(updateRow, existing));
-          if (!existing.mobile && mobile) updateRow.mobile = mobile;
-          if (existing.volunteer_status == null) updateRow.volunteer_status = SIGNUP_VOLUNTEER_STATUS;
-          // Notes stay on the shift: anyone can type this person's address, so a visitor must not be
-          // able to write in their record.
-
-          if (Object.keys(updateRow).length > 2) {
-            await this.signupRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
+          if (!householdId) {
+            throw new Error('Tenant placeholder household is not configured.');
           }
-        } else {
-          const insertRow = {
-            tenant_id: tenantId,
-            campaign_id: campaignId,
-            household_id: householdId,
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-            first_name: firstName,
-            last_name: lastName,
-            email: email,
-            mobile: mobile,
-            notes: notes,
-            volunteer_status: SIGNUP_VOLUNTEER_STATUS,
-          };
-          const insertRes = await this.signupRepo.insertPerson(trx, insertRow);
-          personId = String(insertRes.id);
-          if (address) {
-            const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
-            await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
+          if (!creatorId) {
+            throw new Error('Tenant admin_id is not configured.');
           }
 
-          // Trigger contact created workflow
-          try {
-            await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'volunteer_signup' }, trx);
-          } catch (err) {
-            logger.error({ err }, 'Failed to trigger contact_created workflow in signupVolunteerPublic');
+          // Before anything is written, so that people going for the last place take turns.
+          const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
+
+          const campaignId = await this.getCampaignId(tenantId, trx);
+
+          // Find or create person
+          const byEmail = { tenant_id: tenantId, lowercase_email: email.toLowerCase() };
+          let existing = await this.signupRepo.findPersonByEmail(trx, byEmail);
+          let personId: string | undefined;
+
+          if (!existing) {
+            const insertRow = {
+              tenant_id: tenantId,
+              campaign_id: campaignId,
+              household_id: householdId,
+              createdby_id: creatorId,
+              updatedby_id: creatorId,
+              first_name: firstName,
+              last_name: lastName,
+              email: email,
+              mobile: mobile,
+              notes: notes,
+              volunteer_status: SIGNUP_VOLUNTEER_STATUS,
+            };
+            const insertRes = await this.signupRepo.insertPerson(trx, insertRow);
+            if (insertRes) {
+              personId = String(insertRes.id);
+              if (address) {
+                const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
+                await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
+              }
+
+              // Trigger contact created workflow
+              try {
+                await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'volunteer_signup' }, trx);
+              } catch (err) {
+                logger.error({ err }, 'Failed to trigger contact_created workflow in signupVolunteerPublic');
+              }
+            } else {
+              // Another submission of this visitor added them a moment ago.
+              existing = await this.signupRepo.findPersonByEmail(trx, byEmail);
+            }
           }
-        }
 
-        // Refuses a second sign-up and a full event; brings back a shift they cancelled.
-        await this.takePlace(trx, lockedEvent, {
-          tenant_id: tenantId,
-          person_id: personId,
-          status: 'signed_up',
-          hours_worked: null,
-          notes: existing ? notesWithAddress(answers) : notes,
-          user_id: String(creatorId),
-          alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
-        });
+          if (existing) {
+            personId = String(existing.id);
+            const updateRow: UpdateObject<Models, 'persons'> = {
+              updatedby_id: creatorId,
+              updated_at: sql`now()`,
+            };
+            if (!existing.first_name && firstName) updateRow.first_name = firstName;
+            if (!existing.last_name && lastName) updateRow.last_name = lastName;
+            Object.assign(updateRow, slugAfterRename(updateRow, existing));
+            if (!existing.mobile && mobile) updateRow.mobile = mobile;
+            if (existing.volunteer_status == null) updateRow.volunteer_status = SIGNUP_VOLUNTEER_STATUS;
+            // Notes stay on the shift: anyone can type this person's address, so a visitor must not be
+            // able to write in their record.
 
-        // Add tag "volunteer" and "event: <event name>"
-        const allTagsToApply = ['volunteer', `event: ${event.name}`];
-        for (const tagName of allTagsToApply) {
-          const normalizedTagName = tagName.trim().toLowerCase();
-          if (!normalizedTagName) continue;
+            if (Object.keys(updateRow).length > 2) {
+              await this.signupRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
+            }
+          }
+          // Only possible when that person was deleted in the instant between the two statements.
+          if (personId === undefined) throw new Error('The volunteer was neither found nor added.');
 
-          const tag = await this.signupRepo.findOrCreateTag(trx, {
-            tenant_id: tenantId,
-            name: normalizedTagName,
-            user_id: creatorId,
-          });
-          const mapExists = await this.signupRepo.findPersonTag(trx, {
+          // Refuses a second sign-up and a full event; brings back a shift they cancelled.
+          await this.takePlace(trx, lockedEvent, {
             tenant_id: tenantId,
             person_id: personId,
-            tag_id: tag.id,
+            status: 'signed_up',
+            hours_worked: null,
+            notes: existing ? notesWithAddress(answers) : notes,
+            user_id: String(creatorId),
+            alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
           });
 
-          if (!mapExists) {
-            await this.signupRepo.insertPersonTag(trx, {
+          // Add tag "volunteer" and "event: <event name>"
+          const allTagsToApply = ['volunteer', `event: ${event.name}`];
+          for (const tagName of allTagsToApply) {
+            const normalizedTagName = tagName.trim().toLowerCase();
+            if (!normalizedTagName) continue;
+
+            const tag = await this.signupRepo.findOrCreateTag(trx, {
+              tenant_id: tenantId,
+              name: normalizedTagName,
+              user_id: creatorId,
+            });
+            const mapExists = await this.signupRepo.findPersonTag(trx, {
               tenant_id: tenantId,
               person_id: personId,
               tag_id: tag.id,
-              user_id: creatorId,
             });
 
-            // Trigger tag_added and specialized subscriber workflows
-            try {
-              await emitDomainEvent(
-                {
-                  type: 'person.tag_added',
-                  tenantId,
-                  personId,
-                  tagId: String(tag.id),
-                  tagName: normalizedTagName,
-                  origin: 'volunteer_signup',
-                },
-                trx,
-              );
-            } catch (err) {
-              logger.error({ err }, 'Failed to trigger tag_added workflow in signupVolunteerPublic');
+            if (!mapExists) {
+              await this.signupRepo.insertPersonTag(trx, {
+                tenant_id: tenantId,
+                person_id: personId,
+                tag_id: tag.id,
+                user_id: creatorId,
+              });
+
+              // Trigger tag_added and specialized subscriber workflows
+              try {
+                await emitDomainEvent(
+                  {
+                    type: 'person.tag_added',
+                    tenantId,
+                    personId,
+                    tagId: String(tag.id),
+                    tagName: normalizedTagName,
+                    origin: 'volunteer_signup',
+                  },
+                  trx,
+                );
+              } catch (err) {
+                logger.error({ err }, 'Failed to trigger tag_added workflow in signupVolunteerPublic');
+              }
             }
           }
-        }
 
-        // Log user activity
-        await this.signupRepo.insertSignupActivity(trx, {
-          tenant_id: tenantId,
-          user_id: creatorId,
-          event_id: String(event.id),
-          person_id: personId,
-          email,
+          // Log user activity
+          await this.signupRepo.insertSignupActivity(trx, {
+            tenant_id: tenantId,
+            user_id: creatorId,
+            event_id: String(event.id),
+            person_id: personId,
+            email,
+          });
+
+          // Queue email notification job in background
+          await this.reminderJobs.queueSignupNotification(trx, {
+            tenant_id: tenantId,
+            event_id: String(event.id),
+            email,
+            first_name: firstName,
+            last_name: lastName,
+            mobile,
+            notes,
+          });
+
+          // Trigger volunteer signup workflows
+          try {
+            await emitDomainEvent({ type: 'volunteer.signed_up', tenantId, personId, eventId: String(event.id) }, trx);
+          } catch (err) {
+            logger.error({ err }, 'Failed to trigger volunteer signup workflows in public form');
+          }
         });
-
-        // Queue email notification job in background
-        await this.reminderJobs.queueSignupNotification(trx, {
-          tenant_id: tenantId,
-          event_id: String(event.id),
-          email,
-          first_name: firstName,
-          last_name: lastName,
-          mobile,
-          notes,
-        });
-
-        // Trigger volunteer signup workflows
-        try {
-          await emitDomainEvent({ type: 'volunteer.signed_up', tenantId, personId, eventId: String(event.id) }, trx);
-        } catch (err) {
-          logger.error({ err }, 'Failed to trigger volunteer signup workflows in public form');
-        }
-      });
+    // Staff can merge this person away between the lookup and the shift. A new run finds the kept one.
+    await runAgainAfterCollision(saveSignup, { also: [MISSING_REFERENCE] });
 
     return { success: true };
   }

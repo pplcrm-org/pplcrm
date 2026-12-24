@@ -158,6 +158,7 @@ async function cleanTenant(db: any, tenantId: string) {
     .where('id', '=', tenantId)
     .execute();
 
+  await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('map_teams_persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('map_teams_lists').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('teams').where('tenant_id', '=', tenantId).execute();

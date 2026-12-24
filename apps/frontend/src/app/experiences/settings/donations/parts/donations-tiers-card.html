@@ -3,10 +3,7 @@
     <pc-icon name="chart-pie" class="text-primary" [size]="5"></pc-icon>
     Tax credit tiers
   </h3>
-  <p class="text-xs text-base-content/60">
-    Define progressive tax credit brackets. Tax credits are computed automatically based on cumulative donations inside
-    a calendar year.
-  </p>
+  <p class="text-xs text-base-content/60">Define progressive tax credit brackets.</p>
 
   <!-- Table of existing tiers -->
   <div class="mt-3">
@@ -36,9 +33,7 @@
       </tr>
       } @empty {
       <tr>
-        <td colspan="4" class="text-center py-6 text-sm text-base-content/65">
-          No tax credit tiers defined yet. Add a tier below to set up credit calculations.
-        </td>
+        <td colspan="4" class="text-center py-6 text-sm text-base-content/65">No tax credit tiers defined yet.</td>
       </tr>
       }
     </pc-table>
@@ -67,9 +62,6 @@
         >Bracket upper limit ({{ money.currency() }})</label
       >
       <div class="relative">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold"
-          >{{ money.currency() }}</span
-        >
         <input
           id="new_limit"
           type="number"
@@ -77,6 +69,10 @@
           class="input input-bordered focus:input-primary w-full pl-12 bg-base-200/20 text-xs font-semibold no-spinner"
           [formField]="newLimitForm"
         />
+        <span
+          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold"
+          >{{ money.currency() }}</span
+        >
       </div>
     </div>
 

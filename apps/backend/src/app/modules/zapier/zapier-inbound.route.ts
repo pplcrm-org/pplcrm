@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { logger } from '../../logger';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { lookupTenantByApiKey } from '../../lib/validate-api-key';
-import { AppError, TooManyRequestsError } from '../../errors/app-errors';
+import { AppError, NotFoundError, TooManyRequestsError } from '../../errors/app-errors';
 import { pickPersonFields, ZAPIER_EVENT_TYPES, ZapierService } from './zapier.service';
 
 const personsService = new PersonsService();
@@ -100,12 +101,25 @@ async function resolveAuth(tenantId: string, db: Kysely<Models>): Promise<IAuthK
   } as IAuthKeyPayload;
 }
 
-async function extractTenantId(req: FastifyRequest): Promise<string | null> {
+/** Whether adding a person failed because someone else has just added one with the same email address. */
+function isEmailTaken(err: unknown): boolean {
+  if (err instanceof TRPCError) return err.code === 'CONFLICT';
+  if (typeof err !== 'object' || err === null) return false;
+  return 'constraint' in err && err.constraint === 'idx_persons_tenant_email_unique';
+}
+
+/** What a route asks of the workspace that the key belongs to. */
+interface KeyOptions {
+  /** Also accept the key of a workspace that may not use the API now. See `lookupTenantByApiKey`. */
+  alsoWithoutAccess?: boolean;
+}
+
+async function extractTenantId(req: FastifyRequest, options?: KeyOptions): Promise<string | null> {
   const authHeader = req.headers['authorization'] as string | undefined;
   if (!authHeader?.startsWith('Bearer ')) return null;
   const apiKey = authHeader.slice(7).trim();
   if (!apiKey) return null;
-  return lookupTenantByApiKey(apiKey);
+  return lookupTenantByApiKey(apiKey, options);
 }
 
 /**
@@ -113,8 +127,8 @@ async function extractTenantId(req: FastifyRequest): Promise<string | null> {
  * per-minute budget. Sends the 401/429 itself and returns null, so every handler starts
  * with `const tenantId = await requireTenant(req, reply); if (!tenantId) return;`.
  */
-async function requireTenant(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
-  const tenantId = await extractTenantId(req);
+async function requireTenant(req: FastifyRequest, reply: FastifyReply, options?: KeyOptions): Promise<string | null> {
+  const tenantId = await extractTenantId(req, options);
   if (!tenantId) {
     reply.code(401).send({ error: 'Invalid or missing API key' });
     return null;
@@ -162,23 +176,31 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         return reply.code(500).send({ error: 'Tenant has no admin user configured' });
       }
 
-      const existing = await db
-        .selectFrom('persons')
-        .select(['id', 'email'])
-        .where('tenant_id', '=', tenantId)
-        .where('email', '=', email.trim().toLowerCase())
-        .executeTakeFirst();
+      const findExisting = () =>
+        db
+          .selectFrom('persons')
+          .select(['id', 'email'])
+          .where('tenant_id', '=', tenantId)
+          .where('email', '=', email.trim().toLowerCase())
+          .executeTakeFirst();
 
-      if (existing) {
-        const result = await personsService.updatePerson(String(existing.id), { email, ...fields }, auth);
-        // Someone can delete the person between the search and the update.
-        if (!result) return reply.code(404).send({ error: 'No person found with that email' });
-        return reply.code(200).send({ action: 'updated', person: pickPersonFields(result) });
-      } else {
-        const result = await personsService.addPerson({ email, ...fields }, auth);
-        return reply.code(201).send({ action: 'created', person: pickPersonFields(result) });
+      let existing = await findExisting();
+      if (!existing) {
+        try {
+          const result = await personsService.addPerson({ email, ...fields }, auth);
+          return reply.code(201).send({ action: 'created', person: pickPersonFields(result) });
+        } catch (err) {
+          // Another request can add the same person between the search and this one. Then update them.
+          if (!isEmailTaken(err)) throw err;
+          existing = await findExisting();
+          if (!existing) throw err;
+        }
       }
+      const result = await personsService.updatePerson(String(existing.id), { email, ...fields }, auth);
+      return reply.code(200).send({ action: 'updated', person: pickPersonFields(result) });
     } catch (err) {
+      // Someone can delete the person between the search and the update.
+      if (err instanceof NotFoundError) return reply.code(404).send({ error: 'No person found with that email' });
       logger.error({ err: err instanceof Error ? err.message : String(err) }, '[Zapier Inbound] /persons/upsert error');
       return reply.code(500).send({ error: 'Failed to upsert person' });
     }
@@ -311,9 +333,10 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
   // REST-hooks unsubscribe: Zapier calls this when a Zap is switched off. Idempotent — an id
   // that is already gone (or belongs to another workspace) deletes nothing and still returns
-  // success, so a retried unsubscribe never wedges the Zap.
+  // success, so a retried unsubscribe never wedges the Zap. Also open to a workspace that lost the
+  // API, which could otherwise not remove its webhooks.
   fastify.delete('/subscribe/:id', async (req, reply) => {
-    const tenantId = await requireTenant(req, reply);
+    const tenantId = await requireTenant(req, reply, { alsoWithoutAccess: true });
     if (!tenantId) return;
 
     const { id } = req.params as { id: string };

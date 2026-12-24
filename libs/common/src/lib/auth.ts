@@ -58,6 +58,9 @@ export interface IAuthUser {
 
   email_verified: boolean;
 
+  /** The confirmed address, while a change to `email` waits for confirmation. Otherwise null. */
+  previous_email?: string | null;
+
   passkey_setup_dismissed_at?: Date | null;
 
   tenant_deletion_scheduled_at?: Date | null;
@@ -135,7 +138,6 @@ export interface IAuthUserRecord extends IAuthUser {
   last_active_at?: Date | null;
   created_at: Date | null;
   updated_at: Date | null;
-  previous_email?: string | null;
   previous_role?: string | null;
   avatar_url?: string | null;
   /**
@@ -228,6 +230,32 @@ export function isPrivilegedRole(role: string | null | undefined): boolean {
   return role === 'owner' || role === 'admin';
 }
 
+/** The account facts that tell a waiting email change from an invitation nobody has accepted. */
+export interface PendingEmailChange {
+  previous_email?: string | null;
+  previous_role?: string | null;
+}
+
+/**
+ * True while the account holder has changed their own email and not confirmed the new address. The
+ * account is unverified then, like a new invitation, but it is an established account.
+ */
+export function isEmailChangePending(account: PendingEmailChange): boolean {
+  return account.previous_email != null && account.previous_email !== '';
+}
+
+/**
+ * The role an account has, apart from a waiting email change. During such a change the stored role is
+ * 'viewer' and the real one, which comes back on confirming or undoing, is in `previous_role`.
+ *
+ * SECURITY: use this, never `role`, to decide what an admin may do to somebody else's account. What
+ * the account itself may do now is still decided by the stored role.
+ */
+export function effectiveAuthRole(account: PendingEmailChange & { role?: string | null }): string | null {
+  if (!isEmailChangePending(account)) return account.role ?? null;
+  return isAuthRole(account.previous_role) ? account.previous_role : DEFAULT_AUTH_ROLE;
+}
+
 /** The account facts {@link canChangeAnotherUsersEmail} decides on. */
 export interface EmailChangeTarget {
   verified: boolean | null | undefined;
@@ -255,7 +283,7 @@ export interface EmailChangeTarget {
  */
 export function canChangeAnotherUsersEmail(target: EmailChangeTarget): boolean {
   if (target.verified !== false) return false;
-  if (target.previous_email != null && target.previous_email !== '') return false;
+  if (isEmailChangePending(target)) return false;
   if (isPrivilegedRole(target.role) || isPrivilegedRole(target.previous_role)) return false;
   return true;
 }

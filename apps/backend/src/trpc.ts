@@ -222,58 +222,76 @@ const CAMPAIGN_INPUT_KEYS = new Set(['campaignId', 'campaign_id']);
 const UNCOMPARABLE_CAMPAIGN_ID = '\u0000uncomparable';
 
 /**
- * Recursively collect every campaign id named by the (already-deserialized) raw input.
+ * Collect every campaign id named by the (already-deserialized) raw input, at any depth.
  *
  * This runs on `getRawInput()`, i.e. BEFORE Zod validation, so it must not assume the
  * value has the shape the schema will eventually demand. Anything under a campaign key
- * that is not a plain scalar — an array, an object, null — is recorded as
- * {@link UNCOMPARABLE_CAMPAIGN_ID} so the caller denies rather than skipping it. Depth
- * exhaustion is treated the same way: an id we did not look at must not read as absent.
+ * that is not a plain scalar — an array, an object, a boolean — is recorded as
+ * {@link UNCOMPARABLE_CAMPAIGN_ID} so the caller denies rather than skipping it.
+ *
+ * Only key names count, never the text of a value: a list rule may name a tag "Campaign
+ * volunteer". It works through a list instead of calling itself, so deep input cannot exhaust the
+ * stack, and it visits each object once, because superjson can deserialize an object that contains itself.
  */
-function collectCampaignIds(value: unknown, depth = 0, out = new Set<string>()): Set<string> {
-  if (value === null || typeof value !== 'object') return out;
-  if (depth > 4) {
-    // We stopped descending; if anything below named a campaign we would never see it.
-    // Only flag when the subtree could still contain one.
-    if (JSON.stringify(value)?.includes('ampaign')) out.add(UNCOMPARABLE_CAMPAIGN_ID);
-    return out;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectCampaignIds(item, depth + 1, out);
-    return out;
-  }
-  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
-    if (CAMPAIGN_INPUT_KEYS.has(key)) {
-      if (typeof v === 'string') {
+function collectCampaignIds(input: unknown): Set<string> {
+  const ids = new Set<string>();
+  const seen = new Set<object>();
+  const pending: unknown[] = [input];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (value === null || typeof value !== 'object' || seen.has(value)) continue;
+    seen.add(value);
+    const entries: [string, unknown][] = Object.entries(value);
+    for (const [key, v] of entries) {
+      if (Array.isArray(value) || !CAMPAIGN_INPUT_KEYS.has(key)) {
+        pending.push(v);
+      } else if (typeof v === 'string') {
         // An empty string is "unset", which is a legitimate way to mean "no filter".
-        if (v !== '') out.add(v);
+        if (v !== '') ids.add(v);
       } else if (typeof v === 'number') {
-        out.add(String(v));
+        ids.add(String(v));
       } else if (v !== undefined && v !== null) {
-        out.add(UNCOMPARABLE_CAMPAIGN_ID);
+        ids.add(UNCOMPARABLE_CAMPAIGN_ID);
       }
-    } else {
-      collectCampaignIds(v, depth + 1, out);
     }
   }
-  return out;
+  return ids;
 }
 
 /**
  * Mutations a `viewer` may still call. Everything here is the viewer acting on their own account
  * rather than on workspace data: undoing an email change they did not request, signing out,
- * ending their own sessions on other devices, and choosing whose remote images load in their own inbox. Someone who lost a phone must be able to revoke it
- * whatever their role — the read-only restriction is about the workspace's records, not about
- * their own access to it.
+ * ending their own sessions on other devices, their passkeys, photo and tour progress, their own
+ * notifications, and choosing whose remote images load in their own inbox. Someone who lost a phone
+ * must be able to revoke it whatever their role — the read-only restriction is about the workspace's
+ * records, not about their own access to it. Reporting a bug writes to pplCRM, not to those records.
+ *
+ * A bare name matches in every router, so add one only if each procedure with that name is about the
+ * caller's own account; otherwise write it with its router. The permission matrix spec lists the
+ * procedures these names open.
  */
 const VIEWER_ALLOWED_MUTATIONS = [
   'cancelEmailChange',
   'signOut',
   'revokeSession',
   'revokeOtherSessions',
+  'dismissPasskeyPrompt',
+  'passkeyRegistrationOptions',
+  'reauthPasskeyOptions',
+  'verifyPasskeyRegistration',
+  'updatePasskeyName',
+  'deletePasskey',
+  'uploadAvatar',
+  'deleteAvatar',
+  'setTourState',
+  'markRead',
+  'markAllRead',
+  // The notification switches. ProfileService.updateUser refuses a Viewer every other field.
+  'updateUserProfile',
   'setAlwaysShowImages',
   // Inbox read/unread is stored per user (email_read_states), and opening an unread email marks it.
   'setEmailReadStatus',
+  'bugReports.report',
 ];
 
 /**
@@ -382,7 +400,9 @@ const isAuthed = middleware(async (opts) => {
         if (id !== pinnedCampaign) {
           throw new TRPCError({
             code: 'FORBIDDEN',
-            message: 'You can only work in your assigned campaign.',
+            // The app reads the assignment when it opens, so it has to be loaded again to follow a change.
+            message:
+              'You can only work in your assigned campaign. If an Admin has changed your campaign, reload the page.',
           });
         }
       }

@@ -277,7 +277,7 @@ describe('POST /api/emails/send failures', () => {
   });
 
   it('keeps a message written for people', async () => {
-    expect(await send(new PreconditionFailedError('Please reconnect it in Settings.'))).toContain(
+    expect(await send(new PreconditionFailedError('Please reconnect it under Workspace → Email sync.'))).toContain(
       'Please reconnect it',
     );
   });
@@ -412,34 +412,128 @@ describe('POST /api/emails/send failures', () => {
       expect(raw).toContain('References: <root@example.com>\r\n <orig2@example.com>\r\n');
     });
 
-    it("sends an unthreaded email when the original is another campaign's", async () => {
-      const otherCampaign = rand();
+    /** A second campaign of the workspace; `mailbox` connects one to it. */
+    async function otherCampaign(mailbox?: 'google' | 'ms'): Promise<string> {
+      const id = rand();
+      const row = {
+        tenant_id: caller.tenant_id,
+        campaign_id: id,
+        access_token: 'a',
+        refresh_token: 'r',
+        expires_at: new Date(),
+      };
       await db
         .insertInto('campaigns')
         .values({
           createdby_id: caller.user_id,
           updatedby_id: caller.user_id,
-          id: otherCampaign,
+          id,
           tenant_id: caller.tenant_id,
           admin_id: caller.user_id,
           name: 'Other',
         })
         .execute();
-      const id = await original({
-        providerId: 'google:orig3',
-        messageId: '<orig3@example.com>',
-        campaign: otherCampaign,
-      });
-      vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
-      const calls = stubFetch(() => Response.json({ id: 'g-5' }));
+      if (mailbox === 'google') {
+        await db
+          .insertInto('google_oauth_tokens')
+          .values({ ...row, google_email: 'other@example.com' })
+          .execute();
+      }
+      if (mailbox === 'ms') {
+        await db
+          .insertInto('ms_oauth_tokens')
+          .values({ ...row, ms_email: 'other@example.com' })
+          .execute();
+      }
+      return id;
+    }
+
+    /** The campaign and folder of our own copy of the email that was sent. */
+    const sentCopies = () =>
+      db
+        .selectFrom('emails')
+        .select(['campaign_id', 'folder_id'])
+        .where('tenant_id', '=', caller.tenant_id)
+        .where('folder_id', '!=', ALL_FOLDERS.INBOX)
+        .execute();
+
+    // A04-1: an Admin can open an email of a campaign that is not the selected one.
+    it.each([
+      ['a reply', 'inReplyToEmailId'],
+      ['a forward', 'forwardOfEmailId'],
+    ])('Gmail: %s leaves through the mailbox of the campaign of the original', async (_what, field) => {
+      const other = await otherCampaign('google');
+      const id = await original({ providerId: 'google:orig3', messageId: '<orig3@example.com>', campaign: other });
+      const token = vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
+      const calls = stubFetch((c) =>
+        c.url.endsWith('/messages/send')
+          ? Response.json({ id: 'g-5' })
+          : Response.json({ threadId: 'thread-3', payload: { headers: [] } }),
+      );
+      const res = await post({ extra: { [field]: id } });
+      expect(res.statusCode).toBe(200);
+      expect(token.mock.calls.map(([, campaign]) => String(campaign))).toEqual([other]);
+      expect((await sentCopies()).map((e: { campaign_id: unknown }) => String(e.campaign_id))).toEqual([other]);
+      expect(res.json().data.answered_original).toMatchObject({ email_id: id });
+      const send = JSON.parse(calls.find((c) => c.url.endsWith('/messages/send'))?.body ?? '{}');
+      expect(send.threadId).toBe(field === 'inReplyToEmailId' ? 'thread-3' : undefined);
+    });
+
+    it('Graph: a reply leaves through the mailbox of the campaign of the original', async () => {
+      const other = await otherCampaign('ms');
+      const id = await original({ providerId: 'ms:orig4', messageId: '<orig4@example.com>', campaign: other });
+      const token = vi.spyOn(MsOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
+      const calls = stubFetch((c) => (c.url.endsWith('/send') ? new Response(null, { status: 202 }) : undefined));
       expect((await post({ extra: { inReplyToEmailId: id } })).statusCode).toBe(200);
-      // Nothing about the other campaign's email is looked up or sent.
+      expect(token.mock.calls.map(([, campaign]) => String(campaign))).toEqual([other]);
+      expect(calls[0]?.url).toContain('/me/messages/orig4/createReply');
+      expect((await sentCopies()).map((e: { campaign_id: unknown }) => String(e.campaign_id))).toEqual([other]);
+    });
+
+    it('keeps the text of a refused reply in the drafts of the campaign of the original', async () => {
+      const other = await otherCampaign('google');
+      const id = await original({ providerId: 'google:orig5', messageId: '<orig5@example.com>', campaign: other });
+      vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockRejectedValue(new Error('refused'));
+      expect((await post({ extra: { inReplyToEmailId: id } })).statusCode).toBe(400);
+      expect((await drafts()).map((d: { campaign_id: unknown }) => String(d.campaign_id))).toEqual([other]);
+    });
+
+    it('says that the campaign of the original has no mailbox, and uses no other', async () => {
+      const id = await original({
+        providerId: 'google:orig7',
+        messageId: '<orig7@example.com>',
+        campaign: await otherCampaign(),
+      });
+      const token = vi.spyOn(GoogleOAuthService.prototype, 'getValidToken');
+      const res = await post({ extra: { inReplyToEmailId: id } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toContain('The campaign that this email belongs to has no connected mailbox');
+      expect(token).not.toHaveBeenCalled();
+      expect(await sentCopies()).toEqual([]);
+    });
+
+    it('refuses a member of one campaign who answers an email of another', async () => {
+      const other = await otherCampaign('google');
+      const id = await original({ providerId: 'google:orig6', messageId: '<orig6@example.com>', campaign: other });
+      const token = vi.spyOn(GoogleOAuthService.prototype, 'getValidToken');
+      const before = { role: caller.role, campaign_pin: caller.campaign_pin };
+      Object.assign(caller, { role: 'user', campaign_pin: campaignId });
+      const res = await post({ extra: { inReplyToEmailId: id } });
+      Object.assign(caller, before);
+      expect([res.statusCode, res.json().message]).toEqual([403, 'You can only send from your assigned campaign.']);
+      expect(token).not.toHaveBeenCalled();
+      expect([await drafts(), await sentCopies()]).toEqual([[], []]);
+    });
+
+    it('sends without threading when the original no longer exists', async () => {
+      const token = vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
+      const calls = stubFetch(() => Response.json({ id: 'g-5' }));
+      expect((await post({ extra: { inReplyToEmailId: rand() } })).statusCode).toBe(200);
+      expect(token.mock.calls.map(([, campaign]) => String(campaign))).toEqual([campaignId]);
       expect(calls.map((c) => c.url)).toEqual(['https://gmail.googleapis.com/gmail/v1/users/me/messages/send']);
       const send = JSON.parse(calls[0]?.body ?? '{}');
       expect(send.threadId).toBeUndefined();
-      const raw = Buffer.from(send.raw, 'base64url').toString('utf-8');
-      expect(raw).not.toContain('In-Reply-To');
-      expect(raw).not.toContain('orig3');
+      expect(Buffer.from(send.raw, 'base64url').toString('utf-8')).not.toContain('In-Reply-To');
       expect((await storedHeaders()).raw).not.toContain('In-Reply-To');
     });
 
@@ -586,29 +680,6 @@ describe('POST /api/emails/send failures', () => {
         expect(res.statusCode).toBe(400);
         expect(res.payload).toContain('Check your Sent folder');
         expect(await marker(id)).toMatchObject({ forwarded_at: null, forwarded_by_id: null });
-      });
-
-      it("does not mark another campaign's email", async () => {
-        const otherCampaign = rand();
-        await db
-          .insertInto('campaigns')
-          .values({
-            createdby_id: caller.user_id,
-            updatedby_id: caller.user_id,
-            id: otherCampaign,
-            tenant_id: caller.tenant_id,
-            admin_id: caller.user_id,
-            name: 'Other',
-          })
-          .execute();
-        const id = await original({ providerId: 'google:m4', messageId: '<m4@example.com>', campaign: otherCampaign });
-        vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
-        stubFetch(() => Response.json({ id: 'g-m4' }));
-        const res = await post({ extra: { forwardOfEmailId: id } });
-        expect(res.statusCode).toBe(200);
-        expect(JSON.parse(res.payload).data.answered_original).toBeUndefined();
-        expect(await marker(id)).toMatchObject({ forwarded_at: null });
-        expect(await activity()).toEqual([]);
       });
     });
 

@@ -55,6 +55,10 @@ const INSERT_CHUNK_SIZE = 1000;
 /** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
 export const OUTSIDE_CAMPAIGN_MESSAGE = 'We could not find that record in your campaign.';
 
+/** Shown when an update matches no row, so nothing was saved. */
+export const RECORD_GONE_MESSAGE =
+  'Your changes were not saved. This record was deleted or merged into another record.';
+
 /**
  * Tables whose rows belong to exactly one campaign context (Campaigns §15).
  * getAll/getAllWithCounts filter these by `options.campaignId` when provided;
@@ -687,6 +691,48 @@ export class BaseRepository<T extends keyof Models> {
       .filter((one) => one !== '');
     if (wanted.length === 0) return query;
     return query.where(sql<boolean>`lower(${expression}) = any(${wanted}::text[])`);
+  }
+
+  /**
+   * The grid's conditions on a record's tags and issues: the Tags and Issues filters above the rows and
+   * the two column filters. Each condition must hold, for any tag of the record.
+   *
+   * One joined row holds one tag, so two conditions on it find nothing: they get a lookup each. A single
+   * condition stays on the joined row, which is faster. A record found by one tag is therefore shown
+   * without its other tags, which is accepted (quick-search.spec.ts).
+   */
+  protected applyTagConditions(
+    query: any,
+    named: { tag?: string[]; issue?: string[] },
+    filterModel: Record<string, GridColumnFilter | undefined>,
+    lookup: Omit<TagRuleLookup, 'type'>,
+  ) {
+    type Condition = { type: 'tag' | 'issue'; matches: (q: any, column: string) => any };
+    const conditions: Condition[] = [];
+    for (const type of ['tag', 'issue'] as const) {
+      const names = named[type];
+      if (names?.length) conditions.push({ type, matches: (q, column) => q.where(column, 'in', names) });
+      const filter = filterModel[`${type}s`];
+      if (filter?.value) conditions.push({ type, matches: (q, column) => this.applyColumnFilter(q, column, filter) });
+    }
+
+    const [first] = conditions;
+    if (first && conditions.length === 1) return first.matches(query.where('tags.type', '=', first.type), 'tags.name');
+    return conditions.reduce(
+      (q, { type, matches }) =>
+        q.where(lookup.recordRef, 'in', (eb: any) =>
+          matches(
+            eb
+              .selectFrom(`${lookup.mapTable} as named`)
+              .innerJoin('tags as name', 'name.id', 'named.tag_id')
+              .select(`named.${lookup.ownerColumn}`)
+              .where('named.tenant_id', '=', lookup.tenantId)
+              .where('name.type', '=', type),
+            'name.name',
+          ),
+        ),
+      query,
+    );
   }
 
   protected applyCastColumnFilter(

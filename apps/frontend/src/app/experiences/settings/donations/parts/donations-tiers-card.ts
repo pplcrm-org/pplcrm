@@ -49,7 +49,7 @@ export class DonationsTiersCardComponent {
   protected readonly taxCreditSummary = computed(() => {
     const sorted = [...this.taxCreditTiers()].sort((a, b) => a.limit - b.limit);
     if (sorted.length === 0) {
-      return ['No tax credit tiers defined. Donations will not receive any tax credit.'];
+      return ['No tax credit tiers defined.'];
     }
 
     const lines: string[] = [];

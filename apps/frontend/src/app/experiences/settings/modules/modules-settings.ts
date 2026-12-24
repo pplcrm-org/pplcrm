@@ -100,10 +100,13 @@ export class ModulesSettings {
     await this.persist({ mode }, `Switched to ${this.modeLabels[mode].toLowerCase()}.`);
   }
 
-  protected async toggleModule(id: ModuleId): Promise<void> {
+  protected async toggleModule(id: ModuleId, event: Event): Promise<void> {
     if (this.saving()) return;
+    const toggle = event.target as HTMLInputElement;
     const next = { ...this.orgMode.overrides(), [id]: !this.isEnabled(id) };
     await this.persist({ overrides: next }, `${this.moduleLabel(id)} ${next[id] ? 'turned on' : 'turned off'}.`);
+    // After a refused save the stored value is the same as before, so Angular does not draw the switch again.
+    toggle.checked = this.isEnabled(id);
   }
 
   /** Drop every override so the mode's defaults apply again. */

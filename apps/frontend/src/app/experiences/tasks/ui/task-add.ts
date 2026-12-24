@@ -143,6 +143,7 @@ export class TaskAddComponent implements OnInit {
     if (done instanceof Event) {
       done.preventDefault();
     }
+    if (this.submitting()) return false;
 
     this.form().markAsTouched();
     if (this.form().invalid()) {

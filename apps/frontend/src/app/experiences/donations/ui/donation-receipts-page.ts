@@ -204,7 +204,9 @@ export class DonationReceiptsPageComponent implements OnInit {
         `again skips donors who already have their document. ` +
         `Every donor with a successful gift in ${year} gets one document: an official tax receipt ` +
         `where this workspace can issue one and the donor has a mailing address on file or gave one ` +
-        `with a gift, otherwise a giving summary. Donors with an email address get theirs by email; the rest are marked ` +
+        `with a gift, otherwise a giving summary. An official receipt also needs a name on the donor's record; ` +
+        `a giving summary for a donor without a name shows their email address instead. A donor with neither ` +
+        `gets no document, and the finished run says who was left out. Donors with an email address get theirs by email; the rest are marked ` +
         `for you to print. Large batches send in waves and can take a few hours — you'll be ` +
         `notified when it finishes.`,
       confirmText: 'Run year-end',

@@ -175,16 +175,24 @@ describe('People import: electoral columns from a voter file', () => {
     expect(geocodeSpy).not.toHaveBeenCalled();
   });
 
-  it('takes the jurisdiction of the importing campaign for the maps it creates', async () => {
+  it('files each map under the level its column names, and the other maps under that of the campaign', async () => {
     await runImport([voterRow()]);
 
-    const jurisdictions = await db
+    const maps: Array<{ slug: string; jurisdiction: string }> = await db
       .selectFrom('boundary_sets')
-      .select('jurisdiction')
+      .select(['slug', 'jurisdiction'])
       .where('tenant_id', '=', tenantId)
       .execute();
 
-    expect(jurisdictions.every((row: { jurisdiction: string }) => row.jurisdiction === 'us_federal')).toBe(true);
+    // A state house district is a state's, also in the file of a federal campaign.
+    expect(Object.fromEntries(maps.map((map) => [map.slug, map.jurisdiction]))).toEqual({
+      'imported-congressional-district': 'us_federal',
+      'imported-legislative-district': 'us_federal',
+      'imported-precinct': 'us_federal',
+      'imported-state-house-district': 'us_state',
+      'imported-state-senate-district': 'us_state',
+      'imported-ward': 'us_local',
+    });
   });
 
   it('handles several voters at one address without failing the batch', async () => {

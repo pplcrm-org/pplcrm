@@ -106,6 +106,14 @@ genuinely cannot save (it falls back to the two-way confirm without one). The ha
 navigate — the router is already mid-navigation — which is what each form's `save(done, stayPut)`
 `stayPut` flag is for.
 
+**One save at a time.** The leave prompt can start a save while one is running, so the `save()` of a
+form that creates a record begins with `if (this.saving()) return false;` (Angular's `submit()` helper
+refuses a second run by itself). A form that is left after a save has
+`[attr.inert]="saving() ? '' : null"`, so that nothing typed meanwhile is lost. A page that stays open
+after a save uses `markSaved` (`shared/saved-form.ts`) instead. Reset the form after a delete, before
+navigating. `apps/frontend/src/app/routing/saving-an-edit-form.spec.ts` checks this for the team,
+campaign, company, person, household, list, event, shift and task forms; add a new form to its table.
+
 ## 4. One idiom per job — the consistency contract
 
 The difference between "designed" and "assembled" is that the same problem is always solved the

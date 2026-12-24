@@ -214,11 +214,11 @@
       }
     </div>
 
-    <!-- Estimated audience — the math, in public -->
+    <!-- People chosen — the math, in public. It is not the number of emails: only subscribed people get one. -->
     <div class="rounded-lg border border-base-300 bg-base-200/30 p-4">
       <div class="mb-3 flex items-center gap-2">
         <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
-        <span class="pc-eyebrow">Estimated audience</span>
+        <span class="pc-eyebrow">Audience size</span>
       </div>
       @if (hasAudienceSelection()) {
       <dl class="space-y-1.5 text-sm">
@@ -242,16 +242,17 @@
         </div>
         }
         <div class="flex items-center justify-between border-t border-base-300 pt-2 font-semibold">
-          <dt>Estimated total</dt>
+          <dt>People chosen</dt>
           <dd class="tabular-nums text-primary">{{ estimatedPeopleLabel(estimatedAudienceCount()) }}</dd>
         </div>
       </dl>
       <p class="mt-2 text-[11px] text-base-content/55">
-        This total adds the lists and tags up as they are, so anyone in more than one of them is counted more than once.
-        Overlap is removed, and previously bounced addresses are skipped, when you send.
+        {{ onlySubscribedText }}, so it may go to far fewer. People without an email address, people marked do not
+        contact and addresses that bounced are skipped. Anyone in more than one list or tag is counted more than once
+        here, and gets one email.
       </p>
       } @else {
-      <p class="text-sm text-base-content/60">Add a list or tag above to see who this newsletter reaches.</p>
+      <p class="text-sm text-base-content/60">Add a list or tag above to choose who gets this newsletter.</p>
       }
     </div>
   </div>

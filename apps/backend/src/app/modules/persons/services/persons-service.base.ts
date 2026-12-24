@@ -6,8 +6,6 @@ import type { HouseholdRepo } from '../../households/repositories/households.rep
 import type { ImportsRepo } from '../../imports/repositories/imports.repo';
 import type { ListsRepo } from '../../lists/repositories/lists.repo';
 import type { TagsRepo } from '../../tags/repositories/tags.repo';
-import type { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
-import type { TeamsRepo } from '../../teams/repositories/teams.repo';
 import { personActivityLabel } from '../../../lib/person-activity-label';
 import type { MapPersonsTagRepo } from '../repositories/map-persons-tags.repo';
 import type { PersonsRepo } from '../repositories/persons.repo';
@@ -17,8 +15,6 @@ export interface PersonsServiceBaseDeps {
   mapPersonsTagRepo: MapPersonsTagRepo;
   campaignsRepo: CampaignsRepo;
   tagsRepo: TagsRepo;
-  mapTeamsPersonsRepo: MapTeamsPersonsRepo;
-  teamsRepo: TeamsRepo;
   importsRepo: ImportsRepo;
   personsRepo: PersonsRepo;
   userActivity: UserActivityRepo;
@@ -33,8 +29,6 @@ export abstract class PersonsServiceBase {
   protected readonly mapPersonsTagRepo: MapPersonsTagRepo;
   protected readonly campaignsRepo: CampaignsRepo;
   protected readonly tagsRepo: TagsRepo;
-  protected readonly mapTeamsPersonsRepo: MapTeamsPersonsRepo;
-  protected readonly teamsRepo: TeamsRepo;
   protected readonly importsRepo: ImportsRepo;
   protected readonly personsRepo: PersonsRepo;
   protected readonly userActivity: UserActivityRepo;
@@ -47,8 +41,6 @@ export abstract class PersonsServiceBase {
     this.mapPersonsTagRepo = deps.mapPersonsTagRepo;
     this.campaignsRepo = deps.campaignsRepo;
     this.tagsRepo = deps.tagsRepo;
-    this.mapTeamsPersonsRepo = deps.mapTeamsPersonsRepo;
-    this.teamsRepo = deps.teamsRepo;
     this.importsRepo = deps.importsRepo;
     this.personsRepo = deps.personsRepo;
     this.userActivity = deps.userActivity;

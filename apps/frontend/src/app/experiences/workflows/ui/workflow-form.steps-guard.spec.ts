@@ -363,7 +363,10 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       expect(page.querySelector('pc-form-actions')).not.toBeNull();
 
       await expect(component['save']()).resolves.toBe(true);
-      expect(wfSvc.updateWithSteps.mock.calls[0][1]).toMatchObject({ trigger_type: 'manual', status: 'active' });
+      expect(wfSvc.updateWithSteps.mock.calls[0][1]).toMatchObject({ trigger_type: 'manual' });
+      // The status was not changed here, so it is not sent and the server keeps its own.
+      expect(wfSvc.updateWithSteps.mock.calls[0][1]).not.toHaveProperty('status');
+      expect(component['payload']().status).toBe('active');
     });
   });
 });

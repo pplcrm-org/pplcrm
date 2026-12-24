@@ -11,7 +11,7 @@ export const AddTeamObj = z.object({
 });
 
 export const UpdateTeamObj = z.object({
-  name: nameSchema('Name', 100).nullable(),
+  name: nameSchema('Name', 100).nullable().optional(),
   description: descriptionSchema(1000),
   team_captain_id: optionalIdSchema,
   team_lead_user_id: optionalIdSchema,

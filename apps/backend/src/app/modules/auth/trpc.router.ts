@@ -21,7 +21,7 @@ import { PasskeyController } from './passkey.controller';
 import { getReauthPasskeyOptions } from './reauth';
 import { clearRefreshCookie, getRefreshTokenFromCookie, setRefreshCookie } from './auth-cookie';
 import { UnauthorizedError } from '../../errors/app-errors';
-import { checkSharedRateLimit } from '../../lib/durable-rate-limiter';
+import { checkSharedRateLimit, takeSharedAttempt } from '../../lib/durable-rate-limiter';
 import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
 import { hashToken } from '../../lib/token-hash';
 import { assertTurnstilePassed, SIGNUP_CHECK, turnstileSiteKey } from '../web-forms/turnstile';
@@ -43,6 +43,18 @@ const RENEWALS_PER_TOKEN = 60;
  * would need three each within 15 minutes to reach it. Successful renewals are never counted here.
  */
 const FAILED_RENEWALS_PER_ADDRESS = 300;
+
+/**
+ * Failed attempts allowed per address per 15 minutes. Colleagues in one office share an address, so an
+ * accepted attempt is taken off the count again (G1-5).
+ */
+const FAILED_SIGN_INS_PER_ADDRESS = 10;
+const FAILED_CODES_PER_ADDRESS = 5;
+/**
+ * Sign-ins to one account from one address per 15 minutes, accepted ones included: each checks a
+ * password, and may send a code by email.
+ */
+const SIGN_INS_PER_ACCOUNT_AND_ADDRESS = 10;
 
 function currentUser() {
   return authProcedure.query(({ ctx }) => controller.currentUser(ctx.auth));
@@ -120,9 +132,21 @@ function sendPasswordResetEmail() {
 function signIn() {
   return publicProcedure.input(signInInputObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    await checkSharedRateLimit(`${ip}:signIn`, 10, MIN15);
+    const accountKey = `${ip}:signIn:${hashToken(input.email.toLowerCase())}`;
+    // The address comes before the account is counted: otherwise every refused guess at another account
+    // would store one more row.
+    assertWithinRateLimit(accountKey, SIGN_INS_PER_ACCOUNT_AND_ADDRESS, MIN15);
+    const succeeded = await takeSharedAttempt(`${ip}:signIn`, FAILED_SIGN_INS_PER_ADDRESS, MIN15);
+    try {
+      await checkSharedRateLimit(accountKey, SIGN_INS_PER_ACCOUNT_AND_ADDRESS, MIN15);
+    } catch (err) {
+      // No password was checked, so this does not count against the colleagues at this address.
+      await succeeded();
+      throw err;
+    }
     const ua = ctx.req?.headers?.['user-agent'] || '';
     const result = await controller.signIn(input, ip, ua);
+    await succeeded();
     // 2FA challenge → no tokens yet; otherwise stash the refresh token in the cookie.
     if ('auth_token' in result) {
       setRefreshCookie(ctx.res, result.refresh_token, result.refresh_expires_at);
@@ -135,9 +159,10 @@ function signIn() {
 function verify2FA() {
   return publicProcedure.input(Verify2FAObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    await checkSharedRateLimit(`${ip}:verify2FA`, 5, MIN15);
+    const succeeded = await takeSharedAttempt(`${ip}:verify2FA`, FAILED_CODES_PER_ADDRESS, MIN15);
     const ua = ctx.req?.headers?.['user-agent'] || '';
     const result = await controller.verify2FA(input.email, input.code, ip, ua, input.rememberMe);
+    await succeeded();
     setRefreshCookie(ctx.res, result.refresh_token, result.refresh_expires_at);
     return { auth_token: result.auth_token };
   });
@@ -239,8 +264,11 @@ function invite() {
 
 function signOut() {
   return authProcedure.mutation(async ({ ctx }) => {
+    const result = await controller.signOut(ctx.auth);
+    // Last, so that an error answer always means "not signed out". The browser tries again on one, and
+    // can do that later only while it still has this cookie.
     clearRefreshCookie(ctx.res);
-    return controller.signOut(ctx.auth);
+    return result;
   });
 }
 
@@ -407,7 +435,11 @@ function verifyPasskeyAuthentication() {
     )
     .mutation(async ({ input, ctx }) => {
       const ip = ctx.req?.ip ?? 'unknown';
-      await checkSharedRateLimit(`${ip}:verifyPasskeyAuthentication`, 10, MIN15);
+      const succeeded = await takeSharedAttempt(
+        `${ip}:verifyPasskeyAuthentication`,
+        FAILED_SIGN_INS_PER_ADDRESS,
+        MIN15,
+      );
       const ua = ctx.req?.headers?.['user-agent'] ?? '';
       const result = await passkeyController.verifyAuthentication(
         input.response,
@@ -416,6 +448,7 @@ function verifyPasskeyAuthentication() {
         ua,
         input.rememberMe,
       );
+      await succeeded();
       setRefreshCookie(ctx.res, result.refresh_token, result.refresh_expires_at);
       return { auth_token: result.auth_token };
     });

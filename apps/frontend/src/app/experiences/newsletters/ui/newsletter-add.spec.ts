@@ -219,17 +219,44 @@ describe('NewsletterAddComponent', () => {
     expect(component['dirty']()).toBe(false);
   });
 
-  it('populates the html/plain text content when a template is selected', () => {
-    templateStep()['selectTemplate']('event');
+  it('populates the html/plain text content when a template is selected', async () => {
+    await templateStep()['selectTemplate']('event');
 
     expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'event' });
     expect(component['regularPayload']().htmlContent).toContain('You’re invited');
     expect(component['regularPayload']().plainTextContent).toContain('You’re invited');
   });
 
-  it('exposes sentence-case template names for the review step', () => {
-    templateStep()['selectTemplate']('welcome');
+  it('exposes sentence-case template names for the review step', async () => {
+    await templateStep()['selectTemplate']('welcome');
     expect(component['compose'].selectedTemplateName()).toBe('Welcome email');
+  });
+
+  // G8-5: a stored draft does not say which template it was made from.
+  it('names no template for a draft that was opened again, until one is chosen', async () => {
+    const shown = () => {
+      component['goToStep'](4);
+      fixture.detectChanges();
+      return [...(fixture.nativeElement as HTMLElement).querySelectorAll('dl > div')].map((row) =>
+        (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+    };
+    mockNewslettersSvc.getById.mockResolvedValueOnce({
+      id: 'nl-1',
+      name: 'Digest',
+      status: 'draft',
+      subject: 'Digest',
+      html_content: '',
+    });
+    await component['loadDraft']('nl-1');
+    expect(shown()).toContain('SubjectDigest');
+    expect(shown().filter((row) => row.startsWith('Template'))).toEqual([]);
+
+    component['goToStep'](1);
+    fixture.detectChanges();
+    expect(templateStep()['isPresetSelected']('empty')).toBe(false);
+    await templateStep()['selectTemplate']('welcome');
+    expect(shown()).toContain('TemplateWelcome email');
   });
 
   it('loads saved templates on init', () => {
@@ -237,8 +264,8 @@ describe('NewsletterAddComponent', () => {
     expect(component['compose'].savedTemplates()).toEqual([savedTemplate]);
   });
 
-  it('applies a saved template verbatim and shows its name on the review step', () => {
-    templateStep()['selectSavedTemplate'](savedTemplate);
+  it('applies a saved template verbatim and shows its name on the review step', async () => {
+    await templateStep()['selectSavedTemplate'](savedTemplate);
 
     expect(component['compose'].selectedTemplate()).toEqual({ kind: 'saved', id: 'tpl-1' });
     expect(component['regularPayload']().htmlContent).toBe(savedTemplate.html_content);
@@ -487,6 +514,37 @@ describe('NewsletterAddComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalled();
   });
 
+  // G8-4: the number adds up lists and tags, which can hold people who are not subscribed.
+  it('never says that a newsletter goes to everybody in the chosen lists', async () => {
+    audienceStep()['addIncludeList']('l1');
+    fixture.detectChanges();
+    const text = () => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    const onlySubscribed = 'Only people who are subscribed in this newsletter’s campaign receive it';
+    expect(text()).toMatch(/People chosen ?about 50 people/);
+    expect(text()).toContain(onlySubscribed);
+
+    patchPayload({ ...validDetails, timingMode: 'now' });
+    component['sendQuota'].set({ cap: 100, used: 90, remaining: 10, resetsAt: null, subscriberCapBlock: null });
+    component['currentStep'].set(4);
+    fixture.detectChanges();
+    expect(text()).toMatch(/People chosen ?about 50 people/);
+    expect(text()).toContain(onlySubscribed);
+    expect(text()).toContain('It can include people who are not subscribed');
+    expect(text()).toContain('Send newsletter');
+    expect(text()).not.toContain('to about 50 people');
+    patchPayload({ timingMode: 'schedule' });
+    fixture.detectChanges();
+    expect(text()).toContain('Schedule newsletter');
+    patchPayload({ timingMode: 'now' });
+
+    await component['sendRegular']();
+    const dialog = mockConfirmDlg.confirm.mock.calls[0]?.[0];
+    expect(dialog.confirmText).toBe('Send newsletter');
+    expect(dialog.message).toContain('You chose about 50 people.');
+    expect(dialog.message).toContain(onlySubscribed);
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Queued "Big News", sending now');
+  });
+
   it('does not send when the preflight is cancelled', async () => {
     mockConfirmDlg.confirm.mockResolvedValueOnce(false);
     patchPayload({ ...validDetails, timingMode: 'now' });
@@ -651,7 +709,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('offers saving, discarding or staying when leaving with an in-progress draft', async () => {
-    templateStep()['selectTemplate']('event'); // a real user edit marks the wizard dirty
+    await templateStep()['selectTemplate']('event'); // a real user edit marks the wizard dirty
 
     await expect(component.canDeactivate()).resolves.toBe(false); // choose() resolves null = Keep editing
 
@@ -668,7 +726,7 @@ describe('NewsletterAddComponent', () => {
 
   it('saves the draft and then leaves when you pick Save draft on the way out', async () => {
     patchPayload(validDetails);
-    templateStep()['selectTemplate']('event');
+    await templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
 
     await expect(component.canDeactivate()).resolves.toBe(true);
@@ -681,7 +739,7 @@ describe('NewsletterAddComponent', () => {
 
   it('keeps you on the wizard when the leave-time draft save fails', async () => {
     patchPayload(validDetails);
-    templateStep()['selectTemplate']('event');
+    await templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
     mockNewslettersSvc.add.mockRejectedValueOnce(new Error('Save failed'));
 
@@ -692,7 +750,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('discards the draft when you pick Discard draft', async () => {
-    templateStep()['selectTemplate']('event');
+    await templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('discard');
 
     await expect(component.canDeactivate()).resolves.toBe(true);
@@ -954,6 +1012,64 @@ describe('NewsletterAddComponent', () => {
 
     it('is saved after Save draft', async () => {
       expect(await typeDuringSave('Save draft')).toEqual(['Typed during the save']);
+    });
+  });
+
+  // G3-3: a colleague's text was replaced by the text this page loaded before.
+  describe('for a draft that somebody else can change meanwhile', () => {
+    const at = (minute: number): Date => new Date(Date.UTC(2026, 11, 20, 10, minute));
+    const loadedAts = (): unknown[] => mockNewslettersSvc.update.mock.calls.map((call: unknown[]) => call[2]);
+
+    beforeEach(async () => {
+      component['editId'] = 'nl-1';
+      mockNewslettersSvc.getById.mockResolvedValueOnce({
+        id: 'nl-1',
+        name: 'Spring update',
+        status: 'draft',
+        subject: 'Spring update',
+        updated_at: at(0),
+      });
+      await component['loadDraft']('nl-1');
+      patchPayload({ ...validDetails, timingMode: 'now' });
+    });
+
+    it('says with every save which stored version it has: the one it loaded, then its own last save', async () => {
+      mockNewslettersSvc.update
+        .mockResolvedValueOnce({ id: 'nl-1', updated_at: at(1) })
+        .mockResolvedValueOnce({ id: 'nl-1', updated_at: at(2) })
+        .mockResolvedValueOnce({ id: 'nl-1', updated_at: at(3) });
+
+      component['compose'].markDirty();
+      expect(await component['writeDraftSerial']('auto')).toMatchObject({ ok: true });
+      expect(await component['persistDraft']()).toBe(true);
+      await component['sendRegular']();
+
+      expect(loadedAts()).toEqual([
+        { silent: true, loadedAt: at(0) },
+        { silent: false, loadedAt: at(1) },
+        { loadedAt: at(2), beforeSend: true },
+      ]);
+      expect(mockNewslettersSvc.send).toHaveBeenCalledWith('nl-1');
+    });
+
+    it('shows a refused save, sends nothing and keeps the text', async () => {
+      const refusal = 'This newsletter was changed after you opened it here, so your changes were not saved.';
+      mockNewslettersSvc.update.mockRejectedValue(new Error(refusal));
+      component['compose'].markDirty();
+      mockRouter.navigate.mockClear();
+
+      await component['saveDraft']();
+      await component['sendRegular']();
+
+      expect(mockAlertSvc.showError.mock.calls).toEqual([[refusal], [refusal]]);
+      expect(loadedAts()).toEqual([
+        { silent: false, loadedAt: at(0) },
+        { loadedAt: at(0), beforeSend: true },
+      ]);
+      expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(component['regularPayload']().subject).toBe('Big News');
+      expect(component['dirty']()).toBe(true);
     });
   });
 

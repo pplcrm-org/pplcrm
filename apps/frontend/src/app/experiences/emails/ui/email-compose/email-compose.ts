@@ -7,6 +7,7 @@ import {
   MAX_EMAIL_SUBJECT_LENGTH,
   type EmailAnswerLink,
 } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import { MAX_EMAIL_ATTACHMENTS } from '../../../../../../../../libs/common/src/lib/emails';
 import { AttachmentIconComponent } from '@icons/attachment-icon'; // your <pc-attachment-icon>
 import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -23,6 +24,7 @@ import {
 
 import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
+import { ComposeSender } from './compose-sender';
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
 
@@ -64,7 +66,7 @@ function carriesFiles(e: DragEvent): boolean {
 
 @Component({
   selector: 'pc-compose-email',
-  imports: [FormField, RichTextEditor, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap],
+  imports: [FormField, RichTextEditor, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap, ComposeSender],
   host: { ngSkipHydration: 'true' }, // avoids hydration mismatches with rich editors
   templateUrl: './email-compose.html',
 })
@@ -79,6 +81,11 @@ export class ComposeEmailComponent {
    * is accepted. Saved with a draft and restored when the draft is reopened.
    */
   private readonly answering = signal<EmailAnswerLink | undefined>(undefined);
+  /**
+   * The campaign whose mailbox this email leaves through: that of the email it answers, or of the
+   * stored draft. Undefined for a new email, which belongs to the selected campaign.
+   */
+  protected readonly campaignId = signal<string | undefined>(undefined);
 
   public readonly finished = output<void>();
 
@@ -159,6 +166,7 @@ export class ComposeEmailComponent {
       } else {
         this.draftIdSignal.set(null);
         this.answering.set(undefined);
+        this.campaignId.set(undefined);
         this.payload.set({ ...EMPTY_COMPOSE });
         this.form().reset();
         this.attachments.set([]);
@@ -170,6 +178,7 @@ export class ComposeEmailComponent {
       const value = this.initial();
       if (!value) return;
       this.answering.set(answeringOf(value));
+      this.campaignId.set(value.campaignId);
       this.payload.set({
         to: value.to ?? '',
         cc: value.cc ?? '',
@@ -215,6 +224,7 @@ export class ComposeEmailComponent {
     const d = await this.actions.getDraft(id);
     // The email the draft answers, so its send still threads and marks the original.
     this.answering.set(d.answering);
+    this.campaignId.set(d.campaign_id);
     this.payload.set({
       to: (d.to_list || []).join(', '),
       cc: (d.cc_list || []).join(', '),
@@ -290,6 +300,7 @@ export class ComposeEmailComponent {
       html: v.html,
       attachments: this.attachments(),
       draftId: this.draftIdSignal() ?? undefined,
+      campaignId: this.campaignId(),
     };
     const link = this.answering();
     if (link?.kind === 'forward') {
@@ -420,6 +431,7 @@ export class ComposeEmailComponent {
       subject: v.subject,
       html: v.html,
       answering: this.answering() ?? null,
+      campaignId: this.campaignId(),
     };
     const res = await this.actions.saveDraft(input);
     this.draftIdSignal.set(res.id);
@@ -444,7 +456,14 @@ export class ComposeEmailComponent {
   }
 
   private mergeFiles(list: FileList | readonly File[]): void {
-    this.attachments.set([...this.attachments(), ...Array.from(list)]);
+    const files = [...this.attachments(), ...Array.from(list)];
+    this.attachments.set(files.slice(0, MAX_EMAIL_ATTACHMENTS));
+    const refused = files.slice(MAX_EMAIL_ATTACHMENTS).map((file) => `“${file.name}”`);
+    if (refused.length === 0) return;
+    this.alerts.showError(
+      `One email can carry up to ${MAX_EMAIL_ATTACHMENTS} files. Not attached: ${refused.join(', ')}. ` +
+        'Send them in another email, or attach one ZIP file.',
+    );
   }
 
   private parseEmails(raw: string | null | undefined): string[] {
@@ -472,6 +491,8 @@ function answeringOf(value: ComposeInitial): EmailAnswerLink | undefined {
 
 export type ComposeInitial = {
   bcc?: string;
+  /** For an answer: the campaign of the email it answers, which may not be the selected one. */
+  campaignId?: string;
   cc?: string;
   html?: string;
   /** Set for Reply and Reply all only; a forward or a new email starts its own conversation. */
@@ -485,6 +506,8 @@ export type ComposeInitial = {
 export type ComposePayload = {
   attachments: File[];
   bcc: string[];
+  /** The campaign whose mailbox sends the email; the selected campaign when left out. */
+  campaignId?: string;
   cc: string[];
   /** The composer's saved draft, if any: a failed send updates it instead of creating another. */
   draftId?: string;
@@ -509,6 +532,8 @@ export type DraftPayload = {
   /** The email the draft answers; null when it answers none. */
   answering?: EmailAnswerLink | null;
   bcc: string[];
+  /** The campaign the draft belongs to; the selected campaign when left out. */
+  campaignId?: string;
   cc: string[];
   html: string;
   id?: string;

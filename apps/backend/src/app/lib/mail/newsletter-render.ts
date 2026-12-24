@@ -143,10 +143,12 @@ export function htmlToPlainText(html: string): string {
   out = out.replace(/<\/(?:p|div|h[1-6]|tr|table|ul|ol|blockquote)>/gi, '\n\n');
   out = out.replace(/<li\b[^>]*>/gi, '\n- ');
   out = out.replace(
-    /<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi,
-    (_match, _quote, href: string, inner: string) => {
+    // Neither part reaches past the next link, or a text with thousands of links that are not closed takes minutes.
+    // A quoted value may contain ">".
+    /<a\b((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>((?:(?!<a\b)[\s\S])*?)<\/a>/gi,
+    (_match, attributes: string, inner: string) => {
       const text = inner.replace(/<[^>]+>/g, '').trim();
-      const url = href.trim();
+      const url = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(attributes)?.[2]?.trim() ?? '';
       if (!/^https?:\/\//i.test(url) || text === url) return text || url;
       return text ? `${text} (${url})` : url;
     },

@@ -19,9 +19,9 @@
  *
  * Which boundary that is differs per campaign — a polling division for a Canadian
  * federal riding, a precinct for a US legislative district, a ward for a Toronto
- * council race — so this engine is deliberately told only the name of the area
- * each door falls in and never which kind of area it is. The caller resolves that
- * (see `turf-boundary.ts`) and passes the resulting names in.
+ * council race — so this engine is deliberately told only the name and code of the
+ * area each door falls in and never which kind of area it is. The caller resolves that
+ * (see `turf-boundary.ts`) and passes the resulting areas in.
  *
  * ## Contiguity
  * Within one boundary the doors are laid out along a boustrophedon ("snake")
@@ -37,6 +37,8 @@ export interface DoorPoint {
   lng: number | null;
   /** The area this door falls in, or null when no boundary map covers it. */
   boundaryName: string | null;
+  /** The area's code on the map, when it has one. It tells apart areas of one map that share a name. */
+  boundaryCode?: string | null;
 }
 
 export interface TurfCluster {
@@ -121,6 +123,11 @@ function centroid(points: readonly { lat: number; lng: number }[]): { lat: numbe
  */
 const UNBOUNDED_KEY = '';
 
+/** One key per area. The name comes first, so sorting the keys sorts the areas by name. */
+function boundaryKeyOf(door: DoorPoint): string {
+  return door.boundaryName === null ? UNBOUNDED_KEY : JSON.stringify([door.boundaryName, door.boundaryCode ?? null]);
+}
+
 /**
  * Cut a set of doors into contiguous turfs of ~`targetDoors` each, never
  * crossing a boundary line.
@@ -138,7 +145,7 @@ export function cutTurfs(doors: readonly DoorPoint[], targetDoors: number): CutP
   // Partition by boundary — a turf never spans two areas (the barrier proxy).
   const byBoundary = new Map<string, (DoorPoint & { lat: number; lng: number })[]>();
   for (const d of placed) {
-    const key = d.boundaryName ?? UNBOUNDED_KEY;
+    const key = boundaryKeyOf(d);
     const bucket = byBoundary.get(key);
     if (bucket) bucket.push(d);
     else byBoundary.set(key, [d]);
@@ -161,9 +168,8 @@ export function cutTurfs(doors: readonly DoorPoint[], targetDoors: number): CutP
         households: chunk.map((d) => d.household_id),
         centroid_lat: c.lat,
         centroid_lng: c.lng,
-        // Null, not the empty-string key, so the caller can tell an unbounded turf from a
-        // boundary that happens to be named — and label it as unbounded rather than blank.
-        boundaryName: boundaryKey === UNBOUNDED_KEY ? null : boundaryKey,
+        // Null for the unbounded bucket, so the caller can label the turf as unbounded.
+        boundaryName: chunk[0]?.boundaryName ?? null,
       });
     }
   }

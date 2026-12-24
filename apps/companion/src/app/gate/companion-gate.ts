@@ -150,7 +150,13 @@ type GateView =
             }
           </header>
 
-          @if (access()?.full) {
+          @if (access()?.closed) {
+            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
+              This campaign is closed and takes no new volunteers. Ask
+              {{ access()?.organizerName || 'your organizer' }} for a new link. If you have already been approved, enter
+              the same contact to sign in on this phone.
+            </p>
+          } @else if (access()?.full) {
             <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
               This link is full for new volunteers. Ask {{ access()?.organizerName || 'your organizer' }} for a new one.
               If you have already joined, enter the same contact to sign in on this phone.

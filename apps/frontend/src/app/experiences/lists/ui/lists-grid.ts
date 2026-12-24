@@ -62,6 +62,7 @@ function escapeHtml(value: string): string {
         i18n-plusIcon
         addRoute="add"
         i18n-addRoute
+        (reloading)="loadCounts()"
       ></pc-datagrid>
 
       <!-- Footer explainer (verbatim §8): narrates what each list type does. -->
@@ -104,29 +105,26 @@ export class ListsGridComponent implements OnInit {
   });
 
   constructor() {
+    // The form of a list announces a change through this service, and the page of a list through
+    // ListsService, which the grid listens to by itself. The first load covers every earlier change.
+    let seen = untracked(this.refreshSvc.refreshCount);
     effect(() => {
       const count = this.refreshSvc.refreshCount();
-      if (count > 0) {
-        untracked(() => void this.grid()?.refresh());
-      }
-    });
-
-    // Now, and after every change. The form announces one through the first service and the page of a
-    // list through the second, which the grid listens to by itself.
-    effect(() => {
-      this.refreshSvc.refreshCount();
-      this.listsSvc.refreshCount();
-      untracked(() => void this.loadCounts());
+      if (count === seen) return;
+      seen = count;
+      untracked(() => void this.grid()?.refresh());
     });
   }
 
   public ngOnInit(): void {
     void this.campaignCtx.ensureLoaded();
+    void this.loadCounts();
   }
 
   private readonly countsGuard = createRequestGuard();
 
-  private async loadCounts(): Promise<void> {
+  /** The numbers of the sentence: when the page opens, and each time the grid loads its rows again. */
+  protected async loadCounts(): Promise<void> {
     const isCurrent = this.countsGuard.begin();
     try {
       // A full page window, and the total from the response's `count` — a bare getAll() gets the

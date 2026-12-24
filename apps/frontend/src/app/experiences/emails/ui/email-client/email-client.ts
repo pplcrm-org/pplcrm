@@ -163,6 +163,7 @@ export class EmailClient {
         if (folder) {
           const emailObj: EmailType = {
             id: String(res.email.id),
+            campaign_id: res.email.campaign_id,
             folder_id: String(res.email.folder_id),
             updated_at: new Date(res.email.updated_at),
             date_sent: res.email.date_sent ? new Date(res.email.date_sent) : undefined,
@@ -308,6 +309,7 @@ export class EmailClient {
     const original = await this.loadOriginal(email);
     if (!stillWanted()) return;
     await this.openCompose({
+      campaignId: original?.campaignId ?? email.campaign_id,
       subject: prefixedSubject('Fwd:', email.subject),
       html: original ? buildForwardBody(original) : '',
       forwardOf,
@@ -321,6 +323,7 @@ export class EmailClient {
     if (!stillWanted()) return;
     const to = original ? replyTargets(original) : email.from_email ? [email.from_email] : [];
     await this.openCompose({
+      campaignId: original?.campaignId ?? email.campaign_id,
       to: to.join(', '),
       subject: prefixedSubject('Re:', email.subject),
       html: original ? buildReplyBody(original) : '',
@@ -332,10 +335,12 @@ export class EmailClient {
     const inReplyTo = this.replyLink(email, true);
     const stillWanted = this.beginAnswer(email);
     const original = (await this.loadOriginal(email)) ?? this.fallbackOriginal(email);
-    const own = await this.ownAddresses();
+    const campaignId = original.campaignId ?? email.campaign_id;
+    const own = await this.ownAddresses(campaignId);
     if (!stillWanted()) return;
     const { to, cc } = replyAllRecipients(original, own);
     await this.openCompose({
+      campaignId,
       to: to.join(', '),
       cc: cc.join(', '),
       subject: prefixedSubject('Re:', email.subject),
@@ -389,13 +394,14 @@ export class EmailClient {
    * The message being answered, with its Reply-To header, recipients and body. Null when it
    * cannot be loaded: the reply then opens without a quote rather than not at all.
    */
-  private async loadOriginal(email: EmailType): Promise<OriginalMessage | null> {
+  private async loadOriginal(email: EmailType): Promise<AnsweredMessage | null> {
     try {
       const { body, header } = await this.store.loadEmailWithHeaders(email.id);
       const stored: unknown = header?.email;
       const fields = isRecord(stored) ? stored : {};
       const dateValue = fields['date_sent'] ?? email.date_sent ?? email.updated_at;
       return {
+        campaignId: stringOr(fields['campaign_id'], null) ?? undefined,
         fromEmail: stringOr(fields['from_email'], email.from_email ?? null),
         fromName: stringOr(fields['from_name'], email.from_name ?? null),
         replyTo: readHeader(fields['headers_json'], 'reply-to'),
@@ -411,7 +417,7 @@ export class EmailClient {
     }
   }
 
-  private fallbackOriginal(email: EmailType): OriginalMessage {
+  private fallbackOriginal(email: EmailType): AnsweredMessage {
     return {
       fromEmail: email.from_email ?? null,
       fromName: email.from_name ?? null,
@@ -425,7 +431,7 @@ export class EmailClient {
   }
 
   /** The signed-in user's address and the campaign's connected mailboxes: a reply to all leaves them out. */
-  private async ownAddresses(): Promise<string[]> {
+  private async ownAddresses(campaignId: string | undefined): Promise<string[]> {
     const own: string[] = [];
     try {
       const user = await this.authService.getCurrentUser();
@@ -434,7 +440,7 @@ export class EmailClient {
       // Without the user's address the reply simply keeps it; the user can remove it.
     }
     try {
-      own.push(...(await this.emailSvc.getConnectedMailboxAddresses()));
+      own.push(...(await this.emailSvc.getConnectedMailboxAddresses(campaignId)));
     } catch {
       // Same: a mailbox address that cannot be read stays in the list.
     }
@@ -552,6 +558,9 @@ export class EmailClient {
     return target.getAttribute('role') === 'textbox';
   }
 }
+
+/** The email being answered, with the campaign whose mailbox holds it: the answer leaves through that mailbox. */
+type AnsweredMessage = OriginalMessage & { campaignId?: string };
 
 /** True when Enter on this element already does something. */
 function isPressable(target: EventTarget | null): boolean {

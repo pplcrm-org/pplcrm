@@ -249,7 +249,8 @@ describe('public form submissions', () => {
         ({ success }) => (success ? 'confirmed' : 'not confirmed'),
         (err: Error) => err.message,
       );
-    const NOTHING_TO_CONFIRM = 'This link no longer matches a subscription. To receive these emails, sign up again.';
+    const NOTHING_TO_CONFIRM =
+      'This link no longer matches a subscription. If you unsubscribed and want these emails again, contact the organization that sent the link. Otherwise, sign up again.';
 
     /** Someone who signed up through a form of a workspace with double opt-in. */
     const pendingPerson = async (email: string): Promise<string> => {

@@ -2,6 +2,7 @@ import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 import { BaseRepository } from '../../../lib/base.repo';
 import { trackRequestScope } from '../../../lib/request-scope';
 import type { AuthenticateRestOptions, RestAuthContext } from '../../../lib/rest-auth';
@@ -64,7 +65,7 @@ describe('POST /api/emails/drafts', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    for (const table of ['email_drafts', 'campaigns', 'authusers']) {
+    for (const table of ['email_drafts', 'emails', 'campaigns', 'authusers']) {
       await db.deleteFrom(table).where('tenant_id', '=', caller.tenant_id).execute();
     }
     await db.deleteFrom('tenants').where('id', '=', caller.tenant_id).execute();
@@ -149,6 +150,36 @@ describe('POST /api/emails/drafts', () => {
     expect((await save({ id: theirs, subject: 'After' })).statusCode).toBe(403);
     expect((await save({ subject: 'Own' })).statusCode).toBe(200);
     expect((await rows()).map((r: { subject: string }) => r.subject).sort()).toEqual(['Before', 'Own']);
+  });
+
+  // A04-1: an Admin can answer an email of a campaign that is not the selected one.
+  it('files a new draft of an answer in the campaign of the email it answers', async () => {
+    const original = await db
+      .insertInto('emails')
+      .values({
+        tenant_id: caller.tenant_id,
+        createdby_id: caller.user_id,
+        updatedby_id: caller.user_id,
+        campaign_id: otherCampaignId,
+        folder_id: ALL_FOLDERS.INBOX,
+        from_email: 'voter@example.com',
+        subject: 'Question',
+        is_favourite: false,
+        status: 'open',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const answering = JSON.stringify({ emailId: String(original.id), kind: 'forward' });
+
+    const id: string = (await save({ answering })).json().data.id;
+    const draft = await new EmailsController().getDraft(caller.tenant_id, caller.user_id, id, 'owner');
+    expect(draft.campaign_id).toBe(otherCampaignId);
+
+    // A member of the other campaign may not answer it at all.
+    caller.role = 'user';
+    caller.campaign_pin = campaignId;
+    expect((await save({ answering })).statusCode).toBe(403);
+    expect(await rows()).toHaveLength(1);
   });
 
   it('refuses a Viewer, and a draft that does not exist', async () => {

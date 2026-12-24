@@ -126,7 +126,9 @@ volunteer_person_id) WHERE status = 'active'`.
 
 `TurfListItem` therefore carries `canvassers: TurfCanvasser[]` and `has_link`, not a
 single `team_id`/`team_name`. Per-knock attribution already worked: `turf_knocks`
-stores `canvasser_name`, and the field report groups by it.
+stores `canvasser_name`, and the field report groups by it. In that report `doors` counts
+different doors (in every split and per day) and `results` counts rows, so two residents surveyed
+at one address are one door and two results; the contact rate and the answer bar use `results`.
 
 Companion side: the turf payload carries **everyone's** knocks, so turf-wide totals
 must not be shown back to one volunteer as their own work. `CanvassStore` keeps a
@@ -170,7 +172,8 @@ lists is always claimable. Placed volunteers roam inside the campaigns their act
 assignments are in, and nowhere else. A volunteer with **no assignment yet** bootstraps
 from their join code's campaign (`join_campaign_id`, provenance from the QR path) if it
 named one, and otherwise from **every active campaign** in the workspace; archived
-campaigns are never a bootstrap. Until 2026-07-29 that case returned nothing, so
+campaigns are never a bootstrap, and a volunteer whose join code named a campaign that is now
+archived gets nothing (owner's decision, 2026-12-24), not the other campaigns. Until 2026-07-29 that case returned nothing, so
 "any turf in campaign" silently did nothing for anyone staff hadn't already placed by
 hand — do not reintroduce that as a "roaming widens, never bootstraps" rule.
 
@@ -246,6 +249,9 @@ Three rules it is built on, each of which is a bug if reversed:
   on this screen. The controller skips the query entirely when the turf has no campaign.
 - **`cleared` rows are excluded.** That marker means an outcome was undone; counting it as
   a visit tells a volunteer somebody was here when the record says the opposite.
+  An undo takes back the earlier door outcomes only, never a survey (`knockStands` in
+  `lib/standing-knock.ts`, `knockNotUndone` in `lib/undone-knock.ts`, the household merge, and
+  `applyLocalOps` on the phone: change them together).
 - **`conversation` is carried separately** so the sentence can say "tried this door" for a
   no-answer. Calling a no-answer "canvassed" overstates what happened at that door.
 
@@ -482,10 +488,10 @@ Pure, dependency-free, unit-tested (`cutting-engine.spec.ts`). `cutTurfs(doors,
 target)` and `previewCut(...)` share the same code so the dialog preview can
 never disagree with the actual cut.
 
-- **Input**: geocoded households as `DoorPoint {household_id, lat, lng, boundaryName}`.
+- **Input**: geocoded households as `DoorPoint {household_id, lat, lng, boundaryName, boundaryCode}`.
   Ungeocoded ones are reported as `unplaced`, never dropped.
-- **Barriers**: the engine is told only the **name** of the area each door falls
-  in, never which kind of area it is, and never lets one turf span two — a
+- **Barriers**: the engine is told only the **name and code** of the area each door
+  falls in (two areas of one map can share a name), never which kind of area it is, and never lets one turf span two — a
   boundary edge in practice follows a river, a rail line or an arterial road.
   True per-street barrier linework is not in the dataset, so finer avoidance is
   still the manual "rebalance on the map" step.
@@ -504,10 +510,16 @@ that decides, and it returns `{ set_id, label, label_plural }`. Order:
 1. The **finest subdivision** set matching the campaign's jurisdiction and
    region (a polling division or precinct is about one evening's walk). "Finest"
    is `feature_count DESC NULLS LAST` — more areas over the same ground means
-   smaller areas.
+   smaller areas. A map with `feature_count` 0 (nobody has drawn an area yet) is
+   never chosen; NULL is an imported set and stays eligible.
 2. Otherwise the **seat-area** set (a riding is far too big for one turf, but is
    still a real barrier, and the engine chunks each area to target size anyway).
-3. Otherwise **no set at all** (`set_id: null`) — purely geographic clustering.
+3. Otherwise the newest **imported** seat-area column of another office in the same
+   country (a ward column in a federal campaign's voter file).
+4. Otherwise **no set at all** (`set_id: null`) — purely geographic clustering.
+
+`previewCut().bounded` comes from the doors (at least one has an area), not from
+whether a map was chosen.
 
 A set with `region` NULL is national and matches any campaign region; ties break
 to the highest id so re-running a cut picks the same map. A null `campaign_id`
@@ -530,7 +542,9 @@ Because that comparison is on the area's **name as text**, renaming an area in
 Settings → Boundaries rewrites `turfs.boundary_name` for every turf of that same
 boundary set in the same transaction (`BoundariesController.updateFeature`), so a
 renamed or renumbered area keeps refreshing the doors it always did instead of
-finding none.
+finding none. The same transaction updates `campaign_areas`. When two areas of the
+map share the name, the code decides; a turf stores no code, so a refresh and a
+rename read it from the doors the turf already has.
 
 ## The universe = a smart list (reuse, don't re-derive)
 
@@ -597,7 +611,7 @@ of an archived campaign; they open again if the campaign is unarchived.
   the stored fact (`recorded_at`) does not overwrite it;
   `subscribe` → `campaign_subscriptions` with `consent_source='canvass'`;
   `wants_volunteer` → sets `persons.volunteer_status = 'prospective'` when it is
-  NULL (first-class status, §15 — not a tag; + 'Added at door' tag on person_create);
+  NULL (first-class status, §15 — not a tag; + 'added at door' tag on person_create);
   `senior` → `persons.senior`, two transitions only (see "Two person columns the
   door writes" above). The `person_result` codes `deceased` and `data_error` have
   their own side effects in `applyPersonResultSideEffects`.

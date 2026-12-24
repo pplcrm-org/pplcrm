@@ -46,13 +46,18 @@ import {
         Started {{ pledge().started_at | date: 'mediumDate' }}
         @if (status() === 'cancelled' && pledge().cancelled_at) {
           · cancelled {{ pledge().cancelled_at | date: 'mediumDate' }}
-        } @else if (pledge().next_billing_date) {
+        } @else if (pledge().next_billing_date && status() !== 'unpaid') {
           · next payment {{ pledge().next_billing_date | date: 'mediumDate' }}
         }
       </p>
 
-      @if (status() === 'past_due' || status() === 'unpaid') {
+      @if (status() === 'past_due') {
         <p class="text-xs text-warning">The last payment didn't go through. Updating your card usually fixes this.</p>
+      } @else if (status() === 'unpaid') {
+        <p class="text-xs text-warning">
+          Payments for this gift have stopped because they didn't go through. A new card doesn't start them again. To
+          keep giving, cancel this monthly gift and start a new one, or contact {{ orgName() }}.
+        </p>
       }
 
       @if (status() !== 'cancelled') {

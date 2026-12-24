@@ -2,6 +2,7 @@ import type { Kysely, Selectable, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError } from '../errors/app-errors';
+import { rulesNeedLabel } from './tag-rules';
 import { pinnedCampaignId } from './tenant-context';
 
 /**
@@ -109,14 +110,16 @@ export async function listDeletionRefusal(
 }
 
 /**
- * Refuses the deletion of tags or issues that an unfinished newsletter excludes. Also refuses it for
- * a tag that a newsletter includes while an issue has the same name: the stored name would then mean
- * the issue, and the newsletter would go to other people.
+ * Refuses the deletion of tags or issues that an unfinished newsletter excludes, by name or through a
+ * smart list that looks for them. Also refuses it for a tag that a newsletter includes while an issue
+ * has the same name: the stored name would then mean the issue, and the newsletter would go to other
+ * people.
  */
 export async function assertLabelsNotExcluded(
   trx: Transaction<Models>,
   input: { tenant_id: string; labels: { id: string; name: string; type: string }[] },
 ): Promise<void> {
+  await assertExcludedSmartListsDoNotNeed(trx, input);
   const newsletters = await trx
     .selectFrom('newsletters')
     .select(['id', 'name', 'campaign_id', 'segments'])
@@ -167,6 +170,41 @@ export async function assertLabelsNotExcluded(
         `newsletter instead.${inOtherCampaigns(replaced)}`,
     );
   }
+}
+
+/**
+ * The send works an excluded smart list out again. Without the tag or issue that its rule looks for, the
+ * people who were on the list because of it are no longer on it, and would be mailed.
+ */
+async function assertExcludedSmartListsDoNotNeed(
+  trx: Transaction<Models>,
+  input: { tenant_id: string; labels: { name: string; type: string }[] },
+): Promise<void> {
+  const rows = await trx
+    .selectFrom('map_newsletters_lists')
+    .innerJoin('newsletters', 'newsletters.id', 'map_newsletters_lists.newsletter_id')
+    .innerJoin('lists', 'lists.id', 'map_newsletters_lists.list_id')
+    .select(['newsletters.id', 'newsletters.name', 'newsletters.campaign_id', 'lists.definition'])
+    .where('map_newsletters_lists.tenant_id', '=', input.tenant_id)
+    .where('newsletters.tenant_id', '=', input.tenant_id)
+    .where('lists.tenant_id', '=', input.tenant_id)
+    .where('map_newsletters_lists.mode', '=', 'exclude')
+    .where('newsletters.status', 'not in', [...NEWSLETTER_CLOSED_STATUSES])
+    .where('lists.is_dynamic', '=', true)
+    .orderBy('newsletters.id')
+    .execute();
+  const uses = rows.flatMap((row) =>
+    input.labels
+      .filter((label) => rulesNeedLabel(row.definition, label.type === 'issue' ? 'issue' : 'tag', label.name))
+      .map((label) => ({
+        newsletterId: String(row.id),
+        newsletterName: row.name,
+        campaignId: String(row.campaign_id),
+        label: label.name,
+      })),
+  );
+  const refusal = exclusionRefusal(uses, 'on a smart list that looks for it');
+  if (refusal !== null) throw new ConflictError(refusal);
 }
 
 /** True when the tenant has a tag, or an issue, with this name. */

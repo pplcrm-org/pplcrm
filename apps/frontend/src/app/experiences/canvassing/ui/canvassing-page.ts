@@ -52,6 +52,7 @@ import { CanvassLiveTab } from './live-tab';
 import { CompanionSettingsDialog } from './companion-settings-dialog';
 import { CutTurfsDialog } from './cut-turfs-dialog';
 import {
+  EVERYONE,
   TURF_MODE_TONE,
   TURF_STATUS_HINT,
   TURF_STATUS_LABEL,
@@ -59,6 +60,7 @@ import {
   TURF_STATUS_TONE,
   TURF_WALKED_LEGEND,
   TURF_WALKED_VARIANT,
+  canRefreshTurf,
   cutResultMessage,
   turfUniverseLine,
   turfWalkedBucket,
@@ -79,6 +81,7 @@ type Tab = 'turfs' | 'requests' | 'live' | 'report';
 type ReportRange = FieldReportRangeType['range'];
 type CoverageStatus = Coverage['doors'][number]['status'];
 type CoverageView = 'map' | 'boundary';
+type ReportHour = FieldReport['byHour'][number];
 
 /**
  * The whole coverage picture — the doors plus the turf outlines, the area roll-up, the workspace
@@ -87,6 +90,13 @@ type CoverageView = 'map' | 'boundary';
  * folded into the picture already held rather than replacing it.
  */
 type CoverageFull = Extract<Coverage, { doors_only: false }>;
+
+/** The evening shift that the field report recommends, 4–8 pm on the workspace's clock. */
+const EVENING_START_HOUR = 16;
+const EVENING_END_HOUR = 20;
+
+/** An hour with fewer knocks says too little to recommend a shift by. */
+const MIN_KNOCKS_TO_COMPARE_HOURS = 20;
 
 /** Names shown inline on a turf row before the rest collapse into a "+N" count. */
 const MAX_CANVASSER_CHIPS = 2;
@@ -680,9 +690,8 @@ export class CanvassingPage implements OnInit {
     await this.loadTurfs();
   }
 
-  /** A turf that can be re-synced: cut from a list, or cut from the Everyone universe. */
   protected canRefresh(t: TurfListItem): boolean {
-    return t.list_name != null || t.target_doors != null;
+    return canRefreshTurf(t);
   }
 
   protected async refresh(t: TurfListItem): Promise<void> {
@@ -690,7 +699,7 @@ export class CanvassingPage implements OnInit {
     // A delivery turf re-reads the request pool; every other turf re-reads its list
     // (the Everyone universe has no list row; the explainer names it the way the wizard did).
     const isDelivery = t.mode === 'delivery';
-    const universeName = t.list_name ?? 'Everyone';
+    const universeName = t.list_name ?? EVERYONE;
     const mapMissing = t.boundary_name != null && t.boundary_set_id == null;
     const ok = await this.dialog.confirm({
       title: isDelivery ? 'Re-check the request pool?' : `Re-read "${universeName}"?`,
@@ -781,9 +790,9 @@ export class CanvassingPage implements OnInit {
     return Math.round((value / max) * 100);
   }
 
-  /** The doors a volunteer came to talk at. A sign or flyer left at a door asked nobody anything. */
-  protected canvassedDoors(r: FieldReport): number {
-    return r.doors - r.deliveries;
+  /** The results of coming to talk. A sign or flyer left at a door asked nobody anything. */
+  protected canvassedResults(r: FieldReport): number {
+    return r.results - r.deliveries;
   }
 
   protected maxPerDay(): number {
@@ -792,9 +801,32 @@ export class CanvassingPage implements OnInit {
     return Math.max(1, ...r.perDay.map((d) => d.conversations + d.no_answer + d.deliveries));
   }
 
-  protected maxByHour(): number {
+  /** The share of an hour's knocks that led to a conversation, in percent. */
+  protected answeredPct(h: ReportHour): number {
+    return this.barPct(h.conversations, h.attempts);
+  }
+
+  protected maxAnsweredPct(): number {
     const r = this.report();
     if (!r) return 0;
-    return Math.max(1, ...r.byHour.map((h) => h.attempts));
+    return Math.max(1, ...r.byHour.map((h) => this.answeredPct(h)));
+  }
+
+  protected hourTitle(h: ReportHour): string {
+    const knocks = `${h.attempts} ${h.attempts === 1 ? 'knock' : 'knocks'}`;
+    return `${this.hourLabel(h.hour)}: ${h.conversations} of ${knocks} led to a conversation (${this.answeredPct(h)}%)`;
+  }
+
+  /**
+   * True when the report shows that evenings answer best: of the hours with enough knocks to compare, the
+   * one with the largest share of conversations is an evening hour, and there is another hour to compare it to.
+   */
+  protected eveningsAnswerBest(r: FieldReport): boolean {
+    const isEvening = (h: ReportHour) => h.hour >= EVENING_START_HOUR && h.hour < EVENING_END_HOUR;
+    const share = (h: ReportHour) => h.conversations / h.attempts;
+    const best = (hours: ReportHour[]) => Math.max(0, ...hours.map(share));
+    const comparable = r.byHour.filter((h) => h.attempts >= MIN_KNOCKS_TO_COMPARE_HOURS);
+    const others = comparable.filter((h) => !isEvening(h));
+    return others.length > 0 && best(comparable.filter(isEvening)) > best(others);
   }
 }

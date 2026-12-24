@@ -101,7 +101,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
   public async deleteTeam(auth: IAuthKeyPayload, id: string) {
     await this.mapRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id });
     await this.mapListsRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id });
-    return this.delete(auth.tenant_id as TypeTenantId<'teams'>, id);
+    return this.delete(auth.tenant_id as TypeTenantId<'teams'>, id, auth.user_id);
   }
 
   public getAllTeams(tenant: string, options?: getAllOptionsType) {

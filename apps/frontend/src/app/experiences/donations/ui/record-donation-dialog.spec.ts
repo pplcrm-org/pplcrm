@@ -75,6 +75,25 @@ describe('RecordDonationDialog', () => {
     expect(text).not.toContain('auto-issue');
   });
 
+  // G8-3: the background of the field covered the code, because the field came later in the page.
+  it('places the currency code after the amount field, so that the field does not cover it', () => {
+    const input = (fixture.nativeElement as HTMLElement).querySelector('#rd-amount');
+    expect(input?.nextElementSibling?.textContent?.trim()).toBe('CAD');
+  });
+
+  // X-2: a paragraph that lays out its parts as columns split this sentence into three.
+  it('keeps the sentence about the fund in one block beside its icon', () => {
+    const paragraphs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')];
+    const fund = paragraphs.find((p) => p.textContent?.includes('This gift joins'));
+    const parts = [...(fund?.childNodes ?? [])].filter(
+      (node) => node.nodeType !== Node.COMMENT_NODE && (node.nodeType !== Node.TEXT_NODE || node.textContent?.trim()),
+    );
+    expect(parts.map((node) => node.nodeName)).toEqual(['PC-ICON', 'SPAN']);
+    expect(parts[1]?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      /^This gift joins .+ — the context you are working in\. Switch context before recording to file it elsewhere\.$/,
+    );
+  });
+
   it('should not submit without a selected donor or a positive amount', async () => {
     await component['submit']();
     expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();
@@ -164,6 +183,11 @@ describe('RecordDonationDialog', () => {
   it('turns a household country name into its ISO code when prefilling from the donor', () => {
     component['selectDonor']({ ...donor, country: 'Canada' });
     expect(component['country']()).toBe('CA');
+  });
+
+  it('recognises a donor from India, a country the workspace can accept donors from', () => {
+    component['selectDonor']({ ...donor, country: 'India' });
+    expect(component['country']()).toBe('IN');
   });
 
   it('submits a country the app does not list exactly as it was recorded', async () => {

@@ -33,13 +33,13 @@ export function planGateMessage(feature: GatedFeature): string {
   return `${label} requires the ${PLANS_BY_KEY[minPlan].name} plan or higher. Upgrade on the Billing page to unlock it.`;
 }
 
-/** Throws FORBIDDEN when the tenant's plan does not include the gated feature (demo mode gates
- * as `DEMO_MODE_EFFECTIVE_PLAN`, so demo workspaces pass for every feature). */
-export async function assertPlanFeature(
+/** Whether the tenant's plan includes the gated feature (demo mode gates as
+ * `DEMO_MODE_EFFECTIVE_PLAN`, so demo workspaces pass for every feature). */
+export async function hasPlanFeature(
   db: Kysely<Models> | Transaction<Models>,
   tenant_id: string,
   feature: GatedFeature,
-): Promise<void> {
+): Promise<boolean> {
   const tenant = await db
     .selectFrom('tenants')
     .select(['subscription_plan', 'demo_mode_at'])
@@ -47,11 +47,19 @@ export async function assertPlanFeature(
     .executeTakeFirst();
   // Feature-aware: DEMO_EXCLUDED_FEATURES (currently the scriptable API) gate on the stored
   // plan even during the demo — data loaded through a key would outlive the demo (REVIEW7 C2).
-  if (
-    !planAllowsFeature(effectivePlanKeyForFeature(tenant?.subscription_plan, tenant?.demo_mode_at, feature), feature)
-  ) {
-    throw new ForbiddenError(planGateMessage(feature));
-  }
+  return planAllowsFeature(
+    effectivePlanKeyForFeature(tenant?.subscription_plan, tenant?.demo_mode_at, feature),
+    feature,
+  );
+}
+
+/** Throws FORBIDDEN when the tenant's plan does not include the gated feature. */
+export async function assertPlanFeature(
+  db: Kysely<Models> | Transaction<Models>,
+  tenant_id: string,
+  feature: GatedFeature,
+): Promise<void> {
+  if (!(await hasPlanFeature(db, tenant_id, feature))) throw new ForbiddenError(planGateMessage(feature));
 }
 
 /**

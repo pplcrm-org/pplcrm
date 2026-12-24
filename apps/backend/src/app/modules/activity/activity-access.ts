@@ -41,6 +41,13 @@ const CAMPAIGN_TABLES = {
   web_forms: 'web_forms',
 } as const;
 
+const NUMERIC_ID = /^\d{1,18}$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The database refuses an id of the wrong kind with an error, so it is checked before the query. */
+const isIdOf = (entity: keyof typeof CAMPAIGN_TABLES, id: string): boolean =>
+  (CAMPAIGN_TABLES[entity] === 'web_forms' ? UUID : NUMERIC_ID).test(id);
+
 const isCampaignEntity = (entity: string): entity is keyof typeof CAMPAIGN_TABLES =>
   Object.hasOwn(CAMPAIGN_TABLES, entity);
 
@@ -62,7 +69,7 @@ export async function assertMayReadHistory(
   const entity = input.entity.toLowerCase();
   if (SHARED_ENTITIES.has(entity)) return;
 
-  if (isCampaignEntity(entity) && /^\d{1,18}$/.test(input.entityId)) {
+  if (isCampaignEntity(entity) && isIdOf(entity, input.entityId)) {
     const row = await db
       .selectFrom(CAMPAIGN_TABLES[entity])
       .select('campaign_id')

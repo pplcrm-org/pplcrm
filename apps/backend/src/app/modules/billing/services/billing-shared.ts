@@ -90,6 +90,26 @@ export function subscriptionPeriodEnd(subscription: Stripe.Subscription): string
 }
 
 /**
+ * When the subscription ends, if a cancellation is planned. Stripe holds it in one of two fields:
+ * `cancel_at_period_end` (our own cancel button) or a date in `cancel_at` (set in the Stripe dashboard).
+ */
+export function plannedCancellation(
+  subscription: Pick<Stripe.Subscription, 'cancel_at' | 'cancel_at_period_end'>,
+): { planned: false } | { planned: true; date: Date | null } {
+  if (!subscription.cancel_at && !subscription.cancel_at_period_end) return { planned: false };
+  return { planned: true, date: subscription.cancel_at ? new Date(subscription.cancel_at * 1000) : null };
+}
+
+/** The update that takes a planned cancellation back: Stripe takes only one of the two fields at a time. */
+export function withoutCancellation(
+  subscription: Pick<Stripe.Subscription, 'cancel_at' | 'cancel_at_period_end'>,
+): { cancel_at: '' } | { cancel_at_period_end: false } {
+  return subscription.cancel_at && !subscription.cancel_at_period_end
+    ? { cancel_at: '' }
+    : { cancel_at_period_end: false };
+}
+
+/**
  * True when Stripe refused a subscription cancel because there is nothing left to cancel: the
  * subscription is already canceled, or it no longer exists. Either way the workspace is not being
  * charged for it, which is the outcome the caller wanted. Same shape as the donations controller's

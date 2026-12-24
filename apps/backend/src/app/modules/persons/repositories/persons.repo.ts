@@ -6,6 +6,7 @@ import { COMPANION_VOLUNTEER_STATUSES } from '../../../../../../../libs/common/s
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { FullScanBatch } from '../../../lib/paging';
+import { runAgainAfterCollision } from '../../../lib/run-again';
 import { PersonsGridQueryRepo } from './persons-grid-query.repo';
 import { MERGE_FILLED_FIELDS, PersonsMergeRepo } from './persons-merge.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -491,8 +492,12 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return { groups: sortedGroups, total };
   }
 
+  /**
+   * A merge of the households or companies of these people locks the same rows in another order. The
+   * database then cancels one of the two, and a cancelled merge is run again.
+   */
   public async mergePersons(...args: Parameters<PersonsMergeRepo['mergePersons']>) {
-    return this.mergeQuery.mergePersons(...args);
+    return runAgainAfterCollision(() => this.mergeQuery.mergePersons(...args));
   }
 
   /** Point every person of one household at another household, inside the caller's transaction. */
@@ -521,7 +526,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
 
   /**
    * The name on a monthly gift Stripe can still charge for one of the listed people, or undefined
-   * when there is none. `past_due` is being retried and `unpaid` resumes once the card is updated, so
+   * when there is none. `past_due` is being retried and `unpaid` can still be collected in Stripe, so
    * only `cancelled` is over. Not limited to the caller's campaign: a gift they cannot see still
    * charges.
    */

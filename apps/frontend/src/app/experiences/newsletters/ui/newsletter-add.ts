@@ -16,15 +16,15 @@ import { SettingsService } from '../../settings/services/settings-service';
 import { NewslettersService } from '../services/newsletters-service';
 import { IMAGE_UPLOADING_MESSAGE, confirmLeaveDuringUpload } from './image-upload-leave';
 import {
+  ONLY_SUBSCRIBED_TEXT,
   UNTITLED_NEWSLETTER,
   cancelledSchedule,
   errorMessage,
   estimatedPeopleLabel,
   extractId,
+  lastChangedAt,
   payloadFromDraft,
   scheduleCancelledText,
-  scheduledMoment,
-  scheduledWhenLabel,
   sendableFromAddresses,
 } from './newsletter-add.helpers';
 import {
@@ -97,6 +97,8 @@ export class NewsletterAddComponent implements OnInit {
    * here, so pressing Send again updates that newsletter instead of creating a second draft.
    */
   private editId = this.route.snapshot.paramMap.get('id');
+  /** The stored newsletter's last change, as this page knows it. Sent with a save, see SaveCallOpts. */
+  private loadedAt: Date | undefined;
   protected readonly isEditing = this.editId !== null;
   /** Edit mode: true once the stored draft has been hydrated into the wizard. */
   protected readonly editLoaded = signal(false);
@@ -210,7 +212,6 @@ export class NewsletterAddComponent implements OnInit {
   protected readonly fromNameCoach = FROM_NAME_COACH;
   protected readonly fromAddressCoach = FROM_ADDRESS_COACH;
   protected readonly scheduleCoach = SCHEDULE_COACH;
-  protected readonly estimatedPeopleLabel = estimatedPeopleLabel;
 
   // --- Workspace prefill (the sender signals are declared above the form) ----
 
@@ -235,7 +236,7 @@ export class NewsletterAddComponent implements OnInit {
   protected readonly sendBlockedTooltip = computed<string | null>(() => {
     if (this.isDemo()) return this.demoSendTooltip;
     if (!this.orgAddressSet()) {
-      return 'Set your organization’s mailing address under Settings → Organization — it appears in the footer of every newsletter';
+      return 'Set your organization’s mailing address under Workspace → Organization — it appears in the footer of every newsletter';
     }
     const capBlock = this.subscriberCapBlock();
     if (capBlock && this.regularPayload().timingMode === 'now') {
@@ -263,9 +264,12 @@ export class NewsletterAddComponent implements OnInit {
   }
 
   public ngOnInit(): void {
-    void this.compose.loadLists();
+    // A stored draft names its campaign, so loadDraft loads its lists.
+    if (!this.editId) void this.compose.loadLists();
     void this.compose.loadTags();
     void this.loadCommsDefaults();
+    // A failure is reported when the zone is needed: by a save, or by opening a stored draft.
+    this.compose.waitForZone().catch(() => undefined);
     void this.loadSendQuota();
     void this.compose.loadSavedTemplates();
     if (this.editId) {
@@ -500,21 +504,38 @@ export class NewsletterAddComponent implements OnInit {
   }
 
   /**
+   * A complete send time needs the workspace's time zone. Rejects with a message to show, which does not
+   * advise to refresh the page: that would lose text that is not saved yet. The next save tries again.
+   */
+  private async waitForScheduleZone(): Promise<void> {
+    if (this.regularPayload().timingMode !== 'schedule' || this.requiresScheduleDate()) return;
+    try {
+      await this.compose.waitForZone();
+    } catch {
+      throw new Error('We couldn’t load your workspace’s time zone, which the send time needs.');
+    }
+  }
+
+  /**
    * One draft write. The first one in create mode creates the newsletter and remembers its id, so
    * every later save (automatic or not) updates that draft instead of creating another.
    */
   private async writeDraft(mode: 'manual' | 'auto'): Promise<AutosaveOutcome> {
     const silent = mode === 'auto';
-    const revision = this.compose.revision();
     let scheduleCancelled = false;
     try {
+      await this.waitForScheduleZone();
+      const revision = this.compose.revision();
       if (this.editId) {
-        const saved = await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent });
+        const { loadedAt } = this;
+        const saved = await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent, loadedAt });
+        this.loadedAt = lastChangedAt(saved) ?? loadedAt;
         scheduleCancelled = cancelledSchedule(saved);
       } else {
         const created = await this.newslettersSvc.add(this.buildPayload('draft'), { silent });
         const id = extractId(created);
         if (id) this.editId = id;
+        this.loadedAt = lastChangedAt(created);
       }
       // A change made while the write was in flight is not in it, so it stays unsaved.
       if (this.compose.revision() === revision) this.dirty.set(false);
@@ -571,6 +592,13 @@ export class NewsletterAddComponent implements OnInit {
       return;
     }
 
+    try {
+      await this.waitForScheduleZone();
+    } catch (err) {
+      this.alertSvc.showError(errorMessage(err, 'We could not schedule this newsletter. Try again.'));
+      return;
+    }
+
     const raw = this.regularPayload();
     const scheduled = raw.timingMode === 'schedule';
     const count = this.estimatedAudienceCount();
@@ -582,9 +610,7 @@ export class NewsletterAddComponent implements OnInit {
       message: this.preflightMessage(count),
       variant: 'info',
       icon: 'paper-airplane',
-      confirmText: scheduled
-        ? `Schedule for ${this.estimatedPeopleLabel(count)}`
-        : `Send to ${this.estimatedPeopleLabel(count)}`,
+      confirmText: scheduled ? 'Schedule newsletter' : 'Send newsletter',
       cancelText: 'Keep editing',
       emphasizeCancel: true,
     });
@@ -601,13 +627,17 @@ export class NewsletterAddComponent implements OnInit {
       const revision = this.compose.revision();
       const payload = this.buildPayload(scheduled ? 'scheduled' : 'draft');
       if (this.editId) {
-        scheduleCancelled = cancelledSchedule(await this.newslettersSvc.update(this.editId, payload));
+        const { loadedAt } = this;
+        const saved = await this.newslettersSvc.update(this.editId, payload, { loadedAt, beforeSend: !scheduled });
+        this.loadedAt = lastChangedAt(saved) ?? loadedAt;
+        scheduleCancelled = cancelledSchedule(saved);
       } else {
         const created = await this.newslettersSvc.add(payload);
         targetId = extractId(created);
         // The newsletter now exists. Remember it, so a send that fails below (and any later Save
         // draft) updates this row instead of creating another draft on every retry.
         if (targetId) this.editId = targetId;
+        this.loadedAt = lastChangedAt(created);
       }
       if (!scheduled && targetId) {
         await this.newslettersSvc.send(targetId);
@@ -617,12 +647,13 @@ export class NewsletterAddComponent implements OnInit {
       this.alertSvc.showSuccess(
         scheduled
           ? `Scheduled "${subject}" for ${whenLabel}; it goes out within a few minutes of that time`
-          : `Queued "${subject}" to ${this.estimatedPeopleLabel(count)}, sending now`,
+          : `Queued "${subject}", sending now`,
       );
       if (changedSince && !this.destroyed) {
         // The newsletter just sent or scheduled must not change any more, so the next save creates
         // a new draft.
         this.editId = null;
+        this.loadedAt = undefined;
         this.alertSvc.showInfo(
           'You changed the newsletter while it was being sent. That change is not in the email. It is still here, and will be saved as a new draft.',
         );
@@ -659,9 +690,14 @@ export class NewsletterAddComponent implements OnInit {
         void this.router.navigate(['/newsletters', id]);
         return;
       }
+      const timeZone = await this.compose.waitForZone();
+      if (this.destroyed) return;
+      void this.compose.loadLists(row['campaign_id'] ? String(row['campaign_id']) : undefined);
       const name = typeof row['name'] === 'string' ? row['name'] : '';
-      this.regularPayload.update((p) => payloadFromDraft(p, row, name));
+      this.regularPayload.update((p) => payloadFromDraft(p, row, name, timeZone));
+      this.loadedAt = lastChangedAt(row);
       this.editName.set(name);
+      this.compose.selectedTemplate.set(null);
       // The template step is moot for an existing draft; its saved content is the design.
       this.setStep(2);
       // A saved draft already carries content, audience and details, so nothing is "not yet reached" —
@@ -717,24 +753,22 @@ export class NewsletterAddComponent implements OnInit {
       check.band === 'good'
         ? `Deliverability score ${check.score} — looking good.`
         : `Deliverability score ${check.score} — ${flagged} item${flagged === 1 ? '' : 's'} worth fixing first (see the Review & send step).`;
-    const base = `It will go to ${this.estimatedPeopleLabel(count)} — the exact number is worked out when it sends, after overlapping lists and tags are counted once.`;
+    const base = `You chose ${estimatedPeopleLabel(count)}. ${ONLY_SUBSCRIBED_TEXT}, so it may go to far fewer. The exact number is worked out when it sends.`;
     // Not configurable: a hard bounce suppresses the address globally (email_suppressions),
     // so a send can never include one. The old `communications.skip_bounced` lookup had no UI
     // and could not have changed this.
-    return `${scoreLine} ${base} Previously bounced addresses are skipped automatically.`;
+    return `${scoreLine} ${base} People marked do not contact and addresses that bounced are skipped.`;
   }
 
   private scheduleWhenLabel(): string {
-    const { scheduledDate, scheduledTime } = this.regularPayload();
-    return scheduledWhenLabel(scheduledDate, scheduledTime) || 'the scheduled time';
+    return this.compose.scheduledWhenLabel() || 'the scheduled time';
   }
 
   private buildPayload(status: 'draft' | 'scheduled'): Parameters<NewslettersService['add']>[0] {
     const raw = this.regularPayload();
     // A draft keeps the planned date too. That never sends it: the server only fires newsletters
     // whose status is `scheduled`.
-    const scheduledAt =
-      raw.timingMode === 'schedule' && raw.scheduledTime ? scheduledMoment(raw.scheduledDate, raw.scheduledTime) : null;
+    const scheduledAt = raw.timingMode === 'schedule' ? this.compose.scheduledAt() : null;
 
     return {
       name: raw.subject || UNTITLED_NEWSLETTER,

@@ -37,6 +37,7 @@ interface Seed {
   campaignId: string;
   turfId: string;
   volunteerId: string;
+  companionVolunteerId: string;
   session: string;
   staffSession: string;
   auth: IAuthKeyPayload;
@@ -46,6 +47,20 @@ interface Door {
   doorId: string;
   personId: string;
   housemateId: string;
+}
+
+async function openSession(tenantId: string, companionVolunteerId: string): Promise<string> {
+  const session = `door-answers-${rand()}`;
+  await db
+    .insertInto('companion_sessions')
+    .values({
+      tenant_id: tenantId,
+      volunteer_id: companionVolunteerId,
+      token_hash: hashToken(session),
+      expires_at: new Date(Date.now() + 24 * HOUR_MS),
+    })
+    .execute();
+  return session;
 }
 
 async function seed(controller: CanvassingController): Promise<Seed> {
@@ -88,16 +103,7 @@ async function seed(controller: CanvassingController): Promise<Seed> {
     .onConflict((oc) => oc.columns(['tenant_id', 'person_id']).doUpdateSet({ status: 'approved' }))
     .returning('id')
     .executeTakeFirstOrThrow();
-  const session = `door-answers-${rand()}`;
-  await db
-    .insertInto('companion_sessions')
-    .values({
-      tenant_id: tenantId,
-      volunteer_id: String(volunteer.id),
-      token_hash: hashToken(session),
-      expires_at: new Date(Date.now() + 24 * HOUR_MS),
-    })
-    .execute();
+  const session = await openSession(tenantId, String(volunteer.id));
   const staffSession = `door-answers-staff-${rand()}`;
   await db
     .insertInto('sessions')
@@ -111,7 +117,17 @@ async function seed(controller: CanvassingController): Promise<Seed> {
       expires_at: new Date(Date.now() + 24 * HOUR_MS),
     })
     .execute();
-  return { tenantId, userId, campaignId, turfId: turf.id, volunteerId, session, staffSession, auth };
+  return {
+    tenantId,
+    userId,
+    campaignId,
+    turfId: turf.id,
+    volunteerId,
+    companionVolunteerId: String(volunteer.id),
+    session,
+    staffSession,
+    auth,
+  };
 }
 
 /** A door with two residents. On the turf already, or located on the map and not in any turf yet. */
@@ -147,6 +163,7 @@ async function cleanup(tenantId: string): Promise<void> {
   await db.updateTable('tenants').set({ placeholder_household_id: null }).where('id', '=', tenantId).execute();
   for (const table of [
     'background_jobs',
+    'tasks',
     'companion_ops',
     'companion_sessions',
     'companion_volunteers',
@@ -202,6 +219,8 @@ describe('answers given at the door', () => {
     await cleanup(s.tenantId);
   }, CLEANUP_TIMEOUT_MS);
   beforeEach(async () => {
+    // One device may send 120 requests a minute, and the tests of this file together send more.
+    s = { ...s, session: await openSession(s.tenantId, s.companionVolunteerId) };
     d = await addDoor(s);
     subscriptionEvents = [];
   });
@@ -591,7 +610,7 @@ describe('answers given at the door', () => {
       expect((await personRow()).do_not_contact).toBe(true);
     });
 
-    it('applies a household "do not contact" ticked on the empty survey that follows a "no answer"', async () => {
+    it('applies a household "do not contact" ticked on the survey that follows a "no answer"', async () => {
       await survey(null, { set_dnc: true }, hoursAgo(5));
       await households().clearDoNotContact(d.doorId);
       await persons().update({ id: d.personId, data: { do_not_contact: false } });
@@ -603,10 +622,29 @@ describe('answers given at the door', () => {
           payload: { household_id: d.doorId, outcome: 'no_answer' },
         },
       ]);
-      expect((await phoneDoor())?.hh_survey).toBeNull();
       await survey(null, { set_dnc: true });
       expect((await householdRow()).do_not_contact).toBe(true);
       expect((await personRow()).do_not_contact).toBe(true);
+    });
+
+    it('does not send a removed "do not contact" again when "no answer" follows the household survey', async () => {
+      await survey(null, { support: 'undecided', set_dnc: true }, hoursAgo(5));
+      expect((await phoneDoor())?.hh_survey).toMatchObject({ support: 'undecided', set_dnc: true });
+      await households().clearDoNotContact(d.doorId);
+      await persons().update({ id: d.personId, data: { do_not_contact: false } });
+      await post([
+        {
+          op_id: `door-op-${s.tenantId}-dnr-${++opCount}`,
+          type: 'door_outcome',
+          recorded_at: hoursAgo(1),
+          payload: { household_id: d.doorId, outcome: 'no_answer' },
+        },
+      ]);
+      const onPhone = (await phoneDoor())?.hh_survey;
+      expect(onPhone).toMatchObject({ support: 'undecided', set_dnc: false });
+      await survey(null, { ...onPhone, ...NOTE });
+      expect((await householdRow()).do_not_contact).toBe(false);
+      expect((await personRow()).do_not_contact).toBe(false);
     });
 
     it('does not replace a support level that staff set since', async () => {
@@ -1247,20 +1285,6 @@ describe('answers given at the door', () => {
       ]);
     });
 
-    it('leaves out the note of a household survey that was undone', async () => {
-      await survey(null, { notes: 'Wrong door.' }, hoursAgo(2));
-      expect((await staffDoor())?.survey_notes).toHaveLength(1);
-      await post([
-        {
-          op_id: `door-op-${s.tenantId}-clear-${++opCount}`,
-          type: 'clear_outcome',
-          recorded_at: hoursAgo(1),
-          payload: { household_id: d.doorId },
-        },
-      ]);
-      expect((await staffDoor())?.survey_notes).toEqual([]);
-    });
-
     it('shows them in the history of the resident and of the household', async () => {
       await survey(d.personId, answers);
       for (const [entity, id] of [
@@ -1301,6 +1325,54 @@ describe('answers given at the door', () => {
       expect(JSON.stringify(await controller.getCompanionTurfBySession(s.session, s.turfId))).not.toContain(
         'side gate',
       );
+    });
+  });
+
+  // A11-1: "Nobody home" tapped by mistake and tapped again also removed the household survey before it.
+  describe('a door result taken back after a household survey', () => {
+    const NOTE = 'Bus route';
+    const doorOp = (type: 'door_outcome' | 'clear_outcome', recordedAt: string) => ({
+      op_id: `door-op-${s.tenantId}-${String(++opCount).padStart(6, '0')}`,
+      type,
+      recorded_at: recordedAt,
+      payload: { household_id: d.doorId, ...(type === 'door_outcome' ? { outcome: 'no_answer' } : {}) },
+    });
+    const household = { support: 'supporter', notes: NOTE };
+    const staffDoor = async () =>
+      (await controller.getTurfDetail(s.auth, s.turfId)).doors.find((door) => door.household_id === d.doorId);
+    const conversations = async () => (await controller.getFieldReport(s.auth, { range: 'campaign' })).conversations;
+
+    it('leaves the survey on the turf page, in the totals and on the household page', async () => {
+      const before = await conversations();
+      await survey(null, household, hoursAgo(3));
+      await post([doorOp('door_outcome', hoursAgo(2)), doorOp('clear_outcome', hoursAgo(1))]);
+      expect(await staffDoor()).toMatchObject({
+        status: 'conversation',
+        attempts: 1,
+        last_outcome: 'conversation',
+        survey_notes: [{ note: NOTE }],
+      });
+      expect((await conversations()) - before).toBe(1);
+      expect(await households().getLastCanvass(d.doorId)).toMatchObject({ outcome: 'conversation' });
+    });
+
+    it('leaves the survey on the phone, and takes back only the result', async () => {
+      await survey(null, household, hoursAgo(3));
+      await post([doorOp('door_outcome', hoursAgo(2))]);
+      expect(await phoneDoor()).toMatchObject({ door_outcome: 'no_answer', hh_survey: { support: 'supporter' } });
+      const undone = hoursAgo(1);
+      await post([doorOp('clear_outcome', undone)]);
+      expect(await phoneDoor()).toMatchObject({
+        door_outcome: null,
+        hh_survey: { support: 'supporter' },
+        door_recorded_at: undone,
+      });
+    });
+
+    it('control: a door with only that result is not visited again', async () => {
+      await post([doorOp('door_outcome', hoursAgo(2)), doorOp('clear_outcome', hoursAgo(1))]);
+      expect(await staffDoor()).toMatchObject({ status: 'not_yet', attempts: 0, last_outcome: null });
+      expect(await phoneDoor()).toMatchObject({ door_outcome: null, hh_survey: null });
     });
   });
 
@@ -1349,11 +1421,11 @@ describe('answers given at the door', () => {
       });
     });
 
-    it('counts a delivery, made or not, as a visit and not as no answer', async () => {
+    it('counts a delivery, made or not, as a result at the door and not as no answer', async () => {
       await knock('delivered');
       await knock('undeliverable');
       expect(await read()).toEqual({
-        doors: 2,
+        doors: 1,
         noAnswer: 0,
         deliveries: 2,
         dayNoAnswer: 0,
@@ -1361,7 +1433,7 @@ describe('answers given at the door', () => {
         todayNoAnswer: 0,
       });
       const { content } = await controller.exportFieldReportCsv(s.auth, { range: 'today' });
-      expect(content.split('\n').find((line) => line.startsWith('By day'))).toMatch(/^By day,[\d-]+,2,0,$/);
+      expect(content.split('\n').find((line) => line.startsWith('By day'))).toMatch(/^By day,[\d-]+,1,0,$/);
     });
 
     it('leaves deliveries out of the contact rate', async () => {
@@ -1414,6 +1486,47 @@ describe('answers given at the door', () => {
       const undone = hoursAgo(1);
       await post([doorOp('door_outcome', hoursAgo(3)), doorOp('clear_outcome', undone)]);
       expect(await phoneDoor()).toMatchObject({ door_outcome: null, door_recorded_at: undone });
+    });
+  });
+
+  // G8-6: the result stays in the turf's progress without its resident, so the phone must not say "not visited".
+  describe('after a resident is deleted', () => {
+    const record = async (personId: string, result: string, recordedAt: string) => {
+      const [ack] = await post([
+        {
+          op_id: `door-op-${s.tenantId}-${String(++opCount).padStart(6, '0')}`,
+          type: 'person_result',
+          recorded_at: recordedAt,
+          payload: { household_id: d.doorId, person_id: personId, result },
+        },
+      ]);
+      expect(ack?.status).toBe('applied');
+    };
+
+    it.each(['not_home', 'deceased', 'data_error'])(
+      'the door still counts as visited when their result was "%s"',
+      async (result) => {
+        await record(d.personId, result, hoursAgo(1));
+        expect((await phoneDoor())?.door_outcome, 'control: the result belongs to the resident').toBeNull();
+        await persons().delete(d.personId);
+        expect((await phoneDoor())?.door_outcome).toBe('no_answer');
+      },
+    );
+
+    it('the door keeps what was recorded for somebody who still lives there', async () => {
+      await survey(d.housemateId, { support: 'supporter' }, hoursAgo(2));
+      await record(d.personId, 'not_home', hoursAgo(1));
+      await persons().delete(d.personId);
+      const door = await phoneDoor();
+      expect(door?.door_outcome).toBeNull();
+      expect(door?.people.map((p) => p.result)).toEqual(['canvassed']);
+    });
+
+    it('the door keeps a survey of the whole household', async () => {
+      await survey(null, { support: 'supporter' }, hoursAgo(2));
+      await record(d.personId, 'not_home', hoursAgo(1));
+      await persons().delete(d.personId);
+      expect(await phoneDoor()).toMatchObject({ door_outcome: null, hh_survey: { support: 'supporter' } });
     });
   });
 

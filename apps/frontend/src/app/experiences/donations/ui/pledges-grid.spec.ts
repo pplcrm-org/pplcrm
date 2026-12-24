@@ -76,6 +76,24 @@ describe('PledgesGridComponent', () => {
     expect(component['totalMonthlyCommitted']()).toBe('CA$20.00');
   });
 
+  // G8-7: pledges that had not arrived were counted as no pledges.
+  it('states no totals until the pledges have arrived', async () => {
+    let answer: (value: typeof pledges) => void = () => undefined;
+    mockDonationsSvc.listPledges.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const tiles = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.stat')].map((tile) =>
+        (tile.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+    fixture.detectChanges();
+    expect(tiles()).toEqual([]);
+
+    answer(pledges);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(tiles()).toEqual(['Active pledges1', 'Monthly committedCA$20.00', 'Total pledges2']);
+    });
+  });
+
   // money2-6
   it('shows each pledge in its own currency and adds up each currency by itself', async () => {
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'USD' });

@@ -1,11 +1,10 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { findMentions } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { logger } from '../../logger';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
 import { resolveCampaignPin } from '../campaign-pin';
 import { notificationEnabled } from '../profile-preferences';
-import { sendMailOrDrop } from './send-or-drop';
+import { isOpenTransaction } from '../statement-timeout';
 import { TransactionalEmailService } from './transactional-mail.service';
 import { html } from '../html-escape';
 
@@ -25,6 +24,14 @@ function truncateComment(text: string, limit = 140): string {
   return trimmed.length <= limit ? trimmed : `${trimmed.slice(0, limit)}…`;
 }
 
+/**
+ * Tell the people mentioned in one comment: the in-app notice and the email, each behind their own
+ * preference.
+ *
+ * All of it is stored in one transaction, the emails as one queued job per person. So a failure here
+ * leaves nothing behind and the caller can try again without a second notice, and a mail provider
+ * that does not answer holds up, and repeats, one person's email only.
+ */
 export async function processMentions(
   db: Kysely<Models>,
   tenantId: string,
@@ -38,9 +45,9 @@ export async function processMentions(
 
   if (!commentText.includes('@')) return;
 
-  try {
+  const work = async (trx: Transaction<Models>): Promise<void> => {
     // Retrieve all users in the tenant
-    const users = await db
+    const users = await trx
       .selectFrom('authusers')
       .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
       .select([
@@ -75,7 +82,7 @@ export async function processMentions(
       // Campaigns §15 — the notice quotes the comment and links to the record, so it goes only to
       // people who can open that record's campaign.
       if (campaignId !== null) {
-        const pin = await resolveCampaignPin(db, {
+        const pin = await resolveCampaignPin(trx, {
           tenant_id: tenantId,
           role: user.role,
           campaign_id: user.campaign_id,
@@ -83,51 +90,40 @@ export async function processMentions(
         if (pin !== null && pin !== campaignId) continue;
       }
 
-      // One recipient at a time. Everything here used to sit directly under the function-level
-      // catch below, so the first failure — a mail provider fault, or the anti-abuse gate
-      // refusing to send for this workspace — abandoned every person mentioned after them in the
-      // same comment, silently. Notifying four of five people is strictly better than notifying
-      // one, so a failure is recorded against that recipient and the loop carries on.
-      try {
-        if (notificationEnabled(user.profile_preferences, 'mention_in_comment_in_app')) {
-          await notificationsRepo.pushNotification({
+      if (notificationEnabled(user.profile_preferences, 'mention_in_comment_in_app')) {
+        await notificationsRepo.pushNotification(
+          {
             tenant_id: tenantId,
             user_id: userIdStr,
             title: 'Mentioned in a Comment',
             message: `You were mentioned in a comment: "${truncateComment(commentText)}"`,
             type: 'mention',
             link: toRelativeLink(commentLink),
-          });
-        }
+          },
+          trx,
+        );
+      }
 
-        if (user.email && notificationEnabled(user.profile_preferences, 'mention_in_comment')) {
-          await sendMailOrDrop(
-            mailService,
-            {
-              to: user.email,
-              subject: 'You were mentioned in pplCRM',
-              tenant_id: tenantId,
-              notificationSettingsLink: true,
-              text: `Hi ${user.first_name || 'there'},\n\nYou were mentioned in a comment:\n\n"${commentText}"\n\nView the comment: ${commentLink}`,
-              html: html`<h2>You were mentioned</h2>
-                <p>Hi ${user.first_name || 'there'},</p>
-                <p>You were mentioned in a comment:</p>
-                <div class="panel"><p>"${commentText}"</p></div>
-                <div class="btn-container">
-                  <a href="${commentLink}" class="btn">View comment</a>
-                </div>`,
-            },
-            'comment mention',
-          );
-        }
-      } catch (perUserError) {
-        logger.error(
-          { err: perUserError, tenantId, userId: userIdStr },
-          'Failed to notify one mentioned user; continuing with the rest',
+      if (user.email && notificationEnabled(user.profile_preferences, 'mention_in_comment')) {
+        await mailService.enqueueMail(
+          {
+            to: user.email,
+            subject: 'You were mentioned in pplCRM',
+            tenant_id: tenantId,
+            notificationSettingsLink: true,
+            text: `Hi ${user.first_name || 'there'},\n\nYou were mentioned in a comment:\n\n"${commentText}"\n\nView the comment: ${commentLink}`,
+            html: html`<h2>You were mentioned</h2>
+              <p>Hi ${user.first_name || 'there'},</p>
+              <p>You were mentioned in a comment:</p>
+              <div class="panel"><p>"${commentText}"</p></div>
+              <div class="btn-container">
+                <a href="${commentLink}" class="btn">View comment</a>
+              </div>`,
+          },
+          trx,
         );
       }
     }
-  } catch (error) {
-    logger.error({ err: error }, 'Failed to process comment mentions');
-  }
+  };
+  await (isOpenTransaction(db) ? work(db) : db.transaction().execute(work));
 }

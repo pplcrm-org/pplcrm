@@ -301,8 +301,8 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     // "Do not contact" — the global compliance flag (§15). Only the latest result counts here, for the
-    // whole door too: after "no answer" a reloaded phone shows an empty household survey, so the tick is
-    // a new refusal. Applying a repeated one is the smaller mistake.
+    // whole door too: after a result such as "no answer" a reloaded phone shows the household survey
+    // without this tick, so the tick is a new refusal. Applying a repeated one is the smaller mistake.
     const repeatsDnc = latest?.outcome === 'conversation' && latest.set_dnc;
     if (survey.set_dnc && !repeatsDnc) {
       if (personId) {
@@ -394,7 +394,7 @@ export class CompanionSideEffectsService extends CanvassingService {
    * null, newest first: the ones recorded no later than this survey.
    *
    * Results that are no survey are included. "Not home" after a resident's survey empties that screen.
-   * A result for the whole door leaves the household survey filled in on the phone until it reloads.
+   * A result for the whole door leaves the household survey filled in.
    */
   private async earlierAnswers(
     trx: Transaction<Models>,

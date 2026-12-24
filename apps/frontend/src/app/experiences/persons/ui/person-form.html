@@ -27,7 +27,7 @@
     </div>
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <form (submit)="save()" novalidate class="flex flex-col gap-6 lg:col-span-2">
+      <form (submit)="save()" [attr.inert]="saving() ? '' : null" novalidate class="flex flex-col gap-6 lg:col-span-2">
         <fieldset [disabled]="isLoading() || waitingForRecord()" class="flex flex-col gap-6">
           <pc-card>
             @if (isNewMode()) {
@@ -279,10 +279,14 @@
           [dncFlag]="!!p.do_not_contact"
           [volunteerStatus]="p.volunteer_status ?? null"
           [staffStatus]="p.staff_status ?? null"
+          [deceasedAt]="p.deceased_at ?? null"
+          [senior]="p.senior ?? null"
+          [householdId]="isPlaceholderHousehold() ? null : householdId()"
         ></pc-person-campaign-facts>
         } @else if (isNewMode()) {
         <!-- New person: capture standing now; it is applied once the person is created (§15) -->
         <pc-person-standing-draft
+          [attr.inert]="saving() ? '' : null"
           [email]="payload().email"
           [(supportLevel)]="draftSupport"
           [(votingStatus)]="draftVoting"

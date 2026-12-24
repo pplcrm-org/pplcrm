@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NewslettersController } from './controller';
+import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { executeJob } from '../../jobs/job-handlers';
@@ -1170,7 +1171,8 @@ describe('NewslettersController scheduling validation', () => {
         id: '7',
         row: expect.objectContaining({ status: 'scheduled', send_date: FUTURE }),
       },
-      {},
+      // The newsletter's own message says why nothing was saved.
+      { allowMissing: true },
     );
   });
 
@@ -1284,6 +1286,36 @@ describe('NewslettersController sendTestEmail sender/recipient hardening', () =>
       );
     expect(fill(options.html)).toBe('<p>Hi Tom &amp; Ann</p>');
     expect(fill(options.text)).toBe('Hi Tom & Ann');
+  });
+
+  it('goes through the same SendGrid account as the newsletter itself', async () => {
+    const accountUsed = async () => {
+      sendSpy.mockClear();
+      await controller.sendTestEmail(auth() as any, draft());
+      return (sendSpy.mock.calls[0][0] as any).subuserUsername;
+    };
+    const setPlan = (subscription_plan: string) =>
+      db.updateTable('tenants').set({ subscription_plan }).where('id', '=', tenantId).execute();
+    const before = env.sendgridFreeTierSubuser;
+    env.sendgridFreeTierSubuser = 'free-tier';
+    try {
+      await setPlan('free');
+      expect(await accountUsed()).toBe('free-tier');
+      await setPlan('movement');
+      expect(await accountUsed()).toBeUndefined();
+      await setPlan('free');
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: tenantId,
+          key: 'communications.sendgrid_subuser_username',
+          value: JSON.stringify('own-account'),
+        })
+        .execute();
+      expect(await accountUsed()).toBe('own-account');
+    } finally {
+      env.sendgridFreeTierSubuser = before;
+    }
   });
 
   it('compares the recipient case-insensitively', async () => {

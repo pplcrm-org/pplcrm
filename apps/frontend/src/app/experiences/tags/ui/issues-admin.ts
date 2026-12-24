@@ -10,7 +10,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { AddIssueDialog } from './add-issue';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
@@ -60,11 +60,15 @@ export class IssuesAdmin implements OnInit {
     gate: this._loading,
     noun: 'issues',
     changed: () => this.tagsSvc.refreshCount(),
-    fetch: () =>
-      Promise.all([
-        this.tagsSvc.getAdminList('issue', this.campaignCtx.activeCampaignId()),
+    fetch: async () => {
+      // A page opened directly comes here before the campaign is known, and the server would then choose
+      // a map itself. Without a campaign the issues are still shown.
+      const campaignId = await selectedCampaignId(this.campaignCtx, { silent: true }).catch(() => undefined);
+      return Promise.all([
+        this.tagsSvc.getAdminList('issue', campaignId ?? null),
         this.tagsSvc.countDistinctPeople('issue'),
-      ]),
+      ]);
+    },
     apply: ([rows, peopleSharedCount]) => {
       this.rows.set(rows);
       this.peopleSharedCount.set(peopleSharedCount);
@@ -98,7 +102,6 @@ export class IssuesAdmin implements OnInit {
   protected readonly topAreaHeading = computed<string>(() => `Top ${this.campaignCtx.seatLabel().toLowerCase()}`);
 
   public ngOnInit(): void {
-    void this.campaignCtx.ensureLoaded();
     void this.load();
   }
 

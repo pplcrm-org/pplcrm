@@ -52,7 +52,7 @@ describe('tag cells in the grid', () => {
       }),
       detachTag: vi.fn((_id: string, name: string, type: string) => {
         saved[type] = (saved[type] ?? []).filter((tag) => tag !== name);
-        return Promise.resolve({ removed_teams: [] });
+        return Promise.resolve({ removed: true });
       }),
       update: vi.fn().mockResolvedValue({}),
       abort: vi.fn(),

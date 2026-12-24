@@ -1,4 +1,5 @@
 import type { InsertObject, Selectable, Transaction, UpdateObject } from 'kysely';
+import { sql } from 'kysely';
 import { InternalError } from '../../../errors/app-errors';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -60,11 +61,26 @@ export class PublicSignupRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
+  /**
+   * Returns undefined when the workspace already has a person with this email. The insert waits for
+   * another submission that is adding that person now. A failed insert would end the whole submission.
+   */
   public async insertPerson(
     trx: Transaction<Models>,
     row: InsertObject<Models, 'persons'>,
-  ): Promise<Pick<Selectable<Models['persons']>, 'id'>> {
-    return trx.insertInto('persons').values(row).returning('id').executeTakeFirstOrThrow();
+  ): Promise<Pick<Selectable<Models['persons']>, 'id'> | undefined> {
+    return trx
+      .insertInto('persons')
+      .values(row)
+      .onConflict((oc) =>
+        oc
+          .columns(['tenant_id', 'email'])
+          // The condition of the index idx_persons_tenant_email_unique.
+          .where(sql<boolean>`email IS NOT NULL AND TRIM(BOTH FROM email) <> ''`)
+          .doNothing(),
+      )
+      .returning('id')
+      .executeTakeFirst();
   }
 
   /** The tag with this exact name, added when there is none. `name` must already be trimmed and lower case. */

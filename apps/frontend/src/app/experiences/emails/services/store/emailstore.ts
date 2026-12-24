@@ -357,7 +357,7 @@ export class EmailsStore {
         // that (this store used to say "Inbox synced. No new emails" over a failed sync).
         this.alerts.showError(
           `${failedProviders.join(' and ')} sync failed. ` +
-            (needsReconnect ? 'Reconnect the account under Settings → Email sync.' : 'Please try again.'),
+            (needsReconnect ? 'Reconnect the account under Workspace → Email sync.' : 'Please try again.'),
         );
       } else if (!finished) {
         // The wait ran out while the mailbox was still syncing: say so instead of "synced".
@@ -383,14 +383,14 @@ export class EmailsStore {
         const confirmed = await this.dialogs.confirm({
           title: 'Email account connection required',
           message:
-            'No email account is connected. Would you like to connect a Microsoft or Google account now in Settings?',
+            'No email account is connected. Would you like to connect a Microsoft or Google account now under Workspace → Email sync?',
           variant: 'info',
-          confirmText: 'Go to Settings',
+          confirmText: 'Go to Email sync',
           cancelText: 'Cancel',
         });
         if (confirmed) {
           // The section is a route segment, not a query param — `?tab=email-sync` was read by
-          // nothing, so "Go to Settings" landed on Organization instead of the page that
+          // nothing, so this button landed on Organization instead of the page that
           // connects a mailbox. Bare /workspace is now the section index, which would be an
           // even less useful place to drop someone who just asked to connect an account.
           void this.router.navigate(['/workspace', 'email-sync']);

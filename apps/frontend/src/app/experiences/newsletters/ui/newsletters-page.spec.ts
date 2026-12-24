@@ -111,11 +111,28 @@ describe('NewslettersPage', () => {
   });
 
   it('labels the date of a draft as planned, so it does not read as sent or scheduled', async () => {
-    const send_date = new Date('2027-03-01T09:00:00');
+    const send_date = new Date('2027-03-01T14:00:00Z');
     svc.getAll.mockResolvedValue({ rows: [sentRow({ status: 'draft', send_date })], count: 1 });
     await create();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Planned Mar 1, 9:00 AM, not scheduled');
+    expect(text).toContain('Planned Mar 1, 9:00 AM EST, not scheduled');
+  });
+
+  // G8-4: the number of a newsletter that is not sent yet includes people who are not subscribed.
+  it('calls people recipients only once the newsletter is sent', async () => {
+    svc.getAll.mockResolvedValue({
+      rows: ['draft', 'scheduled', 'sent'].map((status, i) => sentRow({ id: String(i), status })),
+      count: 3,
+    });
+    await create();
+    const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody td:nth-child(3)')];
+    expect(cells.map((cell) => cell.textContent?.trim())).toEqual(['2,000 chosen', '2,000 chosen', '2,000 recipients']);
+  });
+
+  it('says before Send that only subscribed people receive the newsletter', async () => {
+    await create();
+    await component['sendDraft'](draftRow());
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('who are subscribed in its campaign');
   });
 
   it('reloads when the campaign context switches', async () => {

@@ -5,6 +5,8 @@ import {
   MarketingEmailType,
   NewsletterReportBounceType,
   NewsletterReportType,
+  newsletterFilesTooLarge,
+  newsletterFilesTooLargeMessage,
 } from '../../../../../../../libs/common/src';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -16,11 +18,13 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { ONLY_SUBSCRIBED_TEXT } from './newsletter-add.helpers';
 import { peopleLeftToMail, remainingAudienceSentence, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { downloadCsv } from '../../../shared/csv-download';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 const STATUS_TONE: Record<string, PcStatusType> = {
   archived: 'ghost',
@@ -107,6 +111,7 @@ export class NewsletterDetailComponent {
   private readonly service = inject(NewslettersService);
   private readonly filesSvc = inject(FilesService);
   private readonly alertSvc = inject(AlertService);
+  private readonly dates = inject(DateFormatService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   /** True once the user has left the page: an answer that arrives later must not open another one. */
@@ -151,6 +156,8 @@ export class NewsletterDetailComponent {
     const status = this.email()?.status;
     return status === 'draft' || status === 'scheduled';
   });
+
+  protected readonly onlySubscribedText = ONLY_SUBSCRIBED_TEXT;
 
   /** A "report" only exists once a send is (or was) underway; before that this page is plain details. */
   protected readonly isUnsent = computed(() => {
@@ -205,12 +212,13 @@ export class NewsletterDetailComponent {
     if (!email) return '';
     const from = this.report()?.from;
     const fromPart = from?.email ? ` · from ${from.name ? `${from.name} ` : ''}<${from.email}>` : '';
-    if (email.status === 'sent' && email.send_date) return `Sent ${this.formatDateTime(email.send_date)}${fromPart}`;
+    if (email.status === 'sent' && email.send_date)
+      return `Sent ${this.dates.formatDateTime(email.send_date)}${fromPart}`;
     if (email.status === 'scheduled' && email.send_date) {
-      return `Scheduled for ${this.formatDateTime(email.send_date)}${fromPart}`;
+      return `Scheduled for ${this.dates.formatDateTime(email.send_date)}${fromPart}`;
     }
     if (email.status === 'draft' && email.send_date) {
-      return `Not scheduled yet, planned for ${this.formatDateTime(email.send_date)}${fromPart}`;
+      return `Not scheduled yet, planned for ${this.dates.formatDateTime(email.send_date)}${fromPart}`;
     }
     if (email.status === 'paused') return `Sending stopped partway${fromPart}`;
     if (this.statusLabel(email.status) === STATUS_LABEL['sending']) return `Sending now${fromPart}`;
@@ -476,7 +484,7 @@ export class NewsletterDetailComponent {
       }
       return {
         email: r.email || 'Address withheld by the provider',
-        timing: timing || (r.occurred_at ? this.formatDateTime(r.occurred_at) : ''),
+        timing: timing || (r.occurred_at ? this.dates.formatDateTime(r.occurred_at) : ''),
       };
     });
   });
@@ -534,7 +542,7 @@ export class NewsletterDetailComponent {
     const confirmed = await this.dialogs.confirm({
       title: `Send "${name}" now?`,
       message:
-        'It goes out to everyone in its selected lists and tags right away, instead of at the scheduled time. Sending cannot be undone.',
+        'It goes out right away, instead of at the scheduled time, to the people in its lists and tags who are subscribed in its campaign. Sending cannot be undone.',
       variant: 'danger',
       confirmText: 'Send newsletter',
       cancelText: 'Cancel',
@@ -698,6 +706,17 @@ export class NewsletterDetailComponent {
     const newsletterId = this.id();
     if (!file || !newsletterId) return;
 
+    const files = [
+      ...this.originalAttachments(),
+      ...this.attachments(),
+      { filename: file.name, size_bytes: file.size },
+    ];
+    if (newsletterFilesTooLarge(files)) {
+      inputEl.value = '';
+      this.alertSvc.showError(`"${file.name}" was not attached. ${newsletterFilesTooLargeMessage(files)}`);
+      return;
+    }
+
     this.isUploadingAttachment.set(true);
     try {
       await this.filesSvc.uploadFileDirectly(file, { entityType: 'newsletter', entityId: newsletterId }, QUIET);
@@ -763,12 +782,6 @@ export class NewsletterDetailComponent {
 
   private pct(part: number, whole: number): string {
     return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '—';
-  }
-
-  private formatDateTime(value: Date | string): string {
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   }
 
   private initials(name: string): string {

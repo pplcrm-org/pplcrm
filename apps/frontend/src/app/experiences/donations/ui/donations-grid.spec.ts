@@ -10,6 +10,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
+import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { DonationsGridComponent } from './donations-grid';
@@ -141,12 +142,53 @@ describe('DonationsGridComponent', () => {
     expect(component['headerSentence']()).toContain('raised in total across 2 gifts');
   });
 
+  // G8-7: totals that had not arrived were shown as totals of zero.
+  it.each(['all', 'one-time'])('states no totals on the %s page until they have arrived', async (scope) => {
+    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope });
+    let answer: (value: typeof summary) => void = () => undefined;
+    mockDonationsSvc.getLedgerSummary.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    fixture = TestBed.createComponent(DonationsGridComponent);
+    component = fixture.componentInstance;
+    const text = () => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+
+    await flushGrid(fixture);
+    expect(text()).toContain('Jane Doe');
+    for (const claim of ['recorded yet', '$0.00', '0 gifts', '0/0', 'could not be loaded']) {
+      expect(text()).not.toContain(claim);
+    }
+
+    answer(summary);
+    await flushGrid(fixture);
+    expect(text()).toContain(scope === 'all' ? 'CA$150.00 raised in total' : 'CA$50.00 raised this month');
+    expect(text()).toContain('all time · 2 gifts');
+    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
+  });
+
+  it('says that there are no donations once the totals say so', async () => {
+    mockDonationsSvc.getLedgerSummary.mockResolvedValue({
+      ...summary,
+      totalCount: 0,
+      thisMonthCount: 0,
+      byCurrency: [],
+    });
+    await flushGrid(fixture);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No donations recorded yet');
+  });
+
   it('lets the grid fetch its page through the service (AbstractAPIService contract)', async () => {
     await flushGrid(fixture);
 
     expect(mockDonationsSvc.getAll).toHaveBeenCalled();
     const [options] = mockDonationsSvc.getAll.mock.calls[0];
     expect(options.startRow).toBe(0);
+  });
+
+  it('offers no sort on the Receipt column, which the list cannot sort by', async () => {
+    await flushGrid(fixture);
+    const headings = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-header-label]')];
+    const tagOf = (text: string) => headings.find((heading) => heading.textContent?.trim() === text)?.tagName;
+    expect(tagOf('Date'), 'control').toBe('BUTTON');
+    expect(tagOf('Receipt')).toBe('SPAN');
   });
 
   it('fixes the service scope from its route before the grid first fetches', async () => {
@@ -175,6 +217,34 @@ describe('DonationsGridComponent', () => {
 
     expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledTimes(1);
     expect(mockDonationsSvc.triggerRefresh).toHaveBeenCalled();
+  });
+
+  // G8-2: a gift through a donation page, for example. Both tabs stay in memory.
+  it.each([false, true])('is read again, once, when it is shown again (gift recorded here: %s)', async (here) => {
+    await flushGrid(fixture);
+    mockDonationsSvc.getAll.mockClear().mockResolvedValue({
+      rows: [...rows, { ...rows[0], id: '2', person_first_name: 'Ada' }],
+      count: 2,
+    });
+    mockDonationsSvc.getLedgerSummary.mockClear().mockResolvedValue({ ...summary, totalCount: 3 });
+    TestBed.inject(CachedPageShownService).notify();
+    if (here) TestBed.inject(DonationsChangedService).notify();
+    await flushGrid(fixture);
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Ada Doe');
+    expect(text).toContain('raised in total across 3 gifts');
+    expect(mockDonationsSvc.getAll).toHaveBeenCalledTimes(1);
+    expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the rows and the totals once when it is opened after a gift was recorded elsewhere', async () => {
+    fixture.destroy();
+    TestBed.inject(DonationsChangedService).notify();
+    fixture = TestBed.createComponent(DonationsGridComponent);
+    await flushGrid(fixture);
+    expect(mockDonationsSvc.getAll).toHaveBeenCalledTimes(1);
+    expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledTimes(1);
   });
 
   it('fetches a fresh page of rows after that tick, not just the totals', async () => {

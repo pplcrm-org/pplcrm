@@ -101,7 +101,7 @@
             <div
               (click)="startEditingDetails()"
               class="prose max-w-none text-sm text-base-content/80 leading-relaxed cursor-pointer hover:bg-base-200/50 p-3 rounded-lg min-h-[60px] border border-transparent hover:border-base-300 transition-all"
-              [innerHTML]="(t.details || defaultDetails) | sanitizeHtml"
+              [innerHTML]="(detailsHtml() || defaultDetails) | sanitizeHtml"
             ></div>
             }
           </div>

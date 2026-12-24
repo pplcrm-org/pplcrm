@@ -195,21 +195,17 @@ describe('NewsletterAddComponent step components', () => {
       };
     }
 
-    const local = (options: Intl.DateTimeFormatOptions): string =>
-      new Intl.DateTimeFormat(undefined, options).format(new Date(2027, 2, 15, 9, 30));
-
-    it('is the picked date and time in the user’s own time zone', () => {
+    it('is the picked date and time on the clock of the workspace, with the zone named', () => {
       // The fault needs a time zone behind UTC.
       expect(new Date(2027, 2, 15).getTimezoneOffset()).toBeGreaterThan(0);
       const { timing, button } = shown('2027-03-15', '09:30');
-      expect(button).toBe(local({ dateStyle: 'medium' }));
-      expect(timing).toContain(local({ dateStyle: 'medium' }));
-      expect(timing).toContain(local({ hour: 'numeric', minute: '2-digit' }));
+      expect(button).toBe('March 15, 2027');
+      expect(timing).toBe('March 15, 2027, 9:30 AM EDT');
       expect(timing).toBe(wizard['scheduleWhenLabel']());
     });
 
     it('says which part is still missing', () => {
-      expect(shown('2027-03-15', '').timing).toBe(`${local({ dateStyle: 'medium' })}, no time chosen`);
+      expect(shown('2027-03-15', '').timing).toBe('March 15, 2027, no time chosen');
       expect(shown('', '').timing).toBe('No date chosen');
     });
 

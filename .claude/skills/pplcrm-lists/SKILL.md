@@ -151,8 +151,8 @@ in a new migration, and confirm the rule's field is wired per the checklist abov
 
 ## Traps
 
-- **Unique name.** `addList` rejects a duplicate name per tenant with `CONFLICT`, so a
-  built-in's name is effectively reserved.
+- **Unique name.** `addList` rejects a duplicate name in the same campaign with `CONFLICT`, so a
+  built-in's name is effectively reserved. Two campaigns may each have a list of the same name.
 - **Two definition shapes.** Old lists store the rule tree under
   `definition.filterModel.tags_expression`; new ones under `definition.advancedFilterModel`.
   Both are read on load; write only the new one.

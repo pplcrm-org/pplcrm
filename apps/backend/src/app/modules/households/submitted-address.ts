@@ -10,7 +10,7 @@ import { HouseholdRepo } from './repositories/households.repo';
 /**
  * The address a visitor typed on a public page, and the household it belongs to. The one place for
  * this: web forms, event registrations and volunteer sign-ups all call
- * `findOrCreateSubmittedAddressHousehold`.
+ * `findOrCreateSubmittedAddressHousehold`. The imports of people and households share its lock.
  */
 
 /** The parts of an address a public page asks for. A part that was not sent is null. */
@@ -36,6 +36,25 @@ export function readSubmittedAddress(answers: Readonly<Record<string, string>>):
 }
 
 /**
+ * Makes other imports and submissions with one of these addresses wait until this transaction ends, so
+ * that a household at a new address is created once. Look for the household again afterwards: the one
+ * waited for may have created it. The locks are taken in one order, so that two files with the same
+ * addresses wait for each other instead of blocking each other.
+ */
+export async function lockHouseholdAddresses(
+  trx: Transaction<Models>,
+  tenant_id: string,
+  fullFingerprints: string[],
+): Promise<void> {
+  if (fullFingerprints.length === 0) return;
+  const names = fullFingerprints.map((fp) => `household-address:${tenant_id}:${fp}`);
+  await sql`SELECT pg_advisory_xact_lock(key)
+    FROM (
+      SELECT DISTINCT hashtext(name) AS key FROM unnest(${names}::text[]) AS name ORDER BY key OFFSET 0
+    ) AS keys`.execute(trx);
+}
+
+/**
  * The household of a person who has just been created from a public submission. Call it only for such
  * a person: a visitor can type anyone's email address, so an existing contact is never moved.
  *
@@ -58,7 +77,7 @@ export async function findOrCreateSubmittedAddressHousehold(
 
   if (fp_full) {
     // Two people at one new address: the second waits here until the first has saved the household.
-    await sql`SELECT pg_advisory_xact_lock(hashtext(${`household-address:${tenant_id}:${fp_full}`}))`.execute(trx);
+    await lockHouseholdAddresses(trx, tenant_id, [fp_full]);
     const existing = await households.findByFingerprint({ tenant_id, fp_full }, trx);
     if (existing) return String(existing.id);
   }

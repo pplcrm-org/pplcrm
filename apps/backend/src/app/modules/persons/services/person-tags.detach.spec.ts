@@ -64,6 +64,8 @@ describe('removing a tag from a person', () => {
   afterAll(async () => {
     for (const table of [
       'user_activity',
+      'map_teams_persons',
+      'teams',
       'map_peoples_tags',
       'tags',
       'persons',
@@ -115,5 +117,46 @@ describe('removing a tag from a person', () => {
       expect.anything(),
     );
     expect(await removalsLogged()).toBe(1);
+  });
+
+  // Volunteer status decides who can be in a team. A public shift sign-up still adds the tag "volunteer".
+  it.each([
+    ['the tag "volunteer"', 'tag', true],
+    ['a tag "volunteer" the person does not have', 'tag', false],
+    ['an issue called "volunteer"', 'issue', true],
+  ] as const)('keeps the teams of the person when the request removes %s', async (_what, type, hasIt) => {
+    const team = await db
+      .insertInto('teams')
+      .values({ tenant_id: tenantId, name: `Door team ${rand()}`, team_captain_id: personId, ...audit })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('map_teams_persons')
+      .values({ tenant_id: tenantId, team_id: team.id, person_id: personId, ...audit })
+      .execute();
+    if (hasIt) {
+      await service.attachTag(personId, 'volunteer', type, {
+        tenant_id: tenantId,
+        user_id: userId,
+        name: 'Test User',
+        session_id: 'detach-spec',
+      });
+    }
+
+    await service.detachTag({ tenant_id: tenantId, person_id: personId, name: 'volunteer', type, user_id: userId });
+
+    const members = await db
+      .selectFrom('map_teams_persons')
+      .select('person_id')
+      .where('tenant_id', '=', tenantId)
+      .where('team_id', '=', team.id)
+      .execute();
+    const { team_captain_id } = await db
+      .selectFrom('teams')
+      .select('team_captain_id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', team.id)
+      .executeTakeFirstOrThrow();
+    expect({ members: members.length, captain: String(team_captain_id) }).toEqual({ members: 1, captain: personId });
   });
 });

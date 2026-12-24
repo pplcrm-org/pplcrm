@@ -81,6 +81,13 @@ district" for the subdivision). `subdivisionLabelFor` takes **no override** on p
 override renames the seat the campaign is contesting, and the subdivision word is a property of
 where you are.
 
+**The areas a campaign represents** are rows in `campaign_areas` (`name`, `set_id`, `code`), not
+`seat_name`. An area chosen from a map carries that map's `set_id` and the area's `code`; a typed one has
+neither. `seatStatusForHousehold` / `seatStatusSelect` compare names, and also codes when the area was
+chosen from the campaign's own map, because a national map repeats "Congressional District 12" in every
+state. `getAreaSuggestions` offers only the campaign's own state from the published US maps
+(`censusStateCode`).
+
 **Never infer meaning from a word.** An Ontario ward is a seat area; a Massachusetts ward is a
 voting subdivision. Meaning lives in `boundary_sets.role` (`seat_area` / `subdivision` /
 `locality`) — see `pplcrm-maps-geo`.
@@ -148,7 +155,14 @@ layers a workspace's households are matched against.
 - Backend reads: `options.campaignId` filters generically in `BaseRepository.getAll` for tables in
   `CAMPAIGN_SCOPED_TABLES` (base.repo.ts) — `newsletters`, `donations`, `donation_pledges`,
   `donation_periods`, `web_forms`, `lists`, `events`, `turfs`, `delivery_requests`,
-  `delivery_routes`. The lists and forms grids apply the filter in their own custom queries.
+  `delivery_routes`. The lists, forms and events grids apply the filter in their own custom queries
+  with `this.campaignScope(options)`; a custom query that uses only `campaignPin()` shows an
+  administrator every campaign.
+- A page about the whole workspace (the automation editor) passes `{ allCampaigns: true }` to
+  `getAll` of the lists, forms and events services, and names a record of another campaign with that
+  campaign. The pin still limits Editors to their own.
+- Dashboard: counts that open a page of the selected campaign take `campaignId` from the client
+  (`dashboard.getStats`); averages and closed counts cover every campaign.
   Child tables (form submissions, turf households/knocks, delivery route stops, event
   registrations) inherit context via their parent and are never scoped directly.
 - Inbox & mailboxes (per-campaign, §15): `ms_oauth_tokens` / `google_oauth_tokens` are
@@ -171,6 +185,11 @@ layers a workspace's households are matched against.
   campaign too, because the money has already been taken.
 
 ## Lifecycle & carry-over
+
+An archived campaign's volunteer join link (`/j/:code`) takes nobody new; an approved volunteer still
+signs in with it. Archiving ends the access of its volunteers (owner's decision, 2026-12-24): a volunteer who joined
+through its link, or whose only turf assignments are in archived campaigns, browses no turfs until staff assign
+them to one in an active campaign or they open the join link of an active campaign.
 
 `archive`/`unarchive` (office never archivable). `carryOver` (one transaction): copies
 `support_level` rows as `source='carryover'` without clobbering existing target rows; **voting

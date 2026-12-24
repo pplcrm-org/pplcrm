@@ -315,11 +315,20 @@ export class GridStoreService {
         if (!obj) return obj;
         return Object.fromEntries(Object.entries(obj).filter(([id]) => keepId(id)));
       };
+      // A column that no longer sorts keeps its other saved settings, but not its saved sort.
+      const unsortable = new Set(
+        this._table
+          ?.getAllLeafColumns()
+          .filter((column) => column.columnDef?.enableSorting === false)
+          .map((column) => column.id),
+      );
       const sorting = Array.isArray(data.sorting)
         ? data.sorting.flatMap((entry) => {
             if (!isRecord(entry)) return [];
             const id = entry['id'];
-            return typeof id === 'string' && keepId(id) ? [{ id, desc: entry['desc'] === true }] : [];
+            return typeof id === 'string' && keepId(id) && !unsortable.has(id)
+              ? [{ id, desc: entry['desc'] === true }]
+              : [];
           })
         : undefined;
       const visibility = dropUnknownKeys(data.visibility);

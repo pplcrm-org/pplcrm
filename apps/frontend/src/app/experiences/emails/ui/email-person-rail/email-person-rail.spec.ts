@@ -6,6 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailPersonRail } from './email-person-rail';
 
@@ -40,5 +41,31 @@ describe('EmailPersonRail: adding the sender to People', () => {
     persons.add.mockRejectedValue(new Error('refused'));
     await addSender();
     expect(persons.triggerRefresh).not.toHaveBeenCalled();
+  });
+});
+
+// G4-10: the panel is about the person, but the only date it has is the date of the open email.
+describe('EmailPersonRail: the date of the open email', () => {
+  it('is not called the date of the last email of the person', () => {
+    TestBed.configureTestingModule({
+      imports: [EmailPersonRail],
+      providers: [
+        provideRouter([]),
+        { provide: PersonsService, useValue: {} },
+        { provide: AlertService, useValue: {} },
+        { provide: EmailStateStore, useValue: { personRailCollapsed: signal(false) } },
+        {
+          provide: EmailsStore,
+          useValue: { getEmailHeaderById: () => signal({ person: { id: '7', first_name: 'Mia' } }) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(EmailPersonRail);
+    const daysAgo = (days: number): Date => new Date(Date.now() - days * 86_400_000);
+    fixture.componentRef.setInput('email', { id: '1', date_sent: daysAgo(60) } as unknown as EmailType);
+    fixture.detectChanges();
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('This email was sent 2 months ago');
+    expect(text).not.toContain('Last inbound');
   });
 });

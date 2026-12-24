@@ -14,6 +14,7 @@ import crypto from 'crypto';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
 import { extractBodyText, previewTextFrom, INLINE_BODY_MAX_BYTES } from './email-body-text';
 import { purgeUnreferencedFiles } from '../../../lib/file-references';
+import { linkInlineImages, shownContentIds } from './inline-image-urls';
 import { cleanMessageId } from '../routes/reply-threading';
 import type { MailboxSyncRun } from './sync-retry-list';
 import { logger } from '../../../logger';
@@ -60,6 +61,8 @@ export interface IngestableEmail {
   inReplyTo?: () => Promise<string | null>;
 }
 
+const RECIPIENTS_PER_INSERT = 1_000;
+
 /** An attachment whose payload we downloaded and stored during ingestion. */
 interface MaterializedAttachment {
   filename: string;
@@ -84,18 +87,16 @@ interface DeferredAttachment {
   remote_ref: string | null;
 }
 
-/** Matches where a body shows the attachment with this Content-ID as an image. */
-function cidReference(cid: string): RegExp {
-  return new RegExp(`src=['"]cid:${cid.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}['"]`, 'gi');
-}
-
 /**
  * Whether an attachment is part of the body rather than a file of its own. The inbox leaves inline
  * attachments out of the attachment list, and some mail programs (Apple Mail) mark ordinary files
  * "inline", so the provider's flag alone would leave those files with no place where they are shown.
  */
-function isShownInBody(att: { isInline: boolean; contentId: string | null }, html: string): boolean {
-  return att.isInline && !!att.contentId && cidReference(att.contentId).test(html);
+function isShownInBody(
+  att: { isInline: boolean; contentId: string | null },
+  isShown: (cid: string) => boolean,
+): boolean {
+  return att.isInline && !!att.contentId && isShown(att.contentId);
 }
 
 export class EmailIngesterService {
@@ -702,8 +703,9 @@ export class EmailIngesterService {
     // identical, and this avoids sanitizing twice.
     const sanitizedHtml = sanitizeHtml(email.bodyHtml);
 
+    const isShown = shownContentIds(sanitizedHtml);
     for (const att of email.attachments) {
-      const isInline = isShownInBody(att, sanitizedHtml);
+      const isInline = isShownInBody(att, isShown);
       const shouldFetchNow = eagerAllowed && att.size <= EAGER_ATTACHMENT_MAX_BYTES;
 
       if (!shouldFetchNow) {
@@ -761,16 +763,11 @@ export class EmailIngesterService {
     // deferred inline images too — the endpoint materializes them on first view. In Spam it is
     // skipped entirely: loading an image in junk mail confirms the address is live, and those
     // payloads are never fetched anyway.
-    let bodyHtml = sanitizedHtml;
-    if (allowsInlineImages(folderId)) {
-      for (const { cid, is_inline } of [...materialized, ...deferred]) {
-        if (!is_inline || !cid) continue;
-        bodyHtml = bodyHtml.replace(
-          cidReference(cid),
-          `src="${env.apiUrl}/api/emails/${emailId}/attachments/cid/${cid}"`,
-        );
-      }
-    }
+    // For a message that leaves Spam later, EmailsController.getEmailBody does it when it is opened.
+    const shownCids = [...materialized, ...deferred].flatMap(({ cid, is_inline }) => (is_inline && cid ? [cid] : []));
+    const bodyHtml = allowsInlineImages(folderId)
+      ? linkInlineImages(sanitizedHtml, { apiUrl: env.apiUrl, emailId, cids: shownCids })
+      : sanitizedHtml;
 
     // Keep a searchable text extract in Postgres; push the HTML itself to blob storage unless it
     // is small enough that a round-trip would cost more than it saves.
@@ -951,7 +948,13 @@ export class EmailIngesterService {
             createdby_id: requestedBy,
             updatedby_id: requestedBy,
           }));
-          await trx.insertInto('email_recipients').values(recipientRows).execute();
+          // In portions: Postgres takes at most 65,535 values in one statement.
+          for (let i = 0; i < recipientRows.length; i += RECIPIENTS_PER_INSERT) {
+            await trx
+              .insertInto('email_recipients')
+              .values(recipientRows.slice(i, i + RECIPIENTS_PER_INSERT))
+              .execute();
+          }
         }
 
         return true;

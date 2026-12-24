@@ -62,6 +62,7 @@ describe('FormsPageComponent — field reorder', () => {
       refreshCount: signal(0),
       getSubmissions: vi.fn(),
       listForms: vi.fn().mockResolvedValue([]),
+      getById: vi.fn().mockResolvedValue(null),
       updateLive: vi.fn().mockImplementation((_id: string, patch: unknown): Promise<unknown> => Promise.resolve(patch)),
     };
 
@@ -184,6 +185,33 @@ describe('FormsPageComponent — field reorder', () => {
 
       const alerts = TestBed.inject(AlertService) as any;
       expect(alerts.showInfo).toHaveBeenCalledWith('That form no longer exists. Showing your forms instead.');
+      expect((component as any).selectedId()).toBe('form-2');
+    });
+
+    // A04-13: a link from the activity feed can name a form of a campaign that is not selected.
+    it.each([
+      [
+        'names the campaign of a form that belongs to another one',
+        { id: 'form-9', campaign_id: '2' },
+        'That form belongs to the campaign “Spring election”. Select that campaign to open it.',
+      ],
+      [
+        'does not say that a form is gone when it cannot ask',
+        null,
+        'We could not open that form. Showing your forms instead.',
+      ],
+    ])('%s', async (_what, stored, message) => {
+      const context = TestBed.inject(CampaignContextService);
+      vi.spyOn(context, 'campaigns').mockReturnValue([{ id: '2', name: 'Spring election' }] as never);
+      if (stored) mockFormsSvc.getById.mockResolvedValue(stored);
+      else mockFormsSvc.getById.mockRejectedValue(new Error('offline'));
+      mockFormsSvc.listForms.mockResolvedValue([other]);
+      fixture.componentRef.setInput('formId', 'form-9');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const alerts = TestBed.inject(AlertService);
+      await vi.waitFor(() => expect(alerts.showInfo).toHaveBeenCalledExactlyOnceWith(message));
       expect((component as any).selectedId()).toBe('form-2');
     });
 
@@ -432,6 +460,21 @@ describe('FormsPageComponent — field reorder', () => {
     await (component as any).loadLists();
     expect((component as any).listName('150')).toBe('List 150');
     expect((component as any).lists()).toHaveLength(150);
+  });
+
+  it('offers only the lists that responses can be added to, and still names the others', async () => {
+    const lists = TestBed.inject(ListsService) as unknown as { getAllWithCounts: ReturnType<typeof vi.fn> };
+    lists.getAllWithCounts.mockResolvedValue({
+      rows: [
+        { id: '1', name: 'Newsletter', object: 'people', is_dynamic: false },
+        { id: '2', name: 'Recent donors', object: 'people', is_dynamic: true },
+        { id: '3', name: 'Lawn sign homes', object: 'households', is_dynamic: false },
+      ],
+    });
+    const c = component as any;
+    await c.loadLists();
+    expect(c.choosableLists().map((list: { name: string }) => list.name)).toEqual(['Newsletter']);
+    expect(c.listName('2')).toBe('Recent donors');
   });
 
   // X1:FE-10. A browser chooses the first option by itself, so everyone was saved with that answer.

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ALL_FOLDERS, allowsAttachmentDownload, allowsEagerAttachmentFetch, allowsInlineImages } from './emails';
+import {
+  ALL_FOLDERS,
+  allowsAttachmentDownload,
+  allowsEagerAttachmentFetch,
+  allowsInlineImages,
+  outboundProvider,
+} from './emails';
 
 describe('email attachment payload policy', () => {
   it('spam attachments may never be downloaded; every other folder allows it', () => {
@@ -26,5 +32,19 @@ describe('email attachment payload policy', () => {
     expect(allowsInlineImages(ALL_FOLDERS.SPAM)).toBe(false);
     expect(allowsInlineImages(ALL_FOLDERS.INBOX)).toBe(true);
     expect(allowsInlineImages(undefined)).toBe(true);
+  });
+});
+
+describe('the mailbox that sends', () => {
+  const user = { googleEmail: 'Ann@example.org', userEmail: 'ann@example.org' };
+
+  it('is the only connected one', () => {
+    expect(outboundProvider({ ...user, google: true, ms: false, userEmail: null })).toBe('google');
+    expect(outboundProvider({ ...user, google: false, ms: true })).toBe('ms');
+  });
+
+  it('with both connected, is Google only when it is the address of the sender', () => {
+    expect(outboundProvider({ ...user, google: true, ms: true })).toBe('google');
+    expect(outboundProvider({ ...user, google: true, ms: true, userEmail: 'bo@example.org' })).toBe('ms');
   });
 });

@@ -400,15 +400,17 @@
             }
           </ul>
           <div class="mt-3 flex items-center justify-between gap-3 border-t border-base-200 pt-3 text-xs">
-            <span class="font-bold text-base-content">{{ nothingSent() ? 'Estimated total' : 'Total' }}</span>
+            <span class="font-bold text-base-content"
+              >{{ isUnsent() ? 'People chosen' : nothingSent() ? 'Estimated total' : 'Total' }}</span
+            >
             <span class="font-bold tabular-nums text-base-content">
-              {{ formatNumber(em.total_recipients) }} recipients
+              {{ formatNumber(em.total_recipients) }} {{ isUnsent() ? 'people' : 'recipients' }}
             </span>
           </div>
           <p class="mt-3 text-[10px] text-base-content/50">
-            @if (nothingSent()) { List counts reflect membership now. The audience is worked out again when the
-            newsletter is sent. } @else { @if (audienceSinceSend(); as since) { {{ since }} } List counts reflect
-            membership now. Lists may have changed since the send. }
+            @if (isUnsent()) { {{ onlySubscribedText }}. } @if (nothingSent()) { List counts reflect membership now. The
+            audience is worked out again when the newsletter is sent. } @else { @if (audienceSinceSend(); as since) { {{
+            since }} } List counts reflect membership now. Lists may have changed since the send. }
           </p>
           } @else {
           <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">

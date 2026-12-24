@@ -112,9 +112,18 @@ describe('restoring an account whose deletion is scheduled', () => {
   it('signing in restores the account and says so', async () => {
     await signIn();
     expect((await user()).deletion_scheduled_at).toBeNull();
-    expect(TransactionalEmailService.prototype.sendMail).toHaveBeenCalledWith(
+    expect(TransactionalEmailService.prototype.enqueueMail).toHaveBeenCalledWith(
       expect.objectContaining({ to: email, subject: 'Your account has been restored' }),
+      expect.anything(), // the transaction that restores the account
     );
+    expect(await sessions()).toBe(1);
+  });
+
+  // G1-8: the email was sent before the session was made, so without mail nobody could sign in.
+  it('signing in works while no mail can be sent', async () => {
+    vi.mocked(TransactionalEmailService.prototype.sendMail).mockRejectedValue(new Error('mail service is down'));
+    await signIn();
+    expect((await user()).deletion_scheduled_at).toBeNull();
     expect(await sessions()).toBe(1);
   });
 

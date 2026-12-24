@@ -71,7 +71,7 @@
           [checked]="isEnabled(id)"
           [disabled]="saving()"
           [attr.aria-label]="moduleLabel(id)"
-          (change)="toggleModule(id)"
+          (change)="toggleModule(id, $event)"
         />
       </li>
       }

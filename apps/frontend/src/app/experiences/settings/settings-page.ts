@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormField, email, form, pattern, validate } from '@angular/forms/signals';
+import { FormField, email, form, pattern, required, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -269,6 +269,8 @@ export class SettingsPage implements OnInit {
   }
 
   public readonly section = input<string>();
+  /** `?campaign=`: the campaign whose mailbox the "Reconnect a mailbox" notice is about. */
+  public readonly campaign = input<string>();
 
   /**
    * True on /workspace (no section in the URL) — the section INDEX.
@@ -617,7 +619,12 @@ export class SettingsPage implements OnInit {
     // Preserve query params: several of these hops are the go-live wizard sending the user from
     // one settings section to another (Domains → Billing → Communications), and dropping `?setup`
     // would strand them by removing the way back.
-    void this.router.navigate(['/', this.currentMode, sectionId], { queryParamsHandling: 'preserve' });
+    // `?campaign` goes: it belongs to the link that opened the page, and another campaign may be
+    // selected in the Campaigns section.
+    void this.router.navigate(['/', this.currentMode, sectionId], {
+      queryParams: { campaign: null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected async verifySenderEmail(email: string | null | undefined) {
@@ -740,6 +747,9 @@ export class SettingsPage implements OnInit {
         if (field.type === 'url') {
           pattern(p[controlName], /^https?:\/\//i);
         }
+        if (field.type === 'time') {
+          required(p[controlName], { message: 'Enter a time.' });
+        }
         if (field.key === 'communications.default_from_email' || field.key === 'communications.reply_to') {
           validate(p[controlName], (ctx) => {
             const val = ((ctx.value() as string) || '').toLowerCase().trim();
@@ -800,6 +810,9 @@ export class SettingsPage implements OnInit {
       }
       case 'date':
         return typeof raw === 'string' && raw.length ? raw : ((fallback as string) ?? '');
+      case 'time':
+        // A time field shows only two-digit hours; "9:00" could be typed when this was a text field.
+        return String(raw ?? fallback).replace(/^(\d:)/, '0$1');
       case 'day-toggles':
         // Stored/consumed by the backend as a comma-separated day-number string (e.g. "1,2,3,4,5").
         return raw === undefined || raw === null ? ((fallback as string) ?? '') : String(raw);
@@ -832,6 +845,7 @@ export class SettingsPage implements OnInit {
         return match ? match.value : this.defaultForField(field);
       }
       case 'date':
+      case 'time':
         return typeof value === 'string' ? value : value ? String(value) : '';
       case 'day-toggles':
         return value === null || value === undefined ? '' : String(value);

@@ -16,6 +16,7 @@ import {
   listAreaSetColumns,
   referencesElectoralAreas,
   resolveSeatContext,
+  seatStatusExpression,
   seatStatusSelect,
 } from '../electoral-areas';
 import {
@@ -47,6 +48,15 @@ function matchesHouseholdSearch(tenantId: string, pattern: string): RawBuilder<S
     WHERE mht.tenant_id = ${tenantId} AND t.name ILIKE ${pattern}
   )`;
 }
+
+/**
+ * Every workspace has one empty household for people without an address. The grid's query leaves it
+ * out through its join on the workspace row; the export of all households has no such join and uses this.
+ */
+export const householdNotPlaceholderCondition = (): RawBuilder<boolean> =>
+  sql<boolean>`NOT EXISTS (
+    SELECT 1 FROM tenants WHERE tenants.id = households.tenant_id AND tenants.placeholder_household_id = households.id
+  )`;
 
 /** households columns the grid may sort on — prefixed `households.` in ORDER BY. */
 const SORTABLE_HOUSEHOLD_COLUMNS: readonly string[] = [
@@ -83,6 +93,7 @@ const SORTABLE_HOUSEHOLD_COLUMNS: readonly string[] = [
 const SORTABLE_HOUSEHOLD_ALIASES: readonly string[] = [
   'electoral_area',
   'any_electoral_area',
+  'seat_status',
   'is_placeholder',
   'persons_count',
   'members',
@@ -268,8 +279,6 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
             (join: JoinBuilder<Models, 'households'>) => join.onTrue(),
           ),
         )
-        .$if(!!tags?.length, (q) => q.where('tags.name', 'in', tags ?? []).where('tags.type', '=', 'tag'))
-        .$if(!!issues?.length, (q) => q.where('tags.name', 'in', issues ?? []).where('tags.type', '=', 'issue'))
         .$if(!!options.listId, (qb) =>
           qb.where('households.id', 'in', (eb: any) =>
             eb
@@ -310,40 +319,15 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
           });
         }
       }
-      if (filterModel['tags']?.value && filterModel['issues']?.value) {
-        // One joined row is either a tag or an issue, never both, so two filters need a lookup each.
-        for (const [field, type] of [
-          ['tags', 'tag'],
-          ['issues', 'issue'],
-        ] as const) {
-          q = q.where('households.id', 'in', (eb: ExpressionBuilder<Models, 'households'>) =>
-            this.applyColumnFilter(
-              eb
-                .selectFrom('map_households_tags as named')
-                .innerJoin('tags as name', 'name.id', 'named.tag_id')
-                .select('named.household_id')
-                .where('named.tenant_id', '=', tenantId)
-                .where('name.type', '=', type),
-              'name.name',
-              filterModel[field],
-            ),
-          );
-        }
-      } else if (filterModel['tags']?.value) {
-        q = q.where('tags.type', '=', 'tag');
-        q = this.applyColumnFilter(q, 'tags.name', filterModel['tags']);
-      } else if (filterModel['issues']?.value) {
-        q = q.where('tags.type', '=', 'issue');
-        q = this.applyColumnFilter(q, 'tags.name', filterModel['issues']);
-      }
-
-      // Apply advanced query builder filters if present
       const tagLookup = {
         mapTable: 'map_households_tags',
         ownerColumn: 'household_id',
         recordRef: 'households.id',
         tenantId,
       } as const;
+      q = this.applyTagConditions(q, { tag: tags, issue: issues }, filterModel, tagLookup);
+
+      // Apply advanced query builder filters if present
       const columnMapping = {
         household: { col: HOUSEHOLD_ADDRESS_SQL, isCast: true },
         city: { col: 'households.city' },
@@ -411,17 +395,24 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
     // repeated in GROUP BY, since grouping by households.id alone only covers households' own
     // columns. The laterals ride along only when a filter or a kept sort term reads them.
     if (input.idsOnly) {
-      const sortTerms: { ref: string; dir: 'asc' | 'desc' }[] = [];
+      const sortTerms: { ref: string | RawBuilder<unknown>; groupBy: string[]; dir: 'asc' | 'desc' }[] = [];
       for (const term of expandHouseholdSort(options.sortModel)) {
         const resolved = resolveHouseholdSortColumn(term.colId, areaSetFields);
         if (resolved == null) continue;
+        if (resolved === 'seat_status') {
+          // Grouped by the columns that its CASE reads.
+          const groupBy = ['hd_areas.electoral_area', 'hd_areas.electoral_area_code', 'households.boundary_checked_at'];
+          const ref = seatStatusExpression(seatSetId, seat.seatAreas, seat.setStampedAt, seat.setHasPolygons);
+          sortTerms.push({ ref, groupBy, dir: term.sort });
+          continue;
+        }
         const ref = idsOnlySortRef(resolved, areaSetFields);
-        if (ref != null) sortTerms.push({ ref, dir: term.sort });
+        if (ref != null) sortTerms.push({ ref, groupBy: [ref], dir: term.sort });
       }
-      const sortNeedsElectoral = sortTerms.some((t) => t.ref.startsWith('hd_areas.'));
+      const sortNeedsElectoral = sortTerms.some((t) => t.groupBy.some((ref) => ref.startsWith('hd_areas.')));
       let idsQuery = applyFilters(this.getSelect(trx), countNeedsElectoral || sortNeedsElectoral, needsStats)
         .select('households.id')
-        .groupBy(['households.id', ...sortTerms.map((t) => t.ref)]);
+        .groupBy(['households.id', ...sortTerms.flatMap((t) => t.groupBy)]);
       for (const t of sortTerms) idsQuery = idsQuery.orderBy(t.ref, t.dir);
       const idRows = await idsQuery
         // Deterministic tiebreak so equal sort keys cannot reshuffle between requests.
@@ -460,7 +451,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
       // One more column per boundary map, so a workspace holding both a riding map and a ward map
       // gets a column for each instead of the two names joined into one string.
       .select(areaSetOuterSelects(areaSetColumns))
-      .select(seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons))
+      .select(seatStatusSelect(seatSetId, seat.seatAreas, seat.setStampedAt, seat.setHasPolygons))
       .select((eb) => [
         eb
           .selectFrom('persons')
@@ -512,6 +503,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         'households.street_num',
         'households.notes',
         'hd_areas.electoral_area',
+        'hd_areas.electoral_area_code',
         'hd_areas.any_electoral_area',
         ...areaSetRefs(areaSetColumns),
         ...(dataIncludesStats ? ['hstats.last_knock_days'] : []),

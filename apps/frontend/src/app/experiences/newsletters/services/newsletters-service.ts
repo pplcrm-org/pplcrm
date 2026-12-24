@@ -91,10 +91,16 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return [];
   }
 
-  /** `opts.silent`: an autosave, which the activity log leaves out. */
+  /** `opts.silent`: an autosave, which the activity log leaves out. See SaveCallOpts for the others. */
   public update(id: string, data: UpdateMarketingEmailType, opts?: SaveCallOpts) {
     return this.api.newsletters.update.mutate(
-      opts?.silent ? { id, data, autosave: true } : { id, data },
+      {
+        id,
+        data,
+        ...(opts?.silent ? { autosave: true } : {}),
+        ...(opts?.loadedAt ? { loadedAt: opts.loadedAt } : {}),
+        ...(opts?.beforeSend ? { beforeSend: true } : {}),
+      },
       CALLER_SHOWS_FAILURE,
     );
   }
@@ -255,6 +261,10 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 export interface SaveCallOpts {
   /** An autosave: the page reports it in its status line only. */
   silent?: boolean;
+  /** `updated_at` as this page last read it. The server refuses an update when somebody else changed the row since. */
+  loadedAt?: Date;
+  /** The page sends the newsletter next. The server then refuses also when somebody else scheduled it since. */
+  beforeSend?: boolean;
 }
 
 /** For the calls whose failure every page shows itself: the shared request code must not show it as well. */

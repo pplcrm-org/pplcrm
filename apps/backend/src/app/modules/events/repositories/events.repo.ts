@@ -36,7 +36,8 @@ export class EventsRepo extends BaseRepository<'events'> {
     const searchStr = this.normalizeSearch(options.searchStr);
     const filterModel = (options.filterModel ?? {}) as GridFilterModel;
     const page = resolvePageWindow(options);
-    const campaignId = this.campaignPin();
+    // The Events page asks for the selected campaign; an Admin who names none gets every campaign.
+    const campaignId = this.campaignScope(options);
     const includeArchived = (options as { includeArchived?: boolean }).includeArchived === true;
 
     const applyFilters = <QB extends AnyQB>(qb: QB) => {
@@ -73,6 +74,7 @@ export class EventsRepo extends BaseRepository<'events'> {
       .select([
         'events.id',
         'events.tenant_id',
+        'events.campaign_id',
         'events.name',
         'events.description',
         'events.location_address',

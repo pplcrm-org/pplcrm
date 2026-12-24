@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The daily scan queues its own next run, which is not what these tests are about.
+// The scan queues its own next run, which is not what these tests are about.
 vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   scheduleNextRun: vi.fn(() => Promise.resolve()),
@@ -17,18 +17,20 @@ import {
   removeWorkspace,
   seedAutomationWorkspace,
 } from '../../lib/test-utils/automation-workspace';
+import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { WorkflowsController } from '../../modules/workflows/controller';
 import { handleDetectDateArrivals } from './workflows.handlers';
 
 /**
- * The daily "Campaign date arrives" scan against the real database, where the driver returns a `date`
+ * The hourly "Campaign date arrives" scan against the real database, where the driver returns a `date`
  * column as a Date object. The unit tests in workflows.handlers.spec.ts hand it text.
  */
 describe('handleDetectDateArrivals on real rows', () => {
   // Untyped on purpose: the insert types require every column that has a database default.
   const db = BaseRepository.dbInstance as any;
   const TODAY = '2026-06-15';
-  const DAY_MS = 24 * 60 * 60 * 1000;
+  const HOUR_MS = 60 * 60 * 1000;
+  const DAY_MS = 24 * HOUR_MS;
   const onlyFirstName = (value: string) => ({
     kind: 'group',
     conjunction: 'AND',
@@ -92,9 +94,12 @@ describe('handleDetectDateArrivals on real rows', () => {
     db.updateTable('campaigns').set({ enddate }).where('id', '=', w.campaignId).execute();
 
   /** The scan as it runs `daysLater` days after TODAY. Only the JS clock moves. */
-  async function scanOn(daysLater: number): Promise<void> {
+  const scanOn = (daysLater: number): Promise<void> =>
+    scanAt(new Date(`${TODAY}T12:00:00Z`).getTime() + daysLater * DAY_MS);
+
+  async function scanAt(instant: number): Promise<void> {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(new Date(`${TODAY}T12:00:00Z`).getTime() + daysLater * DAY_MS));
+    vi.setSystemTime(instant);
     await handleDetectDateArrivals(db);
     vi.useRealTimers();
   }
@@ -207,5 +212,73 @@ describe('handleDetectDateArrivals on real rows', () => {
     await setEndDate(enddate);
     await scanOn(0);
     expect(await enrolledIn(w, countdown)).toHaveLength(expected);
+  });
+
+  // A05-4: the scan used the UTC day, which starts at 20:00 of the evening before in Toronto.
+  describe('the day and the hour are those of the workspace', () => {
+    const setTimeZone = (zone: string): Promise<unknown> =>
+      db
+        .insertInto('settings')
+        .values({
+          tenant_id: w.tenantId,
+          key: 'organization.timezone',
+          value: JSON.stringify(zone),
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+
+    afterEach(async () => {
+      await db.deleteFrom('settings').where('tenant_id', '=', w.tenantId).execute();
+    });
+
+    // Each automation is set to run on the end date itself, 15 June.
+    it.each([
+      ['America/Toronto', '20:30 on the evening before', '2026-06-15T00:30:00Z', 0],
+      ['America/Toronto', '07:30 on the day', '2026-06-15T11:30:00Z', 0],
+      ['America/Toronto', '08:30 on the day', '2026-06-15T12:30:00Z', 1],
+      ['America/Toronto', '22:30 on the day', '2026-06-16T02:30:00Z', 1],
+      ['America/Toronto', '08:30 on the day after', '2026-06-16T12:30:00Z', 0],
+      ['Pacific/Auckland', '09:00 on the day, still 14 June in UTC', '2026-06-14T21:00:00Z', 1],
+    ])('%s, %s: enrollments', async (zone, _time, instant, expected) => {
+      await setTimeZone(zone);
+      await addToList('Alice');
+      const countdown = await addCountdown(0);
+      await setEndDate('2026-06-15');
+      await scanAt(Date.parse(instant));
+      expect(await enrolledIn(w, countdown)).toHaveLength(expected);
+    });
+
+    it('scans every hour, so that no day is missed, and still enrolls each person once', async () => {
+      expect(CRON_JOBS.detect_date_arrivals).toBe(HOUR_MS);
+      await setTimeZone('America/Toronto');
+      const people = await addToList('Alice', 2);
+      const countdown = await addCountdown(2);
+      await setEndDate('2026-06-17');
+
+      const midnight = Date.parse('2026-06-15T04:00:00Z');
+      for (let hour = 0; hour < 72; hour++) {
+        await scanAt(midnight + hour * HOUR_MS);
+        await completeEnrollments(w);
+      }
+
+      expect((await enrolledIn(w, countdown)).sort()).toEqual(people.sort());
+    });
+
+    it('does not enroll a person again for the same end date, whatever the age of the first enrollment', async () => {
+      await addToList('Alice');
+      const countdown = await addCountdown(0);
+      await setEndDate(TODAY);
+      await scanOn(0);
+      await db
+        .updateTable('workflow_enrollments')
+        .set({ status: 'completed', next_run_at: null, created_at: new Date('2026-01-01T00:00:00Z') })
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+
+      await scanOn(0);
+
+      expect(await enrolledIn(w, countdown)).toHaveLength(1);
+    });
   });
 });

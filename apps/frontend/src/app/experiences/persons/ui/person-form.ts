@@ -33,6 +33,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { Card as PcCard } from '@uxcommon/components/card/card';
 
 import { UserService } from '../../../services/user.service';
+import { changedValues } from '../../../shared/changed-values';
 import { HouseholdsService } from '../../households/services/households-service';
 import { electoralAreaSuffix } from '../../households/services/household-areas';
 import { PersonsService } from '../services/persons-service';
@@ -204,6 +205,8 @@ export class PersonForm implements OnInit {
     const id = this.person()?.id;
     return id == null ? null : String(id);
   });
+  /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
+  private stored: Partial<UpdatePersonsType> | null = null;
   protected readonly loadFailed = signal(false);
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly companies = signal<any[]>([]);
@@ -412,7 +415,9 @@ export class PersonForm implements OnInit {
       await this.personsSvc.delete(id);
       this.recordLists.reload('persons');
       this.alertSvc.showSuccess('Person deleted');
-      if (this.recordId() === id) await this.router.navigate(['/people']);
+      if (this.recordId() !== id) return;
+      this.form().reset(); // there is nothing left to save, so leaving must not ask
+      await this.router.navigate(['/people']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -438,7 +443,7 @@ export class PersonForm implements OnInit {
 
   public async save(done?: () => unknown, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
-    // Every field is sent, so saving a form that was never filled in would erase the record.
+    // Without the stored values every field would be sent, and an empty form would erase the record.
     if (this.waitingForRecord()) {
       this.alertSvc.showError('This person has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
@@ -459,14 +464,19 @@ export class PersonForm implements OnInit {
       return false;
     }
     this.identityRequested.set(false);
+    const data = this.values();
+    return this.id() ? this.update(changedValues(this.stored, data), done) : this.add(data, done, stayPut);
+  }
+
+  /** The fields of the form as the server takes them. */
+  private values(): UpdatePersonsType {
     const raw = this.payload();
-    const data = {
+    return {
       ...raw,
       company_id: raw.company_id || null,
       assigned_to: raw.assigned_to || null,
       preferred_contact: raw.preferred_contact || null,
     } as UpdatePersonsType;
-    return this.id() ? this.update(data, done) : this.add(data, done, stayPut);
   }
 
   protected async applyEdit(input: { key: string; value: string; changed: boolean }) {
@@ -912,6 +922,7 @@ export class PersonForm implements OnInit {
       instagram: person.instagram ?? '',
       assigned_to: person.assigned_to ? String(person.assigned_to) : '',
     });
+    this.stored = this.values();
   }
 
   // Friendly labels for the field-naming save toast (§4).
@@ -970,6 +981,7 @@ export class PersonForm implements OnInit {
       this.recordLists.reload('persons');
       // The form can show another person by now: it stays open, with what was typed for them.
       if (this.recordId() !== id) return true;
+      this.stored = { ...this.stored, ...data };
       this.form().reset();
       done?.();
       return true;

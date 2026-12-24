@@ -44,6 +44,19 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
       .executeTakeFirst();
   }
 
+  public findCampaignStatus(
+    tenant_id: string,
+    campaign_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Pick<CampaignRow, 'status'> | undefined> {
+    return (trx ?? this.db)
+      .selectFrom('campaigns')
+      .select('status')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', campaign_id)
+      .executeTakeFirst();
+  }
+
   public findCampaignName(
     tenant_id: string,
     campaign_id: string,

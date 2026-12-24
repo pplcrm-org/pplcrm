@@ -63,17 +63,17 @@ describe('CompanyForm when the address changes to another company', () => {
   it('shows the second company and saves only that one', async () => {
     await goToSecond();
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain('Beta');
+    expect(form['payload']()).toMatchObject({ name: 'Beta', notes: 'about Beta' });
+    typeNotes('new text');
     await form['save'](undefined, true);
-    expect(companies.update.mock.calls).toEqual([
-      ['2', expect.objectContaining({ name: 'Beta', notes: 'about Beta' })],
-    ]);
+    expect(companies.update.mock.calls).toEqual([['2', { notes: 'new text' }]]);
   });
 
   it('saves the typed text to the first company when the user chooses to save on leaving', async () => {
     typeNotes('new text');
     choose.mockResolvedValue('save');
     await goToSecond();
-    expect(companies.update.mock.calls).toEqual([['1', expect.objectContaining({ name: 'Acme', notes: 'new text' })]]);
+    expect(companies.update.mock.calls).toEqual([['1', { notes: 'new text' }]]);
     expect(form['payload']().notes).toBe('about Beta');
   });
 

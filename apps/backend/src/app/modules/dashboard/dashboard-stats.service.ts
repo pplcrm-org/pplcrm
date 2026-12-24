@@ -22,7 +22,7 @@ import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/state
  *  - "who closed it": the LAST 'close' activity-log entry for the email, falling back to the
  *    assignee (the old code built its map in ascending order and let later entries overwrite).
  *  - "first response": the earliest of (first internal comment on the email, first Sent-folder
- *    email addressed to the sender after the inbound arrived), counted only when it is strictly
+ *    email of the same campaign addressed to the sender after the inbound arrived), counted only when it is strictly
  *    after the arrival.
  *  - time-to-close: `updated_at - created_at` of a closed email, counted only when positive
  *    (`updated_at` is the close write for a closed email — the same proxy as before).
@@ -128,14 +128,14 @@ async function readClosedStats(db: Kysely<Models>, tenantId: string): Promise<Cl
  * `resp.secs` is NULL when the email has had no response yet, so `count(resp.secs)` is exactly
  * "emails with a measured first response".
  *
- * The first reply is found by sorting arrivals and sent mail together, newest first, per address: the
+ * The first reply is found by sorting arrivals and sent mail together, newest first, per campaign and address: the
  * earliest sent email seen so far is then the first one after the arrival. A join of the two would
  * compare every email with all sent mail when Postgres estimates too few rows.
  */
 async function readResponseStats(db: Kysely<Models>, tenantId: string): Promise<ResponseStatsRow[]> {
   const res = await sql<ResponseStatsRow>`
     WITH arrived AS MATERIALIZED (
-      SELECT e.id, e.assigned_to, e.created_at, btrim(e.from_email) AS address
+      SELECT e.id, e.campaign_id, e.assigned_to, e.created_at, btrim(e.from_email) AS address
       FROM emails e
       WHERE e.tenant_id = ${tenantId}
         AND e.folder_id = ${INBOX_FOLDER_ID}
@@ -144,7 +144,7 @@ async function readResponseStats(db: Kysely<Models>, tenantId: string): Promise<
         AND e.created_at >= now() - interval '90 days'
     ),
     sent AS MATERIALIZED (
-      SELECT r.email AS address, e2.created_at
+      SELECT e2.campaign_id, r.email AS address, e2.created_at
       FROM emails e2
       JOIN email_recipients r ON r.email_id = e2.id AND r.tenant_id = ${tenantId} AND r.kind = 'to'
       WHERE e2.tenant_id = ${tenantId}
@@ -156,11 +156,11 @@ async function readResponseStats(db: Kysely<Models>, tenantId: string): Promise<
       SELECT id, assigned_to, created_at,
         -- An arrival sorts before mail sent at the same moment, so that mail is not its reply.
         min(created_at) FILTER (WHERE id IS NULL)
-          OVER (PARTITION BY address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
+          OVER (PARTITION BY campaign_id, address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
       FROM (
-        SELECT id, assigned_to, created_at, address FROM arrived
+        SELECT id, campaign_id, assigned_to, created_at, address FROM arrived
         UNION ALL
-        SELECT NULL, NULL, created_at, address FROM sent WHERE address IS NOT NULL
+        SELECT NULL, campaign_id, NULL, created_at, address FROM sent WHERE address IS NOT NULL
       ) mail
     )
     SELECT

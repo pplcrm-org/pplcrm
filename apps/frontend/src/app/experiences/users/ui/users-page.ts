@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { isAuthRole, planDisplayName } from '@common';
+import { effectiveAuthRole, isAuthRole, planDisplayName } from '@common';
 
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -20,6 +20,7 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { UserAdminService } from '../services/useradmin-service';
 import {
   userIsDeactivated,
+  userIsInvited,
   userLastActiveLabel,
   userRoleLockReason,
   userRoleOptions,
@@ -33,9 +34,11 @@ export interface UserRow {
   email: string;
   first_name: string;
   last_name: string;
+  /** Their real role, also while they confirm a new email address and can only view. */
   role: string | null;
   campaign_id: string | null;
   verified: boolean;
+  previous_email: string | null;
   two_factor_enabled: boolean;
   deletion_scheduled_at: string | null;
   deactivated_at: string | null;
@@ -109,11 +112,9 @@ export class UsersPageComponent implements OnInit {
   protected readonly currentUserRole = computed(() => this.auth.getUser()?.role ?? null);
 
   protected readonly activeCount = computed(
-    () => this.rows().filter((r) => r.verified && !userIsDeactivated(r)).length,
+    () => this.rows().filter((r) => !userIsInvited(r) && !userIsDeactivated(r)).length,
   );
-  protected readonly invitedCount = computed(
-    () => this.rows().filter((r) => !r.verified && !userIsDeactivated(r)).length,
-  );
+  protected readonly invitedCount = computed(() => this.rows().filter((r) => userIsInvited(r)).length);
   protected readonly deactivatedCount = computed(() => this.rows().filter((r) => userIsDeactivated(r)).length);
   protected readonly adminCount = computed(
     () => this.rows().filter((r) => (r.role === 'admin' || r.role === 'owner') && !userIsDeactivated(r)).length,
@@ -160,7 +161,7 @@ export class UsersPageComponent implements OnInit {
       return 'Inviting teammates is locked during the demo. Remove the demo data first';
     }
     if (this.seatsRemaining() === 0) {
-      return `All ${this.seatUsage()?.seatLimit} seats on the ${this.planLabel()} plan are in use. Upgrade in Settings → Billing`;
+      return `All ${this.seatUsage()?.seatLimit} seats on the ${this.planLabel()} plan are in use. Upgrade under Workspace → Billing`;
     }
     return null;
   });
@@ -323,14 +324,17 @@ export class UsersPageComponent implements OnInit {
   }
 
   private toRow(raw: Record<string, unknown>): UserRow {
+    const text = (key: string): string | null => (typeof raw[key] === 'string' ? raw[key] : null);
+    const previous_email = text('previous_email');
     return {
       id: raw['id'] != null ? String(raw['id']) : '',
       email: typeof raw['email'] === 'string' ? raw['email'] : '',
       first_name: typeof raw['first_name'] === 'string' ? raw['first_name'] : '',
       last_name: typeof raw['last_name'] === 'string' ? raw['last_name'] : '',
-      role: typeof raw['role'] === 'string' ? raw['role'] : null,
+      role: effectiveAuthRole({ role: text('role'), previous_email, previous_role: text('previous_role') }),
       campaign_id: raw['campaign_id'] != null ? String(raw['campaign_id']) : null,
       verified: raw['verified'] === true,
+      previous_email,
       two_factor_enabled: raw['two_factor_enabled'] === true,
       deletion_scheduled_at: this.toIso(raw['deletion_scheduled_at']),
       deactivated_at: this.toIso(raw['deactivated_at']),

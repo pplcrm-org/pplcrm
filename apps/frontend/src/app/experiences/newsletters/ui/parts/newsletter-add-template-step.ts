@@ -14,8 +14,8 @@ import { TemplateThumbComponent } from '../template-thumb';
 
 /**
  * Step 1 of the newsletter wizard: the built-in starting templates and the workspace's saved
- * templates. Choosing one overwrites the draft's content and marks the draft as changed; a saved
- * template can also be deleted from here.
+ * templates. Choosing one overwrites the draft's content and marks the draft as changed, after a
+ * question when the draft holds written content; a saved template can also be deleted from here.
  *
  * The selection and the saved-template list live in `NewsletterComposeState`, because the review
  * step shows the selected template's name and the save-as-template dialog adds to the list while
@@ -42,19 +42,33 @@ export class NewsletterAddTemplateStepComponent {
   protected readonly templatesLoading = this.compose.templatesLoading;
   protected readonly templateOptions = TEMPLATE_OPTIONS;
 
-  protected selectTemplate(preset: TemplatePreset): void {
+  protected async selectTemplate(preset: TemplatePreset): Promise<void> {
+    const name = TEMPLATE_OPTIONS.find((t) => t.id === preset)?.name ?? 'template';
+    if (this.compose.hasWrittenContent() && !(await this.confirmReplace(name))) return;
     this.compose.applyTemplate(preset);
     this.compose.markDirty();
   }
 
+  /** Autosave stores the replaced content within seconds, so this is the last moment to keep it. */
+  private confirmReplace(templateName: string): Promise<boolean> {
+    return this.confirmDlg.confirm({
+      title: 'Replace the content of this newsletter?',
+      message: `Choosing “${templateName}” replaces everything in the email design. Your subject and audience stay the same. You can’t undo this.`,
+      variant: 'warning',
+      confirmText: 'Replace content',
+      cancelText: 'Keep my content',
+      emphasizeCancel: true,
+    });
+  }
+
   protected isPresetSelected(preset: TemplatePreset): boolean {
     const selection = this.selectedTemplate();
-    return selection.kind === 'preset' && selection.id === preset;
+    return selection?.kind === 'preset' && selection.id === preset;
   }
 
   protected isSavedSelected(id: string): boolean {
     const selection = this.selectedTemplate();
-    return selection.kind === 'saved' && selection.id === id;
+    return selection?.kind === 'saved' && selection.id === id;
   }
 
   /** Compiled preset previews for the template cards — pure functions, compiled once and cached. */
@@ -71,13 +85,9 @@ export class NewsletterAddTemplateStepComponent {
   // --- Saved templates ("Your templates") -----------------------------------
 
   /** Applies a saved template's stored content — same overwrite semantics as the presets. */
-  protected selectSavedTemplate(template: SavedNewsletterTemplate): void {
-    this.selectedTemplate.set({ kind: 'saved', id: template.id });
-    this.compose.payload.update((p) => ({
-      ...p,
-      htmlContent: template.html_content,
-      plainTextContent: template.plain_text_content,
-    }));
+  protected async selectSavedTemplate(template: SavedNewsletterTemplate): Promise<void> {
+    if (this.compose.hasWrittenContent() && !(await this.confirmReplace(template.name))) return;
+    this.compose.applySavedTemplate(template);
     this.compose.markDirty();
   }
 

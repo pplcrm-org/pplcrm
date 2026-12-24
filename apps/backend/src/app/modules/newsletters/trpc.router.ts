@@ -33,14 +33,24 @@ export const NewslettersRouter = router({
   ...crud,
 
   // Replaces the shared update: the composer saves the draft every few seconds while someone types,
-  // and those saves (`autosave`) are not written to the activity log.
+  // and those saves (`autosave`) are not written to the activity log. `loadedAt` is the `updated_at` the
+  // page last read: when somebody else changed the draft since, the save is refused. `beforeSend` marks
+  // the save that Send makes first; it is refused also when somebody else scheduled the newsletter.
   update: authProcedure
-    .input(z.object({ id: idSchema, data: UpdateMarketingEmailObj, autosave: z.boolean().optional() }))
+    .input(
+      z.object({
+        id: idSchema,
+        data: UpdateMarketingEmailObj,
+        autosave: z.boolean().optional(),
+        loadedAt: z.date().optional(),
+        beforeSend: z.boolean().optional(),
+      }),
+    )
     .mutation(({ input, ctx }) => {
       const data: Record<string, unknown> = input.data;
       return newsletters.update(
         { tenant_id: ctx.auth.tenant_id, id: input.id, row: { ...data, updatedby_id: ctx.auth.user_id } },
-        { skipActivity: input.autosave === true },
+        { skipActivity: input.autosave === true, loadedAt: input.loadedAt, beforeSend: input.beforeSend },
       );
     }),
 

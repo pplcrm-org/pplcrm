@@ -2,7 +2,18 @@ import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE, WORKSPACE_CURRENCIES, WORKSPACE_CUR
 import type { PcIconNameType } from '@icons/icons.index';
 
 export type SettingsFieldType =
-  'text' | 'textarea' | 'email' | 'tel' | 'number' | 'select' | 'toggle' | 'password' | 'url' | 'date' | 'day-toggles';
+  | 'text'
+  | 'textarea'
+  | 'email'
+  | 'tel'
+  | 'number'
+  | 'select'
+  | 'toggle'
+  | 'password'
+  | 'url'
+  | 'date'
+  | 'time'
+  | 'day-toggles';
 
 export interface SettingsOptionConfig {
   label: string;
@@ -313,17 +324,18 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
       },
       {
         key: 'sla.working_hours_start',
-        label: 'Working hours start (HH:MM)',
-        type: 'text',
+        label: 'Working hours start',
+        type: 'time',
         defaultValue: '09:00',
         helper: 'Beginning of the business day for working time tracking.',
       },
       {
         key: 'sla.working_hours_end',
-        label: 'Working hours end (HH:MM)',
-        type: 'text',
+        label: 'Working hours end',
+        type: 'time',
         defaultValue: '17:00',
-        helper: 'End of the business day for working time tracking.',
+        helper:
+          'End of the business day for working time tracking. An end that is not later than the start is on the next day.',
       },
     ],
   },

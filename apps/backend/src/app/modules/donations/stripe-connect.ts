@@ -281,7 +281,8 @@ export async function createDashboardLoginLink(tenantId: string): Promise<{ url:
 
 /**
  * Monthly gifts Stripe can still charge: every pledge with a real subscription that is not cancelled.
- * `past_due` is being retried, and `unpaid` starts charging again once the donor updates their card.
+ * `past_due` is being retried. `unpaid` is not charged by itself, and a new card does not change that,
+ * but its subscription still exists in Stripe and can be collected or reactivated there.
  */
 async function countChargeableMonthlyGifts(tenantId: string): Promise<number> {
   const row = await settingsRepo.db

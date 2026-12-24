@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BugReportsController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { hashToken } from '../../lib/token-hash';
+import { trpcRouter } from '../trpc';
 
 async function createTestSeed(db: any) {
   const rand = () => String(Math.floor(Math.random() * 100000000) + 1000000);
@@ -37,6 +39,7 @@ async function cleanTenant(db: any, tenantId: string) {
   await db.deleteFrom('bug_reports').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('sessions').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
 }
@@ -103,6 +106,46 @@ describe('BugReportsController Integration', () => {
     expect(String(payload.tenant_id)).toBe(tenantId);
   });
 
+  // The avatar menu offers "Report a bug" to everyone, but Viewers may otherwise change nothing.
+  it('accepts a report from a Viewer, who still cannot store a file', async () => {
+    const token = `viewer-report-${userId}`;
+    await db.updateTable('authusers').set({ role: 'viewer' }).where('id', '=', userId).execute();
+    await db
+      .insertInto('sessions')
+      .values({
+        id: userId,
+        session_id: hashToken(token),
+        user_id: userId,
+        tenant_id: tenantId,
+        ip_address: '127.0.0.1',
+        status: 'active',
+        expires_at: new Date(Date.now() + 60_000),
+      })
+      .execute();
+    const caller = trpcRouter.createCaller({ auth: { ...auth, session_id: token } } as any);
+
+    const { id } = await caller.bugReports.report({ description: 'The map stays empty' });
+
+    const report = await db
+      .selectFrom('bug_reports')
+      .select(['created_by', 'description'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(report).toEqual({ created_by: userId, description: 'The map stays empty' });
+    await expect(caller.files.registerFile({ filename: 'shot.png', uploadHandle: 'x' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+
+    // Nor claim a stored one: a file named by a report gets an owner and can no longer be deleted.
+    const file = await insertFile(db, tenantId);
+    await expect(
+      caller.bugReports.report({ description: 'The map stays empty', screenshot_file_id: String(file.id) }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const reports = await db.selectFrom('bug_reports').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(reports).toHaveLength(1);
+  });
+
   it('links the screenshot file to the report inside the transaction', async () => {
     const file = await insertFile(db, tenantId);
 
@@ -120,6 +163,34 @@ describe('BugReportsController Integration', () => {
     expect(linked.entity_type).toBe('bug_report');
     expect(String(linked.entity_id)).toBe(String(id));
   });
+
+  // An upload with the same contents as a stored file is answered with the stored file.
+  it.each(['newsletter', 'team', 'bug_report'])(
+    'leaves an image that already belongs to a %s with its owner, and still links it to the report',
+    async (entity_type) => {
+      const file = await insertFile(db, tenantId, { entity_type, entity_id: '77' });
+
+      const { id } = await controller.report(auth, {
+        description: 'The flyer looks wrong in the preview',
+        screenshot_file_id: String(file.id),
+      });
+
+      const row = await db
+        .selectFrom('files')
+        .select(['entity_type', 'entity_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', file.id)
+        .executeTakeFirstOrThrow();
+      expect({ ...row, entity_id: String(row.entity_id) }).toEqual({ entity_type, entity_id: '77' });
+      const report = await db
+        .selectFrom('bug_reports')
+        .select('screenshot_file_id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      expect(String(report.screenshot_file_id)).toBe(String(file.id));
+    },
+  );
 
   it('rejects a screenshot file that belongs to another tenant (cross-tenant probe)', async () => {
     const other = await createTestSeed(db);

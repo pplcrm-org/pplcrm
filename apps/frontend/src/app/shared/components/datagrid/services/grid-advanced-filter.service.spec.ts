@@ -119,14 +119,14 @@ describe('GridAdvancedFilterService', () => {
     it('defaults the new rule to the first real (non-actions) column', () => {
       service.addRule(() => colDefs);
 
-      const added = service.advFilterRoot().rules[0] as QueryBuilderRuleNode;
+      const added = service.draftRoot().rules[0] as QueryBuilderRuleNode;
       expect(added).toMatchObject({ kind: 'rule', field: 'name', op: 'contains', value: '' });
     });
 
     it('falls back to an empty field when no usable column exists', () => {
       service.addRule(() => [{ field: 'actions', headerName: 'Actions' }]);
 
-      expect((service.advFilterRoot().rules[0] as QueryBuilderRuleNode).field).toBe('');
+      expect((service.draftRoot().rules[0] as QueryBuilderRuleNode).field).toBe('');
     });
   });
 
@@ -136,24 +136,42 @@ describe('GridAdvancedFilterService', () => {
 
       service.openAdvancedFilterBuilder(getColDefs);
       expect(service.showAdvancedFilterBuilder()).toBe(true);
-      expect(service.advFilterRoot().rules).toHaveLength(1);
+      expect(service.draftRoot().rules).toHaveLength(1);
+      expect(service.advFilterRoot().rules).toEqual([]);
 
       service.openAdvancedFilterBuilder(getColDefs);
-      expect(service.advFilterRoot().rules).toHaveLength(1); // idempotent
+      expect(service.draftRoot().rules).toHaveLength(1); // idempotent
+    });
+
+    it('shows the rules in force, without what was edited and cancelled before', () => {
+      const applied = rule({ value: 'applied' });
+      setRoot([applied]);
+      service.openAdvancedFilterBuilder(() => []);
+      // The builder changes the nodes it is given.
+      (service.draftRoot().rules[0] as QueryBuilderRuleNode).value = 'cancelled';
+      service.draftEdited();
+      service.showAdvancedFilterBuilder.set(false);
+
+      expect(service.advFilterRoot().rules).toEqual([applied]);
+      service.openAdvancedFilterBuilder(() => []);
+      expect(service.draftRoot().rules).toEqual([applied]);
     });
   });
 
   describe('apply / clear', () => {
-    it('apply closes the builder and refreshes without touching the tree', () => {
+    it('apply closes the builder, refreshes and puts the shown rules in force', () => {
       setRoot([rule({ value: 'keep me' })]);
       service.showAdvancedFilterBuilder.set(true);
       const doRefresh = vi.fn();
 
+      service.openAdvancedFilterBuilder(() => []);
+      (service.draftRoot().rules[0] as QueryBuilderRuleNode).value = 'changed';
+      service.draftEdited();
       service.apply(doRefresh);
 
       expect(service.showAdvancedFilterBuilder()).toBe(false);
       expect(doRefresh).toHaveBeenCalledTimes(1);
-      expect(service.advFilterRoot().rules).toHaveLength(1);
+      expect(service.advFilterRoot().rules).toMatchObject([{ value: 'changed' }]);
     });
 
     it('clear resets to an empty AND root, closes the builder, and refreshes', () => {

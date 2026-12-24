@@ -128,7 +128,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Only Canada is open today',
-        text: 'United States and European Union hosting is not running yet. If you pick one of them, your workspace is created in Canada and your request is recorded against your organization; the signup form tells you this at the time. Everything in [Where your data lives](https://pplcrm.com/privacy#residency) applies to your workspace today.',
+        text: 'United States and European Union hosting is not running yet. If you pick one of them, your workspace is created in Canada and your request is recorded against your organization; the signup form tells you this at the time. Everything under **Where your data lives** in the privacy policy (`pplcrm.com/privacy`) applies to your workspace today.',
       },
       {
         kind: 'callout',
@@ -222,6 +222,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           '**Starter tags and issues** remain available. Edit them in [Tags and issues](/tags).',
           '**Built-in lists** remain. Sample lists are removed.',
           '**Your own contacts and settings** generally remain. A contact linked to a sample household loses that address. Review the deletion summary before confirming.',
+          '**The sample office** is cleared from your campaign if you gave no office at signup: the sample ward name, and the sample city and title if you changed nothing there. An office you entered yourself is kept.',
         ],
       },
     ],
@@ -337,6 +338,10 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'At the top of the [Dashboard](/dashboard), the **briefing** lists unassigned conversations, overdue tasks, new contacts this month and draft newsletters. Click a count to open the corresponding records.',
+      },
+      {
+        kind: 'p',
+        text: 'If you can switch between campaigns, the dashboard counts open, unassigned and overdue emails, draft newsletters and delivered signs of the selected campaign, as the pages they open do. Tasks, contacts, donations, canvassing counts and the statistics for a date range cover the whole workspace.',
       },
       {
         kind: 'list',
@@ -526,7 +531,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'what-to-write', text: 'What to include' },
       {
         kind: 'p',
-        text: 'Describe what you did, what you expected, and what happened instead. You can attach one screenshot (an image up to 5 MB). Your current page and browser details are included automatically, so you do not need to copy them in. If an error message ended with “Reference:” and a code, include that code: it lets us find the exact request that failed.',
+        text: 'Describe what you did, what you expected, and what happened instead. You can attach one screenshot (an image up to 5 MB), unless your role is Viewer. Your current page and browser details are included automatically, so you do not need to copy them in. If an error message ended with “Reference:” and a code, include that code: it lets us find the exact request that failed.',
       },
       {
         kind: 'callout',

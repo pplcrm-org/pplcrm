@@ -18,6 +18,14 @@ describe('normalizeE164', () => {
     expect(normalizeE164('+16135550142')).toBe('+16135550142');
   });
 
+  // No area code in Canada, the US or the Caribbean begins with 0 or 1.
+  it('rejects ten digits in the local form of another country', () => {
+    expect(normalizeE164('0412 345 678')).toBeNull(); // Australia
+    expect(normalizeE164('06 12 34 56 78')).toBeNull(); // France
+    expect(normalizeE164('1 012 345 6789')).toBeNull();
+    expect(normalizeE164('+61 412 345 678')).toBe('+61412345678');
+  });
+
   it('rejects what it cannot normalize safely', () => {
     expect(normalizeE164(null)).toBeNull();
     expect(normalizeE164(undefined)).toBeNull();

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { electoralAreaSelects, resolveSeatContext, seatStatusForHousehold, seatStatusSelect } from './electoral-areas';
-import type { SeatStatus } from './electoral-areas';
+import type { SeatArea, SeatStatus } from './electoral-areas';
 
 function rand() {
   return String(Math.floor(Math.random() * 100000000) + 10000000);
@@ -20,7 +20,7 @@ async function seatStatusFromGrid(
   tenantId: string,
   householdId: string,
   seatSetId: string | null,
-  seatAreaNames: readonly string[],
+  seatAreas: readonly SeatArea[],
   setStampedAt: Date | null,
   setHasPolygons: boolean,
 ): Promise<SeatStatus | null> {
@@ -36,7 +36,7 @@ async function seatStatusFromGrid(
           .as('hd_areas'),
       (join: any) => join.onTrue(),
     )
-    .select(() => [seatStatusSelect(seatSetId, seatAreaNames, setStampedAt, setHasPolygons)])
+    .select(() => [seatStatusSelect(seatSetId, seatAreas, setStampedAt, setHasPolygons)])
     .where('households.tenant_id', '=', tenantId)
     .where('households.id', '=', householdId)
     .executeTakeFirst();
@@ -185,14 +185,14 @@ describe('seat status: grid SQL and household-detail TS agree', () => {
 
       const seat = await resolveSeatContext(db, tenantId, campaignId);
       expect(seat.setId).toBe(seatSetId);
-      expect(seat.seatAreaNames).toEqual(['Milton']);
+      expect(seat.seatAreas).toEqual([{ name: 'Milton', code: null }]);
 
       const gridStatus = await seatStatusFromGrid(
         db,
         tenantId,
         householdId,
         seat.setId,
-        seat.seatAreaNames,
+        seat.seatAreas,
         seat.setStampedAt,
         seat.setHasPolygons,
       );
@@ -251,7 +251,7 @@ describe('seat status: grid SQL and household-detail TS agree', () => {
           tenantId,
           householdId,
           seat.setId,
-          seat.seatAreaNames,
+          seat.seatAreas,
           seat.setStampedAt,
           seat.setHasPolygons,
         ),

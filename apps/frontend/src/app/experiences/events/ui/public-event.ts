@@ -2,7 +2,14 @@ import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, workspaceTimeZone, type WorkspaceCurrency } from '@common';
+import {
+  ADDRESS_COUNTRIES,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  toWorkspaceCurrency,
+  workspaceTimeZone,
+  type WorkspaceCurrency,
+} from '@common';
 
 import { formatStart, formatStartAndEnd } from '../../../shared/format-in-zone';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
@@ -57,12 +64,7 @@ const FIELD_LABELS: Record<string, string> = {
   notes: 'Notes / message',
 };
 
-const COUNTRY_OPTIONS = [
-  { value: 'CA', label: 'Canada' },
-  { value: 'US', label: 'United States' },
-  { value: 'GB', label: 'United Kingdom' },
-  { value: 'AU', label: 'Australia' },
-] as const;
+const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code, label: name }));
 
 /**
  * Unauthenticated public event page served at /e/:slug (event RSVP) and /v/:slug (volunteer

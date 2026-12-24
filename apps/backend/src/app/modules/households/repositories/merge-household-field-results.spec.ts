@@ -270,6 +270,30 @@ describe('field results of a merged household', () => {
       expect(await attempted(turf)).toBe(0);
     });
 
+    it('a household survey recorded before the undone result stays', async () => {
+      const turf = await addTurf('canvass', [kept, removed]);
+      const survey = {
+        type: 'survey',
+        payload: {
+          household_id: removed,
+          person_id: null,
+          support: 'supporter',
+          issues: [],
+          wants_volunteer: false,
+          wants_yard_sign: false,
+          yard_sign_delivered: false,
+          set_dnc: false,
+          subscribe: false,
+        },
+      } as const;
+      await record(turf, survey, minutesAgo(30));
+      await record(turf, refused(removed), minutesAgo(20));
+      await record(turf, undo(removed), minutesAgo(19));
+      await record(turf, refused(kept), minutesAgo(40));
+      await merge();
+      expect(await phone(turf)).toMatchObject([{ id: kept, hh_survey: { support: 'supporter' } }]);
+    });
+
     it('control: a turf where only the removed household was visited keeps its record as it is', async () => {
       const turf = await addTurf('canvass', [removed]);
       await record(turf, refused(removed), minutesAgo(20));

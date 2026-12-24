@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { trackRequestScope } from '../../../lib/request-scope';
@@ -114,30 +114,25 @@ describe('confirming a code, and approving from the organizer page', () => {
     return { tenantId, link, personId, userId, householdId };
   }
 
-  const post = async (url: string, payload: object) => {
-    const res = await app.inject({ method: 'POST', url, payload });
+  const post = async (url: string, payload: object, remoteAddress = '127.0.0.1') => {
+    const res = await app.inject({ method: 'POST', url, payload, remoteAddress });
     return { status: res.statusCode, body: res.json() };
   };
   const volunteers = (tenantId: string) =>
     db.selectFrom('companion_volunteers').selectAll().where('tenant_id', '=', tenantId).orderBy('id').execute();
   const sessions = (tenantId: string) =>
     db.selectFrom('companion_sessions').selectAll().where('tenant_id', '=', tenantId).execute();
+  /** The code as the email job would send it. */
+  const sentCode = async (w: Workspace): Promise<string> => {
+    const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', w.tenantId).execute();
+    const code = /\b(\d{6})\b/.exec(jobs.map((job) => JSON.stringify(job.payload)).join(' '))?.[1];
+    if (!code) throw new Error('no code was queued to be sent');
+    return code;
+  };
 
   describe('POST /verify/confirm', () => {
     const start = (w: Workspace) => post('/verify/start', { kind: 'turf', token: w.link, channel: 'email' });
     const confirm = (w: Workspace, code: string) => post('/verify/confirm', { kind: 'turf', token: w.link, code });
-    /** The code as the email job would send it. */
-    const sentCode = async (w: Workspace): Promise<string> => {
-      const jobs = await db
-        .selectFrom('background_jobs')
-        .select('payload')
-        .where('tenant_id', '=', w.tenantId)
-        .execute();
-      const code = /\b(\d{6})\b/.exec(jobs.map((job) => JSON.stringify(job.payload)).join(' '))?.[1];
-      if (!code) throw new Error('no code was queued to be sent');
-      return code;
-    };
-
     it('gives the device a session that still waits for approval, and stores only its hash', async () => {
       const w = await workspace();
       const started = await start(w);
@@ -183,6 +178,63 @@ describe('confirming a code, and approving from the organizer page', () => {
     it('answers 404 for a link that does not exist', async () => {
       const res = await post('/verify/confirm', { kind: 'turf', token: generateToken(), code: '123456' });
       expect(res).toEqual({ status: 404, body: { error: 'This link is not active.' } });
+    });
+  });
+
+  // Everyone at a launch on one venue's wifi shares an address, and a waiting phone keeps asking.
+  describe('more requests from one address than it may send', () => {
+    const PER_ADDRESS = 300;
+    const MINUTE = 60_000;
+
+    beforeEach(() => {
+      // Only the clock: the database driver needs real timers.
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Asks for the state of a malformed link, which is answered without the database. */
+    const ask = async (remoteAddress: string): Promise<number> =>
+      (await app.inject({ method: 'GET', url: '/access?kind=turf&token=abc', remoteAddress })).statusCode;
+
+    it('refuses only the excess when more phones wait than the limit fits', async () => {
+      const phones = 110;
+      const minutes = 5;
+      // Each phone asks three times a minute.
+      const requests = phones * 3 * minutes;
+      const start = Date.now();
+      let answered = 0;
+      for (let i = 0; i < requests; i++) {
+        vi.setSystemTime(start + Math.floor((i * MINUTE * minutes) / requests));
+        if ((await ask('203.0.113.10')) === 200) answered++;
+      }
+      expect(answered).toBeGreaterThanOrEqual(PER_ADDRESS * (minutes - 1));
+      expect(answered).toBeLessThanOrEqual(PER_ADDRESS * minutes);
+    });
+
+    it('answers an address no more often than the limit, however often it asks', async () => {
+      const address = '203.0.113.11';
+      const answers: number[] = [];
+      for (let i = 0; i < PER_ADDRESS * 2; i++) answers.push(await ask(address));
+      expect(answers.filter((status) => status === 200)).toHaveLength(PER_ADDRESS);
+      vi.setSystemTime(Date.now() + MINUTE);
+      expect(await ask(address)).toBe(200);
+    });
+
+    it('stops guessing at a code after five tries, also when each try comes from another address', async () => {
+      const w = await workspace();
+      const link = { kind: 'turf', token: w.link };
+      expect((await post('/verify/start', { ...link, channel: 'email' })).status).toBe(200);
+      const code = await sentCode(w);
+      const wrong = code === '000000' ? '000001' : '000000';
+      for (let i = 0; i < 5; i++) {
+        const tried = await post('/verify/confirm', { ...link, code: wrong }, `203.0.113.${20 + i}`);
+        expect(tried).toEqual({ status: 400, body: { error: "That code didn't match. Check it and try again." } });
+      }
+      const right = await post('/verify/confirm', { ...link, code }, '203.0.113.30');
+      expect(right).toEqual({ status: 400, body: { error: 'Too many attempts. Request a new code.' } });
+      expect(await sessions(w.tenantId)).toEqual([]);
     });
   });
 

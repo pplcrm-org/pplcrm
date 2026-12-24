@@ -148,6 +148,23 @@ describe('htmlToPlainText', () => {
     );
   });
 
+  // A13-1. One link that is not closed must not swallow the next, and thousands took minutes.
+  it('reads the next link after one that is not closed, in linear time', () => {
+    expect(htmlToPlainText('<a href="https://a.com">One <a href="https://b.com">Two</a>')).toBe(
+      'One Two (https://b.com)',
+    );
+    const unclosed = '<a href="https://a.com">x'.repeat(20_000);
+    const started = performance.now();
+    expect(htmlToPlainText(unclosed)).toBe('x'.repeat(20_000));
+    expect(performance.now() - started).toBeLessThan(5_000); // the old pattern needed many minutes
+  });
+
+  it('keeps the address of a link that has ">" inside a value', () => {
+    expect(htmlToPlainText('<a title="a > b" href="https://a.com/?q=x>y">Results</a>')).toBe(
+      'Results (https://a.com/?q=x>y)',
+    );
+  });
+
   it('does not duplicate a link whose text already is the url, and drops non-http hrefs', () => {
     expect(htmlToPlainText('<a href="https://a.com">https://a.com</a>')).toBe('https://a.com');
     expect(htmlToPlainText('<a href="mailto:x@y.com">Write us</a>')).toBe('Write us');
