@@ -240,6 +240,10 @@ export class TasksRepo extends BaseRepository<'tasks'> {
           if (colId === TASK_OPEN_FIRST_SORT) {
             return q.orderBy(sql`(tasks.status IN (${sql.join([...TASK_OPEN_STATUSES])})) IS NOT TRUE`, sort);
           }
+          // Tasks without a due date come last in either direction.
+          if (colId === 'due_at') {
+            return q.orderBy('tasks.due_at', (ob) => (sort === 'desc' ? ob.desc().nullsLast() : ob.asc().nullsLast()));
+          }
           return colId === 'position' || colId === 'created_at' ? q.orderBy(`tasks.${colId}`, sort) : q;
         }, qb),
       )

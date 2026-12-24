@@ -405,10 +405,10 @@
               class="card border border-base-200 bg-base-50/50 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div class="space-y-1">
-                <h4 class="text-xs font-bold text-base-content/90">Address fingerprints maintenance</h4>
+                <h4 class="text-xs font-bold text-base-content/90">Check addresses for duplicates</h4>
                 <p class="text-xs text-base-content/50">
-                  Recompute address fingerprints for duplicate matching. Use this if address normalization rules have
-                  changed.
+                  Compares every household address again. Use this if households at the same address are not listed as
+                  duplicates. You can do this once a month.
                 </p>
                 @if (isFingerprintRecomputeCooldown() && fingerprintRecomputeNextAvailable()) {
                 <p class="text-xs text-warning mt-1 font-medium">
@@ -424,7 +424,7 @@
               >
                 @if (recomputingFingerprints()) {
                 <span class="loading loading-spinner loading-xs mr-2"></span>
-                } Recompute fingerprints
+                } Check addresses
               </button>
             </div>
           </div>

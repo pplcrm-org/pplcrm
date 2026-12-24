@@ -15,8 +15,26 @@
   </div>
   <div pc-actions-suffix class="flex items-center gap-2">
     @if (email(); as em) { @if (em.status === 'scheduled') {
-    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="cancelSchedule()">Cancel schedule</button>
-    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="sendNow()">Send now</button>
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="scheduleAction() !== null"
+      (click)="cancelSchedule()"
+    >
+      @if (scheduleAction() === 'cancel') {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Cancel schedule
+    </button>
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="scheduleAction() !== null"
+      (click)="sendNow()"
+    >
+      @if (scheduleAction() === 'send') {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Send now
+    </button>
     } @if (em.status === 'paused') {
     <button
       type="button"

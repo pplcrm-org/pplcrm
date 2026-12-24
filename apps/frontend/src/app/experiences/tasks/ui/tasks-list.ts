@@ -52,6 +52,25 @@ const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAYS_PER_WEEK = 7;
 
+const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
+
+/** Position of the priority, most pressing first; a task without one comes last. */
+function priorityRank(priority: string | null): number {
+  const index = PRIORITY_ORDER.indexOf(String(priority ?? '').toLowerCase());
+  return index < 0 ? PRIORITY_ORDER.length : index;
+}
+
+/** The earliest due date first and tasks without one last, then by priority, then oldest first. */
+function byDueDate(a: ListTask, b: ListTask): number {
+  const [dueA, dueB] = [dueDateKey(a.due_at), dueDateKey(b.due_at)];
+  if (dueA !== dueB) {
+    if (!dueA) return 1;
+    if (!dueB) return -1;
+    return dueA < dueB ? -1 : 1;
+  }
+  return priorityRank(a.priority) - priorityRank(b.priority) || a.id.localeCompare(b.id, undefined, { numeric: true });
+}
+
 @Component({
   selector: 'pc-tasks-list',
   imports: [SentenceLabelPipe, Icon, TabBar],
@@ -93,9 +112,10 @@ export class TasksList implements OnInit {
         this.svc.getAll({
           limit: 1000,
           columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
-          // Which tasks fit in the limit. The list itself is in the order the tasks were made.
+          // Which tasks fit in the limit: the open ones that are due first.
           sortModel: [
             { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+            { colId: 'due_at', sort: 'asc' },
             { colId: 'created_at', sort: 'desc' },
           ],
         }),
@@ -107,9 +127,7 @@ export class TasksList implements OnInit {
       this.counts.set(counts);
 
       const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      this.tasks.set(
-        rows.map((r) => this.toListTask(r)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
-      );
+      this.tasks.set(rows.map((r) => this.toListTask(r)).sort(byDueDate));
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.flashNewTask();
     },

@@ -638,22 +638,12 @@
         </button>
       </pc-empty-state>
     </div>
-    } @else if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
+    } @else if (hasLoaded() && anyFilterActive() && !visibleTableRows().length) {
     <div class="sticky left-0 bg-base-100 px-4 py-2">
       <!-- `bordered` off: the table shell already frames this (see pc-empty-state). -->
-      <pc-empty-state
-        [bordered]="false"
-        icon="funnel"
-        i18n-title="Datagrid|Heading when filter returned no results@@datagrid.filterEmptyState.heading"
-        title="No results match your filters"
-      >
-        <button
-          type="button"
-          class="btn btn-outline btn-primary btn-sm mt-1"
-          (click)="clearAllFilters()"
-          i18n="Datagrid|Button clearing filters from the empty state@@datagrid.filterEmptyState.clear"
-        >
-          Clear all filters
+      <pc-empty-state [bordered]="false" icon="funnel" [title]="noMatchTitle()">
+        <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="clearAllFilters()">
+          {{ clearNoMatchLabel() }}
         </button>
       </pc-empty-state>
     </div>
@@ -666,7 +656,7 @@
         entityNoun exactly like the toolbar button. Grids with no addRoute simply omit it.
       -->
       <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
-        @if (addRoute()) {
+        @if (addRoute() && !listId()) {
         <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
           <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
           <span>{{ addLabel() }}</span>

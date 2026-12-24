@@ -64,7 +64,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         items: [
           'Open **Columns** and uncheck the fields you want to hide.',
           'Drag a column edge to resize it.',
-          'If you see “No results match these filters”, select **Clear all filters** to see the full grid.',
+          'If you see “No people match” with your search or filters, select the button under it to clear them and see the full grid.',
           'If you see “We couldn’t load” in place of the rows, select **Try again**. Your records have not changed.',
         ],
       },

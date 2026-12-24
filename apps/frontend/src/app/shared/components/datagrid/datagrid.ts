@@ -22,6 +22,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
 import { SEARCH_TYPING_PAUSE_MS, SearchService } from '@frontend/services/api/search-service';
+import { CachedPageShownService } from '@frontend/routing/cached-page-shown.service';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -193,6 +194,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Injected Services
   public readonly alertSvc = inject(AlertService);
   private readonly dateFormatSvc = inject(DateFormatService);
+  private readonly pageShown = inject(CachedPageShownService);
   private readonly dataSvc = inject(DataGridDataService);
   private readonly filtersSvc = inject(DataGridFiltersService);
   private readonly selSvc = inject(DataGridSelectionService);
@@ -252,7 +254,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       !this.isLoading() &&
       !this.showLoadError() &&
       this.totalCountAll() === 0 &&
-      !this.hasActiveFilters(),
+      !this.anyFilterActive(),
   );
   /**
    * The latest load failed and there are no earlier rows to keep showing. Nothing is known about
@@ -271,14 +273,16 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.hasActiveAdvancedFilters(),
   );
 
-  /** True when anything — including the list filter — is narrowing the results. */
-  public readonly anyFilterActive = computed(
-    () =>
-      this.hasActiveFilters() ||
-      this.selectedListId() !== null ||
-      this.selectedNarrowType() !== null ||
-      this.searchTerm().trim() !== '',
+  /** True when a filter other than the search is narrowing the results. */
+  private readonly hasOtherFilters = computed(
+    () => this.hasActiveFilters() || this.selectedListId() !== null || this.selectedNarrowType() !== null,
   );
+
+  /**
+   * True when anything the user chose — a search, a filter or a list — is narrowing the results. The
+   * list of a page that shows one list's members (the `listId` input) does not count.
+   */
+  public readonly anyFilterActive = computed(() => this.hasOtherFilters() || this.searchTerm().trim() !== '');
 
   /** Every active filter as a named, individually removable chip. */
   public readonly filterChips = computed<GridFilterChip[]>(() => {
@@ -471,16 +475,32 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private readonly emptyText = computed(() =>
     this.archiveMode() ? this.config.messages.archiveEmpty : this.config.messages.empty,
   );
-  public readonly emptyStateTitle = computed(
-    () => this.emptyText()?.title ?? (this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet'),
-  );
-  public readonly emptyStateHint = computed(
-    () =>
+  public readonly emptyStateTitle = computed(() => {
+    // The page shows one list's members. The workspace may hold many records that are not in it.
+    if (this.listId()) return `No ${this.recordsWord} in this list`;
+    return this.emptyText()?.title ?? (this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet');
+  });
+  public readonly emptyStateHint = computed(() => {
+    if (this.listId()) return undefined;
+    return (
       this.emptyText()?.hint ??
       (this.hasEntityNoun
         ? `Your ${this.entityNounPlural} will appear here once you add the first one.`
-        : 'Records will appear here once you add the first one.'),
-  );
+        : 'Records will appear here once you add the first one.')
+    );
+  });
+  private readonly recordsWord = this.hasEntityNoun ? this.entityNounPlural : 'records';
+  /** Shown when a search or a filter matched nothing: names the search when there is one. */
+  protected readonly noMatchTitle = computed(() => {
+    const searched = this.searchTerm() ? this.searchSvc.typedText().trim() || this.searchTerm() : '';
+    if (!searched) return `No ${this.recordsWord} match your filters`;
+    const alsoFiltered = this.hasOtherFilters() ? ' and your filters' : '';
+    return `No ${this.recordsWord} match “${searched}”${alsoFiltered}`;
+  });
+  protected readonly clearNoMatchLabel = computed(() => {
+    if (!this.searchTerm()) return 'Clear all filters';
+    return this.hasOtherFilters() ? 'Clear search and filters' : 'Clear search';
+  });
   protected readonly loadErrorTitle = this.hasEntityNoun
     ? `We couldn’t load your ${this.entityNounPlural}`
     : 'We couldn’t load this list';
@@ -941,6 +961,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.tagSearch.set('');
     });
 
+    // This grid's page is on screen, for the first time or again from the cache: a search typed for
+    // another list does not apply here.
+    effect(() => {
+      this.pageShown.count();
+      if (!this.ignoreGlobalSearch()) untracked(() => this.searchSvc.showList());
+    });
+
     // React to global search (SSRM: trigger server-side filter)
     effect(() => {
       const quickFilterText = this.searchTerm();
@@ -1065,7 +1092,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
 
     // Tell the navbar a grid is consuming the search term on this page (⌘K = filter).
-    if (!this.ignoreGlobalSearch()) this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
+    if (!this.ignoreGlobalSearch()) {
+      this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
+      this.searchSvc.showList();
+    }
 
     void (async () => {
       this.undoMgr.initialize(this);

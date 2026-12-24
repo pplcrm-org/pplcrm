@@ -22,6 +22,8 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
 import { isServerUnreachable } from '../../../services/api/user-message';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { confirmDiscard, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { CompaniesService } from '../../companies/services/companies-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { ListsService } from '../../lists/services/lists-service';
@@ -101,6 +103,7 @@ export class ImportWizard {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
+  private readonly dialogs = inject(ConfirmDialogService);
   private readonly personsService = inject(PersonsService);
   private readonly companiesService = inject(CompaniesService);
   private readonly householdsService = inject(HouseholdsService);
@@ -335,7 +338,19 @@ export class ImportWizard {
       this.destroyed = true;
       this.clearPoll();
     });
+    warnBeforeTabCloses(() => this.hasUnsentFile());
     void this.loadExistingListNames();
+  }
+
+  /** A file is chosen and not imported yet. Leaving loses it, the column mapping and the choices made. */
+  private readonly hasUnsentFile = computed(() => this.fileName() !== null && this.run().status === 'idle');
+
+  public canDeactivate(): boolean | Promise<boolean> {
+    if (!this.hasUnsentFile()) return true;
+    return confirmDiscard(
+      this.dialogs,
+      `“${this.fileName()}” is not imported yet. The file and the choices you made for it will be lost.`,
+    );
   }
 
   /** Switch record type — remaps the already-parsed headers with the new type's heuristic. */

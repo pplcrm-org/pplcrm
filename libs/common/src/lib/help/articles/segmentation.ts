@@ -94,7 +94,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'static', text: 'Static lists keep the original members' },
       {
         kind: 'p',
-        text: 'A static list saves the people or households that match when you create it. After that, you add or remove members yourself. Use a static list to keep a record of who attended an event.',
+        text: 'A static list saves the people or households that match when you create it. It does not change when their details change. An automation can add people to it with its **Add to list** step. Use a static list to keep a record of who attended an event.',
       },
       { kind: 'h2', id: 'built-in', text: 'The two lists you always have' },
       {

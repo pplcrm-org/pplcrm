@@ -42,6 +42,13 @@ create button derives its label from it as **"New {noun}"** ("New person", "New 
 without it the button says just "New" (a UX-guidelines violation, §4b). The same nouns feed
 the export menu label and bulk-action messages.
 
+**The bulk bar offers "Add tag" only when the entity service sets `supportsTags = true`**
+(`AbstractAPIService`, false by default; People and Households set it).
+
+**The toolbar search text belongs to one list.** `SearchService.showList()` clears it when another
+list is shown and restores it when returning from a list's own detail page, so a term typed on
+People never filters Donations.
+
 Simple grid: `teams-grid.ts`. Full-featured grid (tag options, custom delete confirm, loading
 gate): `persons-grid.ts`. Every grid's `(importCSV)` handler navigates to the shared CSV import
 wizard (`/imports/new?type=people|companies|households|tasks`, spec §17) — the old in-grid

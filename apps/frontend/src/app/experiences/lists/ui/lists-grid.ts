@@ -66,8 +66,8 @@ function escapeHtml(value: string): string {
 
       <!-- Footer explainer (verbatim §8): narrates what each list type does. -->
       <p class="text-xs leading-relaxed text-base-content/60">
-        Smart lists update automatically as people and households change. Static lists keep the original matches until
-        you add or remove members. Open a list to see its members, newsletters and history.
+        Smart lists update automatically as people and households change. Static lists keep the original matches. Open a
+        list to see its members, newsletters and history.
       </p>
     </div>
   `,

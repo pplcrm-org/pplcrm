@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import type { FieldTree } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -73,7 +73,10 @@ export class NewsletterAddContentStepComponent {
 
   // --- Test send ------------------------------------------------------------
 
+  protected readonly sendingTest = signal(false);
+
   protected async sendTestEmail(): Promise<void> {
+    if (this.sendingTest()) return;
     const raw = this.regularPayload();
     const to = this.authSvc.getUser()?.email;
     if (!to) {
@@ -81,6 +84,7 @@ export class NewsletterAddContentStepComponent {
       return;
     }
     const subject = raw.subject || 'Your newsletter';
+    this.sendingTest.set(true);
     try {
       await this.newslettersSvc.sendTest({
         subject,
@@ -94,6 +98,8 @@ export class NewsletterAddContentStepComponent {
       this.alertSvc.showSuccess(`Sent a test of "${subject}" to ${to}`);
     } catch (err) {
       this.alertSvc.showError(errorMessage(err, 'We could not send the test email. Try again.'));
+    } finally {
+      this.sendingTest.set(false);
     }
   }
 }

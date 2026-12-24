@@ -17,7 +17,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due today, Coming up, No due date, and Done headings. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
+          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due today, Coming up, No due date, and Done headings. Within a group, the task due first is at the top, and tasks due on the same day are ordered by priority. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
           '[Task board](/tasks/board) shows one column per status: To do, In progress, Waiting, Done. Drag a card to another column to change its status, or drag it up and down within a column to set the order you want; the order sticks. Prefer the keyboard? The ‹ › buttons on a card still move it one column and dim at either end of the row. Jump to the board anytime with `g` then `b`.',
           'Select **Open board** or **Open list** in the header to switch views.',
         ],

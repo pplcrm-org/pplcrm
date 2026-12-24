@@ -101,6 +101,8 @@ export class UsersPageComponent implements OnInit {
   protected readonly flashedId = signal<string | null>(null);
   /** Rows with an in-flight role change; their select is disabled while saving. */
   protected readonly savingIds = signal<ReadonlySet<string>>(new Set());
+  /** Users whose password reset email is being sent. */
+  protected readonly resettingIds = signal<ReadonlySet<string>>(new Set());
 
   protected readonly currentUserId = computed(() => {
     const id = this.auth.getUser()?.id;
@@ -309,12 +311,16 @@ export class UsersPageComponent implements OnInit {
   }
 
   protected async sendPasswordReset(row: UserRow): Promise<void> {
+    if (this.resettingIds().has(row.id)) return;
+    this.resettingIds.update((ids) => new Set(ids).add(row.id));
     try {
       await this.users.adminTriggerPasswordReset(row.id);
       this.alerts.showSuccess(`Password reset email sent to ${row.email}`);
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'Unable to send the reset email';
+      const message = err instanceof Error && err.message ? err.message : 'We couldn’t send the reset email.';
       this.alerts.showError(message);
+    } finally {
+      this.resettingIds.update((ids) => new Set([...ids].filter((id) => id !== row.id)));
     }
   }
 

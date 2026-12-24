@@ -23,6 +23,7 @@ import { TeamsService } from '../../teams/services/teams-service';
 
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { confirmDiscard, joinWithAnd, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -149,7 +150,24 @@ export class TaskView {
   protected readonly statuses = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
 
+  /** What was typed for this task and is not stored, in words the user reads. */
+  private readonly unsavedText = computed(() => {
+    const parts: string[] = [];
+    if (this.isEditingDetails() && this.tempDetails() !== (this.task()?.details || '')) parts.push('description');
+    if (this.newComment().trim()) parts.push('comment');
+    if (this.subtaskName().trim()) parts.push('subtask');
+    if (this.attName().trim() || this.attUrl().trim()) parts.push('attachment');
+    return parts;
+  });
+
+  public canDeactivate(): boolean | Promise<boolean> {
+    const parts = this.unsavedText();
+    if (parts.length === 0) return true;
+    return confirmDiscard(this.dialogs, `The ${joinWithAnd(parts)} you typed for ${this.pageTitle()} will be lost.`);
+  }
+
   constructor() {
+    warnBeforeTabCloses(() => this.unsavedText().length > 0);
     // Track id() so record navigation (prev/next reuses this component) reloads the task.
     effect(() => {
       const currentId = this.id();
@@ -546,6 +564,8 @@ export class TaskView {
         if (deleted) {
           this.tasks.triggerRefresh();
           this.alertSvc.showSuccess('Task deleted.');
+          // The text belonged to a task that is gone, so leaving must not ask about it.
+          this.discardTypedText();
           void this.router.navigate(['/tasks']);
         } else {
           this.alertSvc.showError('We couldn’t delete this task.');

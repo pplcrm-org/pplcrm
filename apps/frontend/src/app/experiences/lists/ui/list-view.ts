@@ -116,7 +116,7 @@ export class ListView implements OnDestroy {
     try {
       this.refreshing.set(true);
       await this.lists.refreshList(this.id(), QUIET);
-      this.alerts.showSuccess('Refresh job scheduled in background');
+      this.alerts.showSuccess('Refreshing this list. New members appear shortly.');
       this.pollRefreshStatus();
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not refresh the list. Please try again.'));

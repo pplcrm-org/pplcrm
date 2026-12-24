@@ -203,7 +203,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
           '**Teams & access**: default role for invitations and the MFA requirement.',
-          '**Data & duplicates**: maintenance for the address matching behind duplicate detection. Recomputing address fingerprints is worth doing if your addresses were imported oddly and duplicates are being missed; it is available once a month.',
+          '**Data & duplicates**: **Check addresses** compares every household address again. Use it if households at the same address are not listed as duplicates. You can do this once a month.',
           '**Communications**: default from-name and from-address (only an address on a domain you have verified, or your workspace’s own pplCRM address), reply-to, the newsletter footer disclaimer, and double opt-in for web-form subscribers.',
           '**Email sync**: connect your email provider so incoming and outgoing email syncs into your pplCRM inbox.',
           '**Domain verification**: the DNS records (SPF, DKIM, DMARC) that let you send email from your own domain.',

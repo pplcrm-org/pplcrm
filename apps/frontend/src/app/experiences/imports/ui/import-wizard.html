@@ -288,8 +288,13 @@
             <span class="font-mono text-base-content/70">{{ match.email }}</span>
             <pc-icon name="arrow-right-start-on-rectangle" class="text-base-content/30" [size]="4"></pc-icon>
             @if (match.slug) {
-            <a [routerLink]="['/people', match.slug]" class="link link-primary underline decoration-primary/40"
-              >{{ match.name }}</a
+            <!-- A new tab, because leaving this page loses the file and the column mapping. -->
+            <a
+              [routerLink]="['/people', match.slug]"
+              target="_blank"
+              rel="noopener"
+              class="link link-primary underline decoration-primary/40"
+              >{{ match.name }}<span class="sr-only"> (opens in a new tab)</span></a
             >
             } @else {
             <span class="text-base-content">{{ match.name }}</span>

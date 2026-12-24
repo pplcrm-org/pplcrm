@@ -821,19 +821,20 @@ export class WorkflowFormComponent implements OnInit {
 
   protected async cancelEnrollment(enrollmentId: string): Promise<void> {
     const confirmed = await this.dialogs.confirm({
-      title: 'Cancel enrollment',
-      message: 'Stop this contact’s progress through the sequence?',
-      variant: 'warning',
-      confirmText: 'Cancel enrollment',
+      title: 'Stop this automation for this person?',
+      message: 'They get no further steps of this automation. It goes on for everybody else.',
+      variant: 'danger',
+      confirmText: 'Stop for this person',
+      cancelText: 'Keep it running',
     });
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
       await this.workflowsSvc.cancelEnrollment(enrollmentId);
-      this.alertSvc.showSuccess('Enrollment cancelled');
+      this.alertSvc.showSuccess('Stopped for this person');
       void this.loadEnrollments();
     } catch {
-      this.alertSvc.showError('Could not cancel the enrollment.');
+      this.alertSvc.showError('We couldn’t stop the automation for this person.');
     } finally {
       end();
     }

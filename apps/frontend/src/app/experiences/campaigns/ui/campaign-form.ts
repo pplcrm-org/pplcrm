@@ -417,6 +417,8 @@ export class CampaignFormComponent implements OnInit {
   /** Fills the office title from the jurisdiction's own list; the field stays free text. */
   protected useOfficeTitle(title: string): void {
     this.payload.update((p) => ({ ...p, office_title: title }));
+    // Setting the value does not mark the field as changed, so Save stayed off and leaving lost it.
+    this.form.office_title().markAsDirty();
   }
 
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {

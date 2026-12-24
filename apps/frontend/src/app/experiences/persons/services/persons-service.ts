@@ -18,6 +18,7 @@ import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 @Service()
 export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsType> {
   protected override readonly endpointName = 'persons';
+  public override readonly supportsTags = true;
 
   private readonly campaignContext = inject(CampaignContextService);
 

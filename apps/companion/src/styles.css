@@ -8,6 +8,9 @@
    truth in libs/uxcommon. */
 @import '../../../libs/uxcommon/src/styles/themes.css';
 
+/* Readable text, label and field-border colours, shared with the CRM. */
+@import '../../../libs/uxcommon/src/styles/readable.css';
+
 html,
 body {
   height: 100vh;

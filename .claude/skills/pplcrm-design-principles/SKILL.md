@@ -201,10 +201,14 @@ surfaces `#0b1220`–`#1a2b45`). Every token differs between them, which is exac
   `--color-neutral` is nearly the page colour in dark and dims nothing — use `--color-scrim`.
 - **Fill shade and text shade are separate tokens.** `--color-success/warning/info` are fills and
   too pale to read as text on white. `--color-*-text` in `themes.css` holds the readable shade, and
-  the last `@layer utilities` block in `apps/frontend/src/styles.css` applies it to `text-success`,
-  `text-warning`, `text-info`, status badges and `btn-outline` automatically. Keep writing the
-  normal class names. A notice is a tint, never a solid fill:
+  `libs/uxcommon/src/styles/readable.css` (loaded by the CRM and the companion app, not the website)
+  applies it to `text-success`, `text-warning`, `text-info`, status badges and `btn-outline`
+  automatically. Keep writing the normal class names. A notice is a tint, never a solid fill:
   `alert border border-warning/30 bg-warning/10 text-base-content`.
+- **Muted text has a floor.** The same file draws `text-base-content/40` to `/60` at the lightest
+  opacity that still reads at 4.5:1 (`--muted-text`, `--muted-text-strong`), and field borders at
+  3:1 (`--field-border`). So `/40`, `/45` and `/50` look the same on text: use weight or size for
+  hierarchy, not a paler shade. Icons keep their own opacity. `readable.spec.ts` calculates it.
 - **Set every content token in both blocks.** DaisyUI silently derives any token a theme omits,
   and its guesses are not safe: the dark theme's omitted `--color-primary-content` derived to a
   near-white, giving 2.2:1 on the azure primary. Omitting `color-scheme` is worse — DaisyUI
