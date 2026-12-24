@@ -187,6 +187,7 @@ apps/
                 email-comments.html
                 email-comments.ts
               email-compose/
+                compose-sender.ts
                 email-compose.html
                 email-compose.ts
               email-create-task-dialog/
@@ -240,6 +241,7 @@ apps/
               forms-page.html
               forms-page.ts
               public-form.ts
+            form-target-lists.ts
             forms-url-matcher.ts
           fundraising/
             ui/
@@ -435,7 +437,9 @@ apps/
             storage/
               storage-settings.html
               storage-settings.ts
+            mailbox-campaign.ts
             mailbox-connect-error.ts
+            mailbox-return-address.ts
             personal-settings-redirect.ts
             settings-page.html
             settings-page.ts
@@ -693,6 +697,7 @@ apps/
           services/
             currency.service.ts
             date-format.service.ts
+          changed-values.ts
           csv-download.ts
           delete-title.ts
           dollars-to-cents.ts
@@ -705,6 +710,7 @@ apps/
           public-pages.ts
           saved-form.ts
           tab-in-address.ts
+          workspace-zone.ts
         testing/
           many-lists.ts
           pretend-time-zone.ts

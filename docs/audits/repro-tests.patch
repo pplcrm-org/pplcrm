@@ -1,0 +1,1564 @@
+diff --git a/apps/backend/src/app/modules/persons/services/save-after-merge.audit01.spec.ts b/apps/backend/src/app/modules/persons/services/save-after-merge.audit01.spec.ts
+new file mode 100644
+index 000000000..c2f35dfd9
+--- /dev/null
++++ b/apps/backend/src/app/modules/persons/services/save-after-merge.audit01.spec.ts
+@@ -0,0 +1,117 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import { BaseRepository } from '../../../lib/base.repo';
++import {
++  addRecord,
++  removeMergeWorkspace,
++  seedMergeWorkspace,
++  type MergeWorkspace,
++} from '../../../lib/test-utils/merge-workspace';
++import { CompaniesController } from '../../companies/controller';
++import { HouseholdsController } from '../../households/controller';
++import { PersonsService } from './persons.service';
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the private db handle
++const db = (BaseRepository as any)._db;
++
++/** Audit 01 reproductions A01-2 and A01-4: they assert the correct behaviour, so they fail today. */
++describe('saving a record (audit 01)', () => {
++  let w: MergeWorkspace;
++  beforeEach(async () => {
++    w = await seedMergeWorkspace();
++  });
++  afterEach(async () => removeMergeWorkspace(w));
++
++  const service = new PersonsService();
++
++  const outcome = (p: Promise<unknown>): Promise<string> =>
++    p.then(
++      () => 'reported as saved',
++      () => 'refused',
++    );
++
++  const activityOf = (entity: string, id: string): Promise<{ activity: string; metadata: unknown }[]> =>
++    db
++      .selectFrom('user_activity')
++      .select(['activity', 'metadata'])
++      .where('tenant_id', '=', w.tenantId)
++      .where('entity', '=', entity)
++      .where('entity_id', '=', id)
++      .orderBy('id')
++      .execute();
++
++  it('control: a save of a person who exists is stored', async () => {
++    const id = await addRecord(w, 'persons');
++    expect(await outcome(service.updatePerson(id, { mobile: '416 555 0100' }, w.auth))).toBe('reported as saved');
++    const row = await db.selectFrom('persons').select('mobile').where('id', '=', id).executeTakeFirstOrThrow();
++    expect(row.mobile).toBeTruthy();
++  });
++
++  it('A01-2: a save of a person who was merged into another meanwhile is refused', async () => {
++    const [kept, removed] = [await addRecord(w, 'persons'), await addRecord(w, 'persons')];
++    await service.mergePersons({ target_id: kept, source_id: removed }, w.auth);
++    const before = (await activityOf('persons', removed)).length;
++    const said = await outcome(service.updatePerson(removed, { mobile: '416 555 0100' }, w.auth));
++    const after = (await activityOf('persons', removed)).length;
++    expect({ said, entriesForTheMissingPerson: after - before }).toEqual({
++      said: 'refused',
++      entriesForTheMissingPerson: 0,
++    });
++  });
++
++  it('A01-2: a save of a company that was deleted meanwhile is refused', async () => {
++    const id = await addRecord(w, 'companies');
++    const companies = new CompaniesController();
++    await companies.deleteMany(w.tenantId, [id]);
++    const row = { phone: '416 555 0100', updatedby_id: w.userId };
++    expect(await outcome(companies.update({ tenant_id: w.tenantId, id, row }))).toBe('refused');
++  });
++
++  it('control: a new address of one household replaces its fingerprint', async () => {
++    const id = await addRecord(w, 'households', { street1: 'Old Rd', address_fp_full: 'old address' });
++    const row = { street_num: '12', street1: 'Main St', city: 'Toronto', updatedby_id: w.userId };
++    await new HouseholdsController().update({ tenant_id: w.tenantId, id, row });
++    const stored = await db
++      .selectFrom('households')
++      .select('address_fp_full')
++      .where('id', '=', id)
++      .executeTakeFirstOrThrow();
++    expect(stored.address_fp_full).not.toBe('old address');
++  });
++
++  it('A01-4: two households given the same street address at the same moment both get their new fingerprint', async () => {
++    const old = {
++      street_num: '1',
++      street1: 'Old Rd',
++      city: 'Toronto',
++      address_fp_full: 'old address',
++      lat: 43.65,
++      lng: -79.38,
++      geocoding_status: 'success',
++    };
++    const controller = new HouseholdsController();
++    const stale: string[] = [];
++    // The two saves overlap by chance, so the pair is tried a few times.
++    for (let i = 0; i < 10; i++) {
++      const ids = [await addRecord(w, 'households', old), await addRecord(w, 'households', old)];
++      await Promise.all(
++        ids.map((id, n) =>
++          controller.update({
++            tenant_id: w.tenantId,
++            id,
++            row: { apt: String(n + 1), street_num: String(100 + i), street1: 'Main St', updatedby_id: w.userId },
++          }),
++        ),
++      );
++      const rows = await db
++        .selectFrom('households')
++        .select(['street1', 'address_fp_full', 'geocoding_status', 'lat'])
++        .where('id', 'in', ids)
++        .execute();
++      for (const r of rows)
++        if (r.address_fp_full === 'old address')
++          stale.push(`${r.street1}, geocoding ${r.geocoding_status}, lat ${r.lat}`);
++    }
++    expect(stale).toEqual([]);
++  });
++});
+diff --git a/apps/backend/src/app/modules/zapier/webhook-after-key-revoke.audit05.spec.ts b/apps/backend/src/app/modules/zapier/webhook-after-key-revoke.audit05.spec.ts
+new file mode 100644
+index 000000000..c9d765a1e
+--- /dev/null
++++ b/apps/backend/src/app/modules/zapier/webhook-after-key-revoke.audit05.spec.ts
+@@ -0,0 +1,80 @@
++import Fastify, { type FastifyInstance } from 'fastify';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++
++import { generateApiKey, getKeyPreview, hashApiKey } from '../../lib/api-key';
++import { BaseRepository } from '../../lib/base.repo';
++import { emitDomainEvent } from '../../lib/domain-events';
++import { trackRequestScope } from '../../lib/request-scope';
++import type { AutomationWorkspace } from '../../lib/test-utils/automation-workspace';
++import { addPeople, removeWorkspace, seedAutomationWorkspace } from '../../lib/test-utils/automation-workspace';
++import { SettingsController } from '../settings/controller';
++import zapierInboundRoute from './zapier-inbound.route';
++
++/**
++ * Audit 05. A webhook is registered with an API key. The key is then revoked (or the workspace drops
++ * to a plan without the API), and a person is created.
++ */
++describe('webhooks registered with an API key that no longer works', () => {
++  // Untyped on purpose: the insert types require every column that has a database default.
++  const db = BaseRepository.dbInstance as any;
++  let app: FastifyInstance;
++  let w: AutomationWorkspace;
++  let key: string;
++
++  beforeAll(async () => {
++    app = Fastify();
++    trackRequestScope(app);
++    await app.register(zapierInboundRoute);
++    await app.ready();
++  });
++  afterAll(() => app.close());
++
++  beforeEach(async () => {
++    w = await seedAutomationWorkspace();
++    key = generateApiKey();
++    await db
++      .insertInto('workspace_api_keys')
++      .values({ tenant_id: w.tenantId, slot: 1, key_hash: hashApiKey(key), key_preview: getKeyPreview(key) })
++      .execute();
++    const res = await ask('POST', '/subscribe', {
++      event_type: 'person_created',
++      hook_url: 'https://93.184.216.34/collect',
++    });
++    expect(res.statusCode).toBe(201);
++  });
++  afterEach(async () => {
++    await db.deleteFrom('workspace_api_keys').where('tenant_id', '=', w.tenantId).execute();
++    await removeWorkspace(w);
++  });
++
++  const ask = (method: 'POST' | 'GET', url: string, payload?: object) =>
++    app.inject({ method, url, payload, headers: { authorization: `Bearer ${key}` } });
++
++  /** Creates a person event and returns how many webhook deliveries were queued for it. */
++  async function deliveriesForANewPerson(): Promise<number> {
++    const [personId] = (await addPeople(w, 'Dana')) as [string];
++    await emitDomainEvent({ type: 'person.created', tenantId: w.tenantId, personId } as any);
++    const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', w.tenantId).execute();
++    return rows.filter(
++      (r: any) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload).type === 'zapier_trigger',
++    ).length;
++  }
++
++  it('control: the webhook is called while the key works', async () => {
++    expect(await deliveriesForANewPerson()).toBe(1);
++  });
++
++  it('stops sending people to the webhook once the key is revoked', async () => {
++    await new SettingsController().revokeApiKey({ tenant_id: w.tenantId, user_id: w.userId } as any, 1);
++    expect((await ask('GET', '/me')).statusCode).toBe(401);
++
++    expect(await deliveriesForANewPerson()).toBe(0);
++  });
++
++  it('stops sending people to the webhook once the plan has no API', async () => {
++    await db.updateTable('tenants').set({ subscription_plan: 'free' }).where('id', '=', w.tenantId).execute();
++    expect((await ask('GET', '/me')).statusCode).toBe(401);
++
++    expect(await deliveriesForANewPerson()).toBe(0);
++  });
++});
+diff --git a/apps/backend/src/app/jobs/handlers/workflows-steps.audit05.spec.ts b/apps/backend/src/app/jobs/handlers/workflows-steps.audit05.spec.ts
+new file mode 100644
+index 000000000..cc8c2a0d5
+--- /dev/null
++++ b/apps/backend/src/app/jobs/handlers/workflows-steps.audit05.spec.ts
+@@ -0,0 +1,148 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++// The automation job queues its own next run; that is not what these tests are about.
++vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
++  ...(await importOriginal<object>()),
++  scheduleNextRun: vi.fn(() => Promise.resolve()),
++}));
++
++import { BaseRepository } from '../../lib/base.repo';
++import type { AutomationWorkspace } from '../../lib/test-utils/automation-workspace';
++import {
++  addAutomation,
++  addPeople,
++  makeEnrollmentsDue,
++  removeWorkspace,
++  seedAutomationWorkspace,
++} from '../../lib/test-utils/automation-workspace';
++import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
++import type { SequenceStepInput } from '../../modules/workflows/controller';
++import { WorkflowsController } from '../../modules/workflows/controller';
++import { handleProcessDripWorkflows } from './workflows.handlers';
++
++useExclusiveDbLock(DB_TEST_LOCKS.DUE_ENROLLMENTS);
++
++/** Audit 05. The "Notify team" step stands in for any step: every step kind takes the same path. */
++describe('steps of an automation with a person inside', () => {
++  // Untyped on purpose: the insert types require every column that has a database default.
++  const db = BaseRepository.dbInstance as any;
++  let w: AutomationWorkspace;
++  let personId: string;
++
++  beforeEach(async () => {
++    w = await seedAutomationWorkspace();
++    [personId] = (await addPeople(w, 'Dana')) as [string];
++  });
++  afterEach(async () => {
++    await db.deleteFrom('notifications').where('tenant_id', '=', w.tenantId).execute();
++    await removeWorkspace(w);
++  });
++
++  const notify = (message: string) => ({ kind: 'notify_team' as const, config: { notify_message: message } });
++  const wait = { kind: 'wait' as const, delay_days: 3 };
++  const enter = (workflow_id: string) =>
++    db
++      .insertInto('workflow_enrollments')
++      .values({
++        tenant_id: w.tenantId,
++        workflow_id,
++        person_id: personId,
++        current_step_number: 1,
++        next_run_at: new Date('1990-01-01T00:00:00Z'),
++      })
++      .execute();
++  const saved = (steps: object[]): SequenceStepInput[] =>
++    steps.map((s) => ({ config: null, delay_days: 0, delay_unit: 'days', ...s })) as SequenceStepInput[];
++
++  async function runToTheEnd(): Promise<void> {
++    for (let i = 0; i < 10; i++) {
++      await makeEnrollmentsDue(w);
++      await handleProcessDripWorkflows(db);
++    }
++  }
++  async function delivered(): Promise<string[]> {
++    const rows = await db
++      .selectFrom('notifications')
++      .select('message')
++      .where('tenant_id', '=', w.tenantId)
++      .orderBy('id')
++      .execute();
++    return rows.map((r: { message: string }) => r.message);
++  }
++
++  describe('saved while a person waits for step B', () => {
++    let workflowId: string;
++    beforeEach(async () => {
++      workflowId = await addAutomation(w, {
++        trigger_type: 'manual',
++        steps: [notify('A'), wait, notify('B'), notify('C')],
++      });
++      await enter(workflowId);
++      await handleProcessDripWorkflows(db);
++      expect(await delivered()).toEqual(['A']);
++    });
++
++    it('control: unchanged steps run A once, then B and C', async () => {
++      await new WorkflowsController().saveSteps(
++        w.tenantId,
++        workflowId,
++        saved([notify('A'), wait, notify('B'), notify('C')]),
++        w.userId,
++      );
++      await runToTheEnd();
++      expect(await delivered()).toEqual(['A', 'B', 'C']);
++    });
++
++    it('does not run A again when A is dragged below B', async () => {
++      await new WorkflowsController().saveSteps(
++        w.tenantId,
++        workflowId,
++        saved([wait, notify('B'), notify('A'), notify('C')]),
++        w.userId,
++      );
++      await runToTheEnd();
++      expect((await delivered()).filter((m) => m === 'A')).toEqual(['A']);
++    });
++
++    it('still runs C when C is dragged above B', async () => {
++      await new WorkflowsController().saveSteps(
++        w.tenantId,
++        workflowId,
++        saved([notify('A'), notify('C'), wait, notify('B')]),
++        w.userId,
++      );
++      await runToTheEnd();
++      expect((await delivered()).filter((m) => m === 'C')).toEqual(['C']);
++    });
++  });
++
++  describe('a "Notify team" step for the automation owner', () => {
++    async function runOf(config: object) {
++      const workflowId = await addAutomation(w, { trigger_type: 'manual', steps: [{ kind: 'notify_team', config }] });
++      await enter(workflowId);
++      await db
++        .updateTable('authusers')
++        .set({ deactivated_at: new Date() })
++        .where('id', '=', w.userId)
++        .where('tenant_id', '=', w.tenantId)
++        .execute();
++      await handleProcessDripWorkflows(db);
++      return (
++        await db
++          .selectFrom('workflow_runs')
++          .select(['status'])
++          .where('tenant_id', '=', w.tenantId)
++          .executeTakeFirstOrThrow()
++      ).status;
++    }
++
++    it('control: a deactivated user who was chosen by name makes the run fail', async () => {
++      expect(await runOf({ notify_user_id: w.userId, notify_message: 'Call them' })).toBe('failed');
++      expect(await delivered()).toEqual([]);
++    });
++
++    it('a deactivated owner makes the run fail too', async () => {
++      expect(await runOf({ notify_message: 'Call them' })).toBe('failed');
++    });
++  });
++});
+diff --git a/apps/backend/src/app/modules/persons/services/merge-person-updated.audit05.spec.ts b/apps/backend/src/app/modules/persons/services/merge-person-updated.audit05.spec.ts
+new file mode 100644
+index 000000000..abc60facc
+--- /dev/null
++++ b/apps/backend/src/app/modules/persons/services/merge-person-updated.audit05.spec.ts
+@@ -0,0 +1,50 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import { BaseRepository } from '../../../lib/base.repo';
++import type { AutomationWorkspace } from '../../../lib/test-utils/automation-workspace';
++import { addPeople, removeWorkspace, seedAutomationWorkspace } from '../../../lib/test-utils/automation-workspace';
++import { PersonsService } from './persons.service';
++
++/** Audit 05. The `person_updated` webhook, for a change that is not made on the person's page. */
++describe('the person_updated webhook', () => {
++  // Untyped on purpose: the insert types require every column that has a database default.
++  const db = BaseRepository.dbInstance as any;
++  let w: AutomationWorkspace;
++  let kept: string;
++  let removed: string;
++  let auth: any;
++
++  beforeEach(async () => {
++    w = await seedAutomationWorkspace();
++    auth = { tenant_id: w.tenantId, user_id: w.userId, session_id: '', role: 'owner' };
++    [kept, removed] = (await addPeople(w, 'Dana', 2)) as [string, string];
++    await db.updateTable('persons').set({ mobile: '4165550142' }).where('id', '=', removed).execute();
++    for (const event_type of ['person_updated', 'person_deleted'])
++      await db
++        .insertInto('zapier_subscriptions')
++        .values({ tenant_id: w.tenantId, event_type, webhook_url: 'https://hooks.example.com/t' })
++        .execute();
++  });
++  afterEach(() => removeWorkspace(w));
++
++  async function announced(): Promise<string[]> {
++    const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', w.tenantId).execute();
++    return rows
++      .filter((r: any) => r.payload.type === 'zapier_trigger')
++      .map((r: any) => r.payload.event_type)
++      .sort();
++  }
++
++  it('control: is sent when the mobile number is saved on the person', async () => {
++    await new PersonsService().updatePerson(kept, { mobile: '4165550142' }, auth);
++    expect(await announced()).toEqual(['person_updated']);
++  });
++
++  it('is sent when a merge gives the kept person a mobile number', async () => {
++    await new PersonsService().mergePersons({ target_id: kept, source_id: removed }, auth);
++    const row = await db.selectFrom('persons').select('mobile').where('id', '=', kept).executeTakeFirstOrThrow();
++    expect(row.mobile).toBe('4165550142');
++
++    expect(await announced()).toEqual(['person_deleted', 'person_updated']);
++  });
++});
+diff --git a/apps/backend/src/app/modules/emails/routes/inserted-picture.audit06.spec.ts b/apps/backend/src/app/modules/emails/routes/inserted-picture.audit06.spec.ts
+new file mode 100644
+index 000000000..fc9511d70
+--- /dev/null
++++ b/apps/backend/src/app/modules/emails/routes/inserted-picture.audit06.spec.ts
+@@ -0,0 +1,36 @@
++import { describe, expect, it } from 'vitest';
++import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
++import { buildRawMime } from './emails-api.route';
++
++/**
++ * Audit 06 (A06-6). The compose window puts a picture that is inserted, pasted or dropped into the text
++ * as a `data:` address. Mail programs show pictures from a part of the message (`cid:`); several
++ * large ones do not show `data:` pictures.
++ */
++describe('a picture inserted into an inbox email', () => {
++  const PNG = 'iVBORw0KGgo=';
++  const raw = (html: string): string =>
++    buildRawMime({
++      fromName: 'Office',
++      fromEmail: 'office@example.com',
++      to: ['ann@example.com'],
++      cc: [],
++      bcc: [],
++      subject: 'Poster',
++      // What the send route does with the text before it builds the message.
++      html: sanitizeHtml(html),
++      attachments: [],
++    }).toString('utf8');
++  const bodyOf = (message: string): string =>
++    Buffer.from(/base64\r?\n\r?\n([\s\S]*?)\r?\n--/.exec(message)?.[1] ?? '', 'base64').toString('utf8');
++
++  it('control: the text of the email is in the message', () => {
++    expect(bodyOf(raw('<p>Hello</p>'))).toBe('<p>Hello</p>');
++  });
++
++  it('is sent as a part of the message, not as a data: address', () => {
++    const message = raw(`<p>Hello</p><img src="data:image/png;base64,${PNG}">`);
++    expect(bodyOf(message)).not.toContain('data:image/png');
++    expect(message).toMatch(/^Content-ID:/im);
++  });
++});
+diff --git a/apps/backend/src/app/modules/newsletters/services/late-unsubscribe-count.audit06.spec.ts b/apps/backend/src/app/modules/newsletters/services/late-unsubscribe-count.audit06.spec.ts
+new file mode 100644
+index 000000000..f153912f2
+--- /dev/null
++++ b/apps/backend/src/app/modules/newsletters/services/late-unsubscribe-count.audit06.spec.ts
+@@ -0,0 +1,81 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { BaseRepository } from '../../../lib/base.repo';
++import {
++  addNewsletter,
++  newsletterRow,
++  removeNewsletterWorkspace,
++  seedNewsletterWorkspace,
++  type NewsletterWorkspace,
++} from '../../../lib/test-utils/newsletter-workspace';
++import { recomputeNewsletterStatistics } from './newsletter-statistics';
++
++/**
++ * Audit 06 (A06-8). The daily job has folded the unsubscribes of an older newsletter into
++ * `person_newsletter_engagements` and deleted the events. Somebody who unsubscribes from it now must
++ * still be added to its total.
++ */
++describe('unsubscribes from a newsletter whose first events were already folded', () => {
++  // eslint-disable-next-line @typescript-eslint/no-explicit-any
++  const db = BaseRepository.dbInstance as any;
++  const DAY_MS = 86_400_000;
++  const sentAt = new Date(Date.now() - 40 * DAY_MS);
++  let w: NewsletterWorkspace;
++  let newsletterId: string;
++
++  beforeEach(async () => {
++    w = await seedNewsletterWorkspace();
++    newsletterId = await addNewsletter(w, { status: 'sent', sendDate: sentAt, deliveredCount: 100 });
++    await db
++      .updateTable('newsletters')
++      .set({ total_recipients: 100, unsubscribe_count: 3, unique_clicks: 3 })
++      .where('id', '=', newsletterId)
++      .execute();
++    await db
++      .insertInto('person_newsletter_engagements')
++      .values(
++        ['a', 'b', 'c'].map((name) => ({
++          tenant_id: w.tenantId,
++          newsletter_id: newsletterId,
++          email: `${name}@example.com`,
++          open_count: 1,
++          click_count: 1,
++          has_unsubscribed: true,
++          unsubscribed_at: sentAt,
++        })),
++      )
++      .execute();
++  });
++
++  afterEach(async () => {
++    await db.deleteFrom('person_newsletter_engagements').where('tenant_id', '=', w.tenantId).execute();
++    await removeNewsletterWorkspace(w);
++  });
++
++  async function newEvent(event_type: string): Promise<void> {
++    await db
++      .insertInto('newsletter_events')
++      .values({
++        tenant_id: w.tenantId,
++        newsletter_id: newsletterId,
++        email: 'd@example.com',
++        event_type,
++        sg_event_id: `sg-late-${newsletterId}`,
++        timestamp: new Date(),
++      })
++      .execute();
++    await db
++      .transaction()
++      // eslint-disable-next-line @typescript-eslint/no-explicit-any
++      .execute((trx: any) => recomputeNewsletterStatistics(trx, w.tenantId, newsletterId));
++  }
++
++  it('control: a late click is added to the clicks', async () => {
++    await newEvent('click');
++    expect(Number((await newsletterRow(w, newsletterId)).unique_clicks)).toBe(4);
++  });
++
++  it('a late unsubscribe is added to the unsubscribes', async () => {
++    await newEvent('unsubscribe');
++    expect(Number((await newsletterRow(w, newsletterId)).unsubscribe_count)).toBe(4);
++  });
++});
+diff --git a/apps/frontend/src/app/experiences/settings/failed-read-looks-empty.audit09.spec.ts b/apps/frontend/src/app/experiences/settings/failed-read-looks-empty.audit09.spec.ts
+new file mode 100644
+index 000000000..2757c13e0
+--- /dev/null
++++ b/apps/frontend/src/app/experiences/settings/failed-read-looks-empty.audit09.spec.ts
+@@ -0,0 +1,88 @@
++import type { Type } from '@angular/core';
++import { TestBed } from '@angular/core/testing';
++import { AlertService } from '@uxcommon/components/alerts/alert-service';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { provideRouter } from '@angular/router';
++import { AuthService } from '../../auth/auth-service';
++import { ReauthService } from '../../auth/reauth/reauth.service';
++import { ConfirmDialogService } from '../../services/shared-dialog.service';
++import { FilesService } from '../files/services/files.service';
++import { TagsService } from '../tags/services/tags-service';
++import { TagsAdmin } from '../tags/ui/tags-admin';
++import { TeamsService } from '../teams/services/teams-service';
++import { TeamsGridComponent } from '../teams/ui/teams-grid';
++import { WorkflowsService } from '../workflows/services/workflows-service';
++import { WorkflowsGridComponent } from '../workflows/ui/workflows-grid';
++import { ApiKeysSettingsComponent } from './api-keys/api-keys-settings';
++import { PasskeySettingsComponent } from './security/passkey-settings';
++import { SettingsService } from './services/settings-service';
++import { StorageSettingsComponent } from './storage/storage-settings';
++
++/** A09-7: what three settings sections and three list pages say when their first request failed. */
++describe('A09-7: a page whose first request failed', () => {
++  let read: ReturnType<typeof vi.fn>;
++
++  beforeEach(() => {
++    read = vi.fn();
++    TestBed.configureTestingModule({
++      providers: [
++        provideRouter([]),
++        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
++        { provide: ConfirmDialogService, useValue: {} },
++        { provide: ReauthService, useValue: {} },
++        { provide: AuthService, useValue: { listPasskeys: read } },
++        { provide: FilesService, useValue: { getUsageSummary: read } },
++        { provide: SettingsService, useValue: { listApiKeys: read } },
++        { provide: WorkflowsService, useValue: { list: read, refreshCount: () => 0 } },
++        { provide: TeamsService, useValue: { getAll: read, refreshCount: () => 0 } },
++        { provide: TagsService, useValue: { getAdminList: read, refreshCount: () => 0 } },
++      ],
++    });
++  });
++
++  const textOf = async (section: Type<unknown>): Promise<string> => {
++    const fixture = TestBed.createComponent(section);
++    fixture.detectChanges();
++    await vi.waitFor(() => expect(read).toHaveBeenCalled());
++    await fixture.whenStable();
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    fixture.detectChanges();
++    return fixture.nativeElement.textContent.replace(/\s+/g, ' ').trim();
++  };
++
++  it('control: an empty answer says that there are no API keys and no passkeys', async () => {
++    read.mockResolvedValue([]);
++    expect(await textOf(ApiKeysSettingsComponent)).toContain('No API keys yet');
++    expect(await textOf(PasskeySettingsComponent)).toContain('No passkeys registered');
++  });
++
++  it('API keys: does not say that there are none', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(ApiKeysSettingsComponent)).not.toContain('No API keys yet');
++  });
++
++  it('Passkeys: does not say that there are none', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(PasskeySettingsComponent)).not.toContain('No passkeys registered');
++  });
++
++  it('Storage: does not say that nothing is stored', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(StorageSettingsComponent)).not.toContain('No files uploaded yet');
++  });
++
++  it('Automations: does not say that there are none', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(WorkflowsGridComponent)).not.toContain('No automations yet');
++  });
++
++  it('Teams: does not say that there are none', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(TeamsGridComponent)).not.toContain('No teams yet');
++  });
++
++  it('Tags: does not say that there are none', async () => {
++    read.mockRejectedValue(new Error('offline'));
++    expect(await textOf(TagsAdmin)).not.toContain('No tags yet');
++  });
++});
+diff --git a/apps/backend/src/app/modules/donations/repositories/donations-date-filter.audit10.spec.ts b/apps/backend/src/app/modules/donations/repositories/donations-date-filter.audit10.spec.ts
+new file mode 100644
+index 000000000..74f8da641
+--- /dev/null
++++ b/apps/backend/src/app/modules/donations/repositories/donations-date-filter.audit10.spec.ts
+@@ -0,0 +1,90 @@
++import { sql } from 'kysely';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
++import { DONATION_FILTER_FIELDS, GRID_FILTER_OPERATORS } from '../../../../../../../libs/common/src';
++import { BaseRepository } from '../../../lib/base.repo';
++import { DonationsRepo } from './donations.repo';
++
++/**
++ * Audit 10. The Date filter of the Donations page. A gift belongs to a calendar day in Toronto, the
++ * zone of the totals above the list and of the receipts.
++ */
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the untyped db handle
++const db: any = BaseRepository.dbInstance;
++const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
++
++describe('the Date filter of the Donations page', () => {
++  const [tenantId, userId, campaignId] = [rand(), rand(), rand()];
++  const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
++  let atNoon = '';
++  let lateEvening = '';
++
++  beforeAll(async () => {
++    await db.insertInto('tenants').values({ id: tenantId, name: 'Audit 10 dates' }).execute();
++    await db
++      .insertInto('authusers')
++      .values({
++        ...audit,
++        id: userId,
++        email: `audit10-dates-${userId}@example.com`,
++        password: 'x',
++        first_name: 'Audit',
++        verified: true,
++      })
++      .execute();
++    await db
++      .insertInto('campaigns')
++      .values({ ...audit, id: campaignId, admin_id: userId, name: 'office', kind: 'office' })
++      .execute();
++    const gift = async (created_at: string): Promise<string> => {
++      const row = await db
++        .insertInto('donations')
++        .values({
++          tenant_id: tenantId,
++          campaign_id: campaignId,
++          amount: 5000,
++          status: 'succeeded',
++          method: 'cash',
++          created_at: new Date(created_at),
++        })
++        .returning('id')
++        .executeTakeFirstOrThrow();
++      return String(row.id);
++    };
++    atNoon = await gift('2026-07-31T12:00:00-04:00');
++    lateEvening = await gift('2026-07-31T21:30:00-04:00');
++  });
++
++  afterAll(async () => {
++    for (const table of ['donations', 'campaigns', 'authusers']) {
++      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
++    }
++    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
++  });
++
++  const found = async (op: string, value: string): Promise<string[]> => {
++    const options = { filterModel: { created_at: { op, value } } } as never;
++    // The time zone of a database server is UTC unless somebody sets another; the test machine's is not.
++    const { rows, count } = await db.transaction().execute(async (trx: never) => {
++      await sql`SET LOCAL TIME ZONE 'UTC'`.execute(trx);
++      return new DonationsRepo().getAllWithCounts({ tenant_id: tenantId, options }, trx);
++    });
++    expect(count).toBe(rows.length);
++    return rows.map((row) => String(row['id'])).sort();
++  };
++
++  it('control: "contains 2026-07-31" finds the gift made at noon', async () => {
++    expect(await found('contains', '2026-07-31')).toContain(atNoon);
++  });
++
++  it('"contains 2026-07" finds a gift made in Toronto on the evening of July 31', async () => {
++    expect(await found('contains', '2026-07')).toEqual([atNoon, lateEvening].sort());
++  });
++
++  it('"equals 2026-07-31", which the menu offers, finds the gift made at noon', async () => {
++    const field = DONATION_FILTER_FIELDS.fields['created_at'];
++    const offered = field ? GRID_FILTER_OPERATORS[field.kind].map((op) => op.value) : [];
++    if (offered.includes('equals')) expect(await found('equals', '2026-07-31')).toContain(atNoon);
++  });
++});
+diff --git a/apps/backend/src/app/modules/canvassing/door-results.audit11.spec.ts b/apps/backend/src/app/modules/canvassing/door-results.audit11.spec.ts
+new file mode 100644
+index 000000000..8fb0332f2
+--- /dev/null
++++ b/apps/backend/src/app/modules/canvassing/door-results.audit11.spec.ts
+@@ -0,0 +1,268 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import type { CompanionHousehold, CompanionOpAck, CompanionOpType } from '@common';
++
++import { BaseRepository } from '../../lib/base.repo';
++import {
++  addRecord,
++  type MergeWorkspace,
++  removeMergeWorkspace,
++  seedMergeWorkspace,
++} from '../../lib/test-utils/merge-workspace';
++import { hashToken } from '../../lib/token-hash';
++import { DeliveriesController } from '../deliveries/controller';
++import { HouseholdRepo } from '../households/repositories/households.repo';
++import { PersonsRepo } from '../persons/repositories/persons.repo';
++import { CanvassingController } from './controller';
++
++/** Audit 11, findings A11-1 to A11-4. Fixture style of merge-household-field-results.spec.ts. */
++// eslint-disable-next-line @typescript-eslint/no-explicit-any
++const db = BaseRepository.dbInstance as any;
++const SESSION_MS = 60 * 60 * 1000;
++const secondsAgo = (n: number): Date => new Date(Date.now() - n * 1000);
++
++describe('results a phone sends for a door', () => {
++  const canvassing = new CanvassingController();
++  const deliveries = new DeliveriesController();
++  let w: MergeWorkspace;
++  let by: { tenant_id: string; createdby_id: string; updatedby_id: string };
++  let door: string;
++  let volunteer: string;
++  let session: string;
++  let opNumber = 0;
++
++  async function signIn(first_name: string): Promise<{ person: string; session: string }> {
++    const person = await addRecord(w, 'persons', { first_name });
++    const access = await db
++      .insertInto('companion_volunteers')
++      .values({ ...by, person_id: person, status: 'approved' })
++      .returning('id')
++      .executeTakeFirstOrThrow();
++    const token = `audit11-${w.tenantId}-${first_name}`;
++    await db
++      .insertInto('companion_sessions')
++      .values({
++        tenant_id: w.tenantId,
++        volunteer_id: access.id,
++        token_hash: hashToken(token),
++        expires_at: new Date(Date.now() + SESSION_MS),
++      })
++      .execute();
++    return { person, session: token };
++  }
++
++  beforeEach(async () => {
++    w = await seedMergeWorkspace();
++    by = { tenant_id: w.tenantId, createdby_id: w.userId, updatedby_id: w.userId };
++    door = await addRecord(w, 'households');
++    ({ person: volunteer, session } = await signIn('Vic'));
++  });
++  afterEach(async () => {
++    await removeMergeWorkspace(w);
++  });
++
++  async function addTurf(mode: 'canvass' | 'delivery', doors: string[]): Promise<string> {
++    const { id } = await canvassing.addTurf(w.auth, { name: 'Elm', campaign_id: w.campaignId, mode });
++    await db
++      .insertInto('turf_households')
++      .values(doors.map((household_id, i) => ({ ...by, turf_id: id, household_id, walk_order: i + 1 })))
++      .execute();
++    await canvassing.assignTurf(w.auth, { turf_id: id, team_id: null, volunteer_person_id: volunteer });
++    return id;
++  }
++  async function send(
++    turf: string,
++    op: Pick<CompanionOpType, 'type' | 'payload'>,
++    at: Date,
++    as = session,
++  ): Promise<CompanionOpAck | undefined> {
++    const op_id = `audit11-op-${String(++opNumber).padStart(8, '0')}`;
++    const full = { op_id, recorded_at: at.toISOString(), ...op } as CompanionOpType;
++    return (await canvassing.postCompanionResultsBySession(as, turf, [full])).acks[0];
++  }
++  async function record(
++    turf: string,
++    op: Pick<CompanionOpType, 'type' | 'payload'>,
++    at: Date,
++    as = session,
++  ): Promise<void> {
++    expect(await send(turf, op, at, as)).toMatchObject({ status: 'applied' });
++  }
++  const survey = (person_id: string | null, support: string, notes: string | null = null) =>
++    ({
++      type: 'survey',
++      payload: {
++        household_id: door,
++        person_id,
++        support,
++        issues: [],
++        wants_volunteer: false,
++        wants_yard_sign: false,
++        yard_sign_delivered: false,
++        set_dnc: false,
++        contact_phone: null,
++        contact_email: null,
++        subscribe: false,
++        notes,
++      },
++    }) as Pick<CompanionOpType, 'type' | 'payload'>;
++  const nobodyHome = () =>
++    ({ type: 'door_outcome', payload: { household_id: door, outcome: 'no_answer' } }) as Pick<
++      CompanionOpType,
++      'type' | 'payload'
++    >;
++  const clear = () =>
++    ({ type: 'clear_outcome', payload: { household_id: door } }) as Pick<CompanionOpType, 'type' | 'payload'>;
++  const staffDoor = async (turf: string) => (await canvassing.getTurfDetail(w.auth, turf)).doors[0];
++  const phoneDoor = async (turf: string): Promise<CompanionHousehold | undefined> =>
++    (await canvassing.getCompanionTurfBySession(session, turf)).households[0];
++
++  // ------------------------------------------------------------------ A11-1 --
++  describe('clearing one door result (the outcome tapped a second time)', () => {
++    it('control: takes back the result it was tapped for', async () => {
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, nobodyHome(), secondsAgo(20));
++      await record(turf, clear(), secondsAgo(10));
++      expect((await staffDoor(turf))?.status).toBe('not_yet');
++    });
++
++    it('control: leaves the survey of one resident alone', async () => {
++      const resident = await addRecord(w, 'persons', { household_id: door });
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, survey(resident, 'supporter', 'Bus route'), secondsAgo(30));
++      await record(turf, nobodyHome(), secondsAgo(20));
++      await record(turf, clear(), secondsAgo(10));
++      expect(await staffDoor(turf)).toMatchObject({ status: 'conversation', survey_notes: [{ note: 'Bus route' }] });
++    });
++
++    it('leaves the household survey recorded before it', async () => {
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, survey(null, 'supporter', 'Bus route'), secondsAgo(30));
++      expect(await staffDoor(turf)).toMatchObject({ status: 'conversation', survey_notes: [{ note: 'Bus route' }] });
++      await record(turf, nobodyHome(), secondsAgo(20));
++      await record(turf, clear(), secondsAgo(10));
++      expect(await staffDoor(turf)).toMatchObject({ status: 'conversation', survey_notes: [{ note: 'Bus route' }] });
++    });
++
++    it('leaves the household survey of another volunteer', async () => {
++      const turf = await addTurf('canvass', [door]);
++      const other = await signIn('Olga');
++      await canvassing.assignTurf(w.auth, { turf_id: turf, team_id: null, volunteer_person_id: other.person });
++      await record(turf, survey(null, 'supporter', 'Bus route'), secondsAgo(30), other.session);
++      await record(turf, nobodyHome(), secondsAgo(20));
++      await record(turf, clear(), secondsAgo(10));
++      const report = await canvassing.getFieldReport(w.auth, { range: 'week' });
++      expect({ doors: report.doors, conversations: report.conversations }).toEqual({ doors: 1, conversations: 1 });
++    });
++  });
++
++  // ------------------------------------------------------------------ A11-2 --
++  describe('a result recorded before the record was merged in the office', () => {
++    const merge = (target_id: string, source_id: string) =>
++      new HouseholdRepo().mergeHouseholds({ tenant_id: w.tenantId, target_id, source_id, user_id: w.userId });
++
++    it('control: a result sent before the merge is kept at the surviving household', async () => {
++      const kept = await addRecord(w, 'households');
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, survey(null, 'supporter', 'Bus route'), secondsAgo(30));
++      await merge(kept, door);
++      expect(await staffDoor(turf)).toMatchObject({ household_id: kept, status: 'conversation' });
++    });
++
++    it('is saved at the surviving household', async () => {
++      const kept = await addRecord(w, 'households');
++      const turf = await addTurf('canvass', [door]);
++      const recordedAt = secondsAgo(30);
++      await merge(kept, door);
++      expect((await phoneDoor(turf))?.id).toBe(kept);
++      expect(await send(turf, survey(null, 'supporter', 'Bus route'), recordedAt)).toMatchObject({ status: 'applied' });
++    });
++
++    it('is saved for the surviving person', async () => {
++      const [kept, removed] = [
++        await addRecord(w, 'persons', { household_id: door }),
++        await addRecord(w, 'persons', { household_id: door }),
++      ];
++      const turf = await addTurf('canvass', [door]);
++      await new PersonsRepo().mergePersons({
++        tenant_id: w.tenantId,
++        target_id: kept,
++        source_id: removed,
++        user_id: w.userId,
++      });
++      expect(await send(turf, survey(removed, 'supporter', 'Bus route'), secondsAgo(30))).toMatchObject({
++        status: 'applied',
++      });
++    });
++  });
++
++  // ------------------------------------------------------------------ A11-3 --
++  describe('a survey corrected after it was sent', () => {
++    it('control: one survey counts once', async () => {
++      const resident = await addRecord(w, 'persons', { household_id: door });
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, survey(resident, 'supporter'), secondsAgo(30));
++      const r = await canvassing.getFieldReport(w.auth, { range: 'week' });
++      expect([r.doors, r.conversations, r.supportIds]).toEqual([1, 1, 1]);
++    });
++
++    it('counts once in the field report, with the corrected answer', async () => {
++      const resident = await addRecord(w, 'persons', { household_id: door });
++      const turf = await addTurf('canvass', [door]);
++      await record(turf, survey(resident, 'supporter'), secondsAgo(30));
++      await record(turf, survey(resident, 'non_supporter'), secondsAgo(10));
++      const r = await canvassing.getFieldReport(w.auth, { range: 'week' });
++      expect([r.doors, r.conversations, r.supportIds]).toEqual([1, 1, 0]);
++    });
++  });
++
++  // ------------------------------------------------------------------ A11-4 --
++  describe('progress of a delivery outing', () => {
++    async function outingWithRequest(): Promise<{ turf: string; request: string }> {
++      const turf = await addTurf('delivery', [door]);
++      const { id } = await db
++        .insertInto('delivery_requests')
++        .values({
++          ...by,
++          campaign_id: w.campaignId,
++          household_id: door,
++          source: 'manual',
++          status: 'approved',
++          turf_id: turf,
++        })
++        .returning('id')
++        .executeTakeFirstOrThrow();
++      return { turf, request: String(id) };
++    }
++    const deliver = () =>
++      ({ type: 'yard_sign', payload: { household_id: door, delivered: true } }) as Pick<
++        CompanionOpType,
++        'type' | 'payload'
++      >;
++    const outing = async (turf: string) => {
++      const t = await canvassing.getTurfDetail(w.auth, turf);
++      return { attempted: t.attempted, status: t.status };
++    };
++
++    it('control: a delivery by the volunteer completes the outing', async () => {
++      const { turf } = await outingWithRequest();
++      await record(turf, deliver(), secondsAgo(10));
++      expect(await outing(turf)).toEqual({ attempted: 1, status: 'complete' });
++    });
++
++    it('is complete when staff recorded the last delivery', async () => {
++      const { turf, request } = await outingWithRequest();
++      await deliveries.setRequestStatus(w.auth, { ids: [request], status: 'delivered' });
++      expect((await phoneDoor(turf))?.delivery_status).toBe('delivered');
++      expect(await outing(turf)).toEqual({ attempted: 1, status: 'complete' });
++    });
++
++    it('is not complete when staff put a delivered request back to approved', async () => {
++      const { turf, request } = await outingWithRequest();
++      await record(turf, deliver(), secondsAgo(10));
++      await deliveries.setRequestStatus(w.auth, { ids: [request], status: 'approved' });
++      expect((await phoneDoor(turf))?.delivery_status).toBe('pending');
++      expect(await outing(turf)).toMatchObject({ attempted: 0, status: expect.not.stringMatching('complete') });
++    });
++  });
++});
+diff --git a/apps/backend/src/app/modules/donations/workspace-zone.audit14.spec.ts b/apps/backend/src/app/modules/donations/workspace-zone.audit14.spec.ts
+new file mode 100644
+index 000000000..cd2075ae9
+--- /dev/null
++++ b/apps/backend/src/app/modules/donations/workspace-zone.audit14.spec.ts
+@@ -0,0 +1,83 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import { BaseRepository } from '../../lib/base.repo';
++import { ReceiptsRepo } from './repositories/receipts.repo';
++
++// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only: plain inserts of fixture rows
++const db = (BaseRepository as any)._db;
++const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
++
++describe('the tax year of a gift in a workspace outside Toronto time', () => {
++  const receipts = new ReceiptsRepo();
++  let tenantId: string;
++  let userId: string;
++  let personId: string;
++  let campaignId: string;
++
++  beforeEach(async () => {
++    tenantId = rand();
++    userId = rand();
++    campaignId = rand();
++    await db.insertInto('tenants').values({ id: tenantId, name: 'Workspace zone' }).execute();
++    await db
++      .insertInto('authusers')
++      .values({
++        id: userId,
++        tenant_id: tenantId,
++        email: `zone-${userId}@example.com`,
++        password: 'password',
++        first_name: 'Staff',
++        verified: true,
++        createdby_id: userId,
++        updatedby_id: userId,
++      })
++      .execute();
++    const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
++    await db.insertInto('campaigns').values({ ...by, id: campaignId, admin_id: userId, name: 'Zone' }).execute();
++    const household = await db.insertInto('households').values(by).returning('id').executeTakeFirstOrThrow();
++    const person = await db
++      .insertInto('persons')
++      .values({ ...by, household_id: household.id, first_name: 'Donor' })
++      .returning('id')
++      .executeTakeFirstOrThrow();
++    personId = String(person.id);
++  });
++
++  afterEach(async () => {
++    for (const table of ['donations', 'settings', 'persons', 'households', 'campaigns', 'authusers']) {
++      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
++    }
++    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
++  });
++
++  const giftsOf2026 = async (zone: string, at: string): Promise<number> => {
++    await db
++      .insertInto('settings')
++      .values({ tenant_id: tenantId, key: 'organization.timezone', value: JSON.stringify(zone) })
++      .execute();
++    await db
++      .insertInto('donations')
++      .values({
++        tenant_id: tenantId,
++        person_id: personId,
++        campaign_id: campaignId,
++        amount: 5000,
++        status: 'succeeded',
++        created_at: new Date(at),
++      })
++      .execute();
++    return (await receipts.getUnreceiptedSucceededDonations(tenantId, personId, 2026)).length;
++  };
++
++  it('control: 22:30 on 31 December 2026 in Toronto is a 2026 gift', async () => {
++    expect(await giftsOf2026('America/Toronto', '2027-01-01T03:30:00Z')).toBe(1);
++  });
++
++  it('22:30 on 31 December 2026 in Vancouver is a 2026 gift', async () => {
++    expect(await giftsOf2026('America/Vancouver', '2027-01-01T06:30:00Z')).toBe(1);
++  });
++
++  it("00:30 on 1 January 2027 in St. John's is not a 2026 gift", async () => {
++    expect(await giftsOf2026('America/St_Johns', '2027-01-01T04:00:00Z')).toBe(0);
++  });
++});
+diff --git a/libs/common/src/lib/phone.audit14.spec.ts b/libs/common/src/lib/phone.audit14.spec.ts
+new file mode 100644
+index 000000000..5c8a298ed
+--- /dev/null
++++ b/libs/common/src/lib/phone.audit14.spec.ts
+@@ -0,0 +1,22 @@
++import { describe, expect, it } from 'vitest';
++
++import { normalizeE164 } from './phone';
++
++describe('numbers normalizeE164 must not turn into a North American number', () => {
++  it('control: a Canadian number without a country code gets +1', () => {
++    expect(normalizeE164('(416) 555-0100')).toBe('+14165550100');
++  });
++
++  it('control: a number with its country code is kept', () => {
++    expect(normalizeE164('+61 412 345 678')).toBe('+61412345678');
++  });
++
++  // No North American area code starts with 0 or 1, so neither text can be a +1 number.
++  it('refuses an Australian mobile written the local way', () => {
++    expect(normalizeE164('0412 345 678')).toBeNull();
++  });
++
++  it('refuses a French mobile written the local way', () => {
++    expect(normalizeE164('06 12 34 56 78')).toBeNull();
++  });
++});
+diff --git a/apps/frontend/src/app/experiences/donations/ui/gift-day.audit14.spec.ts b/apps/frontend/src/app/experiences/donations/ui/gift-day.audit14.spec.ts
+new file mode 100644
+index 000000000..cceaf0083
+--- /dev/null
++++ b/apps/frontend/src/app/experiences/donations/ui/gift-day.audit14.spec.ts
+@@ -0,0 +1,28 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++
++import { pretendTimeZone } from '../../../testing/pretend-time-zone';
++import { DonationsGridComponent } from './donations-grid';
++
++// parseGiftDate (apps/backend/src/app/modules/donations/controller.ts) stores a gift that staff date
++// 2026-12-10 as this instant.
++const STORED = new Date('2026-12-10T12:00:00Z');
++const shown = (): string => DonationsGridComponent.prototype['formatDate'].call({}, STORED);
++
++describe('the day the gift list shows for a gift that staff dated 10 December 2026', () => {
++  afterEach(() => void vi.restoreAllMocks());
++
++  it('control: 10 December for a browser in Toronto', () => {
++    pretendTimeZone('America/Toronto');
++    expect(shown()).toContain('Dec 10, 2026');
++  });
++
++  it('10 December for a browser in Auckland', () => {
++    pretendTimeZone('Pacific/Auckland');
++    expect(shown()).toContain('Dec 10, 2026');
++  });
++
++  it('no hour, because staff gave none', () => {
++    pretendTimeZone('America/Toronto');
++    expect(shown()).toBe('Dec 10, 2026');
++  });
++});
+diff --git a/apps/backend/src/app/modules/auth/account-admin.auditG1.spec.ts b/apps/backend/src/app/modules/auth/account-admin.auditG1.spec.ts
+new file mode 100644
+index 000000000..78858b546
+--- /dev/null
++++ b/apps/backend/src/app/modules/auth/account-admin.auditG1.spec.ts
+@@ -0,0 +1,214 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import type { IAuthKeyPayload } from '@common';
++import { ForbiddenError } from '../../errors/app-errors';
++import { BaseRepository } from '../../lib/base.repo';
++import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
++import { hashPassword, verifyPassword } from '../../lib/password-hash';
++import { hashToken } from '../../lib/token-hash';
++import { AuthController } from './controller';
++
++/**
++ * Audit G1. Each test that fails today asserts the correct behaviour; the "control" tests pass.
++ */
++const db = (BaseRepository as any)._db;
++const rand = (): string => String(Math.floor(Math.random() * 1_000_000_000) + 10_000_000);
++const DAY_MS = 86_400_000;
++const PASSWORD = 'Correct-Horse-Battery-42!';
++
++describe('accounts and sessions (audit G1)', () => {
++  let tenantId: string;
++  let owner: string;
++  let admin: string;
++  let editor: string;
++  let campaignId: string;
++  let passwordHash: string;
++  let auth: AuthController;
++
++  const authOf = (userId: string, role: string): IAuthKeyPayload =>
++    ({ tenant_id: tenantId, user_id: userId, role, name: 'T U', session_id: `s-${userId}` }) as IAuthKeyPayload;
++  const user = (id: string): Promise<any> =>
++    db.selectFrom('authusers').selectAll().where('id', '=', id).executeTakeFirst();
++  const mails = async (): Promise<any[]> =>
++    (await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute()).map((j: any) =>
++      typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload,
++    );
++
++  async function addUser(id: string, role: string): Promise<void> {
++    const by = { tenant_id: tenantId, createdby_id: owner, updatedby_id: owner };
++    await db
++      .insertInto('authusers')
++      .values({
++        ...by,
++        id,
++        email: `g1-${id}@example.com`,
++        password: passwordHash,
++        first_name: role,
++        last_name: 'U',
++        verified: true,
++        role,
++      })
++      .execute();
++    await db
++      .insertInto('profiles')
++      .values({ ...by, id, auth_id: id })
++      .execute();
++  }
++
++  const changeOwnEmail = (id: string, role: string, email: string): Promise<unknown> =>
++    auth.updateUser(authOf(id, role), id, { email } as any, { method: 'password', password: PASSWORD });
++
++  beforeEach(async () => {
++    auth = new AuthController();
++    passwordHash ??= await hashPassword(PASSWORD);
++    [tenantId, owner, admin, editor, campaignId] = [rand(), rand(), rand(), rand(), rand()];
++    await db
++      .insertInto('tenants')
++      .values({ id: tenantId, name: 'G1', subscription_plan: 'movement', approval_status: 'approved' })
++      .execute();
++    await addUser(owner, 'owner');
++    await addUser(admin, 'admin');
++    await addUser(editor, 'user');
++    for (const [id, name, kind] of [
++      [rand(), 'Office', 'office'],
++      [campaignId, 'Election', 'election'],
++    ])
++      await db
++        .insertInto('campaigns')
++        .values({
++          id,
++          tenant_id: tenantId,
++          admin_id: owner,
++          name,
++          kind,
++          status: 'active',
++          createdby_id: owner,
++          updatedby_id: owner,
++        })
++        .execute();
++  });
++
++  afterEach(async () => {
++    vi.restoreAllMocks();
++    for (const table of ['background_jobs', 'user_activity', 'sessions', 'passkeys', 'profiles', 'campaigns'])
++      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
++    await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
++    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
++  });
++
++  describe('an owner whose email change waits for confirmation', () => {
++    it('control: an admin cannot delete or deactivate an owner', async () => {
++      await expect(auth.deleteUser(authOf(admin, 'admin'), owner)).rejects.toBeInstanceOf(ForbiddenError);
++      await expect(auth.adminDeactivateUser(authOf(admin, 'admin'), owner)).rejects.toBeInstanceOf(ForbiddenError);
++    });
++
++    it('control: an admin cannot demote that owner', async () => {
++      await changeOwnEmail(owner, 'owner', `new-${owner}@example.com`);
++      await expect(auth.updateUser(authOf(admin, 'admin'), owner, { role: 'user' } as any)).rejects.toBeInstanceOf(
++        ForbiddenError,
++      );
++    });
++
++    it('an admin cannot delete that owner', async () => {
++      await changeOwnEmail(owner, 'owner', `new-${owner}@example.com`);
++      const outcome = await auth.deleteUser(authOf(admin, 'admin'), owner).then(
++        () => 'deleted',
++        () => 'refused',
++      );
++      const after = { outcome, ownerDeleted: (await user(owner)).deleted_at != null, admin: (await user(admin)).role };
++      expect(after).toEqual({ outcome: 'refused', ownerDeleted: false, admin: 'admin' });
++    });
++
++    it('an admin cannot deactivate that owner', async () => {
++      await changeOwnEmail(owner, 'owner', `new-${owner}@example.com`);
++      const outcome = await auth.adminDeactivateUser(authOf(admin, 'admin'), owner).then(
++        () => 'deactivated',
++        () => 'refused',
++      );
++      expect({ outcome, admin: (await user(admin)).role }).toEqual({ outcome: 'refused', admin: 'admin' });
++    });
++  });
++
++  it('Resend invite is refused for a user who only waits to confirm a changed email', async () => {
++    const mistyped = `mistyped-${editor}@example.com`;
++    await changeOwnEmail(editor, 'user', mistyped);
++    const outcome = await auth.adminResendInvite(authOf(admin, 'admin'), editor).then(
++      () => 'invited',
++      () => 'refused',
++    );
++    const invites = (await mails()).filter((m) => m?.to === mistyped && String(m?.text).includes('temporary password'));
++    expect({
++      outcome,
++      oldPasswordWorks: await verifyPassword(PASSWORD, (await user(editor)).password),
++      temporaryPasswordsMailedToUnconfirmedAddress: invites.length,
++    }).toEqual({ outcome: 'refused', oldPasswordWorks: true, temporaryPasswordsMailedToUnconfirmedAddress: 0 });
++  });
++
++  it('control: the user page returns the assigned campaign', async () => {
++    await auth.updateUser(authOf(owner, 'owner'), editor, { campaign_id: campaignId } as any);
++    expect((await auth.getUserById(authOf(owner, 'owner'), editor)).campaign_id).toBe(campaignId);
++  });
++
++  it('the Users list and the pickers return the assigned campaign', async () => {
++    await auth.updateUser(authOf(owner, 'owner'), editor, { campaign_id: campaignId } as any);
++    const list = (await auth.getAllUsers(authOf(owner, 'owner'), { startRow: 0, endRow: 500 } as any)).rows;
++    const pickers = await auth.getUsersList(authOf(owner, 'owner'));
++    const of = (rows: any[]): unknown => rows.find((r) => r.id === editor)?.campaign_id;
++    expect({ list: of(list), pickers: of(pickers) }).toEqual({ list: campaignId, pickers: campaignId });
++  });
++
++  it('two tabs that renew with one cookie do not leave a session that no browser holds', async () => {
++    await db
++      .insertInto('sessions')
++      .values({
++        user_id: editor,
++        tenant_id: tenantId,
++        ip_address: '1.2.3.4',
++        user_agent: 'Browser',
++        status: 'active',
++        session_id: hashToken(`s-${editor}`),
++        refresh_token: hashToken(`ref-${editor}`),
++        expires_at: new Date(Date.now() + DAY_MS),
++        last_used_at: new Date(),
++      })
++      .execute();
++    const [, last] = await Promise.all([auth.renewAuthToken(`ref-${editor}`), auth.renewAuthToken(`ref-${editor}`)]);
++    const session_id = JSON.parse(Buffer.from(last.auth_token.split('.')[1]!, 'base64url').toString()).session_id;
++    const own = { ...authOf(editor, 'user'), session_id } as IAuthKeyPayload;
++    const listed = (await auth.listSessions(own)).length;
++    await auth.signOut(own);
++    const left = await db
++      .selectFrom('sessions')
++      .select('id')
++      .where('user_id', '=', editor)
++      .where('status', '=', 'active')
++      .execute();
++    expect({ listed, activeAfterSignOut: left.length }).toEqual({ listed: 1, activeAfterSignOut: 0 });
++  });
++
++  it('cancelling a workspace deletion does not report a failure when only the email failed', async () => {
++    await db
++      .updateTable('tenants')
++      .set({ deletion_scheduled_at: new Date(Date.now() + 5 * DAY_MS) })
++      .where('id', '=', tenantId)
++      .execute();
++    vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockRejectedValue(
++      new Error('Failed to send transactional email'),
++    );
++    const token = auth.makeDeletionCancelToken(tenantId);
++    const attempt = (): Promise<string> =>
++      auth.cancelTenantDeletionByToken(tenantId, token).then(
++        () => 'ok',
++        (e: Error) => e.message,
++      );
++    const first = await attempt();
++    const second = await attempt();
++    const t = await db
++      .selectFrom('tenants')
++      .select('deletion_scheduled_at')
++      .where('id', '=', tenantId)
++      .executeTakeFirst();
++    expect(t.deletion_scheduled_at).toBeNull(); // the deletion IS cancelled
++    expect({ first, second }).toEqual({ first: 'ok', second: expect.any(String) });
++  });
++});
+diff --git a/apps/backend/src/app/lib/gis/inexact-answer.auditG2.spec.ts b/apps/backend/src/app/lib/gis/inexact-answer.auditG2.spec.ts
+new file mode 100644
+index 000000000..abe8fbb00
+--- /dev/null
++++ b/apps/backend/src/app/lib/gis/inexact-answer.auditG2.spec.ts
+@@ -0,0 +1,117 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++import { env } from '../../../env';
++import { BaseRepository } from '../base.repo';
++import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
++import {
++  addRecord,
++  type MergeWorkspace,
++  removeMergeWorkspace,
++  seedMergeWorkspace,
++} from '../test-utils/merge-workspace';
++import { invalidateBoundarySetCache } from './boundary-store';
++import { geocodeAndMapHousehold } from './geocoding';
++
++/**
++ * Audit G2: the provider answers an address it does not know with the town that is in it. It then sets
++ * `partial_match` and gives the location type APPROXIMATE. Nothing here contacts Google.
++ */
++useExclusiveDbLock(DB_TEST_LOCKS.BACKGROUND_JOB_QUEUE);
++
++const db = BaseRepository.dbInstance as any;
++const DOWNTOWN = { lat: 45.4215, lng: -75.6972 };
++const EXACT = {
++  formatted_address: '110 Laurier Ave W, Ottawa, ON K1P 1J1, Canada',
++  geometry: { location: DOWNTOWN, location_type: 'ROOFTOP' },
++  types: ['street_address'],
++};
++const TOWN_ONLY = {
++  formatted_address: 'Ottawa, ON, Canada',
++  geometry: { location: DOWNTOWN, location_type: 'APPROXIMATE' },
++  partial_match: true,
++  types: ['locality', 'political'],
++};
++
++describe('audit G2: an answer that is only the town', () => {
++  const saved = env.googleMapsApiKey;
++  let w: MergeWorkspace;
++
++  beforeEach(async () => {
++    w = await seedMergeWorkspace();
++    vi.stubEnv('NODE_ENV', 'development');
++    (env as any).googleMapsApiKey = 'a-made-up-key';
++    const set = await db
++      .insertInto('boundary_sets')
++      .values({
++        tenant_id: w.tenantId,
++        slug: 'wards',
++        label: 'Wards',
++        jurisdiction: 'ca_municipal',
++        role: 'seat_area',
++        source: 'drawn',
++        feature_count: 1,
++        createdby_id: w.userId,
++      })
++      .returning('id')
++      .executeTakeFirstOrThrow();
++    const ring = [
++      [-75.72, 45.4],
++      [-75.68, 45.4],
++      [-75.68, 45.44],
++      [-75.72, 45.44],
++      [-75.72, 45.4],
++    ];
++    await db
++      .insertInto('boundary_features')
++      .values({
++        tenant_id: w.tenantId,
++        set_id: set.id,
++        name: 'Downtown ward',
++        geometry: JSON.stringify({ type: 'Polygon', coordinates: [ring] }),
++        bbox: JSON.stringify([-75.72, 45.4, -75.68, 45.44]),
++        createdby_id: w.userId,
++        updatedby_id: w.userId,
++      })
++      .execute();
++  });
++
++  afterEach(async () => {
++    (env as any).googleMapsApiKey = saved;
++    vi.unstubAllEnvs();
++    vi.unstubAllGlobals();
++    invalidateBoundarySetCache();
++    await db.deleteFrom('geocode_cache').where('tenant_id', '=', w.tenantId).execute();
++    await removeMergeWorkspace(w);
++  });
++
++  async function lookUp(address: Record<string, string>, result: unknown): Promise<unknown> {
++    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ status: 'OK', results: [result] }))));
++    const id = await addRecord(w, 'households', { ...address, geocoding_status: 'pending' });
++    await geocodeAndMapHousehold(id, w.tenantId, db);
++    const household = await db
++      .selectFrom('households')
++      .select('geocoding_status')
++      .where('tenant_id', '=', w.tenantId)
++      .where('id', '=', id)
++      .executeTakeFirstOrThrow();
++    const areas = await db
++      .selectFrom('household_districts')
++      .select('name')
++      .where('tenant_id', '=', w.tenantId)
++      .where('household_id', '=', id)
++      .execute();
++    return { status: household.geocoding_status, areas: areas.map((a: { name: string }) => a.name) };
++  }
++
++  it('control: an address that was found is located and gets its ward', async () => {
++    expect(await lookUp({ street_num: '110', street1: 'Laurier Ave W', city: 'Ottawa' }, EXACT)).toEqual({
++      status: 'success',
++      areas: ['Downtown ward'],
++    });
++  });
++
++  it('does not put a street that was not found into the ward of the town centre', async () => {
++    const outcome = await lookUp({ street_num: '4412', street1: 'Mispeled Sideraod', city: 'Ottawa' }, TOWN_ONLY);
++    expect(outcome).toMatchObject({ areas: [] });
++  });
++});
+diff --git a/apps/backend/src/app/modules/newsletters/issue-becomes-tag.auditG7.spec.ts b/apps/backend/src/app/modules/newsletters/issue-becomes-tag.auditG7.spec.ts
+new file mode 100644
+index 000000000..ed7f89d26
+--- /dev/null
++++ b/apps/backend/src/app/modules/newsletters/issue-becomes-tag.auditG7.spec.ts
+@@ -0,0 +1,52 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import { BaseRepository } from '../../lib/base.repo';
++import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
++import {
++  addLabel,
++  addNewsletter,
++  addSubscriber,
++  recipientsOf,
++  removeNewsletterWorkspace,
++  seedNewsletterWorkspace,
++} from '../../lib/test-utils/newsletter-workspace';
++import { PersonsService } from '../persons/services/persons.service';
++
++/**
++ * G7-3. A newsletter stores the name of an issue without its type. Deleting a tag is refused when the
++ * stored name would then mean an issue. The other direction has no such check: the first use of a tag
++ * with the issue's name, for example by a Zap, sends the newsletter to other people.
++ */
++describe('a new tag with the name of an issue that a scheduled newsletter includes', () => {
++  const db = BaseRepository.dbInstance as any;
++  let w: NewsletterWorkspace;
++  let newsletter: string;
++  let tom: string;
++
++  beforeEach(async () => {
++    w = await seedNewsletterWorkspace();
++    const ivy = await addSubscriber(w, 'ivy');
++    tom = await addSubscriber(w, 'tom');
++    await addLabel(w, 'housing', [ivy], 'issue');
++    newsletter = await addNewsletter(w, { status: 'scheduled', include: ['housing'] });
++  });
++
++  afterEach(async () => {
++    await db.deleteFrom('settings').where('tenant_id', '=', w.tenantId).execute();
++    await removeNewsletterWorkspace(w);
++  });
++
++  it('control: the newsletter goes to the person with the issue', async () => {
++    expect(await recipientsOf(w, newsletter)).toEqual(['ivy']);
++  });
++
++  it('control: a tag with another name changes nothing', async () => {
++    await new PersonsService().attachTag(tom, 'donor', 'tag', w.auth);
++    expect(await recipientsOf(w, newsletter)).toEqual(['ivy']);
++  });
++
++  it('still goes to the person with the issue after somebody gets a tag of the same name', async () => {
++    await new PersonsService().attachTag(tom, 'housing', 'tag', w.auth);
++    expect(await recipientsOf(w, newsletter)).toEqual(['ivy']);
++  });
++});

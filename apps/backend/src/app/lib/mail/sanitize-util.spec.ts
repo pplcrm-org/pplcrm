@@ -67,9 +67,9 @@ describe('HTML that would take too long to clean', () => {
   );
 
   // Within the limits on depth, parts and attributes, so only the time limit stops them.
+  // Each needs several times the five seconds allowed, so that a faster computer does not finish them.
   it.each([
     ['an unknown element around 60,000 line breaks', `<foo>${'<br>'.repeat(60_000)}`],
-    ['140,000 line breaks inside 500 elements', '<div>'.repeat(500) + '<br>'.repeat(140_000)],
     [
       'formatting closed in the wrong order around 40,000 elements',
       `${Array.from({ length: 300 }, (_, i) => `<b id="${i}">`).join('')}<div>${'<i>x</i>'.repeat(40_000)}${'</b>'.repeat(300)}`,
