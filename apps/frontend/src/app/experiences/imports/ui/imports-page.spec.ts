@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, DefaultUrlSerializer, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -107,6 +107,8 @@ describe('ImportsPage', () => {
     };
     address = new BehaviorSubject(convertToParamMap({}));
     mockRouter = {
+      url: '/imports',
+      parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
       // Opening a tab changes the address, and the page follows the address.
       navigate: vi.fn((_commands: unknown, extras?: { queryParams?: Record<string, string | null> }) => {
         if (extras?.queryParams) address.next(convertToParamMap(extras.queryParams));
@@ -401,7 +403,7 @@ describe('ImportsPage', () => {
 
     component['startNewImport']();
 
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports/new']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports/new'], { queryParams: {} });
   });
 
   // Large files take the hand-off path (toast → History) and never render the wizard's

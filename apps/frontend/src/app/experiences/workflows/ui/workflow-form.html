@@ -10,7 +10,8 @@
           {{ isNew() && !triggerSelected() ? 'New automation' : payload().name || 'Untitled automation' }}
         </h1>
         <p class="mt-0.5 text-sm text-base-content/60">
-          {{ isNew() && !triggerSelected() ? 'Pick a trigger to begin.' : 'Design the sequence and set who enrolls.' }}
+          {{ isNew() && !triggerSelected() ? 'Pick a trigger to begin.' : canWrite() ? 'Design the sequence and set who
+          enrolls.' : 'The sequence and who enrolls.' }}
         </p>
       </div>
     </div>
@@ -18,7 +19,6 @@
     <pc-form-actions
       [isLoading]="isLoading() || saving()"
       [signalForm]="form"
-      [saveAlwaysEnabled]="true"
       (btn1Clicked)="save($event)"
       [buttonsToShow]="'two'"
       [btn1Text]="'Save automation'"
@@ -157,10 +157,15 @@
           }
 
           <!-- Trigger card -->
-          <div class="w-80 rounded-2xl border-l-4 border-l-primary border-y border-r border-base-300 bg-base-100 p-4">
+          <fieldset
+            pcWriteFields
+            class="w-80 rounded-2xl border-l-4 border-l-primary border-y border-r border-base-300 bg-base-100 p-4"
+          >
             <div class="flex items-center justify-between">
               <span class="pc-eyebrow">Trigger: when</span>
-              <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="changeTrigger()">Change</button>
+              <button *pcCanWrite type="button" class="btn btn-ghost btn-xs text-primary" (click)="changeTrigger()">
+                Change
+              </button>
             </div>
             <div class="mt-2 flex items-center gap-2">
               <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -248,7 +253,7 @@
               >
             </div>
             }
-          </div>
+          </fieldset>
 
           <!--
             The stored steps are shown and editable only once they have been read. Before the read
@@ -290,12 +295,15 @@
           @for (step of steps(); track step.uid; let i = $index) {
           <!-- WAIT pill -->
           @if (step.kind === 'wait') {
-          <div
+          <fieldset
+            pcWriteFields
+            [cdkDragDisabled]="!canWrite()"
             class="flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning"
             cdkDrag
           >
             <div class="pc-drop-slot w-48" *cdkDragPlaceholder></div>
             <button
+              *pcCanWrite
               type="button"
               cdkDragHandle
               class="cursor-grab text-warning/70 hover:text-warning active:cursor-grabbing"
@@ -323,17 +331,24 @@
               <option value="days">days</option>
               <option value="hours">hours</option>
             </select>
-            <button type="button" class="btn btn-ghost btn-xs px-1 text-error" (click)="removeStep(i)" title="Remove">
+            <button
+              *pcCanWrite
+              type="button"
+              class="btn btn-ghost btn-xs px-1 text-error"
+              (click)="removeStep(i)"
+              title="Remove"
+            >
               <pc-icon name="x-mark" [size]="4"></pc-icon>
             </button>
-          </div>
+          </fieldset>
           } @else {
           <!-- STEP card -->
-          <div class="w-80 pc-panel p-4" cdkDrag>
+          <div class="w-80 pc-panel p-4" cdkDrag [cdkDragDisabled]="!canWrite()">
             <div class="pc-drop-slot w-80" *cdkDragPlaceholder></div>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <button
+                  *pcCanWrite
                   type="button"
                   cdkDragHandle
                   class="cursor-grab text-base-content/30 hover:text-base-content active:cursor-grabbing"
@@ -347,105 +362,114 @@
                 </div>
                 <span class="text-sm font-semibold text-base-content">{{ stepMeta(step.kind).label }}</span>
               </div>
-              <button type="button" class="btn btn-ghost btn-xs px-1 text-error" (click)="removeStep(i)" title="Remove">
+              <button
+                *pcCanWrite
+                type="button"
+                class="btn btn-ghost btn-xs px-1 text-error"
+                (click)="removeStep(i)"
+                title="Remove"
+              >
                 <pc-icon name="x-mark" [size]="4"></pc-icon>
               </button>
             </div>
 
             <!-- Inline value input per kind -->
             <div class="mt-3">
-              @switch (step.kind) { @case ('send_email') {
-              <input
-                aria-label="Email subject"
-                type="text"
-                class="input input-bordered input-sm w-full text-xs"
-                placeholder="Email subject"
-                [value]="step.subject ?? ''"
-                (input)="setStepEmailSubject(i, $any($event.target).value)"
-              />
-              @if (hasEarlierEmailStep(i)) {
-              <select
-                aria-label="When to send this email"
-                class="select select-bordered select-sm mt-2 w-full text-xs"
-                (change)="setStepSendCondition(i, $any($event.target).value)"
-              >
-                @for (option of sendConditionOptions; track option.value) {
-                <option [value]="option.value" [selected]="option.value === (step.config.send_condition ?? '')">
-                  {{ option.label }}
-                </option>
-                }
-              </select>
-              @if (step.config.send_condition) {
-              <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
-                Checked when this step runs, so put a Wait before it to give people time. Clicks are the reliable
-                signal; Apple Mail opens emails automatically, so opens over-count.
-              </p>
-              } }
+              <fieldset pcWriteFields class="contents">
+                @switch (step.kind) { @case ('send_email') {
+                <input
+                  aria-label="Email subject"
+                  type="text"
+                  class="input input-bordered input-sm w-full text-xs"
+                  placeholder="Email subject"
+                  [value]="step.subject ?? ''"
+                  (input)="setStepEmailSubject(i, $any($event.target).value)"
+                />
+                @if (hasEarlierEmailStep(i)) {
+                <select
+                  aria-label="When to send this email"
+                  class="select select-bordered select-sm mt-2 w-full text-xs"
+                  (change)="setStepSendCondition(i, $any($event.target).value)"
+                >
+                  @for (option of sendConditionOptions; track option.value) {
+                  <option [value]="option.value" [selected]="option.value === (step.config.send_condition ?? '')">
+                    {{ option.label }}
+                  </option>
+                  }
+                </select>
+                @if (step.config.send_condition) {
+                <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
+                  Checked when this step runs, so put a Wait before it to give people time. Clicks are the reliable
+                  signal; Apple Mail opens emails automatically, so opens over-count.
+                </p>
+                } } } @case ('add_tag') {
+                <select
+                  aria-label="Tag to add"
+                  class="select select-bordered select-sm w-full text-xs"
+                  (change)="setStepTag(i, $any($event.target).value)"
+                >
+                  <option value="" [selected]="!step.config.tag_id">Choose a tag…</option>
+                  @if (isUnknownChoice(step.config.tag_id, tags())) {
+                  <option [value]="step.config.tag_id" [selected]="true">{{ unknownChoiceLabel('tags') }}</option>
+                  } @for (tag of tags(); track tag.id) {
+                  <option [value]="tag.id" [selected]="tag.id === step.config.tag_id">{{ tag.name }}</option>
+                  }
+                </select>
+                } @case ('add_to_list') {
+                <select
+                  aria-label="List to add to"
+                  class="select select-bordered select-sm w-full text-xs"
+                  (change)="setStepList(i, $any($event.target).value)"
+                >
+                  <option value="" [selected]="!step.config.list_id">Choose a static list…</option>
+                  @if (isUnknownChoice(step.config.list_id, staticPeopleLists())) {
+                  <option [value]="step.config.list_id" [selected]="true">{{ unknownChoiceLabel('lists') }}</option>
+                  } @for (list of staticPeopleLists(); track list.id) {
+                  <option [value]="list.id" [selected]="list.id === step.config.list_id">{{ list.name }}</option>
+                  }
+                </select>
+                @if (staticPeopleLists().length === 0) {
+                <p class="mt-1 text-[10px] text-base-content/50">
+                  No static people lists yet — smart lists compute their own members, so this step needs a static one.
+                </p>
+                } } @case ('create_task') {
+                <input
+                  aria-label="Task title"
+                  type="text"
+                  class="input input-bordered input-sm w-full text-xs"
+                  placeholder="Task title"
+                  [value]="step.config.task_title ?? ''"
+                  (input)="setStepTaskTitle(i, $any($event.target).value)"
+                />
+                } @case ('notify_team') {
+                <select
+                  aria-label="Who to notify"
+                  class="select select-bordered select-sm w-full text-xs"
+                  (change)="setStepNotifyMember(i, $any($event.target).value)"
+                >
+                  <option value="" [selected]="!step.config.notify_user_id">Automation owner</option>
+                  @if (isUnknownChoice(step.config.notify_user_id, teamMembers())) {
+                  <option [value]="step.config.notify_user_id" [selected]="true">
+                    {{ unknownChoiceLabel('team members') }}
+                  </option>
+                  } @for (member of teamMembers(); track member.id) {
+                  <option [value]="member.id" [selected]="member.id === step.config.notify_user_id">
+                    {{ member.name }}
+                  </option>
+                  }
+                </select>
+                } }
+              </fieldset>
+              @if (step.kind === 'send_email') {
               <button
                 type="button"
                 class="btn btn-outline btn-primary btn-xs mt-2 gap-1"
                 (click)="openEmailDesigner(i)"
               >
-                <pc-icon name="pencil-square" [size]="4"></pc-icon>
-                Design email
+                <pc-icon [name]="canWrite() ? 'pencil-square' : 'eye'" [size]="4"></pc-icon>
+                {{ canWrite() ? 'Design email' : 'View email' }}
               </button>
-              } @case ('add_tag') {
-              <select
-                aria-label="Tag to add"
-                class="select select-bordered select-sm w-full text-xs"
-                (change)="setStepTag(i, $any($event.target).value)"
-              >
-                <option value="" [selected]="!step.config.tag_id">Choose a tag…</option>
-                @if (isUnknownChoice(step.config.tag_id, tags())) {
-                <option [value]="step.config.tag_id" [selected]="true">{{ unknownChoiceLabel('tags') }}</option>
-                } @for (tag of tags(); track tag.id) {
-                <option [value]="tag.id" [selected]="tag.id === step.config.tag_id">{{ tag.name }}</option>
-                }
-              </select>
-              } @case ('add_to_list') {
-              <select
-                aria-label="List to add to"
-                class="select select-bordered select-sm w-full text-xs"
-                (change)="setStepList(i, $any($event.target).value)"
-              >
-                <option value="" [selected]="!step.config.list_id">Choose a static list…</option>
-                @if (isUnknownChoice(step.config.list_id, staticPeopleLists())) {
-                <option [value]="step.config.list_id" [selected]="true">{{ unknownChoiceLabel('lists') }}</option>
-                } @for (list of staticPeopleLists(); track list.id) {
-                <option [value]="list.id" [selected]="list.id === step.config.list_id">{{ list.name }}</option>
-                }
-              </select>
-              @if (staticPeopleLists().length === 0) {
-              <p class="mt-1 text-[10px] text-base-content/50">
-                No static people lists yet — smart lists compute their own members, so this step needs a static one.
-              </p>
-              } } @case ('create_task') {
-              <input
-                aria-label="Task title"
-                type="text"
-                class="input input-bordered input-sm w-full text-xs"
-                placeholder="Task title"
-                [value]="step.config.task_title ?? ''"
-                (input)="setStepTaskTitle(i, $any($event.target).value)"
-              />
-              } @case ('notify_team') {
-              <select
-                aria-label="Who to notify"
-                class="select select-bordered select-sm w-full text-xs"
-                (change)="setStepNotifyMember(i, $any($event.target).value)"
-              >
-                <option value="" [selected]="!step.config.notify_user_id">Automation owner</option>
-                @if (isUnknownChoice(step.config.notify_user_id, teamMembers())) {
-                <option [value]="step.config.notify_user_id" [selected]="true">
-                  {{ unknownChoiceLabel('team members') }}
-                </option>
-                } @for (member of teamMembers(); track member.id) {
-                <option [value]="member.id" [selected]="member.id === step.config.notify_user_id">
-                  {{ member.name }}
-                </option>
-                }
-              </select>
-              } }
+              }
             </div>
           </div>
           }
@@ -458,8 +482,11 @@
           @if (steps().length === 0) {
           <div class="my-4 max-w-sm rounded-xl border border-dashed border-base-300 bg-base-100 px-4 py-6 text-center">
             <p class="text-sm text-base-content/60">
-              No steps yet. Use the + above to add the first one. Waits, emails, tags, tasks and notifications can be
-              mixed in any order.
+              No steps yet.
+              <ng-container *pcCanWrite
+                >Use the + above to add the first one. Waits, emails, tags, tasks and notifications can be mixed in any
+                order.</ng-container
+              >
             </p>
           </div>
           } }
@@ -475,134 +502,138 @@
 
         <!-- Right rail --------------------------------------------------------->
         <aside class="flex w-full shrink-0 flex-col gap-6 lg:w-96">
-          <!-- WORKFLOW SETTINGS -->
-          <section class="pc-panel p-5">
-            <h3 class="border-b border-base-200 pb-2 pc-eyebrow">Automation settings</h3>
-            <div class="mt-3 flex flex-col gap-4">
-              <div class="form-control">
-                <label for="workflow-form-name" class="label label-text py-1 text-xs font-semibold">Name</label>
-                <input
-                  id="workflow-form-name"
-                  type="text"
-                  class="input input-bordered input-sm w-full"
-                  placeholder="e.g. Volunteer follow-up"
-                  [formField]="form.name"
-                  [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
-                />
-                <p class="mt-1 text-[10px] text-base-content/50">
-                  Name the automation so the list and the Activity log can name it.
-                </p>
-              </div>
-
-              <div class="form-control">
-                <label for="workflow-form-description" class="label label-text py-1 text-xs font-semibold"
-                  >Description</label
-                >
-                <textarea
-                  id="workflow-form-description"
-                  class="textarea textarea-bordered textarea-sm w-full text-xs"
-                  rows="3"
-                  placeholder="What it does, for the next teammate"
-                  [formField]="form.description"
-                ></textarea>
-              </div>
-
-              <div class="form-control">
-                <label class="label cursor-pointer justify-start gap-3 py-1">
+          <fieldset pcWriteFields class="contents">
+            <!-- WORKFLOW SETTINGS -->
+            <section class="pc-panel p-5">
+              <h3 class="border-b border-base-200 pb-2 pc-eyebrow">Automation settings</h3>
+              <div class="mt-3 flex flex-col gap-4">
+                <div class="form-control">
+                  <label for="workflow-form-name" class="label label-text py-1 text-xs font-semibold">Name</label>
                   <input
-                    type="checkbox"
-                    class="toggle toggle-primary toggle-sm"
-                    [checked]="payload().status === 'active'"
-                    (change)="setStatus($any($event.target).checked ? 'active' : 'paused')"
+                    id="workflow-form-name"
+                    type="text"
+                    class="input input-bordered input-sm w-full"
+                    placeholder="e.g. Volunteer follow-up"
+                    [formField]="form.name"
+                    [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
                   />
+                  <p class="mt-1 text-[10px] text-base-content/50">
+                    Name the automation so the list and the Activity log can name it.
+                  </p>
+                </div>
 
-                  <span class="text-xs font-semibold">{{ payload().status === 'active' ? 'Active' : 'Paused' }}</span>
-                </label>
-                <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
-                  @if (payload().status === 'active') { Runs every time the trigger fires; nothing queues. } @else {
-                  Paused. Nothing runs or queues until you resume it. }
-                </p>
-              </div>
+                <div class="form-control">
+                  <label for="workflow-form-description" class="label label-text py-1 text-xs font-semibold"
+                    >Description</label
+                  >
+                  <textarea
+                    id="workflow-form-description"
+                    class="textarea textarea-bordered textarea-sm w-full text-xs"
+                    rows="3"
+                    placeholder="What it does, for the next teammate"
+                    [formField]="form.description"
+                  ></textarea>
+                </div>
 
-              <!-- Email type: relationship vs marketing. Locked triggers show a read-only line;
+                <div class="form-control">
+                  <label class="label cursor-pointer justify-start gap-3 py-1">
+                    <input
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      [checked]="payload().status === 'active'"
+                      (change)="setStatus($any($event.target).checked ? 'active' : 'paused')"
+                    />
+
+                    <span class="text-xs font-semibold">{{ payload().status === 'active' ? 'Active' : 'Paused' }}</span>
+                  </label>
+                  <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
+                    @if (payload().status === 'active') { Runs every time the trigger fires; nothing queues. } @else {
+                    Paused. Nothing runs or queues until you resume it. }
+                  </p>
+                </div>
+
+                <!-- Email type: relationship vs marketing. Locked triggers show a read-only line;
                    ambiguous triggers get the selector. The server enforces locked classes too. -->
-              <div class="form-control">
-                <label class="label label-text py-1 text-xs font-semibold">Email type</label>
-                @if (lockedMessageClass(); as locked) {
-                <p class="text-xs font-semibold">
-                  {{ locked === 'relationship' ? 'Relationship' : 'Marketing' }}
-                  <span class="font-normal text-base-content/50">— set by the trigger</span>
-                </p>
-                <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
-                  @if (locked === 'relationship') { This trigger responds to something the person did themselves, so its
-                  emails are relationship mail: they can reach contacts who never subscribed to your newsletter.
-                  Suppressed and do-not-contact people are always skipped. } @else { Reaching out to someone because
-                  they went quiet is marketing mail: only subscribed contacts receive it, and your organization’s
-                  mailing address must be set before it can send. }
-                </p>
-                } @else {
-                <select
-                  aria-label="Kind of message"
-                  class="select select-bordered select-sm w-full"
-                  (change)="setMessageClass($any($event.target).value)"
-                >
-                  <option value="marketing" [selected]="payload().message_class === 'marketing'">Marketing</option>
-                  <option value="relationship" [selected]="payload().message_class === 'relationship'">
-                    Relationship
-                  </option>
-                </select>
-                <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
-                  @if (payload().message_class === 'marketing') { Marketing emails only go to subscribed contacts, and
-                  your organization’s mailing address must be set before they can send. } @else { Relationship emails
-                  respond to something the person did themselves and can reach contacts who never subscribed. Choose
-                  this only if the sequence is a direct follow-up to their own action — you are responsible for that
-                  call. }
+                <div class="form-control">
+                  <label class="label label-text py-1 text-xs font-semibold">Email type</label>
+                  @if (lockedMessageClass(); as locked) {
+                  <p class="text-xs font-semibold">
+                    {{ locked === 'relationship' ? 'Relationship' : 'Marketing' }}
+                    <span class="font-normal text-base-content/50">— set by the trigger</span>
+                  </p>
+                  <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
+                    @if (locked === 'relationship') { This trigger responds to something the person did themselves, so
+                    its emails are relationship mail: they can reach contacts who never subscribed to your newsletter.
+                    Suppressed and do-not-contact people are always skipped. } @else { Reaching out to someone because
+                    they went quiet is marketing mail: only subscribed contacts receive it, and your organization’s
+                    mailing address must be set before it can send. }
+                  </p>
+                  } @else {
+                  <select
+                    aria-label="Kind of message"
+                    class="select select-bordered select-sm w-full"
+                    (change)="setMessageClass($any($event.target).value)"
+                  >
+                    <option value="marketing" [selected]="payload().message_class === 'marketing'">Marketing</option>
+                    <option value="relationship" [selected]="payload().message_class === 'relationship'">
+                      Relationship
+                    </option>
+                  </select>
+                  <p class="mt-1 text-[10px] leading-relaxed text-base-content/50">
+                    @if (payload().message_class === 'marketing') { Marketing emails only go to subscribed contacts, and
+                    your organization’s mailing address must be set before they can send. } @else { Relationship emails
+                    respond to something the person did themselves and can reach contacts who never subscribed. Choose
+                    this only if the sequence is a direct follow-up to their own action — you are responsible for that
+                    call. }
+                  </p>
+                  }
+                </div>
+              </div>
+            </section>
+
+            <!-- ONLY ENROLL IF -->
+            <section class="pc-panel p-5">
+              <h3 class="border-b border-base-200 pb-2 pc-eyebrow">Only enroll if</h3>
+              <div class="mt-3">
+                <pc-query-builder
+                  [group]="conditions()"
+                  [fields]="conditionFields"
+                  [showSummary]="false"
+                  (changed)="onConditionsChange()"
+                ></pc-query-builder>
+                @if (!hasConditions()) {
+                <p class="mt-2 text-[10px] text-base-content/50">
+                  No conditions. Everyone who hits the trigger enrolls.
                 </p>
                 }
               </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- ONLY ENROLL IF -->
-          <section class="pc-panel p-5">
-            <h3 class="border-b border-base-200 pb-2 pc-eyebrow">Only enroll if</h3>
-            <div class="mt-3">
-              <pc-query-builder
-                [group]="conditions()"
-                [fields]="conditionFields"
-                [showSummary]="false"
-                (changed)="onConditionsChange()"
-              ></pc-query-builder>
-              @if (!hasConditions()) {
-              <p class="mt-2 text-[10px] text-base-content/50">No conditions. Everyone who hits the trigger enrolls.</p>
-              }
-            </div>
-          </section>
-
-          <!-- END EARLY WHEN -->
-          <section class="pc-panel p-5">
-            <h3 class="border-b border-base-200 pb-2 pc-eyebrow">End early when</h3>
-            <div class="mt-3 flex flex-col gap-2">
-              @for (option of exitConditionOptions; track option.value) {
-              <label class="label cursor-pointer justify-start gap-3 py-1">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="exitConditionChecked(option.value)"
-                  (change)="toggleExitCondition(option.value)"
-                />
-                <span class="flex flex-col">
-                  <span class="text-xs font-semibold">{{ option.label }}</span>
-                  <span class="text-[10px] text-base-content/50">{{ option.hint }}</span>
-                </span>
-              </label>
-              } @if (exitConditions().length === 0) {
-              <p class="text-[10px] text-base-content/50">
-                No goals set. Everyone goes through every step unless they unsubscribe.
-              </p>
-              }
-            </div>
-          </section>
+            <!-- END EARLY WHEN -->
+            <section class="pc-panel p-5">
+              <h3 class="border-b border-base-200 pb-2 pc-eyebrow">End early when</h3>
+              <div class="mt-3 flex flex-col gap-2">
+                @for (option of exitConditionOptions; track option.value) {
+                <label class="label cursor-pointer justify-start gap-3 py-1">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="exitConditionChecked(option.value)"
+                    (change)="toggleExitCondition(option.value)"
+                  />
+                  <span class="flex flex-col">
+                    <span class="text-xs font-semibold">{{ option.label }}</span>
+                    <span class="text-[10px] text-base-content/50">{{ option.hint }}</span>
+                  </span>
+                </label>
+                } @if (exitConditions().length === 0) {
+                <p class="text-[10px] text-base-content/50">
+                  No goals set. Everyone goes through every step unless they unsubscribe.
+                </p>
+                }
+              </div>
+            </section>
+          </fieldset>
 
           <!-- SEQUENCE OVERVIEW -->
           <section class="pc-panel p-5">
@@ -712,6 +743,7 @@
                 <td class="text-right">
                   @if (en.status === 'active') {
                   <button
+                    *pcCanWrite
                     type="button"
                     class="btn btn-outline btn-error btn-xs gap-1"
                     (click)="cancelEnrollment(en.id)"
@@ -766,7 +798,7 @@
 <ng-template #insertionPoint let-index="index">
   <div class="flex flex-col items-center">
     <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
-    <div class="dropdown dropdown-bottom dropdown-center">
+    <div *pcCanWrite class="dropdown dropdown-bottom dropdown-center">
       <div
         tabindex="0"
         role="button"
@@ -806,7 +838,7 @@
         <pc-icon name="paper-airplane" [size]="5"></pc-icon>
       </div>
       <div class="flex flex-col">
-        <h2 class="text-base font-bold text-base-content">Email designer</h2>
+        <h2 class="text-base font-bold text-base-content">{{ canWrite() ? 'Email designer' : 'Email' }}</h2>
         <p class="text-xs text-base-content/50">Step {{ editingEmailStepIndex()! + 1 }} email</p>
       </div>
     </div>
@@ -816,12 +848,22 @@
     </button>
   </div>
   <div class="flex-1 overflow-hidden bg-base-200 p-6">
+    @if (canWrite()) {
     <pc-visual-newsletter-editor
       [htmlContent]="editingEmailHtml()"
       [plainTextContent]="editingEmailText()"
       (htmlContentChange)="onEmailHtmlChange($event)"
       (plainTextContentChange)="onEmailTextChange($event)"
     ></pc-visual-newsletter-editor>
+    } @else {
+    <!-- sandbox: the stored markup is shown, never run. -->
+    <iframe
+      class="h-full w-full rounded-xl border border-base-300 bg-white"
+      title="Email in this step"
+      sandbox=""
+      [srcdoc]="editingEmailPreview()"
+    ></iframe>
+    }
   </div>
 </div>
 }

@@ -1,15 +1,16 @@
 <!-- Command palette overlay (⌘⇧K) -->
 @if (isOpen()) {
-<div
-  class="fixed inset-0 z-[100] flex items-start justify-center bg-base-content/30 backdrop-blur-sm"
+<dialog
+  #dlg
+  class="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none items-start justify-center bg-base-content/30 text-base-content backdrop-blur-sm"
+  aria-label="Command palette"
+  i18n-aria-label="@@palette.ariaLabel"
   (click)="close()"
+  (cancel)="modal.onCancel($event)"
+  (close)="onNativeClose()"
 >
   <div
     class="animate-drop mt-[14vh] w-[560px] max-w-[92vw] overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-2xl"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Command palette"
-    i18n-aria-label="@@palette.ariaLabel"
     (click)="$event.stopPropagation()"
   >
     <!-- Query input -->
@@ -17,7 +18,11 @@
       <pc-icon name="magnifying-glass" [size]="5" class="text-base-content/50"></pc-icon>
       <input
         aria-label="Search"
-        #paletteInput
+        role="combobox"
+        aria-autocomplete="list"
+        [attr.aria-expanded]="results().length > 0"
+        [attr.aria-controls]="listId"
+        [attr.aria-activedescendant]="results().length > 0 ? optionId(activeIndex()) : null"
         type="text"
         class="grow bg-transparent text-base outline-none placeholder:text-base-content/65"
         placeholder="Search pages, people, addresses and help…"
@@ -32,41 +37,44 @@
     </div>
 
     <!-- Results -->
-    <ul class="max-h-[52vh] overflow-y-auto py-2">
+    <!-- The keyboard focus stays in the search box, which names the highlighted row to a screen reader. -->
+    <ul class="max-h-[52vh] overflow-y-auto py-2" role="listbox" aria-label="Results" [id]="listId">
       @for (result of results(); track $index; let i = $index) {
-      <li>
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
-          [class.bg-base-200]="i === activeIndex()"
-          (mouseenter)="choose(i)"
-          (click)="select(i)"
-        >
-          <pc-icon [name]="result.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
-          <span class="min-w-0 grow">
-            <span class="block truncate text-sm text-base-content">{{ result.label }}</span>
-            @if (result.sublabel) {
-            <span class="block truncate text-xs text-base-content/50">{{ result.sublabel }}</span>
-            }
-          </span>
-          <span class="shrink-0 rounded-md bg-base-200 px-2 py-0.5 text-[11px] font-medium text-base-content/60">
-            {{ result.kind }}
-          </span>
-        </button>
+      <li
+        role="option"
+        [id]="optionId(i)"
+        [attr.aria-selected]="i === activeIndex()"
+        class="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors"
+        [class.bg-base-200]="i === activeIndex()"
+        (mouseenter)="choose(i)"
+        (click)="select(i)"
+      >
+        <pc-icon [name]="result.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
+        <span class="min-w-0 grow">
+          <span class="block truncate text-sm text-base-content">{{ result.label }}</span>
+          @if (result.sublabel) {
+          <span class="block truncate text-xs text-base-content/50">{{ result.sublabel }}</span>
+          }
+        </span>
+        <span class="shrink-0 rounded-md bg-base-200 px-2 py-0.5 text-[11px] font-medium text-base-content/60">
+          {{ result.kind }}
+        </span>
       </li>
       } @empty {
-      <li class="px-4 py-8 text-center text-sm text-base-content/50" i18n="@@palette.empty">No matches.</li>
+      <li role="status" class="px-4 py-8 text-center text-sm text-base-content/50" i18n="@@palette.empty">
+        No matches.
+      </li>
       }
     </ul>
 
     <!-- Footer hint -->
     <div class="flex items-center justify-between border-t border-base-200 px-4 py-2 text-xs text-base-content/50">
-      <span i18n="@@palette.footer.enter">Enter runs the first result</span>
+      <span i18n="@@palette.footer.enter">Enter opens the highlighted result</span>
       <span class="flex items-center gap-1">
         <kbd class="kbd kbd-xs">{{ modKey }}</kbd><kbd class="kbd kbd-xs">{{ shiftKey }}</kbd
         ><kbd class="kbd kbd-xs">K</kbd>
       </span>
     </div>
   </div>
-</div>
+</dialog>
 }

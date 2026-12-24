@@ -1,7 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
-import { SidebarItems, sidebarLabel, type ISidebarItem } from '../layout/sidebar/sidebar-items';
+import { isPrivilegedRole } from '@common';
+import { AuthService } from '../auth/auth-service';
+import { SidebarItems, flattenSidebarItems, sidebarLabel, type ISidebarItem } from '../layout/sidebar/sidebar-items';
 import { MOD_KEY_LABEL, SHIFT_KEY_LABEL } from '../shared/platform-keys';
 import { OrgModeService } from './org-mode.service';
 
@@ -37,6 +40,8 @@ const NAV_PREFIX = 'g';
 export class KeyboardShortcutsService {
   private readonly router = inject(Router);
   private readonly orgMode = inject(OrgModeService);
+  private readonly auth = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
 
   private readonly _helpVisible = signal(false);
   /** True while the shortcuts-help overlay is open. */
@@ -48,14 +53,20 @@ export class KeyboardShortcutsService {
 
   private prefixTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Flattened navigation entries that carry a shortcut, in sidebar order. */
-  private readonly navItems: readonly ISidebarItem[] = this.flatten(SidebarItems).filter(
-    (item) => !!item.shortcut && !!item.route,
-  );
+  /**
+   * Flattened navigation entries that carry a shortcut, in sidebar order. The admin pages are left out
+   * for everyone who may not open them, as in the sidebar.
+   */
+  private readonly navItems = computed<readonly ISidebarItem[]>(() => {
+    const isAdmin = isPrivilegedRole(this.auth.getUserSignal()()?.role);
+    return flattenSidebarItems(SidebarItems).filter(
+      (item) => !!item.shortcut && !!item.route && (isAdmin || !item.adminOnly),
+    );
+  });
 
   /** Map from the second chord key to its destination route. */
-  private readonly navByKey: ReadonlyMap<string, string> = new Map(
-    this.navItems.map((item) => [item.shortcut as string, item.route as string]),
+  private readonly navByKey = computed<ReadonlyMap<string, string>>(
+    () => new Map(this.navItems().map((item) => [item.shortcut as string, item.route as string])),
   );
 
   /** All documented shortcuts, grouped for the help overlay. */
@@ -65,6 +76,7 @@ export class KeyboardShortcutsService {
       rows: [
         { keys: [MOD_KEY_LABEL, 'K'], label: 'Filter this page (opens search everywhere else)' },
         { keys: [MOD_KEY_LABEL, SHIFT_KEY_LABEL, 'K'], label: 'Search pages, people, addresses and help' },
+        { keys: [MOD_KEY_LABEL, 'S'], label: 'Save the open form' },
         { keys: ['g', '…'], label: 'Go to… (then a section key below)' },
         { keys: ['?'], label: 'Show this shortcuts list' },
         { keys: ['Esc'], label: 'Close dialog / overlay' },
@@ -74,7 +86,7 @@ export class KeyboardShortcutsService {
       title: 'Go to',
       // Display, not identity: an entry with a `termKey` is worded by the tenant's
       // organization mode, and this is already a computed so it tracks a mode change.
-      rows: this.navItems.map((item) => ({
+      rows: this.navItems().map((item) => ({
         keys: [NAV_PREFIX, item.shortcut as string],
         label: sidebarLabel(item, this.orgMode.terms()),
       })),
@@ -82,15 +94,19 @@ export class KeyboardShortcutsService {
     {
       title: 'Inbox',
       rows: [
-        { keys: ['c'], label: 'Compose' },
-        { keys: ['r'], label: 'Reply' },
-        { keys: ['a'], label: 'Reply all' },
-        { keys: ['f'], label: 'Forward' },
-        { keys: ['e'], label: 'Mark done' },
-        { keys: ['s'], label: 'Star / unstar' },
+        ...(this.canWrite()
+          ? [
+              { keys: ['c'], label: 'Compose' },
+              { keys: ['r'], label: 'Reply' },
+              { keys: ['a'], label: 'Reply all' },
+              { keys: ['f'], label: 'Forward' },
+              { keys: ['e'], label: 'Mark done' },
+              { keys: ['s'], label: 'Star / unstar' },
+              { keys: ['#'], label: 'Delete' },
+            ]
+          : []),
         { keys: ['Shift', 'i'], label: 'Mark as read' },
         { keys: ['Shift', 'u'], label: 'Mark as unread' },
-        { keys: ['#'], label: 'Delete' },
         { keys: ['j'], label: 'Next email' },
         { keys: ['k'], label: 'Previous email' },
         { keys: ['Enter'], label: 'Open / expand' },
@@ -149,7 +165,7 @@ export class KeyboardShortcutsService {
 
     // Second key of a `g` chord: navigate if it maps to a section.
     if (this._prefixArmed()) {
-      const route = this.navByKey.get(event.key.toLowerCase());
+      const route = this.navByKey().get(event.key.toLowerCase());
       this.disarmPrefix();
       if (route) {
         event.preventDefault();
@@ -186,9 +202,5 @@ export class KeyboardShortcutsService {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
     if (target.isContentEditable) return true;
     return target.getAttribute('role') === 'textbox';
-  }
-
-  private flatten(items: readonly ISidebarItem[]): ISidebarItem[] {
-    return items.flatMap((item) => (item.children ? [item, ...this.flatten(item.children)] : [item]));
   }
 }

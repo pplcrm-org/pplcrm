@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { DELIVERY_REQUEST_STATUSES, DELIVERY_REQUEST_STATUS_LABELS } from '../../../../../../../libs/common/src';
 import type { DeliveryRequestStatus } from '../../../../../../../libs/common/src';
 
@@ -29,6 +30,8 @@ export type YardSignOpenElsewhere = NonNullable<RouterOutputs['deliveries']['get
   host: { class: 'block min-w-0' },
 })
 export class YardSignStanding {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   /** The household the sign belongs to; null = person without an address (muted guidance state). */
   readonly householdId = input.required<string | null>();
   /** When set (person view), a request created here is attributed to this person as requester. */

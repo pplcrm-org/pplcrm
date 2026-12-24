@@ -6,6 +6,7 @@ import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-heade
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
@@ -36,7 +37,7 @@ function escapeHtml(value: string): string {
 
 @Component({
   selector: 'pc-donations-grid',
-  imports: [DataGrid, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
+  imports: [CanWriteDirective, DataGrid, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
   templateUrl: './donations-grid.html',
   host: { class: 'block h-full' },
   providers: [

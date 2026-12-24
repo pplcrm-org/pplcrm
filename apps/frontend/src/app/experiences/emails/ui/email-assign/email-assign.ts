@@ -1,6 +1,7 @@
 import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 
 import { IAuthUser, isPrivilegedRole } from '../../../../../../../../libs/common/src';
 import { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -15,10 +16,12 @@ let nextEmailAssignId = 0;
 
 @Component({
   selector: 'pc-email-assign',
-  imports: [Icon],
+  imports: [ReadOnlyDirective, CanWriteDirective, Icon],
   template: `<div class="flex items-center gap-2 mt-1">
     <span i18n class="text-xs text-base-content/70">Owner:</span>
+    <span *pcReadOnly class="badge badge-sm badge-info badge-outline text-xs">{{ getUserName(assignedTo()) }}</span>
     <button
+      *pcCanWrite
       type="button"
       class="badge badge-sm text-xs badge-info badge-outline cursor-pointer"
       [attr.popovertarget]="menuId"

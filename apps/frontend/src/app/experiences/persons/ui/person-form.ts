@@ -43,6 +43,7 @@ import type { Selectable } from 'kysely';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { PersonCampaignFacts } from './person-campaign-facts';
@@ -450,12 +451,7 @@ export class PersonForm implements OnInit {
     }
     this.form().markAsTouched();
     if (this.form().invalid()) {
-      // §4: Save never disables — instead of blocking, surface the errors and
-      // move focus to the first invalid field so the user knows what to fix.
-      queueMicrotask(() => {
-        const el = this.host.nativeElement.querySelector<HTMLElement>('.input-error input, [aria-invalid="true"]');
-        el?.focus();
-      });
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
     if (!this.id() && !this.hasIdentity()) {
@@ -465,7 +461,15 @@ export class PersonForm implements OnInit {
     }
     this.identityRequested.set(false);
     const data = this.values();
-    return this.id() ? this.update(changedValues(this.stored, data), done) : this.add(data, done, stayPut);
+    if (!this.id()) return this.add(data, done, stayPut);
+    const changes = changedValues(this.stored, data);
+    if (Object.keys(changes).length === 0) {
+      // Nothing to store: Save only closes the page.
+      this.form().reset();
+      done?.();
+      return true;
+    }
+    return this.update(changes, done);
   }
 
   /** The fields of the form as the server takes them. */

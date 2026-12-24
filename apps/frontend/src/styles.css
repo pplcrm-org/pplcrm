@@ -395,6 +395,13 @@ body {
   }
 }
 
+/* The page of a Viewer. Fields there are off for good and only show their value, so the value keeps
+   the normal text color instead of the pale one of a field that is off for a moment. Outside the
+   layers, to win over DaisyUI's rule for fields that are off. */
+.pc-read-only :is(.select, .input, .textarea) {
+  color: var(--color-base-content);
+}
+
 /* Hairline border helper — pairs with any border-width utility to paint the
    app-wide line color (design §5). Use as `class="border-b border-line"`. */
 @utility border-line {

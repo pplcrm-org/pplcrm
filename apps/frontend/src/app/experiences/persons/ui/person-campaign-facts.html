@@ -28,7 +28,7 @@
       <select
         class="select select-bordered select-sm w-full"
         [value]="activeFact()?.support_level ?? ''"
-        [disabled]="saving() || readonlyContext()"
+        [disabled]="!canWrite() || saving() || readonlyContext()"
         (change)="onSupportChange($event)"
       >
         <!-- [selected] on each option, not just [value] on the select: the options render after
@@ -46,7 +46,7 @@
       <select
         class="select select-bordered select-sm w-full"
         [value]="activeFact()?.voting_status ?? ''"
-        [disabled]="saving() || readonlyContext()"
+        [disabled]="!canWrite() || saving() || readonlyContext()"
         (change)="onVotingChange($event)"
       >
         <option value="" [selected]="!activeFact()?.voting_status" i18n>Unknown</option>
@@ -110,6 +110,7 @@
       </span>
       @if (hasEmail() && !readonlyContext() && !optedOutAt()) { @if (activeSubscription()?.status === 'subscribed') {
       <button
+        *pcCanWrite
         type="button"
         class="btn btn-outline btn-primary btn-xs"
         [disabled]="saving()"
@@ -120,6 +121,7 @@
       </button>
       } @else if (activeSubscription()?.status !== 'pending') {
       <button
+        *pcCanWrite
         type="button"
         class="btn btn-outline btn-primary btn-xs"
         [disabled]="saving()"
@@ -154,7 +156,7 @@
         <select
           class="select select-bordered select-sm w-full"
           [value]="volunteerSel()"
-          [disabled]="saving()"
+          [disabled]="!canWrite() || saving()"
           (change)="onVolunteerStatusChange($event)"
         >
           <option value="" [selected]="!volunteerSel()" i18n>Not a volunteer</option>
@@ -169,7 +171,7 @@
         <select
           class="select select-bordered select-sm w-full"
           [value]="staffSel()"
-          [disabled]="saving()"
+          [disabled]="!canWrite() || saving()"
           (change)="onStaffStatusChange($event)"
         >
           <option value="" [selected]="!staffSel()" i18n>Not staff</option>
@@ -194,7 +196,14 @@
           Recorded {{ deceasedAt() | date: 'mediumDate' }}. All outreach is suppressed.
         </p>
       </div>
-      <button type="button" class="btn btn-ghost btn-xs shrink-0" [disabled]="saving()" (click)="toggleDeceased()" i18n>
+      <button
+        *pcCanWrite
+        type="button"
+        class="btn btn-ghost btn-xs shrink-0"
+        [disabled]="saving()"
+        (click)="toggleDeceased()"
+        i18n
+      >
         Undo
       </button>
     </div>
@@ -206,7 +215,7 @@
       <select
         class="select select-bordered select-sm w-full"
         [value]="seniorSel()"
-        [disabled]="saving()"
+        [disabled]="!canWrite() || saving()"
         (change)="onSeniorChange($event)"
       >
         <!-- "Not recorded" is a real answer, not a placeholder — nobody has asked. -->
@@ -218,6 +227,7 @@
 
     @if (!deceased()) {
     <button
+      *pcCanWrite
       type="button"
       class="mt-3 text-left text-[11px] text-base-content/45 hover:text-error hover:underline"
       [disabled]="saving()"
@@ -240,12 +250,20 @@
           All outreach is suppressed. Every channel, every campaign.
         </p>
       </div>
-      <button type="button" class="btn btn-ghost btn-xs shrink-0" [disabled]="saving()" (click)="toggleDnc()" i18n>
+      <button
+        *pcCanWrite
+        type="button"
+        class="btn btn-ghost btn-xs shrink-0"
+        [disabled]="saving()"
+        (click)="toggleDnc()"
+        i18n
+      >
         Undo
       </button>
     </div>
     } @else {
     <button
+      *pcCanWrite
       type="button"
       class="text-left text-[11px] text-base-content/45 hover:text-error hover:underline"
       [disabled]="saving()"

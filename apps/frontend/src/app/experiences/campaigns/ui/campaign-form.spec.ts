@@ -90,6 +90,29 @@ describe('CampaignFormComponent', () => {
     expect(component['seatWord']()).toBe('District');
   });
 
+  it('asks for the name, which is the first field, when an empty new campaign is saved', async () => {
+    await createComponent();
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(page);
+    expect(await component['save']()).toBe(false);
+    fixture.detectChanges();
+    const name = page.querySelector('form input, form select, form textarea');
+    await vi.waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name?.getAttribute('aria-invalid')).toBe('true');
+    expect(mockCampaignsSvc.add).not.toHaveBeenCalled();
+    page.remove();
+  });
+
+  it('sends nothing when a stored campaign is saved unchanged, and leaves the page', async () => {
+    mockCampaignsSvc.getById.mockResolvedValue({ id: 'c-1', name: 'Riverdale 2026', jurisdiction: 'other' });
+    await createComponent('c-1');
+    const done = vi.fn();
+    expect(await component['save'](done)).toBe(true);
+    expect(mockCampaignsSvc.update).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
   describe('progressive disclosure', () => {
     it('Canadian federal asks for no region, no locality and no chamber', async () => {
       await createComponent();
@@ -335,6 +358,7 @@ describe('CampaignFormComponent', () => {
 
       expect(component['isElectoral']()).toBe(false);
 
+      component['payload'].update((p) => ({ ...p, notes: 'Changed' }));
       await component['save']();
 
       const sent = mockCampaignsSvc.update.mock.calls[0][1];
@@ -412,11 +436,9 @@ describe('CampaignFormComponent', () => {
         return buttons.find((button) => button.textContent?.includes('Save campaign'));
       };
       expect(count()).toBe(0);
-      expect(saveButton()?.disabled).toBe(true);
 
       component['removeArea']('Ward 3');
       expect(count()).toBe(1);
-      expect(saveButton()?.disabled).toBe(false);
       // The same areas in another order are the same answer.
       component['addArea']('Ward 3', null);
       expect(count()).toBe(0);
@@ -453,6 +475,7 @@ describe('CampaignFormComponent', () => {
       mockCampaignsSvc.getAreas.mockResolvedValue([{ id: 'a-1', ...chosen }]);
       component['retryLoadSeatAreas']();
       await vi.waitFor(() => expect(component['areasLoaded']()).toBe(true));
+      component['payload'].update((p) => ({ ...p, notes: 'Changed' }));
       await component['save'](undefined, true);
       expect(component['seatAreas']()).toEqual([chosen]);
       expect(mockCampaignsSvc.update.mock.calls[1]?.[1]).not.toHaveProperty('seat_areas');

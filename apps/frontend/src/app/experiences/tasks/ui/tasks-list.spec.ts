@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
@@ -9,6 +10,9 @@ import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
 import { TasksList } from './tasks-list';
+import { writeControls } from '../../../testing/write-controls';
+
+const canWrite = signal(true);
 
 describe('TasksList', () => {
   let component: TasksList;
@@ -54,6 +58,7 @@ describe('TasksList', () => {
   ];
 
   beforeEach(async () => {
+    canWrite.set(true);
     mockTasksSvc = {
       getAll: vi.fn().mockResolvedValue({ rows, count: rows.length }),
       getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 2, slaBreaches: 0, assignedToMe: 1, unassigned: 1 }),
@@ -75,6 +80,7 @@ describe('TasksList', () => {
       imports: [TasksList],
       providers: [
         { provide: TasksService, useValue: mockTasksSvc },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: Router, useValue: mockRouter },
         { provide: AuthService, useValue: mockAuth },
         { provide: UserService, useValue: mockUserService },
@@ -229,5 +235,18 @@ describe('TasksList', () => {
     expect(mockTasksSvc.update).toHaveBeenCalledWith('t2', { assigned_to: 'u1' });
     expect(component['tasks']().find((t) => t.id === 't2')?.assigned_to).toBe('u1');
     expect(mockAlerts.showSuccess).toHaveBeenCalled();
+  });
+
+  it('shows a Viewer the tasks without a control that changes something', async () => {
+    await runInit();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(writeControls(page)).toEqual(expect.arrayContaining(['New task']));
+
+    canWrite.set(false);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Call donor');
+    expect(writeControls(page)).toEqual([]);
+    expect(page.querySelector('input[type=checkbox]:not(:disabled), textarea:not(:disabled)')).toBeNull();
   });
 });

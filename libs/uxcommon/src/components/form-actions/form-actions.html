@@ -1,6 +1,7 @@
 <!-- gap-3 between buttons is deliberately wider than the .btn's own 6px icon↔label gap,
      so two separate controls never read as one blob. Do not add a `gap-*` class to the
      buttons themselves — that would override the tighter inner gap and flatten the two. -->
+@if (canWrite()) {
 <div class="flex flex-wrap gap-3 justify-center max-sm:justify-end">
   <!-- Cancel comes first so the main action is always the right-most button. -->
   @if (showCancel()) {
@@ -58,3 +59,4 @@
   </button>
   }
 </div>
+}

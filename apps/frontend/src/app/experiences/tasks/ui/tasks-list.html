@@ -14,7 +14,7 @@
       }
     </div>
     <div class="flex items-center gap-2">
-      <button type="button" class="btn btn-ghost btn-sm gap-1.5" (click)="openImportWizard()">
+      <button *pcCanWrite type="button" class="btn btn-ghost btn-sm gap-1.5" (click)="openImportWizard()">
         <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
         Import
       </button>
@@ -22,7 +22,7 @@
         <pc-icon name="view-kanban" [size]="4"></pc-icon>
         Open board
       </button>
-      <button type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
+      <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
         <pc-icon name="plus" [size]="4"></pc-icon>
         New task
       </button>
@@ -54,7 +54,7 @@
     } @case ('done') {
     <span class="text-base font-medium">Nothing completed yet</span>
     } }
-    <button type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
       <pc-icon name="plus" [size]="4"></pc-icon>
       New task
     </button>
@@ -83,7 +83,18 @@
           class="hover:bg-base-300/40 flex items-center gap-3 px-4 py-3 text-xs first:rounded-t-xl last:rounded-b-xl"
           [class.animate-saved-flash]="isFlashed(t.id)"
         >
+          <span
+            *pcReadOnly
+            class="flex h-6 w-6 shrink-0 items-center justify-center"
+            [class.text-success]="t.status === 'done'"
+            [class.text-base-content/30]="t.status !== 'done'"
+            role="img"
+            [attr.aria-label]="t.status === 'done' ? 'Done' : 'Not done'"
+          >
+            <pc-icon name="check-circle" [size]="4"></pc-icon>
+          </span>
           <button
+            *pcCanWrite
             type="button"
             class="btn btn-ghost btn-xs btn-circle shrink-0"
             [class.text-success]="t.status === 'done'"
@@ -129,7 +140,9 @@
             >{{ assigneeInitial(t.assigned_to) }}</span
           >
           } @else {
+          <span *pcReadOnly class="badge badge-outline shrink-0 border-dashed text-xs">Unassigned</span>
           <button
+            *pcCanWrite
             type="button"
             class="badge badge-outline shrink-0 border-dashed text-xs"
             title="Take this task. One click assigns it to you"

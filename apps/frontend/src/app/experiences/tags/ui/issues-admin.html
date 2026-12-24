@@ -6,7 +6,7 @@
     helpArticle="tags-issues"
     [totalSentence]="loaded() ? sentence() : null"
   >
-    <button type="button" class="btn btn-primary btn-sm gap-2" (click)="openAddDialog()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-2" (click)="openAddDialog()">
       <pc-icon name="add-issue" [size]="4"></pc-icon>
       New issue
     </button>
@@ -38,7 +38,7 @@
           title="No issues yet"
           hint="Issues flow in from survey forms and profile edits, or start the vocabulary yourself."
         >
-          <button type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New issue</button>
+          <button *pcCanWrite type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New issue</button>
         </pc-empty-state>
       </td>
     </tr>
@@ -70,7 +70,7 @@
       </td>
       <td class="text-xs text-base-content/70">{{ entry.row.top_ward ?? '—' }}</td>
       <td>
-        <pc-row-actions [label]="'Actions for ' + entry.row.name">
+        <pc-row-actions *pcCanWrite [label]="'Actions for ' + entry.row.name">
           <li>
             <button type="button" (click)="rename(entry.row)">
               <pc-icon name="pencil-square" [size]="4"></pc-icon> Rename issue

@@ -57,7 +57,7 @@ describe('UserViewComponent (merged view + edit)', () => {
       adminTriggerPasswordReset: vi.fn().mockResolvedValue({ success: true }),
       triggerRefresh: vi.fn(),
     };
-    mockAlertSvc = { showError: vi.fn(), showSuccess: vi.fn() };
+    mockAlertSvc = { showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn() };
     mockRouter = { navigate: vi.fn() };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
     mockAuthSvc = { getUser: vi.fn().mockReturnValue(currentUser) };
@@ -179,10 +179,10 @@ describe('UserViewComponent (merged view + edit)', () => {
     );
 
     it('never sends the email when it is locked, even if the payload was altered', async () => {
-      component['payload'].set({ email: 'attacker@example.com', first_name: 'John', last_name: 'Doe' });
+      component['payload'].set({ email: 'attacker@example.com', first_name: 'Johnny', last_name: 'Doe' });
       await component['save']();
       expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
-      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {});
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'Johnny' });
     });
 
     it.each(['user', 'viewer'])('leaves the email of an invited (unverified) %s editable', async (role) => {
@@ -387,6 +387,7 @@ describe('UserViewComponent (merged view + edit)', () => {
     it('does not carry text typed during a save over to the next user', async () => {
       let answer: () => void = () => undefined;
       mockUsersSvc.update.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+      component['payload'].update((p) => ({ ...p, first_name: 'Johnny' }));
       const saving = component['save']();
       component['form'].last_name().value.set('Doherty');
       component['form'].last_name().markAsDirty();
@@ -428,6 +429,7 @@ describe('UserViewComponent (merged view + edit)', () => {
       mockUsersSvc.update.mockReturnValueOnce(role.promise).mockReturnValueOnce(save.promise);
       const control = { value: 'admin' };
       const changing = component['changeRole']({ target: control } as unknown as Event);
+      component['payload'].update((p) => ({ ...p, first_name: 'Johnny' }));
       const saving = component['save']();
       await loadNext(Promise.resolve(JANE));
       control.value = 'viewer';
@@ -438,6 +440,18 @@ describe('UserViewComponent (merged view + edit)', () => {
       expect(control.value).toBe('viewer');
       expect(component['error']()).toBeNull();
     });
+  });
+
+  it('says so when Save is pressed and nothing changed, and sends nothing', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const save = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Save user'),
+    );
+    expect(save?.disabled).toBe(false);
+    expect(await component['save']()).toBe(true);
+    expect(mockUsersSvc.update).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showInfo).toHaveBeenCalledWith('There are no changes to save.');
   });
 
   describe('a refused save, and leaving after a delete', () => {

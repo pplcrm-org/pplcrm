@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
 import { DonationsService } from '../../../services/api/donations-service';
@@ -24,7 +25,7 @@ interface PortalLinkStatus {
 @Component({
   selector: 'pc-donor-portal-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [CanWriteDirective, DatePipe],
   template: `
     <div class="pc-panel flex flex-col gap-3 p-4">
       <h3 class="text-sm font-semibold text-base-content">Giving portal</h3>
@@ -35,7 +36,7 @@ interface PortalLinkStatus {
         @if (status(); as s) {
           @if (s.live_count === 0) {
             <p class="text-xs text-base-content/60">No giving-portal link has been sent.</p>
-            <div class="flex flex-wrap items-center gap-2">
+            <div *pcCanWrite class="flex flex-wrap items-center gap-2">
               @if (isDemo()) {
                 <span class="tooltip tooltip-right" [attr.data-tip]="demoTip">
                   <button type="button" class="btn btn-outline btn-primary btn-sm" disabled>Send portal link</button>
@@ -67,7 +68,7 @@ interface PortalLinkStatus {
               {{ s.live_count === 1 ? 'the live one' : 'the ' + s.live_count + ' live ones' }}. Revoke stops every live
               link immediately.
             </p>
-            <div class="flex flex-wrap items-center gap-2">
+            <div *pcCanWrite class="flex flex-wrap items-center gap-2">
               @if (isDemo()) {
                 <span class="tooltip tooltip-right" [attr.data-tip]="demoTip">
                   <button type="button" class="btn btn-outline btn-primary btn-sm" disabled>Send new link</button>

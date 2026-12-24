@@ -12,6 +12,7 @@ import {
   withRouterConfig,
 } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { provideGoogleMapsLoader } from '@uxcommon/components/map/google-maps-loader';
 import { environment } from '../environments/environment';
 
@@ -33,6 +34,7 @@ export function initSession(authService: AuthService) {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: ENVIRONMENT, useValue: environment },
+    { provide: CAN_WRITE, useFactory: () => inject(AuthService).canWrite },
     provideTanStackQuery(() => new QueryClient()),
     provideGoogleMapsLoader(() => ({
       apiKey: inject(ENVIRONMENT).googleMapsApiKey,

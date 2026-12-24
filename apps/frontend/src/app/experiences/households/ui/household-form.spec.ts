@@ -199,10 +199,22 @@ describe('HouseholdForm', () => {
       expect(navigate).toHaveBeenCalledWith(['/households', '456']);
     });
 
+    it('asks for an address instead of adding a household with only a phone and notes', async () => {
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, home_phone: '416-555-0104', notes: 'Side door' }));
+      expect(await component['save']()).toBe(false);
+      expect(mockHouseholdsSvc.add).not.toHaveBeenCalled();
+      expect(component['addressError']()).toBe('Enter an address.');
+
+      component['payload'].update((prev) => ({ ...prev, street1: 'Georgia St' }));
+      expect(component['addressError']()).toBeNull();
+    });
+
     // Sweep frontend-b-2: both editors are on the new-household form, but nothing saved them.
     it('saves the tags and issues typed before the household existed, then opens the household', async () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'Georgia St' }));
       component['tags'].set(['donor']);
       component['issues'].set(['housing']);
 
@@ -222,6 +234,7 @@ describe('HouseholdForm', () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       mockHouseholdsSvc.attachTag.mockRejectedValueOnce(new Error('no connection'));
       await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'Georgia St' }));
       component['tags'].set(['donor']);
       component['issues'].set(['housing']);
 
@@ -238,6 +251,7 @@ describe('HouseholdForm', () => {
       mockHouseholdsSvc.add.mockResolvedValue({ id: '456', already_existed: true, not_saved: [] });
       mockHouseholdsSvc.attachTag.mockRejectedValueOnce(new Error('no connection'));
       await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'Georgia St' }));
       component['tags'].set(['donor']);
 
       expect(await component['save']()).toBe(true);
@@ -267,6 +281,19 @@ describe('HouseholdForm', () => {
       expect(payload.notes).toBe('Google HQ');
       expect(component['tags']()).toEqual(expect.arrayContaining(['donor', 'volunteer']));
       expect(component['addressString']()).toBe('1600 Amphitheatre Pkwy, Mountain View, CA');
+    });
+
+    it('refuses to remove the whole address, and sends nothing when nothing changed', async () => {
+      await runInit();
+      const done = vi.fn();
+      expect(await component['save'](done)).toBe(true);
+      expect(done).toHaveBeenCalledOnce();
+
+      const blank = { apt: '', street_num: '', street1: '', street2: '', city: '', state: '', zip: '', country: '' };
+      component['payload'].update((prev) => ({ ...prev, ...blank }));
+      expect(await component['save'](done)).toBe(false);
+      expect(component['addressError']()).toBe('Enter an address.');
+      expect(mockHouseholdsSvc.update).not.toHaveBeenCalled();
     });
 
     it('should dynamically update addressString when address components are modified', async () => {

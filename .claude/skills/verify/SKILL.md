@@ -35,8 +35,9 @@ await page.addInitScript(() => {
    (Account → Organization → Contact), no longer a single form — advance each step with its
    **"Continue"** button (`getByRole('button', { name: /Continue/ })`); skipping the
    organization-kind step still seeds a demo dataset, so a fresh workspace opens in demo mode.
-   Fields per step follow the old placeholders ("Your first name", "Organization name (or
-   self)", "Enter your email", one password field).
+   Step 1 has the labelled fields "First name", "Organization name", "Email address" and
+   "Password" (use `getByLabel`). The address shows the step (`?step=2`, `?step=3`); a reload
+   at a later step starts again at step 1.
    **Trap — HIBP**: the live backend rejects any password seen in a breach corpus, so
    `StrongPassword123!`-style test passwords fail with "appeared in a known data breach".
    Use a unique per-run password (e.g. `Vf-${Date.now()}-Xq7!pplcrm`) and derive it from the

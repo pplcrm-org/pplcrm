@@ -1,5 +1,6 @@
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
@@ -47,6 +48,7 @@ import { IMAGE_UPLOADING_MESSAGE, confirmLeaveDuringUpload } from '../../newslet
 import { VisualNewsletterEditorComponent } from '../../newsletters/ui/visual-newsletter-editor';
 import { WorkflowsService } from '../services/workflows-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { CAN_WRITE, CanWriteDirective, WriteFieldsDirective } from '@uxcommon/write-access';
 import {
   EXIT_CONDITION_OPTIONS,
   SEND_CONDITION_OPTIONS,
@@ -61,6 +63,7 @@ import {
   triggerCardMeta,
 } from '../models/automations.model';
 import { AUTOMATION_RECIPES, type AutomationRecipe } from '../models/automation-recipes';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges, warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 
 interface OptionRow {
@@ -130,6 +133,8 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
 @Component({
   selector: 'pc-workflow-form',
   imports: [
+    WriteFieldsDirective,
+    CanWriteDirective,
     SentenceLabelPipe,
     StatusBadge,
     RouterModule,
@@ -152,6 +157,10 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
   providers: [ShiftsService, TagsService, FormsService, ListsService, EventsFrontendService],
 })
 export class WorkflowFormComponent implements OnInit {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
@@ -712,6 +721,14 @@ export class WorkflowFormComponent implements OnInit {
     return i == null ? '' : this.steps()[i]?.html_content || '';
   }
 
+  /**
+   * The email of the open step for someone who may only read it. Safe to trust because it is only bound
+   * to the `srcdoc` of a frame with every restriction on, where nothing in it can run or reach the page.
+   */
+  protected readonly editingEmailPreview = computed<SafeHtml>(() =>
+    this.sanitizer.bypassSecurityTrustHtml(this.editingEmailHtml()),
+  );
+
   protected editingEmailText(): string {
     const i = this.editingEmailStepIndex();
     return i == null ? '' : this.steps()[i]?.plain_text_content || '';
@@ -764,6 +781,7 @@ export class WorkflowFormComponent implements OnInit {
     this.form().markAsTouched();
     if (!this.form().valid()) {
       this.alertSvc.showError('Please give the automation a name.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 

@@ -22,6 +22,7 @@
 >
   @if (company()) {
   <pc-log-interaction
+    *pcCanWrite
     pc-actions-prefix
     [entity]="'companies'"
     [entityId]="company().id"
@@ -65,6 +66,7 @@
         <!-- §7 Enrich / Re-check Google — queues a Places lookup; icon spins while queuing -->
         <button
           type="button"
+          *pcCanWrite
           class="btn btn-sm btn-outline btn-primary mt-1 w-fit gap-2"
           [disabled]="enriching()"
           [title]="'Queue a Google Places lookup: fills website, phone, industry and description where blank'"
@@ -82,7 +84,9 @@
         <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ c.notes }}</p>
         } @else {
         <!-- Guided, not decorative: an empty field ends in the action that fills it (§3). -->
+        <p *pcReadOnly class="text-sm text-base-content/60">No notes yet.</p>
         <button
+          *pcCanWrite
           type="button"
           class="text-left text-sm text-primary hover:underline"
           (click)="editCompany()"
@@ -118,7 +122,9 @@
           @if (c.description) {
           <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ c.description }}</p>
           } @else {
+          <p *pcReadOnly class="text-sm text-base-content/60">No description yet.</p>
           <button
+            *pcCanWrite
             type="button"
             class="text-left text-sm text-primary hover:underline"
             [disabled]="enriching()"

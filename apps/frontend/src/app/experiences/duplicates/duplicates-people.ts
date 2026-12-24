@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
 import { BaseDuplicateManager, confidenceFor, whyFlaggedFor, type DuplicateGroup } from './base-duplicates-manager';
@@ -97,7 +98,7 @@ function joinWithAnd(items: string[]): string {
 
 @Component({
   selector: 'pc-people-duplicates',
-  imports: [DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe, RouterLink],
+  imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe, RouterLink],
   templateUrl: './duplicates-people.html',
 })
 export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem> implements OnInit {

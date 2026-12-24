@@ -4,6 +4,7 @@ import { Icon } from '@uxcommon/components/icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailStateStore } from '../../services/store/email-state.store';
@@ -32,7 +33,7 @@ interface RailPerson {
  */
 @Component({
   selector: 'pc-email-person-rail',
-  imports: [RouterLink, Icon, TagItem, TimeAgoPipe],
+  imports: [CanWriteDirective, RouterLink, Icon, TagItem, TimeAgoPipe],
   templateUrl: 'email-person-rail.html',
 })
 export class EmailPersonRail {

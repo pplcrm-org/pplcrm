@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, model, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { IAuthUserDetail, UpdateAuthUserType } from '../../../../../../../libs/common/src';
@@ -115,7 +115,7 @@ const NOTIF_ROWS: NotifRow[] = [
  */
 @Component({
   selector: 'pc-personal-settings-dialog',
-  imports: [Icon, RouterLink, PasskeySettingsComponent, SessionSettingsComponent],
+  imports: [ModalShell, RouterLink, PasskeySettingsComponent, SessionSettingsComponent],
   templateUrl: 'personal-settings-dialog.html',
 })
 export class PersonalSettingsDialog {

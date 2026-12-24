@@ -76,15 +76,27 @@ describe('NewPasswordPage', () => {
     expect(component['error']()).toBe(true);
   });
 
-  it('should block submit and show error if password is empty or invalid', async () => {
+  it('says at the field what is missing, moves the cursor there and sends nothing', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+
     await component.submit();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a password with at least 8 characters.');
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const field: HTMLInputElement = fixture.nativeElement.querySelector('input[type="password"]');
+    expect(field.getAttribute('autocomplete')).toBe('new-password');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.nativeElement.textContent).toContain('Choose a password with at least 8 characters.');
+    expect(document.activeElement).toBe(field);
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
     expect(mockAuthSvc.resetPassword).not.toHaveBeenCalled();
+    fixture.nativeElement.remove();
   });
 
   it('should submit new password, show success, and navigate', async () => {
     await component.ngOnInit(); // to set the code
-    component.password.value.set('validPassword123');
+    component.form.password().value.set('validPassword123');
 
     await component.submit();
 
@@ -102,7 +114,7 @@ describe('NewPasswordPage', () => {
       serverError('PRECONDITION_FAILED', 'Invalid or expired password reset link.'),
     );
 
-    component.password.value.set('validPassword123');
+    component.form.password().value.set('validPassword123');
     await component.submit();
 
     expect(component['error']()).toBe(true);
@@ -115,14 +127,14 @@ describe('NewPasswordPage', () => {
     mockAuthSvc.resetPassword.mockRejectedValueOnce(serverError('BAD_REQUEST', message));
     fixture.detectChanges();
 
-    component.password.value.set('breachedPassword1');
+    component.form.password().value.set('breachedPassword1');
     await component.submit();
     fixture.detectChanges();
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(message);
     expect(fixture.nativeElement.querySelector('input[type="password"]')).not.toBeNull();
 
-    component.password.value.set('betterPassword456');
+    component.form.password().value.set('betterPassword456');
     await component.submit();
 
     expect(mockAuthSvc.resetPassword).toHaveBeenLastCalledWith({
@@ -136,7 +148,7 @@ describe('NewPasswordPage', () => {
     await component.ngOnInit();
     mockAuthSvc.resetPassword.mockRejectedValue(new TRPCClientError('Failed to fetch'));
 
-    component.password.value.set('validPassword123');
+    component.form.password().value.set('validPassword123');
     await component.submit();
 
     expect(component['error']()).toBe(false);

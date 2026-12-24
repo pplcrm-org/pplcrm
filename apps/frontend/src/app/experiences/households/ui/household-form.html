@@ -106,6 +106,7 @@
                 (textChange)="addressSearch.set($event)"
                 (addressSelected)="handleAddressChange($event)"
                 [disabled]="isLoading() || (household()?.is_placeholder ?? false)"
+                [error]="addressError()"
               ></pc-address-autocomplete>
               <p class="pl-1 text-xs leading-snug text-base-content/55">
                 Picking a suggestion fills every field below and geocodes the household. Every electoral boundary the

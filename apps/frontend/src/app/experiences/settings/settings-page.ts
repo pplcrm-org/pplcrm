@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import {
   Component,
+  ElementRef,
   OnInit,
   WritableSignal,
   computed,
@@ -31,6 +32,7 @@ import { AuthService } from '../../auth/auth-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
 import { OrgModeService } from '../../services/org-mode.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { warnBeforeTabCloses } from '../../services/unsaved-changes-guard';
 import { markSaved } from '../../shared/saved-form';
 import { HouseholdsService } from '../households/services/households-service';
@@ -107,6 +109,7 @@ interface NavGroup {
   templateUrl: './settings-page.html',
 })
 export class SettingsPage implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly breadcrumbs = inject(BreadcrumbsService);
@@ -494,10 +497,6 @@ export class SettingsPage implements OnInit {
     return section.form().dirty();
   }
 
-  protected isSectionInvalid(section: SectionState) {
-    return section.form().invalid();
-  }
-
   protected isSelected(sectionId: string) {
     return this.selectedSectionId() === sectionId;
   }
@@ -568,7 +567,16 @@ export class SettingsPage implements OnInit {
   }
 
   protected async saveSection(section: SectionState) {
-    if (!section.form().dirty() || this.isSaving(section)) return;
+    if (this.isSaving(section)) return;
+    section.form().markAsTouched();
+    if (section.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return;
+    }
+    if (!section.form().dirty()) {
+      this.alerts.showInfo('There are no changes to save.');
+      return;
+    }
 
     const entries: SettingsEntryType[] = [];
     for (const field of section.fields) {

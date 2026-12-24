@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -18,6 +18,7 @@ import { TasksService } from '../services/tasks-service';
 import { addDaysToDateKey, dateKeyToUtcDate, dueDateKey, localDateKey } from '../services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** The three due quick-picks the New task dialog offers (spec §4) — no freeform date. */
@@ -29,13 +30,13 @@ type DueQuickPick = 'today' | 'tomorrow' | 'next_week' | null;
   templateUrl: './task-add.html',
 })
 export class TaskAddComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertSvc = inject(AlertService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly tasks = inject(TasksService);
   private readonly userService = inject(UserService);
   private readonly teams = inject(TeamsService);
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
   private _loading = createLoadingGate();
 
@@ -147,8 +148,7 @@ export class TaskAddComponent implements OnInit {
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
-      // Guide, don't error (§3): focus the first problem instead of a dead button.
-      this.nameInput()?.nativeElement.focus();
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 

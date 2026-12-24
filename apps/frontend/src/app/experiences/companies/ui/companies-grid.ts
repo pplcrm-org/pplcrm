@@ -1,5 +1,6 @@
 import { Component, signal, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { COMPANY_FILTER_FIELDS } from '../../../../../../../libs/common/src';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
@@ -137,6 +138,6 @@ export class CompaniesGrid {
   // The CSV import wizard (spec §17) replaced the old in-grid import modal —
   // one idiom for the job across every record type.
   protected openImportWizard(): void {
-    void this.router.navigate(['/imports/new'], { queryParams: { type: 'companies' } });
+    void this.router.navigate(['/imports/new'], { queryParams: { ...keepSetup(this.router), type: 'companies' } });
   }
 }

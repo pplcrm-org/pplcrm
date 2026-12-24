@@ -155,7 +155,7 @@
             </div>
 
             <!-- Dirty state narrated, not implied (§2) -->
-            <div class="flex items-center justify-between gap-3 pt-2">
+            <div *pcCanWrite class="flex items-center justify-between gap-3 pt-2">
               <p class="text-xs text-base-content/50">
                 @if (dirtyFieldCount() > 0) {
                 <span class="inline-flex items-center gap-1.5 font-medium text-warning">
@@ -176,11 +176,7 @@
                   Reset
                 </button>
                 <!-- Save stays enabled on invalid input — submitting coaches the fields instead (§3) -->
-                <button
-                  class="btn btn-primary btn-sm"
-                  type="submit"
-                  [disabled]="saving() || loading() || !form().dirty() || isViewer()"
-                >
+                <button class="btn btn-primary btn-sm" type="submit" [disabled]="saving() || loading()">
                   @if (saving()) {
                   <span class="loading loading-spinner loading-xs mr-2"></span>
                   } Save changes
@@ -220,8 +216,7 @@
           <!-- Role/campaign are not self-editable here: point to where they're actually managed (§3 guide) -->
           <p class="mt-3 border-t border-base-200 pt-3 text-[11px] leading-relaxed text-base-content/50">
             You can't demote yourself. Roles @if (isCampaignScoped()) { and campaign assignments } are managed by an
-            admin in
-            <a routerLink="/users" class="link link-hover text-primary">Users</a>.
+            admin@if (!isCampaignScoped()) { in <a routerLink="/users" class="link link-hover text-primary">Users</a>}.
           </p>
         </div>
 

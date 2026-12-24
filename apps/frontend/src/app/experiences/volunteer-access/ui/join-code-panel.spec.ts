@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JoinCodeRow } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
 import { JoinCodesService } from '../services/join-codes-service';
@@ -37,6 +38,7 @@ function link(over: Partial<JoinCodeRow> = {}): JoinCodeRow {
 describe('JoinCodePanel', () => {
   let fixture: ComponentFixture<JoinCodePanel>;
   const role = signal<{ role: string } | null>({ role: 'admin' });
+  const canWrite = computed(() => role()?.role !== 'viewer');
   const svc = {
     create: vi.fn(),
     getForCampaign: vi.fn(),
@@ -93,6 +95,7 @@ describe('JoinCodePanel', () => {
         { provide: AlertService, useValue: alerts },
         { provide: ConfirmDialogService, useValue: dialog },
         { provide: AuthService, useValue: { getUserSignal: () => role } },
+        { provide: CAN_WRITE, useValue: canWrite },
       ],
     });
   });
@@ -151,8 +154,8 @@ describe('JoinCodePanel', () => {
       expect(buttons(limitBox())).toEqual(['Allow 50 more']);
     });
 
-    it('shows someone who is not an admin the count and no buttons that change the link', async () => {
-      role.set({ role: 'user' });
+    it('shows a Viewer the count and no buttons that change the link', async () => {
+      role.set({ role: 'viewer' });
       await render([link({ verified_count: 200 })]);
       expect(buttons()).toEqual(['Copy link', 'Show fullscreen']);
       expect(paragraphs(limitBox())).toEqual([
@@ -160,6 +163,32 @@ describe('JoinCodePanel', () => {
         "This link is full. New people can't join with it until an admin allows more.",
       ]);
     });
+  });
+
+  describe('an editor', () => {
+    beforeEach(() => role.set({ role: 'user' }));
+
+    it('can create a link, and is told that an admin approves the people', async () => {
+      await render([], { campaignId: '5' });
+      expect(textOf(host())).toContain('An admin or owner still has to approve them before they see anything.');
+      dialog.prompt.mockResolvedValue('Launch');
+      svc.create.mockResolvedValue(link());
+      await click('Create a join link');
+      expect(svc.create).toHaveBeenCalledWith({ turf_id: null, label: 'Launch' }, undefined, '5');
+      expect(limitBoxes()).toHaveLength(1);
+    });
+
+    it('can create another link but not change the one that is there', async () => {
+      await render([link()]);
+      expect(buttons()).toEqual(['Copy link', 'Show fullscreen', 'Create another link']);
+    });
+  });
+
+  it('offers a Viewer no way to create a link', async () => {
+    role.set({ role: 'viewer' });
+    await render([]);
+    expect(buttons()).toEqual([]);
+    expect(textOf(host())).toContain('No link yet. An editor, admin or owner can create one.');
   });
 
   describe('allowing more', () => {

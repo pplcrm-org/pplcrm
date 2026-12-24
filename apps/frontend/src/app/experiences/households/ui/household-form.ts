@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -27,6 +27,7 @@ import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
@@ -53,6 +54,9 @@ const LOCATION_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'z
 /** Saved together: the parts of an address and its place on the map mean something only as a set. */
 const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 'lat', 'lng']] as const;
 
+/** The parts of an address as the form holds them. A phone number is not one of them. */
+const ADDRESS_FIELDS = ['apt', ...LOCATION_FIELDS] as const;
+
 function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>): string {
   return JSON.stringify(LOCATION_FIELDS.map((field) => address[field].trim()));
 }
@@ -75,6 +79,7 @@ function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>):
   templateUrl: './household-form.html',
 })
 export class HouseholdForm {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertSvc = inject(AlertService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly tagOptionsSvc = inject(TagOptionsService);
@@ -152,6 +157,14 @@ export class HouseholdForm {
   });
 
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+
+  /** True once Save was pressed without an address. */
+  private readonly addressAsked = signal(false);
+  /** Every household needs an address; people without one belong to the placeholder household. */
+  protected readonly addressError = computed(() =>
+    this.addressAsked() && this.addressBlank() ? 'Enter an address.' : null,
+  );
+  private readonly addressBlank = computed(() => ADDRESS_FIELDS.every((field) => !this.payload()[field].trim()));
 
   protected readonly addressString = computed(() => {
     const raw = this.payload();
@@ -263,6 +276,7 @@ export class HouseholdForm {
     this.locatedAddress.set(locationKey(this.payload()));
     this.addressVerified = false;
     this.addressSearch.set('');
+    this.addressAsked.set(false);
     this.tags.set([]);
     this.issues.set([]);
     this.form().reset();
@@ -353,6 +367,12 @@ export class HouseholdForm {
       this.alertSvc.showError('This household has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
     }
+    this.form().markAsTouched();
+    this.addressAsked.set(true);
+    if (this.form().invalid() || this.addressBlank()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
     const data = this.values();
     if (!this.id()) {
       this.saving.set(true);
@@ -386,7 +406,14 @@ export class HouseholdForm {
         this.saving.set(false);
       }
     }
-    return this.update(changedValues(this.stored, data, ADDRESS_GROUP), done);
+    const changes = changedValues(this.stored, data, ADDRESS_GROUP);
+    if (Object.keys(changes).length === 0) {
+      // Nothing to store: Save only closes the page.
+      this.form().reset();
+      done?.();
+      return true;
+    }
+    return this.update(changes, done);
   }
 
   /** The fields of the form as the server takes them. */

@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { AuthService } from '../../auth/auth-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
 import { CampaignContextService } from '../../services/campaign-context.service';
@@ -38,8 +40,10 @@ describe('ProfilePage', () => {
   let mockAlertSvc: any;
   let mockAuthSvc: any;
   let mockUserSvc: any;
+  const canWrite = signal(true);
 
   beforeEach(async () => {
+    canWrite.set(true);
     mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
 
     mockAuthSvc = {
@@ -61,6 +65,7 @@ describe('ProfilePage', () => {
         provideRouter([]),
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: AuthService, useValue: mockAuthSvc },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: UserService, useValue: mockUserSvc },
         {
           provide: CampaignContextService,
@@ -121,7 +126,7 @@ describe('ProfilePage', () => {
   });
 
   it('should treat a viewer role as read-only via isViewer', async () => {
-    mockUserSvc.getProfileById.mockResolvedValue({ ...baseUser, role: 'viewer' });
+    canWrite.set(false);
 
     fixture.detectChanges();
     await flush();

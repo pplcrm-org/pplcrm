@@ -89,10 +89,10 @@ test.describe('Authenticated journey (real backend)', () => {
 
     // ---- (a) Sign up through the real UI: step 1, then skip the two optional steps ----
     await page.goto('/signup');
-    await page.getByPlaceholder('Your first name').fill(FIRST_NAME);
-    await page.getByPlaceholder('Organization name (or self)').fill(ORG_NAME);
-    await page.getByPlaceholder('Enter your email').fill(EMAIL);
-    await page.getByPlaceholder('Enter your password').fill(PASSWORD);
+    await page.getByLabel('First name').fill(FIRST_NAME);
+    await page.getByLabel('Organization name').fill(ORG_NAME);
+    await page.getByLabel('Email address').fill(EMAIL);
+    await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: /Continue/ }).click();
 
     await expect(page.getByText('What you organize')).toBeVisible();

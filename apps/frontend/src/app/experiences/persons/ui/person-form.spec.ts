@@ -552,6 +552,7 @@ describe('PersonForm', () => {
       await settle();
 
       expect(component['payload']().first_name).toBe('Ann');
+      component['payload'].update((p) => ({ ...p, mobile: '555-0100' }));
       await component.save();
       expect(mockPersonsSvc.update.mock.calls[0]?.[0]).toBe('1');
     });
@@ -560,6 +561,7 @@ describe('PersonForm', () => {
       let finishSave: () => void = () => undefined;
       mockPersonsSvc.update.mockReturnValue(new Promise<void>((resolve) => (finishSave = resolve)));
       const done = vi.fn();
+      component['payload'].update((p) => ({ ...p, mobile: '555-0100' }));
       const saving = component.save(done);
       fixture.componentRef.setInput('id', '1');
       await settle();

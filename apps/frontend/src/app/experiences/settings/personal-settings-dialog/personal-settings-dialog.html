@@ -1,157 +1,146 @@
 @if (open()) {
-<div class="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/40 p-4 py-10 max-sm:p-0">
-  <!-- backdrop click closes -->
-  <button type="button" class="absolute inset-0 cursor-default" aria-label="Close settings" (click)="close()"></button>
-
-  <!-- Full-screen page below sm: the popup covers ~95% of a phone anyway, so the
-       peeking backdrop is noise and double-scroll; desktop keeps the centered card. -->
-  <div
-    class="animate-drop relative z-[71] w-full max-w-[430px] rounded-2xl border border-base-200 bg-base-100 p-6 shadow-2xl max-sm:min-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Settings"
-  >
-    <!-- Header: scope stated up front (§5a) -->
-    <div class="flex items-start gap-3">
-      <div
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary select-none"
-      >
-        {{ initial() }}
-      </div>
-      <div class="min-w-0 flex-1">
-        <h2 class="text-lg font-bold leading-tight">Settings</h2>
-        <p class="text-xs text-base-content/60">Personal to you. Nothing here affects teammates</p>
-      </div>
-      <button type="button" class="btn btn-ghost btn-sm btn-circle" aria-label="Close" (click)="close()">
-        <pc-icon name="x-mark" [size]="5"></pc-icon>
-      </button>
+<!-- Full screen on a phone: the dialog covers nearly all of it anyway. -->
+<pc-modal-shell
+  [open]="true"
+  title="Settings"
+  icon="cog-6-tooth"
+  boxClass="max-w-[430px] pc-modal-fullscreen"
+  (closed)="close()"
+>
+  <!-- Scope stated up front (§5a) -->
+  <div class="flex items-center gap-3">
+    <div
+      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary select-none"
+    >
+      {{ initial() }}
     </div>
+    <p class="text-xs text-base-content/60">Personal to you. Nothing here affects teammates.</p>
+  </div>
 
-    <!-- NOTIFICATIONS matrix -->
-    <div class="mt-5">
-      <div class="flex items-end gap-2">
-        <span class="flex-1 pc-eyebrow">Notifications</span>
-        <span class="w-10 text-center pc-eyebrow">Email</span>
-        <span class="w-10 text-center pc-eyebrow">In-app</span>
-        <span class="w-10 text-center pc-eyebrow">Text</span>
-      </div>
-      <div class="mt-2 flex flex-col">
-        @for (row of rows; track row.key) {
-        <div class="flex items-center gap-2 py-2">
-          <div class="min-w-0 flex-1">
-            <div class="text-xs font-medium text-base-content">{{ row.label }}</div>
-            <div class="text-xs text-base-content/55">{{ row.helper }}</div>
-          </div>
-          <!-- An empty cell means "this channel isn't yours to turn off here", which is
-               the truth for the approval alerts. A disabled toggle would imply otherwise. -->
-          <label class="flex w-10 justify-center">
-            @if (row.emailKey; as emailKey) {
-            <input
-              type="checkbox"
-              class="checkbox checkbox-primary checkbox-sm"
-              [checked]="isOn(emailKey, row.defaultOn)"
-              [disabled]="!canEditNotifications()"
-              (change)="toggle(emailKey, row.defaultOn)"
-              [attr.aria-label]="row.label + ': email'"
-            />
-            }
-          </label>
-          <label class="flex w-10 justify-center">
-            @if (row.inAppKey; as inAppKey) {
-            <input
-              type="checkbox"
-              class="checkbox checkbox-primary checkbox-sm"
-              [checked]="isOn(inAppKey, row.defaultOn)"
-              [disabled]="!canEditNotifications()"
-              (change)="toggle(inAppKey, row.defaultOn)"
-              [attr.aria-label]="row.label + ': in-app'"
-            />
-            }
-          </label>
-          <label class="flex w-10 justify-center">
-            @if (row.smsKey; as smsKey) {
-            <input
-              type="checkbox"
-              class="checkbox checkbox-primary checkbox-sm"
-              [checked]="isOn(smsKey, row.defaultOn)"
-              [disabled]="!canEditNotifications()"
-              (change)="toggle(smsKey, row.defaultOn)"
-              [attr.aria-label]="row.label + ': text message'"
-            />
-            }
-          </label>
+  <!-- NOTIFICATIONS matrix -->
+  <div class="mt-5">
+    <div class="flex items-end gap-2">
+      <span class="flex-1 pc-eyebrow">Notifications</span>
+      <span class="w-10 whitespace-nowrap text-center pc-eyebrow">Email</span>
+      <span class="w-10 whitespace-nowrap text-center pc-eyebrow">In-app</span>
+      <span class="w-10 whitespace-nowrap text-center pc-eyebrow">Text</span>
+    </div>
+    <div class="mt-2 flex flex-col">
+      @for (row of rows; track row.key) {
+      <div class="flex items-center gap-2 py-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-medium text-base-content">{{ row.label }}</div>
+          <div class="text-xs text-base-content/55">{{ row.helper }}</div>
         </div>
+        <!-- An empty cell means "this channel isn't yours to turn off here", which is
+               the truth for the approval alerts. A disabled toggle would imply otherwise. -->
+        <label class="flex w-10 justify-center">
+          @if (row.emailKey; as emailKey) {
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm"
+            [checked]="isOn(emailKey, row.defaultOn)"
+            [disabled]="!canEditNotifications()"
+            (change)="toggle(emailKey, row.defaultOn)"
+            [attr.aria-label]="row.label + ': email'"
+          />
+          }
+        </label>
+        <label class="flex w-10 justify-center">
+          @if (row.inAppKey; as inAppKey) {
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm"
+            [checked]="isOn(inAppKey, row.defaultOn)"
+            [disabled]="!canEditNotifications()"
+            (change)="toggle(inAppKey, row.defaultOn)"
+            [attr.aria-label]="row.label + ': in-app'"
+          />
+          }
+        </label>
+        <label class="flex w-10 justify-center">
+          @if (row.smsKey; as smsKey) {
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm"
+            [checked]="isOn(smsKey, row.defaultOn)"
+            [disabled]="!canEditNotifications()"
+            (change)="toggle(smsKey, row.defaultOn)"
+            [attr.aria-label]="row.label + ': text message'"
+          />
+          }
+        </label>
+      </div>
+      }
+    </div>
+    <!-- The load failure is toasted once (§AlertService), but the matrix stays open in the
+           dialog until closed — repeat it inline so it's still visible after the toast fades. -->
+    @if (loadFailed()) {
+    <p class="mt-1 text-xs text-error">Couldn't load your settings. Notification preferences are unavailable.</p>
+    }
+    <!-- A text preference that is on with no number on file does nothing. Say so here, next to
+           the switch, and point at the one page that fixes it (§3 guide, don't error). -->
+    @if (needsMobileForSms()) {
+    <p class="mt-1 text-xs text-base-content/55">
+      Text alerts need a mobile number.
+      <a routerLink="/profile" class="link link-primary" (click)="close()">Add one to your profile</a>
+    </p>
+    }
+  </div>
+
+  <div class="my-4 border-t border-base-200"></div>
+
+  <!-- APPEARANCE -->
+  <div>
+    <span class="pc-eyebrow">Appearance</span>
+    <div class="mt-3 flex items-center justify-between">
+      <span class="text-xs font-medium">Theme</span>
+      <div class="join">
+        @for (opt of themeOptions; track opt.value) {
+        <button
+          type="button"
+          class="btn join-item btn-sm"
+          [class.btn-primary]="theme.getPreference() === opt.value"
+          (click)="setThemePreference(opt.value)"
+        >
+          {{ opt.label }}
+        </button>
         }
       </div>
-      <!-- The load failure is toasted once (§AlertService), but the matrix stays open in the
-           dialog until closed — repeat it inline so it's still visible after the toast fades. -->
-      @if (loadFailed()) {
-      <p class="mt-1 text-xs text-error">Couldn't load your settings. Notification preferences are unavailable.</p>
-      }
-      <!-- A text preference that is on with no number on file does nothing. Say so here, next to
-           the switch, and point at the one page that fixes it (§3 guide, don't error). -->
-      @if (needsMobileForSms()) {
-      <p class="mt-1 text-xs text-base-content/55">
-        Text alerts need a mobile number.
-        <a routerLink="/profile" class="link link-primary" (click)="close()">Add one to your profile</a>
-      </p>
-      }
     </div>
-
-    <div class="my-4 border-t border-base-200"></div>
-
-    <!-- APPEARANCE -->
-    <div>
-      <span class="pc-eyebrow">Appearance</span>
-      <div class="mt-3 flex items-center justify-between">
-        <span class="text-xs font-medium">Theme</span>
-        <div class="join">
-          @for (opt of themeOptions; track opt.value) {
-          <button
-            type="button"
-            class="btn join-item btn-sm"
-            [class.btn-primary]="theme.getPreference() === opt.value"
-            (click)="setThemePreference(opt.value)"
-          >
-            {{ opt.label }}
-          </button>
-          }
-        </div>
-      </div>
-    </div>
-
-    <div class="my-4 border-t border-base-200"></div>
-
-    <!-- PASSKEYS -->
-    <div>
-      <span class="pc-eyebrow">Passkeys</span>
-      <div class="mt-2">
-        <pc-passkey-settings></pc-passkey-settings>
-      </div>
-    </div>
-
-    <div class="my-4 border-t border-base-200"></div>
-
-    <!-- ACTIVE SESSIONS -->
-    <div>
-      <span class="pc-eyebrow">Where you're signed in</span>
-      <div class="mt-2">
-        <pc-session-settings></pc-session-settings>
-      </div>
-    </div>
-
-    <div class="my-4 border-t border-base-200"></div>
-
-    <!-- Footer contract (§5a) -->
-    <p
-      class="text-xs"
-      [class.text-error]="loadFailed()"
-      [class.text-base-content/45]="!savedJustNow() && !loadFailed()"
-      [class.text-success]="savedJustNow() && !loadFailed()"
-    >
-      {{ loadFailed() ? "Settings couldn't be loaded" : savedJustNow() ? 'Saved just now' : 'Changes apply instantly;
-      nothing to save' }}
-    </p>
   </div>
-</div>
+
+  <div class="my-4 border-t border-base-200"></div>
+
+  <!-- PASSKEYS -->
+  <div>
+    <span class="pc-eyebrow">Passkeys</span>
+    <div class="mt-2">
+      <pc-passkey-settings></pc-passkey-settings>
+    </div>
+  </div>
+
+  <div class="my-4 border-t border-base-200"></div>
+
+  <!-- ACTIVE SESSIONS -->
+  <div>
+    <span class="pc-eyebrow">Where you're signed in</span>
+    <div class="mt-2">
+      <pc-session-settings></pc-session-settings>
+    </div>
+  </div>
+
+  <div class="my-4 border-t border-base-200"></div>
+
+  <!-- Footer contract (§5a) -->
+  <p
+    class="text-xs"
+    [class.text-error]="loadFailed()"
+    [class.text-base-content/45]="!savedJustNow() && !loadFailed()"
+    [class.text-success]="savedJustNow() && !loadFailed()"
+  >
+    {{ loadFailed() ? "Settings couldn't be loaded" : savedJustNow() ? 'Saved just now' : 'Changes apply instantly;
+    nothing to save' }}
+  </p>
+</pc-modal-shell>
 }

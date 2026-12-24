@@ -7,12 +7,12 @@
     [totalSentence]="totalSentence()"
   >
     @if (tab() === 'imports') {
-    <button type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="startNewImport()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="startNewImport()">
       <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
       <span>Import CSV</span>
     </button>
     } @else {
-    <button type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="toggleNewExportInfo()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="toggleNewExportInfo()">
       <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
       <span>New export</span>
     </button>
@@ -144,6 +144,7 @@
             <span class="text-xs text-base-content/50" [title]="importOwnerOnlyHint(item)">Owner only</span>
             } @else {
             <button
+              *pcCanWrite
               type="button"
               class="btn btn-sm btn-circle btn-ghost text-error"
               aria-label="Delete this import"
@@ -167,7 +168,7 @@
           <p class="text-xs text-base-content/50 mt-1 mb-3">
             Bring in people, companies, households or tasks from a spreadsheet to get started.
           </p>
-          <button type="button" class="btn btn-primary btn-sm gap-2" (click)="startNewImport()">
+          <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-2" (click)="startNewImport()">
             <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
             Import CSV
           </button>
@@ -275,6 +276,7 @@
             </span>
             } }
             <button
+              *pcCanWrite
               type="button"
               class="btn btn-sm btn-circle btn-ghost text-error"
               title="Delete export"
@@ -295,7 +297,7 @@
             [size]="10"
           ></pc-icon>
           <h3 class="font-semibold text-base-content/70">No exports yet</h3>
-          <p class="text-xs text-base-content/50 mt-1">
+          <p *pcCanWrite class="text-xs text-base-content/50 mt-1">
             Exports start where the data is. Filter People or Households and use Export in the toolbar.
           </p>
         </td>

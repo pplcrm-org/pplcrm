@@ -419,6 +419,11 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
               'Focus the search bar — or open the command palette on a page with no list (Ctrl K on Windows and Linux)',
           },
           { keys: ['⌘', '⇧', 'K'], action: 'Open the command palette (Ctrl Shift K on Windows and Linux)' },
+          {
+            keys: ['⌘', 'S'],
+            action:
+              'Save the record you are adding or editing, such as a person or an event (Ctrl S on Windows and Linux)',
+          },
           { keys: ['g'], action: 'Start a “go to” chord, then follow with a section key below' },
           { keys: ['?'], action: 'Show the shortcuts overlay' },
           { keys: ['Esc'], action: 'Close the open dialog or overlay' },

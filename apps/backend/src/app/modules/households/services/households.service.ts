@@ -8,6 +8,8 @@ import {
   fingerprintFull,
   fingerprintGeocodeRequest,
   fingerprintStreet,
+  hasAddress,
+  HOUSEHOLD_ADDRESS_FIELDS,
   isBlankAddress,
   isIncompleteAddress,
 } from '../../../lib/address-normalize';
@@ -17,7 +19,7 @@ import { HouseholdRelatedRecordsRepo } from '../repositories/household-related-r
 import { HouseholdRepo } from '../repositories/households.repo';
 import { applyHouseholdMatches, matchHouseholdBoundaries } from '../../../lib/gis/boundary-match';
 import { BaseController } from '../../../lib/base.controller';
-import { ForbiddenError } from '../../../errors/app-errors';
+import { BadRequestError, ForbiddenError } from '../../../errors/app-errors';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
@@ -43,6 +45,10 @@ const CLEARED_LOCATION = {
   type: null,
   boundary_checked_at: null,
 } as const;
+
+function assertHasAddress(row: object): void {
+  if (!hasAddress(row)) throw new BadRequestError('Enter an address for this household.');
+}
 
 /** What an address edit does to the household's place on the map. */
 type LocationChange =
@@ -128,6 +134,7 @@ export class HouseholdsService {
   }
 
   public async addHousehold(payload: UpdateHouseholdsType, auth: IAuthKeyPayload): Promise<AddHouseholdResult> {
+    assertHasAddress(payload);
     const campaign_id = await this.currentCampaignId(auth);
 
     const fp_street = fingerprintStreet({
@@ -243,14 +250,15 @@ export class HouseholdsService {
     }
 
     const keys = Object.keys(input.row || {});
-    const affectsAddress = keys.some((k) =>
-      ['apt', 'street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'].includes(k),
-    );
+    const affectsAddress = HOUSEHOLD_ADDRESS_FIELDS.some((field) => keys.includes(field));
 
     // Compared with the row as it is now, so this has to happen before the update.
-    const location = affectsAddress
-      ? locationChange(await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id }), input.row)
-      : null;
+    const stored = affectsAddress
+      ? await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id })
+      : undefined;
+    // A household that is gone is reported as such by the update itself.
+    if (stored) assertHasAddress({ ...stored, ...input.row });
+    const location = affectsAddress ? locationChange(stored, input.row) : null;
     let row = input.row;
     if (location?.kind === 'moved') {
       row = { ...row, ...CLEARED_LOCATION };

@@ -327,7 +327,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
       const committed = await runAgainAfterCollision(importChunk, { also: [MISSING_REFERENCE, LOCK_TIMEOUT] });
       results.inserted += committed.inserted;
       results.skipped += committed.skipped;
-      skipReasons.push(...committed.duplicateReasons);
+      skipReasons.push(...committed.chunkSkipReasons);
       for (const [lowerName, tagId] of committed.tagIdByName) run.tagIdByName.set(lowerName, tagId);
       return true;
     } catch (err) {
@@ -365,7 +365,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
   ): Promise<{
     inserted: number;
     skipped: number;
-    duplicateReasons: HouseholdSkipReason[];
+    chunkSkipReasons: HouseholdSkipReason[];
     tagIdByName: ReadonlyMap<string, string>;
   }> {
     const { tenant_id, user_id, import_id, skippedBase } = ctx;
@@ -387,7 +387,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
     await lockHouseholdAddresses(trx, tenant_id, newFps);
     await findExisting(newFps);
 
-    const { toInsert, insertedAreas, skippedInChunk, duplicateReasons } = planHouseholdInserts(
+    const { toInsert, insertedAreas, skippedInChunk, chunkSkipReasons } = planHouseholdInserts(
       ctx,
       entries,
       existingFps,
@@ -415,7 +415,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
           error_count: results.errors,
           skipped_count: skippedBase + results.skipped + skippedInChunk,
           households_created: results.inserted + insertedInChunk,
-          skip_reasons: JSON.stringify([...skipReasons, ...duplicateReasons]),
+          skip_reasons: JSON.stringify([...skipReasons, ...chunkSkipReasons]),
           updatedby_id: user_id,
           updated_at: new Date(),
         } as unknown as OperationDataType<'data_imports', 'update'>,
@@ -423,7 +423,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
       trx,
     );
 
-    return { inserted: insertedInChunk, skipped: skippedInChunk, duplicateReasons, tagIdByName };
+    return { inserted: insertedInChunk, skipped: skippedInChunk, chunkSkipReasons, tagIdByName };
   }
 
   /**

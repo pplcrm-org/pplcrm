@@ -12,12 +12,13 @@ import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DONATION_TABS } from './donation-tabs';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { countryDisplayName } from '@common';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 
 @Component({
   selector: 'pc-pledges-grid',
-  imports: [EmptyState, RouterLink, TitleCasePipe, TabBar, Table, GridHeaderComponent],
+  imports: [CanWriteDirective, EmptyState, RouterLink, TitleCasePipe, TabBar, Table, GridHeaderComponent],
   templateUrl: './pledges-grid.html',
 })
 export class PledgesGridComponent implements OnInit {

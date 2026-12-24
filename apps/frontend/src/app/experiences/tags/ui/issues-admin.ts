@@ -14,6 +14,7 @@ import { CampaignContextService, selectedCampaignId } from '../../../services/ca
 import { AddIssueDialog } from './add-issue';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { TagsIssuesNav } from './tags-issues-nav';
 
 /**
@@ -29,6 +30,7 @@ import { TagsIssuesNav } from './tags-issues-nav';
 @Component({
   selector: 'pc-issues-admin',
   imports: [
+    CanWriteDirective,
     EmptyState,
     Icon,
     RouterLink,

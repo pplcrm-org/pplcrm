@@ -32,6 +32,7 @@ import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
+import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
@@ -42,6 +43,8 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    ReadOnlyDirective,
+    CanWriteDirective,
     RouterModule,
     PeopleInCompany,
     RecordActivities,

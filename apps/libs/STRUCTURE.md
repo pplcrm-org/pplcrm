@@ -104,6 +104,7 @@ libs/
         data-residency.ts
         dns-label.ts
         donation-amount.ts
+        donor-regions.ts
         emails.ts
         grid-filter-fields.ts
         jsend.ts
@@ -112,6 +113,7 @@ libs/
         merge-fields.ts
         models.ts
         money.ts
+        newsletter-files.ts
         newsletter-images.ts
         newsletter-template-prompts.ts
         org-mode.ts
@@ -121,6 +123,7 @@ libs/
         schema.ts
         sla.ts
         system-lists.ts
+        task-details.ts
         utils.ts
         workspace-deletion.ts
         zoned-time.ts
@@ -188,6 +191,8 @@ libs/
           map-types.ts
           map.ts
         modal-shell/
+          modal-dialog.testing.ts
+          modal-dialog.ts
           modal-shell.ts
         not-found/
           not-found.ts
@@ -258,4 +263,5 @@ libs/
       loading-gate.ts
       request-guard.ts
       test-setup.ts
+      write-access.ts
 ````

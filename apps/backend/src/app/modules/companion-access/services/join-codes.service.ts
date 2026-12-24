@@ -46,7 +46,7 @@ function toDateOrNull(value: string | null | undefined): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-/** Admin management of join codes: list, create, edit, raise the limit, rotate, revoke, QR and send-to-phone. */
+/** Staff management of join codes: list, create, edit, raise the limit, rotate, revoke, QR and send-to-phone. */
 export class JoinCodesService extends CompanionAccessService {
   constructor(
     deps: CompanionAccessDeps,
@@ -85,6 +85,11 @@ export class JoinCodesService extends CompanionAccessService {
       const turf = await this.relatedRepo.findTurfCampaign(auth.tenant_id, turfId);
       if (!turf) throw new NotFoundError('Turf not found.');
       campaignId = turf.campaign_id != null ? String(turf.campaign_id) : null;
+      const scopes = await this.joinCodeScopes(auth.tenant_id);
+      if (scopes !== null && !scopes.includes(campaignId)) throw new NotFoundError('Turf not found.');
+    } else {
+      // An editor's link is always for the campaign they are assigned to, also when they named none.
+      campaignId = pinnedCampaignId() ?? campaignId;
     }
     // Its links take nobody new, so a new poster would only turn people away.
     if (await this.lookups.campaignClosed(auth.tenant_id, campaignId)) {

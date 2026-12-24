@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { form, FormField, validateStandardSchema, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -25,6 +25,7 @@ import { environment } from '../../../../environments/environment';
 import { donationPageUrl } from '../../../shared/public-pages';
 import { AuthService } from '../../../auth/auth-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { changedValues } from '../../../shared/changed-values';
@@ -45,6 +46,7 @@ type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
   templateUrl: './fundraising-form.html',
 })
 export class FundraisingFormComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -342,7 +344,17 @@ ${countries}
     this.form().markAsTouched();
     if (this.form().invalid()) {
       this.alertSvc.showError('Check the highlighted fields before saving.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
+    }
+
+    const id = this.formId();
+    if (!this.isNew() && id && Object.keys(changedValues(this.stored, this.values())).length === 0) {
+      // Nothing to store: Save only closes the page.
+      this.form().reset();
+      if (typeof done === 'function') done();
+      else void this.router.navigate(['/donation-pages', id]);
+      return true;
     }
 
     let saved = false;

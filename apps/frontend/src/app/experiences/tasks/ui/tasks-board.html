@@ -49,6 +49,7 @@
           [class.animate-saved-flash]="isFlashed(t.id)"
           cdkDrag
           [cdkDragData]="t"
+          [cdkDragDisabled]="!canWrite()"
           (cdkDragStarted)="onDragStarted()"
           (cdkDragEnded)="onDragEnded()"
           (click)="openTask(t)"
@@ -101,7 +102,9 @@
                 >{{ assigneeInitial(t.assigned_to) }}</span
               >
               } @else {
+              <span *pcReadOnly class="badge badge-outline border-dashed text-xs">Unassigned</span>
               <button
+                *pcCanWrite
                 type="button"
                 class="badge badge-outline border-dashed text-xs"
                 title="Take this task. One click assigns it to you"
@@ -111,7 +114,7 @@
               </button>
               }
 
-              <div class="flex items-center gap-1">
+              <div *pcCanWrite class="flex items-center gap-1">
                 <button
                   type="button"
                   class="btn btn-ghost btn-xs btn-circle"

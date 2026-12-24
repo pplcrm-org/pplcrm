@@ -16,6 +16,7 @@
   <div pc-actions-suffix class="flex items-center gap-2">
     @if (email(); as em) { @if (em.status === 'scheduled') {
     <button
+      *pcCanWrite
       type="button"
       class="btn btn-outline btn-primary btn-sm"
       [disabled]="scheduleAction() !== null"
@@ -26,6 +27,7 @@
       } Cancel schedule
     </button>
     <button
+      *pcCanWrite
       type="button"
       class="btn btn-outline btn-primary btn-sm"
       [disabled]="scheduleAction() !== null"
@@ -37,6 +39,7 @@
     </button>
     } @if (em.status === 'paused') {
     <button
+      *pcCanWrite
       type="button"
       class="btn btn-outline btn-primary btn-sm"
       [disabled]="isResuming()"
@@ -47,7 +50,7 @@
       } Resume sending
     </button>
     } @if (canResend()) {
-    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="openResendDialog()">
+    <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="openResendDialog()">
       Resend to non-openers
     </button>
     } @if (!isUnsent()) {
@@ -57,6 +60,7 @@
     } @if (em.status === 'draft') {
     <!-- Drafts: editing is the main act; duplicating steps back. Both need the desktop wizard, so phones hide them. -->
     <button
+      *pcCanWrite
       type="button"
       class="btn btn-outline btn-primary btn-sm hidden gap-2 sm:inline-flex"
       [disabled]="isDuplicating()"
@@ -68,12 +72,13 @@
       <pc-icon name="document-duplicate" [size]="4"></pc-icon>
       } Duplicate newsletter
     </button>
-    <a routerLink="edit" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
+    <a *pcCanWrite routerLink="edit" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
       <pc-icon name="pencil-square" [size]="4"></pc-icon>
       Edit draft
     </a>
     } @else {
     <button
+      *pcCanWrite
       type="button"
       class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex"
       [disabled]="isDuplicating()"
@@ -324,6 +329,7 @@
         <section class="pc-panel p-5">
           <h2 class="pc-eyebrow">What to do next</h2>
           <span
+            *pcCanWrite
             class="mt-3 block"
             [class.tooltip]="rep.unique_clickers === 0"
             data-tip="No one has clicked this newsletter yet"
@@ -339,7 +345,7 @@
               } Create list of {{ formatNumber(rep.unique_clickers) }} clickers
             </button>
           </span>
-          <p class="mt-2 text-[10px] text-base-content/50">
+          <p *pcCanWrite class="mt-2 text-[10px] text-base-content/50">
             A static snapshot. Target the next send at the people who acted on this one.
           </p>
 
@@ -561,6 +567,7 @@
               (change)="onAttachmentSelected($event)"
             />
             <button
+              *pcCanWrite
               type="button"
               class="btn btn-outline btn-primary btn-xs gap-1"
               [disabled]="isUploadingAttachment()"
@@ -588,6 +595,7 @@
               </div>
               @if (canManageAttachments()) {
               <button
+                *pcCanWrite
                 type="button"
                 class="btn btn-ghost btn-xs btn-circle text-error"
                 title="Remove attachment"

@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { CAN_WRITE } from '../../write-access';
 import { DetailHeader } from './detail-header';
 import { FormActions } from '../form-actions/form-actions';
 import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
@@ -10,13 +12,16 @@ import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
 describe('DetailHeader', () => {
   let fixture: ComponentFixture<DetailHeader>;
   let component: DetailHeader;
+  const canWrite = signal(true);
 
   beforeEach(async () => {
+    canWrite.set(true);
     await TestBed.configureTestingModule({
       imports: [DetailHeader],
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
+        { provide: CAN_WRITE, useValue: canWrite },
       ],
     }).compileComponents();
 
@@ -37,6 +42,22 @@ describe('DetailHeader', () => {
     const paragraphs = fixture.debugElement.queryAll(By.css('p'));
     expect(paragraphs[1].nativeElement.textContent.trim()).toBe('jane@example.com');
     expect(fixture.debugElement.query(By.css('pc-icon'))).not.toBeNull();
+  });
+
+  it('gives a Viewer the title without the main button and without Delete', () => {
+    const page = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    fixture.componentRef.setInput('btn1Text', 'Edit person');
+    fixture.componentRef.setInput('showDelete', true);
+    fixture.componentRef.setInput('deleteText', 'Delete person');
+    fixture.detectChanges();
+    expect(page()).toContain('Edit person');
+    expect(page()).toContain('Delete person');
+
+    canWrite.set(false);
+    fixture.detectChanges();
+    expect(page()).toContain('Jane Doe');
+    expect(page()).not.toContain('Edit person');
+    expect(page()).not.toContain('Delete person');
   });
 
   it('does not render breadcrumbs inline (they are hoisted to the navbar)', () => {

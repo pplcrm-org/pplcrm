@@ -17,6 +17,7 @@ import { PersonsGrid } from '@experiences/persons/ui/persons-grid';
 import { HouseholdsGrid } from '@experiences/households/ui/households-grid';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 /** Refresh status: every 1.5 s for the first minute, then every 10 s. */
 const QUICK_POLL_MS = 1500;
@@ -28,7 +29,18 @@ const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-list-view',
-  imports: [FormActions, Icon, RouterLink, RecordActivities, PersonsGrid, HouseholdsGrid, StatCard, Tabs, TabPanel],
+  imports: [
+    CanWriteDirective,
+    FormActions,
+    Icon,
+    RouterLink,
+    RecordActivities,
+    PersonsGrid,
+    HouseholdsGrid,
+    StatCard,
+    Tabs,
+    TabPanel,
+  ],
   templateUrl: './list-view.html',
 })
 export class ListView implements OnDestroy {

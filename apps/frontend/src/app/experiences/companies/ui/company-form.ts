@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -16,6 +16,7 @@ import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-head
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { StatusBadge as PcStatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { Card as PcCard } from '@uxcommon/components/card/card';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 
@@ -35,6 +36,7 @@ const EMPTY_FORM = {
   templateUrl: './company-form.html',
 })
 export class CompanyForm {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly personsSvc = inject(PersonsService);
@@ -311,14 +313,24 @@ export class CompanyForm {
       this.alertSvc.showError('This company has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
     }
+    this.form().markAsTouched();
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
     const raw = this.payload();
     const editing = this.recordId();
+    const changes = changedValues(this.stored, raw);
+    if (editing && Object.keys(changes).length === 0) {
+      await this.closeForm(editing, done, stayPut);
+      return true;
+    }
 
     this.saving.set(true);
     const end = this._loading.begin();
     try {
       if (editing) {
-        await this.companiesSvc.update(editing, changedValues(this.stored, raw));
+        await this.companiesSvc.update(editing, changes);
       } else {
         await this.companiesSvc.add(raw);
       }
@@ -327,14 +339,7 @@ export class CompanyForm {
       // The form can show another company by now: it stays open, with what was typed for that one.
       if (this.recordId() !== editing) return true;
       this.stored = raw;
-      // Mark the form pristine so the deactivate guard doesn't prompt
-      // "Leave without saving?" on the post-save navigation.
-      this.form().reset();
-      if (typeof done === 'function') {
-        done();
-      } else if (!stayPut) {
-        await this.router.navigate(editing ? ['/companies', editing] : ['/companies']);
-      }
+      await this.closeForm(editing, done, stayPut);
       return true;
     } catch (err: unknown) {
       const message =
@@ -351,6 +356,22 @@ export class CompanyForm {
     } finally {
       end();
       this.saving.set(false);
+    }
+  }
+
+  /** Leaves the page after a save, or after Save on a company in which nothing changed. */
+  private async closeForm(
+    editing: string | null,
+    done: (() => unknown) | Event | undefined,
+    stayPut: boolean,
+  ): Promise<void> {
+    // Mark the form pristine so the deactivate guard doesn't prompt
+    // "Leave without saving?" on the post-save navigation.
+    this.form().reset();
+    if (typeof done === 'function') {
+      done();
+    } else if (!stayPut) {
+      await this.router.navigate(editing ? ['/companies', editing] : ['/companies']);
     }
   }
 }

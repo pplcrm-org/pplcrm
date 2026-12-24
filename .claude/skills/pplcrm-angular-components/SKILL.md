@@ -87,6 +87,40 @@ TypeScript you **call** it — `this.form()` gives the root field state exposing
 `.markAsTouched()`, `.reset()`. Forgetting the `()` in TS is the usual "why won't `.invalid()`
 resolve" mistake.
 
+### One rule for Save
+
+- Save stays enabled while the form is invalid. The click calls `markAsTouched()`, then
+  `focusFirstInvalidField(this.host.nativeElement)` (`services/focus-first-invalid-field.ts`), which
+  moves the cursor to the first field marked `aria-invalid`. No general "check the form" toast: put
+  the words in the validator, `required(p.name, { message: 'Enter a name.' })`.
+- Save with nothing changed closes the form and sends no request. An edit sends only the changed
+  fields (`shared/changed-values.ts`).
+- Call the state: `this.form().invalid()`. `!this.form().valid` without the last parentheses is
+  always false, so the check never stops anything (three forms had it until 2026-12-24).
+- A dialog or drawer that holds typed text binds `[hasUnsavedWork]` on `pc-modal-shell` /
+  `pc-side-drawer`; Escape, a click outside and the close button then ask first.
+
+### A Viewer never sees a control the server refuses
+
+`libs/uxcommon/src/write-access.ts` owns this. Components never compare roles or read
+`AuthService.canWrite` for it (`app.config.ts` provides `CAN_WRITE` from there, once):
+
+- `*pcCanWrite` on a button that adds, changes, sends, imports or exports. `*pcReadOnly` for plain
+  text shown in its place.
+- `<fieldset pcWriteFields>` around fields a Viewer may read but not change.
+- `inject(CAN_WRITE)` in TypeScript, for shortcuts, double-click editing and drag and drop.
+- `writeGuard` on every route ending in `add`, `edit` or `new`; `auth/write-guard.spec.ts` fails when
+  one is missing. In a spec, `writeControls(root)` (`testing/write-controls.ts`) lists what is left.
+
+The server decides what is allowed; hiding a button is not a permission check.
+
+### Shared styles are counted
+
+`apps/frontend/src/app/shared-styles.spec.ts` counts one-off text sizes, the plain date formatter,
+hand-built dialogs, focus-based menus, retired button styles, hand-drawn panels and hand-drawn small
+headings, and compares them with stored numbers that may only go down. When it says "More …", use the
+shared way it names; when it says "Fewer …", store the lower number. Never raise a number.
+
 ## Loading gate: suppress spinner flicker on sub-300ms responses
 
 `createLoadingGate()` (`libs/uxcommon/src/loading-gate.ts`) returns `{ begin, visible, loaded, active }`.

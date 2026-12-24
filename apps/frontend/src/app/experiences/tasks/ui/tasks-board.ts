@@ -15,6 +15,7 @@ import { SettingsService } from '@experiences/settings/services/settings-service
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
@@ -44,10 +45,12 @@ const BOARD_COL_PREFIX = 'board-col-';
 
 @Component({
   selector: 'pc-tasks-board',
-  imports: [SentenceLabelPipe, Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
+  imports: [ReadOnlyDirective, CanWriteDirective, SentenceLabelPipe, Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
   templateUrl: './tasks-board.html',
 })
 export class TasksBoard implements OnInit {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly router = inject(Router);
   private readonly svc = inject(TasksService);
   private readonly auth = inject(AuthService);

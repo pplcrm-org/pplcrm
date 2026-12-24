@@ -214,6 +214,22 @@ describe('DataGrid loading, typing and deleting', () => {
       expect(text()).toContain('No people yet');
       expect(host().querySelector('pc-empty-state button')?.textContent).toContain('New person');
     });
+
+    it('offers a CSV import beside it, and only where the page can import', async () => {
+      await create({ addRoute: 'add', disableImport: false });
+      const imported = vi.fn();
+      grid.importCSV.subscribe(imported);
+      const buttons = (): (string | undefined)[] =>
+        Array.from(host().querySelectorAll('pc-empty-state button')).map((b) => b.textContent?.trim());
+      expect(buttons()).toEqual(['New person', 'Import CSV']);
+
+      host().querySelectorAll<HTMLButtonElement>('pc-empty-state button')[1]?.click();
+      expect(imported).toHaveBeenCalledTimes(1);
+
+      fixture.componentRef.setInput('disableImport', true);
+      await settle();
+      expect(buttons()).toEqual(['New person']);
+    });
   });
 
   describe('a load that fails (UXC-5)', () => {

@@ -12,6 +12,8 @@ const controller = new CompanionAccessController();
 // below Movement would be a dead end. Staff-side volunteer management (teams, volunteer
 // events) stays on the Grassroots 'volunteers' gate.
 const adminOrOwnerProcedure = baseAdminOrOwnerProcedure.use(planFeatureGate('companions'));
+/** Any signed-in user on a plan with companions. A Viewer's mutation is refused by `authProcedure` itself. */
+const companionsProcedure = authProcedure.use(planFeatureGate('companions'));
 
 /** Staff surface for the companion access layer: the Volunteer access page. */
 export const CompanionAccessRouter = router({
@@ -32,9 +34,10 @@ export const CompanionAccessRouter = router({
 /**
  * QR join codes — the front door for volunteers who are not in the database yet.
  *
- * Reads are `authProcedure` (any staff member can show the QR at a launch); anything that
- * mints, edits or kills a code is admin/owner and plan-gated, because a live code is a
- * standing invitation into the workspace.
+ * Reads are `authProcedure` (any staff member can show the QR at a launch). An editor may also create
+ * a code for their own campaign, because a code lets nobody in: an admin approves every volunteer.
+ * Changing, replacing or turning off a code, raising its limit and the page that approves people are
+ * for admins and owners. Everything but the reads is plan-gated.
  */
 export const JoinCodesRouter = router({
   getForCampaign: authProcedure
@@ -43,7 +46,7 @@ export const JoinCodesRouter = router({
   qr: authProcedure
     .input(z.object({ id: idSchema }))
     .query(({ ctx, input }) => controller.joinCodeQr(ctx.auth, input.id)),
-  create: adminOrOwnerProcedure
+  create: companionsProcedure
     .input(AddJoinCodeObj)
     .mutation(({ ctx, input }) => controller.createJoinCode(ctx.auth, input)),
   update: adminOrOwnerProcedure

@@ -12,6 +12,7 @@ import { Table } from '@uxcommon/components/table/table';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { downloadWithAuthHeader } from '../../../services/api/http-download';
 import { TokenService } from '../../../services/api/token-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -22,6 +23,7 @@ import { ExportsService } from '../../exports/services/exports-service';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 /**
  * Import/export History page (spec §17). Folds the old standalone Exports
@@ -42,7 +44,7 @@ const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Component({
   selector: 'pc-imports-page',
-  imports: [Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
+  imports: [CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
   templateUrl: './imports-page.html',
 })
 export class ImportsPage {
@@ -319,7 +321,7 @@ export class ImportsPage {
   }
 
   protected startNewImport(): void {
-    void this.router.navigate(['/imports/new']);
+    void this.router.navigate(['/imports/new'], { queryParams: keepSetup(this.router) });
   }
 
   protected openDeleteDialog(item: ImportListItem, dialog: ModalShell) {

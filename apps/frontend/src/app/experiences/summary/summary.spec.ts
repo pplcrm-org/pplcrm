@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -5,6 +6,7 @@ import { Summary } from './summary';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { DashboardService } from './services/dashboard.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { AuthService } from '../../auth/auth-service';
 import { vi, describe, beforeEach, it, expect, afterEach } from 'vitest';
 
@@ -228,15 +230,15 @@ describe('summary', () => {
 
   // mail-jobs-9: a draft without an audience has no recipient count yet.
   it.each([
-    [0, 'Draft newsletter "June update"Review & send', '“June update” is a draft.'],
+    [0, 'Draft newsletter "June update" Review & send', '“June update” is a draft.'],
     [
       1,
-      'Draft newsletter "June update" · 1 person chosenReview & send',
+      'Draft newsletter "June update" · 1 person chosen Review & send',
       '“June update” is a draft with 1 person chosen.',
     ],
     [
       12,
-      'Draft newsletter "June update" · 12 people chosenReview & send',
+      'Draft newsletter "June update" · 12 people chosen Review & send',
       '“June update” is a draft with 12 people chosen.',
     ],
   ])('describes a draft newsletter with %i recipients', async (total_recipients, card, sentence) => {
@@ -251,6 +253,24 @@ describe('summary', () => {
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain(card);
     expect(text).toContain(sentence);
+  });
+
+  it('offers a Viewer the lists behind the cards, and no work a Viewer cannot do', async () => {
+    TestBed.overrideProvider(CAN_WRITE, { useValue: signal(false) });
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({ draftNewsletter: { id: '5', name: 'June update', total_recipients: 12 } }),
+    );
+    fixture = TestBed.createComponent(Summary);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Open newsletters');
+    expect(text).not.toMatch(/Review & send|Triage the inbox|Start a newsletter|Plan an event/);
+    // The server refuses a Viewer the recalculation of the statistics.
+    expect(text).toMatch(/Statistics (as of|haven’t)/);
+    expect(text).not.toMatch(/Refresh/);
   });
 
   it('switches the displayed window without refetching (all windows already in the payload)', async () => {

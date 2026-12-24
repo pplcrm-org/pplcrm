@@ -7,7 +7,6 @@
       [crumbs]="crumbs()"
       [form]="form"
       [isLoading]="isLoading() || saving()"
-      [saveAlwaysEnabled]="true"
       [buttonsToShow]="buttonsToShow()"
       [btn1Text]="isNewMode() ? 'Create person' : 'Save person'"
       [showDelete]="!!person()?.id"
@@ -323,7 +322,7 @@
   <pc-side-drawer
     [isOpen]="assignDrawerOpen()"
     [title]="person()?.id ? 'Assign to a different household' : 'Assign to a household'"
-    (close)="closeAssignDrawer()"
+    (closed)="closeAssignDrawer()"
   >
     <div class="flex flex-col gap-3">
       <input

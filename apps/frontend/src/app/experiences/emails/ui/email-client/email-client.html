@@ -13,7 +13,11 @@
       If this workspace recently moved to the Free plan, previously synced email stays stored for 30 days from the
       downgrade and is then permanently deleted. Upgrading within that window brings it all back.
     </p>
+    @if (canUpgrade()) {
     <a routerLink="/workspace/billing" class="btn btn-primary mt-5">See plans on the Billing page</a>
+    } @else {
+    <p class="mt-5 text-sm font-medium">Ask a workspace admin to upgrade.</p>
+    }
   </div>
 </div>
 } @else {

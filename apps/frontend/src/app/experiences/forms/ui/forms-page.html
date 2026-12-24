@@ -8,7 +8,7 @@
          the Donations ledger. Editing keeps its Stripe-backed fundraising editor. -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 px-5 py-4">
       <span class="pc-eyebrow">Donation form</span>
-      <button class="btn btn-primary btn-sm gap-1.5" (click)="openDonationEditor()" type="button">
+      <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openDonationEditor()" type="button">
         <pc-icon name="pencil-square" [size]="4"></pc-icon>
         Edit donation form
       </button>
@@ -17,20 +17,26 @@
     <div class="flex flex-wrap items-center justify-end gap-3 border-b border-base-200 px-5 py-4">
       <div class="flex items-center gap-2">
         @if (showEdit) {
-        <button class="btn btn-ghost btn-sm gap-1" (click)="enterEdit()" type="button">
+        <button *pcCanWrite class="btn btn-ghost btn-sm gap-1" (click)="enterEdit()" type="button">
           <pc-icon name="pencil-square" [size]="4"></pc-icon>
           Edit form
         </button>
         } @switch (form.status) { @case ('draft') {
-        <button class="btn btn-primary btn-sm" (click)="publish()" [disabled]="mutating()" type="button">
+        <button *pcCanWrite class="btn btn-primary btn-sm" (click)="publish()" [disabled]="mutating()" type="button">
           Publish
         </button>
         } @case ('published') {
-        <button class="btn btn-outline btn-warning btn-sm" (click)="unpublish()" [disabled]="mutating()" type="button">
+        <button
+          *pcCanWrite
+          class="btn btn-outline btn-warning btn-sm"
+          (click)="unpublish()"
+          [disabled]="mutating()"
+          type="button"
+        >
           Unpublish
         </button>
         } @case ('archived') {
-        <button class="btn btn-primary btn-sm" (click)="restore()" [disabled]="mutating()" type="button">
+        <button *pcCanWrite class="btn btn-primary btn-sm" (click)="restore()" [disabled]="mutating()" type="button">
           Restore
         </button>
         } }
@@ -209,7 +215,7 @@
     helpArticle="forms"
     [totalSentence]="countSentence()"
   >
-    <button class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
+    <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
       <pc-icon name="add-form" [size]="4"></pc-icon>
       New form
     </button>
@@ -217,7 +223,7 @@
 
   @if (loaded() && forms().length === 0) {
   <pc-empty-state icon="clipboard-document-list" [title]="noFormsText()">
-    <button class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
+    <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
       <pc-icon name="add-form" [size]="4"></pc-icon>
       New form
     </button>

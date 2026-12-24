@@ -30,18 +30,18 @@
   </div>
   <div pc-actions-suffix class="flex items-center gap-2">
     @if (task()) { @if (!isArchived()) {
-    <button (click)="archiveTask()" class="btn btn-outline btn-warning btn-sm gap-2">
+    <button *pcCanWrite (click)="archiveTask()" class="btn btn-outline btn-warning btn-sm gap-2">
       <pc-icon name="archive-box" [size]="4"></pc-icon>
       Archive
     </button>
     } @else {
-    <button (click)="unarchiveTask()" class="btn btn-outline btn-warning btn-sm gap-2">
+    <button *pcCanWrite (click)="unarchiveTask()" class="btn btn-outline btn-warning btn-sm gap-2">
       <pc-icon name="restore-from-trash" [size]="4"></pc-icon>
       Unarchive
     </button>
     } }
   </div>
-  <li pc-overflow-extra>
+  <li *pcCanWrite pc-overflow-extra>
     <button type="button" (click)="renameTask()">
       <pc-icon name="pencil-square" [size]="4"></pc-icon>
       Rename task…
@@ -67,7 +67,7 @@
             <div class="flex justify-between items-center mb-2">
               <h3 class="pc-eyebrow">Description</h3>
               @if (!isEditingDetails()) {
-              <button (click)="startEditingDetails()" class="btn btn-ghost btn-xs text-primary gap-1">
+              <button *pcCanWrite (click)="startEditingDetails()" class="btn btn-ghost btn-xs text-primary gap-1">
                 <pc-icon name="pencil-square" [size]="4"></pc-icon> Edit description
               </button>
               }
@@ -99,9 +99,15 @@
             </div>
             } @else {
             <div
+              *pcCanWrite
               (click)="startEditingDetails()"
               class="prose max-w-none text-sm text-base-content/80 leading-relaxed cursor-pointer hover:bg-base-200/50 p-3 rounded-lg min-h-[60px] border border-transparent hover:border-base-300 transition-all"
               [innerHTML]="(detailsHtml() || defaultDetails) | sanitizeHtml"
+            ></div>
+            <div
+              *pcReadOnly
+              class="prose max-w-none min-h-[60px] p-3 text-sm leading-relaxed text-base-content/80"
+              [innerHTML]="(detailsHtml() || 'No description yet.') | sanitizeHtml"
             ></div>
             }
           </div>
@@ -125,9 +131,10 @@
           @if (subtasks().length > 0) {
           <div class="grid gap-2.5" cdkDropList (cdkDropListDropped)="onSubtaskDrop($event)">
             @for (s of subtasks(); track s.id) {
-            <div class="flex items-center gap-2" cdkDrag [cdkDragData]="s">
+            <div class="flex items-center gap-2" cdkDrag [cdkDragData]="s" [cdkDragDisabled]="!canWrite()">
               <div class="pc-drop-indicator" *cdkDragPlaceholder></div>
               <button
+                *pcCanWrite
                 type="button"
                 cdkDragHandle
                 class="btn btn-ghost btn-xs btn-circle cursor-grab text-base-content/40 hover:text-base-content"
@@ -143,6 +150,7 @@
                   type="checkbox"
                   class="checkbox checkbox-primary checkbox-sm"
                   [checked]="s.status === 'done'"
+                  [disabled]="!canWrite()"
                   (change)="toggleSubtask(s, $any($event.target))"
                 />
                 <span
@@ -161,11 +169,11 @@
             icon="clipboard-document-list"
             [bordered]="false"
             title="No subtasks yet"
-            hint="Add one below to break this task down."
+            [hint]="canWrite() ? 'Add one below to break this task down.' : undefined"
           />
           }
 
-          <div class="flex gap-2 mt-2">
+          <div *pcCanWrite class="flex gap-2 mt-2">
             <input
               aria-label="New subtask"
               class="input input-bordered input-sm grow"
@@ -234,12 +242,12 @@
             icon="chat-bubble-bottom-center-text"
             [bordered]="false"
             title="No comments yet"
-            hint="Start the conversation below. Use @ to mention colleagues."
+            [hint]="canWrite() ? 'Start the conversation below. Use @ to mention colleagues.' : undefined"
           />
           }
 
           <!-- Comment Composer with User Mentions -->
-          <div class="form-control relative mt-2 border-t border-base-200 pt-4">
+          <div *pcCanWrite class="form-control relative mt-2 border-t border-base-200 pt-4">
             <textarea
               aria-label="Write a comment"
               #taskComposer
@@ -341,11 +349,11 @@
             icon="paper-clip"
             [bordered]="false"
             title="No files attached to this task"
-            hint="Add one below with a name and, if you have one, a link."
+            [hint]="canWrite() ? 'Add one below with a name and, if you have one, a link.' : undefined"
           />
           }
 
-          <div class="flex flex-col sm:flex-row gap-2 mt-2 border-t border-base-200 pt-4">
+          <div *pcCanWrite class="flex flex-col sm:flex-row gap-2 mt-2 border-t border-base-200 pt-4">
             <input
               aria-label="File name"
               class="input input-bordered input-sm grow"
@@ -377,7 +385,7 @@
           <h3 class="pc-eyebrow">Task management</h3>
         </div>
 
-        <div class="p-6 flex flex-col gap-4">
+        <fieldset pcWriteFields class="min-w-0 p-6 flex flex-col gap-4">
           <!-- Status Dropdown Selector -->
           <div class="form-control w-full">
             <label for="task-view-status" class="label pt-0"><span class="label-text pc-eyebrow">Status</span></label>
@@ -412,7 +420,7 @@
             @if (!isEditingDueDate()) {
             <button
               type="button"
-              title="Change due date"
+              [attr.title]="canWrite() ? 'Change due date' : null"
               (click)="isEditingDueDate.set(true)"
               class="flex w-full items-center justify-between p-2.5 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors cursor-pointer text-sm font-medium text-base-content border border-base-300"
             >
@@ -420,7 +428,7 @@
                 <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
                 <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate':'UTC') : 'No due date' }}</span>
               </span>
-              <pc-icon name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
+              <pc-icon *pcCanWrite name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
             </button>
             } @else {
             <div class="flex flex-col gap-2 p-2 border border-base-300 rounded-xl bg-base-100 shadow-inner">
@@ -459,7 +467,14 @@
                 </option>
                 }
               </select>
-              <button (click)="assignToMe()" class="btn btn-outline btn-primary btn-sm" title="Assign to me">Me</button>
+              <button
+                *pcCanWrite
+                (click)="assignToMe()"
+                class="btn btn-outline btn-primary btn-sm"
+                title="Assign to me"
+              >
+                Me
+              </button>
             </div>
           </div>
 
@@ -496,7 +511,7 @@
               <span class="font-medium text-base-content/70">{{ asDate(t.updated_at) | date:'mediumDate' }}</span>
             </div>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       <!-- Task Audit Log Component -->

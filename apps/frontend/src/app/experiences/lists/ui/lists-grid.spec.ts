@@ -11,8 +11,10 @@ import { provideRouter } from '@angular/router';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DATA_GRID_CONFIG } from '@frontend/shared/components/datagrid/datagrid.tokens';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
+import { writeControls } from '../../../testing/write-controls';
 
 /**
  * The Definition column renders a stored rule set as a sentence, and a rule on the single-valued
@@ -29,6 +31,8 @@ const mockCampaignContext = {
   subdivisionLabelPlural: () => 'Polls',
 };
 
+const canWrite = signal(true);
+
 describe('ListsGridComponent', () => {
   let component: ListsGridComponent;
   let fixture: ComponentFixture<ListsGridComponent>;
@@ -38,6 +42,7 @@ describe('ListsGridComponent', () => {
   let refreshCount: ReturnType<typeof signal<number>>;
 
   beforeEach(async () => {
+    canWrite.set(true);
     refreshCount = signal(0);
 
     mockRefreshSvc = {
@@ -61,6 +66,7 @@ describe('ListsGridComponent', () => {
       imports: [ListsGridComponent],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
 
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: DATA_GRID_CONFIG, useValue: { messages: { loadFailed: 'Failed to load' } } },
@@ -84,6 +90,18 @@ describe('ListsGridComponent', () => {
     expect(component['col']).toBeDefined();
     // Spec table: List · Type · Of · Definition · Members · Last used in · Updated.
     expect(component['col'].length).toBe(7);
+  });
+
+  it('shows a Viewer the lists without a control that changes something', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(writeControls(page)).toEqual(expect.arrayContaining(['New list']));
+
+    canWrite.set(false);
+    fixture.detectChanges();
+    expect(writeControls(page)).toEqual([]);
   });
 
   it('renders the Type chip as Smart / Static', () => {

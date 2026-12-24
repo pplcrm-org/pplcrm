@@ -22,6 +22,7 @@
 >
   @if (household() && !household()?.is_placeholder) {
   <pc-log-interaction
+    *pcCanWrite
     pc-actions-prefix
     [entity]="'households'"
     [entityId]="household()!.id"

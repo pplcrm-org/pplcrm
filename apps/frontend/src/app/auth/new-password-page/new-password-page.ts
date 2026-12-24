@@ -1,22 +1,23 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormField, form, minLength, required, submit } from '@angular/forms/signals';
+import { Component, ElementRef, OnInit, inject, signal } from '@angular/core';
+import { form, minLength, required, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { Input as PcInput } from '@uxcommon/components/input/input';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
-import { passwordBreachNumber, passwordInBreach } from 'apps/frontend/src/app/auth/auth-utils';
 import { getServerErrorCode, getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
+import { focusFirstInvalidField } from 'apps/frontend/src/app/services/focus-first-invalid-field';
 
 /** The server's code for a reset link that is invalid, expired or already used. */
 const DEAD_LINK_ERROR_CODE = 'PRECONDITION_FAILED';
+const PASSWORD_MESSAGE = 'Choose a password with at least 8 characters.';
 
 @Component({
   selector: 'pc-new-password',
-  imports: [DecimalPipe, FormField, RouterLink, AuthLayoutComponent, Icon],
+  imports: [PcInput, RouterLink, AuthLayoutComponent, Icon],
   templateUrl: './new-password-page.html',
 })
 export class NewPasswordPage implements OnInit {
@@ -24,6 +25,7 @@ export class NewPasswordPage implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private _loading = createLoadingGate();
 
@@ -32,9 +34,6 @@ export class NewPasswordPage implements OnInit {
   protected readonly error = signal(false);
   protected readonly isLoading = this._loading.visible;
 
-  protected passwordBreachNumber = passwordBreachNumber;
-  protected passwordInBreach = passwordInBreach;
-
   protected success: string | undefined;
 
   protected readonly payload = signal({
@@ -42,13 +41,9 @@ export class NewPasswordPage implements OnInit {
   });
 
   public readonly form = form(this.payload, (p) => {
-    required(p.password);
-    minLength(p.password, 8);
+    required(p.password, { message: PASSWORD_MESSAGE });
+    minLength(p.password, 8, { message: PASSWORD_MESSAGE });
   });
-
-  public get password() {
-    return this.form.password();
-  }
 
   public ngOnInit() {
     const code = this.route.snapshot.queryParamMap.get('code');
@@ -67,8 +62,8 @@ export class NewPasswordPage implements OnInit {
     // force validation messages to appear
     this.form().markAsTouched();
 
-    if (!this.form().valid) {
-      this.alertSvc.showError('Enter a password with at least 8 characters.');
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
       return;
     }
 
@@ -93,9 +88,6 @@ export class NewPasswordPage implements OnInit {
           end();
         }
         return null;
-      },
-      onInvalid: () => {
-        this.alertSvc.showError('Enter a password with at least 8 characters.');
       },
     });
   }

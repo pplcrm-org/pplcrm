@@ -122,7 +122,7 @@
     <table #gridTable class="table pc-table w-full">
       <thead>
         <tr class="bg-base-100 text-xs">
-          @if (enableSelection()) {
+          @if (canSelect()) {
           <th
             class="pl-2 selection-col"
             [style.width.px]="selectionStickyWidth()"
@@ -143,7 +143,7 @@
           <th
             role="columnheader"
             class="group cursor-grab pl-2 relative"
-            [class.pl-4]="hIdx === 0 && !enableSelection()"
+            [class.pl-4]="hIdx === 0 && !canSelect()"
             [attr.data-col-id]="h.column.id"
             [attr.aria-sort]="ariaSortHeader(h)"
             [draggable]="true"
@@ -376,7 +376,7 @@
              the stale rows dimmed instead -->
         @if (!hasLoaded()) { @for (i of skeletonRowList; track i) {
         <tr>
-          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)" class="px-3 py-2">
+          <td [attr.colspan]="leafHeaders().length + (canSelect() ? 1 : 0)" class="px-3 py-2">
             <div class="skeleton h-6 w-full"></div>
           </td>
         </tr>
@@ -389,7 +389,7 @@
           [attr.data-row-id]="toId(r.original)"
           [class.bg-base-200]="(i % 2) === 1"
         >
-          @if (enableSelection()) {
+          @if (canSelect()) {
           <td
             class="sticky left-0 z-20 pl-2"
             [style.background]="rowBgForIndex(i)"
@@ -444,7 +444,7 @@
             [class.overflow-visible]="isTagColumn(col) && isEditing"
             [class]="cellClassFor(col, r.original)"
             class="min-w-0 px-2 relative"
-            [class.pl-4]="cellIdx === 0 && !enableSelection()"
+            [class.pl-4]="cellIdx === 0 && !canSelect()"
             [class.cursor-pencil]="isCellEditable(r.original, col) && !isEditing"
             [class.cursor-pointer]="isCellPointerInteractive(r.original, col)"
             [attr.data-col-id]="cell.column.id"
@@ -671,10 +671,17 @@
         entityNoun exactly like the toolbar button. Grids with no addRoute simply omit it.
       -->
       <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
-        @if (addRoute() && !listId()) {
+        @if (canAdd() && !listId()) {
         <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
           <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
           <span>{{ addLabel() }}</span>
+        </button>
+        } @if (canImport() && !listId()) {
+        <button type="button" class="btn btn-outline btn-primary btn-sm mt-1 gap-1.5" (click)="doImportCSV()">
+          <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
+          <span i18n="Datagrid|Button in an empty grid that starts a CSV import@@datagrid.empty.import"
+            >Import CSV</span
+          >
         </button>
         }
       </pc-empty-state>

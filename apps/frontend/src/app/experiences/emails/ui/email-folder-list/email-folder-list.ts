@@ -3,6 +3,7 @@ import { Icon } from '@uxcommon/components/icons/icon';
 import type { PcIconNameType } from '@uxcommon/components/icons/icons.index';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 import type { EmailFolderType } from '../../../../../../../../libs/common/src/lib/models';
 import { EmailsStore } from '../../services/store/emailstore';
@@ -16,7 +17,7 @@ function readStoredCollapsed(): boolean {
 
 @Component({
   selector: 'pc-email-folder-list',
-  imports: [Swap, Icon, TimeAgoPipe],
+  imports: [CanWriteDirective, Swap, Icon, TimeAgoPipe],
   host: { class: 'block h-full' },
   templateUrl: 'email-folder-list.html',
 })

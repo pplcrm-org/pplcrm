@@ -16,11 +16,13 @@ const hit = (id: string, first_name: string) => ({ id, first_name, last_name: 'X
 describe('AddConnectionDrawer', () => {
   let search: ReturnType<typeof vi.fn>;
   let add: ReturnType<typeof vi.fn>;
+  const confirm = vi.fn();
   let fixture: ComponentFixture<PersonConnections>;
   let el: HTMLElement;
 
   beforeEach(async () => {
     vi.useFakeTimers();
+    confirm.mockReset();
     search = vi.fn();
     add = vi.fn().mockResolvedValue({});
     TestBed.configureTestingModule({
@@ -29,7 +31,7 @@ describe('AddConnectionDrawer', () => {
         { provide: ConnectionsService, useValue: { getForPerson: vi.fn().mockResolvedValue([]), add } },
         { provide: PersonsService, useValue: { getAllWithAddress: search } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
-        { provide: ConfirmDialogService, useValue: {} },
+        { provide: ConfirmDialogService, useValue: { confirm } },
       ],
     });
     fixture = TestBed.createComponent(PersonConnections);
@@ -85,6 +87,27 @@ describe('AddConnectionDrawer', () => {
     await type(SEARCH, 'x');
     await type(SEARCH, '');
     expect(el.textContent).not.toContain('Searching');
+  });
+
+  // UX-18: a click outside dropped up to 1,000 characters of notes.
+  it('asks before typed notes are dropped, and not when the drawer is empty', async () => {
+    const outside = () => el.querySelector<HTMLElement>('pc-side-drawer .modal-backdrop button');
+    await type('textarea', 'Met at the gala');
+    confirm.mockResolvedValue(false);
+    outside()?.click();
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('textarea')?.value).toBe('Met at the gala');
+
+    await click('Cancel');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('textarea')?.value).toBe('Met at the gala');
+
+    await type('textarea', '');
+    outside()?.click();
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('textarea')).toBeNull();
   });
 
   describe('when the page moves to another person', () => {

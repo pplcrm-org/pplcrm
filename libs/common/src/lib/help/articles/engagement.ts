@@ -695,6 +695,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'Editors can create a join link for a turf too: open the turf and choose **Copy join link**, or **Show join QR** in its ⋯ menu. The Volunteer access page is for admins and owners. Only they can approve the people who sign up, change or turn off a link, or raise its limit.',
+      },
+      {
+        kind: 'p',
         text: 'The eight-character code under the QR is not decoration — it is the way in for the phone whose camera won’t focus. Opening the companion app’s address on its own (**go.pplcrm.com** in production) asks for that code and then runs exactly the same sign-up. Read it out; the field ignores spaces, dashes, and case.',
       },
       {

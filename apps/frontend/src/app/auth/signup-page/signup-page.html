@@ -1,6 +1,7 @@
 <!-- Sign-up wizard. Three steps, every answer held in a signal, one call at the very end: the
      starter tags, starter forms and demo data are all seeded inside the signup transaction, so
-     nothing exists until the last step is submitted. Only step 1 refuses to be left incomplete. -->
+     nothing exists until the last step is submitted. Only step 1 refuses to be left incomplete.
+     The address holds the number of the step (?step=2) and never an answer. -->
 <pc-auth-layout>
   <!-- Where am I, and how much is left. Steps already passed can be reopened; answers survive. -->
   <ul class="steps steps-horizontal w-full mb-3">
@@ -28,83 +29,32 @@
       <span class="label-text-alt text-base-content/70">You’ll be the first admin of this workspace.</span>
     </div>
 
-    <label class="input w-full validator">
-      <pc-icon [size]="4" name="user-circle" />
-      <input
-        aria-label="Your first name"
-        type="text"
-        placeholder="Your first name"
-        [formField]="form.first_name"
-        class="grow w-full"
-        autocomplete="given-name"
-      />
-    </label>
-    @if (firstName.dirty() && firstName.invalid()) {
-    <span class="label-text-alt text-error -my-2 pb-2">First name is required</span>
-    }
+    <pc-input label="First name" [formField]="form.first_name" autocomplete="given-name">
+      <pc-icon pc-prefix [size]="4" name="user-circle" />
+    </pc-input>
 
-    <label class="input w-full validator">
-      <pc-icon [size]="4" name="briefcase" />
-      <input
-        aria-label="Organization name"
-        type="text"
-        placeholder="Organization name (or Self)"
-        [formField]="form.organization"
-        class="grow w-full"
-        autocomplete="organization"
-      />
-    </label>
-    <span class="label-text-alt text-base-content/70"
-      >Joining an existing workspace? Ask an admin for an invitation.</span
+    <pc-input
+      label="Organization name"
+      hint="Joining an existing workspace? Ask an admin for an invitation."
+      [formField]="form.organization"
+      autocomplete="organization"
     >
-    @if (organization.dirty() && organization.invalid()) {
-    <span class="label-text-alt text-error -my-2 pb-2"
-      >Enter your organization’s name, or “Self” if you work alone.</span
+      <pc-icon pc-prefix [size]="4" name="briefcase" />
+    </pc-input>
+
+    <pc-input label="Email address" type="email" [formField]="form.email" autocomplete="email">
+      <pc-icon pc-prefix [size]="4" name="at-symbol" />
+    </pc-input>
+
+    <pc-input
+      label="Password"
+      type="password"
+      hint="At least 8 characters"
+      [formField]="form.password"
+      autocomplete="new-password"
     >
-    }
-
-    <label class="input w-full validator">
-      <pc-icon [size]="4" name="at-symbol" />
-      <input
-        aria-label="Email address"
-        type="email"
-        placeholder="Enter your email"
-        [formField]="form.email"
-        class="grow w-full"
-        autocomplete="email"
-      />
-    </label>
-    @if (email.dirty() && email.invalid()) {
-    <span class="label-text-alt text-warning -my-2 pb-2">Please enter a valid email</span>
-    }
-
-    <!-- The 8-character counter rides inside the field rather than on a line of its own: it is
-         feedback about this input, and a whole row for four characters is rent it can't pay. -->
-    <label class="input w-full validator">
-      <pc-icon [size]="4" name="lock-closed" />
-      <input
-        type="password"
-        placeholder="Enter your password"
-        [formField]="form.password"
-        class="grow w-full"
-        autocomplete="new-password"
-      />
-      <span
-        class="label-text-alt text-xs tabular-nums opacity-60"
-        [class.text-warning]="passwordLength() > 0 && passwordLength() < 8"
-        [class.text-success]="passwordLength() >= 8"
-        [class.opacity-100]="passwordLength() > 0"
-        >{{ passwordLength() }}/8</span
-      >
-    </label>
-
-    @if (passwordInBreach(password)) {
-    <span class="label-text-alt text-warning -my-2 pb-2"
-      >This is not a safe password as it has been in
-      <span class="font-bold">{{ passwordBreachNumber(password) | number: '1.0-0' }}</span>
-      data breaches before. You should select a different password.</span
-    >
-    }
+      <pc-icon pc-prefix [size]="4" name="lock-closed" />
+    </pc-input>
 
     <button type="submit" class="btn btn-primary">Continue →</button>
 
@@ -131,17 +81,29 @@
          around it, which is the weight this reversible answer actually deserves.
          `ms-0 ps-0` undoes DaisyUI's negative start margin on `.select > select`, which is sized
          to fill the whole shell and would otherwise paint its opaque background over the icon. -->
-    <label class="select w-full" [class.select-error]="submitAttempted() && !modeChosen()">
-      <pc-icon [size]="4" name="house-modern" />
-      <select class="ms-0 ps-0" [class.text-base-content/50]="!modeChosen()" (change)="onModeChange($event)">
-        <option value="" disabled [selected]="!modeChosen()">What kind of organization is this?</option>
-        @for (m of modes; track m) {
-        <option [value]="m" [selected]="m === signUpData().mode">{{ modeLabels[m] }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-mode" text="What kind of organization is this?" />
+      <label class="select w-full" [class.select-error]="submitAttempted() && !modeChosen()">
+        <pc-icon [size]="4" name="house-modern" />
+        <select
+          id="signup-mode"
+          class="ms-0 ps-0"
+          [class.text-base-content/50]="!modeChosen()"
+          [attr.aria-invalid]="submitAttempted() && !modeChosen() || null"
+          [attr.aria-describedby]="submitAttempted() && !modeChosen() ? 'signup-mode-error' : null"
+          (change)="onModeChange($event)"
+        >
+          <option value="" disabled [selected]="!modeChosen()">Choose one</option>
+          @for (m of modes; track m) {
+          <option [value]="m" [selected]="m === signUpData().mode">{{ modeLabels[m] }}</option>
+          }
+        </select>
+      </label>
+    </div>
     @if (submitAttempted() && !modeChosen()) {
-    <span class="label-text-alt text-error -my-2 pb-2">Please choose what kind of organization this is</span>
+    <p id="signup-mode-error" class="-mt-2 pl-1 text-xs text-error">
+      Choose what kind of organization this is, or press “Skip for now”.
+    </p>
     } @else if (signUpData().mode; as chosenMode) {
     <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ modeDescriptions[chosenMode] }}</span>
     }
@@ -152,68 +114,88 @@
     @if (isElectoral()) {
     <div class="divider my-0 text-base-content/70 text-xs">The office you organize around</div>
 
-    <label class="select w-full">
-      <pc-icon [size]="4" name="globe-americas" />
-      <select class="ms-0 ps-0" [class.text-base-content/50]="country() == null" (change)="onCountryChange($event)">
-        <option value="" disabled [selected]="country() == null">Which country?</option>
-        @for (c of countries; track c.code) {
-        <option [value]="c.code" [selected]="c.code === country()">{{ c.name }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-country" text="Which country?" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="globe-americas" />
+        <select
+          id="signup-country"
+          class="ms-0 ps-0"
+          [class.text-base-content/50]="country() == null"
+          (change)="onCountryChange($event)"
+        >
+          <option value="" disabled [selected]="country() == null">Choose one</option>
+          @for (c of countries; track c.code) {
+          <option [value]="c.code" [selected]="c.code === country()">{{ c.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
 
     @if (levels().length > 0) {
-    <label class="select w-full">
-      <pc-icon [size]="4" name="building-office" />
-      <select class="ms-0 ps-0" [class.text-base-content/50]="jurisdiction() == null" (change)="onLevelChange($event)">
-        <option value="" disabled [selected]="jurisdiction() == null">Which level of government?</option>
-        @for (id of levels(); track id) {
-        <option [value]="id" [selected]="id === jurisdiction()">{{ jurisdictions[id].label }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-level" text="Which level of government?" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="building-office" />
+        <select
+          id="signup-level"
+          class="ms-0 ps-0"
+          [class.text-base-content/50]="jurisdiction() == null"
+          (change)="onLevelChange($event)"
+        >
+          <option value="" disabled [selected]="jurisdiction() == null">Choose one</option>
+          @for (id of levels(); track id) {
+          <option [value]="id" [selected]="id === jurisdiction()">{{ jurisdictions[id].label }}</option>
+          }
+        </select>
+      </label>
+    </div>
     } @if (spec(); as chosenSpec) {
     <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ chosenSpec.description }}</span>
     }
     <!-- Only levels that are actually identified by a province or state ask for one. A federal
          riding is named nationally, so Canada federal never shows this. -->
     @if (showRegion()) {
-    <label class="select w-full">
-      <pc-icon [size]="4" name="map" />
-      <select class="ms-0 ps-0" [class.text-base-content/50]="!officeRegion()" (change)="onOfficeRegionChange($event)">
-        <option value="" disabled [selected]="!officeRegion()">{{ regionQuestion() }}</option>
-        @for (r of regionOptions(); track r.code) {
-        <option [value]="r.code" [selected]="r.code === officeRegion()">{{ r.name }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-office-region" [text]="regionQuestion()" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="map" />
+        <select
+          id="signup-office-region"
+          class="ms-0 ps-0"
+          [class.text-base-content/50]="!officeRegion()"
+          (change)="onOfficeRegionChange($event)"
+        >
+          <option value="" disabled [selected]="!officeRegion()">Choose one</option>
+          @for (r of regionOptions(); track r.code) {
+          <option [value]="r.code" [selected]="r.code === officeRegion()">{{ r.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
     }
 
     <!-- Municipal and county races only. -->
     @if (showLocality()) {
-    <label class="input w-full">
-      <pc-icon [size]="4" name="home" />
-      <input
-        aria-label="City or county"
-        type="text"
-        placeholder="City or county"
-        [formField]="officeForm.office_locality"
-        class="grow w-full"
-      />
-    </label>
+    <pc-input label="City or county" [formField]="officeForm.office_locality">
+      <pc-icon pc-prefix [size]="4" name="home" />
+    </pc-input>
     }
 
     <!-- Offered only where at-large seats can exist. Canada federal and provincial have none. It
          sits above the chamber question because its answer decides whether that question exists. -->
     @if (showAtLarge()) {
-    <label class="select w-full">
-      <pc-icon [size]="4" name="adjustments-horizontal" />
-      <select class="ms-0 ps-0" (change)="onSeatTypeChange($event)">
-        @for (t of seatTypes; track t) {
-        <option [value]="t" [selected]="t === seatType()">{{ seatTypeLabels[t] }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-seat-type" text="What the seat covers" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="adjustments-horizontal" />
+        <select id="signup-seat-type" class="ms-0 ps-0" (change)="onSeatTypeChange($event)">
+          @for (t of seatTypes; track t) {
+          <option [value]="t" [selected]="t === seatType()">{{ seatTypeLabels[t] }}</option>
+          }
+        </select>
+      </label>
+    </div>
     @if (atLargeIsLikely()) {
     <span class="label-text-alt text-base-content/70 -my-2 pb-2"
       >This state elects its single member of the US House statewide, so a House race here has no district.</span
@@ -224,41 +206,44 @@
          district maps, so the answer decides which map households match. A statewide office sits
          in neither chamber, so it is never asked. -->
     @if (showChamber()) {
-    <label class="select w-full">
-      <pc-icon [size]="4" name="rectangle-stack" />
-      <select class="ms-0 ps-0" [class.text-base-content/50]="chamber() == null" (change)="onChamberChange($event)">
-        <option value="" [selected]="chamber() == null">Which chamber? (optional)</option>
-        @for (c of chambers; track c) {
-        <option [value]="c" [selected]="c === chamber()">{{ chamberLabels[c] }}</option>
-        }
-      </select>
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-chamber" text="Which chamber? (optional)" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="rectangle-stack" />
+        <select
+          id="signup-chamber"
+          class="ms-0 ps-0"
+          [class.text-base-content/50]="chamber() == null"
+          (change)="onChamberChange($event)"
+        >
+          <option value="" [selected]="chamber() == null">Not chosen</option>
+          @for (c of chambers; track c) {
+          <option [value]="c" [selected]="c === chamber()">{{ chamberLabels[c] }}</option>
+          }
+        </select>
+      </label>
+    </div>
     }
 
     <!-- An at-large seat covers the whole area, so it has no seat area to name. -->
     @if (showSeatName()) {
-    <label class="input w-full">
-      <pc-icon [size]="4" name="map-pin" />
-      <input
-        [attr.aria-label]="seatLabel() + ' name (optional)'"
-        type="text"
-        [placeholder]="seatLabel() + ' name (optional)'"
-        [formField]="officeForm.seat_name"
-        class="grow w-full"
-      />
-    </label>
+    <pc-input [label]="seatLabel() + ' name (optional)'" [formField]="officeForm.seat_name">
+      <pc-icon pc-prefix [size]="4" name="map-pin" />
+    </pc-input>
     } @if (jurisdiction() != null) {
-    <label class="input w-full">
-      <pc-icon [size]="4" name="identification" />
-      <input
-        aria-label="What the seat-holder is called (optional)"
-        type="text"
-        placeholder="What the seat-holder is called (optional)"
-        list="pc-office-titles"
-        [formField]="officeForm.office_title"
-        class="grow w-full"
-      />
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-office-title" text="What the seat-holder is called (optional)" />
+      <label class="input w-full">
+        <pc-icon [size]="4" name="identification" />
+        <input
+          id="signup-office-title"
+          type="text"
+          list="pc-office-titles"
+          [formField]="officeForm.office_title"
+          class="grow w-full"
+        />
+      </label>
+    </div>
     <datalist id="pc-office-titles">
       @for (t of officeTitles(); track t) {
       <option [value]="t"></option>
@@ -290,58 +275,51 @@
       >
     </div>
 
-    <label class="input w-full">
-      <pc-icon [size]="4" name="map-pin" />
-      <pc-address-autocomplete
-        class="grow w-full"
-        ariaLabel="Organization address (optional)"
-        placeholder="Organization address (optional)"
-        [regionCodes]="addressRegionCodes()"
-        [value]="contactData().organization_address"
-        (textChange)="onAddressTextChange($event)"
-      />
-    </label>
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-address" text="Organization address (optional)" />
+      <label class="input w-full">
+        <pc-icon [size]="4" name="map-pin" />
+        <pc-address-autocomplete
+          class="grow w-full [&_input]:shadow-none"
+          inputId="signup-address"
+          placeholder=""
+          [regionCodes]="addressRegionCodes()"
+          [value]="contactData().organization_address"
+          (textChange)="onAddressTextChange($event)"
+        />
+      </label>
+    </div>
 
-    <label class="input w-full">
-      <pc-icon [size]="4" name="phone" />
-      <input
-        aria-label="Organization phone (optional)"
-        type="tel"
-        placeholder="Organization phone (optional)"
-        [formField]="contactForm.organization_phone"
-        class="grow w-full"
-        autocomplete="tel"
-      />
-    </label>
+    <pc-input
+      label="Organization phone (optional)"
+      type="tel"
+      [formField]="contactForm.organization_phone"
+      autocomplete="tel"
+    >
+      <pc-icon pc-prefix [size]="4" name="phone" />
+    </pc-input>
 
-    <label class="input w-full validator">
-      <pc-icon [size]="4" name="at-symbol" />
-      <input
-        aria-label="Public contact email (optional)"
-        type="email"
-        placeholder="Public contact email (optional)"
-        [formField]="contactForm.organization_contact_email"
-        class="grow w-full"
-      />
-    </label>
-    @if (contactEmail.dirty() && contactEmail.invalid()) {
-    <span class="label-text-alt text-warning -my-2 pb-2">Please enter a valid email, or leave this blank</span>
-    }
+    <pc-input label="Public contact email (optional)" type="email" [formField]="contactForm.organization_contact_email">
+      <pc-icon pc-prefix [size]="4" name="at-symbol" />
+    </pc-input>
 
     <!-- Data residency. Asked before the workspace exists because it is decided when the workspace
          is provisioned: once records exist, changing region is a data migration. Starts on "Does
          not matter", the honest state of an organization with no residency requirement and the
          only answer that needs no paid plan. -->
-    <label class="select w-full">
-      <pc-icon [size]="4" name="globe-americas" />
-      <select class="ms-0 ps-0" (change)="onRegionChange($event)">
-        <!-- Bare labels. The description carries the detail on the line below instead: a native
+    <div class="flex flex-col gap-1">
+      <pc-field-label for="signup-data-region" text="Where your data is stored" />
+      <label class="select w-full">
+        <pc-icon [size]="4" name="globe-americas" />
+        <select id="signup-data-region" class="ms-0 ps-0" (change)="onRegionChange($event)">
+          <!-- Bare labels. The description carries the detail on the line below instead: a native
              select clips rather than wraps, and the full sentence does not fit this card. -->
-        @for (r of regions; track r) {
-        <option [value]="r" [selected]="r === signUpData().data_region">{{ regionLabels[r] }}</option>
-        }
-      </select>
-    </label>
+          @for (r of regions; track r) {
+          <option [value]="r" [selected]="r === signUpData().data_region">{{ regionLabels[r] }}</option>
+          }
+        </select>
+      </label>
+    </div>
     <!-- Two separate facts, and naming a region can trigger both. The plan requirement applies to
          every region including Canada (choosing at all is the paid part). The availability note
          applies only to regions with no hosting yet (LIVE_DATA_REGIONS in data-residency.ts).

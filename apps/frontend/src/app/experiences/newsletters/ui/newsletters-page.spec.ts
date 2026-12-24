@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -12,6 +13,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { NewslettersService } from '../services/newsletters-service';
 import { NewslettersPage } from './newsletters-page';
+import { writeControls } from '../../../testing/write-controls';
 
 const sentRow = (overrides: Record<string, unknown> = {}) => ({
   id: '1',
@@ -60,6 +62,8 @@ class MockAuthService {
   getUserSignal = () => this.user;
 }
 
+const canWrite = signal(true);
+
 describe('NewslettersPage', () => {
   let fixture: ComponentFixture<NewslettersPage>;
   let component: NewslettersPage;
@@ -71,6 +75,7 @@ describe('NewslettersPage', () => {
   let auth: MockAuthService;
 
   beforeEach(async () => {
+    canWrite.set(true);
     svc = new MockNewslettersService();
     dialogs = new MockConfirmDialogService();
     alerts = new MockAlertService();
@@ -82,6 +87,7 @@ describe('NewslettersPage', () => {
       imports: [NewslettersPage],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: NewslettersService, useValue: svc },
         { provide: CampaignContextService, useValue: context },
         { provide: ConfirmDialogService, useValue: dialogs },
@@ -341,5 +347,17 @@ describe('NewslettersPage', () => {
     context.activeCampaign.set({ name: 'Ward 4 2027' });
     await create();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('No newsletters in “Ward 4 2027” yet');
+  });
+
+  it('shows a Viewer the newsletters without a control that changes something', async () => {
+    svc.getAll.mockResolvedValue({ rows: [sentRow(), sentRow({ id: '2', status: 'draft' })], count: 2 });
+    await create();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(writeControls(page)).toEqual(expect.arrayContaining(['New newsletter']));
+
+    canWrite.set(false);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Spring gala follow-up');
+    expect(writeControls(page)).toEqual([]);
   });
 });

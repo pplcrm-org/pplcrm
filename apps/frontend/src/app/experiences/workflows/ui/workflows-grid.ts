@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import type { QueryBuilderGroupNode } from '@common';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
@@ -35,10 +36,11 @@ interface ListRow {
 // toggle, the one-line recipe sentence, RUNS 30D and a LAST RUN that narrates failures inline.
 @Component({
   selector: 'pc-workflows-grid',
-  imports: [RouterModule, Icon, GridHeaderComponent],
+  imports: [CanWriteDirective, RouterModule, Icon, GridHeaderComponent],
   templateUrl: './workflows-grid.html',
 })
 export class WorkflowsGridComponent implements OnInit {
+  /** False for a Viewer, who sees the values but may not change them. */
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
   private readonly alertSvc = inject(AlertService);

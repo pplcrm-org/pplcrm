@@ -18,11 +18,12 @@
     ></pc-swap>
   </div>
   <div class="p-2 border-b border-base-300 flex flex-col gap-2 shrink-0">
-    <button class="btn btn-sm btn-primary w-full" (click)="emitNewEmail()" title="New email">
+    <button *pcCanWrite class="btn btn-sm btn-primary w-full" (click)="emitNewEmail()" title="New email">
       <pc-icon name="pencil-square"></pc-icon>
       <span [class]="buttonLabelClass()">New email</span>
     </button>
     <button
+      *pcCanWrite
       class="btn btn-sm btn-outline btn-primary w-full"
       [disabled]="store.isSyncing()"
       (click)="store.syncEmails()"

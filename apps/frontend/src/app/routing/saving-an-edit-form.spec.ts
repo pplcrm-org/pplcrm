@@ -292,13 +292,12 @@ describe('an edit form while it is being saved', () => {
       async () => {
         await open(`/${what}/7/edit`, component);
         const loaded = page.payload()[field];
-        const save = async (value: string): Promise<Record<string, unknown>> => {
+        const save = async (value: string): Promise<Record<string, unknown> | null> => {
           update.mockClear();
           page.payload.update((payload: object) => ({ ...payload, [field]: value }));
           const saved = page.save(() => undefined, true);
           await wait(5);
-          expect(update).toHaveBeenCalledTimes(1);
-          const sent = update.mock.calls[0]?.[1];
+          const sent = update.mock.calls[0]?.[1] ?? null;
           answers.pop()?.resolve({ id: '7', name: 'North', volunteers: [], lists: [], ...sent });
           expect(await saved).toBe(true);
           await wait(5);
@@ -306,10 +305,11 @@ describe('an edit form while it is being saved', () => {
         };
 
         const first = await save('South');
-        expect(Object.keys(first).sort()).toEqual([...sends].sort());
-        expect(first[field]).toBe('South');
-        expect((await save(loaded))[field]).toBe(loaded);
-        expect(await save(loaded)).toEqual({});
+        expect(Object.keys(first ?? {}).sort()).toEqual([...sends].sort());
+        expect(first?.[field]).toBe('South');
+        expect((await save(loaded))?.[field]).toBe(loaded);
+        // Nothing changed since: Save succeeds without a request.
+        expect(await save(loaded)).toBeNull();
       },
     );
 

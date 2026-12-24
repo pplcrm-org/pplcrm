@@ -6,8 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseholdsService } from '../../experiences/households/services/households-service';
 import { PersonsService } from '../../experiences/persons/services/persons-service';
 import { SearchService } from '../../services/api/search-service';
+import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { CommandPaletteService } from '../../services/command-palette.service';
 import { CommandPalette } from './command-palette';
+
+// The test DOM has no modal dialogs.
+beforeEach(() => stubDialogMethods());
 
 describe('CommandPalette help results', () => {
   let fixture: ComponentFixture<CommandPalette>;
@@ -101,7 +105,7 @@ describe('CommandPalette results that arrive late', () => {
     fixture.detectChanges();
   }
 
-  const rows = (): HTMLElement[] => [...fixture.nativeElement.querySelectorAll('li button')];
+  const rows = (): HTMLElement[] => [...fixture.nativeElement.querySelectorAll('li[role=option]')];
   const rowWith = (text: string) => rows().find((row) => row.textContent?.includes(text));
   const highlighted = () =>
     rows()
@@ -166,5 +170,34 @@ describe('CommandPalette results that arrive late', () => {
     expect(highlighted()).toEqual([seen[0]]);
     press('ArrowUp');
     expect(highlighted()).toEqual([seen.at(-1)]);
+  });
+
+  // UX-21
+  it('keeps the focus in the search box and names the highlighted row there', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    expect(fixture.nativeElement.querySelector('dialog').open).toBe(true);
+    await type('smith');
+    await answers[0]?.(SMITH);
+    const named = () => fixture.nativeElement.querySelector(`#${input.getAttribute('aria-activedescendant')}`);
+    expect(named()?.getAttribute('aria-selected')).toBe('true');
+    expect(named()).toBe(rows()[0]);
+    press('ArrowDown');
+    expect(named()).toBe(rows()[1]);
+    expect(input.getAttribute('aria-controls')).toBe(rows()[0]?.parentElement?.id);
+  });
+
+  it('returns the focus to the page when it is closed', () => {
+    const opener = document.createElement('button');
+    document.body.append(fixture.nativeElement, opener);
+    const palette = TestBed.inject(CommandPaletteService);
+    palette.close();
+    fixture.detectChanges();
+    opener.focus();
+    palette.open();
+    fixture.detectChanges();
+    expect(document.activeElement?.getAttribute('role')).toBe('combobox');
+    palette.close();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(opener);
   });
 });

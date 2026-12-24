@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ import {
   seatLabelPluralFor,
 } from '../../../../../../../libs/common/src';
 import type { JurisdictionId, SeatAreaSuggestionType } from '../../../../../../../libs/common/src';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 
@@ -155,6 +156,7 @@ function areasKey(areas: readonly SeatArea[]): string {
 export class CampaignFormComponent implements OnInit {
   readonly id = input<string>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alerts = inject(AlertService);
   private readonly router = inject(Router);
   private readonly campaignsSvc = inject(CampaignsService);
@@ -458,7 +460,10 @@ export class CampaignFormComponent implements OnInit {
     if (this.saving()) return false;
 
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
 
     const raw = this.payload();
     const existingId = this.id() ?? this.createdId;
@@ -504,14 +509,20 @@ export class CampaignFormComponent implements OnInit {
           ...(this.isElectoral() ? this.officeFields(this.isNew() || this.areasLoaded()) : {}),
         };
         const stored = this.stored && { ...this.stored, seat_areas: [...this.savedAreas()] };
-        const result = await this.campaignsSvc.update(existingId, changedValues(stored, payload, OFFICE_GROUP));
-        this.campaignsSvc.triggerRefresh();
-        this.detail.set(result);
-        this.savedAreas.set(this.seatAreas());
-        this.setForm(result);
-        this.form().reset();
-        await this.refreshCampaignContext();
-        this.alerts.showSuccess('Campaign updated');
+        const changes = changedValues(stored, payload, OFFICE_GROUP);
+        // With nothing to store, Save only closes the page.
+        if (Object.keys(changes).length === 0) {
+          this.form().reset();
+        } else {
+          const result = await this.campaignsSvc.update(existingId, changes);
+          this.campaignsSvc.triggerRefresh();
+          this.detail.set(result);
+          this.savedAreas.set(this.seatAreas());
+          this.setForm(result);
+          this.form().reset();
+          await this.refreshCampaignContext();
+          this.alerts.showSuccess('Campaign updated');
+        }
         if (typeof done === 'function') done();
         else if (!stayPut) await this.router.navigate(['/workspace/campaigns', existingId]);
       }

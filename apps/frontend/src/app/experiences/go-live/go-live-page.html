@@ -388,7 +388,9 @@
         }
 
         <div class="flex flex-wrap gap-2">
-          <a routerLink="/imports" [queryParams]="setupParam" class="btn btn-primary btn-sm">Import from CSV</a>
+          <a routerLink="/imports/new" [queryParams]="importPeopleParams" class="btn btn-primary btn-sm"
+            >Import from CSV</a
+          >
           <a routerLink="/people" [queryParams]="setupParam" class="btn btn-outline btn-primary btn-sm"
             >Add people manually</a
           >

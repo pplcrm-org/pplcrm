@@ -47,6 +47,8 @@ import {
   renameTurfPrompt,
   turfRenameIntent,
 } from './turf-vocabulary';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
@@ -116,6 +118,7 @@ const MAX_PIN_LABEL = 99;
 @Component({
   selector: 'pc-turf-detail-page',
   imports: [
+    CanWriteDirective,
     PcDatePipe,
     Icon,
     PcMap,
@@ -125,6 +128,7 @@ const MAX_PIN_LABEL = 99;
     RecordActivities,
     AssignTurfDialog,
     JoinCodePanel,
+    ModalShell,
     TabBar,
   ],
   templateUrl: './turf-detail-page.html',
@@ -445,7 +449,7 @@ export class TurfDetailPage {
         return;
       }
       this.alerts.showSuccess(
-        'Join link copied. Anyone who opens it can sign up for this turf; they still need your approval.',
+        'Join link copied. Anyone who opens it can sign up for this turf. An admin or owner still has to approve them.',
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t get the join link. Please try again.'));

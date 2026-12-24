@@ -7,7 +7,8 @@
   <pc-grid-tool-btn
     [touch]="true"
     [phoneCollapsed]="true"
-    [enabled]="!!grid.addRoute()"
+    [enabled]="grid.canAdd()"
+    [hidden]="!grid.canEditRows()"
     [tip]="addLabel()"
     [icon]="grid.plusIcon()"
     (action)="onAdd()"
@@ -15,7 +16,8 @@
   <pc-grid-tool-btn
     [touch]="true"
     [phoneCollapsed]="true"
-    [enabled]="!grid.disableDelete() && grid.hasSelectionState()"
+    [enabled]="grid.canDelete() && grid.hasSelectionState()"
+    [hidden]="!grid.canEditRows()"
     [tip]="'Delete selected row(s)'"
     icon="trash"
     (action)="onDeleteSelected()"
@@ -24,6 +26,7 @@
     [touch]="true"
     [phoneCollapsed]="true"
     [enabled]="!!grid.canUndo()"
+    [hidden]="!grid.canEditRows()"
     [tip]="'Undo'"
     icon="arrow-uturn-left"
     (action)="onUndo()"
@@ -32,6 +35,7 @@
     [touch]="true"
     [phoneCollapsed]="true"
     [enabled]="!!grid.canRedo()"
+    [hidden]="!grid.canEditRows()"
     [tip]="'Redo'"
     icon="arrow-uturn-right"
     (action)="onRedo()"
@@ -179,13 +183,13 @@
       class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box z-[50] sm:w-52 p-2 shadow"
     >
       <!-- Phone-only rows: the collapsed toolbar actions -->
-      @if (grid.addRoute()) {
+      @if (grid.canAdd()) {
       <li class="sm:hidden">
         <button type="button" (click)="onAdd()">
           <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon> {{ addLabel() }}
         </button>
       </li>
-      }
+      } @if (grid.canEditRows()) {
       <li
         class="sm:hidden"
         [class.disabled]="!grid.canUndo()"
@@ -207,6 +211,7 @@
         </button>
       </li>
       <div class="divider my-0 sm:hidden"></div>
+      }
       <li
         [class.disabled]="grid.disableRefresh() || grid.isRefreshing()"
         [class.cursor-not-allowed]="grid.disableRefresh()"
@@ -222,9 +227,9 @@
           <pc-icon name="arrow-path" [size]="4"></pc-icon> Refresh
         </button>
       </li>
-      @if (grid.addRoute() || !grid.disableMerge()) {
+      @if (grid.canAdd() || grid.canMerge()) {
       <div class="divider my-0"></div>
-      } @if (grid.addRoute()) {
+      } @if (grid.canAdd()) {
       <li
         [class.disabled]="!grid.hasSingleSelection()"
         [class.cursor-not-allowed]="!grid.hasSingleSelection()"
@@ -246,7 +251,7 @@
           </span>
         </button>
       </li>
-      } @if (!grid.disableMerge()) {
+      } @if (grid.canMerge()) {
       <li
         [class.disabled]="grid.getCountRowSelected() !== 2"
         [class.cursor-not-allowed]="grid.getCountRowSelected() !== 2"
@@ -270,15 +275,15 @@
           </span>
         </button>
       </li>
-      } @if (!grid.disableImport() || !grid.disableExport()) {
+      } @if (grid.canImport() || grid.canExport()) {
       <div class="divider divider-horizontal"></div>
-      } @if (!grid.disableImport()) {
+      } @if (grid.canImport()) {
       <li>
         <button type="button" (click)="onImportCsv()">
           <pc-icon name="arrow-up-tray" [size]="4"></pc-icon> Import CSV
         </button>
       </li>
-      } @if (!grid.disableExport()) {
+      } @if (grid.canExport()) {
       <li>
         <button type="button" (click)="onExportCsv()">
           <pc-icon name="arrow-down-tray" [size]="4"></pc-icon> Export CSV
@@ -312,7 +317,7 @@
           <pc-icon name="view-column" [size]="4"></pc-icon> Columns…
         </button>
       </li>
-      } @if (!grid.disableDelete()) {
+      } @if (grid.canDelete()) {
       <div class="divider my-0 sm:hidden"></div>
       <li
         class="sm:hidden"
@@ -359,8 +364,10 @@
       icon="arrow-path"
       (action)="onRefresh()"
     />
+    @if (grid.canEditRows()) {
     <pc-grid-tool-btn [enabled]="!!grid.canUndo()" [tip]="'Undo'" icon="arrow-uturn-left" (action)="onUndo()" />
     <pc-grid-tool-btn [enabled]="!!grid.canRedo()" [tip]="'Redo'" icon="arrow-uturn-right" (action)="onRedo()" />
+    }
 
     <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
     <!-- Import + export merged into one dropdown (arrows-up-down-tray). -->
@@ -370,13 +377,13 @@
       [hasDropdown]="true"
       [dropdownEnd]="true"
       [hideCaret]="true"
-      [hidden]="grid.disableImport() && grid.disableExport()"
+      [hidden]="!grid.canImport() && !grid.canExport()"
     >
       <ul
         tabindex="0"
         class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box border-base-200 z-[50] sm:w-72 gap-1 border p-2 shadow-lg"
       >
-        @if (!grid.disableImport()) {
+        @if (grid.canImport()) {
         <li>
           <button type="button" class="flex items-start gap-3 py-2" (click)="onImportCsv()">
             <pc-icon name="arrow-up-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
@@ -386,7 +393,7 @@
             </span>
           </button>
         </li>
-        } @if (!grid.disableExport()) {
+        } @if (grid.canExport()) {
         <li>
           <button type="button" class="flex items-start gap-3 py-2" (click)="onExportCsv()">
             <pc-icon name="arrow-down-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
@@ -400,7 +407,9 @@
       </ul>
     </pc-grid-tool-btn>
 
+    @if (grid.canImport() || grid.canExport()) {
     <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
+    }
 
     <!-- Filter funnel — tinted primary whenever any filter is applied (spec §5). -->
     <pc-grid-tool-btn
@@ -441,7 +450,7 @@
   </ul>
 
   <!-- + Add — a solid-primary button outside the group (spec §5). -->
-  @if (grid.addRoute()) {
+  @if (grid.canAdd()) {
   <button type="button" class="btn btn-primary btn-sm gap-1.5" (click)="onAdd()">
     <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon>
     <span>{{ addLabel() }}</span>

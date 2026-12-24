@@ -6,7 +6,7 @@
     helpArticle="automations"
     [totalSentence]="summarySentence()"
   >
-    <button class="btn btn-primary btn-sm gap-1" type="button" (click)="newAutomation()">
+    <button *pcCanWrite class="btn btn-primary btn-sm gap-1" type="button" (click)="newAutomation()">
       <pc-icon name="add-schedule" [size]="4"></pc-icon>
       New automation
     </button>
@@ -50,7 +50,9 @@
       Automations run a sequence (waits, emails, tags, tasks and notifications) every time a trigger fires. Create your
       first one to start.
     </p>
-    <button class="btn btn-primary btn-sm mt-4" type="button" (click)="newAutomation()">New automation</button>
+    <button *pcCanWrite class="btn btn-primary btn-sm mt-4" type="button" (click)="newAutomation()">
+      New automation
+    </button>
   </div>
   } @else {
   <!-- List -------------------------------------------------------------------->
@@ -74,6 +76,7 @@
       <!-- STATUS toggle -->
       <div class="flex items-center text-xs gap-2 w-24" (click)="$event.stopPropagation()">
         <input
+          *pcCanWrite
           type="checkbox"
           class="toggle toggle-primary toggle-sm"
           [checked]="row.status === 'active'"

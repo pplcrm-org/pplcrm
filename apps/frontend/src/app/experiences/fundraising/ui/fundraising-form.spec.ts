@@ -527,18 +527,17 @@ describe('FundraisingFormComponent', () => {
       ['form fields', () => component['selectedFields'].set(['email'])],
     ])('can be saved when only its %s changed', async (what, change) => {
       await open();
-      expect(button('Save Donation Page').disabled).toBe(true);
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
       change();
       fixture.detectChanges();
-      expect(button('Save Donation Page').disabled).toBe(false);
 
       await component.canDeactivate();
       expect(mockConfirmDialogSvc.choose).toHaveBeenCalledWith(
         expect.objectContaining({ message: `Your changes to Annual Gala (${what}) are not saved yet.` }),
       );
       expect(await component['save']()).toBe(true);
-      fixture.detectChanges();
-      expect(button('Save Donation Page').disabled).toBe(true);
+      expect(mockFormsSvc.update).toHaveBeenCalledOnce();
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
     });
   });
 });

@@ -1,4 +1,4 @@
-import { Component, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { form, submit, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { AddTagObj } from '../../../../../../../libs/common/src';
@@ -8,6 +8,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 
 function randomHexColor(): string {
@@ -71,6 +72,8 @@ export class AddIssueDialog {
   private readonly tagSvc = inject(TagsService);
   private readonly tagOptionsSvc = inject(TagOptionsService);
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   private readonly dlgRef = viewChild.required<ModalShell>('dlg');
 
   private _loading = createLoadingGate();
@@ -107,7 +110,10 @@ export class AddIssueDialog {
     if (this.isLoading()) return;
 
     this.form().markAsTouched();
-    if (!this.form().valid) return;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return;
+    }
 
     await submit(this.form, {
       action: async () => {

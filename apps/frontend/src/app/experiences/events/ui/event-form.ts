@@ -378,6 +378,7 @@ export class EventFormComponent implements OnInit {
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
@@ -399,6 +400,7 @@ export class EventFormComponent implements OnInit {
 
     if (this.slugUnique() === false) {
       this.alerts.showError('That address is in use. Try adding the date.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
@@ -417,9 +419,12 @@ export class EventFormComponent implements OnInit {
         if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
       } else {
         const changes = changedValues(this.stored, data, TOGETHER);
-        await this.eventsFrontendSvc.update(this.id()!, changes as UpdateEventType);
-        this.eventsFrontendSvc.triggerRefresh();
-        this.alerts.showSuccess('Event updated.');
+        // With nothing to store, Save only closes the page.
+        if (Object.keys(changes).length > 0) {
+          await this.eventsFrontendSvc.update(this.id()!, changes as UpdateEventType);
+          this.eventsFrontendSvc.triggerRefresh();
+          this.alerts.showSuccess('Event updated.');
+        }
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
         this.stored = data;

@@ -14,8 +14,10 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PEOPLE_FILTER_FIELDS, gridFilterFieldNames } from '@common';
+import { writeControls } from '../../../testing/write-controls';
 
 class MockPersonsService {
   deleteMany = vi.fn().mockResolvedValue(true);
@@ -62,6 +64,8 @@ async function settleColumns(fixture: ComponentFixture<PersonsGrid>): Promise<vo
   fixture.detectChanges();
 }
 
+const canWrite = signal(true);
+
 describe('PersonsGrid', () => {
   let component: PersonsGrid;
   let fixture: ComponentFixture<PersonsGrid>;
@@ -72,6 +76,7 @@ describe('PersonsGrid', () => {
   let mockTagOptionsSvc: any;
 
   beforeEach(async () => {
+    canWrite.set(true);
     mockPersonsSvc = new MockPersonsService();
 
     mockDialogSvc = {
@@ -91,6 +96,7 @@ describe('PersonsGrid', () => {
       imports: [PersonsGrid],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
         { provide: AlertService, useValue: mockAlertSvc },
@@ -348,5 +354,18 @@ describe('PersonsGrid', () => {
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
       '2 of the 3 selected people were already deleted. Server error.',
     );
+  });
+
+  it('shows a Viewer the people without a control that changes something', async () => {
+    mockPersonsSvc.getAll.mockResolvedValue({ rows: [{ id: '1', first_name: 'Ann', last_name: 'Smith' }], count: 1 });
+    await settleColumns(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(writeControls(page)).toEqual(expect.arrayContaining(['New', 'Import CSV']));
+
+    canWrite.set(false);
+    await settleColumns(fixture);
+    expect(page.textContent).toContain('Smith');
+    expect(writeControls(page)).toEqual([]);
+    expect(page.querySelector('tbody input[type=checkbox]')).toBeNull();
   });
 });

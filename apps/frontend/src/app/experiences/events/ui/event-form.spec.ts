@@ -243,11 +243,9 @@ describe('EventFormComponent', () => {
       return buttons.find((button) => button.textContent?.includes('Save event'));
     };
     expect(count()).toBe(0);
-    expect(saveButton()?.disabled).toBe(true);
 
     component['selectedFields'].set(['email']);
     expect(count()).toBe(1);
-    expect(saveButton()?.disabled).toBe(false);
 
     let countWhenLeaving: number | undefined;
     mockRouter.navigate.mockImplementation(() => {

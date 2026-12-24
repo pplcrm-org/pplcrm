@@ -1,6 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, DefaultUrlSerializer, Router, convertToParamMap } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { signal } from '@angular/core';
@@ -87,7 +87,11 @@ describe('ImportWizard', () => {
       getAll: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
     };
     mockAlertSvc = { showError: vi.fn(), showSuccess: vi.fn() };
-    mockRouter = { navigate: vi.fn().mockResolvedValue(true) };
+    mockRouter = {
+      navigate: vi.fn().mockResolvedValue(true),
+      url: '/imports/new',
+      parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
+    };
     // The SAS PUT goes through fetch, never through tRPC — stub it globally.
     fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
     vi.stubGlobal('fetch', fetchMock);
@@ -547,7 +551,7 @@ describe('ImportWizard', () => {
     // No inline wait: the wizard never reads the import back, it points at the history page.
     expect(mockImportsSvc.list).not.toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('imports page'));
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports'], { queryParams: {} });
   });
 
   // F1:ADM-11: the import runs, whatever becomes of the page change.
@@ -573,7 +577,7 @@ describe('ImportWizard', () => {
     await component['runImport']();
 
     expect(mockImportsSvc.list).toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalledWith(['/imports']);
+    expect(mockRouter.navigate).not.toHaveBeenCalledWith(['/imports'], { queryParams: {} });
     expect(component['run']()).toEqual(expect.objectContaining({ status: 'done' }));
   });
 
@@ -751,13 +755,30 @@ describe('ImportWizard', () => {
     expect(component['run']()).toEqual({ status: 'error', message: 'Server exploded' });
   });
 
+  it('keeps the way back to the go-live wizard when the import started there', async () => {
+    await createComponent();
+    mockRouter.url = '/imports/new?setup=1&type=people';
+
+    component['setEntity']('companies');
+    expect(mockRouter.navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { setup: '1', type: 'companies' } }),
+    );
+
+    component['viewImported']();
+    expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/companies'], { queryParams: { setup: '1' } });
+
+    component['backToHistory']();
+    expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/imports'], { queryParams: { setup: '1' } });
+  });
+
   it('navigates to the imported records and to the import history page from the done actions', async () => {
     await createComponent();
     component['viewImported']();
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people'], { queryParams: {} });
 
     component['backToHistory']();
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports'], { queryParams: {} });
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.

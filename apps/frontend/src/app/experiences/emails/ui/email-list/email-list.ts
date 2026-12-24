@@ -12,6 +12,7 @@ import type { EmailSortOrder } from '../../services/store/email-folders.store';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { PcIconNameType } from '@icons/icons.index';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import type { IAuthUser } from '@common';
 
 import { UserService } from '../../../../services/user.service';
@@ -65,6 +66,7 @@ export class EmailList {
   private readonly alertSvc = inject(AlertService);
   private readonly printer = inject(EmailPrinter);
   private readonly auth = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly userService = inject(UserService);
 
   private readonly users = signal<IAuthUser[]>([]);
@@ -252,7 +254,7 @@ export class EmailList {
     }
 
     this.contextMenuPosition.set({ x, y });
-    this.showContextMenu.set(true);
+    this.showContextMenu.set(this.menuSections.length > 0);
   }
 
   get menuSections(): ContextMenuSection[] {
@@ -262,6 +264,7 @@ export class EmailList {
     // A Drafts row is a draft, not an email: its id numbers a different table, so every email
     // action (read, star, done, delete, print) would act on an unrelated email with the same id.
     if (this.currentFolderId() === ALL_FOLDERS.DRAFTS) {
+      if (!this.canWrite()) return [];
       return [
         {
           show: true,
@@ -281,7 +284,7 @@ export class EmailList {
     return [
       // Section 1: Actions
       {
-        show: this.currentFolderId() !== this.ALL_FOLDERS.DRAFTS,
+        show: this.canWrite(),
         items: [
           { label: 'Reply', icon: 'reply', action: () => this.handleReply() },
           { label: 'Reply all', icon: 'reply-all', action: () => this.handleReplyAll() },
@@ -292,7 +295,7 @@ export class EmailList {
       {
         show: true,
         items: [
-          ...(!this.isFolderTrash()
+          ...(this.canWrite() && !this.isFolderTrash()
             ? [
                 {
                   label: this.isFolderSpam() ? 'Not spam' : 'Mark as spam',
@@ -310,7 +313,7 @@ export class EmailList {
       },
       // Section 3: Status & Delete
       {
-        show: true,
+        show: this.canWrite(),
         items: [
           {
             label: email.is_favourite ? 'Unstar' : 'Star',

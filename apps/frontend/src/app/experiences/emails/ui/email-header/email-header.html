@@ -14,7 +14,7 @@
       </span>
 
       <div class="border-t border-base-300 my-1 h-0"></div>
-      <div class="hidden md:block">
+      <div *pcCanWrite class="hidden md:block">
         <!-- Reply menu: ONE button opening Reply / Reply all / Forward (§5) -->
         <div class="dropdown dropdown-end inline-block align-middle">
           <button tabindex="0" class="tooltip btn btn-ghost btn-sm gap-1" data-tip="Reply" aria-label="Reply">
@@ -117,7 +117,7 @@
           class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-base-200 sm:rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
           (click)="closeSheet($event)"
         >
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="handleCreateTask()"
@@ -126,8 +126,8 @@
               <pc-icon [size]="4" name="task" class="text-base-content/60"></pc-icon> Create task
             </button>
           </li>
-          <div class="border-t border-base-300 my-1 h-0"></div>
-          <li>
+          <div *pcCanWrite class="border-t border-base-300 my-1 h-0"></div>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="handleReply()"
@@ -136,7 +136,7 @@
               <pc-icon [size]="4" name="reply" class="text-base-content/60"></pc-icon> Reply
             </button>
           </li>
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="handleReplyAll()"
@@ -145,7 +145,7 @@
               <pc-icon [size]="4" name="reply-all" class="text-base-content/60"></pc-icon> Reply all
             </button>
           </li>
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="handleForward()"
@@ -155,10 +155,10 @@
             </button>
           </li>
 
-          <div class="border-t border-base-300 my-1 h-0"></div>
+          <div *pcCanWrite class="border-t border-base-300 my-1 h-0"></div>
 
           @if (!isFolderTrash()) { @if (!isFolderSpam()) {
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="markAsSpam()"
@@ -168,7 +168,7 @@
             </button>
           </li>
           } @else {
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="moveToInbox()"
@@ -188,9 +188,9 @@
             </button>
           </li>
 
-          <div class="border-t border-base-300 my-1 h-0"></div>
+          <div *pcCanWrite class="border-t border-base-300 my-1 h-0"></div>
 
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="toggleFavourite()"
@@ -205,7 +205,7 @@
               {{ isFavourite() ? 'Unstar' : 'Star' }}
             </button>
           </li>
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="toggleClosed()"
@@ -220,7 +220,7 @@
               {{ isClosed() ? 'Reopen' : 'Mark as done' }}
             </button>
           </li>
-          <li>
+          <li *pcCanWrite>
             <button
               type="button"
               (click)="deleteEmail()"
@@ -348,9 +348,10 @@
                   <div class="group flex items-center gap-1.5">
                     <h3 class="font-bold text-sm">
                       {{ person.first_name || person.last_name ? ((person.first_name || '') + ' ' + (person.last_name ||
-                      '')).trim() : 'Add a name' }}
+                      '')).trim() : canWrite() ? 'Add a name' : 'No name' }}
                     </h3>
                     <button
+                      *pcCanWrite
                       type="button"
                       class="btn btn-ghost btn-xs btn-circle opacity-60 transition-opacity group-hover:opacity-100 max-sm:opacity-100"
                       aria-label="Edit name"
@@ -395,14 +396,17 @@
                   <pc-tags
                     [tags]="personTags()"
                     [type]="'tag'"
-                    [canDelete]="true"
+                    [readonly]="!canWrite()"
+                    [canDelete]="canWrite()"
                     [compact]="true"
                     [placeholder]="'Add tag...'"
                     (tagAdded)="onTagAdded($event)"
                     (tagRemoved)="onTagRemoved($event)"
                   ></pc-tags>
                   @if (!personTags().length) {
-                  <span class="text-xs text-base-content/50 block mt-1">No tags yet. Add one above.</span>
+                  <span class="text-xs text-base-content/50 block mt-1"
+                    >No tags yet.{{ canWrite() ? ' Add one above.' : '' }}</span
+                  >
                   }
                 </div>
 
@@ -411,14 +415,17 @@
                   <pc-tags
                     [tags]="personIssues()"
                     [type]="'issue'"
-                    [canDelete]="true"
+                    [readonly]="!canWrite()"
+                    [canDelete]="canWrite()"
                     [compact]="true"
                     [placeholder]="'Add issue...'"
                     (tagAdded)="onIssueAdded($event)"
                     (tagRemoved)="onIssueRemoved($event)"
                   ></pc-tags>
                   @if (!personIssues().length) {
-                  <span class="text-xs text-base-content/50 block mt-1">No issues yet. Add one above.</span>
+                  <span class="text-xs text-base-content/50 block mt-1"
+                    >No issues yet.{{ canWrite() ? ' Add one above.' : '' }}</span
+                  >
                   }
                 </div>
               </div>

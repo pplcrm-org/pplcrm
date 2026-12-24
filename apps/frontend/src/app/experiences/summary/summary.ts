@@ -12,6 +12,7 @@ import { GettingStartedCard } from './getting-started-card';
 import { DemoModeCard } from './demo-mode-card';
 import { AuthService } from '../../auth/auth-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { OrgModeService } from '../../services/org-mode.service';
 import { WorkspaceCurrencyService } from '../../shared/services/currency.service';
@@ -84,11 +85,22 @@ function isDashboardStatsWindowKey(value: string): value is DashboardStatsWindow
 }
 
 @Component({
-  imports: [EmptyState, Icon, SpinOnClickDirective, TabBar, SlaDetails, GettingStartedCard, DemoModeCard, RouterLink],
+  imports: [
+    CanWriteDirective,
+    EmptyState,
+    Icon,
+    SpinOnClickDirective,
+    TabBar,
+    SlaDetails,
+    GettingStartedCard,
+    DemoModeCard,
+    RouterLink,
+  ],
   selector: 'pc-summary',
   templateUrl: './summary.html',
 })
 export class Summary implements OnInit {
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly dashboardSvc = inject(DashboardService);
   private readonly alertSvc = inject(AlertService);
   private readonly auth = inject(AuthService);

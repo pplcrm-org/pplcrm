@@ -7,6 +7,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { TeamsService } from '../services/teams-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 // View-model for a team card (§15, Fig 17). Derived from the loosely-typed getAll rows.
 interface TeamCard {
@@ -20,7 +21,7 @@ interface TeamCard {
 
 @Component({
   selector: 'pc-teams-grid',
-  imports: [EmptyState, RouterLink, Icon, GridHeaderComponent],
+  imports: [CanWriteDirective, EmptyState, RouterLink, Icon, GridHeaderComponent],
   templateUrl: './teams-grid.html',
 })
 export class TeamsGridComponent implements OnInit {

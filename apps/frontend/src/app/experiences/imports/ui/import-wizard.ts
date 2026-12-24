@@ -23,6 +23,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { AuthService } from '../../../auth/auth-service';
 import { isServerUnreachable } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -387,7 +388,7 @@ export class ImportWizard {
     // Keep the URL shareable/bookmarkable — grids deep-link here with ?type=.
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { type },
+      queryParams: { ...keepSetup(this.router), type },
       replaceUrl: true,
     });
   }
@@ -877,19 +878,19 @@ export class ImportWizard {
   }
 
   protected viewImported(): void {
-    void this.router.navigate([this.config().viewRoute]);
+    void this.router.navigate([this.config().viewRoute], { queryParams: keepSetup(this.router) });
   }
 
   /** False when the page did not open. The import runs all the same, so that is not a failed import. */
   private async openHistory(): Promise<boolean> {
     try {
-      return await this.router.navigate(['/imports']);
+      return await this.router.navigate(['/imports'], { queryParams: keepSetup(this.router) });
     } catch {
       return false;
     }
   }
 
   protected backToHistory(): void {
-    void this.router.navigate(['/imports']);
+    void this.router.navigate(['/imports'], { queryParams: keepSetup(this.router) });
   }
 }

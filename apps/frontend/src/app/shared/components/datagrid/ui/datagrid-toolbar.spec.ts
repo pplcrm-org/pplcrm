@@ -30,12 +30,13 @@ function makeGrid(over: Record<string, unknown> = {}) {
     // state
     entityNoun: 'person',
     entityNounPlural: 'people',
-    addRoute: () => 'add',
+    canAdd: () => true,
+    canDelete: () => true,
+    canEditRows: () => true,
+    canExport: () => true,
+    canImport: () => true,
+    canMerge: () => true,
     plusIcon: () => 'add-home',
-    disableDelete: () => false,
-    disableExport: () => false,
-    disableImport: () => false,
-    disableMerge: () => false,
     disableRefresh: () => false,
     isRefreshing: () => false,
     hasSelectionState: () => false,
@@ -109,7 +110,7 @@ describe('DataGridToolbarComponent (rendered)', () => {
     expect(grid.doAdd).toHaveBeenCalledTimes(1);
 
     TestBed.resetTestingModule();
-    render({ addRoute: () => '' });
+    render({ canAdd: () => false });
     expect(row(desktop(), 'New person')).toBeUndefined();
     expect(row(mobile(), 'New person')).toBeUndefined();
     tool(mobile(), 'New person')?.click();
@@ -128,17 +129,17 @@ describe('DataGridToolbarComponent (rendered)', () => {
     expect(grid.doConfirmExport).toHaveBeenCalledTimes(1);
 
     TestBed.resetTestingModule();
-    render({ disableImport: () => true, totalCountAll: () => 1 });
+    render({ canImport: () => false, totalCountAll: () => 1 });
     expect(row(desktop(), 'Import from CSV')).toBeUndefined();
     expect(row(desktop(), 'Export 1 person')).toBeDefined();
 
     TestBed.resetTestingModule();
-    render({ disableExport: () => true });
+    render({ canExport: () => false });
     expect(row(desktop(), 'Import from CSV')).toBeDefined();
     expect(row(desktop(), 'Export')).toBeUndefined();
 
     TestBed.resetTestingModule();
-    render({ disableImport: () => true, disableExport: () => true });
+    render({ canImport: () => false, canExport: () => false });
     expect(row(desktop(), 'Import from CSV')).toBeUndefined();
     expect(row(desktop(), 'Export')).toBeUndefined();
     expect(row(mobile(), 'Import CSV')).toBeUndefined();
@@ -160,7 +161,7 @@ describe('DataGridToolbarComponent (rendered)', () => {
     expect(grid.doConfirmDelete).toHaveBeenCalledTimes(2);
 
     TestBed.resetTestingModule();
-    render({ disableDelete: () => true, hasSelectionState: () => true });
+    render({ canDelete: () => false, hasSelectionState: () => true });
     expect(row(mobile(), 'Delete selected')).toBeUndefined();
     tool(mobile(), 'Delete selected row(s)')?.click();
     expect(grid.doConfirmDelete).not.toHaveBeenCalled();
@@ -185,7 +186,7 @@ describe('DataGridToolbarComponent (rendered)', () => {
     expect(grid.doConfirmMerge).toHaveBeenCalledTimes(1);
 
     TestBed.resetTestingModule();
-    render({ disableMerge: () => true, addRoute: () => '' });
+    render({ canMerge: () => false, canAdd: () => false });
     expect(row(mobile(), 'Merge')).toBeUndefined();
     expect(row(mobile(), 'Clone')).toBeUndefined();
   });
