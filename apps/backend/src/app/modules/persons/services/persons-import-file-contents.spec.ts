@@ -315,10 +315,19 @@ describe('what an import stores', () => {
     });
 
     it('reads the usual words of other products', async () => {
-      const words = ['Completed', 'Complete', 'Closed', 'Open', 'Not started', 'In Progress'];
-      mockBlob(Buffer.from(`Task,Status\n${words.map((word) => `T,${word}`).join('\n')}\n`, 'utf8'));
+      const statuses = {
+        Completed: 'done',
+        Complete: 'done',
+        Closed: 'done',
+        Open: 'todo',
+        'Not started': 'todo',
+        'In Progress': 'in_progress',
+      };
+      const rows = Object.keys(statuses).map((word) => `${word},${word}`);
+      mockBlob(Buffer.from(`Task,Status\n${rows.join('\n')}\n`, 'utf8'));
       await handleImportCsvJob(payload({ source: 'tasks', mapping: { '0': 'name', '1': 'status' } }), db);
-      expect((await tasks()).map((t) => t.status)).toEqual(['done', 'done', 'done', 'todo', 'todo', 'in_progress']);
+      // By name: the database gives the rows in no fixed order.
+      expect(Object.fromEntries((await tasks()).map((t) => [t.name, t.status]))).toEqual(statuses);
       expect(reasonsOf(await record())).toEqual([]);
     });
 
