@@ -21,13 +21,7 @@
   (nextRecord)="recordNav.goToNext()"
 >
   @if (household() && !household()?.is_placeholder) {
-  <pc-log-interaction
-    *pcCanWrite
-    pc-actions-prefix
-    [entity]="'households'"
-    [entityId]="household()!.id"
-    (logged)="onInteractionLogged()"
-  ></pc-log-interaction>
+  <pc-log-interaction *pcCanWrite pc-actions-prefix (chosen)="logInteraction($event)"></pc-log-interaction>
   } @if (household(); as h) { @if (h.is_placeholder) {
   <div class="card pc-panel p-8 text-center max-w-lg mx-auto mt-10">
     <div class="avatar placeholder mb-4">
@@ -46,6 +40,11 @@
     </a>
   </div>
   } @else {
+  <pc-log-interaction-window
+    [entity]="'households'"
+    [entityId]="h.id"
+    (logged)="onInteractionLogged()"
+  ></pc-log-interaction-window>
   <!-- Summary band: three equal-height fact cards in a row (map, details + yard sign, door notes),
        then the full-width tabs workspace below. [&>pc-card>.card]:h-full stretches pc-card's inner card to
        the row height so the bottom edges line up. -->

@@ -12,11 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
+import type { InteractionType } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
+import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInCompany } from './people-in-company';
 import { CompaniesService } from '../services/companies-service';
 import { UserService } from '../../../services/user.service';
@@ -49,6 +51,7 @@ const QUIET = { skipErrorHandler: true };
     PeopleInCompany,
     RecordActivities,
     LogInteraction,
+    LogInteractionWindow,
     DetailLayout,
     PcCard,
     PcTabs,
@@ -65,6 +68,7 @@ export class CompanyView {
 
   protected readonly recordNav = injectRecordNavigation('company', this.id);
   protected readonly activityFeed = viewChild(RecordActivities);
+  private readonly interactionWindow = viewChild(LogInteractionWindow);
 
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
@@ -189,6 +193,10 @@ export class CompanyView {
     } finally {
       end();
     }
+  }
+
+  protected logInteraction(type: InteractionType): void {
+    this.interactionWindow()?.open(type);
   }
 
   /** Refresh the activity feed after a logged interaction. */

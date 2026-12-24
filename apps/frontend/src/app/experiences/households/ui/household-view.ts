@@ -1,7 +1,7 @@
 import { DatePipe, Location } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
-import type { IAuthUser } from '@common';
+import type { IAuthUser, InteractionType } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
@@ -11,6 +11,7 @@ import { HouseholdDoNotContact } from './household-do-not-contact';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
+import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInHousehold } from '../../persons/ui/people-in-household';
 import { UserService } from '../../../services/user.service';
 import type { Selectable } from 'kysely';
@@ -57,6 +58,7 @@ const QUIET = { skipErrorHandler: true };
     Icon,
     RecordActivities,
     LogInteraction,
+    LogInteractionWindow,
     DetailLayout,
     PcCard,
     PcTabs,
@@ -75,6 +77,7 @@ export class HouseholdView {
 
   protected readonly recordNav = injectRecordNavigation('household', this.id);
   protected readonly activityFeed = viewChild(RecordActivities);
+  private readonly interactionWindow = viewChild(LogInteractionWindow);
 
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
@@ -328,6 +331,10 @@ export class HouseholdView {
   private clearHeaderFacts(): void {
     this.peopleCount.set(null);
     this.lastCanvass.set(null);
+  }
+
+  protected logInteraction(type: InteractionType): void {
+    this.interactionWindow()?.open(type);
   }
 
   /** Refresh the "Activity at this door" feed after a logged interaction. */

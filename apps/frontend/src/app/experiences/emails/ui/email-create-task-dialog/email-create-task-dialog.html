@@ -111,7 +111,18 @@
       </select>
     </div>
 
-    @if (error()) {
+    @if (sender(); as person) {
+    <label class="flex cursor-pointer items-center gap-2 text-xs">
+      <input
+        #link
+        type="checkbox"
+        class="checkbox checkbox-sm checkbox-primary"
+        [checked]="linkSender()"
+        (change)="linkSender.set(link.checked)"
+      />
+      <span>Link this task to {{ person.name }}, so it is listed on their page</span>
+    </label>
+    } @if (error()) {
     <div class="alert alert-error py-2 text-sm rounded-xl flex items-center gap-2">
       <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
       <span>{{ error() }}</span>

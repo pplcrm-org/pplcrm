@@ -1,6 +1,6 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Icon } from '@icons/icon';
@@ -9,22 +9,18 @@ import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { keepSetup } from '../../../layout/setup-return-bar';
-import { TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
+import { BulkUpdateTasksType, TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
-import {
-  type DueDateValue,
-  dateKeyToUtcDate,
-  daysBetweenDateKeys,
-  dueDateKey,
-  formatDueDate,
-  localDateKey,
-} from '../services/task-due-date';
+import { dateKeyToUtcDate, dueDateKey, dueLabel, formatDueDate, localDateKey } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
+import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
+import { TaskBulkBar, type TaskBulkChange } from './task-bulk-bar';
+import { TaskFilterBar } from './task-filter-bar';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
 type DueBucket = 'overdue' | 'today' | 'upcoming' | 'none' | 'done';
@@ -37,6 +33,9 @@ interface ListTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
+  /** The person the task is about. */
+  person_id: string | null;
+  person_name: string | null;
   /** First line of the description as plain text. */
   detailsLine: string | null;
 }
@@ -51,8 +50,7 @@ const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warni
 const DUE_BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'upcoming', 'none', 'done'];
 /** Finished work is never late, so these statuses leave the due-date groups. */
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
-const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DAYS_PER_WEEK = 7;
+const ROW_FLASH_MS = 1200;
 
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
 
@@ -75,7 +73,16 @@ function byDueDate(a: ListTask, b: ListTask): number {
 
 @Component({
   selector: 'pc-tasks-list',
-  imports: [ReadOnlyDirective, CanWriteDirective, SentenceLabelPipe, Icon, TabBar],
+  imports: [
+    ReadOnlyDirective,
+    CanWriteDirective,
+    SentenceLabelPipe,
+    Icon,
+    TabBar,
+    RouterLink,
+    TaskFilterBar,
+    TaskBulkBar,
+  ],
   templateUrl: './tasks-list.html',
 })
 export class TasksList implements OnInit {
@@ -87,6 +94,10 @@ export class TasksList implements OnInit {
   private readonly alerts = inject(AlertService);
   private readonly _loading = createLoadingGate();
 
+  protected readonly filters = injectTaskFilters();
+  /** The filters of the newest load, so that a change of filters is loaded once. */
+  private loadedFilters = this.filters.values();
+
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
 
@@ -97,6 +108,9 @@ export class TasksList implements OnInit {
   /** The server's total task count — when it exceeds the loaded rows, the template says so. */
   protected readonly serverTotal = signal(0);
   protected readonly usersById = signal<Map<string, string>>(new Map());
+  /** Ticked rows. A row that is not on screen keeps its tick, but `selectedShown` leaves it out. */
+  private readonly selectedIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly bulkSaving = signal(false);
   protected readonly flashedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly counts = signal<{
     assignedToMe: number;
@@ -112,8 +126,20 @@ export class TasksList implements OnInit {
     fetch: () =>
       Promise.all([
         this.svc.getAll({
+          ...this.filters.toOptions(),
           limit: 1000,
-          columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
+          columns: [
+            'id',
+            'name',
+            'status',
+            'priority',
+            'assigned_to',
+            'due_at',
+            'created_at',
+            'details',
+            'person_id',
+            'person_name',
+          ],
           // Which tasks fit in the limit: the open ones that are due first.
           sortModel: [
             { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
@@ -146,6 +172,13 @@ export class TasksList implements OnInit {
     const c = this.counts();
     if (!c) return '';
     return `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} breaching SLA · ${c.assignedToMe} assigned to you`;
+  });
+
+  /** "3 tasks match your filters", because the counts above are for the whole workspace. */
+  protected readonly matchSentence = computed(() => {
+    if (!this.filters.active() || !this.loaded()) return '';
+    const total = this.serverTotal();
+    return `${total} ${total === 1 ? 'task matches' : 'tasks match'} your filters`;
   });
 
   protected readonly tabCounts = computed(() => {
@@ -200,9 +233,28 @@ export class TasksList implements OnInit {
     );
   });
 
+  /** The ticked tasks that are on screen. Only these are counted and changed. */
+  protected readonly selectedShown = computed(() => {
+    const selected = this.selectedIds();
+    return this.filtered().filter((t) => selected.has(t.id));
+  });
+
+  constructor() {
+    effect(() => {
+      const values = this.filters.values();
+      if (values === this.loadedFilters) return;
+      untracked(() => void this.load());
+    });
+  }
+
   public ngOnInit(): void {
     void this.settingsSvc.loadOptional();
-    void this.loader.load();
+    void this.load();
+  }
+
+  private load(): Promise<void> {
+    this.loadedFilters = this.filters.values();
+    return this.loader.load();
   }
 
   /** The "new task" page passes the id of the task it created, to highlight it here. */
@@ -223,6 +275,8 @@ export class TasksList implements OnInit {
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
+      person_id: r['person_id'] == null ? null : String(r['person_id']),
+      person_name: (r['person_name'] as string | null) ?? null,
       detailsLine: taskDetailsLine(r['details'] as string | null),
     };
   }
@@ -276,18 +330,7 @@ export class TasksList implements OnInit {
     return null;
   }
 
-  /** "Due 3d ago" / "Due yesterday" / "Due today" / "Due tomorrow" / "Due Thursday" / "Due Mar 9" (spec §4). */
-  protected dateLabel(v: DueDateValue): string {
-    const due = dueDateKey(v);
-    if (!due) return '';
-    const daysAhead = daysBetweenDateKeys(localDateKey(), due);
-    if (daysAhead < -1) return `Due ${-daysAhead}d ago`;
-    if (daysAhead === -1) return 'Due yesterday';
-    if (daysAhead === 0) return 'Due today';
-    if (daysAhead === 1) return 'Due tomorrow';
-    if (daysAhead < DAYS_PER_WEEK) return `Due ${WEEKDAY_NAMES[dateKeyToUtcDate(due).getUTCDay()]}`;
-    return `Due ${formatDueDate(due, { month: 'short', day: 'numeric' })}`;
-  }
+  protected readonly dueLabel = dueLabel;
 
   protected priorityBadgeClass(p?: string | null): string {
     const v = (p || '').toLowerCase();
@@ -334,6 +377,103 @@ export class TasksList implements OnInit {
     }
   }
 
+  protected isSelected(id: string): boolean {
+    return this.selectedIds().has(id);
+  }
+
+  protected toggleSelected(id: string): void {
+    this.selectedIds.update((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  protected allSelected(rows: readonly ListTask[]): boolean {
+    return rows.every((t) => this.isSelected(t.id));
+  }
+
+  protected someSelected(rows: readonly ListTask[]): boolean {
+    return !this.allSelected(rows) && rows.some((t) => this.isSelected(t.id));
+  }
+
+  /** Tick every task of a group, or untick them when all are ticked. */
+  protected toggleGroup(rows: readonly ListTask[]): void {
+    const tick = !this.allSelected(rows);
+    this.selectedIds.update((ids) => {
+      const next = new Set(ids);
+      for (const { id } of rows) {
+        if (tick) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  protected clearSelection(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  protected async applyBulk(change: TaskBulkChange): Promise<void> {
+    const ids = this.selectedShown().map((t) => t.id);
+    if (!ids.length || this.bulkSaving()) return;
+    const release = this.loader.hold();
+    this.bulkSaving.set(true);
+    try {
+      const { updated } = await this.svc.updateMany(ids, this.bulkData(change));
+      this.svc.triggerRefresh();
+      this.clearSelection();
+      const missing = ids.length - updated;
+      this.alerts.showSuccess(
+        this.bulkMessage(change, `${updated} ${updated === 1 ? 'task' : 'tasks'}`) +
+          (missing > 0 ? `. ${missing} had been deleted or archived.` : ''),
+      );
+      // The tasks move to other groups, and may no longer match the filters.
+      await this.load();
+      ids.forEach((id) => this.flashCard(id));
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not change the tasks. Please try again.'));
+    } finally {
+      this.bulkSaving.set(false);
+      release();
+    }
+  }
+
+  private bulkData(change: TaskBulkChange): BulkUpdateTasksType['data'] {
+    switch (change.kind) {
+      case 'assign':
+        return { assigned_to: change.userId };
+      case 'due':
+        return { due_at: change.date ? dateKeyToUtcDate(change.date) : null };
+      case 'done':
+        return { status: 'done' };
+      default: {
+        const _exhaustive: never = change;
+        return _exhaustive;
+      }
+    }
+  }
+
+  /** "Assigned 3 tasks to Amira Hassan". */
+  private bulkMessage(change: TaskBulkChange, tasks: string): string {
+    switch (change.kind) {
+      case 'assign':
+        return change.userId
+          ? `Assigned ${tasks} to ${this.assigneeName(change.userId) ?? 'a teammate'}`
+          : `Unassigned ${tasks}`;
+      case 'due':
+        return change.date
+          ? `Set the due date of ${tasks} to ${formatDueDate(change.date)}`
+          : `Removed the due date of ${tasks}`;
+      case 'done':
+        return `Marked ${tasks} as done`;
+      default: {
+        const _exhaustive: never = change;
+        return _exhaustive;
+      }
+    }
+  }
+
   private flashCard(id: string): void {
     this.flashedIds.update((s) => new Set([...s, id]));
     setTimeout(() => {
@@ -342,7 +482,7 @@ export class TasksList implements OnInit {
         next.delete(id);
         return next;
       });
-    }, 1200);
+    }, ROW_FLASH_MS);
   }
 
   protected openTask(t: ListTask): void {

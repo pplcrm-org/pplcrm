@@ -620,4 +620,8 @@
   }
 </header>
 
-<pc-email-create-task-dialog #createTaskDialog [email]="email()"></pc-email-create-task-dialog>
+<pc-email-create-task-dialog
+  #createTaskDialog
+  [email]="email()"
+  [person]="headerData()?.person ?? null"
+></pc-email-create-task-dialog>

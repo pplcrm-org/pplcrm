@@ -6,6 +6,9 @@ import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../services/persons-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
+import { dateKeyInDays, dueDateKey } from '@experiences/tasks/services/task-due-date';
+import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
+import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
@@ -35,6 +38,7 @@ describe('PersonView', () => {
   let mockRouter: any;
   let mockActivitySvc: any;
   let mockDonationsSvc: any;
+  let tasks: Record<'getForPerson' | 'add' | 'update' | 'triggerRefresh', ReturnType<typeof vi.fn>>;
   let mockTagsSvc: any;
   let mockCampaignContext: any;
   let mockDeliveriesSvc: any;
@@ -66,6 +70,13 @@ describe('PersonView', () => {
       getPortalLinkStatus: vi
         .fn()
         .mockResolvedValue({ live_count: 0, last_created_at: null, last_used_at: null, expires_at: null }),
+    };
+
+    tasks = {
+      getForPerson: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
+      add: vi.fn().mockResolvedValue({ id: 't1' }),
+      update: vi.fn().mockResolvedValue({}),
+      triggerRefresh: vi.fn(),
     };
 
     mockTagsSvc = {
@@ -149,7 +160,8 @@ describe('PersonView', () => {
         { provide: CampaignContextService, useValue: mockCampaignContext },
         { provide: DeliveriesRequestsService, useValue: mockDeliveriesSvc },
         // The donor-portal panel on the Donations tab reads the demo-mode flag off the auth user.
-        { provide: AuthService, useValue: { getUserSignal: () => signal(null) } },
+        { provide: AuthService, useValue: { getUserSignal: () => signal(null), getUser: () => ({ id: '7' }) } },
+        { provide: TasksService, useValue: tasks },
       ],
     }).compileComponents();
 
@@ -170,6 +182,52 @@ describe('PersonView', () => {
     await vi.waitFor(() => expect(component['person']()).not.toBeNull());
     await vi.waitFor(() => expect(component['sectionsLoading']()).toBe(false));
   }
+
+  describe('tasks', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const button = (text: string): HTMLButtonElement =>
+      [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
+    const taskTab = () => component['personTabs']().find((t) => t.id === 'tasks');
+    const row = (id: string, status = 'todo') => ({ id, name: `Task ${id}`, status, assigned_to: 'u1' });
+
+    // The work plan's test for this feature: a follow-up for tomorrow, from the person, in three clicks.
+    it('creates a task due tomorrow in three clicks and lists it on the page', async () => {
+      stubDialogMethods();
+      await personLoaded();
+      await fixture.whenStable();
+      expect(taskTab()?.badge).toBeUndefined();
+      tasks.getForPerson.mockResolvedValue({ rows: [row('t1')], count: 1 });
+
+      button('New task').click();
+      await fixture.whenStable();
+      button('Tomorrow').click();
+      button('Create task').click();
+      await fixture.whenStable();
+
+      const added = tasks.add.mock.calls[0]?.[0];
+      expect(added).toMatchObject({ name: 'Follow up with John A Doe', person_id: 'p1', assigned_to: '7' });
+      expect(dueDateKey(added.due_at)).toBe(dateKeyInDays(1));
+      await vi.waitFor(() => expect(taskTab()?.badge).toBe(1));
+      expect(component['activeTab']()).toBe('tasks');
+      await fixture.whenStable();
+      expect(page().querySelector('a[href="/tasks/t1"]')?.textContent).toContain('Task t1');
+    });
+
+    it('counts the open tasks, and reads them again after one is finished', async () => {
+      tasks.getForPerson.mockResolvedValue({ rows: [row('1'), row('2', 'done')], count: 2 });
+      await component['reloadTasks']();
+      expect(tasks.getForPerson).toHaveBeenLastCalledWith('p1');
+      component['activeTab'].set('tasks');
+      await fixture.whenStable();
+      expect(taskTab()?.badge).toBe(1);
+
+      tasks.getForPerson.mockResolvedValue({ rows: [row('1', 'done'), row('2', 'done')], count: 2 });
+      page().querySelector<HTMLButtonElement>('button[aria-label="Mark as done: Task 1"]')!.click();
+      await fixture.whenStable();
+      expect(tasks.update).toHaveBeenCalledExactlyOnceWith('1', { status: 'done' });
+      await vi.waitFor(() => expect(taskTab()?.badge).toBeUndefined());
+    });
+  });
 
   it('should load all details and activities on init', async () => {
     await fixture.whenStable();

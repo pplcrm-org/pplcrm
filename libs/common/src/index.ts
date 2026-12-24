@@ -172,6 +172,7 @@ export {
   marketingEmailTopLinkObj,
   TasksObj,
   ReorderTasksObj,
+  BulkUpdateTasksObj,
   ReorderSubtasksObj,
   ListsObj,
   SettingsObj,
@@ -700,7 +701,13 @@ export {
 } from './lib/jurisdictions';
 
 export type { FormType, FormStatus, FormField } from './lib/schemas/web-forms.schema';
-export type { TaskStatus, TaskBoardStatus, ReorderTasksType, ReorderSubtasksType } from './lib/schemas/tasks.schema';
+export type {
+  TaskStatus,
+  TaskBoardStatus,
+  BulkUpdateTasksType,
+  ReorderTasksType,
+  ReorderSubtasksType,
+} from './lib/schemas/tasks.schema';
 export type {
   WorkflowTriggerType,
   WorkflowStepKind,

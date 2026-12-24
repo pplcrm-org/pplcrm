@@ -21,14 +21,13 @@
   (nextRecord)="recordNav.goToNext()"
 >
   @if (company()) {
-  <pc-log-interaction
-    *pcCanWrite
-    pc-actions-prefix
-    [entity]="'companies'"
-    [entityId]="company().id"
-    (logged)="onInteractionLogged()"
-  ></pc-log-interaction>
+  <pc-log-interaction *pcCanWrite pc-actions-prefix (chosen)="logInteraction($event)"></pc-log-interaction>
   } @if (company(); as c) {
+  <pc-log-interaction-window
+    [entity]="'companies'"
+    [entityId]="c.id"
+    (logged)="onInteractionLogged()"
+  ></pc-log-interaction-window>
   <!-- Main Content Grid -->
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
     <!-- Left Column: Contact, Google enrichment, Internal notes -->

@@ -64,6 +64,9 @@ apps/
               activity.service.ts
             ui/
               log-interaction/
+                interaction-options.ts
+                log-interaction-window.html
+                log-interaction-window.ts
                 log-interaction.html
                 log-interaction.ts
               record-activities/
@@ -485,11 +488,17 @@ apps/
             services/
               task-details-line.ts
               task-due-date.ts
+              task-filters.ts
               task-sla.ts
               tasks-service.ts
             ui/
+              add-person-task.html
+              add-person-task.ts
+              person-tasks.ts
               task-add.html
               task-add.ts
+              task-bulk-bar.ts
+              task-filter-bar.ts
               task-view.html
               task-view.ts
               tasks-board.html

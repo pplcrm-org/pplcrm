@@ -13,12 +13,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { DONATION_RECEIPT_STATE_LABELS } from '@common';
+import { DONATION_RECEIPT_STATE_LABELS, type InteractionType } from '@common';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
+import { TasksService } from '@experiences/tasks/services/tasks-service';
+import { AddPersonTask } from '@experiences/tasks/ui/add-person-task';
+import { PersonTasks, toPersonTask, type PersonTask } from '@experiences/tasks/ui/person-tasks';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
+import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInHousehold } from './people-in-household';
 import { UserService } from '../../../services/user.service';
 import { HouseholdsService } from '../../households/services/households-service';
@@ -73,6 +77,9 @@ const QUIET = { skipErrorHandler: true };
     Icon,
     RecordActivities,
     LogInteraction,
+    LogInteractionWindow,
+    AddPersonTask,
+    PersonTasks,
     DetailLayout,
     PcCard,
     PcTabs,
@@ -95,6 +102,8 @@ export class PersonView {
 
   protected readonly recordNav = injectRecordNavigation('person', this.id);
   protected readonly activityFeed = viewChild(RecordActivities);
+  private readonly interactionWindow = viewChild(LogInteractionWindow);
+  private readonly taskForm = viewChild(AddPersonTask);
 
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
@@ -112,6 +121,7 @@ export class PersonView {
   private readonly volunteerSvc = inject(VolunteerService);
   private readonly eventsSvc = inject(EventsService);
   private readonly connectionsSvc = inject(ConnectionsService);
+  private readonly tasksSvc = inject(TasksService);
 
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
@@ -137,8 +147,8 @@ export class PersonView {
     loader: () => this.userService.getUsers(),
   });
   // hasValue(): reading the value of a failed request throws, and that stops the whole page from being drawn.
-  private readonly usersById = computed(
-    () => new Map((this.usersResource.hasValue() ? this.usersResource.value() : []).map((x) => [x.id, x])),
+  protected readonly usersById = computed(
+    () => new Map((this.usersResource.hasValue() ? this.usersResource.value() : []).map((x) => [String(x.id), x])),
   );
 
   // Analytics & Lists
@@ -153,6 +163,8 @@ export class PersonView {
   protected readonly donationHistory = signal<any[]>([]);
   protected readonly eventHistory = signal<any[]>([]);
   protected readonly connectionCount = signal(0);
+  protected readonly personTasks = signal<PersonTask[]>([]);
+  private readonly openTaskCount = computed(() => this.personTasks().filter((t) => t.status !== 'done').length);
   protected readonly activityData = signal<{ emails: any[]; newsletters: any[] }>({ emails: [], newsletters: [] });
   protected readonly tags = signal<string[]>([]);
   protected readonly issues = signal<string[]>([]);
@@ -327,10 +339,11 @@ export class PersonView {
   // Active tab state
   protected activeTab = signal<string>('household');
 
-  // Seven tabs (§3): Newsletters fold into Emails; Household and Connections are distinct concepts, own tabs each.
+  // Eight tabs (§3): Newsletters fold into Emails; Household and Connections are distinct concepts, own tabs each.
   protected readonly personTabs = computed<PcTabOption[]>(() => [
     { id: 'household', label: 'Household' },
     { id: 'connections', label: 'Connections', badge: this.connectionCount() || undefined },
+    { id: 'tasks', label: 'Tasks', badge: this.openTaskCount() || undefined },
     { id: 'emails', label: 'Emails', badge: this.activityData()?.emails?.length || undefined },
     { id: 'donations', label: 'Donations', badge: this.donationHistory()?.length || undefined },
     { id: 'volunteer', label: 'Volunteer', badge: this.volunteerHistory()?.length || undefined },
@@ -494,6 +507,12 @@ export class PersonView {
           isCurrent,
         ),
         this.section(
+          'tasks',
+          () => this.tasksSvc.getForPerson(id),
+          (v) => this.personTasks.set(v.rows.map(toPersonTask)),
+          isCurrent,
+        ),
+        this.section(
           'activity log',
           () => this.personsSvc.getActivity(id),
           (v) => this.activityData.set(v || { emails: [], newsletters: [] }),
@@ -599,6 +618,7 @@ export class PersonView {
     this.showAllDonations.set(false);
     this.eventHistory.set([]);
     this.connectionCount.set(0);
+    this.personTasks.set([]);
     this.activityData.set({ emails: [], newsletters: [] });
     // An amount typed for the previous person must not be charged to this one.
     this.closeDonationModal();
@@ -608,6 +628,33 @@ export class PersonView {
     this.person.set(null);
     this.resetSections();
     this.sectionsLoading.set(false);
+  }
+
+  protected newTask(): void {
+    this.taskForm()?.open();
+  }
+
+  /** A task was created for a person: list it, and open the list so it is seen. */
+  protected onTaskAdded(personId: string): void {
+    if (this.recordId() !== personId) return;
+    this.activeTab.set('tasks');
+    void this.reloadTasks();
+  }
+
+  protected async reloadTasks(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    try {
+      const { rows } = await this.tasksSvc.getForPerson(id);
+      // The person may have moved to another record while this was loading.
+      if (this.recordId() === id) this.personTasks.set(rows.map(toPersonTask));
+    } catch {
+      // The shared request code has shown the failure. The tasks listed so far stay.
+    }
+  }
+
+  protected logInteraction(type: InteractionType): void {
+    this.interactionWindow()?.open(type);
   }
 
   /** Refresh the activity feed after a logged interaction. */

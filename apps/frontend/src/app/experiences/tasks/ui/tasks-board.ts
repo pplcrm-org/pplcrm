@@ -1,5 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Router } from '@angular/router';
 import {
@@ -22,7 +22,9 @@ import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
 import { type DueDateValue, formatDueDate } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
+import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
+import { TaskFilterBar } from './task-filter-bar';
 
 interface BoardTask {
   id: string;
@@ -32,6 +34,8 @@ interface BoardTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
+  /** The person the task is about. */
+  person_name: string | null;
   /** First line of the description as plain text. */
   detailsLine: string | null;
   team_name: string | null;
@@ -45,7 +49,16 @@ const BOARD_COL_PREFIX = 'board-col-';
 
 @Component({
   selector: 'pc-tasks-board',
-  imports: [ReadOnlyDirective, CanWriteDirective, SentenceLabelPipe, Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
+  imports: [
+    ReadOnlyDirective,
+    CanWriteDirective,
+    SentenceLabelPipe,
+    Icon,
+    CdkDropList,
+    CdkDrag,
+    CdkDragPlaceholder,
+    TaskFilterBar,
+  ],
   templateUrl: './tasks-board.html',
 })
 export class TasksBoard implements OnInit {
@@ -57,6 +70,12 @@ export class TasksBoard implements OnInit {
   private readonly userService = inject(UserService);
   private readonly settingsSvc = inject(SettingsService);
   private readonly alerts = inject(AlertService);
+
+  protected readonly filters = injectTaskFilters();
+  /** The filters of the newest load, so that a change of filters is loaded once. */
+  private loadedFilters = this.filters.values();
+  private readonly gate = createLoadingGate();
+  protected readonly loading = this.gate.visible;
 
   protected readonly columns = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
@@ -80,12 +99,13 @@ export class TasksBoard implements OnInit {
   } | null>(null);
 
   private readonly loader = createCachedPageLoader({
-    gate: createLoadingGate(),
+    gate: this.gate,
     noun: 'tasks',
     changed: () => this.svc.refreshCount(),
     fetch: () =>
       Promise.all([
         this.svc.getAll({
+          ...this.filters.toOptions(),
           limit: 1000,
           columns: [
             'id',
@@ -97,6 +117,7 @@ export class TasksBoard implements OnInit {
             'created_at',
             'details',
             'team_name',
+            'person_name',
             'position',
           ],
           // Which tasks fit in the limit: open ones, the top of the columns, the newest. `grouped`
@@ -173,9 +194,22 @@ export class TasksBoard implements OnInit {
     );
   });
 
+  constructor() {
+    effect(() => {
+      const values = this.filters.values();
+      if (values === this.loadedFilters) return;
+      untracked(() => void this.load());
+    });
+  }
+
   public ngOnInit(): void {
     void this.settingsSvc.loadOptional();
-    void this.loader.load();
+    void this.load();
+  }
+
+  private load(): Promise<void> {
+    this.loadedFilters = this.filters.values();
+    return this.loader.load();
   }
 
   private toBoardTask(r: Record<string, unknown>): BoardTask | null {
@@ -191,6 +225,7 @@ export class TasksBoard implements OnInit {
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
       detailsLine: taskDetailsLine(r['details'] as string | null),
+      person_name: (r['person_name'] as string | null) ?? null,
       team_name: (r['team_name'] as string | null) ?? null,
       position: r['position'] == null ? 0 : Number(r['position']),
     };
@@ -294,6 +329,11 @@ export class TasksBoard implements OnInit {
     const moved = event.item.data;
     const sameColumn = event.previousContainer === event.container;
     if (sameColumn && event.previousIndex === event.currentIndex) return; // dropped in place
+    if (this.filters.active()) {
+      // Saving an order made from some of the cards would misplace the ones the filters hide.
+      if (!sameColumn) await this.setStatus(moved, targetCol);
+      return;
+    }
 
     const sourceCol = moved.status;
     const snapshot = this.tasks();

@@ -12,6 +12,8 @@ export const TASK_DUE_DATE_ZONE = 'UTC';
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_KEY_LENGTH = 10;
 const MS_PER_DAY = 86_400_000;
+const DAYS_PER_WEEK = 7;
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** A stored due date as it reaches the browser: a Date from tRPC, or text from a form. */
 export type DueDateValue = string | Date | null | undefined;
@@ -54,4 +56,29 @@ export function formatDueDate(
   const key = dueDateKey(value);
   if (!key) return '';
   return dateKeyToUtcDate(key).toLocaleDateString(undefined, { ...options, timeZone: TASK_DUE_DATE_ZONE });
+}
+
+/** "Due 3d ago" / "Due yesterday" / "Due today" / "Due tomorrow" / "Due Thursday" / "Due Mar 9" (spec §4). */
+export function dueLabel(value: DueDateValue): string {
+  const due = dueDateKey(value);
+  if (!due) return '';
+  const daysAhead = daysBetweenDateKeys(localDateKey(), due);
+  if (daysAhead < -1) return `Due ${-daysAhead}d ago`;
+  if (daysAhead === -1) return 'Due yesterday';
+  if (daysAhead === 0) return 'Due today';
+  if (daysAhead === 1) return 'Due tomorrow';
+  if (daysAhead < DAYS_PER_WEEK) return `Due ${WEEKDAY_NAMES[dateKeyToUtcDate(due).getUTCDay()]}`;
+  return `Due ${formatDueDate(due, { month: 'short', day: 'numeric' })}`;
+}
+
+/** The days a due date is most often set to, as buttons. */
+export const DUE_QUICK_PICKS = [
+  { label: 'Today', days: 0 },
+  { label: 'Tomorrow', days: 1 },
+  { label: 'Next week', days: DAYS_PER_WEEK },
+] as const;
+
+/** The calendar date (YYYY-MM-DD) that many days from the user's today. */
+export function dateKeyInDays(days: number): string {
+  return addDaysToDateKey(localDateKey(), days);
 }

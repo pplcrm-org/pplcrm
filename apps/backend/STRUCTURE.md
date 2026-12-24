@@ -668,6 +668,7 @@ apps/
               task-comments.repo.ts
               task-subtasks.repo.ts
               tasks.repo.ts
+            assigned-task-email.ts
             attachments.controller.ts
             comments.controller.ts
             controller.ts
