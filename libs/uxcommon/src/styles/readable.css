@@ -1,0 +1,111 @@
+/*
+ * Colour rules that keep text and field borders readable, for the CRM and the companion app.
+ * Import this after `tailwindcss` and themes.css: it corrects classes that Tailwind and DaisyUI
+ * generate. The amounts and shades are per-theme tokens in themes.css, and readable.spec.ts
+ * calculates their contrast. The website does not import it.
+ */
+
+.input::placeholder,
+textarea::placeholder,
+label.input input::placeholder,
+label.input textarea::placeholder,
+label.input pc-icon,
+label.select pc-icon {
+  color: var(--color-placeholder);
+}
+/* DaisyUI draws a placeholder inside a field wrapper at half opacity, which would undo the colour
+   above. A disabled field keeps its fainter one. */
+:is(.input, .select, .textarea) :is(input, textarea, select):not(:disabled)::placeholder {
+  opacity: 1;
+}
+
+/* ── Muted text ────────────────────────────────────────────────────────────
+   The lighter text opacities are below 4.5:1, so they are drawn at the lightest amount that is
+   not. Keep writing the normal class names. Icons keep their own opacity, and `:where()` adds no
+   specificity, so hover: and other variants still win. */
+@layer utilities {
+  .text-base-content\/40:where(:not(pc-icon)),
+  .text-base-content\/45:where(:not(pc-icon)),
+  .text-base-content\/50:where(:not(pc-icon)) {
+    color: color-mix(in oklab, var(--color-base-content) var(--muted-text), transparent);
+  }
+  .text-base-content\/55:where(:not(pc-icon)),
+  .text-base-content\/60:where(:not(pc-icon)) {
+    color: color-mix(in oklab, var(--color-base-content) var(--muted-text-strong), transparent);
+  }
+}
+
+/* ── Field borders ─────────────────────────────────────────────────────────
+   At least 3:1, so an empty field can be seen. Inside DaisyUI's own innermost layer, so its focus,
+   error and disabled borders still win. */
+@layer utilities {
+  @layer daisyui.l1.l2.l3 {
+    .input,
+    .select,
+    .textarea,
+    .file-input {
+      --input-color: color-mix(in oklab, var(--color-base-content) var(--field-border), transparent);
+    }
+    .checkbox,
+    .radio {
+      border-color: var(--input-color, color-mix(in oklab, var(--color-base-content) var(--field-border), transparent));
+    }
+  }
+}
+
+/* ── Readable feedback colours ─────────────────────────────────────────────
+   These share the utilities layer with Tailwind's generated classes, so at equal specificity the
+   later rule wins. Fills (bg-success, progress bars,
+   map pins) keep the theme colours; only words, small icons and tinted labels change. */
+@layer utilities {
+  .text-success {
+    color: var(--color-success-text);
+  }
+  .text-warning {
+    color: var(--color-warning-text);
+  }
+  .text-info {
+    color: var(--color-info-text);
+  }
+
+  .badge-success {
+    --badge-ink: var(--color-success-text);
+  }
+  .badge-warning {
+    --badge-ink: var(--color-warning-text);
+  }
+  .badge-info {
+    --badge-ink: var(--color-info-text);
+  }
+  .badge-error {
+    --badge-ink: var(--color-error-text);
+  }
+  /* Light tint, readable text, thin outline: the one look for a label that reports a state. */
+  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error) {
+    color: var(--badge-ink);
+  }
+  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error):not(.badge-outline, .badge-soft) {
+    background-color: color-mix(in srgb, var(--badge-color) 14%, var(--color-base-100));
+    border-color: color-mix(in srgb, var(--badge-color) 30%, var(--color-base-100));
+  }
+  .badge:is(.badge-neutral, .badge-ghost):not(.badge-outline) {
+    background-color: color-mix(in srgb, var(--color-base-content) 7%, var(--color-base-100));
+    border-color: transparent;
+  }
+  .badge-neutral:not(.badge-outline) {
+    color: color-mix(in srgb, var(--color-base-content) 80%, transparent);
+  }
+
+  .btn-outline:is(.btn-success, .btn-warning, .btn-info):not(:hover, :disabled, .btn-disabled, .btn-active) {
+    color: var(--btn-ink);
+  }
+  .btn-success {
+    --btn-ink: var(--color-success-text);
+  }
+  .btn-warning {
+    --btn-ink: var(--color-warning-text);
+  }
+  .btn-info {
+    --btn-ink: var(--color-info-text);
+  }
+}

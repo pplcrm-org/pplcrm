@@ -386,6 +386,33 @@ describe('NewsletterDetailComponent', () => {
   });
 
   // C4:MAIL-10. Nothing ever counts replies, so the page showed 0 for every newsletter.
+  // UX-44. Both buttons stayed enabled while one of them was working.
+  it.each(['sendNow', 'cancelSchedule'] as const)(
+    'runs one action on a scheduled newsletter after two clicks: %s',
+    async (action) => {
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, status: 'scheduled' });
+      await component['load']('1');
+      let answer = (): void => undefined;
+      const running = new Promise<void>((resolve) => (answer = resolve));
+      mockNewslettersSvc.send.mockReturnValue(running);
+      mockNewslettersSvc.cancelSchedule = vi.fn().mockReturnValue(running);
+
+      const first = component[action]();
+      await vi.waitFor(() => expect(component['scheduleAction']()).not.toBeNull());
+      fixture.detectChanges();
+      const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].filter((b) =>
+        /Send now|Cancel schedule/.test(b.textContent ?? ''),
+      );
+      expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
+      await Promise.all([component['sendNow'](), component['cancelSchedule']()]);
+
+      answer();
+      await first;
+      expect(mockNewslettersSvc.send.mock.calls.length + mockNewslettersSvc.cancelSchedule.mock.calls.length).toBe(1);
+      expect(component['scheduleAction']()).toBeNull();
+    },
+  );
+
   it('shows and exports no number of replies', async () => {
     let exported = '';
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report');

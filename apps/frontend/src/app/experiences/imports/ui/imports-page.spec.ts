@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -75,6 +76,8 @@ describe('ImportsPage', () => {
   let mockTokenSvc: any;
   let mockDialogSvc: any;
   let mockRouter: any;
+  /** The query of the page's address. */
+  let address: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   /** The signed-in user the page reads `tenant_plan` from — the address-locating note's plan gate. */
   let userSignal: ReturnType<typeof signal<{ tenant_plan?: string } | null>>;
   let mockAuthSvc: any;
@@ -102,8 +105,13 @@ describe('ImportsPage', () => {
     mockDialogSvc = {
       confirm: vi.fn().mockResolvedValue(true),
     };
+    address = new BehaviorSubject(convertToParamMap({}));
     mockRouter = {
-      navigate: vi.fn().mockResolvedValue(true),
+      // Opening a tab changes the address, and the page follows the address.
+      navigate: vi.fn((_commands: unknown, extras?: { queryParams?: Record<string, string | null> }) => {
+        if (extras?.queryParams) address.next(convertToParamMap(extras.queryParams));
+        return Promise.resolve(true);
+      }),
     };
 
     await TestBed.configureTestingModule({
@@ -116,6 +124,7 @@ describe('ImportsPage', () => {
         { provide: TokenService, useValue: mockTokenSvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
         { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: { queryParamMap: address } },
       ],
     }).compileComponents();
 
@@ -470,11 +479,34 @@ describe('ImportsPage', () => {
       await fixture.whenStable();
 
       component['switchTab']('exports');
+      TestBed.tick();
       await Promise.resolve();
 
       expect(mockExportsSvc.list).toHaveBeenCalled();
       expect(component['exportJobs']()).toEqual([baseExportJob]);
       expect(component['tab']()).toBe('exports');
+    });
+
+    // UX-24. The list stayed on "Processing" until the page was opened again.
+    it('polls while an export is being prepared, and stops once it is ready', async () => {
+      await fixture.whenStable();
+      vi.useFakeTimers();
+      mockExportsSvc.list.mockResolvedValue([{ ...baseExportJob, status: 'processing' }]);
+      component['switchTab']('exports');
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(component['hasActiveExports']()).toBe(true);
+
+      mockExportsSvc.list.mockClear().mockResolvedValue([baseExportJob]);
+      await vi.advanceTimersByTimeAsync(4000);
+      TestBed.tick();
+      expect(component['exportJobs']()).toEqual([baseExportJob]);
+      expect(mockExportsSvc.list).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      vi.useRealTimers();
+      expect(mockExportsSvc.list).toHaveBeenCalledTimes(1);
     });
 
     it('should identify jobs older than 30 days as expired', () => {
@@ -537,6 +569,7 @@ describe('ImportsPage', () => {
       mockExportsSvc.list.mockResolvedValue([job]);
       await fixture.whenStable();
       component['switchTab']('exports');
+      TestBed.tick();
       await fixture.whenStable();
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).innerHTML;
@@ -605,6 +638,7 @@ describe('ImportsPage', () => {
       expect(tabText('Exports')).toBe('Exports');
 
       component['switchTab']('exports');
+      TestBed.tick();
       await settle();
       expect(tabText('Exports')).toMatch(/^Exports ?1$/);
     });
@@ -614,6 +648,7 @@ describe('ImportsPage', () => {
       mockExportsSvc.list.mockRejectedValue(new Error('offline'));
       await settle();
       component['switchTab']('exports');
+      TestBed.tick();
       await settle();
       expect(tabText('Exports')).toBe('Exports');
       expect(page().textContent).not.toContain('No exports yet');
@@ -636,6 +671,7 @@ describe('ImportsPage', () => {
       expect(tabText('Imports')).toMatch(/^Imports ?0$/);
       expect(page().textContent).toContain('No imports yet');
       component['switchTab']('exports');
+      TestBed.tick();
       await settle();
       expect(tabText('Exports')).toMatch(/^Exports ?0$/);
       expect(page().textContent).toContain('No exports yet');

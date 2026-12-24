@@ -694,6 +694,17 @@ describe('NewsletterAddComponent', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Sent a test of "Big News" to me@example.com');
   });
 
+  // UX-44.
+  it('sends one test email for a double-click', async () => {
+    patchPayload({ subject: 'Big News' });
+    const step = contentStep();
+    await Promise.all([step['sendTestEmail'](), step['sendTestEmail']()]);
+    expect(mockNewslettersSvc.sendTest).toHaveBeenCalledTimes(1);
+
+    await step['sendTestEmail']();
+    expect(mockNewslettersSvc.sendTest).toHaveBeenCalledTimes(2);
+  });
+
   it('shows an error when the newsletter fails to save', async () => {
     patchPayload({ ...validDetails, timingMode: 'now' });
     mockNewslettersSvc.add.mockRejectedValueOnce(new Error('Save failed'));

@@ -164,9 +164,7 @@ describe('ShiftFormComponent', () => {
 
     await component['save']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'This URL slug is already in use. Please choose a different one.',
-    );
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is in use. Try adding the date.');
     expect(mockShiftsSvc.add).not.toHaveBeenCalled();
   });
 
@@ -356,7 +354,7 @@ describe('ShiftFormComponent', () => {
 
       expect(mockShiftsSvc.delete).toHaveBeenCalledWith('v-1');
       expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event deleted');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift deleted');
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts']);
     });
   });

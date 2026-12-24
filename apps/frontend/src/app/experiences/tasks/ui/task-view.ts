@@ -24,10 +24,10 @@ import { TeamsService } from '../../teams/services/teams-service';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { taskDetailsHtml } from '@common';
+import { confirmDiscard, joinWithAnd, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
-import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { Icon } from '@icons/icon';
 import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
@@ -140,16 +140,6 @@ export class TaskView {
   protected attUrl = signal('');
   protected subtaskName = signal('');
 
-  /** The parts of this page that hold text which is not saved, in the words the leave question uses. */
-  private readonly unsavedText = computed<readonly string[]>(() => {
-    const parts: string[] = [];
-    if (this.isEditingDetails() && this.tempDetails() !== this.detailsHtml()) parts.push('description');
-    if (this.subtaskName().trim()) parts.push('subtask');
-    if (this.newComment().trim()) parts.push('comment');
-    if (this.attName().trim() || this.attUrl().trim()) parts.push('attachment');
-    return parts;
-  });
-
   // Expand / collapse sections
   protected showComments = signal(true);
   protected showSubtasks = signal(true);
@@ -164,6 +154,26 @@ export class TaskView {
   protected readonly statuses = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
 
+  /** What was typed for this task and is not stored, in words the user reads. */
+  private readonly unsavedText = computed(() => {
+    const parts: string[] = [];
+    if (this.isEditingDetails() && this.tempDetails() !== this.detailsHtml()) parts.push('description');
+    if (this.newComment().trim()) parts.push('comment');
+    if (this.subtaskName().trim()) parts.push('subtask');
+    if (this.attName().trim() || this.attUrl().trim()) parts.push('attachment');
+    return parts;
+  });
+
+  /**
+   * Route-level leave check (unsavedChangesGuard). The router also asks it before it shows another
+   * task on this same page: the next and previous buttons and keys, and any link to a task.
+   */
+  public canDeactivate(): boolean | Promise<boolean> {
+    const parts = this.unsavedText();
+    if (parts.length === 0) return true;
+    return confirmDiscard(this.dialogs, `The ${joinWithAnd(parts)} you typed for ${this.pageTitle()} will be lost.`);
+  }
+
   constructor() {
     warnBeforeTabCloses(() => this.unsavedText().length > 0);
     // Track id() so record navigation (prev/next reuses this component) reloads the task.
@@ -173,24 +183,6 @@ export class TaskView {
         this.discardTypedText();
         void this.load(currentId);
       });
-    });
-  }
-
-  /**
-   * Route-level leave check (unsavedChangesGuard). The router also asks it before it shows another
-   * task on this same page: the next and previous buttons and keys, and any link to a task.
-   */
-  public async canDeactivate(): Promise<boolean> {
-    const unsaved = this.unsavedText();
-    if (unsaved.length === 0) return true;
-    const parts = new Intl.ListFormat('en', { type: 'conjunction' }).format(unsaved);
-    return this.dialogs.confirm({
-      title: 'Leave without saving?',
-      message: `The text you typed for ${this.pageTitle()} (${parts}) is not saved yet. If you leave now, you lose it.`,
-      variant: 'warning',
-      confirmText: 'Discard text',
-      cancelText: 'Keep editing',
-      emphasizeCancel: true,
     });
   }
 

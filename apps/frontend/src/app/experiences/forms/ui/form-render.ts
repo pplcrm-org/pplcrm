@@ -41,13 +41,18 @@ import { FormDetail } from '../services/forms-service';
               @switch (field.type) {
                 @case ('area') {
                   <textarea
+                    [attr.aria-label]="field.label"
                     class="textarea textarea-bordered min-h-[76px] w-full resize-none bg-base-100 text-sm"
                     [placeholder]="field.placeholder ?? ''"
                     disabled
                   ></textarea>
                 }
                 @case ('select') {
-                  <select class="select select-bordered w-full bg-base-100 text-sm" disabled>
+                  <select
+                    [attr.aria-label]="field.label"
+                    class="select select-bordered w-full bg-base-100 text-sm"
+                    disabled
+                  >
                     @for (opt of field.options ?? []; track opt) {
                       <option>{{ opt }}</option>
                     }
@@ -71,6 +76,7 @@ import { FormDetail } from '../services/forms-service';
                 }
                 @default {
                   <input
+                    [attr.aria-label]="field.label"
                     class="input input-bordered w-full bg-base-100 text-sm"
                     [placeholder]="field.placeholder ?? ''"
                     disabled

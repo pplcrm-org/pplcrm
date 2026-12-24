@@ -213,7 +213,10 @@ type TabId = 'list' | 'map' | 'me';
         </div>
 
         @if (tabsVisible()) {
-          <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100" aria-label="Sections">
+          <nav
+            class="pc-bottom-bar fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100"
+            aria-label="Sections"
+          >
             <div class="mx-auto grid max-w-md grid-cols-3">
               @for (tab of tabs; track tab.id) {
                 <button

@@ -278,6 +278,14 @@ export class RecordActivities {
         if (meta['action'] === 'clear_do_not_contact') {
           return `removed the do-not-contact mark from this ${ent}`;
         }
+        if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
+          const count = Number(meta['count']);
+          const [one, many] = meta['object'] === 'households' ? ['household', 'households'] : ['person', 'people'];
+          const members = `${count.toLocaleString()} ${count === 1 ? one : many}`;
+          return meta['action'] === 'add_members'
+            ? `added ${members} to this list`
+            : `removed ${members} from this list`;
+        }
         if (meta['action'] === 'status_update') {
           return `updated the status of this ${ent}`;
         }

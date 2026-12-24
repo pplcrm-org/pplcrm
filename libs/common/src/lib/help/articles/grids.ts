@@ -64,7 +64,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         items: [
           'Open **Columns** and uncheck the fields you want to hide.',
           'Drag a column edge to resize it.',
-          'If you see “No results match these filters”, select **Clear all filters** to see the full grid.',
+          'If you see “No people match” with your search or filters, select the button under it to clear them and see the full grid.',
           'If you see “We couldn’t load” in place of the rows, select **Try again**. Your records have not changed.',
         ],
       },
@@ -164,6 +164,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
           '**Add tag** (People and Households): type a tag name and apply it to every selected row at once.',
           '**Export**: save the selected rows as CSV, also those you selected on other pages. If some of them are not on the page you see, the file is prepared in the background: find it under **Import / export → Exports**.',
           '**Delete**: remove the selected rows, after a confirmation that states the count.',
+          '**Add to list**: for people and households; puts the selected records on a static list, or on a new one. On the page of a static list this is **Remove from list**. See [Smart and static lists](/help/lists).',
           '**Clone**: available with exactly one row selected; duplicates it as a starting point.',
           '**Merge**: available with exactly two rows selected; combines them into one record.',
         ],

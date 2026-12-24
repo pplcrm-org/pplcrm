@@ -57,9 +57,21 @@ call parens), not the payload value. From `user-view.html` (same pattern for `pc
 <pc-input id="email" label="Email address" type="email" [formField]="form.email"></pc-input>
 ```
 
-`pc-input`/`pc-select`/`pc-toggle` (under `libs/uxcommon/src/components/`) already render the
-field's error state — they read `formField()().invalid()` and `.errors()` internally (see
-`input.ts`), so you do not write per-field error markup yourself.
+`pc-input`/`pc-select`/`pc-textarea` (under `libs/uxcommon/src/components/`) already render the
+field's error state — they read `formField()().invalid()` and `.errors()` internally, so you do not
+write per-field error markup yourself. All three extend `FieldBase`
+(`libs/uxcommon/src/components/field/field-base.ts`), which connects label, help and error to the
+real control. Its inputs:
+
+- `label` — the visible label, and the control's name. Use `ariaLabel` only where no label fits.
+- `hint` — help that stays visible under the control. Do not put it in a separate `<p>`: a screen
+  reader would not read it with the field.
+- `error` — an error the page found itself ("That address is in use."), shown whenever it is set.
+- `required` — only when the form's own rules do not already say `required()`.
+- `autocomplete` — `off` on a form about somebody else, or the browser offers the user's own details.
+
+A plain `<input>`, `<select>` or `<textarea>` needs a name too: a `<label for>` or an `aria-label`.
+A placeholder is not one.
 
 Validate on submit by **calling** the form to get its root state. From `user-view.ts`:
 

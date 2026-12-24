@@ -160,7 +160,7 @@ describe('DataGrid: filters and bulk actions', () => {
       getAll.mockResolvedValue({ rows: [], count: 0 });
       grid.toggleTagFilter('donor', true);
       await settle();
-      expect(textOf(el())).toContain('No results match your filters');
+      expect(textOf(el())).toContain('No records match your filters');
     });
 
     it('a search that matches nothing says that nothing matches, not that nothing exists', async () => {
@@ -168,9 +168,9 @@ describe('DataGrid: filters and bulk actions', () => {
       await settle();
       expect(lastRequest().searchStr, 'control: the search was sent').toBe(MATCHES_NOTHING);
       expect(textOf(el())).not.toContain('Nothing here yet');
-      expect(textOf(el())).toContain('No results match your filters');
+      expect(textOf(el())).toContain('No records match “zzz”');
 
-      await press('Clear all filters');
+      await press('Clear search');
       expect(lastRequest().searchStr ?? '').toBe('');
       expect(textOf(el())).toContain('row 1');
     });
@@ -180,21 +180,7 @@ describe('DataGrid: filters and bulk actions', () => {
       await grid['loadPage'](0);
       await settle();
       expect(textOf(el())).toContain('Nothing here yet');
-      expect(textOf(el())).not.toContain('No results match your filters');
-    });
-  });
-
-  describe('"Add tag" in the bulk bar', () => {
-    it('is offered for ticked rows', async () => {
-      await tick(0);
-      expect(button('Add tag')).toBeDefined();
-    });
-
-    it('is left out on a page whose records have no tags, and the other actions stay', async () => {
-      fixture.componentRef.setInput('disableBulkTag', true);
-      await tick(0);
-      expect(button('Add tag')).toBeUndefined();
-      expect(button('Merge')).toBeDefined();
+      expect(textOf(el())).not.toMatch(/No records match/);
     });
   });
 

@@ -161,7 +161,7 @@ describe('DataGrid loading, typing and deleting', () => {
     const NONE = { rows: [], count: 0 };
     it.each<[string, () => unknown, Record<string, unknown>]>([
       ['No people yet', () => svc.getAll.mockResolvedValue(NONE), {}],
-      ['No results match your filters', () => svc.getAll.mockResolvedValue(NONE), { limitToTags: ['vip'] }],
+      ['No people match your filters', () => svc.getAll.mockResolvedValue(NONE), { limitToTags: ['vip'] }],
       ['We couldn’t load your people', () => svc.getAll.mockRejectedValue(new Error('offline')), {}],
       ['End of list · 3 people', () => svc.getAll.mockResolvedValue({ rows: ROWS, count: 3 }), {}],
     ])('shows "%s" beside the table, where it stays in view', async (message, answer, inputs) => {
@@ -171,6 +171,48 @@ describe('DataGrid loading, typing and deleting', () => {
       expect((table?.textContent ?? '').replace(/\s+/g, ' ')).not.toContain(message);
       const beside = Array.from(table?.parentElement?.querySelectorAll(':scope > .sticky.left-0') ?? []);
       expect(beside.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ')).join()).toContain(message);
+    });
+  });
+
+  // UX-08. An empty search result read "No people yet" and offered to add the first one.
+  describe('a list with no rows says why', () => {
+    const NONE = { rows: [], count: 0 };
+    beforeEach(() => svc.getAll.mockResolvedValue(NONE));
+
+    it('names the search that matched nobody, and clears it', async () => {
+      await create({ addRoute: 'add' });
+      TestBed.inject(SearchService).doSearchImmediate('Zzzz');
+      await settle();
+      expect(text()).toContain('No people match “Zzzz”');
+      expect(text()).not.toContain('No people yet');
+
+      svc.getAll.mockResolvedValue({ rows: ROWS, count: 3 });
+      button('Clear search')?.click();
+      await settle();
+      expect(text()).toContain('Name 1');
+      expect(TestBed.inject(SearchService).typedText()).toBe('');
+    });
+
+    it('mentions the filters too when both are on', async () => {
+      await create();
+      grid.toggleTagFilter('donor', true);
+      TestBed.inject(SearchService).doSearchImmediate('zzzz');
+      await settle();
+      expect(text()).toContain('No people match “zzzz” and your filters');
+      expect(button('Clear search and filters')).toBeDefined();
+    });
+
+    it('does not say the workspace has no people when one list has no members', async () => {
+      await create({ listId: '7', addRoute: 'add' });
+      expect(text()).toContain('No people in this list');
+      expect(text()).not.toContain('No people yet');
+      expect(host().querySelector('pc-empty-state button')).toBeNull();
+    });
+
+    it('offers to add the first person when there are none', async () => {
+      await create({ addRoute: 'add' });
+      expect(text()).toContain('No people yet');
+      expect(host().querySelector('pc-empty-state button')?.textContent).toContain('New person');
     });
   });
 
@@ -194,12 +236,12 @@ describe('DataGrid loading, typing and deleting', () => {
       svc.getAll.mockResolvedValue({ rows: [], count: 0 });
       grid.toggleTagFilter('donor', true);
       await settle();
-      expect(text()).toContain('No results match your filters');
+      expect(text()).toContain('No people match your filters');
       svc.getAll.mockRejectedValue(new Error('offline'));
       grid.toggleTagFilter('vip', true);
       await settle();
       expect(text()).toContain('We couldn’t load your people');
-      expect(text()).not.toContain('No results match your filters');
+      expect(text()).not.toContain('No people match your filters');
     });
 
     it('keeps earlier rows on screen, and an empty workspace still reads "No people yet"', async () => {

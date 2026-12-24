@@ -71,6 +71,7 @@
         </div>
         <div class="flex items-center gap-2">
           <select
+            aria-label="Statement year"
             class="select select-bordered select-sm"
             [value]="statementYear()"
             (change)="setStatementYear($any($event.target).value)"

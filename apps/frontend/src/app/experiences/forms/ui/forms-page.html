@@ -561,6 +561,7 @@
               <pc-icon name="bars-3" [size]="4"></pc-icon>
             </button>
             <input
+              [attr.aria-label]="'Show ' + field.label"
               type="checkbox"
               class="checkbox checkbox-sm"
               [checked]="field.on"

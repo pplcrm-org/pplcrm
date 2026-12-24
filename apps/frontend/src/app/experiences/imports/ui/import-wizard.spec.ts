@@ -11,6 +11,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { AuthService } from '../../../auth/auth-service';
 import { NoReplyError } from '../../../services/api/api-error';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ImportWizard } from './import-wizard';
 import { ImportsService } from '../services/imports-service';
 import { CompaniesService } from '../../companies/services/companies-service';
@@ -138,6 +139,29 @@ describe('ImportWizard', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
+
+  // UX-18. Leaving the page lost the file, the column mapping and the choices without a question.
+  describe('leaving the wizard', () => {
+    it('leaves without a question before a file is chosen', async () => {
+      await createComponent();
+      expect(component.canDeactivate()).toBe(true);
+    });
+
+    it('asks once a file is chosen, and names it', async () => {
+      await createComponent();
+      await uploadSampleFile();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(false);
+      expect(await component.canDeactivate()).toBe(false);
+      expect(confirm.mock.calls[0]?.[0].message).toContain('canvass-signups.csv');
+    });
+
+    it('does not ask once the import has started', async () => {
+      await createComponent();
+      await uploadSampleFile();
+      component['run'].set({ status: 'running' });
+      expect(component.canDeactivate()).toBe(true);
+    });
+  });
 
   it('starts on the upload step importing people by default', async () => {
     await createComponent();

@@ -96,18 +96,21 @@
       <div class="p-3 space-y-2">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
           <input
+            aria-label="To"
             class="input-pplcrm w-full"
             placeholder="To (comma or semicolon separated)"
             [attr.aria-invalid]="form.to().invalid() ? 'true' : null"
             [formField]="form.to"
           />
           <input
+            aria-label="Cc"
             class="input-pplcrm w-full"
             placeholder="Cc"
             [attr.aria-invalid]="form.cc().invalid() ? 'true' : null"
             [formField]="form.cc"
           />
           <input
+            aria-label="Bcc"
             class="input-pplcrm w-full"
             placeholder="Bcc"
             [attr.aria-invalid]="form.bcc().invalid() ? 'true' : null"
@@ -115,7 +118,7 @@
           />
         </div>
 
-        <input class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
+        <input aria-label="Subject" class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
       </div>
       }
     </div>
@@ -143,7 +146,7 @@
         </button>
       </pc-rich-text-editor>
     </div>
-    <input #fileInput type="file" class="hidden" multiple (change)="onFileChoose($event)" />
+    <input aria-label="Attach files" #fileInput type="file" class="hidden" multiple (change)="onFileChoose($event)" />
 
     <!-- Attachment list -->
     @if (attachments().length) {

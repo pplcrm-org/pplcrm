@@ -84,7 +84,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   {
     id: 'organization',
     title: 'Organization',
-    description: 'Tenant branding, contact details, and campaign defaults.',
+    description: 'Organization name, contact details and defaults.',
     icon: 'cog-6-tooth',
     fields: [
       {
@@ -237,7 +237,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   {
     id: 'access',
     title: 'Teams & access',
-    description: 'Default role for new invites and tenant-wide MFA enforcement.',
+    description: 'Default role for new invites, and whether everyone must use two-step sign-in.',
     icon: 'user-group',
     fields: [
       {

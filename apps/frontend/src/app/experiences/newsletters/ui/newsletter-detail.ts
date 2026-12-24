@@ -130,6 +130,8 @@ export class NewsletterDetailComponent {
   protected readonly isCreatingList = signal(false);
   protected readonly isDuplicating = signal(false);
   protected readonly isResuming = signal(false);
+  /** What is being done to the scheduled newsletter. While one runs, neither can be started. */
+  protected readonly scheduleAction = signal<'send' | 'cancel' | null>(null);
   protected readonly emailExpanded = signal(false);
 
   // Resend to non-openers: dialog state + the approximate audience it will reach.
@@ -547,13 +549,16 @@ export class NewsletterDetailComponent {
       confirmText: 'Send newsletter',
       cancelText: 'Cancel',
     });
-    if (!confirmed) return;
+    if (!confirmed || this.scheduleAction()) return;
+    this.scheduleAction.set('send');
     try {
       await this.service.send(this.id());
       this.alertSvc.showSuccess(`"${name}" is queued to send.`);
       await this.load(this.id());
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the newsletter'));
+    } finally {
+      this.scheduleAction.set(null);
     }
   }
 
@@ -587,13 +592,16 @@ export class NewsletterDetailComponent {
       confirmText: 'Cancel schedule',
       cancelText: 'Keep schedule',
     });
-    if (!confirmed) return;
+    if (!confirmed || this.scheduleAction()) return;
+    this.scheduleAction.set('cancel');
     try {
       await this.service.cancelSchedule(this.id());
       this.alertSvc.showSuccess(`"${name}" is back in drafts`);
       await this.load(this.id());
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not cancel the schedule'));
+    } finally {
+      this.scheduleAction.set(null);
     }
   }
 

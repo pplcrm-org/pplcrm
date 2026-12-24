@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 
@@ -17,6 +17,7 @@ import { TokenService } from '../../../services/api/token-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { ExportsService } from '../../exports/services/exports-service';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
@@ -27,10 +28,10 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
  * Manager page into an "Imports N / Exports N" tabbed view — one history
  * surface for both, per the Wave 1E fold noted in sidebar-items.ts.
  */
-type HistoryTab = 'imports' | 'exports';
+const HISTORY_TABS = ['imports', 'exports'] as const;
 
-/** How long to wait between history refreshes while at least one import is still running. */
-const IMPORT_POLL_INTERVAL_MS = 4000;
+/** How long to wait between history refreshes while an import or export is still running. */
+const POLL_INTERVAL_MS = 4000;
 
 /**
  * How long after an import completes the address-locating note stays on the History page. The
@@ -62,7 +63,8 @@ export class ImportsPage {
    */
   private readonly user = this.auth.getUserSignal();
 
-  protected readonly tab = signal<HistoryTab>('imports');
+  private readonly tabs = injectTabInAddress(HISTORY_TABS);
+  protected readonly tab = this.tabs.tab;
 
   protected readonly historyTabs = computed<PcTabOption[]>(() => [
     { id: 'imports', label: 'Imports', badge: this.importsLoaded() ? this.itemCount() : undefined },
@@ -203,6 +205,10 @@ export class ImportsPage {
 
   // --- Exports tab ---
   protected readonly exportJobs = signal<DataExportRecordType[]>([]);
+  /** True while any listed export is still being prepared; see `hasActiveImports`. */
+  protected readonly hasActiveExports = computed(() =>
+    this.exportJobs().some((job) => job.status === 'pending' || job.status === 'processing'),
+  );
   /** Read when the tab is opened for the first time; see `importsLoaded`. */
   protected readonly exportsLoaded = signal(false);
   protected readonly exportCount = computed(() => this.exportJobs().length);
@@ -227,6 +233,11 @@ export class ImportsPage {
       this.breadcrumbs.setCrumbs([{ label: this.tab() === 'imports' ? 'Imports' : 'Exports' }]);
     });
 
+    // Also when a link opened the tab. The list is read again each time the tab is opened.
+    effect(() => {
+      if (this.tab() === 'exports') untracked(() => void this.loadExports());
+    });
+
     // Reset checkbox when dialog closes
     effect(() => {
       const item = this.pendingDelete();
@@ -238,11 +249,11 @@ export class ImportsPage {
       }
     });
 
-    // Poll only while an import is actually running: the effect starts the interval when an
-    // active import appears in the list and stops it as soon as none are left, so an idle
+    // Poll only while an import or export is actually running: the effect starts the interval when
+    // an active one appears in a list and stops it as soon as none are left, so an idle
     // history page makes no background requests.
     effect(() => {
-      if (this.hasActiveImports()) this.startPolling();
+      if (this.hasActiveImports() || this.hasActiveExports()) this.startPolling();
       else this.stopPolling();
     });
 
@@ -253,19 +264,16 @@ export class ImportsPage {
   }
 
   protected switchTab(tab: string): void {
-    if (tab !== 'imports' && tab !== 'exports') return;
-    this.tab.set(tab);
-    if (tab === 'exports') {
-      void this.loadExports();
-    }
+    this.tabs.open(tab);
   }
 
   private startPolling() {
     if (this.pollInterval) return;
-    this.pollInterval = setInterval(() => void this.pollStep(), IMPORT_POLL_INTERVAL_MS);
+    this.pollInterval = setInterval(() => void this.pollStep(), POLL_INTERVAL_MS);
   }
 
   private async pollStep(): Promise<void> {
+    if (this.hasActiveExports()) void this.pollExports();
     try {
       const list = await this.imports.list();
       this.items.set(list ?? []);
@@ -273,6 +281,15 @@ export class ImportsPage {
     } catch (err) {
       // Transient — the next tick retries; the effect stops the interval once nothing is active.
       console.error('Failed to poll imports status:', err);
+    }
+  }
+
+  /** Reads the exports again without the progress bar, so a finished file shows its Download button. */
+  private async pollExports(): Promise<void> {
+    try {
+      this.exportJobs.set((await this.exports.list()) ?? []);
+    } catch (err) {
+      console.error('Failed to poll exports status:', err);
     }
   }
 

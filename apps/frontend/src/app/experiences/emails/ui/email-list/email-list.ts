@@ -34,6 +34,23 @@ interface ContextMenuSection {
   items: ContextMenuItem[];
 }
 
+/**
+ * The email that takes the place of a removed one: the nearest one after it that is still listed, or
+ * the nearest one before it when it was the last. Found by id, because new mail may have moved the rows.
+ */
+function neighbourOf(
+  removedId: string,
+  listedIds: readonly string[],
+  emails: readonly EmailType[],
+): EmailType | undefined {
+  const position = listedIds.indexOf(removedId);
+  if (position < 0) return undefined;
+  const byId = new Map(emails.map((email) => [email.id, email]));
+  const candidates = [...listedIds.slice(position + 1), ...listedIds.slice(0, position).reverse()];
+  const nextId = candidates.find((id) => byId.has(id));
+  return nextId === undefined ? undefined : byId.get(nextId);
+}
+
 @Component({
   selector: 'pc-email-list',
   imports: [Icon, TimeAgoPipe],
@@ -132,9 +149,11 @@ export class EmailList {
     // The selected email, once it has appeared in the list. An email opened from a link is selected
     // before its folder has loaded, and may be older than the first page; neither means "removed".
     let listedSelection: string | null = null;
+    /** The emails that were listed together with it, in order. */
+    let listedIds: readonly string[] = [];
 
-    // Auto-select the first email when the folder changes or the current selection is removed. An
-    // email that a refresh dropped from the list while the user was reading it stays open: another
+    // Auto-select the first email when the folder changes, and the next one when the current selection
+    // is removed, so a folder can be worked through from top to bottom. An email that a refresh dropped from the list while the user was reading it stays open: another
     // email in its place would also empty the comment being typed.
     effect(() => {
       const folderId = this.store.currentSelectedFolderId();
@@ -159,19 +178,21 @@ export class EmailList {
       }
 
       if (folderId) {
-        // Auto-select the first email only if:
+        // Auto-select an email only if:
         // 1. The folder has changed and no email was chosen in it, OR
         // 2. The previously selected email is no longer in the list and is done with (e.g., deleted or closed).
         const currentSelectionStillExists = selectedId ? emails.some((e) => e.id === selectedId) : false;
 
         if (currentSelectionStillExists) {
           listedSelection = selectedId;
+          listedIds = emails.map((e) => e.id);
         } else if (
           selectedId ? selectedId === listedSelection && !this.store.staysOpenUnlisted(selectedId) : folderChanged
         ) {
           // Update the store directly — do NOT emit through emailSelected output, which would
           // trigger the parent's onEmail() and reset mobileView to 'detail' on every init.
-          this.store.selectEmail(emails[0]!);
+          const next = selectedId && !folderChanged ? neighbourOf(selectedId, listedIds, emails) : undefined;
+          this.store.selectEmail(next ?? emails[0]!);
         }
       }
     });

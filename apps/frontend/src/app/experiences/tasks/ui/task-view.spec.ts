@@ -121,6 +121,37 @@ describe('TaskView', () => {
     expect(component['task']().id).toBe('t1');
   });
 
+  // UX-18. A click on another page lost a typed comment or description without a question.
+  describe('leaving with typed text', () => {
+    it('leaves without a question when nothing was typed', async () => {
+      await taskLoaded('t1');
+      component['startEditingDetails']();
+      expect(component.canDeactivate()).toBe(true);
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+    });
+
+    it('names what would be lost, and stays when the user keeps editing', async () => {
+      await taskLoaded('t1');
+      mockDialogs.confirm.mockResolvedValue(false);
+      component['startEditingDetails']();
+      component['tempDetails'].set('<p>Call back</p>');
+      component['newComment'].set('Left a message');
+
+      expect(await component.canDeactivate()).toBe(false);
+      expect(mockDialogs.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'The description and comment you typed for Task 1 will be lost.' }),
+      );
+    });
+
+    it('does not ask about the text of a task that was just deleted', async () => {
+      await taskLoaded('t1');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component['newComment'].set('Left a message');
+      await component['deleteTask']();
+      expect(component.canDeactivate()).toBe(true);
+    });
+  });
+
   it('should reload the task when the id input changes (record navigation reuses the component)', async () => {
     await taskLoaded('t1');
     expect(mockTasks.getById).toHaveBeenCalledWith('t1');

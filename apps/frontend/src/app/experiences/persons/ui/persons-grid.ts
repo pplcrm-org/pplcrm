@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { Component, effect, inject, input, OnInit, output, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
@@ -37,11 +37,13 @@ import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { seatStatusShortLabelFor } from '../../households/services/household-areas';
+import { injectListMemberActions } from '../../lists/services/list-member-actions';
+import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { DATA_TYPE, PersonsService } from '../services/persons-service';
 
 @Component({
   selector: 'pc-persons-grid',
-  imports: [DataGrid, GrainTabs, Icon, ModalShell],
+  imports: [AddToListDialog, DataGrid, GrainTabs, Icon, ModalShell],
   templateUrl: './persons-grid.html',
   host: { class: 'block h-full' },
   providers: [
@@ -319,6 +321,19 @@ export class PersonsGrid implements OnInit {
   ];
 
   public listId = input<string | null>(null);
+
+  /** On a list's page: the name of the list when its members are chosen by hand, null for a smart list. */
+  public staticListName = input<string | null>(null);
+  public readonly listMembersChanged = output<void>();
+
+  protected readonly listMembers = injectListMemberActions({
+    object: 'people',
+    grid: () => this.grid(),
+    inline: this.inline,
+    listId: this.listId,
+    staticListName: this.staticListName,
+    changed: () => this.listMembersChanged.emit(),
+  });
 
   /** Grain total sentence for the header (spec §5): "{n} people total". */
   protected readonly totalSentence = signal<string | null>(null);

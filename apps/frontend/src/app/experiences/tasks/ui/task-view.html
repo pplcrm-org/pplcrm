@@ -167,6 +167,7 @@
 
           <div class="flex gap-2 mt-2">
             <input
+              aria-label="New subtask"
               class="input input-bordered input-sm grow"
               placeholder="Add a subtask..."
               [value]="subtaskName()"
@@ -240,6 +241,7 @@
           <!-- Comment Composer with User Mentions -->
           <div class="form-control relative mt-2 border-t border-base-200 pt-4">
             <textarea
+              aria-label="Write a comment"
               #taskComposer
               [value]="newComment()"
               placeholder="Write a comment... (use @ to mention colleagues, {{ submitComboHint }} to submit)"
@@ -345,12 +347,14 @@
 
           <div class="flex flex-col sm:flex-row gap-2 mt-2 border-t border-base-200 pt-4">
             <input
+              aria-label="File name"
               class="input input-bordered input-sm grow"
               placeholder="File name (e.g. report.pdf)"
               [value]="attName()"
               (input)="attName.set($any($event.target).value)"
             />
             <input
+              aria-label="File link (optional)"
               class="input input-bordered input-sm grow"
               placeholder="Link, optional (e.g. https://...)"
               [value]="attUrl()"
@@ -376,8 +380,12 @@
         <div class="p-6 flex flex-col gap-4">
           <!-- Status Dropdown Selector -->
           <div class="form-control w-full">
-            <label class="label pt-0"><span class="label-text pc-eyebrow">Status</span></label>
-            <select class="select select-bordered select-sm w-full font-medium" (change)="onStatusChange($event)">
+            <label for="task-view-status" class="label pt-0"><span class="label-text pc-eyebrow">Status</span></label>
+            <select
+              id="task-view-status"
+              class="select select-bordered select-sm w-full font-medium"
+              (change)="onStatusChange($event)"
+            >
               @for (s of statuses; track s) {
               <option [value]="s" [selected]="s === (t.status || 'todo')">{{ statusLabels[s] }}</option>
               }
@@ -386,8 +394,12 @@
 
           <!-- Priority Dropdown Selector -->
           <div class="form-control w-full">
-            <label class="label"><span class="label-text pc-eyebrow">Priority</span></label>
-            <select class="select select-bordered select-sm w-full font-medium" (change)="onPriorityChange($event)">
+            <label for="task-view-priority" class="label"><span class="label-text pc-eyebrow">Priority</span></label>
+            <select
+              id="task-view-priority"
+              class="select select-bordered select-sm w-full font-medium"
+              (change)="onPriorityChange($event)"
+            >
               @for (p of priorities; track p) {
               <option [value]="p" [selected]="p === (t.priority || 'medium')">{{ toTitleCase(p) }}</option>
               }
@@ -431,9 +443,15 @@
 
           <!-- Assigned User Selector -->
           <div class="form-control w-full">
-            <label class="label"><span class="label-text pc-eyebrow">Assigned to</span></label>
+            <label for="task-view-assigned-to" class="label"
+              ><span class="label-text pc-eyebrow">Assigned to</span></label
+            >
             <div class="flex gap-2">
-              <select class="select select-bordered select-sm grow font-medium" (change)="onAssignedChange($event)">
+              <select
+                id="task-view-assigned-to"
+                class="select select-bordered select-sm grow font-medium"
+                (change)="onAssignedChange($event)"
+              >
                 <option value="" [selected]="assignedTo() === ''">Unassigned</option>
                 @for (u of users(); track u.id) {
                 <option [value]="'' + u.id" [selected]="'' + u.id === assignedTo()">
@@ -447,8 +465,12 @@
 
           <!-- Associated Team Selector -->
           <div class="form-control w-full">
-            <label class="label"><span class="label-text pc-eyebrow">Team</span></label>
-            <select class="select select-bordered select-sm w-full font-medium" (change)="onTeamChange($event)">
+            <label for="task-view-team" class="label"><span class="label-text pc-eyebrow">Team</span></label>
+            <select
+              id="task-view-team"
+              class="select select-bordered select-sm w-full font-medium"
+              (change)="onTeamChange($event)"
+            >
               <option value="" [selected]="teamId() === ''">No team</option>
               @for (team of teamsList(); track team.id) {
               <option [value]="'' + team.id" [selected]="'' + team.id === teamId()">{{ team.name }}</option>

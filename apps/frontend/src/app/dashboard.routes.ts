@@ -574,6 +574,7 @@ export const dashboardRoutes: Routes = [
   {
     path: 'imports/new',
     loadComponent: () => import('./experiences/imports/ui/import-wizard').then((m) => m.ImportWizard),
+    canDeactivate: [unsavedChangesGuard],
     // Flat route that conceptually nests under the Imports tab of the history page.
     data: { breadcrumb: [{ label: 'Imports', route: '/imports' }, { label: 'New import' }] },
   },
@@ -586,9 +587,9 @@ export const dashboardRoutes: Routes = [
   },
   {
     // Wave 1E (spec §17): Exports folded into the Import/export History page's
-    // Exports tab — redirect the old standalone route rather than 404 stale links.
+    // Exports tab. The "your export is ready" email and notification still link here.
     path: 'exports',
-    redirectTo: '/imports',
+    redirectTo: '/imports?tab=exports',
     pathMatch: 'full',
   },
   {

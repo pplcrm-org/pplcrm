@@ -307,6 +307,7 @@
                   @if (editingName()) {
                   <div class="flex items-center gap-1">
                     <input
+                      aria-label="First name"
                       #firstNameInput
                       type="text"
                       class="input input-bordered input-xs w-20"
@@ -317,6 +318,7 @@
                       (keydown.escape)="cancelEditName()"
                     />
                     <input
+                      aria-label="Last name"
                       type="text"
                       class="input input-bordered input-xs w-20"
                       placeholder="Last name"

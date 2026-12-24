@@ -265,6 +265,22 @@ describe('EmailList selection', () => {
     fixture.detectChanges();
     expect(selectedId()).toBeNull();
   });
+
+  // UX-11. Closing an email in the middle of the folder jumped back to the first one.
+  it('opens the email after the removed one, and the one before it at the end of the list', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => email(`m${i + 1}`, `Subject ${i + 1}`));
+    const { emails, selectedId, fixture } = setup(ten, 'm6');
+    // New mail that arrived in the same refresh does not shift the choice.
+    emails.set([email('new', 'Just in'), ...ten.filter((e) => e.id !== 'm6')]);
+    fixture.detectChanges();
+    expect(selectedId()).toBe('m7');
+
+    selectedId.set('m10');
+    fixture.detectChanges();
+    emails.update((list) => list.filter((e) => e.id !== 'm10'));
+    fixture.detectChanges();
+    expect(selectedId()).toBe('m9');
+  });
 });
 
 describe('EmailList menu in Drafts', () => {

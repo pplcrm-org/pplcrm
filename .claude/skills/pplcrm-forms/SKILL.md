@@ -63,6 +63,15 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
 
+## Fields on the public pages
+
+- **Input type and autofill** come from `contactFieldInput(key)` (`libs/common/src/lib/contact-field-input.ts`).
+  The form page, the event page and the server-rendered donation page all use it, so a new contact field
+  goes in that table once.
+- **Checking before sending** on the form and event pages: `answerErrors()` and `focusFirstError()` in
+  `apps/frontend/src/app/shared/public-answers.ts`. The send button stays enabled; pressing it shows the
+  errors under the fields and puts the cursor in the first one.
+
 ## Non-obvious traps
 
 - **The public submit body is validated and then filtered to the form's own fields.**

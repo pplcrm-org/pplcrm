@@ -163,9 +163,7 @@ describe('EventFormComponent', () => {
 
     await component['save']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'This URL slug is already in use. Please choose a different one.',
-    );
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is in use. Try adding the date.');
     expect(mockEventsFrontendSvc.add).not.toHaveBeenCalled();
   });
 

@@ -60,6 +60,7 @@ describe('DataGrid bulk actions', () => {
               Promise.resolve({ rows: ALL.slice(o.startRow ?? 0, o.endRow ?? ALL.length), count: ALL.length }),
             abort: vi.fn(),
             attachTagToMany,
+            supportsTags: true,
             getById,
           },
         },
@@ -94,6 +95,35 @@ describe('DataGrid bulk actions', () => {
     await settle();
 
     expect(offered()).toContain('Zebra');
+  });
+
+  // UX-01. On Companies the button reported success and nothing was saved.
+  it('offers "Add tag" only for records that can carry tags', async () => {
+    const labels = (): string[] =>
+      [...el().querySelectorAll('pc-dg-bulk-bar button')].map((b) => b.textContent?.trim() ?? '');
+    await tick(0);
+    expect(labels()).toContain('Add tag');
+
+    Object.assign(TestBed.inject(AbstractAPIService), { supportsTags: false });
+    await tick(1);
+    expect(labels()).toContain('Export');
+    expect(labels()).not.toContain('Add tag');
+  });
+
+  // UX-02. "Add to list" and "Remove from list" are such actions.
+  it('gives an action of the page the ids of every ticked row, also of another page', async () => {
+    const run = vi.fn();
+    fixture.componentRef.setInput('bulkActions', [{ id: 'x', label: 'Add to list', icon: 'queue-list', run }]);
+    await tick(0);
+    grid.selectedIdSet.update((ids) => new Set([...ids, 'elsewhere']));
+    await settle();
+    const button = [...el().querySelectorAll<HTMLButtonElement>('pc-dg-bulk-bar button')].find(
+      (b) => b.textContent?.trim() === 'Add to list',
+    );
+    button?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(run.mock.calls[0]?.[0]).toContain('elsewhere');
   });
 
   // F4:GRID-6.

@@ -35,6 +35,7 @@ import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDe
               }
             </span>
             <input
+              [attr.aria-label]="row.campaign_name"
               type="checkbox"
               class="toggle toggle-primary toggle-sm"
               [checked]="row.status === 'subscribed'"

@@ -19,6 +19,12 @@ import { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPCService<T> {
   protected abstract readonly endpointName: keyof TRPCClient<TRPCRouter>;
 
+  /**
+   * Whether these records can carry tags. False unless the entity says otherwise, because most
+   * services answer `attachTag` without saving anything. The grid offers "Add tag" only when true.
+   */
+  public readonly supportsTags: boolean = false;
+
   public readonly refreshCount = signal(0);
 
   public triggerRefresh() {
@@ -90,9 +96,11 @@ export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPC
   /**
    * Attach one tag to many records. The default falls back to one mutation per id for entities
    * without a bulk endpoint; entities that have `attachTagToMany` (persons, households) override
-   * this with chunked single-round-trip calls.
+   * this with chunked single-round-trip calls. Refuses entities without tags, so that a caller
+   * never reports a tag that was not saved.
    */
   public async attachTagToMany(ids: string[], tag_name: string, type: 'tag' | 'issue' = 'tag'): Promise<void> {
+    if (!this.supportsTags) throw new Error(`"${String(this.endpointName)}" records cannot be tagged.`);
     for (const id of ids) {
       await this.attachTag(id, tag_name, type);
     }

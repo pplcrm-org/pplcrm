@@ -1,9 +1,19 @@
+import type { PcIconNameType } from '@icons/icons.index';
 import type { SortingState } from '@tanstack/table-core';
 
 export type SortDir = 'asc' | 'desc' | 'none';
 
 /** Row shape served by the grid APIs: a dynamic record keyed by column field. */
 export type GridRow = Record<string, unknown>;
+
+/** An action a page adds to the bar that appears when rows are selected. */
+export interface GridBulkAction {
+  icon: PcIconNameType;
+  id: string;
+  label: string;
+  /** Gets the ids of every selected row, also of those on other pages. */
+  run: (ids: string[]) => void;
+}
 
 export interface HeaderRef {
   column: {

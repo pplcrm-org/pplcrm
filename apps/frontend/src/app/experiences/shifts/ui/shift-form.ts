@@ -266,8 +266,8 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete event',
-      message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
+      title: 'Delete this shift?',
+      message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -277,7 +277,7 @@ export class ShiftFormComponent implements OnInit {
     try {
       await this.volunteerEventsSvc.delete(this.id()!);
       this.volunteerEventsSvc.triggerRefresh();
-      this.alerts.showSuccess('Event deleted');
+      this.alerts.showSuccess('Shift deleted');
       // The edits belonged to a record that is gone, so leaving must not ask about them.
       this.dirtyShiftIds.set(new Set());
       this.savedFields.set(this.selectedFields());
@@ -543,7 +543,7 @@ export class ShiftFormComponent implements OnInit {
     }
 
     if (this.slugUnique() === false) {
-      this.alerts.showError('This URL slug is already in use. Please choose a different one.');
+      this.alerts.showError('That address is in use. Try adding the date.');
       return false;
     }
 

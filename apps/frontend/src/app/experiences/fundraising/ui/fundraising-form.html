@@ -128,8 +128,11 @@
 
               <!-- Name -->
               <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Page Name *</label>
+                <label for="fundraising-form-page-name" class="label text-xs font-semibold py-1"
+                  >Page name <span class="text-error" aria-hidden="true">*</span></label
+                >
                 <input
+                  id="fundraising-form-page-name"
                   type="text"
                   [formField]="form.name"
                   class="input input-bordered w-full"
@@ -144,8 +147,9 @@
 
               <!-- Description -->
               <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Description</label>
+                <label for="fundraising-form-description" class="label text-xs font-semibold py-1">Description</label>
                 <textarea
+                  id="fundraising-form-description"
                   [formField]="form.description"
                   class="textarea textarea-bordered w-full"
                   rows="2"
@@ -160,11 +164,15 @@
 
               <!-- Redirect URL -->
               <div class="form-control">
-                <label class="label text-xs font-semibold py-1 flex items-center justify-between">
+                <label
+                  for="fundraising-form-redirect-url-after-payment-o"
+                  class="label text-xs font-semibold py-1 flex items-center justify-between"
+                >
                   <span>Redirect URL (After Payment)</span>
                   <span class="text-[10px] text-base-content/50 font-normal">Optional</span>
                 </label>
                 <input
+                  id="fundraising-form-redirect-url-after-payment-o"
                   type="url"
                   [formField]="form.redirect_url"
                   class="input input-bordered w-full"
@@ -182,8 +190,8 @@
 
               <!-- Status -->
               <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Status</label>
-                <select [formField]="form.status" class="select select-bordered w-full">
+                <label for="fundraising-form-status" class="label text-xs font-semibold py-1">Status</label>
+                <select id="fundraising-form-status" [formField]="form.status" class="select select-bordered w-full">
                   @if (loadedAsDraft()) {
                   <option value="draft">Draft</option>
                   }
@@ -270,7 +278,11 @@
                   No static lists of people yet. Donors can still be tagged below.
                 </p>
                 } @else {
-                <select class="select select-bordered select-sm w-full" (change)="handleListSelect($event)">
+                <select
+                  aria-label="Add donors to a list"
+                  class="select select-bordered select-sm w-full"
+                  (change)="handleListSelect($event)"
+                >
                   <option value="">Select a list to target</option>
                   @for (list of choosableLists(); track list.id) {
                   <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
@@ -326,23 +338,48 @@
 
               <div class="space-y-4">
                 <div class="form-control">
-                  <label class="label text-[11px] font-semibold py-0.5">
+                  <label for="fundraising-form-field" class="label text-[11px] font-semibold py-0.5">
                     {{ (isRecurring() ? monthlyAmountLabel() : amountLabel()) + ' *' }}
                   </label>
-                  <input type="number" class="input input-bordered input-sm w-full" placeholder="E.g. 50" disabled />
+                  <input
+                    id="fundraising-form-field"
+                    type="number"
+                    class="input input-bordered input-sm w-full"
+                    placeholder="E.g. 50"
+                    disabled
+                  />
                   <p class="mt-1 text-[11px] text-base-content/50">Give {{ limitsLabel() }}.</p>
                 </div>
                 <div class="form-control">
-                  <label class="label text-[11px] font-semibold py-0.5">First Name *</label>
-                  <input type="text" class="input input-bordered input-sm w-full" placeholder="E.g. John" disabled />
-                </div>
-                <div class="form-control">
-                  <label class="label text-[11px] font-semibold py-0.5">Last Name *</label>
-                  <input type="text" class="input input-bordered input-sm w-full" placeholder="E.g. Doe" disabled />
-                </div>
-                <div class="form-control">
-                  <label class="label text-[11px] font-semibold py-0.5">Email Address *</label>
+                  <label for="fundraising-form-first-name" class="label text-[11px] font-semibold py-0.5"
+                    >First Name *</label
+                  >
                   <input
+                    id="fundraising-form-first-name"
+                    type="text"
+                    class="input input-bordered input-sm w-full"
+                    placeholder="E.g. John"
+                    disabled
+                  />
+                </div>
+                <div class="form-control">
+                  <label for="fundraising-form-last-name" class="label text-[11px] font-semibold py-0.5"
+                    >Last Name *</label
+                  >
+                  <input
+                    id="fundraising-form-last-name"
+                    type="text"
+                    class="input input-bordered input-sm w-full"
+                    placeholder="E.g. Doe"
+                    disabled
+                  />
+                </div>
+                <div class="form-control">
+                  <label for="fundraising-form-email-address" class="label text-[11px] font-semibold py-0.5"
+                    >Email Address *</label
+                  >
+                  <input
+                    id="fundraising-form-email-address"
                     type="email"
                     class="input input-bordered input-sm w-full"
                     placeholder="john@example.com"
@@ -350,8 +387,11 @@
                   />
                 </div>
                 <div class="form-control">
-                  <label class="label text-[11px] font-semibold py-0.5">Street Address *</label>
+                  <label for="fundraising-form-street-address" class="label text-[11px] font-semibold py-0.5"
+                    >Street Address *</label
+                  >
                   <input
+                    id="fundraising-form-street-address"
                     type="text"
                     class="input input-bordered input-sm w-full"
                     placeholder="E.g. 123 Main St"
@@ -360,22 +400,48 @@
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                   <div class="form-control">
-                    <label class="label text-[11px] font-semibold py-0.5">City *</label>
-                    <input type="text" class="input input-bordered input-sm w-full" disabled />
+                    <label for="fundraising-form-city" class="label text-[11px] font-semibold py-0.5">City *</label>
+                    <input
+                      id="fundraising-form-city"
+                      type="text"
+                      class="input input-bordered input-sm w-full"
+                      disabled
+                    />
                   </div>
                   <div class="form-control">
-                    <label class="label text-[11px] font-semibold py-0.5">Zip / Postal *</label>
-                    <input type="text" class="input input-bordered input-sm w-full" disabled />
+                    <label for="fundraising-form-zip-postal" class="label text-[11px] font-semibold py-0.5"
+                      >Zip / Postal *</label
+                    >
+                    <input
+                      id="fundraising-form-zip-postal"
+                      type="text"
+                      class="input input-bordered input-sm w-full"
+                      disabled
+                    />
                   </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                   <div class="form-control">
-                    <label class="label text-[11px] font-semibold py-0.5">State / Province *</label>
-                    <input type="text" class="input input-bordered input-sm w-full" disabled />
+                    <label for="fundraising-form-state-province" class="label text-[11px] font-semibold py-0.5"
+                      >State / Province *</label
+                    >
+                    <input
+                      id="fundraising-form-state-province"
+                      type="text"
+                      class="input input-bordered input-sm w-full"
+                      disabled
+                    />
                   </div>
                   <div class="form-control">
-                    <label class="label text-[11px] font-semibold py-0.5">Country *</label>
-                    <input type="text" class="input input-bordered input-sm w-full" disabled />
+                    <label for="fundraising-form-country" class="label text-[11px] font-semibold py-0.5"
+                      >Country *</label
+                    >
+                    <input
+                      id="fundraising-form-country"
+                      type="text"
+                      class="input input-bordered input-sm w-full"
+                      disabled
+                    />
                   </div>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm w-full mt-2" disabled>
@@ -410,9 +476,12 @@
             </div>
 
             <div class="form-control">
-              <label class="label text-xs font-semibold py-1">Public Landing Page URL</label>
+              <label for="fundraising-form-public-landing-page-url" class="label text-xs font-semibold py-1"
+                >Public Landing Page URL</label
+              >
               <div class="flex gap-2">
                 <input
+                  id="fundraising-form-public-landing-page-url"
                   type="text"
                   [value]="formUrl()"
                   readonly

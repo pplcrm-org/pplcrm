@@ -74,9 +74,12 @@
         </button>
 
         <div class="form-control text-xs">
-          <label class="label font-semibold py-1">Public Landing Page URL</label>
+          <label for="form-view-public-landing-page-url" class="label font-semibold py-1"
+            >Public Landing Page URL</label
+          >
           <div class="flex gap-2">
             <input
+              id="form-view-public-landing-page-url"
               type="text"
               [value]="formUrl()"
               readonly
@@ -171,27 +174,52 @@
               @if (selectedFields().includes('first_name')) {
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">First name</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="First name" disabled />
+                <input
+                  aria-label="First name"
+                  type="text"
+                  class="input input-bordered input-xs"
+                  placeholder="First name"
+                  disabled
+                />
               </div>
               } @if (selectedFields().includes('last_name')) {
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">Last name</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="Last name" disabled />
+                <input
+                  aria-label="Last name"
+                  type="text"
+                  class="input input-bordered input-xs"
+                  placeholder="Last name"
+                  disabled
+                />
               </div>
               }
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">Email Address *</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="you@example.com" disabled />
+                <input
+                  aria-label="Email address"
+                  type="text"
+                  class="input input-bordered input-xs"
+                  placeholder="you@example.com"
+                  disabled
+                />
               </div>
               @if (selectedFields().includes('mobile')) {
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">Mobile / Phone</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="Phone number" disabled />
+                <input
+                  aria-label="Mobile / phone"
+                  type="text"
+                  class="input input-bordered input-xs"
+                  placeholder="Phone number"
+                  disabled
+                />
               </div>
               } @if (selectedFields().includes('notes')) {
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">Notes / Message</span>
                 <textarea
+                  aria-label="Notes / message"
                   class="textarea textarea-bordered textarea-xs"
                   placeholder="How can we help?"
                   disabled

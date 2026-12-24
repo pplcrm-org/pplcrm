@@ -155,7 +155,7 @@ export class ShiftViewComponent {
     if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('shift', this.event()?.name),
-      message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
+      message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -164,7 +164,7 @@ export class ShiftViewComponent {
     try {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
-      this.alertSvc.showSuccess('Event deleted');
+      this.alertSvc.showSuccess('Shift deleted');
       await this.router.navigate(['/events/shifts']);
     } catch (err) {
       const message =

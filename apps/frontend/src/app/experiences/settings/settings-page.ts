@@ -524,18 +524,18 @@ export class SettingsPage implements OnInit {
 
   protected async recomputeAddressFingerprints() {
     if (this.isFingerprintRecomputeCooldown()) {
-      this.alerts.showError('Fingerprints can only be recomputed once a month.');
+      this.alerts.showError('Addresses can be checked once a month.');
       return;
     }
 
     this.recomputingFingerprints.set(true);
     try {
       await this.householdsSvc.recomputeAddressFingerprints();
-      this.alerts.showSuccess('Background job queued to recompute address fingerprints.');
+      this.alerts.showSuccess('Checking addresses for duplicates. This can take a few minutes.');
       await this.loadLastFingerprintRecomputeTime();
     } catch (err) {
       this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Failed to trigger address fingerprint recomputation.',
+        err instanceof Error && err.message ? err.message : 'We couldn’t start the address check. Try again.',
       );
     } finally {
       this.recomputingFingerprints.set(false);

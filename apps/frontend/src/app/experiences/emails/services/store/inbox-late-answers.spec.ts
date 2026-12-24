@@ -297,7 +297,7 @@ describe('Inbox stores with late answers', () => {
     expect(svc['delete']).toHaveBeenCalledExactlyOnceWith('1', true);
   });
 
-  it('opens the first email left in Unassigned after the open one was marked as done', async () => {
+  it('opens the next email in Unassigned after the open one was marked as done', async () => {
     const server = [row(1), row(2), row(3)];
     svc['getEmails'].mockImplementation(() => Promise.resolve(server.filter((r) => r['status'] === 'open')));
     svc['setStatus'].mockImplementation((id: string, status: string) => {
@@ -312,7 +312,7 @@ describe('Inbox stores with late answers', () => {
     fixture.detectChanges();
     await store.updateEmailStatus('2', 'closed');
     fixture.detectChanges();
-    expect(store.currentSelectedEmailId()).toBe('1');
+    expect(store.currentSelectedEmailId()).toBe('3');
   });
 
   it('loads the page the user scrolled to during a refresh once the refresh has ended', async () => {

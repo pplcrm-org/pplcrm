@@ -31,6 +31,7 @@
     <label class="input w-full validator">
       <pc-icon [size]="4" name="user-circle" />
       <input
+        aria-label="Your first name"
         type="text"
         placeholder="Your first name"
         [formField]="form.first_name"
@@ -45,6 +46,7 @@
     <label class="input w-full validator">
       <pc-icon [size]="4" name="briefcase" />
       <input
+        aria-label="Organization name"
         type="text"
         placeholder="Organization name (or Self)"
         [formField]="form.organization"
@@ -64,6 +66,7 @@
     <label class="input w-full validator">
       <pc-icon [size]="4" name="at-symbol" />
       <input
+        aria-label="Email address"
         type="email"
         placeholder="Enter your email"
         [formField]="form.email"
@@ -190,7 +193,13 @@
     @if (showLocality()) {
     <label class="input w-full">
       <pc-icon [size]="4" name="home" />
-      <input type="text" placeholder="City or county" [formField]="officeForm.office_locality" class="grow w-full" />
+      <input
+        aria-label="City or county"
+        type="text"
+        placeholder="City or county"
+        [formField]="officeForm.office_locality"
+        class="grow w-full"
+      />
     </label>
     }
 
@@ -231,6 +240,7 @@
     <label class="input w-full">
       <pc-icon [size]="4" name="map-pin" />
       <input
+        [attr.aria-label]="seatLabel() + ' name (optional)'"
         type="text"
         [placeholder]="seatLabel() + ' name (optional)'"
         [formField]="officeForm.seat_name"
@@ -241,6 +251,7 @@
     <label class="input w-full">
       <pc-icon [size]="4" name="identification" />
       <input
+        aria-label="What the seat-holder is called (optional)"
         type="text"
         placeholder="What the seat-holder is called (optional)"
         list="pc-office-titles"
@@ -283,6 +294,7 @@
       <pc-icon [size]="4" name="map-pin" />
       <pc-address-autocomplete
         class="grow w-full"
+        ariaLabel="Organization address (optional)"
         placeholder="Organization address (optional)"
         [regionCodes]="addressRegionCodes()"
         [value]="contactData().organization_address"
@@ -293,6 +305,7 @@
     <label class="input w-full">
       <pc-icon [size]="4" name="phone" />
       <input
+        aria-label="Organization phone (optional)"
         type="tel"
         placeholder="Organization phone (optional)"
         [formField]="contactForm.organization_phone"
@@ -304,6 +317,7 @@
     <label class="input w-full validator">
       <pc-icon [size]="4" name="at-symbol" />
       <input
+        aria-label="Public contact email (optional)"
         type="email"
         placeholder="Public contact email (optional)"
         [formField]="contactForm.organization_contact_email"

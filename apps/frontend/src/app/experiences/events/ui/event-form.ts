@@ -398,7 +398,7 @@ export class EventFormComponent implements OnInit {
     }
 
     if (this.slugUnique() === false) {
-      this.alerts.showError('This URL slug is already in use. Please choose a different one.');
+      this.alerts.showError('That address is in use. Try adding the date.');
       return false;
     }
 

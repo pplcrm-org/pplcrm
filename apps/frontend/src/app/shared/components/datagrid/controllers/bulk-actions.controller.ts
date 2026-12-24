@@ -4,7 +4,7 @@ import { RecordListsService } from '@frontend/services/record-lists.service';
 import { SearchService } from '@frontend/services/api/search-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { DataGrid, RowOf } from '../datagrid';
-import { isRecord } from '../is-record';
+import { rowDisplayName } from '../row-display-name';
 import { DataGridActionsService, type GridExportTable } from '../services/actions.service';
 import { DataGridDataService } from '../services/data.service';
 import { GridStoreService } from '../services/grid-store.service';
@@ -42,22 +42,6 @@ export class BulkActionsController {
     return this.store.grid as unknown as DataGrid<keyof Models, unknown>;
   }
 
-  private getRowDisplayName(row: unknown): string {
-    if (!isRecord(row)) return 'Unnamed Record';
-    if (row['first_name'] !== undefined || row['last_name'] !== undefined) {
-      const parts = [row['first_name'], row['last_name']].filter(Boolean);
-      return parts.length ? parts.join(' ') : 'Unnamed Person';
-    }
-    if (row['street1'] !== undefined || row['street_num'] !== undefined) {
-      const parts = [row['street_num'], row['street1'], row['apt'], row['city']].filter(Boolean);
-      return parts.length ? parts.join(' ') : 'Unnamed Household';
-    }
-    if (row['name']) return String(row['name']);
-    if (row['display_name']) return String(row['display_name']);
-    if (row['id']) return `Record #${String(row['id'])}`;
-    return 'Unnamed Record';
-  }
-
   /** A ticked row with its fields. A row of another page is held as an id only, so its record is read. */
   private async withRecord(row: { id: string }): Promise<{ id: string } | null> {
     if (Object.keys(row).length > 1) return row;
@@ -86,8 +70,8 @@ export class BulkActionsController {
     if (!row1) return;
     const row2 = await this.withRecord(second);
     if (!row2) return;
-    const name1 = this.getRowDisplayName(row1);
-    const name2 = this.getRowDisplayName(row2);
+    const name1 = rowDisplayName(row1);
+    const name2 = rowDisplayName(row2);
 
     const primaryChoice = await this.dialogs.choose({
       title: 'Select primary record',
@@ -108,8 +92,8 @@ export class BulkActionsController {
 
     if (!primaryChoice) return;
 
-    const targetName = this.getRowDisplayName(primaryChoice.target);
-    const sourceName = this.getRowDisplayName(primaryChoice.source);
+    const targetName = rowDisplayName(primaryChoice.target);
+    const sourceName = rowDisplayName(primaryChoice.source);
 
     const base = `Are you sure you want to merge "${sourceName}" into "${targetName}"? This action will permanently delete "${sourceName}" and cannot be undone.`;
     const extra = svc.mergeWarning

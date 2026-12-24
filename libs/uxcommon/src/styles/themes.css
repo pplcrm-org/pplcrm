@@ -69,11 +69,17 @@
 
   /* Readable text shades of the feedback colours. The fills above are too light to be text on
      white (1.9 to 2.1:1), so words and small icons use these instead: each is at least 4.5:1 on
-     white and on its own 14% tint. The CRM's styles.css applies them to text-success and friends. */
+     white and on its own 14% tint. readable.css applies them to text-success and friends. */
   --color-success-text: #0f766e;
   --color-warning-text: #80600a;
   --color-info-text: #0369a1;
   --color-error-text: #b01f1d; /* error text on an error tint; plain error is fine on white */
+
+  /* Opacity of muted text and of field borders on base-100 and base-200, applied by readable.css.
+     Text stays at 4.5:1 or better, borders at 3:1 or better. */
+  --muted-text: 65%;
+  --muted-text-strong: 68%;
+  --field-border: 50%;
 
   /* Card outline and shadow for the CRM's .pc-panel. */
   --color-panel-line: #e3e6ea;
@@ -93,7 +99,7 @@
 
   --tooltip-bg: #333333;
   --tooltip-color: #eeeeee;
-  --color-placeholder: #9ca3af;
+  --color-placeholder: #6b7280;
 }
 
 @plugin "daisyui/theme" {
@@ -106,15 +112,14 @@
   /* Brand / accent */
   --color-primary: #3ea6ff; /* bright azure */
   --color-secondary: #20d7a7; /* teal pop (optional) */
-  --color-accent: #3ea6ff;
-  --color-accent-content: #0b1220; /* dark text on bright azure */
+  /* A quiet grey-blue. Cancel uses it, and must not look like the primary-coloured buttons. */
+  --color-accent: #9aa6bd;
+  --color-accent-content: #0b1220;
 
   /* Text ON a filled primary/secondary (button labels, badge text). Set explicitly
      because DaisyUI's derivation picked a near-white for both — oklch(96%) on the
      #3ea6ff primary is 2.2:1 and oklch(94%) on the #20d7a7 secondary is 1.6:1, well
-     under the 4.5:1 AA floor. The theme had already made this exact call one line
-     above for the accent, which is the same azure as the primary; primary and
-     secondary just never got the same treatment. Dark ink on a bright fill instead:
+     under the 4.5:1 AA floor. Dark ink on a bright fill instead:
      7.2:1 and 8.7:1. */
   --color-primary-content: #0b1220;
   --color-secondary-content: #04261d;
@@ -127,14 +132,12 @@
      oklch(97.807% .029 256.847) — near-white. Near-white text on a dark background
      halates (the light bleeds into the surrounding dark and the glyph edges soften),
      and this app's default size is 12px, where that is most visible. ~93% lightness
-     instead, which still leaves `text-base-content/50` — the app's most common
-     secondary-text opacity — at 4.6:1 against the base-100 page, above the 4.5:1 AA
-     floor for small text. Do not lower it further without recomputing that. */
+     instead. Muted text is this colour at --muted-text; readable.spec.ts checks the result. */
   --color-base-content: #e6ecf5;
 
   /* Input placeholders. Previously undefined here, so it fell through to the light
-     theme's #9ca3af (DaisyUI emits the light block under :where(:root) as well). That
-     was legible but a warm grey inside a cool-blue palette. 5.4:1 on base-100: clearly
+     theme's grey (DaisyUI emits the light block under :where(:root) as well), which is
+     a warm grey inside a cool-blue palette. 5.4:1 on base-100: clearly
      readable, clearly weaker than real entered text at 15.8:1. */
   --color-placeholder: #7e8ba3;
 
@@ -152,6 +155,11 @@
   --color-warning-text: #f59e0b;
   --color-info-text: #3ea6ff;
   --color-error-text: #ff8a8a;
+
+  /* See the light theme. */
+  --muted-text: 51%;
+  --muted-text-strong: 60%;
+  --field-border: 40%;
 
   /* Card outline for the CRM's .pc-panel. No shadow: a dark shadow is invisible on this page. */
   --color-panel-line: #1f3250;

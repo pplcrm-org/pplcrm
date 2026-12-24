@@ -28,7 +28,6 @@ import { CompaniesService } from '../services/companies-service';
         [colDefs]="col"
         [disableDelete]="false"
         [disableMerge]="false"
-        [disableBulkTag]="true"
         [disableView]="false"
         [disableExport]="true"
         [disableImport]="false"

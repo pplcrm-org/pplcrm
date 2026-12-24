@@ -166,3 +166,110 @@ describe('PublicFormComponent — post-submit redirect', () => {
     expect(show(true)).toBe(false);
   });
 });
+
+describe('PublicFormComponent — a visitor who cannot see the page', () => {
+  const fields = [
+    { key: 'full_name', label: 'Full name', type: 'text', on: true, required: true },
+    { key: 'email', label: 'Email', type: 'text', on: true, required: true, help: 'We reply here.' },
+    { key: 'mobile', label: 'Mobile phone', type: 'text', on: true, required: false },
+    {
+      key: 'help_with',
+      label: 'How can you help?',
+      type: 'checks',
+      on: true,
+      required: true,
+      options: ['Calls', 'Doors'],
+    },
+    { key: 'yard_sign', label: 'I would like a yard sign', type: 'checkbox', on: true, required: false },
+    { key: 'comments', label: 'Anything else?', type: 'area', on: true, required: false },
+  ];
+  const originalFetch = globalThis.fetch;
+  let fixture: ComponentFixture<PublicFormComponent>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const page = (): HTMLElement => fixture.nativeElement;
+
+  beforeEach(async () => {
+    fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ...FORM_CONFIG, form: { ...FORM_CONFIG.form, fields } }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await TestBed.configureTestingModule({
+      imports: [PublicFormComponent],
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (): string => 'join-us' } } } }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(PublicFormComponent);
+    document.body.appendChild(page()); // focus only works on attached elements
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    page().remove();
+    globalThis.fetch = originalFetch;
+  });
+
+  const control = (label: string): HTMLInputElement => {
+    const found = Array.from(page().querySelectorAll('label')).find((el) => el.textContent?.trim().startsWith(label));
+    const el = found && page().querySelector<HTMLInputElement>(`#${found.htmlFor}`);
+    if (!el) throw new Error(`No control for ${label}`);
+    return el;
+  };
+  const describedBy = (el: Element | null): string =>
+    (el?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+      .join(' ');
+  const answer = (label: string, value: string): void => {
+    control(label).value = value;
+    control(label).dispatchEvent(new Event('input'));
+  };
+  const submit = async (): Promise<void> => {
+    page()
+      .querySelector('form')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+  };
+
+  it('connects every label, says what is required, and groups the checkboxes', () => {
+    expect(control('Full name').getAttribute('aria-required')).toBe('true');
+    expect(control('Anything else?').tagName).toBe('TEXTAREA');
+    expect(control('Anything else?').getAttribute('aria-required')).toBe('false');
+    expect(describedBy(control('Email'))).toBe('We reply here.');
+
+    const group = page().querySelector('fieldset');
+    expect(group?.querySelector('legend')?.textContent).toContain('How can you help?');
+    expect(group?.querySelector('legend')?.textContent).toContain('(required)');
+    expect(group?.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+  });
+
+  it('offers saved contact details and the right keyboard', () => {
+    expect([control('Email').type, control('Email').autocomplete]).toEqual(['email', 'email']);
+    expect([control('Mobile phone').type, control('Mobile phone').autocomplete]).toEqual(['tel', 'tel']);
+    expect(control('Full name').autocomplete).toBe('name');
+  });
+
+  it('moves the cursor to the first empty required field, connected to its error', async () => {
+    await submit();
+    expect(document.activeElement).toBe(control('Full name'));
+    expect(control('Full name').getAttribute('aria-invalid')).toBe('true');
+    expect(describedBy(control('Full name'))).toBe('Full name is required.');
+    expect(fetchMock).toHaveBeenCalledTimes(1); // the form itself, no submission
+  });
+
+  it('moves the cursor to an incomplete email address and does not send it', async () => {
+    answer('Full name', 'Robin Park');
+    answer('Email', 'robin@');
+    page().querySelector<HTMLInputElement>('fieldset input')?.click();
+    await submit();
+    expect(document.activeElement).toBe(control('Email'));
+    expect(describedBy(control('Email'))).toContain('Enter a complete email address');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves the cursor into a group of checkboxes that needs a choice', async () => {
+    answer('Full name', 'Robin Park');
+    answer('Email', 'robin@example.com');
+    await submit();
+    expect(document.activeElement).toBe(page().querySelector('fieldset input'));
+    expect(describedBy(document.activeElement)).toBe('How can you help? is required.');
+  });
+});

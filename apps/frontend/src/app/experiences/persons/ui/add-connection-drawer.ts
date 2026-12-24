@@ -43,6 +43,7 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
           } @else {
             <div class="relative">
               <input
+                aria-label="Search by name or email"
                 type="text"
                 class="input input-bordered w-full pr-10 text-sm"
                 placeholder="Type a name or email..."
@@ -87,8 +88,14 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
 
         <!-- Relation type -->
         <div class="flex flex-col gap-1.5">
-          <label i18n class="text-sm font-semibold text-base-content/80">Relationship type</label>
-          <select class="select select-bordered w-full text-sm" (change)="onRelationTypeChange($event)">
+          <label for="add-connection-drawer-relationship-type" i18n class="text-sm font-semibold text-base-content/80"
+            >Relationship type</label
+          >
+          <select
+            id="add-connection-drawer-relationship-type"
+            class="select select-bordered w-full text-sm"
+            (change)="onRelationTypeChange($event)"
+          >
             <!-- Current value on the option, not on the select: a [value] binding on the
                  select runs before @for has made any options, so the browser falls back to
                  the first one — the drawer would read "Referred by" while it saved
@@ -102,8 +109,11 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
         <!-- Custom label (shown when type = 'custom') -->
         @if (relationType() === 'custom') {
           <div class="flex flex-col gap-1.5">
-            <label i18n class="text-sm font-semibold text-base-content/80">Custom label</label>
+            <label for="add-connection-drawer-custom-label" i18n class="text-sm font-semibold text-base-content/80"
+              >Custom label</label
+            >
             <input
+              id="add-connection-drawer-custom-label"
               type="text"
               class="input input-bordered w-full text-sm"
               placeholder="e.g. Major donor contact, Advisor..."
@@ -122,6 +132,7 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
             <span i18n class="text-xs text-base-content/50">Shows on both profiles with ↔ indicator</span>
           </div>
           <input
+            aria-label="Mutual connection"
             type="checkbox"
             class="toggle toggle-sm toggle-primary"
             [checked]="isMutual()"
@@ -131,10 +142,11 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
 
         <!-- Notes -->
         <div class="flex flex-col gap-1.5">
-          <label class="text-sm font-semibold text-base-content/80"
+          <label for="add-connection-drawer-notes-optional" class="text-sm font-semibold text-base-content/80"
             >Notes <span i18n class="text-base-content/40 font-normal">(optional)</span></label
           >
           <textarea
+            id="add-connection-drawer-notes-optional"
             class="textarea textarea-bordered w-full text-sm resize-none"
             rows="3"
             placeholder="Add context about this connection..."

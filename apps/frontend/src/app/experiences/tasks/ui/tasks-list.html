@@ -79,7 +79,10 @@
       <div class="pc-panel divide-y divide-base-200">
         @for (t of group.rows; track t.id) { @let badge = slaBadge(t); @let reason = waitingReason(t); @let assignee =
         assigneeName(t.assigned_to);
-        <div class="flex items-center gap-3 py-3 px-4 text-xs" [class.animate-saved-flash]="isFlashed(t.id)">
+        <div
+          class="hover:bg-base-300/40 flex items-center gap-3 px-4 py-3 text-xs first:rounded-t-xl last:rounded-b-xl"
+          [class.animate-saved-flash]="isFlashed(t.id)"
+        >
           <button
             type="button"
             class="btn btn-ghost btn-xs btn-circle shrink-0"

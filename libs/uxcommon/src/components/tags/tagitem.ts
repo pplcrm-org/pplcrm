@@ -64,13 +64,17 @@ export class TagItem {
   private computeTextColor(hex: string | null): string | null {
     if (!hex) return null;
     const rgb = this.hexToRgb(hex);
-    if (!rgb) return '#f9fafb';
+    if (!rgb) return '#ffffff';
     const [r = 0, g = 0, b = 0] = rgb.map((v) => v / 255);
     const [rLin = 0, gLin = 0, bLin = 0] = [r, g, b].map((v) =>
       v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4),
     );
     const luminance = 0.2126 * rLin + 0.7152 * gLin + 0.0722 * bLin;
-    return luminance > 0.5 ? '#111827' : '#f9fafb';
+    // Contrast with black and with white. Pure black and white, because with those one of the two is
+    // at least 4.5:1 on any colour.
+    const withBlack = (luminance + 0.05) / 0.05;
+    const withWhite = 1.05 / (luminance + 0.05);
+    return withBlack >= withWhite ? '#000000' : '#ffffff';
   }
 
   private hexToRgb(hex: string): [number, number, number] | null {

@@ -117,7 +117,7 @@ describe('AlertService', () => {
     });
   });
 
-  it('keeps errors and warnings on screen longer than other toasts', () => {
+  it('keeps a warning longer than other toasts, and an error until it is closed', () => {
     service.showError('Could not save');
     service.showWarn('Check the date');
     vi.advanceTimersByTime(DEFAULT_DURATION_MS + EXIT_ANIMATION_MS);
@@ -126,8 +126,80 @@ describe('AlertService', () => {
     vi.advanceTimersByTime(3000 + EXIT_ANIMATION_MS);
     expect(service.getAlerts().map((a) => a.type)).toEqual(['error']);
 
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    expect(service.getAlerts()).toHaveLength(1);
+
+    service.dismiss(service.getAlerts()[0].id);
+    vi.advanceTimersByTime(EXIT_ANIMATION_MS);
     expect(service.getAlerts()).toHaveLength(0);
+  });
+
+  it('makes room by dropping a toast that would have gone by itself before an open error', () => {
+    service.showError('Could not save');
+    service.showInfo('two');
+    service.showInfo('three');
+    service.showInfo('four');
+    expect(service.getAlerts().map((a) => a.text)).toEqual(['four', 'three', 'Could not save']);
+  });
+
+  it('never shows more than three errors', () => {
+    for (const text of ['one', 'two', 'three', 'four']) service.showError(text);
+    expect(service.getAlerts().map((a) => a.text)).toEqual(['four', 'three', 'two']);
+  });
+
+  it('stops the timer while a toast is in use and then goes on with the time that was left', () => {
+    service.showWarn('Check the date');
+    const { id } = service.getAlerts()[0];
+    vi.advanceTimersByTime(2000);
+    service.pause(id);
+    vi.advanceTimersByTime(60_000);
+    expect(service.getAlerts()[0].visible()).toBe(true);
+
+    service.resume(id);
+    vi.advanceTimersByTime(3999);
+    expect(service.getAlerts()[0].visible()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(service.getAlerts()[0].visible()).toBe(false);
+  });
+
+  it('gives an error no timer when the pointer leaves it', () => {
+    service.showError('Could not save');
+    const { id } = service.getAlerts()[0];
+    service.pause(id);
+    service.resume(id);
+    vi.advanceTimersByTime(60_000);
+    expect(service.getAlerts()[0].visible()).toBe(true);
+  });
+
+  describe('a toast with a button', () => {
+    it('stays for at least eight seconds', () => {
+      service.showSuccess('Marked done.', { label: 'Undo', run: vi.fn() });
+      vi.advanceTimersByTime(7999);
+      expect(service.getAlerts()[0].visible()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(service.getAlerts()[0].visible()).toBe(false);
+    });
+
+    it('runs its action once, however often the button is pressed', () => {
+      const run = vi.fn();
+      service.showSuccess('Marked done.', { label: 'Undo', run });
+      const { id } = service.getAlerts()[0];
+      service.runAction(id);
+      service.runAction(id);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(service.getAlerts()[0].visible()).toBe(false);
+    });
+
+    it('is not merged with the same text, so each Undo belongs to its own change', () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      service.showSuccess('Marked done.', { label: 'Undo', run: first });
+      service.showSuccess('Marked done.', { label: 'Undo', run: second });
+      expect(service.getAlerts()).toHaveLength(2);
+      service.runAction(service.getAlerts()[1].id);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a repeat as a new toast when the first is already fading out', () => {

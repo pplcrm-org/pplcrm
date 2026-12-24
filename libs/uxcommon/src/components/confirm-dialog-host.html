@@ -10,6 +10,7 @@
     <p class="pt-4 pb-6 whitespace-pre-line">{{ state()!.message }}</p>
     } @if (state()!.type === 'prompt') {
     <input
+      [attr.aria-label]="state()!.title"
       [placeholder]="state()!.inputPlaceholder || ''"
       class="input input-bordered w-full mb-4"
       [value]="promptValue()"

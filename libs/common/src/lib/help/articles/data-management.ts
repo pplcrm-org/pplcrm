@@ -126,7 +126,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
         kind: 'p',
-        text: 'Large exports run in the background. Find their status under **Import / export → Exports**. Download the file when it is ready. A small export that downloaded directly to your browser may only have a history entry.',
+        text: 'Large exports run in the background. Find their status under **Import / export → Exports**. The status updates by itself, and the email you get when the file is ready links to this tab. Download the file when it is ready. A small export that downloaded directly to your browser may only have a history entry.',
       },
       {
         kind: 'p',

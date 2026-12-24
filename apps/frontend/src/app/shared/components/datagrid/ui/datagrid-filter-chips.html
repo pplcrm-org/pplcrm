@@ -45,6 +45,8 @@
     >
       <select
         class="select select-bordered select-xs w-full"
+        aria-label="Field"
+        i18n-aria-label="@@datagrid.pills.addFilter.fieldAria"
         (change)="grid.selectAddFilterField($any($event.target).value)"
       >
         <option
@@ -61,6 +63,8 @@
       </select>
       <select
         class="select select-bordered select-xs w-full"
+        aria-label="Condition"
+        i18n-aria-label="@@datagrid.pills.addFilter.opAria"
         (change)="grid.addFilterOp.set($any($event.target).value)"
       >
         @for (op of grid.addFilterOperators(); track op.value) {
@@ -93,6 +97,8 @@
         step="1"
         class="input input-bordered input-xs w-full"
         placeholder="Value"
+        aria-label="Value"
+        i18n-aria-label="@@datagrid.pills.addFilter.valueAria"
         i18n-placeholder="Datagrid|Add-filter value placeholder@@datagrid.pills.addFilter.value"
         [value]="grid.addFilterValue()"
         (input)="grid.addFilterValue.set($any($event.target).value)"
@@ -150,7 +156,7 @@
         [maxHeight]="14"
         (selectAll)="grid.selectAllTags()"
         (clearVisible)="grid.clearAllTagsVisible()"
-        (toggle)="grid.toggleTagFilter($event.value, $event.checked)"
+        (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
       />
       <p
         class="mt-1 border-t border-base-200 px-1 pt-1.5 text-[11px] leading-snug text-base-content/50"
@@ -190,7 +196,7 @@
         [maxHeight]="14"
         (selectAll)="grid.selectAllIssues()"
         (clearVisible)="grid.clearAllIssuesVisible()"
-        (toggle)="grid.toggleIssueFilter($event.value, $event.checked)"
+        (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
       />
       <p
         class="mt-1 border-t border-base-200 px-1 pt-1.5 text-[11px] leading-snug text-base-content/50"

@@ -191,8 +191,11 @@ describe('CampaignFormComponent', () => {
       setOffice({ jurisdiction: 'ca_municipal', office_region: 'ON', office_locality: 'Toronto' });
 
       expect(component['officeTitles']()).toContain('Councillor');
+      expect(component['form']().dirty()).toBe(false);
       component['useOfficeTitle']('Councillor');
       expect(component['payload']().office_title).toBe('Councillor');
+      // UX-17. Without this, Save stayed off and leaving the page lost the title without asking.
+      expect(component['form'].office_title().dirty()).toBe(true);
     });
   });
 

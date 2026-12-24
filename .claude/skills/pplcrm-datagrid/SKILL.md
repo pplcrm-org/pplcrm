@@ -30,7 +30,6 @@ providers: [
 Template: `<pc-datagrid title="Teams" [colDefs]="col" [disableDelete]="false" [disableView]="false"
 [addRoute]="'add'" plusIcon="add-group">`. Toolbar features are opt-in/out via inputs —
 `disableDelete`/`disableView`/`disableExport`/`disableImport`/`disableMerge`/`disableRefresh`,
-`disableBulkTag` (leaves "Add tag" out of the bulk bar; set it when the records have no tags, as Companies does),
 `allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon`,
 `showColumnsButton` (the toolbar Columns picker; off for fixed-column grids like Donations),
 `showQueryBuilder` (the Advanced-query-builder entry points; off keeps simple filters) — read the
@@ -42,6 +41,13 @@ failure messages) and `pageSize` over `DEFAULT_DATA_GRID_CONFIG` (`datagrid.toke
 create button derives its label from it as **"New {noun}"** ("New person", "New household");
 without it the button says just "New" (a UX-guidelines violation, §4b). The same nouns feed
 the export menu label and bulk-action messages.
+
+**The bulk bar offers "Add tag" only when the entity service sets `supportsTags = true`**
+(`AbstractAPIService`, false by default; People and Households set it).
+
+**The toolbar search text belongs to one list.** `SearchService.showList()` clears it when another
+list is shown and restores it when returning from a list's own detail page, so a term typed on
+People never filters Donations.
 
 Simple grid: `teams-grid.ts`. Full-featured grid (tag options, custom delete confirm, loading
 gate): `persons-grid.ts`. Every grid's `(importCSV)` handler navigates to the shared CSV import
@@ -169,6 +175,13 @@ snapshot the same way or undo will skip your change. Rows with `deletable: false
 to `name` (`shouldBlockEdit`).
 
 ## Selection, bulk actions, and the grid→detail handoff
+
+A page adds its own action to the selection bar with the `[bulkActions]` input (`GridBulkAction` in
+`types.ts`: `id`, `label`, `icon`, `run(ids)`). `run` gets the ids of every selected row, also of
+rows on other pages. "Add to list" is one.
+
+A row is named by `rowDisplayName()` (`row-display-name.ts`) wherever text must say which row is meant,
+e.g. its checkbox ("Select Priya Sharma") and the delete question.
 
 Selection state is a `selectedIdSet` in `GridStoreService`; `selectAllMatching()` asks the
 backend for **all ids matching the current filters** (not just the page), enabling the

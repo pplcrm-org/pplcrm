@@ -120,9 +120,19 @@
   <pc-tabs [tabs]="listTabs()" [(activeTab)]="activeTab">
     <pc-tab-panel id="members" [activeTab]="activeTab()">
       @if (isPeople()) {
-      <pc-persons-grid [listId]="id()" [inline]="true"></pc-persons-grid>
+      <pc-persons-grid
+        [listId]="id()"
+        [inline]="true"
+        [staticListName]="staticListName()"
+        (listMembersChanged)="onMembersChanged()"
+      ></pc-persons-grid>
       } @else {
-      <pc-households-grid [listId]="id()" [inline]="true"></pc-households-grid>
+      <pc-households-grid
+        [listId]="id()"
+        [inline]="true"
+        [staticListName]="staticListName()"
+        (listMembersChanged)="onMembersChanged()"
+      ></pc-households-grid>
       }
     </pc-tab-panel>
 

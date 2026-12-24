@@ -824,7 +824,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('Mock subscription has been canceled.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to cancel mock plan.');
+      this.alerts.showError(err instanceof Error && err.message ? err.message : 'We couldn’t cancel the plan.');
     } finally {
       end();
     }

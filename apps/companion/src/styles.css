@@ -8,6 +8,9 @@
    truth in libs/uxcommon. */
 @import '../../../libs/uxcommon/src/styles/themes.css';
 
+/* Readable text, label and field-border colours, shared with the CRM. */
+@import '../../../libs/uxcommon/src/styles/readable.css';
+
 html,
 body {
   height: 100vh;
@@ -25,4 +28,9 @@ body {
 /* Every tap target in the companion is at least 44px (spec §2 accessibility). */
 .btn {
   min-height: 2.75rem;
+}
+
+/* The section tabs at the bottom of the canvass page. Messages (pc-alerts) appear above them. */
+:root:has(.pc-bottom-bar) {
+  --pc-bottom-bar: 3.5rem;
 }

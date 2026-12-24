@@ -1,6 +1,7 @@
 import { Service, inject } from '@angular/core';
 import {
   AddListType,
+  ChangeListMembersType,
   ExportCsvInputType,
   ExportCsvResponseType,
   QueueExportInputType,
@@ -82,6 +83,16 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
 
   public getById(id: string, context?: { skipErrorHandler: boolean }) {
     return context ? this.api.lists.getById.query(id, { context }) : this.api.lists.getById.query(id);
+  }
+
+  /** Put people or households on a static list. The caller shows a failure itself. */
+  public addMembers(input: ChangeListMembersType) {
+    return this.api.lists.addMembers.mutate(input, { context: { skipErrorHandler: true } });
+  }
+
+  /** Take people or households off a static list; the records stay. The caller shows a failure itself. */
+  public removeMembers(input: ChangeListMembersType) {
+    return this.api.lists.removeMembers.mutate(input, { context: { skipErrorHandler: true } });
   }
 
   public getMembersHouseholds(list_id: string) {

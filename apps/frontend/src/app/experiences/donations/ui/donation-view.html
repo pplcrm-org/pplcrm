@@ -251,8 +251,8 @@
                       <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">
                         Replace
                       </button>
-                      <button class="btn btn-ghost btn-xs text-error" [disabled]="acting()" (click)="cancelReceipt(r)">
-                        Cancel
+                      <button class="btn btn-outline btn-error btn-xs" [disabled]="acting()" (click)="cancelReceipt(r)">
+                        Cancel receipt
                       </button>
                       } @else if (r.reissue_required || r.status === 'cancelled') {
                       <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">

@@ -272,6 +272,19 @@ export class ListsRepo extends BaseRepository<'lists'> {
     return this.refreshBasisQuery(trx, input).forNoKeyUpdate().executeTakeFirst();
   }
 
+  /** Record who changed a list, and when, for a change to its members and not to the list row itself. */
+  public async markChanged(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('lists')
+      .set({ updated_at: new Date(), updatedby_id: input.user_id })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
   private refreshBasisQuery(db: Kysely<Models>, input: { tenant_id: string; id: string }) {
     return db
       .selectFrom('lists')

@@ -42,10 +42,11 @@
     <div class="flex-1 overflow-y-auto space-y-3 pr-1">
       @for (field of panelFields(); track field) {
       <div class="form-control">
-        <label class="label py-0"><span class="label-text font-medium">{{ labelFor()(field) }}</span></label>
+        <div class="label py-0"><span class="label-text font-medium">{{ labelFor()(field) }}</span></div>
         <div class="flex gap-2 mt-1">
           <select
             class="select select-bordered select-xs w-28"
+            [attr.aria-label]="labelFor()(field) + ' condition'"
             (change)="changeOp.emit({ field, op: $any($event.target).value })"
           >
             @for (op of operatorsFor()(field); track op.value) {
@@ -61,6 +62,7 @@
           @if (optionsFor()(field)?.length) {
           <select
             class="select select-bordered select-xs flex-1"
+            [attr.aria-label]="labelFor()(field) + ' value'"
             (change)="changeValue.emit({ field, value: $any($event.target).value })"
           >
             <option value="" [selected]="!panelFilters()[field]?.value">Any</option>
@@ -75,6 +77,7 @@
             min="0"
             step="1"
             placeholder="Value"
+            [attr.aria-label]="labelFor()(field) + ' value'"
             (input)="changeValue.emit({ field, value: $any($event.target).value })"
             [value]="$any(panelFilters())[field]?.value || ''"
           />

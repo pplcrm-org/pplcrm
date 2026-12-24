@@ -557,6 +557,61 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
     });
   });
 
+  describe('undo', () => {
+    /** Presses the button of the one message that was shown. */
+    const pressUndo = async (alerts: { showSuccess: ReturnType<typeof vi.fn> }): Promise<void> => {
+      expect(alerts.showSuccess).toHaveBeenCalledTimes(1);
+      const [, action] = alerts.showSuccess.mock.calls[0] as [string, { label: string; run: () => void }];
+      expect(action.label).toBe('Undo');
+      action.run();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    it('of Mark as done opens the email again, also when the folder no longer lists it', async () => {
+      const { store, state, folders, svc, alerts } = buildStore();
+      await store.updateEmailStatus(ROW_ID, 'closed');
+      expect(alerts.showSuccess.mock.calls[0]?.[0]).toBe('Marked done.');
+      state.removeEmail(ROW_ID);
+      folders.refreshFolder.mockClear();
+
+      await pressUndo(alerts);
+      expect(svc.setStatus).toHaveBeenLastCalledWith(ROW_ID, 'open');
+      expect(folders.refreshFolder).toHaveBeenCalledWith(OPEN_FOLDER);
+    });
+
+    it('is not offered for reopening an email, or when the server refused', async () => {
+      const { store, svc, alerts } = buildStore();
+      await store.updateEmailStatus(ROW_ID, 'open');
+      svc.setStatus.mockRejectedValue(new Error('no'));
+      await expect(store.updateEmailStatus(ROW_ID, 'closed')).rejects.toThrow();
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('that fails says so', async () => {
+      const { store, svc, alerts } = buildStore();
+      await store.updateEmailStatus(ROW_ID, 'closed');
+      svc.setStatus.mockRejectedValue(new Error('The server refused'));
+      await pressUndo(alerts);
+      expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('The server refused');
+    });
+
+    it('of a delete brings the email back from Trash', async () => {
+      const { store, svc, alerts } = buildStore();
+      svc.restoreFromTrash.mockResolvedValue(1);
+      await store.deleteEmail(ROW_ID);
+      expect(alerts.showSuccess.mock.calls[0]?.[0]).toBe('Moved to Trash.');
+
+      await pressUndo(alerts);
+      expect(svc.restoreFromTrash).toHaveBeenCalledExactlyOnceWith([ROW_ID]);
+    });
+
+    it('is not offered for deleting for good', async () => {
+      const { store, alerts } = buildStore();
+      await store.deleteEmail(ROW_ID, { permanent: true });
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+  });
+
   describe('saveDraft', () => {
     const DRAFT = { to: ['ada@example.org'], cc: [], bcc: [], subject: 'Volunteer shift', html: '<p>Hello</p>' };
 

@@ -129,8 +129,10 @@
             <a [routerLink]="['/users', row.id]"><pc-icon name="eye" [size]="4"></pc-icon> View profile</a>
           </li>
           <li>
-            <button type="button" (click)="sendPasswordReset(row)">
-              <pc-icon name="lock-closed" [size]="4"></pc-icon> Send password reset
+            <button type="button" [disabled]="resettingIds().has(row.id)" (click)="sendPasswordReset(row)">
+              @if (resettingIds().has(row.id)) {
+              <span class="loading loading-spinner loading-xs"></span>
+              } @else { <pc-icon name="lock-closed" [size]="4"></pc-icon> } Send password reset
             </button>
           </li>
         </pc-row-actions>

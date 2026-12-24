@@ -148,6 +148,7 @@
         (blur)="touchedAddress.set(true)"
       />
       <input
+        aria-label="Unit / apt (optional)"
         id="rd-apt"
         type="text"
         class="input input-bordered w-full text-sm"
@@ -157,6 +158,7 @@
       />
       <div class="grid grid-cols-2 gap-2">
         <input
+          aria-label="City"
           id="rd-city"
           type="text"
           class="input input-bordered w-full text-sm"
@@ -167,6 +169,7 @@
           (blur)="touchedAddress.set(true)"
         />
         <input
+          aria-label="Province / state"
           id="rd-province"
           type="text"
           class="input input-bordered w-full text-sm"
@@ -177,6 +180,7 @@
           (blur)="touchedAddress.set(true)"
         />
         <input
+          aria-label="Postal code"
           id="rd-postal"
           type="text"
           class="input input-bordered w-full text-sm"
