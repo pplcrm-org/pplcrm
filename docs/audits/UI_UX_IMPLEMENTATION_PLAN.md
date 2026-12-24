@@ -190,6 +190,7 @@ All packages are small and independent. This phase corrects the places where the
 
 - One test that counts the patterns listed in UX-50 and compares them with a stored number. The number may only go down.
 - Do this before packages 6.1 and 6.4, so their progress is measured.
+- **Changed on 2026-12-24 (owner):** the test now counts only hand-built dialogs and focus-based menus. The counts of text sizes, date formats, button styles, panels and small headings were removed: they check appearance, not behaviour.
 
 ---
 
