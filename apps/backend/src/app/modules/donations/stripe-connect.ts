@@ -205,6 +205,10 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
  * Express dashboard UX, Stripe owns loss liability, and the campaign pays Stripe's processing fees
  * directly (`fees.payer: 'account'`), which keeps the platform's application fee (env
  * DONATIONS_PLATFORM_FEE_PERCENT) as clean margin.
+ *
+ * Gifts are direct charges and use only `card_payments`, but Stripe refuses that capability unless
+ * `transfers` is requested with it. Creating accounts this way (POST /v1/accounts) also needs
+ * "Accounts v1 support" switched on in the platform's Stripe Dashboard (deploy/PROD-CHECKLIST.md).
  */
 export async function startOnboarding(
   tenantId: string,
@@ -237,7 +241,7 @@ export async function startOnboarding(
         requirement_collection: 'stripe',
         stripe_dashboard: { type: 'express' },
       },
-      capabilities: { card_payments: { requested: true } },
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
       metadata: { tenantId },
     });
     accountId = account.id;

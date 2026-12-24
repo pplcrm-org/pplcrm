@@ -284,10 +284,15 @@ Stripe-owned losses, campaign pays Stripe's processing fees; platform takes
 `DONATIONS_PLATFORM_FEE_PERCENT` = 1%). One-time setup in the platform Stripe account (test and
 live separately):
 
-- [ ] Enable Connect and **complete the platform profile** (Dashboard → Connect → Settings).
+- [ ] Enable Connect as a **Platform** (not Marketplace) and **complete the platform profile**
+      (Dashboard → Connect → Settings).
+- [ ] Switch on **Accounts v1 support** (Dashboard → Settings → Developers → API policies). It is off on
+      new platforms, and "Connect with Stripe" then fails. It is set for each sandbox and for live
+      separately.
 - [ ] Set Connect **branding** (name, icon, colors) — it appears in tenants' hosted onboarding and
       their Express dashboard.
-- [ ] Create a webhook endpoint with **"Listen to events on Connected accounts"** at
+- [ ] After Connect is enabled, create a webhook endpoint with **"Events from: Connected accounts"** (it
+      cannot be changed later; an endpoint for "Your account" receives no gift events) at
       `https://api.pplcrm.com/api/donations/webhook`, subscribed to: `checkout.session.completed`,
       `invoice.payment_succeeded`, `invoice.payment_failed`, `customer.subscription.updated`,
       `customer.subscription.deleted`, `charge.refunded`, `refund.failed`, `charge.dispute.created`,
