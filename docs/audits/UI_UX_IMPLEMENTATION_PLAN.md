@@ -221,7 +221,7 @@ All packages are small and independent. This phase corrects the places where the
 - **Do this first:** `B/modules/tasks/controller.ts` (`addTask`, `updateTask`) checks only the assignee. Add the same check for `person_id`. Since migration `2026-12-19-g-workspace-scoped-foreign-keys.ts` the database refuses a person from another workspace, so what is missing is a clear message.
 - Show the person on task rows and the task page, and open tasks on the person page.
 - Search, assignee and priority filters shared by list and board. Bulk assign, complete and reschedule. Due date visible on phones.
-- **Found while building this, not repaired:** on a phone, "Log an interaction" on the person, household and company pages opens no window. The window is inside the header's "Actions" menu and disappears when the menu closes. Put the window in the page and leave only the button in the menu, as "New task" does (`E/tasks/ui/add-person-task.ts`).
+- **Found while building this, repaired:** on a phone, "Log an interaction" on the person, household and company pages opened no window. There were two causes. The header's "Actions" menu closed when a type of interaction was pressed, before the press was registered; it now stays open while a menu inside it is open (`apps/frontend/src/styles.css`). The window was also inside that menu, where it is invisible once the menu closes; it now stands in the page (`E/activity/ui/log-interaction/log-interaction-window.ts`), as "New task" does.
 - **Test:** a person from another workspace is refused on create and update. A task created from a person appears in both places. A filter applies to both views.
 
 ### 4.4 Gifts from the person page (UX-06, UX-07, UX-19), M

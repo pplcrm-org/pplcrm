@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { DONATION_RECEIPT_STATE_LABELS } from '@common';
+import { DONATION_RECEIPT_STATE_LABELS, type InteractionType } from '@common';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -22,6 +22,7 @@ import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { AddPersonTask } from '@experiences/tasks/ui/add-person-task';
 import { PersonTasks, toPersonTask, type PersonTask } from '@experiences/tasks/ui/person-tasks';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
+import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInHousehold } from './people-in-household';
 import { UserService } from '../../../services/user.service';
 import { HouseholdsService } from '../../households/services/households-service';
@@ -76,6 +77,7 @@ const QUIET = { skipErrorHandler: true };
     Icon,
     RecordActivities,
     LogInteraction,
+    LogInteractionWindow,
     AddPersonTask,
     PersonTasks,
     DetailLayout,
@@ -100,6 +102,7 @@ export class PersonView {
 
   protected readonly recordNav = injectRecordNavigation('person', this.id);
   protected readonly activityFeed = viewChild(RecordActivities);
+  private readonly interactionWindow = viewChild(LogInteractionWindow);
   private readonly taskForm = viewChild(AddPersonTask);
 
   private readonly alertSvc = inject(AlertService);
@@ -648,6 +651,10 @@ export class PersonView {
     } catch {
       // The shared request code has shown the failure. The tasks listed so far stay.
     }
+  }
+
+  protected logInteraction(type: InteractionType): void {
+    this.interactionWindow()?.open(type);
   }
 
   /** Refresh the activity feed after a logged interaction. */

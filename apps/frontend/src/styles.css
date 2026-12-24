@@ -561,10 +561,19 @@ body {
 }
 
 /* Ensure closed dropdown contents do not intercept pointer events or hover */
-.dropdown:not(.dropdown-open):not([open]):not(:focus):not(:focus-within) .dropdown-content {
+.dropdown:not(.dropdown-open):not([open]):not(:focus):not(:focus-within):not(:has(:popover-open)) .dropdown-content {
   visibility: hidden !important;
   pointer-events: none !important;
   opacity: 0 !important;
+}
+
+/* A menu opened from inside a menu ("Log an interaction" in the phone "Actions" sheet) keeps the outer
+   one open. Pressing one of its items moves the focus, and for a moment nothing inside has it: the outer
+   menu closed then, took the inner one with it, and the press reached the page below. */
+.dropdown:has(:popover-open) > .dropdown-content {
+  display: block;
+  opacity: 1;
+  scale: 1;
 }
 
 /* Allow dropdown-hover to work if ever used in the future */

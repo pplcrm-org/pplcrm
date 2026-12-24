@@ -64,6 +64,9 @@ apps/
               activity.service.ts
             ui/
               log-interaction/
+                interaction-options.ts
+                log-interaction-window.html
+                log-interaction-window.ts
                 log-interaction.html
                 log-interaction.ts
               record-activities/

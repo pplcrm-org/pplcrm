@@ -1,0 +1,38 @@
+<!-- Note-capture modal for the chosen interaction type -->
+@if (selected(); as option) {
+<pc-modal-shell
+  [open]="true"
+  (closed)="close()"
+  [title]="'Log ' + option.label.toLowerCase()"
+  [icon]="option.icon"
+  [boxClass]="'max-w-md'"
+  [dismissible]="!saving()"
+  [hasUnsavedWork]="!!note().trim() && !saving()"
+>
+  <div class="flex flex-col gap-1.5">
+    <label for="interaction_note" class="text-xs font-semibold text-base-content/90">Note (optional)</label>
+    <textarea
+      #noteInput
+      id="interaction_note"
+      rows="4"
+      class="textarea textarea-bordered w-full text-xs focus:textarea-primary"
+      placeholder="What happened? (e.g. left a voicemail, spoke at the door)"
+      [value]="note()"
+      (input)="note.set(noteInput.value)"
+    ></textarea>
+  </div>
+
+  <div pc-modal-footer>
+    <button
+      type="button"
+      class="btn btn-primary min-w-[110px] text-xs btn-xs font-semibold"
+      [disabled]="saving()"
+      (click)="save()"
+    >
+      @if (saving()) {
+      <span class="loading loading-spinner loading-xs mr-1.5"></span>
+      Saving… } @else { Log {{ option.label.toLowerCase() }} }
+    </button>
+  </div>
+</pc-modal-shell>
+}

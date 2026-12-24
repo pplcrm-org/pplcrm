@@ -37,13 +37,7 @@
   </li>
 
   @if (person()) {
-  <pc-log-interaction
-    *pcCanWrite
-    pc-actions-prefix
-    [entity]="'persons'"
-    [entityId]="person().id"
-    (logged)="onInteractionLogged()"
-  ></pc-log-interaction>
+  <pc-log-interaction *pcCanWrite pc-actions-prefix (chosen)="logInteraction($event)"></pc-log-interaction>
   } @if (person()) {
   <button
     *pcCanWrite
@@ -62,6 +56,11 @@
        card to the tabs row, so no gap opens between the summary cards and the tabs. The tabs sit directly under the summary cards instead of
        below the tall card, so they are visible without scrolling. On narrow screens the DOM order
        (summary, standing, tabs) is the reading order. -->
+  <pc-log-interaction-window
+    [entity]="'persons'"
+    [entityId]="person().id"
+    (logged)="onInteractionLogged()"
+  ></pc-log-interaction-window>
   <pc-add-person-task
     [personId]="person().id"
     [personName]="fullName()"
