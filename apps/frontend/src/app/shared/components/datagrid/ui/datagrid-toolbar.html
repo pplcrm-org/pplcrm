@@ -84,7 +84,7 @@
             (searchQueryChange)="grid.tagSearchQuery.set($event)"
             (selectAll)="grid.selectAllTags()"
             (clearVisible)="grid.clearAllTagsVisible()"
-            (toggle)="grid.toggleTagFilter($event.value, $event.checked)"
+            (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
           />
         </pc-dg-filter-section>
         } @if (grid.showIssueFilter()) {
@@ -102,7 +102,7 @@
             (searchQueryChange)="grid.issueSearchQuery.set($event)"
             (selectAll)="grid.selectAllIssues()"
             (clearVisible)="grid.clearAllIssuesVisible()"
-            (toggle)="grid.toggleIssueFilter($event.value, $event.checked)"
+            (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
           />
         </pc-dg-filter-section>
         } @if (grid.showListFilter()) {

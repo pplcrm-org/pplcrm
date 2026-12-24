@@ -402,6 +402,9 @@ describe('web-forms public route (/api/forms)', () => {
       expect(res.body).toContain('Give today');
       expect(res.body).toContain('name="_hp"');
       expect(res.body).toContain('name="amount"');
+      // A phone offers saved contact details, and a number pad for the phone number.
+      expect(res.body).toContain('<input type="email" autocomplete="email" id="email"');
+      expect(res.body).toContain('<input type="tel" autocomplete="tel" id="mobile"');
       // Submit action carries the tenant subdomain back to /submit/:slug.
       expect(res.body).toContain(`/api/forms/submit/${seed.donationSlug}?t=${seed.tenantSlug}`);
     });

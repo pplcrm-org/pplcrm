@@ -159,6 +159,13 @@ to `name` (`shouldBlockEdit`).
 
 ## Selection, bulk actions, and the grid→detail handoff
 
+A page adds its own action to the selection bar with the `[bulkActions]` input (`GridBulkAction` in
+`types.ts`: `id`, `label`, `icon`, `run(ids)`). `run` gets the ids of every selected row, also of
+rows on other pages. "Add to list" is one.
+
+A row is named by `rowDisplayName()` (`row-display-name.ts`) wherever text must say which row is meant,
+e.g. its checkbox ("Select Priya Sharma") and the delete question.
+
 Selection state is a `selectedIdSet` in `GridStoreService`; `selectAllMatching()` asks the
 backend for **all ids matching the current filters** (not just the page), enabling the
 "all N matching" selection sentence and bulk actions. Delete/export run through

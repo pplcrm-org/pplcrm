@@ -526,7 +526,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'what-to-write', text: 'What to include' },
       {
         kind: 'p',
-        text: 'Describe what you did, what you expected, and what happened instead. You can attach one screenshot (an image up to 5 MB). Your current page and browser details are included automatically, so you do not need to copy them in. If an error message ended with “Reference:” and a code, include that code: it lets us find the exact request that failed.',
+        text: 'Describe what you did, what you expected, and what happened instead. You can attach one screenshot (an image up to 5 MB). Your current page and browser details are included automatically, so you do not need to copy them in. An error message stays on the page until you close it. If it ends with “Reference:” and a code, select **Copy reference** and paste the code into your report: it lets us find the exact request that failed.',
       },
       {
         kind: 'callout',

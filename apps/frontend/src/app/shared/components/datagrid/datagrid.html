@@ -132,6 +132,8 @@
             <input
               type="checkbox"
               class="checkbox checkbox-xs"
+              aria-label="Select all rows on this page"
+              i18n-aria-label="@@datagrid.selection.selectPage.ariaLabel"
               [checked]="!allSelected() && tableAllPageSelected()"
               [indeterminate]="!allSelected() && tableSomePageSelected()"
               (change)="onHeaderCheckbox($any($event.target).checked)"
@@ -248,6 +250,7 @@
                           min="0"
                           step="1"
                           placeholder="Filter value"
+                          [attr.aria-label]="'Filter by ' + columnLabelFor(h.column.id)"
                           i18n-placeholder="@@datagrid.columns.filterValuePlaceholder"
                           [value]="getFilterValue(h.column.id)"
                           (input)="onHeaderFilterInput(h.column.id, $any($event.target).value)"
@@ -394,6 +397,7 @@
               <input
                 type="checkbox"
                 class="checkbox checkbox-xs"
+                [attr.aria-label]="rowSelectLabel(r.original)"
                 [checked]="allSelected() ? allSelectedIdSet().has(toId(r.original)) : r.getIsSelected()"
                 (change)="onRowCheckboxChange(r, $any($event.target).checked)"
               />
@@ -455,6 +459,8 @@
                   type="text"
                   class="input input-bordered input-xs w-full"
                   placeholder="Search tags…"
+                  aria-label="Search tags"
+                  i18n-aria-label="@@datagrid.tags.searchAriaLabel"
                   i18n-placeholder="@@datagrid.tags.searchPlaceholder"
                   [value]="tagSearch()"
                   (input)="tagSearch.set($any($event.target).value)"
@@ -504,6 +510,7 @@
             } @else if (editorCfg) { @if (editorCfg.multiple) {
             <select
               class="select select-bordered w-full"
+              [attr.aria-label]="columnLabelFor(cell.column.id)"
               (change)="onMultiSelectEditorChange($event)"
               multiple
               [attr.size]="editorCfg.size ?? null"
@@ -517,6 +524,7 @@
             } @else {
             <select
               class="select select-bordered w-full select-xs"
+              [attr.aria-label]="columnLabelFor(cell.column.id)"
               (change)="onSelectChange(r.original, col, $any($event.target).value)"
               autofocus
             >
@@ -527,6 +535,7 @@
             } } @else if (textCfg.textarea) {
             <textarea
               class="textarea textarea-bordered textarea-sm w-full"
+              [attr.aria-label]="columnLabelFor(cell.column.id)"
               [rows]="textCfg.rows"
               [value]="editingValueText()"
               (input)="editingValue.set($any($event.target).value)"
@@ -536,6 +545,7 @@
             <input
               [type]="inputTypeFor(col)"
               class="input input-bordered input-xs w-full"
+              [attr.aria-label]="columnLabelFor(cell.column.id)"
               [value]="editingValueText()"
               (input)="editingValue.set($any($event.target).value)"
               autofocus
@@ -687,7 +697,12 @@
         <span class="whitespace-nowrap" i18n="Datagrid|Page size selector label@@datagrid.pagination.pageSize"
           >Page size:</span
         >
-        <select class="select select-bordered select-xs" (change)="onPageSizeChange($any($event.target).value)">
+        <select
+          class="select select-bordered select-xs"
+          aria-label="Rows per page"
+          i18n-aria-label="@@datagrid.pagination.pageSize.ariaLabel"
+          (change)="onPageSizeChange($any($event.target).value)"
+        >
           @if (![25,50,100].includes(pageSize())) {
           <option [value]="pageSize()" [selected]="true">{{ pageSize() }}</option>
           } @for (opt of pageSizeChoices(); track opt) {

@@ -130,6 +130,7 @@
           </div>
           <div class="flex items-center gap-2">
             <select
+              [attr.aria-label]="'Field for the column ' + header"
               class="select select-bordered select-sm w-56"
               [value]="mapping()[idx] || ''"
               (change)="setMapping(idx, $any($event.target).value)"

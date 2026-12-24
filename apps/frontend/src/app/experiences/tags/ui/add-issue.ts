@@ -26,13 +26,20 @@ function randomHexColor(): string {
   template: `<pc-modal-shell #dlg title="New issue" icon="add-issue" [boxClass]="'max-w-md'" [dismissible]="false">
     <form id="add-issue-form" (submit)="add($event)" class="flex flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
-        <label i18n class="label text-sm"> Enter a unique issue name (and optionally, give it a description) </label>
-        <pc-input placeholder="Issue name" i18n-placeholder [formField]="form.name"></pc-input>
-        <pc-input placeholder="Optional description" i18n-placeholder [formField]="form.description"></pc-input>
+        <p i18n class="text-xs text-base-content/65">Each issue needs a name that no other issue has.</p>
+        <pc-input label="Issue name" i18n-label [required]="true" [formField]="form.name"></pc-input>
+        <pc-input
+          label="Description"
+          i18n-label
+          placeholder="Optional"
+          i18n-placeholder
+          [formField]="form.description"
+        ></pc-input>
         <div class="flex items-center gap-2">
-          <label i18n class="label-text text-sm">Colour</label>
+          <label i18n for="new-issue-colour" class="pl-1 text-xs font-semibold text-base-content/70">Colour</label>
           <input
             class="input input-bordered input-sm w-24"
+            id="new-issue-colour"
             type="color"
             [formField]="form.color"
             [class.input-error]="form.color().invalid() && (form.color().dirty() || form.color().touched())"

@@ -47,6 +47,7 @@
       class="input input-bordered input-xs w-full"
       type="text"
       placeholder="Filter value"
+      [attr.aria-label]="'Filter by ' + (col?.headerName || h.column.id)"
       [value]="getFilterValue()(h.column.id)"
       (input)="onHeaderFilterInput()(h.column.id, $any($event.target).value)"
     />

@@ -7,6 +7,7 @@ import { Component, input, model, output } from '@angular/core';
       <input
         type="text"
         [placeholder]="'Search ' + label().toLowerCase() + '...'"
+        [attr.aria-label]="'Search ' + label().toLowerCase()"
         class="input input-bordered input-xs w-full bg-base-100"
         [value]="searchQuery()"
         (input)="searchQuery.set($any($event.target).value)"
@@ -29,7 +30,7 @@ import { Component, input, model, output } from '@angular/core';
                 type="checkbox"
                 class="checkbox checkbox-primary checkbox-xs shrink-0"
                 [checked]="selected().includes(opt)"
-                (change)="toggle.emit({ value: opt, checked: $any($event.target).checked })"
+                (change)="optionToggle.emit({ value: opt, checked: $any($event.target).checked })"
               />
               <span class="label-text truncate flex-1 min-w-0 text-xs" [title]="opt">{{ opt }}</span>
             </label>
@@ -48,5 +49,5 @@ export class MultiselectFilterComponent {
 
   selectAll = output<void>();
   clearVisible = output<void>();
-  toggle = output<{ value: string; checked: boolean }>();
+  optionToggle = output<{ value: string; checked: boolean }>();
 }

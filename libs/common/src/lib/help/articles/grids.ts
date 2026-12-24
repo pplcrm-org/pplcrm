@@ -164,6 +164,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
           '**Add tag**: type a tag name and apply it to every selected row at once.',
           '**Export**: save the selected rows as CSV, also those you selected on other pages. If some of them are not on the page you see, the file is prepared in the background: find it under **Import / export → Exports**.',
           '**Delete**: remove the selected rows, after a confirmation that states the count.',
+          '**Add to list**: for people and households; puts the selected records on a static list, or on a new one. On the page of a static list this is **Remove from list**. See [Smart and static lists](/help/lists).',
           '**Clone**: available with exactly one row selected; duplicates it as a starting point.',
           '**Merge**: available with exactly two rows selected; combines them into one record.',
         ],

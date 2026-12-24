@@ -1,4 +1,4 @@
-import { Component, inject, input, OnInit, signal, viewChild } from '@angular/core';
+import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
@@ -17,13 +17,15 @@ import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { injectListMemberActions } from '../../lists/services/list-member-actions';
+import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { PersonsService } from '../../persons/services/persons-service';
 import { seatStatusShortLabelFor } from '../services/household-areas';
 import { HouseholdsService } from '../services/households-service';
 
 @Component({
   selector: 'pc-households-grid',
-  imports: [DataGrid, GrainTabs],
+  imports: [AddToListDialog, DataGrid, GrainTabs],
   host: { class: 'block h-full' },
   template: `
     <div class="flex h-full min-h-0 flex-col gap-6">
@@ -44,17 +46,17 @@ import { HouseholdsService } from '../services/households-service';
           [listId]="listId()"
           [colDefs]="col"
           [filterFields]="filterFields"
-          [disableDelete]="false"
-          [disableMerge]="false"
+          [bulkActions]="listMembers.bulkActions()"
+          [disableDelete]="inline()"
+          [disableMerge]="inline()"
           [disableView]="false"
           [disableImport]="false"
           [confirmDeleteOverride]="onConfirmDeleteBind"
           (rowsDeleted)="onRowsDeleted()"
           [rowCanSelect]="rowCanSelectFn"
-          [totalSentence]="totalSentence()"
+          [totalSentence]="inline() ? null : totalSentence()"
           (importCSV)="openImportWizard()"
-          addRoute="add"
-          i18n-addRoute
+          [addRoute]="inline() ? null : 'add'"
           plusIcon="add-home"
           i18n-plusIcon
         >
@@ -77,6 +79,9 @@ import { HouseholdsService } from '../services/households-service';
             </p>
           }
         </pc-datagrid>
+      }
+      @if (listMembers.adding(); as ids) {
+        <pc-add-to-list-dialog object="households" [ids]="ids" (done)="listMembers.closeAdding($event)" />
       }
     </div>
   `,
@@ -256,6 +261,20 @@ export class HouseholdsGrid implements OnInit {
     },
   ];
   public listId = input<string | null>(null);
+
+  /** On a list's page: the name of the list when its members are chosen by hand, null for a smart list. */
+  public staticListName = input<string | null>(null);
+  public readonly listMembersChanged = output<void>();
+
+  protected readonly listMembers = injectListMemberActions({
+    object: 'households',
+    grid: () => this.grid(),
+    inline: this.inline,
+    listId: this.listId,
+    staticListName: this.staticListName,
+    changed: () => this.listMembersChanged.emit(),
+  });
+
   public showHeader = input<boolean>(true);
 
   /**

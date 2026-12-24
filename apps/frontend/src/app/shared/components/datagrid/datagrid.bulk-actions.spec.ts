@@ -110,6 +110,22 @@ describe('DataGrid bulk actions', () => {
     expect(labels()).not.toContain('Add tag');
   });
 
+  // UX-02. "Add to list" and "Remove from list" are such actions.
+  it('gives an action of the page the ids of every ticked row, also of another page', async () => {
+    const run = vi.fn();
+    fixture.componentRef.setInput('bulkActions', [{ id: 'x', label: 'Add to list', icon: 'queue-list', run }]);
+    await tick(0);
+    grid.selectedIdSet.update((ids) => new Set([...ids, 'elsewhere']));
+    await settle();
+    const button = [...el().querySelectorAll<HTMLButtonElement>('pc-dg-bulk-bar button')].find(
+      (b) => b.textContent?.trim() === 'Add to list',
+    );
+    button?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(run.mock.calls[0]?.[0]).toContain('elsewhere');
+  });
+
   // F4:GRID-6.
   describe('Clone', () => {
     const cloned = (navigate: { mock: { calls: unknown[][] } }): unknown =>

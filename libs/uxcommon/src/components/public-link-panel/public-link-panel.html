@@ -1,7 +1,13 @@
 <pc-card [title]="label()" [subtitle]="subtitle()">
   <div class="space-y-3">
     <div class="flex gap-2">
-      <input type="text" [value]="url()" readonly class="input input-bordered input-sm flex-1 font-mono text-xs" />
+      <input
+        [attr.aria-label]="label()"
+        type="text"
+        [value]="url()"
+        readonly
+        class="input input-bordered input-sm flex-1 font-mono text-xs"
+      />
       <a
         [href]="url()"
         target="_blank"

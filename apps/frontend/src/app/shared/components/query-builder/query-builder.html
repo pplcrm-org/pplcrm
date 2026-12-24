@@ -69,6 +69,7 @@
     >
       <!-- Field Selector -->
       <select
+        aria-label="Field"
         class="select select-bordered select-sm w-full sm:w-36 md:w-44 text-xs font-medium"
         [value]="item.field"
         (change)="setField(i, $any($event.target).value)"
@@ -91,6 +92,7 @@
       <!-- Operator Selector -->
       @let fieldDef = getFieldDef(item.field);
       <select
+        aria-label="Condition"
         class="select select-bordered select-sm col-span-2 w-full sm:col-span-1 sm:w-28 md:w-36 text-xs"
         [value]="item.op"
         (change)="setOp(i, $any($event.target).value)"
@@ -107,6 +109,7 @@
         <div class="w-full sm:max-w-xs">
           <pc-autocomplete
             [filterSvc]="tagSvc()!"
+            ariaLabel="Tag"
             placeholder="Type a tag..."
             (valueChange)="setRuleValue(i, $event)"
           />
@@ -117,6 +120,7 @@
         >
         } } @else if (fieldDef?.inputType === 'select') {
         <select
+          aria-label="Value"
           class="select select-bordered select-sm w-full sm:max-w-xs text-xs"
           [value]="item.value"
           (change)="setRuleValue(i, $any($event.target).value)"
@@ -128,6 +132,7 @@
         </select>
         } @else if (fieldDef?.inputType === 'number') {
         <input
+          aria-label="Value"
           type="number"
           class="input input-bordered input-sm w-full bg-base-100 text-xs sm:max-w-32"
           placeholder="Number…"
@@ -136,6 +141,7 @@
         />
         } @else {
         <input
+          aria-label="Value"
           type="text"
           class="input input-bordered input-sm w-full bg-base-100 text-xs"
           placeholder="Enter value..."

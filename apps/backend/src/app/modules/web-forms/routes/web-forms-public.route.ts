@@ -12,6 +12,7 @@ import {
   FormSubmissionPayloadObj,
   ONLINE_DONATION_MAX_CENTS,
   ONLINE_DONATION_MIN_CENTS,
+  contactFieldInput,
   donationAmountPattern,
   onlineDonationAmountMessage,
   onlineDonationLimitsLabel,
@@ -1031,6 +1032,12 @@ ${page.fieldsHtml}
 /** A donation form always collects these, whatever its stored field list says. */
 const DONATION_REQUIRED_FIELDS = ['first_name', 'last_name', 'street1', 'city', 'state', 'zip', 'country'];
 
+/** The input type and autofill value a contact field has on every public page. */
+const contactAttributes = (key: string): string => {
+  const { type, autocomplete } = contactFieldInput(key);
+  return `type="${type}"${autocomplete ? ` autocomplete="${autocomplete}"` : ''}`;
+};
+
 const renderFormHtml = (
   submitAction: string,
   formName: string,
@@ -1060,7 +1067,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="first_name">First Name ${isFieldRequired('first_name') ? '*' : ''}</label>
-        <input type="text" id="first_name" name="first_name" placeholder="E.g. John" ${isFieldRequired('first_name') ? 'required' : ''} />
+        <input ${contactAttributes('first_name')} id="first_name" name="first_name" placeholder="E.g. John" ${isFieldRequired('first_name') ? 'required' : ''} />
       </div>`
           : ''
       }
@@ -1070,14 +1077,14 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="last_name">Last Name ${isFieldRequired('last_name') ? '*' : ''}</label>
-        <input type="text" id="last_name" name="last_name" placeholder="E.g. Doe" ${isFieldRequired('last_name') ? 'required' : ''} />
+        <input ${contactAttributes('last_name')} id="last_name" name="last_name" placeholder="E.g. Doe" ${isFieldRequired('last_name') ? 'required' : ''} />
       </div>`
           : ''
       }
 
       <div class="form-group">
         <label for="email">Email Address *</label>
-        <input type="email" id="email" name="email" placeholder="john@example.com" required />
+        <input ${contactAttributes('email')} id="email" name="email" placeholder="john@example.com" required />
       </div>
 
       ${
@@ -1085,7 +1092,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="street1">Street Address ${isFieldRequired('street1') ? '*' : ''}</label>
-        <input type="text" id="street1" name="street1" placeholder="E.g. 123 Main St" ${isFieldRequired('street1') ? 'required' : ''} />
+        <input ${contactAttributes('street1')} id="street1" name="street1" placeholder="E.g. 123 Main St" ${isFieldRequired('street1') ? 'required' : ''} />
       </div>`
           : ''
       }
@@ -1095,7 +1102,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="city">City ${isFieldRequired('city') ? '*' : ''}</label>
-        <input type="text" id="city" name="city" placeholder="E.g. Toronto" ${isFieldRequired('city') ? 'required' : ''} />
+        <input ${contactAttributes('city')} id="city" name="city" placeholder="E.g. Toronto" ${isFieldRequired('city') ? 'required' : ''} />
       </div>`
           : ''
       }
@@ -1105,7 +1112,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="country">Country ${isFieldRequired('country') ? '*' : ''}</label>
-        <select id="country" name="country" ${isFieldRequired('country') ? 'required' : ''}>
+        <select id="country" name="country" autocomplete="country" ${isFieldRequired('country') ? 'required' : ''}>
           <option value="CA">Canada</option>
           <option value="US">United States</option>
           <option value="GB">United Kingdom</option>
@@ -1120,7 +1127,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="state">State / Province ${isFieldRequired('state') ? '*' : ''}</label>
-        <input type="text" id="state" name="state" placeholder="E.g. ON or NY" ${isFieldRequired('state') ? 'required' : ''} />
+        <input ${contactAttributes('state')} id="state" name="state" placeholder="E.g. ON or NY" ${isFieldRequired('state') ? 'required' : ''} />
       </div>`
           : ''
       }
@@ -1130,7 +1137,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="zip">Zip / Postal Code ${isFieldRequired('zip') ? '*' : ''}</label>
-        <input type="text" id="zip" name="zip" placeholder="E.g. M5V 2T6" ${isFieldRequired('zip') ? 'required' : ''} />
+        <input ${contactAttributes('zip')} id="zip" name="zip" placeholder="E.g. M5V 2T6" ${isFieldRequired('zip') ? 'required' : ''} />
       </div>`
           : ''
       }
@@ -1140,7 +1147,7 @@ const renderFormHtml = (
           ? `
       <div class="form-group">
         <label for="mobile">Mobile / Phone ${isFieldRequired('mobile') ? '*' : ''}</label>
-        <input type="text" id="mobile" name="mobile" placeholder="E.g. 555-0199" ${isFieldRequired('mobile') ? 'required' : ''} />
+        <input ${contactAttributes('mobile')} id="mobile" name="mobile" placeholder="E.g. 555-0199" ${isFieldRequired('mobile') ? 'required' : ''} />
       </div>`
           : ''
       }

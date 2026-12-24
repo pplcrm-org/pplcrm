@@ -37,7 +37,8 @@
       <div class="grid gap-4 sm:grid-cols-3">
         <pc-input
           id="team-name"
-          label="Team name *"
+          label="Team name"
+          [required]="true"
           [formField]="form.name"
           placeholder="Community Outreach"
         ></pc-input>

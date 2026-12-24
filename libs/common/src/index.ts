@@ -31,6 +31,7 @@ export type {
   INow,
   AddTagType,
   AddListType,
+  ChangeListMembersType,
   AddMarketingEmailType,
   AddTaskType,
   AddTeamType,
@@ -124,6 +125,7 @@ export {
   hasUnfinishedRule,
   AddTagObj,
   AddListObj,
+  ChangeListMembersObj,
   AddMarketingEmailObj,
   NEWSLETTER_CLIENT_STATUSES,
   AddTaskObj,
@@ -479,6 +481,7 @@ export {
   parseGridCount,
 } from './lib/grid-filter-fields';
 
+export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';

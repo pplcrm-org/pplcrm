@@ -8,6 +8,7 @@ import type {
   CarryOverCampaignObj,
   AddTagObj,
   AddListObj,
+  ChangeListMembersObj,
   AddMarketingEmailObj,
   AddTaskObj,
   AddTeamObj,
@@ -160,6 +161,7 @@ export type UpdateTagType = z.infer<typeof UpdateTagObj>;
 export type getAllOptionsType = z.infer<typeof getAllOptions>;
 
 export type AddListType = z.infer<typeof AddListObj>;
+export type ChangeListMembersType = z.infer<typeof ChangeListMembersObj>;
 
 export type AddCampaignType = z.infer<typeof AddCampaignObj>;
 

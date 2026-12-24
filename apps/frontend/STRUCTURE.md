@@ -284,10 +284,12 @@ apps/
             services/
               list-consumers.ts
               list-definition.ts
+              list-member-actions.ts
               list-rule-fields.ts
               lists-refresh.service.ts
               lists-service.ts
             ui/
+              add-to-list-dialog.ts
               list-form.html
               list-form.ts
               list-view.html
@@ -672,6 +674,7 @@ apps/
               datagrid.ts
               grid-defaults.ts
               is-record.ts
+              row-display-name.ts
               tool-button.ts
               types.ts
               undo-redo-mgr.ts
@@ -697,6 +700,7 @@ apps/
           help-doors.ts
           pending-window.ts
           platform-keys.ts
+          public-answers.ts
           public-page-meta.ts
           public-pages.ts
           saved-form.ts

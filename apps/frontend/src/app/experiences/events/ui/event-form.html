@@ -41,7 +41,8 @@
         <pc-card title="Event details">
           <pc-input
             id="event-name"
-            label="Event name *"
+            label="Event name"
+            [required]="true"
             [formField]="form.name"
             placeholder="E.g., Annual Fundraising Dinner"
           ></pc-input>
@@ -49,10 +50,11 @@
           <div>
             <pc-input
               id="event-slug"
-              label="Event page address *"
+              label="Event page address"
+              [required]="true"
               [formField]="form.slug"
               placeholder="e.g. annual-fundraising-dinner"
-              [hasError]="slugUnique() === false"
+              [error]="slugUnique() === false ? 'That address is in use. Try adding the date.' : null"
               (input)="onSlugInput()"
             >
               <span pc-prefix class="text-xs text-base-content/50 font-mono">/e/</span>
@@ -63,8 +65,6 @@
             </p>
             } @else if (slugUnique() === true) {
             <p class="text-xs text-success mt-0.5 pl-1">This address is available.</p>
-            } @else if (slugUnique() === false) {
-            <p class="text-xs text-error mt-0.5 pl-1">That address is in use. Try adding the date.</p>
             }
           </div>
 
@@ -192,6 +192,7 @@
                   <td></td>
                   <td>
                     <input
+                      aria-label="Ticket name"
                       type="text"
                       class="input input-bordered input-xs w-full"
                       placeholder="Ticket name *"
@@ -201,6 +202,7 @@
                   </td>
                   <td>
                     <input
+                      aria-label="Price in cents"
                       type="number"
                       class="input input-bordered input-xs w-20 font-mono"
                       placeholder="0"
@@ -214,6 +216,7 @@
                   </td>
                   <td>
                     <input
+                      aria-label="Number of tickets (blank for no limit)"
                       type="number"
                       class="input input-bordered input-xs w-20 font-mono"
                       placeholder="∞"
@@ -262,7 +265,8 @@
           @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
-            label="Start Date & Time *"
+            label="Start date and time"
+            [required]="true"
             type="datetime-local"
             [formField]="form.start_time"
           ></pc-input>
@@ -270,14 +274,12 @@
           <div>
             <pc-input
               id="end-time"
-              label="End Date & Time *"
+              label="End date and time"
+              [required]="true"
               type="datetime-local"
               [formField]="form.end_time"
-              [hasError]="endBeforeStartError()"
+              [error]="endBeforeStartError() ? 'The event must end after it starts.' : null"
             ></pc-input>
-            @if (endBeforeStartError()) {
-            <p class="text-xs text-error mt-0.5 pl-1">✗ End date & time must be after the start date & time.</p>
-            }
             <p class="mt-1 pl-1 text-xs text-base-content/60">
               Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
             </p>

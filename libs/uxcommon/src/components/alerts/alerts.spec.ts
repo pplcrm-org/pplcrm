@@ -49,9 +49,65 @@ describe('Alerts Component', () => {
     expect(alerts.map((a: AlertMessage) => a.id)).toEqual(['1', '2']);
   });
 
-  it('should dismiss via the alert service on card click', () => {
-    component['dismiss']('1');
-    expect(mockAlertSvc.dismiss).toHaveBeenCalledWith('1');
+  describe('the buttons of a message', () => {
+    const REFERENCE = '3F2A9C1B7D4E';
+    const show = (init: Partial<AlertMessage>): HTMLElement => {
+      mockAlertSvc.alertList = signal([new AlertMessage({ id: '1', ...init })]);
+      mockAlertSvc.pause = vi.fn();
+      mockAlertSvc.resume = vi.fn();
+      mockAlertSvc.runAction = vi.fn();
+      fixture = TestBed.createComponent(Alerts);
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[role="alert"]');
+    };
+    const button = (card: HTMLElement, name: string): HTMLButtonElement | undefined =>
+      Array.from(card.querySelectorAll('button')).find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+      );
+
+    it('closes with its close button, and not when its text is clicked', () => {
+      const card = show({ type: 'error', text: 'Error!' });
+      card.click();
+      expect(mockAlertSvc.dismiss).not.toHaveBeenCalled();
+      button(card, 'Close message')?.click();
+      expect(mockAlertSvc.dismiss).toHaveBeenCalledExactlyOnceWith('1');
+      expect(button(card, 'Copy reference')).toBeUndefined();
+    });
+
+    it('runs the action through the service', () => {
+      const card = show({ type: 'success', text: 'Marked done.', action: { label: 'Undo', run: vi.fn() } });
+      button(card, 'Undo')?.click();
+      expect(mockAlertSvc.runAction).toHaveBeenCalledExactlyOnceWith('1');
+    });
+
+    it('copies the support reference of an unexpected error', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const card = show({ type: 'error', text: `Something went wrong. Reference: ${REFERENCE}` });
+      button(card, 'Copy reference')?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(REFERENCE);
+      expect(button(card, 'Copied')).toBeDefined();
+    });
+
+    it('waits while the pointer or the keyboard focus is in it', () => {
+      const card = show({ type: 'info', text: 'Saved', action: { label: 'Undo', run: vi.fn() } });
+      document.body.appendChild(fixture.nativeElement);
+      // jsdom has no showPopover, and cannot focus anything in a popover that is closed.
+      card.closest('[popover]')?.removeAttribute('popover');
+      card.dispatchEvent(new MouseEvent('mouseenter'));
+      expect(mockAlertSvc.pause).toHaveBeenCalledWith('1');
+
+      button(card, 'Undo')?.focus();
+      card.dispatchEvent(new MouseEvent('mouseleave'));
+      expect(mockAlertSvc.resume).not.toHaveBeenCalled();
+      button(card, 'Close message')?.focus();
+      expect(mockAlertSvc.resume).not.toHaveBeenCalled();
+      button(card, 'Close message')?.blur();
+      expect(mockAlertSvc.resume).toHaveBeenCalledExactlyOnceWith('1');
+      fixture.nativeElement.remove();
+    });
   });
 
   it('should return correct enter animation based on position', () => {

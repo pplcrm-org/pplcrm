@@ -1,4 +1,10 @@
-import { AddListObj, UpdateListObj, getAllOptions, idSchema } from '../../../../../../libs/common/src';
+import {
+  AddListObj,
+  ChangeListMembersObj,
+  UpdateListObj,
+  getAllOptions,
+  idSchema,
+} from '../../../../../../libs/common/src';
 import { z } from 'zod';
 
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
@@ -29,6 +35,13 @@ export const ListsRouter = router({
   update: authProcedure
     .input(z.object({ id: idSchema, data: UpdateListObj }))
     .mutation(({ input, ctx }) => lists.updateList(input.id, input.data, ctx.auth)),
+
+  // Static lists only: a smart list picks its members from its rules.
+  addMembers: authProcedure.input(ChangeListMembersObj).mutation(({ input, ctx }) => lists.addMembers(ctx.auth, input)),
+
+  removeMembers: authProcedure
+    .input(ChangeListMembersObj)
+    .mutation(({ input, ctx }) => lists.removeMembers(ctx.auth, input)),
 
   getMembersHouseholds: authProcedure
     .input(idSchema)

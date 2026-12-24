@@ -29,3 +29,8 @@ body {
 .btn {
   min-height: 2.75rem;
 }
+
+/* The section tabs at the bottom of the canvass page. Messages (pc-alerts) appear above them. */
+:root:has(.pc-bottom-bar) {
+  --pc-bottom-bar: 3.5rem;
+}

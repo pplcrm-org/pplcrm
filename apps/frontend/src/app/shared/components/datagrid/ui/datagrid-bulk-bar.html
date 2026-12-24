@@ -10,6 +10,8 @@
     type="text"
     class="input input-bordered input-xs w-40"
     placeholder="Tag name"
+    aria-label="Tag name"
+    i18n-aria-label="@@datagrid.bulk.tagAriaLabel"
     i18n-placeholder="@@datagrid.bulk.tagPlaceholder"
     [value]="grid.bulkTagValue()"
     (input)="grid.bulkTagValue.set($any($event.target).value)"
@@ -27,6 +29,11 @@
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.openBulkTag()">
     <pc-icon name="label" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk add-tag action@@datagrid.bulk.tag">Add tag</ng-container>
+  </button>
+  } @for (action of grid.bulkActions(); track action.id) {
+  <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.runBulkAction(action)">
+    <pc-icon [name]="action.icon" [size]="4"></pc-icon>
+    {{ action.label }}
   </button>
   } @if (!grid.disableExport()) {
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.doExportSelected()">

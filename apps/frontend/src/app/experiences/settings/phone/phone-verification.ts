@@ -43,6 +43,7 @@ export interface PhoneVerificationStatus {
       <div class="flex max-w-lg flex-col gap-3 sm:flex-row">
         <div class="flex-1">
           <input
+            aria-label="Phone number"
             type="tel"
             autocomplete="tel"
             placeholder="+1 555 123 4567"
@@ -64,6 +65,7 @@ export interface PhoneVerificationStatus {
         <div class="mt-3 flex max-w-lg flex-col gap-3 sm:flex-row">
           <div class="flex-1">
             <input
+              aria-label="6-digit code"
               type="text"
               inputmode="numeric"
               autocomplete="one-time-code"

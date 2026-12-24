@@ -57,14 +57,19 @@ import { FormDetail } from '../services/forms-service';
                 }
               </label>
               @if (f.key === 'country') {
-                <select class="select select-bordered w-full bg-base-100 text-sm" disabled>
+                <select [attr.aria-label]="f.label" class="select select-bordered w-full bg-base-100 text-sm" disabled>
                   <option>Canada</option>
                   <option>United States</option>
                   <option>United Kingdom</option>
                   <option>Australia</option>
                 </select>
               } @else {
-                <input class="input input-bordered w-full bg-base-100 text-sm" [placeholder]="f.placeholder" disabled />
+                <input
+                  [attr.aria-label]="f.label"
+                  class="input input-bordered w-full bg-base-100 text-sm"
+                  [placeholder]="f.placeholder"
+                  disabled
+                />
               }
             </div>
           }

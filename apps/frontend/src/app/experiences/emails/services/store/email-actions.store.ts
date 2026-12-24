@@ -155,6 +155,13 @@ export class EmailActionsStore {
     }
     this.state.removeEmail(key);
     this.cache.invalidateActivities(key);
+    if (!opts?.permanent) {
+      this.alerts.showSuccess('Moved to Trash.', {
+        label: 'Undo',
+        // restoreFromTrash shows the reason for a failure.
+        run: () => void this.restoreFromTrash(key).catch(() => undefined),
+      });
+    }
     await this.refreshAfterChange({ folder: true, counts: true });
   }
 
@@ -242,10 +249,28 @@ export class EmailActionsStore {
 
   public async updateEmailStatus(emailId: EmailId, status: EmailStatus): Promise<void> {
     const key = String(emailId);
-    await this.updateProperty(key, { status }, () => this.svc.setStatus(key, status), {
-      refreshFolder: true,
-      refreshCounts: true,
-    });
+    const before = this.state.readEmail(key)?.status ?? 'open';
+    const setStatus = async (): Promise<void> => {
+      await this.svc.setStatus(key, status);
+      if (status !== 'closed' || before === 'closed') return;
+      this.alerts.showSuccess('Marked done.', { label: 'Undo', run: () => void this.undoDone(key, before) });
+    };
+    await this.updateProperty(key, { status }, setStatus, { refreshFolder: true, refreshCounts: true });
+  }
+
+  /** Gives an email its status from before "Mark as done". By now the open folder may no longer list it. */
+  private async undoDone(key: string, status: EmailStatus): Promise<void> {
+    const change = this.state.beginChange(key, { status });
+    try {
+      await this.svc.setStatus(key, status);
+    } catch (e) {
+      if (change) this.state.settleChange(change, false);
+      this.alerts.showError(getUserErrorMessage(e, 'The email is still marked done. Please try again.'));
+      return;
+    }
+    if (change) this.state.settleChange(change, true);
+    this.cache.invalidateActivities(key);
+    await this.refreshAfterChange({ folder: true, counts: true });
   }
 
   public async toggleEmailReadStatus(emailId: EmailId, isRead: boolean): Promise<void> {

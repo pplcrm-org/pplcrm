@@ -256,4 +256,42 @@ describe('DataGrid keyboard use', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/people', '2']);
   });
+
+  describe('names for a screen reader', () => {
+    const nameOf = (el: Element): string =>
+      el.getAttribute('aria-label') ||
+      (el as HTMLInputElement).labels?.[0]?.textContent?.trim() ||
+      el.closest('label')?.textContent?.trim() ||
+      '';
+    const controls = (within: Element = host()) => Array.from(within.querySelectorAll('input, select, textarea'));
+
+    it('names every checkbox and select, and a row checkbox after its record', async () => {
+      await openGrid(doorCols);
+      expect(find('thead input[type="checkbox"]').getAttribute('aria-label')).toBe('Select all rows on this page');
+      expect(find('tr[data-row-id="2"] input[type="checkbox"]').getAttribute('aria-label')).toBe('Select Bob');
+      expect(controls().filter((el) => !nameOf(el))).toEqual([]);
+    });
+
+    it('names a row checkbox from the record itself when no column opens it', async () => {
+      await openGrid([{ field: 'city', headerName: 'City' }]);
+      expect(find('tr[data-row-id="1"] input[type="checkbox"]').getAttribute('aria-label')).toBe('Select Alice');
+    });
+
+    it('names a cell editor after its column', async () => {
+      await openGrid(doorCols);
+      cell('1', 'city').focus();
+      await press('Enter');
+      expect(controls(cell('1', 'city')).map(nameOf)).toEqual(['City']);
+    });
+
+    it('names every field of the filter panel after the column it filters', async () => {
+      await openGrid(doorCols);
+      fixture.componentInstance['showFilterPanel'].set(true);
+      await settle();
+      const names = controls(find('pc-dg-filter-panel')).map(nameOf);
+      expect(names).toContain('City condition');
+      expect(names).toContain('City value');
+      expect(names.filter((name) => !name)).toEqual([]);
+    });
+  });
 });

@@ -7,8 +7,9 @@
     </div>
 
     <div>
-      <label class="mb-1 block text-xs font-medium">Subject</label>
+      <label for="newsletter-add-audience-step-subject" class="mb-1 block text-xs font-medium">Subject</label>
       <input
+        id="newsletter-add-audience-step-subject"
         #subjectInput
         class="input input-bordered input-sm w-full"
         [formField]="form().subject"
@@ -25,8 +26,9 @@
     </div>
 
     <div>
-      <label class="mb-1 block text-xs font-medium">Preview text</label>
+      <label for="newsletter-add-audience-step-preview-text" class="mb-1 block text-xs font-medium">Preview text</label>
       <input
+        id="newsletter-add-audience-step-preview-text"
         class="input input-bordered input-sm w-full"
         [formField]="form().previewText"
         placeholder="Optional. Shows after the subject in most inboxes"
@@ -35,8 +37,9 @@
     </div>
 
     <div>
-      <label class="mb-1 block text-xs font-medium">From name</label>
+      <label for="newsletter-add-audience-step-from-name" class="mb-1 block text-xs font-medium">From name</label>
       <input
+        id="newsletter-add-audience-step-from-name"
         #fromNameInput
         class="input input-bordered input-sm w-full"
         [formField]="form().fromName"
@@ -49,9 +52,10 @@
     </div>
 
     <div>
-      <label class="mb-1 block text-xs font-medium">From address</label>
+      <label for="newsletter-add-audience-step-from-address" class="mb-1 block text-xs font-medium">From address</label>
       @if (fromOptions().length) {
       <select
+        id="newsletter-add-audience-step-from-address"
         #fromAddressInput
         class="select select-bordered select-sm w-full"
         [formField]="form().fromAddress"

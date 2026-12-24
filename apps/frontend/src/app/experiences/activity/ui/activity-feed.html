@@ -27,10 +27,11 @@
     <div class="card-body p-4 flex flex-col md:flex-row gap-4 items-end">
       <!-- Actor filter -->
       <div class="w-full">
-        <label class="label py-1"
+        <label for="activity-feed-actor" class="label py-1"
           ><span class="label-text font-semibold text-xs text-base-content/70">Actor</span></label
         >
         <select
+          id="activity-feed-actor"
           class="select select-bordered select-sm w-full font-medium"
           [value]="selectedUser()"
           (change)="onUserChange($event)"
@@ -44,10 +45,11 @@
 
       <!-- Item Type filter -->
       <div class="w-full">
-        <label class="label py-1"
+        <label for="activity-feed-item-type" class="label py-1"
           ><span class="label-text font-semibold text-xs text-base-content/70">Item type</span></label
         >
         <select
+          id="activity-feed-item-type"
           class="select select-bordered select-sm w-full font-medium"
           [value]="selectedEntity()"
           (change)="onEntityChange($event)"
@@ -69,10 +71,11 @@
 
       <!-- Action filter -->
       <div class="w-full">
-        <label class="label py-1"
+        <label for="activity-feed-action" class="label py-1"
           ><span class="label-text font-semibold text-xs text-base-content/70">Action</span></label
         >
         <select
+          id="activity-feed-action"
           class="select select-bordered select-sm w-full font-medium"
           [value]="selectedActivity()"
           (change)="onActivityChange($event)"

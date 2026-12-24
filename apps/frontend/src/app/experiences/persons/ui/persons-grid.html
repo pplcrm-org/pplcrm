@@ -15,15 +15,16 @@
     [listId]="listId()"
     [colDefs]="col"
     [filterFields]="filterFields"
-    [disableDelete]="false"
+    [bulkActions]="listMembers.bulkActions()"
+    [disableDelete]="inline()"
     [disableImport]="false"
-    [disableMerge]="false"
+    [disableMerge]="inline()"
     [confirmDeleteOverride]="onConfirmDeleteBind"
     (rowsDeleted)="onRowsDeleted()"
-    addRoute="/people/add"
+    [addRoute]="inline() ? null : '/people/add'"
     viewRoute="/people"
     [disableView]="false"
-    [totalSentence]="totalSentence()"
+    [totalSentence]="inline() ? null : totalSentence()"
     [limitToTags]="initialTagFilter()"
     [limitToIssues]="initialIssueFilter()"
     (importCSV)="openImportDialog()"
@@ -35,6 +36,8 @@
       }
     </div>
   </pc-datagrid>
+  } @if (listMembers.adding(); as ids) {
+  <pc-add-to-list-dialog object="people" [ids]="ids" (done)="listMembers.closeAdding($event)" />
   }
 </div>
 

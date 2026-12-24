@@ -172,6 +172,13 @@ only from the `--radius-field` token in `styles.css` (both themes) — never a `
 on a button. Every list page's header is `pc-grid-header` with actions projected right — never a
 hand-rolled h1 + button row.
 
+**Toasts.** `showSuccess(text, { label: 'Undo', run })` adds one button; the toast then stays at least
+8 seconds. Offer Undo for a quick action that can be reversed instead of asking first (live: "Marked
+done." and "Moved to Trash." in the inbox, `email-actions.store.ts`). Errors stay until the user closes
+them; other toasts leave by themselves and wait while the pointer or the focus is on them. At most
+three show at once. A page with a bar fixed to the bottom gives that bar the class `pc-bottom-bar`, so
+that toasts appear above it (`apps/companion/src/styles.css`).
+
 ## 5. Color: semantic tokens only
 
 The app has two DaisyUI themes defined in `libs/uxcommon/src/styles/themes.css` (shared by

@@ -20,6 +20,7 @@ interface TagView {
       <pc-autocomplete
         (valueChange)="add($event)"
         (backspaceEmpty)="removeLast()"
+        [ariaLabel]="type() === 'issue' ? 'Add an issue' : 'Add a tag'"
         [placeholder]="placeholder()"
         [filterSvc]="enableAutoComplete() ? this : null"
       >

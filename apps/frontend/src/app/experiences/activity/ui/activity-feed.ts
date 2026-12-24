@@ -426,6 +426,10 @@ export class ActivityFeed implements OnInit {
         if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
           return ` detached tag "${meta['name']}" from `;
         }
+        if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
+          const members = this.countOf(meta['object'] === 'households' ? 'household' : 'person', meta['count']);
+          return meta['action'] === 'add_members' ? ` added ${members} to ` : ` removed ${members} from `;
+        }
         if (meta['action'] === 'status_update') {
           return ' updated the status of ';
         }

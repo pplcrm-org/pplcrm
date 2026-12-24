@@ -27,6 +27,8 @@ import { REQUESTED_PLACE_FIELDS, type RequestedPlace, parseAddress } from './goo
         #inputEl
         type="text"
         class="input w-full"
+        [attr.id]="inputId() || null"
+        [attr.aria-label]="ariaLabel() || null"
         [placeholder]="placeholder()"
         [disabled]="disabled()"
         [value]="value()"
@@ -40,7 +42,11 @@ export class AddressAutocomplete implements OnInit {
   /** Optional so unit tests (and any host without the SDK key) keep a plain text input. */
   private readonly loader = inject(GOOGLE_MAPS_LOADER, { optional: true });
 
+  /** The name of the input when no `<label for>` points at `inputId`. */
+  public readonly ariaLabel = input<string>();
   public readonly disabled = input<boolean>(false);
+  /** The id of the real input, for a `<label for>`. */
+  public readonly inputId = input<string>('');
   public readonly placeholder = input<string>('Start typing an address…');
   /** The countries Google may suggest addresses from, and no others. Both the product serves by default. */
   public readonly regionCodes = input<string[]>(['ca', 'us']);

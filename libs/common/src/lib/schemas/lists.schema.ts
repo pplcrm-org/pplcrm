@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { getAllOptions, hasUnfinishedRule, nameSchema, descriptionSchema, idSchema } from './core.schema';
+import {
+  MAX_SELECT_ALL_IDS,
+  getAllOptions,
+  hasUnfinishedRule,
+  nameSchema,
+  descriptionSchema,
+  idSchema,
+} from './core.schema';
 import { SYSTEM_LIST_KEYS } from '../system-lists';
 
 /** The rules of a list being saved. Stored lists may still have an unfinished rule: see ListsObj. */
@@ -20,6 +27,18 @@ export const AddListObj = z.object({
   is_dynamic: z.boolean().optional(),
   definition: completeDefinition,
   member_ids: z.array(idSchema).optional(),
+});
+
+/**
+ * The people or households to put on a static list, or to take off it. As many as "Select all
+ * matching" holds, in one call: the change then happens completely or not at all.
+ */
+export const ChangeListMembersObj = z.object({
+  list_id: idSchema,
+  member_ids: z
+    .array(idSchema)
+    .min(1, 'Select at least one record')
+    .max(MAX_SELECT_ALL_IDS, 'Too many records selected for one action'),
 });
 
 export const ListsObj = z.object({

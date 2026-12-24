@@ -65,7 +65,7 @@ import { PinningController } from './controllers/pinning.controller';
 import { RecordLinksController } from './controllers/record-links.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
-import type { GridRow } from './types';
+import type { GridBulkAction, GridRow } from './types';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
 import { GridAdvancedFilterService } from './services/grid-advanced-filter.service';
@@ -104,6 +104,7 @@ import { EditableCellDirective } from './directives/editable-cell.directive';
 import { HeaderResizeDirective } from './directives/header-resize.directive';
 import { GridStoreService } from './services/grid-store.service';
 import { isRecord } from './is-record';
+import { rowDisplayName } from './row-display-name';
 import { TagCellController } from './controllers/tag-cell.controller';
 import { UndoManager } from './undo-redo-mgr';
 
@@ -687,6 +688,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
    * saved filter on any other is dropped. Null offers every column, whether or not the query reads it.
    */
   public filterFields = input<GridFilterFields | null>(null);
+  /** Actions of the page itself in the selection bar, e.g. "Add to list". */
+  public bulkActions = input<readonly GridBulkAction[]>([]);
   public disableDelete = input<boolean>(true);
   public disableMerge = input<boolean>(true);
   public disableExport = input<boolean>(false);
@@ -1253,6 +1256,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     await this.router.navigate([this.addRoute()], { relativeTo: this.route, state: { cloneData } });
   }
 
+  public runBulkAction(action: GridBulkAction): void {
+    const ids = this.getSelectedRows().map((row) => row.id);
+    if (ids.length) action.run(ids);
+  }
+
   public doClone() {
     void this.cloneSelected();
   }
@@ -1644,6 +1652,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
     const ids = this.selectedIdSet();
     return Array.from(ids).map((id) => toRow(id)) as unknown as (Partial<RowOf<T>> & { id: string })[];
+  }
+
+  /** Names a row's checkbox after the record, by the text of the column that opens it. */
+  protected rowSelectLabel(row: GridRow): string {
+    const door = this.colDefsWithEdit.find((col) => col.doorColumn);
+    const shown = door ? this.getCellValue(row, door) : null;
+    return `Select ${typeof shown === 'string' && shown.trim() ? shown.trim() : rowDisplayName(row)}`;
   }
 
   protected handleCellClick(row: GridRow, col: ColDef, event?: Event) {

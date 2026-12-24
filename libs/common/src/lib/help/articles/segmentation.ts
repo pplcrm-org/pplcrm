@@ -91,10 +91,29 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'For example, create a rule for people in Springfield with the **lawn-sign** tag. When you add the tag to a Springfield resident, they join the list. Remove the tag or change their address to another city and they leave the list.',
       },
-      { kind: 'h2', id: 'static', text: 'Static lists keep the original members' },
+      { kind: 'h2', id: 'static', text: 'Static lists change only when you change them' },
       {
         kind: 'p',
-        text: 'A static list saves the people or households that match when you create it. It does not change when their details change. An automation can add people to it with its **Add to list** step. Use a static list to keep a record of who attended an event.',
+        text: 'A static list saves the people or households that match when you create it. It does not change when their details change. Use a static list to keep a record of who attended an event.',
+      },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Add to a static list',
+            detail:
+              'On [People](/people) or [Households](/households), select the records and choose **Add to list**. Pick a static list, or choose **New list…** and enter a name. Records that are on the list already stay on it once.',
+          },
+          {
+            title: 'Remove from a static list',
+            detail:
+              'Open the list, select the records in **Members** and choose **Remove from list**. Only the list changes. The people or households themselves are kept.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'An automation can also add people, with its **Add to list** step. Adding somebody to a list starts the automations that run when a person joins that list. You cannot add to or remove from a smart list by hand: change its rules or the details of the person instead.',
       },
       { kind: 'h2', id: 'built-in', text: 'The two lists you always have' },
       {

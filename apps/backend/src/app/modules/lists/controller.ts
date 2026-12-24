@@ -1,5 +1,6 @@
 import type {
   AddListType,
+  ChangeListMembersType,
   IAuthKeyPayload,
   UpdateListType,
   getAllOptionsType,
@@ -19,7 +20,7 @@ import type { ListRefreshBasis } from './repositories/lists.repo';
 import { MapListsHouseholdsRepo } from './repositories/map-lists-households.repo';
 import { MapListsPersonsRepo } from './repositories/map-lists-persons.repo';
 import { ListsService, scopedDefinition, withStoredLabelNames } from './services/lists.service';
-import type { ListCurrentMembers } from './services/lists.service';
+import type { AddedListMembers, ListCurrentMembers } from './services/lists.service';
 import { ensureSystemLists, queueSystemListRefreshes } from './system-lists';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
@@ -143,6 +144,14 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
   public async addList(payload: AddListType, auth: IAuthKeyPayload) {
     return this.service.addList(payload, auth);
+  }
+
+  public addMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<AddedListMembers> {
+    return this.service.addMembers(auth, input);
+  }
+
+  public removeMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<{ removed: number }> {
+    return this.service.removeMembers(auth, input);
   }
 
   public async refreshList(auth: IAuthKeyPayload, id: string): Promise<any> {
