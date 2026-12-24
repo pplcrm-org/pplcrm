@@ -6,6 +6,7 @@ import { PcIconNameType } from '@icons/icons.index';
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
 import { FormActions } from '../form-actions/form-actions';
+import { CAN_WRITE } from '../../write-access';
 
 /** Below Tailwind `sm` (640px) the header stacks and has no room for inline action buttons. */
 const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
@@ -101,14 +102,12 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                  Save/Cancel must stay visible (§2 — never hide the critical path). -->
             <ng-template #actionCluster let-includeForm="includeForm">
               <ng-content select="[pc-actions-prefix]"></ng-content>
-              @if (includeForm && showActions()) {
+              @if (includeForm && canAct()) {
                 <pc-form-actions
                   size="sm"
                   [isLoading]="isLoading()"
                   [signalForm]="form()"
                   [disabled]="disabled()"
-                  [saveAlwaysEnabled]="saveAlwaysEnabled()"
-                  [dirtyFieldCount]="dirtyFieldCount()"
                   [buttonsToShow]="formActionsButtons()"
                   [btn1Text]="btn1Text()"
                   [btn1Icon]="btn1Icon()"
@@ -122,7 +121,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
 
             @if (!isMobile()) {
               <ng-container [ngTemplateOutlet]="actionCluster" [ngTemplateOutletContext]="{ includeForm: true }" />
-            } @else if (showActions()) {
+            } @else if (canAct()) {
               <!-- Mobile: Save/Cancel stay inline — a user must never have to discover
                    the overflow menu to save their edits. -->
               <pc-form-actions
@@ -130,8 +129,6 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 [isLoading]="isLoading()"
                 [signalForm]="form()"
                 [disabled]="disabled()"
-                [saveAlwaysEnabled]="saveAlwaysEnabled()"
-                [dirtyFieldCount]="dirtyFieldCount()"
                 [buttonsToShow]="formActionsButtons()"
                 [btn1Text]="btn1Text()"
                 [btn1Icon]="btn1Icon()"
@@ -140,7 +137,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 (btn1Clicked)="save.emit($event)"
               ></pc-form-actions>
             }
-            @if (isMobile() || showDelete()) {
+            @if (isMobile() || canDelete()) {
               <!-- Self-hides when the menu would be empty (a page with no actions at all). -->
               <div class="dropdown dropdown-end [&:not(:has(.dropdown-content_li,.dropdown-content_.btn))]:hidden">
                 @if (isMobile()) {
@@ -180,7 +177,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                   <ul class="menu w-full p-0 max-sm:mt-1 max-sm:border-t max-sm:border-base-200 max-sm:pt-1">
                     <!-- Page-supplied overflow items (e.g. Export vCard, Merge…) render above Delete (§3) -->
                     <ng-content select="[pc-overflow-extra]"></ng-content>
-                    @if (showDelete()) {
+                    @if (canDelete()) {
                       <li>
                         <button type="button" class="text-error" [disabled]="isLoading()" (click)="delete.emit()">
                           <pc-icon name="trash" [size]="4"></pc-icon>
@@ -212,8 +209,6 @@ export class DetailHeader {
   public crumbs = input<PcBreadcrumb[]>([]);
   public deleteText = input<string>('Delete');
   public disabled = input<boolean>(false);
-  /** §4: keep the primary button enabled regardless of validity/dirtiness. */
-  public saveAlwaysEnabled = input<boolean>(false);
   public eyebrow = input<string>('');
   /** Optional success-tinted status chip beside the title, e.g. "Monthly donor" (§3). */
   public statusChip = input<string | null>(null);
@@ -249,6 +244,11 @@ export class DetailHeader {
   // Delete moved to the overflow menu. Suppressing the third button whenever
   // Delete is offered preserves the layout form-actions previously produced
   // when it rendered the Delete button inline.
+  private readonly canWrite = inject(CAN_WRITE);
+  /** A Viewer gets neither the main button nor Delete: the server refuses both. */
+  protected readonly canAct = computed(() => this.showActions() && this.canWrite());
+  protected readonly canDelete = computed(() => this.showDelete() && this.canWrite());
+
   protected readonly formActionsButtons = computed<'two' | 'three'>(() =>
     this.showDelete() ? 'two' : this.buttonsToShow(),
   );

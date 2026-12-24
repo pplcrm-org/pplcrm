@@ -212,7 +212,7 @@ describe('SettingsPage', () => {
   it('should validate email field and set invalid state', () => {
     const orgSection = component['sectionStates'].find((s) => s.config.id === 'organization');
     expect(orgSection).toBeTruthy();
-    expect(component['isSectionInvalid'](orgSection!)).toBe(false);
+    expect(orgSection!.form().invalid()).toBe(false);
 
     // Set invalid email via DOM
     const emailInput = fixture.nativeElement.querySelector('#organization_contact_email');
@@ -221,7 +221,7 @@ describe('SettingsPage', () => {
     emailInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    expect(component['isSectionInvalid'](orgSection!)).toBe(true);
+    expect(orgSection!.form().invalid()).toBe(true);
   });
 
   it('asks for the working hours in time fields, and refuses an empty one', async () => {

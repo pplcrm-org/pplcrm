@@ -8,6 +8,7 @@ import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/component
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { MAX_PAGE_SIZE, UpdateListType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -34,7 +35,7 @@ function escapeHtml(value: string): string {
 
 @Component({
   selector: 'pc-lists-grid',
-  imports: [DataGrid, Icon, GridHeaderComponent],
+  imports: [CanWriteDirective, DataGrid, Icon, GridHeaderComponent],
   host: { class: 'block h-full' },
   template: `
     <div class="flex h-full min-h-0 flex-col gap-4 p-6">
@@ -42,7 +43,7 @@ function escapeHtml(value: string): string {
            own in-grid title/toolbar are switched off below so this is the only header, and its
            p-6 padding moves here since the grid itself no longer applies it (no title/grainLayout). -->
       <pc-grid-header title="Lists" [totalSentence]="summarySentence()">
-        <button type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="grid.doAdd()">
+        <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="grid.doAdd()">
           <pc-icon name="plus" [size]="4"></pc-icon>
           <span>New list</span>
         </button>

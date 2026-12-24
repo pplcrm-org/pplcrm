@@ -39,7 +39,7 @@
         type="button"
         class="btn btn-primary btn-sm"
         (click)="saveSection(section)"
-        [disabled]="!isSectionDirty(section) || isSectionInvalid(section) || isSaving(section)"
+        [disabled]="isSaving(section)"
       >
         @if (isSaving(section)) {
         <span class="loading loading-spinner loading-xs"></span>

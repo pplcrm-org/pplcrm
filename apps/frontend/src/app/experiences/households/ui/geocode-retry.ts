@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
-import { AuthService } from '../../../auth/auth-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { HouseholdsService } from '../services/households-service';
@@ -31,17 +31,14 @@ export type GeocodeRetryResult = RouterOutputs['households']['retryGeocoding'];
 export class GeocodeRetry {
   private readonly households = inject(HouseholdsService);
   private readonly alerts = inject(AlertService);
-  private readonly user = inject(AuthService).getUserSignal();
+  private readonly canWrite = inject(CAN_WRITE);
 
   public readonly householdId = input.required<string>();
   public readonly status = input<string | null | undefined>(null);
   public readonly queued = output<GeocodeRetryResult>();
 
   protected readonly sending = signal(false);
-  protected readonly visible = computed(() => {
-    const role = this.user()?.role;
-    return this.status() === 'failed' && !!role && role !== 'viewer';
-  });
+  protected readonly visible = computed(() => this.status() === 'failed' && this.canWrite());
 
   protected async retry(): Promise<void> {
     if (this.sending()) return;

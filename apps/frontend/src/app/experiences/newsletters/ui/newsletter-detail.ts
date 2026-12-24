@@ -18,6 +18,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { ONLY_SUBSCRIBED_TEXT } from './newsletter-add.helpers';
 import { peopleLeftToMail, remainingAudienceSentence, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
@@ -102,7 +103,7 @@ interface CompareRow {
 
 @Component({
   selector: 'pc-newsletter-detail',
-  imports: [DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
+  imports: [CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
   templateUrl: './newsletter-detail.html',
 })
 export class NewsletterDetailComponent {

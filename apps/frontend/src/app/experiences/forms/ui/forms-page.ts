@@ -52,6 +52,7 @@ import { environment } from '../../../../environments/environment';
 import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 interface TemplateCard {
   type: FormType;
@@ -166,6 +167,7 @@ const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead
   selector: 'pc-forms-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CanWriteDirective,
     StatusBadge,
     Icon,
     FormRenderComponent,

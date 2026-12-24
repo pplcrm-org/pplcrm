@@ -213,6 +213,28 @@ export function isBlankAddress(input: {
   return fields.every((v) => !v || (v + '').trim().length === 0);
 }
 
+/** The columns that make up a household's address. A phone number is not one of them. */
+export const HOUSEHOLD_ADDRESS_FIELDS = [
+  'apt',
+  'street_num',
+  'street1',
+  'street2',
+  'city',
+  'state',
+  'zip',
+  'country',
+] as const;
+
+/**
+ * Whether a household row has any part of an address. Every household needs one; people without an
+ * address belong to the workspace's one placeholder household. Unlike `isBlankAddress`, a phone number
+ * does not count.
+ */
+export function hasAddress(row: object): boolean {
+  const values: Partial<Record<string, unknown>> = { ...row };
+  return HOUSEHOLD_ADDRESS_FIELDS.some((field) => String(values[field] ?? '').trim() !== '');
+}
+
 export function isIncompleteAddress(input: {
   street1?: string | null;
   city?: string | null;

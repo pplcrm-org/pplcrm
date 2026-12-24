@@ -131,7 +131,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Viewer**: read-only. Sees the data, changes nothing in it. A Viewer can still change their own photo, passkeys and notification settings, and report a bug. Right for stakeholders and observers.',
+          '**Viewer**: read-only. Sees the data, changes nothing in it. Buttons that add, edit, import, export or send are not shown to a Viewer. A Viewer can still change their own photo, passkeys and notification settings, and report a bug. Right for stakeholders and observers.',
           '**Editor**: the working role. Manages contacts, sends newsletters, runs the daily work.',
           '**Admin**: everything, plus the Admin area, which holds users, workspace configuration, and the workspace-wide activity log.',
           '**Owner**: everything an admin can do, plus pausing the workspace or scheduling its deletion. Every workspace keeps at least one owner, and only an owner can change another owner’s role.',

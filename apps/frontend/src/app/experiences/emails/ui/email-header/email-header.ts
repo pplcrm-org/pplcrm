@@ -5,6 +5,7 @@ import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -22,13 +23,15 @@ let nextEmailHeaderId = 0;
 @Component({
   selector: 'pc-email-header',
   // include swap for expand/collapse control
-  imports: [DatePipe, UpperCasePipe, EmailAssign, Icon, RouterLink, Tags, EmailCreateTaskDialog],
+  imports: [CanWriteDirective, DatePipe, UpperCasePipe, EmailAssign, Icon, RouterLink, Tags, EmailCreateTaskDialog],
   host: {
     '(document:keydown)': 'handleDocumentKeydown($event)',
   },
   templateUrl: 'email-header.html',
 })
 export class EmailHeader {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   private alertSvc = inject(AlertService);
   private readonly printer = inject(EmailPrinter);
   private store = inject(EmailsStore);

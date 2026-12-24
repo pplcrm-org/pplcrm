@@ -4,8 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { FilesService } from '@experiences/files/services/files.service';
-import { AuthService } from '../../auth/auth-service';
 import { BugReportsService } from '../../services/api/bug-reports-service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 import { ReportBugDialog } from './report-bug-dialog';
@@ -17,10 +17,10 @@ describe('ReportBugDialog', () => {
   let mockBugReportsSvc: any;
   let mockFilesSvc: any;
   let mockAlertSvc: any;
-  const user = signal({ role: 'user' });
+  const canWrite = signal(true);
 
   beforeEach(async () => {
-    user.set({ role: 'user' });
+    canWrite.set(true);
     mockBugReportsSvc = {
       report: vi.fn().mockResolvedValue({ id: '42' }),
     };
@@ -35,7 +35,7 @@ describe('ReportBugDialog', () => {
     await TestBed.configureTestingModule({
       imports: [ReportBugDialog],
       providers: [
-        { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: BugReportsService, useValue: mockBugReportsSvc },
         { provide: FilesService, useValue: mockFilesSvc },
         { provide: AlertService, useValue: mockAlertSvc },
@@ -80,7 +80,7 @@ describe('ReportBugDialog', () => {
   it('does not offer a screenshot to a Viewer, whose upload the server refuses', () => {
     const picker = () => fixture.nativeElement.querySelector('input[type=file]');
     expect(picker()).not.toBeNull();
-    user.set({ role: 'viewer' });
+    canWrite.set(false);
     fixture.detectChanges();
     expect(picker()).toBeNull();
     expect(fixture.nativeElement.querySelector('#rb-description')).not.toBeNull();

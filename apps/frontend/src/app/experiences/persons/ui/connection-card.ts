@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { RELATION_TYPE_LABELS } from '../../../../../../../libs/common/src';
 
 type ConnectionRow = {
@@ -33,7 +34,7 @@ const BADGE_CLASSES: Record<string, string> = {
 
 @Component({
   selector: 'pc-connection-card',
-  imports: [RouterModule, Icon],
+  imports: [CanWriteDirective, RouterModule, Icon],
   template: `
     <div class="flex items-center gap-3 p-3 rounded-xl border border-base-200 hover:bg-base-50 transition-colors group">
       <!-- Avatar -->
@@ -62,6 +63,7 @@ const BADGE_CLASSES: Record<string, string> = {
 
       <!-- Remove -->
       <button
+        *pcCanWrite
         type="button"
         class="btn btn-ghost btn-xs btn-circle text-error/50 hover:text-error opacity-0 group-hover:opacity-100 transition-opacity"
         (click)="remove.emit(connection().id)"

@@ -7,7 +7,7 @@
       Yard-sign and flyer requests land here. Approve the ones you want served, then turn the approved ones into
       delivery outings — batches of doors a volunteer drives with the same phone app canvassers use.
     </p>
-    <div class="flex items-center gap-2">
+    <div *pcCanWrite class="flex items-center gap-2">
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="addFromListOpen.set(true)">
         Add from list
       </button>
@@ -89,7 +89,7 @@
       <td colspan="9" class="px-6">
         @if (readyCount() > 0) {
         <pc-empty-state icon="map-pin" [bordered]="false" title="No delivery requests in this view yet">
-          <button type="button" class="btn btn-primary btn-sm" (click)="cutOutings()">
+          <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="cutOutings()">
             Cut into outings · <span class="tabular-nums">{{ readyCount() }}</span> ready
           </button>
         </pc-empty-state>
@@ -107,6 +107,7 @@
     <tr>
       <td>
         <input
+          *pcCanWrite
           type="checkbox"
           class="checkbox checkbox-sm"
           [checked]="isSelected(row.id)"
@@ -150,7 +151,11 @@
             [status]="row.geocoding_status"
             (queued)="onLookupQueued(row.household_id, $event)"
           ></pc-geocode-retry>
-          <a class="text-xs text-primary underline underline-offset-2" [routerLink]="['/households', row.household_id]">
+          <a
+            *pcCanWrite
+            class="text-xs text-primary underline underline-offset-2"
+            [routerLink]="['/households', row.household_id]"
+          >
             Edit household
           </a>
           }

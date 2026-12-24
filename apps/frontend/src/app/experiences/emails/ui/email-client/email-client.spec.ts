@@ -2,6 +2,7 @@ import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AuthService } from '@frontend/auth/auth-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,8 @@ describe('EmailClient', () => {
   let folderId: ReturnType<typeof signal<string | null>>;
   let getDraft: ReturnType<typeof vi.fn>;
   let toggleBodyExpanded: ReturnType<typeof vi.fn>;
+  const user = signal({ role: 'user', tenant_plan: 'movement' });
+  const canWrite = signal(true);
 
   const composer = (): ComposeEmailComponent =>
     fixture.debugElement.query(By.directive(ComposeEmailComponent)).componentInstance as ComposeEmailComponent;
@@ -36,6 +39,8 @@ describe('EmailClient', () => {
   const attach = () => composer().attachments.set([new File(['x'], 'donors.csv')]);
 
   beforeEach(async () => {
+    user.set({ role: 'user', tenant_plan: 'movement' });
+    canWrite.set(true);
     folderId = signal<string | null>(ALL_FOLDERS.DRAFTS);
     getDraft = vi.fn((id: string) => Promise.resolve({ id, to_list: [`${id}@example.org`], subject: `Draft ${id}` }));
     toggleBodyExpanded = vi.fn();
@@ -56,12 +61,13 @@ describe('EmailClient', () => {
         },
         { provide: EmailStateStore, useValue: { mobilePanelView: signal('detail') } },
         { provide: EmailsService, useValue: {} },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: EmailActionsStore, useValue: { getDraft, saveDraft: vi.fn(), deleteDraft: vi.fn() } },
         { provide: ConfirmDialogService, useValue: yes },
         { provide: SharedDialogService, useValue: yes },
         { provide: AlertService, useValue: { showError: vi.fn() } },
         { provide: CampaignContextService, useValue: { activeCampaignId: signal('c1') } },
-        { provide: AuthService, useValue: { getUserSignal: () => signal({ tenant_plan: 'movement' }) } },
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
       ],
     });
     TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
@@ -108,6 +114,31 @@ describe('EmailClient', () => {
     expect(composer()['draftIdSignal']()).toBeNull();
     expect(composer().attachments()).toEqual([]);
     expect(composer().payload().to).toBe('ada@example.org');
+  });
+
+  // UX-33: only admins can open the Billing page.
+  it.each([
+    ['owner', 'See plans on the Billing page'],
+    ['user', 'Ask a workspace admin to upgrade.'],
+    ['viewer', 'Ask a workspace admin to upgrade.'],
+  ])('on a plan without the inbox, tells the role "%s": %s', async (role, text) => {
+    user.set({ role, tenant_plan: 'free' });
+    await settle();
+    const page = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(page).toContain(text);
+    expect(page.includes('Billing page')).toBe(role === 'owner');
+  });
+
+  it('starts no email for a Viewer who presses c', async () => {
+    const pressC = async (): Promise<boolean> => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
+      await settle();
+      return fixture.debugElement.query(By.directive(ComposeEmailComponent)) !== null;
+    };
+    canWrite.set(false);
+    expect(await pressC()).toBe(false);
+    canWrite.set(true);
+    expect(await pressC()).toBe(true);
   });
 
   describe('Enter shortcut', () => {

@@ -5,8 +5,10 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -73,7 +75,7 @@ function byDueDate(a: ListTask, b: ListTask): number {
 
 @Component({
   selector: 'pc-tasks-list',
-  imports: [SentenceLabelPipe, Icon, TabBar],
+  imports: [ReadOnlyDirective, CanWriteDirective, SentenceLabelPipe, Icon, TabBar],
   templateUrl: './tasks-list.html',
 })
 export class TasksList implements OnInit {
@@ -358,6 +360,6 @@ export class TasksList implements OnInit {
   // The CSV import wizard (spec §17) replaced the old in-page import modal —
   // one idiom for the job across every record type.
   protected openImportWizard(): void {
-    void this.router.navigate(['/imports/new'], { queryParams: { type: 'tasks' } });
+    void this.router.navigate(['/imports/new'], { queryParams: { ...keepSetup(this.router), type: 'tasks' } });
   }
 }

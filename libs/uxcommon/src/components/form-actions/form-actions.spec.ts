@@ -4,38 +4,35 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { CAN_WRITE } from '../../write-access';
 import { FormActions } from './form-actions';
 import type { SignalFormRoot } from './form-actions';
 
-/** Signal-backed fake of a signal-forms root — the structural contract
- * FormActions consumes (`sigF().invalid()/dirty()/reset()`). */
-function fakeSignalForm(initial: { dirty: boolean; invalid: boolean }) {
-  const dirty = signal(initial.dirty);
-  const invalid = signal(initial.invalid);
+/** A stand-in for a signal-forms root, as far as FormActions uses it. */
+function fakeSignalForm() {
   const reset = vi.fn();
-  const root: SignalFormRoot = () => ({
-    dirty: () => dirty(),
-    invalid: () => invalid(),
-    reset,
-  });
-  return { root, dirty, invalid, reset };
+  const root: SignalFormRoot = () => ({ reset });
+  return { root, reset };
 }
 
 describe('FormActions', () => {
   let fixture: ComponentFixture<FormActions>;
   let component: FormActions;
   const navigate = vi.fn().mockResolvedValue(true);
+  const canWrite = signal(true);
 
   const saveButton = (): HTMLButtonElement =>
     fixture.debugElement.query(By.css('button.btn-primary:not(.btn-outline)')).nativeElement as HTMLButtonElement;
 
   beforeEach(async () => {
     navigate.mockClear();
+    canWrite.set(true);
     await TestBed.configureTestingModule({
       imports: [FormActions],
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
         { provide: Router, useValue: { navigate } },
+        { provide: CAN_WRITE, useValue: canWrite },
       ],
     }).compileComponents();
 
@@ -49,68 +46,80 @@ describe('FormActions', () => {
     expect(saveButton().disabled).toBe(false);
   });
 
-  it('disables Save while the form is pristine or invalid, and enables it once dirty and valid', () => {
-    const form = fakeSignalForm({ dirty: false, invalid: true });
-    fixture.componentRef.setInput('signalForm', form.root);
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(true);
-
-    form.dirty.set(true); // dirty but still invalid
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(true);
-
-    form.invalid.set(false); // dirty and valid
+  it('turns Save off only while something runs or the page says so, never because of the form', () => {
+    fixture.componentRef.setInput('signalForm', fakeSignalForm().root);
     fixture.detectChanges();
     expect(saveButton().disabled).toBe(false);
 
-    form.dirty.set(false); // valid but pristine again
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(true);
-  });
-
-  // frontend-a-3, frontend-a-4: a page can keep changed parts outside its form, and those need saving too.
-  it('enables Save on a pristine form when the page counts unsaved changes, but never on an invalid one', () => {
-    const form = fakeSignalForm({ dirty: false, invalid: false });
-    fixture.componentRef.setInput('signalForm', form.root);
-    fixture.componentRef.setInput('dirtyFieldCount', 1);
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(false);
-
-    form.invalid.set(true);
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(true);
-  });
-
-  it('disables Save while loading even when the form is dirty and valid', () => {
-    const form = fakeSignalForm({ dirty: true, invalid: false });
-    fixture.componentRef.setInput('signalForm', form.root);
-    fixture.componentRef.setInput('isLoading', true);
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(true);
-  });
-
-  it('disables Save when the disabled input is set, regardless of form state', () => {
-    const form = fakeSignalForm({ dirty: true, invalid: false });
-    fixture.componentRef.setInput('signalForm', form.root);
     fixture.componentRef.setInput('disabled', true);
     fixture.detectChanges();
     expect(saveButton().disabled).toBe(true);
-  });
 
-  it('keeps Save enabled on an invalid/pristine form when saveAlwaysEnabled is set, but still gates on loading', () => {
-    const form = fakeSignalForm({ dirty: false, invalid: true });
-    fixture.componentRef.setInput('signalForm', form.root);
-    fixture.componentRef.setInput('saveAlwaysEnabled', true);
-    fixture.detectChanges();
-    expect(saveButton().disabled).toBe(false);
-
+    fixture.componentRef.setInput('disabled', false);
     fixture.componentRef.setInput('isLoading', true);
     fixture.detectChanges();
     expect(saveButton().disabled).toBe(true);
   });
 
+  it('offers a Viewer no buttons, and no saving by key', () => {
+    let saves = 0;
+    component.btn1Clicked.subscribe(() => (saves += 1));
+    fixture.componentRef.setInput('signalForm', fakeSignalForm().root);
+    canWrite.set(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('button')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true }));
+    expect(saves).toBe(0);
+  });
+
+  describe('Cmd+S and Ctrl+S', () => {
+    const press = (init: KeyboardEventInit): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true, ...init });
+      document.dispatchEvent(event);
+      return event;
+    };
+    let saves: number;
+
+    beforeEach(() => {
+      saves = 0;
+      component.btn1Clicked.subscribe(() => (saves += 1));
+    });
+
+    it('save the form, instead of the page as a file', () => {
+      fixture.componentRef.setInput('signalForm', fakeSignalForm().root);
+      fixture.detectChanges();
+      expect(press({ metaKey: true }).defaultPrevented).toBe(true);
+      expect(press({ ctrlKey: true, key: 'S' }).defaultPrevented).toBe(true);
+      expect(saves).toBe(2);
+    });
+
+    it('do nothing while a save runs, while the key is held, or behind an open dialog', () => {
+      fixture.componentRef.setInput('signalForm', fakeSignalForm().root);
+      fixture.componentRef.setInput('isLoading', true);
+      fixture.detectChanges();
+      expect(press({ metaKey: true }).defaultPrevented).toBe(true);
+
+      fixture.componentRef.setInput('isLoading', false);
+      press({ metaKey: true, repeat: true });
+      const dialog = document.body.appendChild(document.createElement('dialog'));
+      dialog.setAttribute('open', '');
+      press({ metaKey: true });
+      dialog.remove();
+      expect(saves).toBe(0);
+    });
+
+    it('leave other keys, and pages without a form, alone', () => {
+      fixture.detectChanges();
+      expect(press({ metaKey: true }).defaultPrevented).toBe(false);
+      fixture.componentRef.setInput('signalForm', fakeSignalForm().root);
+      expect(press({}).defaultPrevented).toBe(false);
+      expect(press({ metaKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+      expect(saves).toBe(0);
+    });
+  });
+
   it('emits btn1Clicked with a callback that navigates back when Save was clicked', () => {
-    const form = fakeSignalForm({ dirty: true, invalid: false });
+    const form = fakeSignalForm();
     fixture.componentRef.setInput('signalForm', form.root);
     const emitted: (() => void)[] = [];
     component.btn1Clicked.subscribe((done) => emitted.push(done));
@@ -125,7 +134,7 @@ describe('FormActions', () => {
   });
 
   it('emits btn1Clicked with a callback that resets (and stays) when "Save & add more" was clicked', () => {
-    const form = fakeSignalForm({ dirty: true, invalid: false });
+    const form = fakeSignalForm();
     fixture.componentRef.setInput('signalForm', form.root);
     const emitted: (() => void)[] = [];
     component.btn1Clicked.subscribe((done) => emitted.push(done));

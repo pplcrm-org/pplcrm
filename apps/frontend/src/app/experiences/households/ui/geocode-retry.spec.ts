@@ -2,22 +2,22 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthService } from '../../../auth/auth-service';
 import { HouseholdsService } from '../services/households-service';
 import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
 
 describe('GeocodeRetry', () => {
   let fixture: ComponentFixture<GeocodeRetry>;
-  const user = signal<{ role: string } | null>(null);
+  const canWrite = signal(true);
   const retryGeocoding = vi.fn();
   const alerts = { showSuccess: vi.fn(), showWarn: vi.fn(), showError: vi.fn() };
 
   const button = (): HTMLButtonElement | null => (fixture.nativeElement as HTMLElement).querySelector('button');
 
   function show(status: string, role: string): void {
-    user.set({ role });
+    canWrite.set(role !== 'viewer');
     fixture.componentRef.setInput('householdId', 'h1');
     fixture.componentRef.setInput('status', status);
     fixture.detectChanges();
@@ -28,7 +28,7 @@ describe('GeocodeRetry', () => {
     TestBed.configureTestingModule({
       imports: [GeocodeRetry],
       providers: [
-        { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: HouseholdsService, useValue: { retryGeocoding } },
         { provide: AlertService, useValue: alerts },
       ],

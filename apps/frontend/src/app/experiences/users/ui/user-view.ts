@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -28,6 +28,7 @@ import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { changedValues } from '../../../shared/changed-values';
@@ -65,6 +66,7 @@ export class UserViewComponent {
 
   protected readonly recordNav = injectRecordNavigation('user', this.id);
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alerts = inject(AlertService);
   private readonly router = inject(Router);
   private readonly users = inject(UserAdminService);
@@ -373,13 +375,20 @@ export class UserViewComponent {
     // while one is open.
     const id = this.recordId();
     this.form().markAsTouched();
-    if (this.form().invalid() || !id) {
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
+    if (!id) return false;
     const user = this.detail();
     // Only what differs from the values on screen, so a change made elsewhere meanwhile is kept.
     const payload = changedValues(user ? this.toUpdate(this.formValues(user)) : null, this.toUpdate(this.payload()));
     const sent = this.payload();
+    if (Object.keys(payload).length === 0) {
+      this.form().reset();
+      this.alerts.showInfo('There are no changes to save.');
+      return true;
+    }
 
     // Changing a teammate's email address ends every session they have open and refuses their
     // sign-in until they verify the new address. That is deliberate, but it used to happen behind

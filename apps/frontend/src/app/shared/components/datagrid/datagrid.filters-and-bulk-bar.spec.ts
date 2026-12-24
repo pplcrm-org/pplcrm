@@ -7,17 +7,19 @@ import { TagPaletteService } from '@experiences/tags/ui/tag-palette.service';
 import { SearchService } from '@frontend/services/api/search-service';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
+import { writeControls } from '../../../testing/write-controls';
 
 type Request = { startRow?: number; endRow?: number; searchStr?: string; advancedFilterModel?: unknown };
 
 const COLUMNS: ColumnDef[] = [
-  { field: 'name', headerName: 'Name' },
+  { field: 'name', headerName: 'Name', editable: true },
   { field: 'receipt', headerName: 'Receipt', sortable: false },
 ];
 /** 30 rows on two pages of 25. */
@@ -32,6 +34,7 @@ describe('DataGrid: filters and bulk actions', () => {
   const getAll = vi.fn();
   const merge = vi.fn();
   const getById = vi.fn();
+  const canWrite = signal(true);
 
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 6; i++) {
@@ -74,6 +77,7 @@ describe('DataGrid: filters and bulk actions', () => {
   beforeEach(async () => {
     localStorage.clear();
     vi.clearAllMocks();
+    canWrite.set(true);
     getById.mockImplementation((id: string) => Promise.resolve(ALL.find((row) => row.id === id)));
     getAll.mockImplementation((o: Request) => {
       const rows = o.searchStr === MATCHES_NOTHING ? [] : ALL;
@@ -98,6 +102,7 @@ describe('DataGrid: filters and bulk actions', () => {
         { provide: TagsService, useValue: { getAll: () => Promise.resolve({ rows: [], count: 0 }) } },
         { provide: TagPaletteService, useValue: { ensurePalette: vi.fn(), colorFor: () => null } },
         { provide: AlertService, useValue: alerts },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: ConfirmDialogService, useValue: dialogs },
       ],
     });
@@ -110,6 +115,30 @@ describe('DataGrid: filters and bulk actions', () => {
   });
 
   afterEach(() => localStorage.clear());
+
+  describe('for a Viewer', () => {
+    it('has no selection, no write controls, and no cell that can be edited', async () => {
+      expect(el().querySelector('tbody input[type=checkbox]')).not.toBeNull();
+      expect(writeControls(el()).length).toBeGreaterThan(0);
+      const cell = () => el().querySelector<HTMLElement>('tbody td[data-col-id="name"]');
+      const openCell = async () => {
+        cell()?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await settle();
+        return el().querySelector('tbody td[data-col-id="name"] input');
+      };
+
+      canWrite.set(false);
+      await settle();
+      expect(el().textContent).toContain('row 1');
+      expect(el().querySelector('tbody input[type=checkbox]')).toBeNull();
+      expect(writeControls(el())).toEqual([]);
+      expect(await openCell()).toBeNull();
+
+      canWrite.set(true);
+      await settle();
+      expect(await openCell()).not.toBeNull();
+    });
+  });
 
   describe('the advanced query builder', () => {
     it('control: Apply sends the rule with the next request', async () => {

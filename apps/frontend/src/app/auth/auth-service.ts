@@ -1,4 +1,4 @@
-import { inject, signal, Service } from '@angular/core';
+import { computed, inject, signal, Service } from '@angular/core';
 import {
   IAuthUser,
   ReauthProofType,
@@ -43,6 +43,14 @@ export class AuthService extends TRPCService<'authusers'> {
   private readonly dialog = inject(ConfirmDialogService);
   private readonly areaColumns = inject(AreaColumnsService);
   private user = signal<IAuthUser | null>(null);
+  /**
+   * True for the roles that may change the workspace's records: Editors, Admins and Owners. The pages
+   * hide or turn off what a Viewer may not do. The server refuses it in any case.
+   */
+  public readonly canWrite = computed(() => {
+    const user = this.user();
+    return user !== null && user.role !== 'viewer';
+  });
   private signOutInFlight: Promise<SignOutResult> | null = null;
   /** The start-up retry of a sign-out an earlier visit could not finish, while it is running. */
   private pendingSignOut: Promise<void> | null = null;

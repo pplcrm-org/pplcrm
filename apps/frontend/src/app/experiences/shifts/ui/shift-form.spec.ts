@@ -497,7 +497,7 @@ describe('ShiftFormComponent', () => {
     });
 
     // frontend-a-4: the header counted these as unsaved, but its Save button looked only at the form.
-    it('enables the header Save for a changed signup field or roster row alone', async () => {
+    it('counts and saves a changed signup field or roster row alone', async () => {
       mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload, fields: ['email', 'notes'] });
       mockShiftsSvc.update.mockResolvedValue(undefined);
       mockVolunteerSvc.getShiftsForEvent.mockResolvedValue([{ id: 's1', person_id: 'p1', first_name: 'Jane' }]);
@@ -510,15 +510,15 @@ describe('ShiftFormComponent', () => {
         const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('pc-form-actions button')];
         return buttons.find((button) => button.textContent?.includes('Save event'));
       };
-      expect(saveButton()?.disabled).toBe(true);
+      expect(component['dirtyFieldCount']()).toBe(0);
 
       component['updateShiftHours'](component['roster']()[0], 3);
-      expect(saveButton()?.disabled).toBe(false);
+      expect(component['dirtyFieldCount']()).toBe(1);
       component['dirtyShiftIds'].set(new Set());
-      expect(saveButton()?.disabled).toBe(true);
+      expect(component['dirtyFieldCount']()).toBe(0);
 
       component['selectedFields'].set(['email']);
-      expect(saveButton()?.disabled).toBe(false);
+      expect(component['dirtyFieldCount']()).toBe(1);
       let countWhenLeaving: number | undefined;
       mockRouter.navigate.mockImplementation(() => {
         countWhenLeaving = component['dirtyFieldCount']();

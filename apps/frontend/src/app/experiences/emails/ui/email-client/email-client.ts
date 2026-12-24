@@ -13,7 +13,7 @@ import { EmailList } from '../email-list/email-list';
 import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
-import { effectivePlanKey, planAllowsFeature } from '@common';
+import { effectivePlanKey, planAllowsFeature, isPrivilegedRole } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -29,6 +29,10 @@ import {
 } from '../../services/reply-builder';
 import { answerFieldsOf } from '../../services/answer-marker';
 import { Router, RouterLink } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
+
+/** The single keys that write, reply to or change an email. */
+const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', '#']);
 
 @Component({
   selector: 'pc-email-client',
@@ -53,6 +57,7 @@ export class EmailClient {
   private readonly composer = viewChild<ComposeEmailComponent>('composer');
 
   private authService = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly alertSvc = inject(AlertService);
 
   protected readonly store = inject(EmailsStore);
@@ -91,6 +96,9 @@ export class EmailClient {
     const user = this.authService.getUserSignal()();
     return !planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
   });
+
+  /** The Billing page is for admins and owners. Everyone else is told whom to ask. */
+  protected readonly canUpgrade = computed(() => isPrivilegedRole(this.authService.getUserSignal()()?.role));
 
   protected folderPanelClass = computed(() =>
     this.mobileView() === 'folders' ? 'flex-1 min-w-0 md:flex-none' : 'hidden md:block',
@@ -469,6 +477,9 @@ export class EmailClient {
     // An open dialog owns the keyboard, and Enter on a focused button or link presses it.
     if (ev.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (ev.key === 'Enter' && isPressable(ev.target)) return;
+
+    // Replying, closing, starring and deleting are not for a Viewer: the server refuses them.
+    if (!this.canWrite() && WRITE_KEYS.has(ev.key)) return;
 
     // Shortcuts that work without a selection.
     switch (ev.key) {

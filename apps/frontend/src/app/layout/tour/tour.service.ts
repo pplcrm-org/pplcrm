@@ -1,5 +1,6 @@
 import { Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { AuthService } from '../../auth/auth-service';
 import { OrgModeService } from '../../services/org-mode.service';
@@ -32,6 +33,7 @@ const AUTO_START_PATH = '/dashboard';
 @Service()
 export class TourService extends TRPCService<any> {
   private readonly auth = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly appRouter = inject(Router);
   private readonly orgMode = inject(OrgModeService);
 
@@ -64,7 +66,7 @@ export class TourService extends TRPCService<any> {
   public readonly activeAnchor = computed(() => (this._active() ? (this.stop()?.anchor ?? null) : null));
 
   private readonly isDemo = computed(() => !!this.user()?.tenant_demo_mode_at);
-  private readonly isViewer = computed(() => (this.user()?.role ?? '').toLowerCase() === 'viewer');
+  private readonly isViewer = computed(() => !!this.user() && !this.canWrite());
 
   /** The tour has been offered before, however it ended. */
   public readonly hasBeenOffered = computed(

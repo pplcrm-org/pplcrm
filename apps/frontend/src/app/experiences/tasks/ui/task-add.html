@@ -11,7 +11,6 @@
     <pc-form-actions
       [isLoading]="submitting()"
       [signalForm]="form"
-      [saveAlwaysEnabled]="true"
       (btn1Clicked)="submit($event)"
       [buttonsToShow]="'two'"
       [btn1Text]="'Create task'"
@@ -26,7 +25,6 @@
         <span class="label-text">Task name <span class="text-error">*</span></span>
       </label>
       <input
-        #nameInput
         id="name"
         type="text"
         placeholder="Enter task name..."

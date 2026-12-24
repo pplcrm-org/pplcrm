@@ -37,6 +37,7 @@ import { NotificationsService } from '../../services/api/notifications-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { getUserErrorMessage } from '../../services/api/user-message';
+import { PersonalSettingsDialogService } from '../../services/personal-settings-dialog.service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 
 const NOTIFICATION_POLL_MS = 60_000;
@@ -146,8 +147,9 @@ export class Navbar implements OnDestroy {
   }
   protected readonly searchBarVisible = signal(false);
 
-  /** Personal Settings popup (§5a) — opened from the avatar menu. */
-  protected readonly settingsOpen = signal(false);
+  /** Personal Settings popup (§5a) — opened from the avatar menu and the command palette. */
+  private readonly personalSettings = inject(PersonalSettingsDialogService);
+  protected readonly settingsOpen = this.personalSettings.isOpen;
 
   /** Popover-mode dropdown plumbing for the avatar menu (same idiom as pc-row-actions).
    *  The navbar is a singleton, so static ids are safe. */

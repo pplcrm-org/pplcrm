@@ -7,6 +7,7 @@ import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { Table } from '@uxcommon/components/table/table';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
@@ -25,7 +26,17 @@ const UNUSED_MS = UNUSED_DAYS * 24 * 60 * 60 * 1000;
  */
 @Component({
   selector: 'pc-tags-admin',
-  imports: [Icon, RouterLink, TagItem, AddTagDialog, Table, RowActions, GridHeaderComponent, TagsIssuesNav],
+  imports: [
+    CanWriteDirective,
+    Icon,
+    RouterLink,
+    TagItem,
+    AddTagDialog,
+    Table,
+    RowActions,
+    GridHeaderComponent,
+    TagsIssuesNav,
+  ],
   templateUrl: './tags-admin.html',
 })
 export class TagsAdmin implements OnInit {

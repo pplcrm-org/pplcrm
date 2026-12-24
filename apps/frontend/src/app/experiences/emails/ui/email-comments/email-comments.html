@@ -27,6 +27,7 @@
       <!-- Options menu (hover-reveal on md+, always visible on mobile) -->
       @if (canDelete(comment)) {
       <button
+        *pcCanWrite
         class="hidden group-hover:flex hover:text-error hover:font-bold cursor-pointer tooltip tooltip-left"
         data-tip="Delete comment"
         (click)="confirmDelete(comment)"
@@ -43,7 +44,7 @@
   }
 
   <!-- Composer -->
-  <div class="mt-4 form-control relative">
+  <div *pcCanWrite class="mt-4 form-control relative">
     <textarea
       aria-label="Add a comment"
       #emailComposer

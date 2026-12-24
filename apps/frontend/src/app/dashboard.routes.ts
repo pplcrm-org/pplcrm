@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { roleGuard } from './auth/role-guard';
+import { writeGuard } from './auth/write-guard';
 import {
   companyRecordIdResolver,
   householdRecordIdResolver,
@@ -34,6 +35,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/persons/ui/person-form').then((m) => m.PersonForm),
         canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New person' },
@@ -47,6 +49,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/persons/ui/person-form').then((m) => m.PersonForm),
         canDeactivate: [unsavedChangesGuard],
         resolve: { id: personRecordIdResolver },
@@ -68,6 +71,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/households/ui/household-form').then((m) => m.HouseholdForm),
         canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New household' },
@@ -79,6 +83,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/households/ui/household-form').then((m) => m.HouseholdForm),
         canDeactivate: [unsavedChangesGuard],
         resolve: { id: householdRecordIdResolver },
@@ -137,6 +142,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/lists/ui/list-form').then((m) => m.ListForm),
         canDeactivate: [unsavedChangesGuard],
         data: { mode: 'new', breadcrumb: 'New list' },
@@ -147,6 +153,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/lists/ui/list-form').then((m) => m.ListForm),
         canDeactivate: [unsavedChangesGuard],
         data: { mode: 'edit', breadcrumb: 'Edit list', ownPagePerRecord: true },
@@ -166,6 +173,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () =>
           import('./experiences/newsletters/ui/newsletter-add').then((m) => m.NewsletterAddComponent),
         canDeactivate: [unsavedChangesGuard],
@@ -173,6 +181,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () =>
           import('./experiences/newsletters/ui/newsletter-add').then((m) => m.NewsletterAddComponent),
         canDeactivate: [unsavedChangesGuard],
@@ -198,6 +207,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/workflows/ui/workflow-form').then((m) => m.WorkflowFormComponent),
         canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New automation' },
@@ -230,6 +240,7 @@ export const dashboardRoutes: Routes = [
           },
           {
             path: 'add',
+            canActivate: [writeGuard],
             loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
             canDeactivate: [unsavedChangesGuard],
           },
@@ -239,6 +250,7 @@ export const dashboardRoutes: Routes = [
           },
           {
             path: ':id/edit',
+            canActivate: [writeGuard],
             loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
             canDeactivate: [unsavedChangesGuard],
             data: { ownPagePerRecord: true },
@@ -251,6 +263,7 @@ export const dashboardRoutes: Routes = [
           { path: '', redirectTo: '/events', pathMatch: 'full' },
           {
             path: 'add',
+            canActivate: [writeGuard],
             loadComponent: () => import('./experiences/events/ui/event-form').then((m) => m.EventFormComponent),
             canDeactivate: [unsavedChangesGuard],
           },
@@ -260,6 +273,7 @@ export const dashboardRoutes: Routes = [
           },
           {
             path: ':id/edit',
+            canActivate: [writeGuard],
             loadComponent: () => import('./experiences/events/ui/event-form').then((m) => m.EventFormComponent),
             canDeactivate: [unsavedChangesGuard],
             data: { ownPagePerRecord: true },
@@ -319,6 +333,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/tasks/ui/task-add').then((m) => m.TaskAddComponent),
         canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New task' },
@@ -379,6 +394,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/teams/ui/team-form').then((m) => m.TeamFormComponent),
         data: { mode: 'new', breadcrumb: 'New team' },
         canDeactivate: [unsavedChangesGuard],
@@ -389,6 +405,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/teams/ui/team-form').then((m) => m.TeamFormComponent),
         data: { mode: 'edit', ownPagePerRecord: true },
         canDeactivate: [unsavedChangesGuard],
@@ -449,6 +466,7 @@ export const dashboardRoutes: Routes = [
     children: [
       {
         matcher: formsUrlMatcher,
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/forms/ui/forms-page').then((m) => m.FormsPageComponent),
         data: { shouldReuse: true, key: 'formspageroot' },
       },
@@ -461,6 +479,7 @@ export const dashboardRoutes: Routes = [
       { path: '', redirectTo: '/donations', pathMatch: 'full' },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () =>
           import('./experiences/fundraising/ui/fundraising-form').then((m) => m.FundraisingFormComponent),
         canDeactivate: [unsavedChangesGuard],
@@ -474,6 +493,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () =>
           import('./experiences/fundraising/ui/fundraising-form').then((m) => m.FundraisingFormComponent),
         canDeactivate: [unsavedChangesGuard],
@@ -573,6 +593,7 @@ export const dashboardRoutes: Routes = [
   },
   {
     path: 'imports/new',
+    canActivate: [writeGuard],
     loadComponent: () => import('./experiences/imports/ui/import-wizard').then((m) => m.ImportWizard),
     canDeactivate: [unsavedChangesGuard],
     // Flat route that conceptually nests under the Imports tab of the history page.
@@ -603,6 +624,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'add',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/companies/ui/company-form').then((m) => m.CompanyForm),
         canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New company' },
@@ -614,6 +636,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: ':id/edit',
+        canActivate: [writeGuard],
         loadComponent: () => import('./experiences/companies/ui/company-form').then((m) => m.CompanyForm),
         canDeactivate: [unsavedChangesGuard],
         resolve: { id: companyRecordIdResolver },

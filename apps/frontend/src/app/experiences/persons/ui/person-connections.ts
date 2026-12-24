@@ -3,6 +3,7 @@ import { Component, effect, inject, input, output, signal, untracked } from '@an
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { ConnectionsService } from '../../../services/api/connections-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AddConnectionDrawer } from './add-connection-drawer';
@@ -10,12 +11,12 @@ import { ConnectionCard } from './connection-card';
 
 @Component({
   selector: 'pc-person-connections',
-  imports: [EmptyState, ConnectionCard, AddConnectionDrawer, Icon],
+  imports: [CanWriteDirective, EmptyState, ConnectionCard, AddConnectionDrawer, Icon],
   template: `
     <div class="flex flex-col gap-4">
       <!-- Header — the section title lives on the host page; this row only offers the add action -->
       <div class="flex items-center justify-end">
-        <button type="button" class="btn btn-xs btn-primary gap-1.5" (click)="showAddDrawer.set(true)">
+        <button *pcCanWrite type="button" class="btn btn-xs btn-primary gap-1.5" (click)="showAddDrawer.set(true)">
           <pc-icon name="plus" [size]="4"></pc-icon>
           Add connection
         </button>

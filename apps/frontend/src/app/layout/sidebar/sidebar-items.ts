@@ -321,3 +321,16 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
 ];
+
+/**
+ * Every entry, groups and their children, in sidebar order. Children inherit the group's admin flag:
+ * the sidebar drops a whole admin group, so a list that tests each child alone would still show
+ * "Users" to someone who may not open it.
+ */
+export function flattenSidebarItems(items: readonly ISidebarItem[], adminOnly = false): ISidebarItem[] {
+  return items.flatMap((item) => {
+    const isAdminOnly = adminOnly || item.adminOnly === true;
+    const own = isAdminOnly && !item.adminOnly ? { ...item, adminOnly: true } : item;
+    return item.children ? [own, ...flattenSidebarItems(item.children, isAdminOnly)] : [own];
+  });
+}

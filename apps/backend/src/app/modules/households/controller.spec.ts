@@ -201,6 +201,52 @@ describe('HouseholdsController', () => {
     expect(row.address_fp_full).not.toBeNull();
   });
 
+  // Only the placeholder household of the workspace has no address.
+  describe('a household without an address', () => {
+    const count = async () =>
+      Number(
+        (
+          await db
+            .selectFrom('households')
+            .select(({ fn }) => fn.countAll().as('n'))
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirstOrThrow()
+        ).n,
+      );
+
+    it.each([
+      ['nothing', {}],
+      ['blanks', { street1: '  ', city: '', country: null }],
+      ['only a phone and notes', { home_phone: '416-555-0104', notes: 'Side door' }],
+    ])('is not added with %s', async (_what, payload) => {
+      const before = await count();
+      await expect(controller.addHousehold(payload as never, auth)).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'Enter an address for this household.',
+      });
+      expect(await count()).toBe(before);
+    });
+
+    it('cannot be made by an edit, while a part of the address and other fields can still be changed', async () => {
+      const { id } = (await controller.addHousehold({ street1: '9 Pine Rd', city: 'Gotham' }, auth)) as { id: string };
+      const update = (row: Record<string, unknown>) =>
+        controller.update({ tenant_id: tenantId, id, row: row as never });
+
+      await expect(update({ street1: '', city: null })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      await update({ city: '' });
+      await expect(update({ street1: ' ' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      await update({ notes: 'Side door' });
+
+      const row = await db
+        .selectFrom('households')
+        .select(['street1', 'city', 'notes'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      expect(row).toEqual({ street1: '9 Pine Rd', city: '', notes: 'Side door' });
+    });
+  });
+
   it('should dedupe households with the same address fingerprint', async () => {
     const payload = { street1: '456 Oak Ave', city: 'Metropolis', state: 'NY', zip: '10001' };
     const first = (await controller.addHousehold(payload, auth)) as { id: string };
@@ -1116,6 +1162,40 @@ describe('HouseholdsController', () => {
 
     const lastRun = await controller.getLastFingerprintRecomputation(tenantId);
     expect(lastRun.lastRunAt).not.toBeNull();
+  });
+
+  it('skips an imported row that has a phone or notes but no address, and says why', async () => {
+    const importRow = await db
+      .insertInto('data_imports')
+      .values({
+        tenant_id: tenantId,
+        createdby_id: userId,
+        updatedby_id: userId,
+        file_name: 'doors.csv',
+        source: 'households',
+        row_count: 2,
+        status: 'processing',
+        processed_at: new Date(),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const importId = String(importRow.id);
+
+    const result = await controller.processImportRows(importId, tenantId, userId, campaignId, [], 0, [
+      { street_num: '34', street1: 'Elm St', city: 'Springfield' },
+      { home_phone: '416-555-0104', notes: 'Side door' },
+    ]);
+
+    expect(result).toMatchObject({ inserted: 1, skipped: 1, errors: 0 });
+    const stored = await db
+      .selectFrom('data_imports')
+      .select('skip_reasons')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', importId)
+      .executeTakeFirstOrThrow();
+    expect(stored.skip_reasons).toEqual([
+      { row: 2, reason: 'Row 2 was skipped: it has no address, and every household needs one' },
+    ]);
   });
 
   it('should import CSV rows, deduping by address and applying the batch tags', async () => {

@@ -89,6 +89,7 @@
       <td class="text-right">
         @if (pledge.status !== 'cancelled') {
         <button
+          *pcCanWrite
           type="button"
           class="btn btn-xs btn-ghost text-error hover:bg-error/10"
           [disabled]="cancelling() === toStr(pledge.id)"

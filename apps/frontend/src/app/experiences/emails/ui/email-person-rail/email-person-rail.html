@@ -114,7 +114,13 @@
     <span>This sender isn't matched to a person record yet.</span>
   </div>
   @if (email()?.from_email) {
-  <button type="button" class="btn btn-primary btn-sm w-full" [disabled]="addingToContacts()" (click)="addToContacts()">
+  <button
+    *pcCanWrite
+    type="button"
+    class="btn btn-primary btn-sm w-full"
+    [disabled]="addingToContacts()"
+    (click)="addToContacts()"
+  >
     <pc-icon name="user-plus" [size]="4"></pc-icon>
     {{ addingToContacts() ? 'Adding…' : 'Add to Contacts' }}
   </button>

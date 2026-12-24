@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { form, required, email, disabled, validate, FormField } from '@angular/forms/signals';
 import {
@@ -19,14 +19,28 @@ import { ReauthService } from '../../auth/reauth/reauth.service';
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { UserService } from '../../services/user.service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
+import { changedValues } from '../../shared/changed-values';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 @Component({
   selector: 'pc-profile-page',
-  imports: [DatePipe, PcInput, FormField, Icon, UserAvatarComponent, DecimalPipe, RouterLink, ModalShell],
+  imports: [
+    CanWriteDirective,
+    DatePipe,
+    PcInput,
+    FormField,
+    Icon,
+    UserAvatarComponent,
+    DecimalPipe,
+    RouterLink,
+    ModalShell,
+  ],
   templateUrl: './profile-page.html',
 })
 export class ProfilePage implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
@@ -86,7 +100,8 @@ export class ProfilePage implements OnInit {
     disabled(p.mobile, () => this.isViewer() || this.saving());
   });
 
-  protected readonly isViewer = computed(() => this.detail()?.role === 'viewer');
+  private readonly canWrite = inject(CAN_WRITE);
+  protected readonly isViewer = computed(() => !this.canWrite());
 
   /** Product name for the stored role value — 'user' reads as "Editor", same as everywhere else. */
   protected readonly roleLabel = computed(() => authRoleLabel(this.detail()?.role));
@@ -206,13 +221,19 @@ export class ProfilePage implements OnInit {
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
     const user = this.detail();
     if (!user) return false;
 
-    const payload = this.buildPayload();
+    const payload = this.buildPayload(this.payload());
+    if (Object.keys(changedValues(this.buildPayload(this.formValues(user)), payload)).length === 0) {
+      this.form().reset();
+      this.alerts.showInfo('There are no changes to save.');
+      return true;
+    }
 
     this.saving.set(true);
     this.error.set(null);
@@ -442,16 +463,19 @@ export class ProfilePage implements OnInit {
   }
 
   private setForm(user: IAuthUserDetail) {
-    this.payload.set({
+    this.payload.set(this.formValues(user));
+  }
+
+  private formValues(user: IAuthUserDetail) {
+    return {
       email: user.email,
       first_name: user.first_name,
       last_name: user.last_name ?? '',
       mobile: user.mobile ?? '',
-    });
+    };
   }
 
-  private buildPayload(): UpdateAuthUserType {
-    const raw = this.payload();
+  private buildPayload(raw: ReturnType<typeof this.formValues>): UpdateAuthUserType {
     const normalize = (value: string | null | undefined) => {
       const trimmed = value?.trim() ?? '';
       return trimmed.length ? trimmed : null;

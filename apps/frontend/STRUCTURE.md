@@ -57,6 +57,7 @@ apps/
           auth-service.ts
           auth-utils.ts
           role-guard.ts
+          write-guard.ts
         experiences/
           activity/
             services/
@@ -611,6 +612,7 @@ apps/
           jsend.interceptor.ts
           keyboard-shortcuts.service.ts
           org-mode.service.ts
+          personal-settings-dialog.service.ts
           record-lists.service.ts
           record-navigation.service.ts
           record-slug.resolver.ts
@@ -714,6 +716,7 @@ apps/
         testing/
           many-lists.ts
           pretend-time-zone.ts
+          write-controls.ts
         app-version.ts
         app.config.ts
         app.routes.ts

@@ -146,7 +146,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Click the + button',
             detail:
-              'Name the household and give it an address. If that address already has a household, no second one is made: the existing household opens. The phone number and notes you typed are added to it where it has none.',
+              'Enter its address. Every household needs one; a phone number or notes alone are not enough. If that address already has a household, no second one is made: the existing household opens. The phone number and notes you typed are added to it where it has none.',
           },
           { title: 'Add members', detail: 'Assign people from their profiles, or from the household page itself.' },
         ],

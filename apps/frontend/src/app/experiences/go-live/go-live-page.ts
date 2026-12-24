@@ -92,6 +92,7 @@ export class GoLivePage implements OnInit {
   /** Stamped on every link that leaves the wizard for a real page, so that page shows the way
    * back (see `SetupReturnBar`). */
   protected readonly setupParam = { [SETUP_RETURN_PARAM]: 1 };
+  protected readonly importPeopleParams = { ...this.setupParam, type: 'people' };
 
   /** Verification is refused server-side until a plan is settled, so the step says so instead of
    * offering a control that only produces an error toast. */

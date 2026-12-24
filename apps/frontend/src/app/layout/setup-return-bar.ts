@@ -1,12 +1,21 @@
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 
 /** Marks a page as "reached from the go-live wizard". Present on the URL, so it survives a
  * reload and a back button, and it disappears the moment the user navigates somewhere of their
  * own accord — no stored "I'm in a wizard" flag to get stuck. */
 export const SETUP_RETURN_PARAM = 'setup';
+
+/**
+ * The setup marker of the current address, for a step that continues the same work on another page,
+ * such as the pages of an import. Empty when the user did not come from the go-live wizard.
+ */
+export function keepSetup(router: Router): Record<string, string> {
+  const marker: unknown = router.parseUrl(router.url).queryParams[SETUP_RETURN_PARAM];
+  return marker === '1' ? { [SETUP_RETURN_PARAM]: '1' } : {};
+}
 
 /**
  * The rail back to the wizard.

@@ -1,8 +1,9 @@
-import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, computed, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterModule } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
@@ -24,6 +25,7 @@ describe('Dashboard', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { getUserSignal: () => userSignal } },
+        { provide: CAN_WRITE, useFactory: () => computed(() => userSignal()?.role !== 'viewer') },
         { provide: SidebarService, useValue: mockSidebarSvc },
       ],
     })

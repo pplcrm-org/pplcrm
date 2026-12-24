@@ -16,7 +16,6 @@
     subtitle="Teams group volunteers for easier coordination."
     [form]="form"
     [isLoading]="saving()"
-    [saveAlwaysEnabled]="isNew() || form().invalid()"
     buttonsToShow="two"
     [btn1Text]="isNew() ? 'Create team' : 'Save team'"
     [showDelete]="!isNew()"

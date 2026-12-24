@@ -38,6 +38,7 @@ import { injectRecordNavigation } from '@frontend/services/record-navigation.ser
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
 
@@ -49,6 +50,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-household-view',
   imports: [
+    CanWriteDirective,
     EmptyState,
     RouterModule,
     PeopleInHousehold,

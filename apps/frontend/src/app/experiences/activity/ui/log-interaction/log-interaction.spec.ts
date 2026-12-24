@@ -2,6 +2,8 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { LogInteraction } from './log-interaction';
 
@@ -81,5 +83,23 @@ describe('LogInteraction', () => {
     fixture.detectChanges();
     await component['save']();
     expect(mockActivitySvc.logInteraction).toHaveBeenCalledWith(expect.objectContaining({ entityId: 'p-1' }));
+  });
+
+  // UX-18
+  it('asks before a typed note is dropped', async () => {
+    stubDialogMethods();
+    const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(false);
+    component['choose'](component['options'][0]!);
+    component['note'].set('Left a voicemail');
+    fixture.detectChanges();
+    const closeButton = fixture.nativeElement.querySelector('dialog button[aria-label="Close"]');
+    closeButton.click();
+    await fixture.whenStable();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(component['open']()).toBe(true);
+
+    confirm.mockResolvedValue(true);
+    closeButton.click();
+    await vi.waitFor(() => expect(component['open']()).toBe(false));
   });
 });

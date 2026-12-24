@@ -29,6 +29,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -41,6 +42,7 @@ function personName(person: { first_name?: string | null; last_name?: string | n
 @Component({
   selector: 'pc-event-view',
   imports: [
+    CanWriteDirective,
     StatusBadge,
     EmptyState,
     PcDateTimePipe,
@@ -60,6 +62,8 @@ function personName(person: { first_name?: string | null; last_name?: string | n
   providers: [EventsService],
 })
 export class EventViewComponent {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   readonly id = input.required<string>();
 
   protected readonly recordNav = injectRecordNavigation('event', this.id);

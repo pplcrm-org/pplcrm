@@ -35,12 +35,12 @@
     <pc-icon [name]="action.icon" [size]="4"></pc-icon>
     {{ action.label }}
   </button>
-  } @if (!grid.disableExport()) {
+  } @if (grid.canExport()) {
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.doExportSelected()">
     <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk export action@@datagrid.bulk.export">Export</ng-container>
   </button>
-  } @if (!grid.disableMerge()) {
+  } @if (grid.canMerge()) {
   <button
     class="btn btn-sm gap-1.5 bg-base-100"
     [disabled]="grid.getCountRowSelected() !== 2"
@@ -54,7 +54,7 @@
     <pc-icon name="merge" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk merge action@@datagrid.bulk.merge">Merge</ng-container>
   </button>
-  } @if (!!grid.addRoute()) {
+  } @if (grid.canAdd()) {
   <button
     class="btn btn-sm gap-1.5 bg-base-100"
     [disabled]="!grid.hasSingleSelection()"
@@ -70,7 +70,7 @@
   </button>
   }
   <span class="flex-1"></span>
-  @if (!grid.disableDelete()) {
+  @if (grid.canDelete()) {
   <button class="btn btn-outline btn-error btn-sm gap-1.5" (click)="grid.doConfirmDelete()">
     <pc-icon name="trash" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk delete action@@datagrid.bulk.delete">Delete</ng-container>

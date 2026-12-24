@@ -19,6 +19,7 @@ import { SettingsService } from '../../settings/services/settings-service';
 import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 interface NewsletterRow {
   bounce_count: number;
@@ -76,7 +77,7 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
 @Component({
   selector: 'pc-newsletters-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, RouterLink, Icon, GridHeaderComponent, StatusBadge, Table],
+  imports: [CanWriteDirective, EmptyState, RouterLink, Icon, GridHeaderComponent, StatusBadge, Table],
   templateUrl: './newsletters-page.html',
 })
 export class NewslettersPage {

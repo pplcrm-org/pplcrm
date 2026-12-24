@@ -1,5 +1,5 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { form, submit, required, email, minLength, FormField } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
@@ -42,18 +42,24 @@ import {
 import { Icon } from '@icons/icon';
 import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/address-autocomplete';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { FieldLabel } from '@uxcommon/components/field/field-parts';
+import { Input as PcInput } from '@uxcommon/components/input/input';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
-import { passwordBreachNumber, passwordInBreach } from 'apps/frontend/src/app/auth/auth-utils';
 import { getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
+import { focusFirstInvalidField } from 'apps/frontend/src/app/services/focus-first-invalid-field';
 
 import { BOT_CHECK_UNAVAILABLE, BOT_CHECK_UNFINISHED, BotCheck } from './bot-check';
 
 /** The three wizard steps, in order. `1` is the only one that refuses to be left incomplete. */
 export const SIGNUP_STEPS = [1, 2, 3] as const;
 export type SignUpStep = (typeof SIGNUP_STEPS)[number];
+
+/** The step number in the address, so that the browser's Back returns to the previous step. */
+const STEP_PARAM = 'step';
+const PASSWORD_MESSAGE = 'Choose a password with at least 8 characters.';
 
 /** Short enough to fit the auth card's three-across step rail. */
 const STEP_LABELS: Record<SignUpStep, string> = {
@@ -76,7 +82,7 @@ function isCountryChoice(value: string): value is CountryChoice {
 
 @Component({
   selector: 'pc-signup',
-  imports: [DecimalPipe, FormField, Icon, RouterModule, AuthLayoutComponent, AddressAutocomplete, BotCheck],
+  imports: [FormField, FieldLabel, Icon, PcInput, RouterModule, AuthLayoutComponent, AddressAutocomplete, BotCheck],
   templateUrl: './signup-page.html',
 })
 export class SignUpPage {
@@ -84,6 +90,7 @@ export class SignUpPage {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly modes = ORG_MODES;
   protected readonly modeLabels = ORG_MODE_LABELS;
@@ -108,6 +115,9 @@ export class SignUpPage {
 
   constructor() {
     void this.loadBotCheckKey();
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.followAddress(Number(params.get(STEP_PARAM) ?? 1));
+    });
   }
 
   /** Without the key the page still works; if the check is on, the server refuses and says why. */
@@ -149,6 +159,8 @@ export class SignUpPage {
    * that created the account on step 1 could not shape any of them from the later answers.
    */
   protected readonly step = signal<SignUpStep>(1);
+  /** The last step reached since the page opened. Browser Forward goes no further than this. */
+  private furthestStep: SignUpStep = 1;
   protected readonly steps = SIGNUP_STEPS;
   protected readonly stepLabels = STEP_LABELS;
 
@@ -302,12 +314,12 @@ export class SignUpPage {
   });
 
   public readonly form = form(this.signUpData, (p) => {
-    required(p.organization);
-    required(p.email);
+    required(p.organization, { message: 'Enter your organization’s name, or “Self” if you work alone.' });
+    required(p.email, { message: 'Enter your email address.' });
     email(p.email);
-    required(p.password);
-    minLength(p.password, 8);
-    required(p.first_name);
+    required(p.password, { message: PASSWORD_MESSAGE });
+    minLength(p.password, 8, { message: PASSWORD_MESSAGE });
+    required(p.first_name, { message: 'Enter your first name.' });
   });
 
   /** No validators: every field on step 2 is optional, and blank must never block anyone. */
@@ -319,13 +331,12 @@ export class SignUpPage {
    * filled in, so it is caught here instead — leaving it blank stays free.
    */
   public readonly contactForm = form(this.contactData, (p) => {
-    email(p.organization_contact_email);
+    email(p.organization_contact_email, {
+      message: 'Enter a complete email address, like name@example.com, or leave this empty.',
+    });
   });
 
   protected isLoading = this._loading.visible;
-
-  /** Drives the counter that sits inside the password field. */
-  protected readonly passwordLength = computed(() => this.form.password().value().length);
 
   /**
    * The org-type select is driven by hand rather than `[formField]`. Signal-forms reserves the
@@ -454,13 +465,42 @@ export class SignUpPage {
 
   /** Going back never clears an answer — every answer lives in a signal that outlives the step. */
   protected goToStep(step: SignUpStep): void {
-    if (this.canReachStep(step)) this.step.set(step);
+    if (this.canReachStep(step)) this.showStep(step);
+  }
+
+  /** Shows a step and adds it to the browser history. The address gets its number, never an answer. */
+  private showStep(step: SignUpStep): void {
+    if (step === this.step()) return;
+    this.step.set(step);
+    if (step > this.furthestStep) this.furthestStep = step;
+    this.putStepInAddress(false);
+  }
+
+  private putStepInAddress(replaceUrl: boolean): void {
+    const step = this.step();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [STEP_PARAM]: step === 1 ? null : step },
+      queryParamsHandling: 'merge',
+      replaceUrl,
+    });
+  }
+
+  /**
+   * The browser's Back and Forward. A step that was not reached yet cannot be opened by its address:
+   * after a reload the answers are gone, so the page starts at step 1 and the address says so.
+   */
+  private followAddress(asked: number): void {
+    if (asked === this.step()) return;
+    const step = SIGNUP_STEPS.find((s) => s === asked);
+    if (step !== undefined && step <= this.furthestStep) this.step.set(step);
+    else this.putStepInAddress(true);
   }
 
   protected back(): void {
     const current = this.step();
-    if (current === 3) this.step.set(2);
-    else if (current === 2) this.step.set(1);
+    if (current === 3) this.showStep(2);
+    else if (current === 2) this.showStep(1);
   }
 
   /**
@@ -474,20 +514,20 @@ export class SignUpPage {
     if (this.step() === 1) {
       this.form().markAsTouched();
       if (this.form().invalid()) {
-        this.alertSvc.showError('Please enter all information before continuing.');
+        focusFirstInvalidField(this.host.nativeElement);
         return;
       }
-      this.step.set(2);
+      this.showStep(2);
       return;
     }
 
     if (this.step() === 2) {
       this.submitAttempted.set(true);
       if (!this.modeChosen()) {
-        this.alertSvc.showError('Please choose what kind of organization this is, or skip this step.');
+        focusFirstInvalidField(this.host.nativeElement);
         return;
       }
-      this.step.set(3);
+      this.showStep(3);
     }
   }
 
@@ -501,7 +541,7 @@ export class SignUpPage {
     this.clearOffice();
     this.country.set(null);
     this.submitAttempted.set(false);
-    this.step.set(3);
+    this.showStep(3);
   }
 
   /** Trimmed text, or null when nothing was typed. Null is what the server reads as unanswered. */
@@ -573,29 +613,6 @@ export class SignUpPage {
     this.next();
   }
 
-  protected passwordBreachNumber = passwordBreachNumber;
-  protected passwordInBreach = passwordInBreach;
-
-  public get email() {
-    return this.form.email();
-  }
-
-  public get firstName() {
-    return this.form.first_name();
-  }
-
-  public get organization() {
-    return this.form.organization();
-  }
-
-  public get password() {
-    return this.form.password();
-  }
-
-  public get contactEmail() {
-    return this.contactForm.organization_contact_email();
-  }
-
   /**
    * The address is the one field on step 3 that is not a `[formField]`: `pc-address-autocomplete`
    * owns its own input so it can upgrade into Google Places, and reports the text it holds. It
@@ -612,8 +629,8 @@ export class SignUpPage {
     // Step 1 is the only step that can stop a signup. Reaching here with it incomplete means the
     // rail was used to jump back, so send the user to the step that actually needs work.
     if (this.form().invalid()) {
-      this.step.set(1);
-      this.alertSvc.showError('Please enter all information before continuing.');
+      this.showStep(1);
+      focusFirstInvalidField(this.host.nativeElement);
       return;
     }
 
@@ -621,13 +638,13 @@ export class SignUpPage {
     // validator ignores an empty field — so this only fires on text that is not an address.
     this.contactForm().markAsTouched();
     if (this.contactForm().invalid()) {
-      this.step.set(3);
-      this.alertSvc.showError('Please enter a valid public contact email, or leave it blank.');
+      this.showStep(3);
+      focusFirstInvalidField(this.host.nativeElement);
       return;
     }
 
     if (this.botCheckKey() && !this.botCheckToken()) {
-      this.step.set(3);
+      this.showStep(3);
       this.alertSvc.showError(this.botCheck()?.unavailable() ? BOT_CHECK_UNAVAILABLE : BOT_CHECK_UNFINISHED);
       return;
     }
@@ -661,9 +678,6 @@ export class SignUpPage {
           end();
         }
         return null;
-      },
-      onInvalid: () => {
-        this.alertSvc.showError('Please enter all information before continuing.');
       },
     });
   }

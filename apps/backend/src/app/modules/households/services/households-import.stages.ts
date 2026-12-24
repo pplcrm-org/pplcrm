@@ -1,5 +1,5 @@
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
+import { fingerprintFull, fingerprintStreet, hasAddress } from '../../../lib/address-normalize';
 import { fileRowOf } from '../../../lib/import-rows';
 import { readImportedAreas } from '../electoral-areas';
 import type { HouseholdRepo } from '../repositories/households.repo';
@@ -114,30 +114,22 @@ export function classifyChunkRows(
       home_phone: trim(raw['home_phone']),
       notes: trim(raw['notes']),
     };
-    const hasAddress =
-      sanitized.street_num != null ||
-      sanitized.apt != null ||
-      sanitized.street1 != null ||
-      sanitized.street2 != null ||
-      sanitized.city != null ||
-      sanitized.state != null ||
-      sanitized.zip != null ||
-      sanitized.country != null;
-    if (!hasAddress && sanitized.home_phone == null && sanitized.notes == null) {
+    const addressed = hasAddress(sanitized);
+    if (!addressed && sanitized.home_phone == null && sanitized.notes == null) {
       results.skipped += 1;
       continue;
     }
     entries.push({
       sanitized,
       areas,
-      fp_street: hasAddress
+      fp_street: addressed
         ? fingerprintStreet({
             street_num: sanitized.street_num,
             street1: sanitized.street1,
             street2: sanitized.street2,
           })
         : null,
-      fp_full: hasAddress
+      fp_full: addressed
         ? fingerprintFull({
             apt: sanitized.apt,
             street_num: sanitized.street_num,
@@ -171,31 +163,37 @@ export function planHouseholdInserts(
   toInsert: OperationDataType<'households', 'insert'>[];
   insertedAreas: Record<string, string>[];
   skippedInChunk: number;
-  duplicateReasons: HouseholdSkipReason[];
+  chunkSkipReasons: HouseholdSkipReason[];
 } {
   const { tenant_id, campaign_id, user_id, import_id } = ctx;
   let skippedInChunk = 0;
-  // Why each duplicate address was skipped. Collected inside the transaction and
+  // Why each row was skipped. Collected inside the transaction and
   // merged into the running list only after it commits, exactly like the counters —
   // History used to show a skipped count for these rows with no reason behind it,
   // so the "download the skipped rows" promise listed none of them.
-  const duplicateReasons: Array<{ row: number; reason: string }> = [];
+  const chunkSkipReasons: HouseholdSkipReason[] = [];
   // 3. Insert only addresses the tenant doesn't have yet (also deduped within the file)
   const seenFps = new Set<string>();
   const toInsert: OperationDataType<'households', 'insert'>[] = [];
   // Same length and order as `toInsert`, so a created row's areas are found by index.
   const insertedAreas: Record<string, string>[] = [];
+  const skip = (entry: Entry, why: string): void => {
+    skippedInChunk += 1;
+    if (skipReasons.length + chunkSkipReasons.length >= SKIP_REASONS_CAP) return;
+    chunkSkipReasons.push({ row: entry.rowNumber, reason: `Row ${entry.rowNumber} was skipped: ${why}` });
+  };
   for (const entry of entries) {
+    if (!hasAddress(entry.sanitized)) {
+      skip(entry, 'it has no address, and every household needs one');
+      continue;
+    }
     if (entry.fp_full && (existingFps.has(entry.fp_full) || seenFps.has(entry.fp_full))) {
-      skippedInChunk += 1;
-      if (skipReasons.length + duplicateReasons.length < SKIP_REASONS_CAP) {
-        duplicateReasons.push({
-          row: entry.rowNumber,
-          reason: existingFps.has(entry.fp_full)
-            ? `Row ${entry.rowNumber} was skipped: this workspace already has a household at that address`
-            : `Row ${entry.rowNumber} was skipped: an earlier row in this file has the same address`,
-        });
-      }
+      skip(
+        entry,
+        existingFps.has(entry.fp_full)
+          ? 'this workspace already has a household at that address'
+          : 'an earlier row in this file has the same address',
+      );
       continue;
     }
     if (entry.fp_full) seenFps.add(entry.fp_full);
@@ -211,5 +209,5 @@ export function planHouseholdInserts(
     } as OperationDataType<'households', 'insert'>);
     insertedAreas.push(entry.areas);
   }
-  return { toInsert, insertedAreas, skippedInChunk, duplicateReasons };
+  return { toInsert, insertedAreas, skippedInChunk, chunkSkipReasons };
 }

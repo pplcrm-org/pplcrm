@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { UrlTree, provideRouter } from '@angular/router';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AuthService } from './auth-service';
 import { roleGuard } from './role-guard';
@@ -7,15 +8,22 @@ import { roleGuard } from './role-guard';
 describe('roleGuard', () => {
   let mockAuth: { getUser: ReturnType<typeof vi.fn>; getCurrentUser: ReturnType<typeof vi.fn> };
 
+  const showInfo = vi.fn();
+
   const run = () => TestBed.runInInjectionContext(() => roleGuard({} as any, {} as any));
 
   beforeEach(() => {
+    showInfo.mockReset();
     mockAuth = {
       getUser: vi.fn().mockReturnValue(null),
       getCurrentUser: vi.fn().mockResolvedValue(null),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AuthService, useValue: mockAuth }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: mockAuth },
+        { provide: AlertService, useValue: { showInfo } },
+      ],
     });
   });
 
@@ -40,12 +48,13 @@ describe('roleGuard', () => {
     expect(String(result)).toBe('/signin');
   });
 
-  it('redirects a plain user role to the dashboard', async () => {
+  it('redirects a plain user role to the dashboard and says why', async () => {
     mockAuth.getUser.mockReturnValue({ role: 'user' });
 
     const result = await run();
 
     expect(result).toBeInstanceOf(UrlTree);
     expect(String(result)).toBe('/dashboard');
+    expect(showInfo).toHaveBeenCalledExactlyOnceWith('Only workspace admins can open that page.');
   });
 });

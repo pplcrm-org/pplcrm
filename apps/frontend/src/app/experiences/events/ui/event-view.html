@@ -143,7 +143,7 @@
         <pc-tab-panel id="attendees" [activeTab]="activeTab()">
           <div class="flex flex-col gap-4">
             <!-- Add Registration -->
-            <pc-card title="Add registration" icon="user-plus">
+            <pc-card *pcCanWrite title="Add registration" icon="user-plus">
               <div class="flex flex-col sm:flex-row gap-3 items-end">
                 <div class="relative flex-1 space-y-1">
                   <label
@@ -232,7 +232,7 @@
             <pc-empty-state
               icon="user-group"
               title="No registrations yet for this event"
-              hint="Pick a person above and hit Register to start the attendee list."
+              [hint]="canWrite() ? 'Pick a person above and hit Register to start the attendee list.' : undefined"
             />
             } @else {
             <div class="overflow-x-auto rounded-lg border border-base-300 shadow-sm">
@@ -243,7 +243,7 @@
                     <th>Ticket</th>
                     <th>Status</th>
                     <th>Checked in</th>
-                    <th class="text-center">Actions</th>
+                    <th class="text-center">@if (canWrite()) { Actions }</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -269,6 +269,7 @@
                       <select
                         attr.aria-label="Status of {{ reg.first_name }} {{ reg.last_name }}"
                         class="select select-bordered select-xs font-medium"
+                        [disabled]="!canWrite()"
                         [value]="reg.status"
                         (change)="onStatusChange(reg, $event)"
                         [class.select-success]="reg.status === 'attended'"
@@ -288,6 +289,7 @@
                       <div class="flex items-center justify-center gap-1">
                         @if (reg.status === 'registered' || reg.status === 'cancelled') {
                         <button
+                          *pcCanWrite
                           type="button"
                           class="btn btn-ghost btn-xs text-success"
                           title="Check in"
@@ -297,6 +299,7 @@
                         </button>
                         }
                         <button
+                          *pcCanWrite
                           type="button"
                           class="btn btn-ghost btn-xs text-error"
                           title="Remove"

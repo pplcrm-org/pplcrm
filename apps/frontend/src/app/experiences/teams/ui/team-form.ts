@@ -416,12 +416,18 @@ export class TeamFormComponent implements OnInit {
           await this.router.navigate(['/teams']);
         }
       } else if (this.id()) {
-        result = await this.teams.update(this.id()!, changedValues(this.stored, this.values()));
-        this.teams.triggerRefresh();
-        this.detail.set(result);
-        this.setForm(result);
-        this.form().reset();
-        this.alerts.showSuccess('Team updated');
+        const changes = changedValues(this.stored, this.values());
+        // With nothing to store, Save only closes the page.
+        if (Object.keys(changes).length === 0) {
+          this.form().reset();
+        } else {
+          result = await this.teams.update(this.id()!, changes);
+          this.teams.triggerRefresh();
+          this.detail.set(result);
+          this.setForm(result);
+          this.form().reset();
+          this.alerts.showSuccess('Team updated');
+        }
         if (typeof done === 'function') {
           done();
         } else if (!stayPut) {

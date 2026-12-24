@@ -8,9 +8,11 @@ import {
   Router,
   RouterModule,
 } from '@angular/router';
+import { isPrivilegedRole } from '@common';
 import { Alerts } from '@uxcommon/components/alerts/alerts';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Icon } from '@icons/icon';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
 
@@ -52,6 +54,7 @@ export class Dashboard implements OnInit {
   private readonly connectivity = inject(ConnectivityService);
   private readonly sidebarSvc = inject(SidebarService);
   private readonly auth = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly shortcuts = inject(KeyboardShortcutsService);
   private readonly tour = inject(TourService);
   private readonly settings = inject(SettingsService);
@@ -60,7 +63,9 @@ export class Dashboard implements OnInit {
   protected readonly userSignal = this.auth.getUserSignal();
   /** Drives the offline banner — see the template. */
   protected readonly online = this.connectivity.online;
-  protected readonly isViewer = computed(() => this.userSignal()?.role === 'viewer');
+  protected readonly isViewer = computed(() => !!this.userSignal() && !this.canWrite());
+  /** Setting up the workspace is for admins and owners; the page turns everyone else away. */
+  protected readonly canSetUp = computed(() => isPrivilegedRole(this.userSignal()?.role));
   protected readonly isDemo = computed(() => !!this.userSignal()?.tenant_demo_mode_at);
 
   // Narrates slow route transitions (lazy-chunk download on a cold connection):

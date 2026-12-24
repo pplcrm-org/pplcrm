@@ -30,6 +30,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
@@ -548,7 +549,7 @@ export class PersonsGrid implements OnInit {
   // one idiom for the job instead of two. See libs/uxcommon/csv-import for
   // the shared header-mapping heuristic this grid used to own inline.
   protected openImportDialog() {
-    void this.router.navigate(['/imports/new'], { queryParams: { type: 'people' } });
+    void this.router.navigate(['/imports/new'], { queryParams: { ...keepSetup(this.router), type: 'people' } });
   }
 
   protected routeToHouseholds() {

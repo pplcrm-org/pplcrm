@@ -41,6 +41,7 @@ import { UserService } from '../../../services/user.service';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective, WriteFieldsDirective } from '@uxcommon/write-access';
 import { MOD_KEY_WORD } from '../../../shared/platform-keys';
 
 /** This page shows every failure itself, so the shared request code must not show it as well. */
@@ -49,6 +50,9 @@ const QUIET = { context: { skipErrorHandler: true } };
 @Component({
   selector: 'pc-task-view',
   imports: [
+    WriteFieldsDirective,
+    ReadOnlyDirective,
+    CanWriteDirective,
     EmptyState,
     DatePipe,
     DecimalPipe,
@@ -71,6 +75,8 @@ const QUIET = { context: { skipErrorHandler: true } };
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class TaskView {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   readonly id = input.required<string>();
 
   private readonly auth = inject(AuthService);

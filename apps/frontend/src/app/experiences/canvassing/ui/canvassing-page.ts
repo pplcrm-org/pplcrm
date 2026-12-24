@@ -73,6 +73,8 @@ import {
   renameTurfPrompt,
   turfRenameIntent,
 } from './turf-vocabulary';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { OrgModeService } from '../../../services/org-mode.service';
 
@@ -162,6 +164,7 @@ const RANGES: { key: ReportRange; label: string }[] = [
 @Component({
   selector: 'pc-canvassing-page',
   imports: [
+    CanWriteDirective,
     PcDatePipe,
     EmptyState,
     GridHeaderComponent,
@@ -176,11 +179,14 @@ const RANGES: { key: ReportRange; label: string }[] = [
     AssignTurfDialog,
     CompanionSettingsDialog,
     JoinCodePanel,
+    ModalShell,
     DeliveriesRequests,
   ],
   templateUrl: './canvassing-page.html',
 })
 export class CanvassingPage implements OnInit {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly svc = inject(CanvassingService);
   private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);

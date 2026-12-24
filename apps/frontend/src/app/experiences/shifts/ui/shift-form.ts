@@ -523,6 +523,7 @@ export class ShiftFormComponent implements OnInit {
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
@@ -544,6 +545,7 @@ export class ShiftFormComponent implements OnInit {
 
     if (this.slugUnique() === false) {
       this.alerts.showError('That address is in use. Try adding the date.');
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
@@ -556,6 +558,7 @@ export class ShiftFormComponent implements OnInit {
       // Hours and Notes typed into the roster table are pending edits on this page too.
       // Write them first: if one fails we stop here instead of navigating away with a
       // success toast that would leave the typing behind.
+      const rosterChanged = this.dirtyShiftIds().size > 0;
       if (!this.isNew() && !(await this.saveDirtyShifts())) return false;
 
       if (this.isNew()) {
@@ -567,9 +570,13 @@ export class ShiftFormComponent implements OnInit {
         if (!stayPut) await this.router.navigate(['/events/shifts', res.id]);
       } else {
         const changes = changedValues(this.stored, data, TOGETHER);
-        await this.volunteerEventsSvc.update(this.id()!, changes as UpdateVolunteerEventType);
-        this.volunteerEventsSvc.triggerRefresh();
-        this.alerts.showSuccess('Event updated.');
+        const eventChanged = Object.keys(changes).length > 0;
+        if (eventChanged) {
+          await this.volunteerEventsSvc.update(this.id()!, changes as UpdateVolunteerEventType);
+          this.volunteerEventsSvc.triggerRefresh();
+        }
+        // With nothing to store, Save only closes the page.
+        if (eventChanged || rosterChanged) this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
         this.stored = data;

@@ -55,6 +55,7 @@ import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '@frontend/shared/pipes/pc-date-time.pipe';
 import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -62,6 +63,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-person-view',
   imports: [
+    CanWriteDirective,
     SentenceLabelPipe,
     DatePipe,
     PcDatePipe,

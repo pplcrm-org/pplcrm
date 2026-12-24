@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Icon } from '@icons/icon';
@@ -48,15 +49,18 @@ interface ManualLink {
  */
 @Component({
   selector: 'pc-assign-turf-dialog',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, ModalShell],
   template: `
-    <dialog class="modal" [open]="true">
-      <div class="modal-box flex max-w-lg flex-col gap-4">
-        <div class="flex flex-col gap-0.5">
-          <p class="pc-eyebrow">Canvassers</p>
-          <h3 class="text-sm font-semibold">{{ turfName() }}</h3>
-          <p class="text-xs text-base-content/60">{{ rosterSentence() }}</p>
-        </div>
+    <pc-modal-shell
+      #dlg
+      [open]="true"
+      [title]="'Canvassers on ' + turfName()"
+      icon="user-group"
+      boxClass="max-w-lg"
+      (closed)="close()"
+    >
+      <div class="flex flex-col gap-4">
+        <p class="text-xs text-base-content/60">{{ rosterSentence() }}</p>
 
         @if (loadingRoster()) {
           <progress class="progress w-full"></progress>
@@ -177,21 +181,22 @@ interface ManualLink {
             }
           }
         </div>
-
-        <div class="modal-action">
-          <button type="button" class="btn btn-outline btn-accent btn-sm cursor-pointer" (click)="close()">Done</button>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm cursor-pointer"
-            [disabled]="staged().length === 0 || saving()"
-            (click)="save()"
-          >
-            {{ addLabel() }}
-          </button>
-        </div>
       </div>
-      <div class="modal-backdrop" (click)="close()"></div>
-    </dialog>
+
+      <div pc-modal-footer class="flex gap-2">
+        <button type="button" class="btn btn-outline btn-accent btn-sm cursor-pointer" (click)="dlg.close()">
+          Done
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm cursor-pointer"
+          [disabled]="staged().length === 0 || saving()"
+          (click)="save()"
+        >
+          {{ addLabel() }}
+        </button>
+      </div>
+    </pc-modal-shell>
   `,
 })
 export class AssignTurfDialog implements OnInit {

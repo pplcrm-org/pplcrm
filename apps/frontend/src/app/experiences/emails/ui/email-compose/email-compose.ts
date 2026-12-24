@@ -21,6 +21,7 @@ import {
   isInlineImageFile,
   isOverEditorBody,
 } from '@uxcommon/components/rich-text-editor/rich-text-editor';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
@@ -66,7 +67,17 @@ function carriesFiles(e: DragEvent): boolean {
 
 @Component({
   selector: 'pc-compose-email',
-  imports: [FormField, RichTextEditor, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap, ComposeSender],
+  imports: [
+    CanWriteDirective,
+    FormField,
+    RichTextEditor,
+    Icon,
+    AttachmentIconComponent,
+    DecimalPipe,
+    FileSizePipe,
+    Swap,
+    ComposeSender,
+  ],
   host: { ngSkipHydration: 'true' }, // avoids hydration mismatches with rich editors
   templateUrl: './email-compose.html',
 })

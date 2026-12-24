@@ -2,13 +2,14 @@ import { Component, inject, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
 
 import { Icon } from '@icons/icon';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { CompaniesService } from '@experiences/companies/services/companies-service';
 import { BaseDuplicateManager } from './base-duplicates-manager';
 import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
 
 @Component({
   selector: 'pc-company-duplicates',
-  imports: [DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe],
+  imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe],
   templateUrl: './duplicates-companies.html',
 })
 export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {

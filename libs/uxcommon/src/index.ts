@@ -1,5 +1,6 @@
 export * from './loading-gate';
 export * from './request-guard';
+export * from './write-access';
 
 // Components
 export * from './components/alerts/alert-service';

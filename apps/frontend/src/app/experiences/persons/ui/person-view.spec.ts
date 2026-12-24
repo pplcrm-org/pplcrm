@@ -8,6 +8,7 @@ import { HouseholdsService } from '../../households/services/households-service'
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { DonationsService } from '../../../services/api/donations-service';
@@ -17,6 +18,9 @@ import { DeliveriesRequestsService } from '@experiences/deliveries/services/deli
 import { AuthService } from '../../../auth/auth-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { signal } from '@angular/core';
+import { writeControls } from '../../../testing/write-controls';
+
+const canWrite = signal(true);
 
 describe('PersonView', () => {
   let component: PersonView;
@@ -36,6 +40,7 @@ describe('PersonView', () => {
   let mockDeliveriesSvc: any;
 
   beforeEach(async () => {
+    canWrite.set(true);
     mockAlertSvc = {
       showError: vi.fn(),
       showSuccess: vi.fn(),
@@ -131,6 +136,7 @@ describe('PersonView', () => {
       imports: [PersonView],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: UserService, useValue: mockUserService },
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },
@@ -419,5 +425,24 @@ describe('PersonView', () => {
     // The money went back, which matters more than the thank-you.
     expect(receipt({ status: 'refunded' }).label).toBe('Refunded');
     expect(receipt({ status: 'disputed' }).label).toBe('Disputed');
+  });
+
+  it('shows a Viewer the person without a control that changes something, on every tab', async () => {
+    await personLoaded();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(writeControls(page)).toEqual(expect.arrayContaining(['Edit person']));
+
+    canWrite.set(false);
+    fixture.detectChanges();
+    const tabs = page.querySelectorAll<HTMLElement>('[role=tab]');
+    expect(tabs.length).toBeGreaterThan(3);
+    for (const tab of tabs) {
+      tab.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(writeControls(page), tab.textContent?.trim()).toEqual([]);
+    }
   });
 });

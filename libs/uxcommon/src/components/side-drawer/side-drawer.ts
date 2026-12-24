@@ -1,25 +1,40 @@
-import { Component, input, output } from '@angular/core';
+import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
 import { Icon } from '@icons/icon';
+import { createModalDialog, nextDialogTitleId } from '../modal-shell/modal-dialog';
 
+/**
+ * A panel at the right edge of the page, on the browser's own modal dialog. The host owns `isOpen`:
+ * every way to close the drawer only emits `closed`.
+ *
+ * Bind `hasUnsavedWork` when the drawer holds something the user typed: closing then asks first. A
+ * Cancel button in the footer calls `drawer.requestClose()` for the same reason.
+ */
 @Component({
   selector: 'pc-side-drawer',
   imports: [Icon],
   template: `
     @if (isOpen()) {
-      <div class="fixed inset-0 z-30 flex justify-end">
-        <!-- Backdrop -->
-        <div class="absolute inset-0 bg-black/30 transition-opacity duration-300" (click)="onClose()"></div>
-        <!-- Panel -->
+      <dialog
+        #dlg
+        class="modal modal-end"
+        [attr.aria-labelledby]="titleId"
+        (close)="onNativeClose()"
+        (cancel)="modal.onCancel($event)"
+        (keydown)="modal.onKeydown($event)"
+      >
         <div
-          class="relative h-full w-full max-w-[90vw] bg-base-100 shadow-xl border-l border-base-300 flex flex-col z-10 transition-transform duration-300"
+          class="modal-box flex h-full max-h-none w-full max-w-[90vw] flex-col rounded-none border-l border-base-300 p-0"
           [class]="widthClass()"
         >
           <!-- Header -->
           <div class="flex items-center justify-between p-4 border-b border-base-300">
-            <div class="font-semibold text-base-content text-lg">
-              {{ title() }}
-            </div>
-            <button class="btn btn-ghost btn-sm btn-circle" (click)="onClose()" aria-label="Close drawer">
+            <h3 [id]="titleId" class="font-semibold text-base-content text-lg">{{ title() }}</h3>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-circle"
+              (click)="requestClose()"
+              aria-label="Close drawer"
+            >
               <pc-icon name="x-mark" [size]="4"></pc-icon>
             </button>
           </div>
@@ -30,7 +45,10 @@ import { Icon } from '@icons/icon';
           <!-- Footer -->
           <ng-content select="[pc-drawer-footer]"></ng-content>
         </div>
-      </div>
+        <form method="dialog" class="modal-backdrop" (submit)="modal.onBackdrop($event)">
+          <button type="submit" aria-label="Close drawer">close</button>
+        </form>
+      </dialog>
     }
   `,
 })
@@ -38,10 +56,40 @@ export class SideDrawer {
   public isOpen = input.required<boolean>();
   public title = input<string>('');
   public size = input<'sm' | 'md' | 'lg'>('sm');
-  public close = output<void>();
+  /** True while the drawer holds something the user entered and has not saved. Closing asks first. */
+  public hasUnsavedWork = input<boolean>(false);
+  public closed = output<void>();
 
-  protected onClose() {
-    this.close.emit();
+  private readonly dlgRef = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  protected readonly titleId = nextDialogTitleId();
+  protected readonly modal = createModalDialog({
+    element: () => this.dlgRef()?.nativeElement,
+    canDismiss: () => true,
+    hasUnsavedWork: () => this.hasUnsavedWork(),
+    close: () => this.closed.emit(),
+  });
+
+  constructor() {
+    effect(() => {
+      if (!this.dlgRef()) {
+        this.modal.returnFocus();
+        return;
+      }
+      try {
+        this.modal.show();
+      } catch {
+        /* a browser without modal dialogs */
+      }
+    });
+  }
+
+  public requestClose(): void {
+    void this.modal.requestClose();
+  }
+
+  /** The browser closed the dialog by itself, so the host has to hear of it. */
+  protected onNativeClose(): void {
+    if (this.isOpen()) this.closed.emit();
   }
 
   protected widthClass() {

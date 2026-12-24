@@ -6,7 +6,7 @@
     helpArticle="newsletters"
     [totalSentence]="headerSentence()"
   >
-    <a routerLink="add" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
+    <a *pcCanWrite routerLink="add" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
       <pc-icon name="plus" [size]="4"></pc-icon>
       New newsletter
     </a>
@@ -101,7 +101,7 @@
     <tr>
       <td colspan="7" class="px-6">
         <pc-empty-state icon="megaphone" [bordered]="false" [title]="noNewslettersText()">
-          <a routerLink="add" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
+          <a *pcCanWrite routerLink="add" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
             <pc-icon name="plus" [size]="4"></pc-icon>
             New newsletter
           </a>
@@ -157,10 +157,19 @@
         @if (row.status === 'draft') {
         <div class="flex items-center justify-end gap-1">
           <!-- Editing needs the desktop wizard, so the phone view keeps only Send. -->
-          <a class="btn btn-outline btn-primary btn-xs hidden sm:inline-flex" [routerLink]="[row.id, 'edit']">
+          <a
+            *pcCanWrite
+            class="btn btn-outline btn-primary btn-xs hidden sm:inline-flex"
+            [routerLink]="[row.id, 'edit']"
+          >
             Edit draft
           </a>
-          <span class="tooltip-left" [class.tooltip]="sendBlocker(row) !== null" [attr.data-tip]="sendBlocker(row)">
+          <span
+            *pcCanWrite
+            class="tooltip-left"
+            [class.tooltip]="sendBlocker(row) !== null"
+            [attr.data-tip]="sendBlocker(row)"
+          >
             <button
               type="button"
               class="btn btn-primary btn-xs"
@@ -174,7 +183,7 @@
         } @else if (row.status === 'scheduled') {
         <div class="flex items-center justify-end gap-1">
           <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View</a>
-          <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="cancelSchedule(row)">
+          <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-xs" (click)="cancelSchedule(row)">
             Cancel schedule
           </button>
         </div>
@@ -182,6 +191,7 @@
         <div class="flex items-center justify-end gap-1">
           <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
           <span
+            *pcCanWrite
             class="tooltip-left"
             [class.tooltip]="workspaceSendBlocker() !== null"
             [attr.data-tip]="workspaceSendBlocker()"

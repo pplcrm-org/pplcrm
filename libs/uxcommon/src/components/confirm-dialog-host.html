@@ -1,13 +1,20 @@
-<dialog #dlg class="modal" (cancel)="onNativeCancel($event)" (close)="onNativeClose()">
+<dialog
+  #dlg
+  class="modal"
+  aria-labelledby="pc-confirm-dialog-title"
+  [attr.aria-describedby]="state()?.message ? 'pc-confirm-dialog-message' : null"
+  (cancel)="onNativeCancel($event)"
+  (close)="onNativeClose()"
+>
   @if (state()) {
   <div class="modal-box">
     <div class="flex items-center gap-2">
       <pc-icon [name]="icon()" class="text-xl" />
-      <h3 class="text-lg font-bold">{{ state()!.title }}</h3>
+      <h3 id="pc-confirm-dialog-title" class="text-lg font-bold">{{ state()!.title }}</h3>
     </div>
 
     @if (state()!.message) {
-    <p class="pt-4 pb-6 whitespace-pre-line">{{ state()!.message }}</p>
+    <p id="pc-confirm-dialog-message" class="pt-4 pb-6 whitespace-pre-line">{{ state()!.message }}</p>
     } @if (state()!.type === 'prompt') {
     <input
       [attr.aria-label]="state()!.title"

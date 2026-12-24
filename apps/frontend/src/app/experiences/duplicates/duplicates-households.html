@@ -23,7 +23,9 @@
       </div>
       <div class="flex items-center gap-3">
         <span class="text-xs text-base-content/50">{{ group.items.length }} matching records</span>
-        <button type="button" class="btn btn-ghost btn-xs" (click)="dismissGroup(gIdx)">Not duplicates</button>
+        <button *pcCanWrite type="button" class="btn btn-ghost btn-xs" (click)="dismissGroup(gIdx)">
+          Not duplicates
+        </button>
       </div>
     </div>
 
@@ -64,7 +66,7 @@
                 </div>
               </div>
             </div>
-            <div class="flex gap-2 mt-4 pt-3 border-t border-base-300">
+            <div *pcCanWrite class="flex gap-2 mt-4 pt-3 border-t border-base-300">
               <button
                 [class]="
                           'btn btn-xs flex-1 ' + (group.selectedTargetId === hh.id ? 'btn-success' : 'btn-outline btn-primary')
@@ -87,6 +89,7 @@
         }
 
         <pc-merge-summary
+          *pcCanWrite
           mergeDescription="The duplicate household will be removed, transferring all members, tags, lists, and empty fields to the primary household."
           [hasSelections]="!!group.selectedTargetId && !!group.selectedSourceId"
           [targetName]="getDisplayNameForId(group.items, group.selectedTargetId)"

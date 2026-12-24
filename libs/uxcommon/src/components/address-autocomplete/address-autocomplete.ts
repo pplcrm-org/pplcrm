@@ -3,6 +3,8 @@ import { GOOGLE_MAPS_LOADER } from '../map/google-maps-loader';
 import { AddressType } from '../../../../common/src/lib/kysely.models';
 import { REQUESTED_PLACE_FIELDS, type RequestedPlace, parseAddress } from './googlePlacesAddressMapper';
 
+let nextErrorId = 0;
+
 /**
  * `<pc-address-autocomplete>` — a text input that upgrades into a Google Places
  * Autocomplete field (§6 / §13 / §14 maps ruling: Google Maps Platform only).
@@ -27,6 +29,9 @@ import { REQUESTED_PLACE_FIELDS, type RequestedPlace, parseAddress } from './goo
         #inputEl
         type="text"
         class="input w-full"
+        [class.input-error]="!!error()"
+        [attr.aria-invalid]="error() ? true : null"
+        [attr.aria-describedby]="error() ? errorId : null"
         [attr.id]="inputId() || null"
         [attr.aria-label]="ariaLabel() || null"
         [placeholder]="placeholder()"
@@ -36,6 +41,9 @@ import { REQUESTED_PLACE_FIELDS, type RequestedPlace, parseAddress } from './goo
         autocomplete="one-time-code"
       />
     </div>
+    @if (error(); as text) {
+      <p [id]="errorId" class="mt-1 pl-1 text-xs text-error" role="alert">{{ text }}</p>
+    }
   `,
 })
 export class AddressAutocomplete implements OnInit {
@@ -45,6 +53,9 @@ export class AddressAutocomplete implements OnInit {
   /** The name of the input when no `<label for>` points at `inputId`. */
   public readonly ariaLabel = input<string>();
   public readonly disabled = input<boolean>(false);
+  /** What is wrong with the address, in words the user reads. */
+  public readonly error = input<string | null>(null);
+  protected readonly errorId = `pc-address-error-${(nextErrorId += 1)}`;
   /** The id of the real input, for a `<label for>`. */
   public readonly inputId = input<string>('');
   public readonly placeholder = input<string>('Start typing an address…');

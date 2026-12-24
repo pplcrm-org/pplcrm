@@ -6,7 +6,7 @@
     helpArticle="tags-issues"
     [totalSentence]="loaded() ? sentence() : null"
   >
-    <button type="button" class="btn btn-primary btn-sm gap-2" (click)="openAddDialog()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-2" (click)="openAddDialog()">
       <pc-icon name="add-label" [size]="4"></pc-icon>
       New tag
     </button>
@@ -20,8 +20,10 @@
     <div class="flex items-center gap-3">
       <pc-icon name="exclamation-circle" class="text-warning shrink-0" [size]="5"></pc-icon>
       <span class="text-xs text-base-content/80">
-        {{ calloutNames() }}{{ unusedRows().length > 2 ? ' and others' : '' }} haven't been applied in 90 days. Merge or
-        delete {{ unusedRows().length === 1 ? 'it' : 'them' }} to keep the vocabulary sharp.
+        {{ calloutNames() }}{{ unusedRows().length > 2 ? ' and others' : '' }} haven't been applied in 90 days.
+        <ng-container *pcCanWrite
+          >Merge or delete {{ unusedRows().length === 1 ? 'it' : 'them' }} to keep the vocabulary sharp.</ng-container
+        >
       </span>
     </div>
     <button
@@ -58,7 +60,7 @@
             Show all tags
           </button>
           } @else {
-          <button type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New tag</button>
+          <button *pcCanWrite type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New tag</button>
           }
         </div>
       </td>
@@ -90,7 +92,7 @@
       <td class="text-xs text-base-content/70">{{ relativeLastApplied(row) }}</td>
       <td class="text-xs text-base-content/70">{{ row.created_by_name ?? '—' }}</td>
       <td>
-        <pc-row-actions [label]="'Actions for ' + row.name">
+        <pc-row-actions *pcCanWrite [label]="'Actions for ' + row.name">
           <li>
             <button type="button" (click)="rename(row)">
               <pc-icon name="pencil-square" [size]="4"></pc-icon> Rename tag

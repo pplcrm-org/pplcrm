@@ -11,7 +11,6 @@
       [isLoading]="saving()"
       [signalForm]="form"
       [disabled]="pageState() !== 'loaded'"
-      [dirtyFieldCount]="unsavedChanges.dirtyCount()"
       (btn1Clicked)="save()"
       [buttonsToShow]="'two'"
       [btn1Text]="isNew() ? 'Create Donation Page' : 'Save Donation Page'"

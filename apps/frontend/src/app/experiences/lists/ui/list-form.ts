@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, resource, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, input, resource, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { FormField, form, required } from '@angular/forms/signals';
@@ -36,6 +36,7 @@ import {
 } from '@experiences/lists/services/list-rule-fields';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 
@@ -269,6 +270,7 @@ export class PeopleFilterGrid {
   templateUrl: './list-form.html',
 })
 export class ListForm implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertSvc = inject(AlertService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly listsSvc = inject(ListsService);
@@ -308,6 +310,8 @@ export class ListForm implements OnInit {
   protected readonly form = form(this.payload, (p) => {
     required(p.name);
   });
+
+  protected readonly nameMissing = computed(() => this.form.name().invalid() && this.form.name().touched());
 
   /** The rules that the last successful save of a new list sent. */
   private readonly savedRules = signal<QueryBuilderGroupNode | null>(null);
@@ -710,6 +714,7 @@ export class ListForm implements OnInit {
     if (this.form().invalid()) {
       // The name box is on the last step, and the leave guard can save from any step.
       if (this.isNew()) this.goto(4);
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
     if (this.saving()) return false;
@@ -726,6 +731,14 @@ export class ListForm implements OnInit {
     const values = this.values();
     const listId = this.id();
     if (!this.isNew() && !listId) return false;
+    const changes = changedValues(this.stored, values);
+    if (!this.isNew() && Object.keys(changes).length === 0) {
+      // Nothing to store: Save only closes the page.
+      this.form().reset();
+      doneFn();
+      if (!stayPut) await this.router.navigate(['/lists', listId ?? '']);
+      return true;
+    }
 
     this.saving.set(true);
     const end = this._loading.begin();
@@ -745,7 +758,7 @@ export class ListForm implements OnInit {
       payload.definition = { filterModel: { tags_expression: rules }, advancedFilterModel: rules };
       savePromise = this.listsSvc.add(payload);
     } else {
-      savePromise = this.listsSvc.update(listId ?? '', changedValues(this.stored, values), QUIET);
+      savePromise = this.listsSvc.update(listId ?? '', changes, QUIET);
     }
 
     try {

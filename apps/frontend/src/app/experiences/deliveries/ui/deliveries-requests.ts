@@ -29,6 +29,7 @@ import { requestSourceLabelSentence } from './request-source-label';
 import { DELIVERY_PURPOSE_LABELS } from '../../../../../../../libs/common/src';
 import { DeliveriesRequestsService, type DeliveryRequestRow } from '../services/deliveries-requests-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { CanWriteDirective } from '@uxcommon/write-access';
 
 type Tab = 'open' | 'new' | 'approved' | 'delivered' | 'declined';
 
@@ -52,6 +53,7 @@ const STATUS_TONE: Record<string, PcStatusType> = {
   selector: 'pc-deliveries-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CanWriteDirective,
     SentenceLabelPipe,
     AddFromListDialog,
     EmptyState,

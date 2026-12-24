@@ -12,7 +12,7 @@
   <select
     class="select select-bordered select-sm w-full"
     [value]="request()?.status ?? ''"
-    [disabled]="saving() || readonlyContext() || blockedByOtherCampaign()"
+    [disabled]="!canWrite() || saving() || readonlyContext() || blockedByOtherCampaign()"
     (change)="onStatusChange($event)"
   >
     @if (!request()) {

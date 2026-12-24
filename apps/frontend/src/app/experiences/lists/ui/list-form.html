@@ -44,9 +44,17 @@
           [class.bg-base-200]="isSystem()"
           [class.cursor-not-allowed]="isSystem()"
           [class.opacity-70]="isSystem()"
+          [class.input-error]="nameMissing()"
+          [attr.aria-invalid]="nameMissing() || null"
+          [attr.aria-describedby]="nameMissing() ? 'list-name-error' : null"
           placeholder="List name"
         />
-        @if (isSystem()) {
+        @if (nameMissing()) {
+        <span id="list-name-error" class="flex items-center gap-1 text-xs text-error">
+          <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
+          Give the list a name so you can find it later.
+        </span>
+        } @if (isSystem()) {
         <p class="text-xs text-base-content/60">Built-in lists keep their name.</p>
         }
       </div>
@@ -283,9 +291,12 @@
             placeholder="List name"
             aria-label="List name"
             [formField]="form.name"
+            [class.input-error]="nameMissing()"
+            [attr.aria-invalid]="nameMissing() || null"
+            [attr.aria-describedby]="nameMissing() ? 'list-name-error' : null"
           />
-          @if (form.name().invalid() && form.name().touched()) {
-          <span class="flex items-center gap-1 text-xs text-error">
+          @if (nameMissing()) {
+          <span id="list-name-error" class="flex items-center gap-1 text-xs text-error">
             <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
             Give the list a name so you can find it later.
           </span>

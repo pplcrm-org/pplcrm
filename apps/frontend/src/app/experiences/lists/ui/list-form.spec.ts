@@ -288,6 +288,21 @@ describe('ListForm', () => {
   });
 
   // F5:REC-4 is about the company form; here a typed name was saved and the stored description erased.
+  it('shows what is wrong with an empty name, and sends nothing when nothing changed', async () => {
+    await open('edit');
+    const done = vi.fn();
+    expect(await form.save(done, true)).toBe(true);
+    expect(done).toHaveBeenCalledOnce();
+
+    await typeName('');
+    expect(await form.save(done, true)).toBe(false);
+    await settle();
+    const box = (fixture.nativeElement as HTMLElement).querySelector('#list-name');
+    expect(box?.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.nativeElement.textContent).toContain('Give the list a name');
+    expect(lists.update).not.toHaveBeenCalled();
+  });
+
   it('shows an error instead of the form when the list cannot be loaded, and saves nothing', async () => {
     lists.getById.mockRejectedValueOnce(new Error('no connection'));
     await open('edit');

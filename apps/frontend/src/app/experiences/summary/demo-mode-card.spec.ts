@@ -12,14 +12,17 @@ import { DemoService } from './services/demo.service';
 
 describe('DemoModeCard', () => {
   let fixture: ComponentFixture<DemoModeCard>;
-  let userSignal: ReturnType<typeof signal<{ tenant_demo_mode_at: Date | null } | null>>;
+  let userSignal: ReturnType<typeof signal<{ role: string; tenant_demo_mode_at: Date | null } | null>>;
   let mockDemoSvc: { exitDemo: ReturnType<typeof vi.fn> };
   let mockAuth: { getUserSignal: () => unknown; getCurrentUser: ReturnType<typeof vi.fn> };
   let mockAlerts: { showSuccess: ReturnType<typeof vi.fn>; showError: ReturnType<typeof vi.fn> };
   let mockDialogs: { confirm: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    userSignal = signal<{ tenant_demo_mode_at: Date | null } | null>({ tenant_demo_mode_at: new Date() });
+    userSignal = signal<{ role: string; tenant_demo_mode_at: Date | null } | null>({
+      role: 'owner',
+      tenant_demo_mode_at: new Date(),
+    });
     mockDemoSvc = { exitDemo: vi.fn().mockResolvedValue({ success: true }) };
     mockAuth = { getUserSignal: () => userSignal, getCurrentUser: vi.fn().mockResolvedValue(null) };
     mockAlerts = { showSuccess: vi.fn(), showError: vi.fn() };
@@ -47,8 +50,17 @@ describe('DemoModeCard', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Demo mode');
   });
 
+  // The server lets only admins and owners remove the demo data and choose a plan.
+  it.each(['editor', 'viewer'])('tells a %s whom to ask, without buttons', (role) => {
+    userSignal.set({ role, tenant_demo_mode_at: new Date() });
+    fixture.detectChanges();
+    const card = fixture.nativeElement as HTMLElement;
+    expect(card.textContent).toContain('Ask a workspace admin to remove the demo data and choose a plan.');
+    expect(card.querySelector('button, a')).toBeNull();
+  });
+
   it('hides when the tenant is not in demo mode', () => {
-    userSignal.set({ tenant_demo_mode_at: null });
+    userSignal.set({ role: 'owner', tenant_demo_mode_at: null });
     fixture.detectChanges();
     expect(exitButton()).toBeNull();
   });

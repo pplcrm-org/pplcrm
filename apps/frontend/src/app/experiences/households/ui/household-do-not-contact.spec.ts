@@ -3,16 +3,16 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthService } from '../../../auth/auth-service';
 import { HouseholdsService } from '../services/households-service';
 import { HouseholdDoNotContact } from './household-do-not-contact';
 
 // C1:FIELD-1: the mark a canvasser sets for a whole household.
 describe('HouseholdDoNotContact', () => {
   let fixture: ComponentFixture<HouseholdDoNotContact>;
-  const user = signal<{ role: string } | null>(null);
+  const canWrite = signal(true);
   const clearDoNotContact = vi.fn();
   const confirm = vi.fn();
   const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
@@ -22,7 +22,7 @@ describe('HouseholdDoNotContact', () => {
   const button = (): HTMLButtonElement | null => (fixture.nativeElement as HTMLElement).querySelector('button');
 
   function show(marked: boolean, role = 'user'): void {
-    user.set({ role });
+    canWrite.set(role !== 'viewer');
     fixture.componentRef.setInput('householdId', 'h1');
     fixture.componentRef.setInput('marked', marked);
     fixture.componentRef.setInput('markedAt', new Date(2026, 11, 3, 12));
@@ -37,7 +37,7 @@ describe('HouseholdDoNotContact', () => {
     TestBed.configureTestingModule({
       imports: [HouseholdDoNotContact],
       providers: [
-        { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: HouseholdsService, useValue: { clearDoNotContact } },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: AlertService, useValue: alerts },

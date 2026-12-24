@@ -11,11 +11,22 @@ import type { AddConnectionType } from '../../../../../../../libs/common/src';
 
 type PersonSearchResult = { id: string; first_name: string | null; last_name: string | null; email: string | null };
 
+const DEFAULT_RELATION: (typeof RELATION_TYPES)[number] = 'close_friend';
+
 @Component({
   selector: 'pc-add-connection-drawer',
   imports: [SideDrawer, Icon],
   template: `
-    <pc-side-drawer [isOpen]="isOpen()" title="Add connection" i18n-title size="sm" i18n-size (close)="onClose()">
+    <pc-side-drawer
+      #drawer
+      [isOpen]="isOpen()"
+      [hasUnsavedWork]="hasUnsavedWork()"
+      title="Add connection"
+      i18n-title
+      size="sm"
+      i18n-size
+      (closed)="onClose()"
+    >
       <div class="flex flex-col gap-4">
         <!-- Person search -->
         <div class="flex flex-col gap-1.5">
@@ -160,7 +171,13 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
 
       <!-- Footer -->
       <div pc-drawer-footer class="p-4 border-t border-base-300 flex gap-2">
-        <button i18n type="button" class="btn btn-ghost flex-1" (click)="onClose()" [disabled]="isSaving()">
+        <button
+          i18n
+          type="button"
+          class="btn btn-outline btn-accent flex-1"
+          (click)="drawer.requestClose()"
+          [disabled]="isSaving()"
+        >
           Cancel
         </button>
         <button i18n type="button" class="btn btn-primary flex-1" [disabled]="!canSave()" (click)="onSave()">
@@ -186,7 +203,7 @@ export class AddConnectionDrawer {
   protected readonly searchStr = signal('');
   protected readonly searchResults = signal<PersonSearchResult[]>([]);
   protected readonly selectedPerson = signal<PersonSearchResult | null>(null);
-  protected readonly relationType = signal<(typeof RELATION_TYPES)[number]>('close_friend');
+  protected readonly relationType = signal<(typeof RELATION_TYPES)[number]>(DEFAULT_RELATION);
   protected readonly customLabel = signal('');
   protected readonly isMutual = signal(false);
   protected readonly notes = signal('');
@@ -216,6 +233,17 @@ export class AddConnectionDrawer {
     if (this.relationType() === 'custom' && !this.customLabel().trim()) return false;
     return true;
   });
+
+  /** While the connection is being saved, closing loses nothing: the save goes on. */
+  protected readonly hasUnsavedWork = computed(
+    () =>
+      !this.isSaving() &&
+      (this.selectedPerson() !== null ||
+        this.relationType() !== DEFAULT_RELATION ||
+        this.isMutual() ||
+        this.customLabel().trim() !== '' ||
+        this.notes().trim() !== ''),
+  );
 
   protected initials(p: PersonSearchResult) {
     return `${(p.first_name ?? '').charAt(0)}${(p.last_name ?? '').charAt(0)}`.toUpperCase() || '?';
@@ -336,7 +364,7 @@ export class AddConnectionDrawer {
     this.saveGuard.begin();
     this.isSaving.set(false);
     this.clearSelection();
-    this.relationType.set('close_friend');
+    this.relationType.set(DEFAULT_RELATION);
     this.customLabel.set('');
     this.isMutual.set(false);
     this.notes.set('');

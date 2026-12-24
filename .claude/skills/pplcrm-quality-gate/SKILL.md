@@ -161,9 +161,8 @@ Things worth knowing about that workflow:
 
 - **The `lint` job runs both lint paths**, for the disjoint-rule-set reason this whole skill is
   about. The root-config step is scoped to **changed files** (same as the hook) because the repo has
-  12 pre-existing root-config errors in 5 files — `@angular-eslint/no-input-rename` in
-  `sticky-pin.directive.ts`, `no-output-native` in `singleselect-filter.ts` + `side-drawer` +
-  `tagitem`, and `no-undef` in `apps/website/tools/social/render.mjs`. Clearing those means renaming
+  11 pre-existing root-config errors in 4 files — `@angular-eslint/no-input-rename` in
+  `sticky-pin.directive.ts`, `no-output-native` in `singleselect-filter.ts` + `tagitem`, and `no-undef` in `apps/website/tools/social/render.mjs`. Clearing those means renaming
   public component inputs/outputs and updating every template that binds them. Once they're fixed,
   that step can go repo-wide.
 - **The `test` job provisions a real Postgres** and reuses `apps/backend/scripts/setup-test-db.sh`,

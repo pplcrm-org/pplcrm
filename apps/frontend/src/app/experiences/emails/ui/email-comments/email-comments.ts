@@ -10,12 +10,13 @@ import { ConfirmDialogService } from '../../../../services/shared-dialog.service
 import { MentionController, userDisplay } from '@uxcommon/mentions/mention-controller';
 import { MentionifyPipe } from '@uxcommon/pipes/mention.pipe';
 import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailCommentType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 
 @Component({
   selector: 'pc-email-comments',
-  imports: [DatePipe, SlicePipe, TimeAgoPipe, Icon, SanitizeHtmlPipe, MentionifyPipe],
+  imports: [CanWriteDirective, DatePipe, SlicePipe, TimeAgoPipe, Icon, SanitizeHtmlPipe, MentionifyPipe],
   templateUrl: 'email-comments.html',
 })
 export class EmailComments {

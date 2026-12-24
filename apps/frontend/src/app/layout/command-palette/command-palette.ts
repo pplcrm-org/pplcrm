@@ -2,6 +2,7 @@ import type { ElementRef } from '@angular/core';
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
 
 import type { CommandAction } from '../../services/command-palette.service';
 import { CommandPaletteService } from '../../services/command-palette.service';
@@ -60,8 +61,8 @@ const PEOPLE_DEBOUNCE_MS = 180;
 
 /**
  * Command palette (⌘⇧K). Centered overlay: filtered actions always, plus matching people and a
- * "filter People" hand-off when a query is present. Enter runs the first result; esc/backdrop
- * closes. Rendered once in the shell.
+ * "filter People" hand-off when a query is present. Enter runs the highlighted result; esc/backdrop
+ * closes. Rendered once in the shell, on the browser's own modal dialog.
  */
 @Component({
   selector: 'pc-command-palette',
@@ -98,7 +99,14 @@ export class CommandPalette {
   private readonly people = signal<PersonHit[]>([]);
   private readonly householdHits = signal<HouseholdHit[]>([]);
 
-  private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('paletteInput');
+  private readonly dlgRef = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  protected readonly modal = createModalDialog({
+    element: () => this.dlgRef()?.nativeElement,
+    canDismiss: () => true,
+    hasUnsavedWork: () => false,
+    close: () => this.close(),
+  });
+  protected readonly listId = 'pc-command-palette-results';
   private fetchTimer?: ReturnType<typeof setTimeout>;
   private fetchToken = 0;
 
@@ -173,11 +181,15 @@ export class CommandPalette {
   });
 
   constructor() {
-    // Focus the input on open; reset everything on close.
+    // Showing the dialog also puts the focus in the search box.
     effect(() => {
-      if (this.isOpen()) {
-        queueMicrotask(() => this.inputRef()?.nativeElement?.focus());
-      } else {
+      if (this.dlgRef()) this.modal.show();
+      else this.modal.returnFocus();
+    });
+
+    // Reset everything on close.
+    effect(() => {
+      if (!this.isOpen()) {
         this.query.set('');
         this.people.set([]);
         this.householdHits.set([]);
@@ -225,11 +237,11 @@ export class CommandPalette {
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
-        if (count) this.choose((this.activeIndex() + 1) % count);
+        if (count) this.moveTo((this.activeIndex() + 1) % count);
         break;
       case 'ArrowUp':
         event.preventDefault();
-        if (count) this.choose((this.activeIndex() - 1 + count) % count);
+        if (count) this.moveTo((this.activeIndex() - 1 + count) % count);
         break;
       case 'Enter': {
         event.preventDefault();
@@ -245,9 +257,25 @@ export class CommandPalette {
     }
   }
 
+  /** The arrow keys can move past the visible part of the list. */
+  private moveTo(index: number): void {
+    this.choose(index);
+    const row = this.dlgRef()?.nativeElement.querySelector(`#${this.optionId(index)}`);
+    if (row && 'scrollIntoView' in row) row.scrollIntoView({ block: 'nearest' });
+  }
+
   protected onInput(value: string): void {
     this.query.set(value);
     this.chosenKey.set(null);
+  }
+
+  protected optionId(index: number): string {
+    return `${this.listId}-${index}`;
+  }
+
+  /** The browser closed the dialog by itself. */
+  protected onNativeClose(): void {
+    if (this.isOpen()) this.palette.close();
   }
 
   protected choose(index: number): void {
@@ -317,8 +345,10 @@ export class CommandPalette {
     void this.router.navigateByUrl('/people').then(() => this.searchSvc.doSearchImmediate(q));
   }
 
+  /** Closed first, so that the focus is back on the page before the action opens a dialog of its own. */
   private runAndClose(run: () => void): void {
-    run();
+    this.dlgRef()?.nativeElement.close?.();
     this.palette.close();
+    run();
   }
 }

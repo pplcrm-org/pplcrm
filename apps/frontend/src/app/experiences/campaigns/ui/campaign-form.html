@@ -34,6 +34,35 @@
   }
 
   <form class="grid gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
+    <pc-card>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <pc-input
+          id="campaign-name"
+          label="Campaign name"
+          [formField]="form.name"
+          placeholder="Riverdale 2026"
+        ></pc-input>
+
+        <pc-input id="campaign-start" label="Start date" type="date" [formField]="form.startdate"></pc-input>
+        <pc-input
+          id="campaign-end"
+          [label]="isOfficeContext() ? 'End date' : 'End date (election day)'"
+          type="date"
+          [formField]="form.enddate"
+        ></pc-input>
+      </div>
+
+      <pc-textarea
+        id="campaign-description"
+        label="Description"
+        [rows]="3"
+        [formField]="form.description"
+        placeholder="What race is this? Who's the candidate?"
+      ></pc-textarea>
+
+      <pc-textarea id="campaign-notes" label="Notes" [rows]="3" [formField]="form.notes"></pc-textarea>
+    </pc-card>
+
     <!--
       The office card. Only workspaces that run elections contest a seat, so a church or charity
       never sees it. Each question appears only once the answer above it makes it meaningful.
@@ -323,35 +352,6 @@
       </div>
     </pc-card>
     }
-
-    <pc-card>
-      <div class="grid gap-4 sm:grid-cols-3">
-        <pc-input
-          id="campaign-name"
-          label="Campaign name"
-          [formField]="form.name"
-          placeholder="Riverdale 2026"
-        ></pc-input>
-
-        <pc-input id="campaign-start" label="Start date" type="date" [formField]="form.startdate"></pc-input>
-        <pc-input
-          id="campaign-end"
-          [label]="isOfficeContext() ? 'End date' : 'End date (election day)'"
-          type="date"
-          [formField]="form.enddate"
-        ></pc-input>
-      </div>
-
-      <pc-textarea
-        id="campaign-description"
-        label="Description"
-        [rows]="3"
-        [formField]="form.description"
-        placeholder="What race is this? Who's the candidate?"
-      ></pc-textarea>
-
-      <pc-textarea id="campaign-notes" label="Notes" [rows]="3" [formField]="form.notes"></pc-textarea>
-    </pc-card>
   </form>
 </section>
 }

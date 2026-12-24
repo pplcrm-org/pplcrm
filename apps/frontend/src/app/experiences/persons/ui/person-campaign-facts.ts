@@ -7,6 +7,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import {
   ORG_MODE_IS_ELECTORAL,
   SUPPORT_LEVELS,
@@ -46,10 +47,12 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
  */
 @Component({
   selector: 'pc-person-campaign-facts',
-  imports: [DatePipe, Icon, PcCard, RouterLink, YardSignStanding],
+  imports: [CanWriteDirective, DatePipe, Icon, PcCard, RouterLink, YardSignStanding],
   templateUrl: './person-campaign-facts.html',
 })
 export class PersonCampaignFacts {
+  /** False for a Viewer, who sees the values but may not change them. */
+  protected readonly canWrite = inject(CAN_WRITE);
   readonly personId = input.required<string>();
   readonly dncFlag = input<boolean>(false);
   /** Seed values for the global volunteer/staff status selects (§15). */

@@ -1,7 +1,8 @@
-import { Component, type OnInit, inject, output, signal } from '@angular/core';
+import { Component, type OnInit, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Icon } from '@icons/icon';
 
 import { getUserErrorMessage } from '../../../services/api/user-message';
@@ -18,11 +19,19 @@ const MAX_ISSUES = 30;
  */
 @Component({
   selector: 'pc-companion-settings-dialog',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, ModalShell],
   template: `
-    <dialog class="modal" [open]="true">
-      <div class="modal-box flex max-w-md flex-col gap-4">
-        <h3 class="text-sm font-semibold">Companion survey settings</h3>
+    <pc-modal-shell
+      #dlg
+      [open]="true"
+      title="Companion survey settings"
+      icon="adjustments-horizontal"
+      boxClass="max-w-md"
+      [dismissible]="!saving()"
+      [hasUnsavedWork]="hasUnsavedWork()"
+      (closed)="closed.emit()"
+    >
+      <div class="flex flex-col gap-4">
         @if (campaignName()) {
           <p class="text-xs text-base-content/60">
             Applies to every Companion working a turf cut for {{ campaignName() }}.
@@ -111,20 +120,26 @@ const MAX_ISSUES = 30;
             Either way, coordinates are deleted at midnight and volunteers see a sharing banner the whole shift.
           </span>
         </label>
-
-        <div class="modal-action">
-          <button type="button" class="btn btn-ghost btn-sm" (click)="closed.emit()">Cancel</button>
-          <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !loaded()" (click)="save()">
-            @if (saving()) {
-              Saving…
-            } @else {
-              Save settings
-            }
-          </button>
-        </div>
       </div>
-      <div class="modal-backdrop" (click)="closed.emit()"></div>
-    </dialog>
+
+      <div pc-modal-footer class="flex gap-2">
+        <button
+          type="button"
+          class="btn btn-outline btn-accent btn-sm"
+          [disabled]="saving()"
+          (click)="dlg.requestClose()"
+        >
+          Cancel
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !loaded()" (click)="save()">
+          @if (saving()) {
+            Saving…
+          } @else {
+            Save settings
+          }
+        </button>
+      </div>
+    </pc-modal-shell>
   `,
 })
 export class CompanionSettingsDialog implements OnInit {
@@ -136,8 +151,27 @@ export class CompanionSettingsDialog implements OnInit {
   protected readonly maxIssues = MAX_ISSUES;
   protected readonly precision = signal<LocationPrecision>('street');
   protected readonly saving = signal(false);
+  protected readonly script = signal('');
+  protected readonly gotvScript = signal('');
+  protected readonly deliveryScript = signal('');
   /** True once the stored settings are in the form. A save before that would erase them. */
   protected readonly loaded = signal(false);
+
+  /** What is entered, as one text. The issue still in the box counts too. */
+  private readonly entered = computed(() =>
+    JSON.stringify([
+      this.issues(),
+      this.script(),
+      this.gotvScript(),
+      this.deliveryScript(),
+      this.precision(),
+      this.draft().trim(),
+    ]),
+  );
+  private readonly stored = signal('');
+  protected readonly hasUnsavedWork = computed(
+    () => this.loaded() && !this.saving() && this.entered() !== this.stored(),
+  );
 
   private readonly alerts = inject(AlertService);
   private campaignId: string | undefined;
@@ -182,10 +216,6 @@ export class CompanionSettingsDialog implements OnInit {
     }
   }
 
-  protected readonly script = signal('');
-  protected readonly gotvScript = signal('');
-  protected readonly deliveryScript = signal('');
-
   private async load(): Promise<void> {
     try {
       const settings = await this.svc.getCompanionSettings();
@@ -196,6 +226,7 @@ export class CompanionSettingsDialog implements OnInit {
       this.gotvScript.set(settings.gotv_script ?? '');
       this.deliveryScript.set(settings.delivery_script ?? '');
       this.precision.set(settings.location_precision);
+      this.stored.set(this.entered());
       this.loaded.set(true);
     } catch (err) {
       // The server's own sentence says why, for example that the selected campaign is archived.

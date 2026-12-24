@@ -7,11 +7,11 @@
     helpArticle="canvassing"
     [totalSentence]="headline() || 'No turfs yet'"
   >
-    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="settingsOpen.set(true)">
+    <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="settingsOpen.set(true)">
       <pc-icon name="cog" [size]="4" />
       Survey settings
     </button>
-    <button type="button" class="btn btn-primary btn-sm" (click)="openCut()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="openCut()">
       <pc-icon name="map-pin" [size]="4" />
       Cut new turfs
     </button>
@@ -50,7 +50,7 @@
       </li>
       }
     </ol>
-    <button type="button" class="btn btn-primary btn-sm mt-2" (click)="openCut()">
+    <button *pcCanWrite type="button" class="btn btn-primary btn-sm mt-2" (click)="openCut()">
       <pc-icon name="map-pin" [size]="4" />
       Cut new turfs
     </button>
@@ -171,7 +171,15 @@
             </td>
             <td class="whitespace-nowrap">{{ t.door_count }} doors</td>
             <td>
-              @if (t.canvassers.length > 0) {
+              @if (!canWrite()) {
+              <div class="flex flex-wrap items-center gap-1">
+                @for (c of visibleCanvassers(t); track c.person_id) {
+                <span class="badge badge-ghost badge-sm">{{ c.name }}</span>
+                } @empty { <span class="text-base-content/40">—</span> } @if (extraCanvassers(t) > 0) {
+                <span class="text-xs text-base-content/60">+{{ extraCanvassers(t) }}</span>
+                }
+              </div>
+              } @else if (t.canvassers.length > 0) {
               <button
                 type="button"
                 class="flex cursor-pointer flex-wrap items-center gap-1 text-left"
@@ -212,12 +220,12 @@
               <pc-row-actions [label]="'Actions for ' + t.name">
                 <li><a [routerLink]="['/canvassing', t.id]">Open turf</a></li>
                 <li><a [routerLink]="['/canvassing', t.id, 'print']">Print walk map</a></li>
-                <li>
+                <li *pcCanWrite>
                   <button type="button" (click)="assign(t)">
                     {{ t.has_link ? 'Manage canvassers' : 'Add canvassers' }}
                   </button>
                 </li>
-                <li>
+                <li *pcCanWrite>
                   <button type="button" (click)="rename(t)">Rename turf</button>
                 </li>
                 <li>
@@ -227,19 +235,25 @@
                      in the label is what makes the action legible at all (§2/§3). A
                      retired turf takes no more doors. -->
                 @if (t.status !== 'retired') { @if (t.mode === 'delivery') {
-                <li><button type="button" (click)="refresh(t)">Refresh doors from the request pool</button></li>
+                <li *pcCanWrite>
+                  <button type="button" (click)="refresh(t)">Refresh doors from the request pool</button>
+                </li>
                 } @else if (t.list_name) {
-                <li><button type="button" (click)="refresh(t)">Refresh doors from {{ t.list_name }}</button></li>
+                <li *pcCanWrite>
+                  <button type="button" (click)="refresh(t)">Refresh doors from {{ t.list_name }}</button>
+                </li>
                 } @else if (canRefresh(t)) {
-                <li><button type="button" (click)="refresh(t)">Refresh doors — Everyone universe</button></li>
+                <li *pcCanWrite>
+                  <button type="button" (click)="refresh(t)">Refresh doors — Everyone universe</button>
+                </li>
                 } @else {
-                <li>
+                <li *pcCanWrite>
                   <button type="button" disabled title="This turf was built by hand, so there is no list to re-read.">
                     Refresh doors from list
                   </button>
                 </li>
                 } }
-                <li>
+                <li *pcCanWrite>
                   <button type="button" class="text-error" (click)="retire(t)">Retire turf</button>
                 </li>
               </pc-row-actions>
@@ -568,17 +582,19 @@
   <pc-assign-turf-dialog [turfId]="target.id" [turfName]="target.name" (closed)="onRosterClosed()" />
   } @if (qrTarget(); as target) {
   <!-- The group-canvass entry point: everyone who scans this lands on THIS turf. -->
-  <dialog class="modal" [open]="true">
-    <div class="modal-box flex max-w-xl flex-col gap-4">
-      <pc-join-code-panel [turfId]="target.id" [turfName]="target.name" [campaignId]="target.campaign_id" />
-      <div class="modal-action">
-        <button type="button" class="btn btn-ghost btn-sm" (click)="qrTarget.set(null)">Close</button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-      <button type="button" (click)="qrTarget.set(null)">Close</button>
-    </form>
-  </dialog>
+  <pc-modal-shell
+    #qrDialog
+    [open]="true"
+    title="Volunteer join link"
+    icon="user-plus"
+    boxClass="max-w-xl"
+    (closed)="qrTarget.set(null)"
+  >
+    <pc-join-code-panel [turfId]="target.id" [turfName]="target.name" [campaignId]="target.campaign_id" />
+    <button pc-modal-footer type="button" class="btn btn-outline btn-accent btn-sm" (click)="qrDialog.close()">
+      Close
+    </button>
+  </pc-modal-shell>
   } @if (settingsOpen()) {
   <pc-companion-settings-dialog (closed)="settingsOpen.set(false)" />
   }

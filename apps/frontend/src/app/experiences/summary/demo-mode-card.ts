@@ -1,6 +1,7 @@
 import { Component, computed, inject, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { isPrivilegedRole } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
@@ -38,24 +39,33 @@ import { DemoService } from './services/demo.service';
             Explore sample contacts and newsletter reports. During the demo, you can’t send emails, invite teammates,
             connect a mailbox or Stripe, or change your billing plan.
           </p>
-          <p class="text-sm text-base-content/60">
-            Remove the demo data to choose a plan. You’ll keep the records you created.
-          </p>
+          @if (canSetUp()) {
+            <p class="text-sm text-base-content/60">
+              Remove the demo data to choose a plan. You’ll keep the records you created.
+            </p>
 
-          <div class="card-actions items-center gap-3">
-            <!-- Two doors, and the difference is real. The wizard walks the whole sequence in the
+            <div class="card-actions items-center gap-3">
+              <!-- Two doors, and the difference is real. The wizard walks the whole sequence in the
                  order it has to happen — remove the demo data, choose a plan, organization
                  address, sending identity — while the second button does only the first of those
                  for someone who knows what they want. It no longer refuses: removing the demo
                  data has no prerequisites. -->
-            <a routerLink="/go-live" class="btn btn-primary btn-sm">Set up my workspace</a>
-            <button type="button" class="btn btn-error btn-outline btn-sm" [disabled]="loading()" (click)="exitDemo()">
-              @if (loading()) {
-                <span class="loading loading-spinner loading-xs"></span>
-              }
-              Remove demo data
-            </button>
-          </div>
+              <a routerLink="/go-live" class="btn btn-primary btn-sm">Set up my workspace</a>
+              <button
+                type="button"
+                class="btn btn-error btn-outline btn-sm"
+                [disabled]="loading()"
+                (click)="exitDemo()"
+              >
+                @if (loading()) {
+                  <span class="loading loading-spinner loading-xs"></span>
+                }
+                Remove demo data
+              </button>
+            </div>
+          } @else {
+            <p class="text-sm text-base-content/60">Ask a workspace admin to remove the demo data and choose a plan.</p>
+          }
         </div>
       </div>
     }
@@ -71,6 +81,8 @@ export class DemoModeCard {
   private readonly user = this.auth.getUserSignal();
 
   protected readonly visible = computed(() => !!this.user()?.tenant_demo_mode_at);
+  /** Removing the demo data and setting up the workspace are for admins and owners. */
+  protected readonly canSetUp = computed(() => isPrivilegedRole(this.user()?.role));
   protected readonly loading = this._loading.visible;
 
   /** Fires after the demo data is gone so the dashboard can reload its stats. */

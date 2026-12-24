@@ -254,12 +254,57 @@ describe('CompanyForm', () => {
     expect(mockRouter.navigate).not.toHaveBeenCalled();
   });
 
+  describe('the Save button', () => {
+    const button = (text: string): HTMLButtonElement | undefined =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('on an empty new company sends nothing and moves the cursor to the name', async () => {
+      await createComponent();
+      document.body.appendChild(fixture.nativeElement);
+      await settle();
+      expect(button('Create company')?.disabled).toBe(false);
+      button('Create company')?.click();
+      await settle();
+      await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-invalid')).toBe('true'));
+      expect(mockCompaniesSvc.add).not.toHaveBeenCalled();
+      (fixture.nativeElement as HTMLElement).remove();
+    });
+
+    it('stores a clone that was not edited', async () => {
+      window.history.replaceState({ cloneData: { name: 'Acme Corp' } }, '');
+      mockCompaniesSvc.add.mockResolvedValue({ id: 'c-2' });
+      await createComponent();
+      await settle();
+      expect(await component['save'](undefined, true)).toBe(true);
+      expect(mockCompaniesSvc.add).toHaveBeenCalledWith(expect.objectContaining({ name: 'Acme Corp (Copy)' }));
+      window.history.replaceState(null, '');
+    });
+
+    it('sends nothing for a stored company in which nothing changed, and leaves the page', async () => {
+      mockCompaniesSvc.getById.mockResolvedValue({ id: 'c-1', name: 'Acme Corp' });
+      await createComponent();
+      fixture.componentRef.setInput('id', 'c-1');
+      await settle();
+      const done = vi.fn();
+      expect(await component['save'](done)).toBe(true);
+      expect(mockCompaniesSvc.update).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(done).toHaveBeenCalledOnce();
+    });
+  });
+
   it('should show an error alert when save fails', async () => {
     mockCompaniesSvc.add.mockRejectedValue(new Error('Save exploded'));
 
     await createComponent();
     fixture.detectChanges();
     await fixture.whenStable();
+    component['payload'].update((p) => ({ ...p, name: 'Acme' }));
 
     await component['save']();
 

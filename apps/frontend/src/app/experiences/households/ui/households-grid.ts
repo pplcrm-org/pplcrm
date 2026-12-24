@@ -7,6 +7,7 @@ import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { DataGridUtilsService } from '@frontend/shared/components/datagrid/services/utils.service';
 import { GrainTabs } from '@frontend/shared/components/grain-tabs/grain-tabs';
+import { keepSetup } from '../../../layout/setup-return-bar';
 import { HOUSEHOLD_FILTER_FIELDS, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
 
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
@@ -603,6 +604,6 @@ export class HouseholdsGrid implements OnInit {
   // The CSV import wizard (spec §17) replaced the old in-grid import modal —
   // one idiom for the job across every record type.
   protected openImportWizard(): void {
-    void this.router.navigate(['/imports/new'], { queryParams: { type: 'households' } });
+    void this.router.navigate(['/imports/new'], { queryParams: { ...keepSetup(this.router), type: 'households' } });
   }
 }

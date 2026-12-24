@@ -1,6 +1,7 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../auth/auth-service';
@@ -28,6 +29,7 @@ describe('TourService', () => {
           ['dashboard', 'people', 'lists', 'newsletters', 'canvassing'].map((path) => ({ path, children: [] })),
         ),
         { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: CAN_WRITE, useFactory: () => computed(() => user()?.['role'] !== 'viewer') },
         { provide: OrgModeService, useValue: { enabledModules } },
       ],
     });

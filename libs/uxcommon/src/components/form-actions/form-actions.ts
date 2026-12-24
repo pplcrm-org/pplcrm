@@ -2,6 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
+import { CAN_WRITE } from '../../write-access';
 
 /**
  * Minimal structural view of a signal-forms root (the object returned by
@@ -10,8 +11,6 @@ import { PcIconNameType } from '@icons/icons.index';
  * experimental signal-forms types directly.
  */
 export type SignalFormRoot = () => {
-  dirty(): boolean;
-  invalid(): boolean;
   reset(): void;
 };
 
@@ -24,28 +23,20 @@ export type SignalFormRoot = () => {
   // .btn keeps flex-shrink:0, so the buttons spill outside their own container.
   // Phones are the exception: three buttons are wider than the card, so the host must shrink for
   // the bar to wrap onto a second row.
-  host: { class: 'min-w-0 sm:shrink-0' },
+  host: { class: 'min-w-0 sm:shrink-0', '(document:keydown)': 'handleKeydown($event)' },
 })
 export class FormActions {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  /** A Viewer gets no buttons: the server refuses Save and Delete, and there is nothing to cancel. */
+  protected readonly canWrite = inject(CAN_WRITE);
 
   private stay = false;
 
   public signalForm = input<SignalFormRoot>();
 
+  /** Turns Save off for a reason the page shows, e.g. the record could not be loaded. */
   public disabled = input<boolean>(false);
-
-  /**
-   * §4 "Save never disables": when true, the primary button stays enabled
-   * regardless of validity/dirtiness (only `isLoading`/`disabled` gate it). The
-   * consuming form is expected to guide on click (markAsTouched + focus the
-   * first invalid field) rather than block via a dead button.
-   */
-  public saveAlwaysEnabled = input<boolean>(false);
-
-  /** Changes the page counts itself, some of which it may keep outside `signalForm` (a picker, a list). */
-  public dirtyFieldCount = input<number>(0);
 
   public showDelete = input<boolean>(false);
 
@@ -73,17 +64,22 @@ export class FormActions {
 
   public isLoading = input.required<boolean>();
 
+  /**
+   * Save is off only while something runs. It never depends on the form: a grey button does not say
+   * what is missing. The page's save function shows the errors and moves the cursor to the first one.
+   */
   protected get isSaveDisabled(): boolean {
-    if (this.isLoading()) return true;
-    if (this.disabled()) return true;
-    // Save never disables on validity/dirtiness — the form guides on click.
-    if (this.saveAlwaysEnabled()) return false;
-    const sigF = this.signalForm();
-    if (sigF) {
-      return sigF().invalid() || (!sigF().dirty() && this.dirtyFieldCount() === 0);
-    }
-    // No form at all: plain button bar (e.g. list-view) — never gate Save.
-    return false;
+    return this.isLoading() || this.disabled();
+  }
+
+  /** Cmd+S and Ctrl+S save a page with a form. A page without one uses this bar for other actions. */
+  protected handleKeydown(event: KeyboardEvent): void {
+    if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+    if (!this.signalForm()) return;
+    // Otherwise the browser offers to save the page as a file, also while a save runs.
+    event.preventDefault();
+    if (event.repeat || !this.canWrite() || this.isSaveDisabled || document.querySelector('dialog[open]')) return;
+    this.handleBtn1Clicked();
   }
 
   public cancel(): void {

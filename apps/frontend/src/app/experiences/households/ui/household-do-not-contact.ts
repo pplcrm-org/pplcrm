@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
-import { AuthService } from '../../../auth/auth-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { HouseholdsService } from '../services/households-service';
@@ -45,7 +45,6 @@ export class HouseholdDoNotContact {
   private readonly households = inject(HouseholdsService);
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly user = inject(AuthService).getUserSignal();
 
   public readonly householdId = input.required<string>();
   public readonly marked = input<boolean | null | undefined>(false);
@@ -55,10 +54,7 @@ export class HouseholdDoNotContact {
   public readonly cleared = output<string>();
 
   protected readonly sending = signal(false);
-  protected readonly canClear = computed(() => {
-    const role = this.user()?.role;
-    return !!role && role !== 'viewer';
-  });
+  protected readonly canClear = inject(CAN_WRITE);
 
   protected async clear(): Promise<void> {
     if (this.sending()) return;

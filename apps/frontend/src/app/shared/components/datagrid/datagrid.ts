@@ -53,6 +53,7 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DateFormatService } from '../../services/date-format.service';
 import { injectHelpDoor } from '../../help-doors';
@@ -192,6 +193,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Virtualizer disabled for paginated grid
 
   // Injected Services
+  private readonly canWrite = inject(CAN_WRITE);
   public readonly alertSvc = inject(AlertService);
   private readonly dateFormatSvc = inject(DateFormatService);
   private readonly pageShown = inject(CachedPageShownService);
@@ -556,7 +558,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
     return cnt;
   });
-  public readonly rowNavigatesToDetail = computed(() => !this.disableView() && !this.hasEditableColumns());
+  public readonly rowNavigatesToDetail = computed(
+    () => !this.disableView() && !(this.canWrite() && this.hasEditableColumns()),
+  );
   protected readonly isPageFullySelected = computed(() =>
     this.selSvc.isPageFullySelected(this.allSelected(), this.displayedCount(), this.selectedOnPageCount()),
   );
@@ -680,6 +684,19 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       return ec !== null && ec.id === this.toIdFn(row) && ec.field === col.field;
     },
   });
+
+  /**
+   * What this user is offered. A page turns an action on or off with the inputs below; a Viewer is
+   * offered none that change records or start an export, because the server refuses them.
+   */
+  public readonly canAdd = computed(() => this.canWrite() && !!this.addRoute());
+  public readonly canDelete = computed(() => this.canWrite() && !this.disableDelete());
+  public readonly canMerge = computed(() => this.canWrite() && !this.disableMerge());
+  public readonly canImport = computed(() => this.canWrite() && !this.disableImport());
+  public readonly canExport = computed(() => this.canWrite() && !this.disableExport());
+  public readonly canEditRows = computed(() => this.canWrite());
+  /** Rows are ticked only to do something with them, so there is nothing to tick for a Viewer. */
+  public readonly canSelect = computed(() => this.canWrite() && this.enableSelection());
 
   // Inputs & Outputs
   public addRoute = input<string | null>(null);
@@ -1154,7 +1171,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       } catch {}
 
       // Note: allowFilter input retained for API compatibility (filter UI uses signals)
-      const selectionCols = this.enableSelection() ? [SELECTION_COLUMN] : [];
+      const selectionCols = this.canSelect() ? [SELECTION_COLUMN] : [];
       this.colDefsWithEdit = [...selectionCols, ...this.colDefs()];
       this.hasEditableColumns.set(this.colDefsWithEdit.some((col) => !!col?.editable));
       this.hasDoorColumn.set(this.colDefsWithEdit.some((col) => !!col?.doorColumn));
@@ -1811,10 +1828,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Inline edit helpers
   protected isEditable(col: ColDef): boolean {
-    return !!col?.editable;
+    return this.canWrite() && !!col?.editable;
   }
 
   public isCellEditable(row: GridRow, col: ColDef): boolean {
+    if (!this.canWrite()) return false;
     const override = this.isCellEditableOverride();
     if (override) {
       return override(row, col);

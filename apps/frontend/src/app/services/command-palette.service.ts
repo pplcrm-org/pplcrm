@@ -1,13 +1,15 @@
 import type { PcIconNameType } from '@icons/icons.index';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { ORG_MODE_IS_ELECTORAL, effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
 
 import { AuthService } from '../auth/auth-service';
-import { SidebarItems, sidebarLabel, type ISidebarItem } from '../layout/sidebar/sidebar-items';
+import { SidebarItems, flattenSidebarItems, sidebarLabel } from '../layout/sidebar/sidebar-items';
 import { ThemeService } from '../layout/theme/theme-service';
 import { CUSTOM_SECTIONS, SETTINGS_SECTIONS, WORKSPACE_NAV_GROUPS } from '../experiences/settings/settings.config';
 import { BugReportDialogService } from './bug-report-dialog.service';
+import { PersonalSettingsDialogService } from './personal-settings-dialog.service';
 import { OrgModeService } from './org-mode.service';
 
 /** A single command-palette action. `run` performs it; the palette closes afterward. */
@@ -41,7 +43,9 @@ export class CommandPaletteService {
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
   private readonly bugReportDialog = inject(BugReportDialogService);
+  private readonly personalSettings = inject(PersonalSettingsDialogService);
   private readonly auth = inject(AuthService);
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly orgMode = inject(OrgModeService);
 
   private readonly _isOpen = signal(false);
@@ -57,18 +61,7 @@ export class CommandPaletteService {
     const terms = this.orgMode.terms();
     const inboxAllowed = planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
 
-    // Children inherit the parent's admin flag: the sidebar drops a whole adminOnly group, but
-    // this flatten used to test each child alone, so the ADMIN group's unflagged children
-    // ("Go to Users/Activity/Workspace") surfaced for Viewers (REVIEW7 D2).
-    const flat: ISidebarItem[] = [];
-    for (const item of SidebarItems) {
-      flat.push(item);
-      if (item.children) {
-        for (const child of item.children) {
-          flat.push(item.adminOnly && !child.adminOnly ? { ...child, adminOnly: true } : child);
-        }
-      }
-    }
+    const flat = flattenSidebarItems(SidebarItems);
 
     const actions: CommandAction[] = [];
     for (const item of flat) {
@@ -128,15 +121,23 @@ export class CommandPaletteService {
     return actions;
   });
 
+  /** Not offered to a Viewer, who may not create anything. */
+  private readonly createActions = computed<CommandAction[]>(() =>
+    this.canWrite()
+      ? [
+          {
+            id: 'create-newsletter',
+            label: 'Create newsletter',
+            icon: 'plus',
+            keywords: 'new campaign send',
+            run: () => this.go('/newsletters/add'),
+          },
+        ]
+      : [],
+  );
+
   /** Actions that DO something rather than go somewhere. */
   private readonly core: CommandAction[] = [
-    {
-      id: 'create-newsletter',
-      label: 'Create newsletter',
-      icon: 'plus',
-      keywords: 'new campaign send',
-      run: () => this.go('/newsletters/add'),
-    },
     {
       id: 'report-bug',
       label: 'Report a bug',
@@ -156,7 +157,7 @@ export class CommandPaletteService {
       label: 'Open settings',
       icon: 'cog-6-tooth',
       keywords: 'preferences account notifications',
-      run: () => this.go('/settings/notifications'),
+      run: () => this.personalSettings.open(),
     },
   ];
 
@@ -164,6 +165,7 @@ export class CommandPaletteService {
   public readonly actions = computed<CommandAction[]>(() => [
     ...this.navActions(),
     ...this.settingsActions(),
+    ...this.createActions(),
     ...this.core,
     ...this._extra(),
   ]);

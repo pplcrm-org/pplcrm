@@ -1,10 +1,13 @@
+import { Location } from '@angular/common';
+import { Component } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { SignUpPage } from './signup-page';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { of } from 'rxjs';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
  * A change event carrying a real `<select>`, because every picker on this page narrows with
@@ -39,6 +42,9 @@ const VALID_ACCOUNT = {
   data_region: 'any',
 } as const;
 
+@Component({ template: '' })
+class EmptyPage {}
+
 describe('SignUpPage', () => {
   let component: SignUpPage;
   let fixture: ComponentFixture<SignUpPage>;
@@ -61,6 +67,47 @@ describe('SignUpPage', () => {
     fixture.detectChanges();
   }
 
+  /** Puts the page in the document, because only a field in the document can hold the cursor. */
+  function showPage(): HTMLElement {
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+  }
+
+  function clickButton(text: string): void {
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+    const button = buttons.find((b) => b.textContent?.includes(text) && b.type === 'submit');
+    if (!button) throw new Error(`No button "${text}"`);
+    button.click();
+  }
+
+  /** The field a visible label belongs to. */
+  function fieldLabelled(text: string): HTMLInputElement {
+    const labels: HTMLLabelElement[] = Array.from(fixture.nativeElement.querySelectorAll('label[for]'));
+    const label = labels.find((l) => l.textContent?.trim().startsWith(text));
+    const field = label && fixture.nativeElement.querySelector(`[id="${label.htmlFor}"]`);
+    if (!field) throw new Error(`No field labelled "${text}"`);
+    return field;
+  }
+
+  /** The messages under the fields, in page order. */
+  function messages(): string[] {
+    const fields: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('[aria-invalid="true"]'));
+    return fields.map((field) => {
+      const ids = (field.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+      const texts = ids.map((id) => fixture.nativeElement.querySelector(`[id="${id}"]`)?.textContent?.trim());
+      return texts.at(-1) ?? '';
+    });
+  }
+
+  afterEach(() => fixture.nativeElement.remove());
+
   beforeEach(async () => {
     mockAuthSvc = {
       signUp: vi.fn().mockResolvedValue({ user: { first_name: 'John' }, approvalPending: false }),
@@ -76,7 +123,7 @@ describe('SignUpPage', () => {
     await TestBed.configureTestingModule({
       imports: [SignUpPage],
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: '', component: EmptyPage }]),
         { provide: AuthService, useValue: mockAuthSvc },
         { provide: AlertService, useValue: mockAlertSvc },
       ],
@@ -126,9 +173,34 @@ describe('SignUpPage', () => {
   it('should refuse to leave step 1 while the account fields are incomplete', () => {
     component['next']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please enter all information before continuing.');
     expect(component['step']()).toBe(1);
     expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
+  });
+
+  it('names what is missing at each field and moves the cursor to the first one', async () => {
+    const page = showPage();
+    expect(page.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+
+    clickButton('Continue');
+    await settle();
+
+    expect(messages()).toEqual([
+      'Enter your first name.',
+      'Enter your organization’s name, or “Self” if you work alone.',
+      'Enter your email address.',
+      'Choose a password with at least 8 characters.',
+    ]);
+    expect(document.activeElement).toBe(fieldLabelled('First name'));
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+  });
+
+  it('gives every field of step 1 a visible label and the name the browser fills it by', () => {
+    showPage();
+
+    expect(fieldLabelled('First name').getAttribute('autocomplete')).toBe('given-name');
+    expect(fieldLabelled('Organization name').getAttribute('autocomplete')).toBe('organization');
+    expect(fieldLabelled('Email address').getAttribute('autocomplete')).toBe('email');
+    expect(fieldLabelled('Password').getAttribute('autocomplete')).toBe('new-password');
   });
 
   it('should move to step 2 once the account fields are filled', () => {
@@ -147,9 +219,39 @@ describe('SignUpPage', () => {
 
     await component.join();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please enter all information before continuing.');
     expect(component['step']()).toBe(1);
     expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
+  });
+
+  // ======================= The steps in the browser history =======================
+
+  it('goes back to the previous step with the browser, and keeps the answers', async () => {
+    TestBed.inject(Router).initialNavigation(); // listen to the browser's Back, as the app does
+    showPage();
+    fillAccount();
+    clickButton('Continue');
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/?step=2');
+
+    TestBed.inject(Location).back();
+    await settle();
+
+    expect(component['step']()).toBe(1);
+    expect(fieldLabelled('First name').value).toBe('John');
+
+    TestBed.inject(Location).forward();
+    await settle();
+    expect(component['step']()).toBe(2);
+  });
+
+  it('starts at step 1 when the page is opened at the address of a later step', async () => {
+    showPage();
+
+    await TestBed.inject(Router).navigateByUrl('/?step=3');
+    await settle();
+
+    expect(component['step']()).toBe(1);
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   // ======================= STEP 2 — what you organize, and the race =======================
@@ -157,15 +259,18 @@ describe('SignUpPage', () => {
   // The org type seeds starter tags, forms and the demo dataset inside the signup transaction,
   // so it has to be answered before the transaction runs. It is still not a wall: the step says
   // so and offers a skip, which leaves the server's own default to apply.
-  it('should ask for the organization type before continuing, and name the skip', () => {
+  it('should ask for the organization type before continuing, and name the skip', async () => {
     fillAccount();
     component['next']();
+    showPage();
 
-    component['next']();
+    clickButton('Continue');
+    await settle();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'Please choose what kind of organization this is, or skip this step.',
-    );
+    const select = fieldLabelled('What kind of organization is this?');
+    expect(messages()).toEqual(['Choose what kind of organization this is, or press “Skip for now”.']);
+    expect(select.getAttribute('aria-describedby')).toBe('signup-mode-error');
+    expect(document.activeElement).toBe(select);
     expect(component['step']()).toBe(2);
     expect(component['submitAttempted']()).toBe(true);
   });
@@ -493,12 +598,14 @@ describe('SignUpPage', () => {
     component['contactData'].update((c) => ({ ...c, organization_contact_email: 'not-an-email' }));
     component['step'].set(1);
 
-    await component.join();
+    showPage();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'Please enter a valid public contact email, or leave it blank.',
-    );
+    await component.join();
+    await settle();
+
     expect(component['step']()).toBe(3);
+    expect(messages()).toEqual(['Enter a complete email address, like name@example.com, or leave this empty.']);
+    expect(document.activeElement).toBe(fieldLabelled('Public contact email (optional)'));
     expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
   });
 
@@ -739,7 +846,10 @@ describe('SignUpPage with a ?for= hint', () => {
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), alertList: () => [] } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({ for: forParam }) } },
+          useValue: {
+            snapshot: { queryParamMap: convertToParamMap({ for: forParam }) },
+            queryParamMap: of(convertToParamMap({ for: forParam })),
+          },
         },
       ],
     }).compileComponents();
