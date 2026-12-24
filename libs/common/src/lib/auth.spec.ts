@@ -5,7 +5,9 @@ import {
   DEFAULT_AUTH_ROLE,
   authRoleLabel,
   canChangeAnotherUsersEmail,
+  effectiveAuthRole,
   isAuthRole,
+  isEmailChangePending,
   isPrivilegedRole,
   signInInputObj,
   signUpInputObj,
@@ -231,5 +233,27 @@ describe('signUpInputObj', () => {
       expect(messageFor({ jurisdiction: 'ca_federal', office_region: 'OH' })).toContain('province or territory');
       expect(messageFor({ jurisdiction: 'us_federal', office_region: 'ON' })).toContain('state');
     });
+  });
+});
+
+// G1-1: while somebody confirms a new email address of their own, the stored role reads 'viewer'.
+describe('effectiveAuthRole and isEmailChangePending', () => {
+  it('gives the real role while an email change waits', () => {
+    const account = { role: 'viewer', previous_email: 'before@example.com', previous_role: 'owner' };
+    expect(isEmailChangePending(account)).toBe(true);
+    expect(effectiveAuthRole(account)).toBe('owner');
+  });
+
+  it('gives the default role when the real one was never set, like confirming the address does', () => {
+    expect(effectiveAuthRole({ role: 'viewer', previous_email: 'before@example.com', previous_role: null })).toBe(
+      DEFAULT_AUTH_ROLE,
+    );
+  });
+
+  it.each([null, undefined, ''])('gives the stored role when no change waits (previous_email %j)', (previous_email) => {
+    const account = { role: 'viewer', previous_email, previous_role: 'owner' };
+    expect(isEmailChangePending(account)).toBe(false);
+    expect(effectiveAuthRole(account)).toBe('viewer');
+    expect(effectiveAuthRole({ previous_email })).toBeNull();
   });
 });

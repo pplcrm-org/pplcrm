@@ -1175,7 +1175,7 @@ describe('WebFormsController lifecycle', () => {
         { email: 'late@example.com', full_name: 'Too Late' },
         '127.0.0.55',
       ),
-    ).rejects.toThrow(/Grassroots plan/);
+    ).rejects.toThrow(/This form is closed/);
 
     const submissions = await db
       .selectFrom('form_submissions')

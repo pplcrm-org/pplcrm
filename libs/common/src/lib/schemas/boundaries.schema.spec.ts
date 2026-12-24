@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AddDrawnBoundarySetObj,
+  UploadBoundarySetObj,
   boundaryBBoxOf,
   boundaryGeometrySchema,
   boundaryPositionSchema,
   countBoundaryVertices,
 } from './boundaries.schema';
+
+// G4-5: a map stored with the province of the other country is never found when turfs are cut.
+describe('the province or state of a new map', () => {
+  const map = { label: 'Wards', role: 'seat_area' };
+  const schemas = {
+    drawn: (value: object) => AddDrawnBoundarySetObj.safeParse({ ...map, ...value }),
+    uploaded: (value: object) => UploadBoundarySetObj.safeParse({ ...map, file_id: '1', name_property: 'N', ...value }),
+  };
+
+  it.each(['drawn', 'uploaded'] as const)('belongs to the country of a %s map', (kind) => {
+    const accepts = (value: object) => schemas[kind](value).success;
+    expect(accepts({ jurisdiction: 'ca_municipal', region: 'ON' })).toBe(true);
+    expect(accepts({ jurisdiction: 'us_local', region: 'OH' })).toBe(true);
+    expect(accepts({ jurisdiction: 'us_local', region: null })).toBe(true);
+    expect(accepts({ jurisdiction: 'other' })).toBe(true);
+    expect(accepts({ jurisdiction: 'us_local', region: 'ON' })).toBe(false);
+    expect(accepts({ jurisdiction: 'ca_provincial', region: 'OH' })).toBe(false);
+    expect(accepts({ jurisdiction: 'other', region: 'ON' })).toBe(false);
+  });
+});
 
 /**
  * GeoJSON positions may carry a third elevation element (RFC 7946 §3.1.1), and QGIS/KML exports

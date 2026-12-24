@@ -104,6 +104,45 @@ describe('isAuthed campaign scoping', () => {
     });
   });
 
+  // List rules and grid filters are nested groups, so real input goes far deeper than one or two levels.
+  describe('looks at every depth of the input', () => {
+    /** `value` inside `levels` objects and lists by turns. */
+    const nest = (value: unknown, levels: number): unknown => {
+      let nested = value;
+      for (let i = 0; i < levels; i++) nested = i % 2 === 0 ? [nested] : { rules: nested };
+      return nested;
+    };
+    const DEPTHS = [3, 4, 5, 6, 7, 20, 200];
+
+    it.each(DEPTHS)('refuses another campaign id %i levels down', async (levels) => {
+      mockDb({ role: 'user', campaign_id: ASSIGNED_CAMPAIGN_ID });
+      for (const named of [{ campaignId: OTHER_CAMPAIGN_ID }, { campaign_id: OTHER_CAMPAIGN_ID }, { campaign_id: 200 }])
+        await expect(call(nest(named, levels))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    });
+
+    it.each(DEPTHS)('refuses a campaign id it cannot compare %i levels down', async (levels) => {
+      mockDb({ role: 'user', campaign_id: ASSIGNED_CAMPAIGN_ID });
+      await expect(call(nest({ campaign_id: [OTHER_CAMPAIGN_ID] }, levels))).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    });
+
+    it.each(DEPTHS)('allows the own campaign id and the word "campaign" in a value %i levels down', async (levels) => {
+      mockDb({ role: 'user', campaign_id: ASSIGNED_CAMPAIGN_ID });
+      const rule = { campaign_id: ASSIGNED_CAMPAIGN_ID, field: 'tags', op: 'contains', value: 'Campaign volunteer' };
+      await expect(call(nest(rule, levels))).resolves.toEqual({ pinned: ASSIGNED_CAMPAIGN_ID });
+    });
+
+    it('finishes on input that contains itself, and still refuses another campaign id in it', async () => {
+      mockDb({ role: 'user', campaign_id: ASSIGNED_CAMPAIGN_ID });
+      const loop: Record<string, unknown> = { name: 'x' };
+      loop['self'] = loop;
+      await expect(call(loop)).resolves.toEqual({ pinned: ASSIGNED_CAMPAIGN_ID });
+      loop['inner'] = { campaign_id: OTHER_CAMPAIGN_ID };
+      await expect(call(loop)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    });
+  });
+
   // The guard reads getRawInput(), i.e. BEFORE Zod validation, so it cannot assume the
   // value has the shape the schema will demand. A non-scalar under a campaign key used to
   // be skipped silently rather than refused.

@@ -15,13 +15,7 @@ import { enqueueGeocodeJobs, isWaitingForGeocodeLimit } from '../../../lib/gis/g
 import { uniqueSlug } from '../../../lib/slug';
 import { HouseholdRelatedRecordsRepo } from '../repositories/household-related-records.repo';
 import { HouseholdRepo } from '../repositories/households.repo';
-import {
-  applyHouseholdMatches,
-  applyHouseholdMatchesBatch,
-  loadBoundarySets,
-  matchPointToLoadedSets,
-  requiredSetIdsForTenant,
-} from '../../../lib/gis/boundary-match';
+import { applyHouseholdMatches, matchHouseholdBoundaries } from '../../../lib/gis/boundary-match';
 import { BaseController } from '../../../lib/base.controller';
 import { ForbiddenError } from '../../../errors/app-errors';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
@@ -38,8 +32,17 @@ export type HouseholdDetail = HouseholdRow & {
   geocoding_over_limit: boolean;
 };
 
-/** The columns that describe where an address was found on the map. They are only true of that address. */
-const CLEARED_LOCATION = { lat: null, lng: null, formatted_address: null, type: null } as const;
+/**
+ * The columns that describe where an address was found on the map, and when that position was tested
+ * against the boundary maps. They are only true of that address.
+ */
+const CLEARED_LOCATION = {
+  lat: null,
+  lng: null,
+  formatted_address: null,
+  type: null,
+  boundary_checked_at: null,
+} as const;
 
 /** What an address edit does to the household's place on the map. */
 type LocationChange =
@@ -251,6 +254,8 @@ export class HouseholdsService {
     let row = input.row;
     if (location?.kind === 'moved') {
       row = { ...row, ...CLEARED_LOCATION };
+    } else if (location?.kind === 'located') {
+      row = { ...row, boundary_checked_at: null };
     } else if (location?.kind === 'unchanged') {
       row = { ...row };
       for (const key of ['lat', 'lng', 'formatted_address', 'type'] as const) delete row[key];
@@ -286,30 +291,7 @@ export class HouseholdsService {
           const { lat, lng } = location;
           geocoding_status = 'success';
           try {
-            const db = this.getRepo().db;
-            const setIds = await requiredSetIdsForTenant(db, input.tenant_id);
-            // Replace only the layers this edit re-matched, exactly as the batch job does. A set
-            // outside the required list — an archived campaign's map — was never looked at, so
-            // its rows are not an answer this pass may overwrite. No required layers: nothing
-            // matched, so nothing to replace either.
-            //
-            // The scope is the LOADED list, not the required one. A published layer whose file
-            // could not be downloaded or failed its checksum is absent from `sets`, and "we could
-            // not open that map" is not the same answer as "that map places this household
-            // nowhere" — storing the second would erase the household's riding over a storage
-            // hiccup.
-            if (setIds.length > 0) {
-              const sets = await loadBoundarySets(db, input.tenant_id, setIds);
-              if (sets.length > 0) {
-                const matches = matchPointToLoadedSets(lat, lng, sets);
-                await applyHouseholdMatchesBatch(
-                  db,
-                  input.tenant_id,
-                  [{ householdId: input.id, matches }],
-                  sets.map((set) => set.id),
-                );
-              }
-            }
+            await matchHouseholdBoundaries(this.getRepo().db, input.tenant_id, input.id, lat, lng);
           } catch (err) {
             logger.error({ err }, 'Failed to match household coordinates to boundary sets during update');
           }

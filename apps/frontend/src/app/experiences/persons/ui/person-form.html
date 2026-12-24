@@ -27,7 +27,7 @@
     </div>
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <form (submit)="save()" novalidate class="flex flex-col gap-6 lg:col-span-2">
+      <form (submit)="save()" [attr.inert]="saving() ? '' : null" novalidate class="flex flex-col gap-6 lg:col-span-2">
         <fieldset [disabled]="isLoading() || waitingForRecord()" class="flex flex-col gap-6">
           <pc-card>
             @if (isNewMode()) {
@@ -43,8 +43,18 @@
 
             <!-- Name -->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <pc-input label="First name" placeholder="First name" [formField]="form.first_name"></pc-input>
-              <pc-input label="Last name" placeholder="Last name" [formField]="form.last_name"></pc-input>
+              <pc-input
+                label="First name"
+                placeholder="First name"
+                autocomplete="off"
+                [formField]="form.first_name"
+              ></pc-input>
+              <pc-input
+                label="Last name"
+                placeholder="Last name"
+                autocomplete="off"
+                [formField]="form.last_name"
+              ></pc-input>
             </div>
 
             <!-- Emails -->
@@ -53,27 +63,35 @@
                 label="Primary email"
                 type="email"
                 placeholder="name@example.com"
+                autocomplete="off"
                 [formField]="form.email"
-                [hasError]="!!emailError()"
+                [error]="emailError()"
               ></pc-input>
               <pc-input
                 label="Secondary email"
                 type="email"
                 placeholder="Optional"
+                autocomplete="off"
                 [formField]="form.email2"
               ></pc-input>
             </div>
-            @if (emailError()) {
-            <div class="-mt-2 flex items-center gap-1 pl-1 text-sm text-error">
-              <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
-              {{ emailError() }}
-            </div>
-            }
 
             <!-- Phones -->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <pc-input label="Mobile phone" type="tel" placeholder="Optional" [formField]="form.mobile"></pc-input>
-              <pc-input label="Home phone" type="tel" placeholder="Optional" [formField]="form.home_phone"></pc-input>
+              <pc-input
+                label="Mobile phone"
+                type="tel"
+                placeholder="Optional"
+                autocomplete="off"
+                [formField]="form.mobile"
+              ></pc-input>
+              <pc-input
+                label="Home phone"
+                type="tel"
+                placeholder="Optional"
+                autocomplete="off"
+                [formField]="form.home_phone"
+              ></pc-input>
             </div>
 
             <!-- Company & Preferred contact -->
@@ -279,10 +297,14 @@
           [dncFlag]="!!p.do_not_contact"
           [volunteerStatus]="p.volunteer_status ?? null"
           [staffStatus]="p.staff_status ?? null"
+          [deceasedAt]="p.deceased_at ?? null"
+          [senior]="p.senior ?? null"
+          [householdId]="isPlaceholderHousehold() ? null : householdId()"
         ></pc-person-campaign-facts>
         } @else if (isNewMode()) {
         <!-- New person: capture standing now; it is applied once the person is created (§15) -->
         <pc-person-standing-draft
+          [attr.inert]="saving() ? '' : null"
           [email]="payload().email"
           [(supportLevel)]="draftSupport"
           [(votingStatus)]="draftVoting"

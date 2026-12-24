@@ -23,10 +23,11 @@ import { dirname, join, resolve } from 'node:path';
 import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 
 import type { HelpArticle } from '@common/help';
-import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown } from '@common/help';
+import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown, toPublicLinks } from '@common/help';
 
 import { GUIDES } from '../src/app/features/feature-list';
 import { AUDIENCE_CONTENT } from '../src/app/home/audience-content';
+import { environment } from '../src/environments/environment.prod';
 
 /**
  * The marketing site's own public origin, used to build absolute URLs.
@@ -113,7 +114,8 @@ function articleMarkdownFile(article: HelpArticle): string {
     '---',
     '',
   ].join('\n');
-  return `${frontmatter}${articleToMarkdown(article)}\n`;
+  const body: string = toPublicLinks(articleToMarkdown(article), { siteUrl: SITE_URL, appUrl: environment.appUrl });
+  return `${frontmatter}${body}\n`;
 }
 
 /** Build the llms.txt manifest, grouped by category in `HELP_CATEGORIES` order. */

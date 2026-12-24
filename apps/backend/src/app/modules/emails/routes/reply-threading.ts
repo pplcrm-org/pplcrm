@@ -8,13 +8,12 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
  * Threading for replies sent from the shared inbox.
  *
  * The composer names the email it answers (`inReplyToEmailId`, plus `replyAll`). The send route
- * looks that email up in the send's own campaign and, when it is found, makes the outgoing message
- * join the original conversation:
+ * sends in the campaign of that email (campaignForAnswer in inbox-campaign-scope.ts) and, when it is
+ * found, makes the outgoing message join the original conversation:
  *  - Gmail: `In-Reply-To` / `References` headers on the raw MIME, and the original's `threadId`.
  *  - Graph: the draft is created with `createReply` / `createReplyAll` on the original, because
  *    Graph does not let a client set `In-Reply-To` itself.
- * Anything missing or out of scope sends the email without threading — never an error, so the
- * answer never tells the caller whether an email id exists in another campaign.
+ * An email that no longer exists sends without threading — never an error.
  */
 
 /** Longest Message-ID accepted, well under the 998-character header line limit. */
@@ -104,8 +103,7 @@ export function threadHeaderLines(thread: ThreadHeaders | undefined): string {
 }
 
 /**
- * The email being answered — only when it is in this tenant AND this send's campaign. Anything
- * else (another campaign's email, a missing id) is undefined, the same answer, so nothing leaks.
+ * The email being answered — only when it is in this tenant AND this send's campaign, else undefined.
  */
 export async function loadReplyOriginal(
   db: Kysely<Models>,

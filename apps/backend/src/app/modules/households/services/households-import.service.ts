@@ -4,11 +4,13 @@ import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../../lib/import-rows';
+import { LOCK_TIMEOUT, MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { backfillMissingSlugs } from '../../../lib/slug';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { createUploadImport } from '../../imports/upload-intake';
 import { ensureImportedBoundarySets, writeImportedAreas } from '../electoral-areas';
+import { lockHouseholdAddresses } from '../submitted-address';
 import { HouseholdsServiceBase } from './households-service.base';
 import { classifyChunkRows, planHouseholdInserts, SKIP_REASONS_CAP } from './households-import.stages';
 import type {
@@ -267,7 +269,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
 
     return {
       ctx: { import_id, tenant_id, user_id, campaign_id, skippedBase, uniqueTagNames, importJurisdiction },
-      run: { results, errorMessages, skipReasons, rowsSeen },
+      run: { results, errorMessages, skipReasons, tagIdByName: new Map(), rowsSeen },
     };
   }
 
@@ -275,7 +277,8 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
    * Imports one chunk's rows in a single transaction: claims the chunk's slice of the file by
    * moving the resume cursor, then writes the households and the counters. Returns true when the
    * transaction committed. Mutates the run: after a commit it adds the chunk's totals and skip
-   * reasons; after a rollback it counts every row of the chunk as an error and names it. When
+   * reasons; after a rollback it counts every row of the chunk as an error and names it. A chunk the
+   * database cancelled because of other work at the same moment is run again first. When
    * another run of the same import has moved the cursor it rethrows that `ConflictError` and
    * leaves the run alone.
    */
@@ -294,35 +297,38 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
     try {
       // Counted inside the transaction but added to the running totals only after it
       // commits — a chunk that rolls back counts its rows as errors and nothing else.
-      const committed = await this.getRepo()
-        .transaction()
-        .execute(async (trx) => {
-          // Claim this chunk's slice of the file before doing any work in the transaction.
-          // The cursor moves by compare-and-set: the update only lands while the stored
-          // offset is still exactly where this run read it. Two concurrent deliveries of one
-          // import (a continuation queued before the first job's completion write landed,
-          // then that job requeued) both start from the same offset; whichever reaches this
-          // statement second matches no row, throws, and the whole transaction — inserts
-          // included — rolls back instead of writing the same households twice. Doing it
-          // first also takes the cursor row's lock before any insert work is wasted.
-          const advanced = await this.relatedRepo.advanceImportOffset(trx, {
-            tenant_id,
-            import_id,
-            from: chunkStartRow,
-            to: run.rowsSeen,
-          });
-          if (advanced === 0) {
-            offsetConflict = true;
-            throw new ConflictError(
-              `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
-            );
-          }
+      const importChunk = () =>
+        this.getRepo()
+          .transaction()
+          .execute(async (trx) => {
+            // Claim this chunk's slice of the file before doing any work in the transaction.
+            // The cursor moves by compare-and-set: the update only lands while the stored
+            // offset is still exactly where this run read it. Two concurrent deliveries of one
+            // import (a continuation queued before the first job's completion write landed,
+            // then that job requeued) both start from the same offset; whichever reaches this
+            // statement second matches no row, throws, and the whole transaction — inserts
+            // included — rolls back instead of writing the same households twice. Doing it
+            // first also takes the cursor row's lock before any insert work is wasted.
+            const advanced = await this.relatedRepo.advanceImportOffset(trx, {
+              tenant_id,
+              import_id,
+              from: chunkStartRow,
+              to: run.rowsSeen,
+            });
+            if (advanced === 0) {
+              offsetConflict = true;
+              throw new ConflictError(
+                `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+              );
+            }
 
-          return this.writeChunkRows(trx, ctx, run, entries);
-        });
+            return this.writeChunkRows(trx, ctx, run, entries);
+          });
+      const committed = await runAgainAfterCollision(importChunk, { also: [MISSING_REFERENCE, LOCK_TIMEOUT] });
       results.inserted += committed.inserted;
       results.skipped += committed.skipped;
       skipReasons.push(...committed.duplicateReasons);
+      for (const [lowerName, tagId] of committed.tagIdByName) run.tagIdByName.set(lowerName, tagId);
       return true;
     } catch (err) {
       // A duplicate concurrent run is not a data error: counting these rows as failures and
@@ -356,19 +362,30 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
     ctx: HouseholdsImportContext,
     run: Readonly<HouseholdsImportRun>,
     entries: Entry[],
-  ): Promise<{ inserted: number; skipped: number; duplicateReasons: HouseholdSkipReason[] }> {
+  ): Promise<{
+    inserted: number;
+    skipped: number;
+    duplicateReasons: HouseholdSkipReason[];
+    tagIdByName: ReadonlyMap<string, string>;
+  }> {
     const { tenant_id, user_id, import_id, skippedBase } = ctx;
     const { results, skipReasons } = run;
     let insertedInChunk = 0;
     // 2. Dedupe against existing households by full-address fingerprint
     const uniqueFps = [...new Set(entries.map((e) => e.fp_full).filter((fp): fp is string => fp != null))];
     const existingFps = new Set<string>();
-    if (uniqueFps.length > 0) {
-      const existing = await this.getRepo().findExistingFullFingerprints(trx, tenant_id, uniqueFps);
+    const findExisting = async (fingerprints: string[]): Promise<void> => {
+      if (fingerprints.length === 0) return;
+      const existing = await this.getRepo().findExistingFullFingerprints(trx, tenant_id, fingerprints);
       for (const h of existing) {
         if (h.address_fp_full) existingFps.add(h.address_fp_full);
       }
-    }
+    };
+    await findExisting(uniqueFps);
+    // Another import or a public submission may be adding one of the new addresses now: wait, look again.
+    const newFps = uniqueFps.filter((fp) => !existingFps.has(fp));
+    await lockHouseholdAddresses(trx, tenant_id, newFps);
+    await findExisting(newFps);
 
     const { toInsert, insertedAreas, skippedInChunk, duplicateReasons } = planHouseholdInserts(
       ctx,
@@ -382,7 +399,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
 
     await writeAreasOfCreatedHouseholds(trx, ctx, created, insertedAreas);
 
-    await this.applyBatchTags(trx, ctx, created);
+    const tagIdByName = await this.applyBatchTags(trx, ctx, created, run.tagIdByName);
 
     // The chunk's counters and the resume offset, in the SAME transaction as its rows:
     // committed-rows-without-offset (double import on resume) and offset-without-rows
@@ -406,38 +423,27 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
       trx,
     );
 
-    return { inserted: insertedInChunk, skipped: skippedInChunk, duplicateReasons };
+    return { inserted: insertedInChunk, skipped: skippedInChunk, duplicateReasons, tagIdByName };
   }
 
   /**
    * Chunk stage 4. Finds or creates each batch-level tag and applies all of them to every household
-   * this chunk created. Does nothing when the chunk created none or the import has no tags. Must
-   * run inside the chunk's transaction.
+   * this chunk created. Does nothing when the chunk created none or the import has no tags. `remembered`
+   * holds the tags of the chunks before this one; returns the tags of this one. Must run inside the
+   * chunk's transaction.
    */
   private async applyBatchTags(
     trx: Transaction<Models>,
     ctx: HouseholdsImportContext,
     created: CreatedHouseholds,
-  ): Promise<void> {
+    remembered: ReadonlyMap<string, string>,
+  ): Promise<ReadonlyMap<string, string>> {
     const { tenant_id, user_id, uniqueTagNames } = ctx;
     // 4. Apply the batch-level tags to every created household
     if (created.length > 0 && uniqueTagNames.size > 0) {
-      const tagIds: string[] = [];
-      for (const name of uniqueTagNames.values()) {
-        const tag = await this.tagsRepo.addOrGet(
-          {
-            row: {
-              name,
-              tenant_id,
-              createdby_id: user_id,
-              updatedby_id: user_id,
-            } as OperationDataType<'tags', 'insert'>,
-            onConflictColumn: 'name',
-          },
-          trx,
-        );
-        if (tag?.id != null) tagIds.push(String(tag.id));
-      }
+      const names = uniqueTagNames.keys();
+      const tagIdByName = await this.tagsRepo.findOrAddAll(trx, { tenant_id, user_id, names, remembered });
+      const tagIds = [...tagIdByName.values()];
       const mapRows = created
         .filter((h) => h?.id != null)
         .flatMap((h) =>
@@ -455,7 +461,9 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
           mapRows as unknown as OperationDataType<'map_households_tags', 'insert'>[],
         );
       }
+      return tagIdByName;
     }
+    return new Map();
   }
 
   /**

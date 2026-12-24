@@ -136,6 +136,25 @@ describe('AbstractAPIService', () => {
     });
   });
 
+  // UX-01. The grid reported "Added tag" for records whose service saves no tags.
+  describe('attachTagToMany', () => {
+    it('refuses records that cannot carry tags, and saves nothing', async () => {
+      const attach = vi.spyOn(service, 'attachTag');
+      await expect(service.attachTagToMany(['1'], 'vip')).rejects.toThrow('cannot be tagged');
+      expect(attach).not.toHaveBeenCalled();
+    });
+
+    it('tags each record when they can', async () => {
+      Object.assign(service, { supportsTags: true });
+      const attach = vi.spyOn(service, 'attachTag');
+      await service.attachTagToMany(['1', '2'], 'vip');
+      expect(attach.mock.calls).toEqual([
+        ['1', 'vip', 'tag'],
+        ['2', 'vip', 'tag'],
+      ]);
+    });
+  });
+
   describe('queueExport', () => {
     it('delegates to the exports.queue mutation', async () => {
       const input = { entity: 'persons' } as any;

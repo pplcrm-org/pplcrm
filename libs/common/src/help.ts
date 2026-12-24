@@ -37,4 +37,4 @@ export { searchHelp, highlightTerms } from './lib/help/help-search';
 export type { HelpRouteTarget } from './lib/help/help-links';
 export { classifyHelpRoute } from './lib/help/help-links';
 
-export { blockToMarkdown, articleToMarkdown } from './lib/help/help-markdown';
+export { blockToMarkdown, articleToMarkdown, toPublicLinks } from './lib/help/help-markdown';

@@ -153,7 +153,7 @@ describe.each(KINDS)('the times of an $kind', ({ form, view, service }) => {
     await inputsShown();
     expect(shownTimes()).toEqual(['2027-11-07T01:15', '2027-11-07T03:00']);
     expect(await save()).toBe(true);
-    expect(sent(api.update)).toEqual([stored.start_time, stored.end_time]);
+    expect(api.update.mock.lastCall?.[1]).toEqual({});
 
     type(1, '2027-11-07T04:00');
     expect(await save()).toBe(true);

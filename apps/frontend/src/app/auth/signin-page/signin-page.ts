@@ -14,6 +14,7 @@ import { TokenService } from '../../services/api/token-service';
 import { SERVER_UNREACHABLE_MESSAGE, getUserErrorMessage, isServerUnreachable } from '../../services/api/user-message';
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { mayOpenApp } from 'apps/frontend/src/app/auth/auth-utils';
 import { ReauthService } from 'apps/frontend/src/app/auth/reauth/reauth.service';
 
 type SignInStep = 'email' | 'passkey' | 'password' | '2fa' | 'passkey-setup';
@@ -84,12 +85,12 @@ export class SignInPage implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
-      const user = this.authService.getUserSignal();
-      // Only a user who has verified their email may be forwarded into the app. An unverified one
+      const user = this.authService.getUserSignal()();
+      // Only a user whom authGuard lets in may be forwarded into the app. An unverified new account
       // has to stay here to see the "verify your email" panel: authGuard sends unverified users
       // back to /signin, so navigating them to /dashboard is an endless redirect loop that hangs
       // the page. Same rule the login guard applies.
-      if (user()?.email_verified && !this.suppressNavigation()) void this.router.navigate(['dashboard']);
+      if (user && mayOpenApp(user) && !this.suppressNavigation()) void this.router.navigate(['dashboard']);
     });
   }
 
@@ -383,7 +384,7 @@ export class SignInPage implements OnInit, OnDestroy {
         break;
       case 'signed-out-on-device':
         this.alertSvc.showWarn(
-          'Signed out on this device. The session stays open on the server until you are back online.',
+          'Signed out on this device. The session stays open on the server until the app can finish the sign-out.',
         );
         break;
     }

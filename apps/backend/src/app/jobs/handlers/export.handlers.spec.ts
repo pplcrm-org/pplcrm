@@ -405,6 +405,30 @@ describe('handleExportCsv grid filters', () => {
     }
   });
 
+  it('writes the parts of the address of a person', async () => {
+    await db
+      .updateTable('households')
+      .set({
+        street_num: '12',
+        apt: '4',
+        street1: 'Elm St',
+        city: 'Ottawa',
+        state: 'ON',
+        zip: 'K1A 0B1',
+        country: 'CA',
+      })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', householdId)
+      .execute();
+
+    const parts = ['street_num', 'apt', 'street1', 'street2', 'city', 'state', 'zip', 'country'];
+    for (const options of [{}, { tags: ['donor'] }]) {
+      const lines = (await runPersonsExport(options, ['first_name', ...parts])).trim().split('\n');
+      expect(lines[0]).toBe(['first_name', ...parts].join(','));
+      expect(lines).toContain('Alice,12,4,Elm St,,Ottawa,ON,K1A 0B1,CA');
+    }
+  });
+
   it.each([
     ['name', 'desc'],
     ['address', 'asc'],

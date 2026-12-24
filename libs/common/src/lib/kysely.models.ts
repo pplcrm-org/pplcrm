@@ -1383,6 +1383,7 @@ interface Tenants
    * Distinct from the user-initiated `paused_at` and the sign-in-blocking `suspended_at`. */
   sending_paused_at: Timestamp | null;
   sending_paused_reason: string | null;
+  sending_resumed_at: Timestamp | null;
   /** Verified sending phone (E.164) — free tenants must verify one before their first bulk send. */
   sending_phone: string | null;
   sending_phone_verified_at: Timestamp | null;

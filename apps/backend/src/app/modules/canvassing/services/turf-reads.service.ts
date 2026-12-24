@@ -126,6 +126,7 @@ export class TurfReadsService extends CanvassingService {
       travel: row.travel,
       list_id: row.list_id,
       list_name: row.list_name,
+      target_doors: row.target_doors,
       campaign_name: campaign.name,
       campaign_id: row.campaign_id,
       boundary_name: row.boundary_name,

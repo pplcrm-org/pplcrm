@@ -1,6 +1,6 @@
 import type { Transaction } from 'kysely';
 
-import { boundaryPropertyText, type IAuthKeyPayload } from '../../../../../../libs/common/src';
+import { boundaryPropertyText, slugifyRecordName, type IAuthKeyPayload } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { findPublishedBoundary } from '../../../../../../libs/common/src/lib/boundaries/catalog';
 import type {
@@ -13,6 +13,7 @@ import type {
   BoundaryAreaColumnType,
   BoundaryHouseholdPinsType,
   BoundarySetRowType,
+  UploadedBoundarySetType,
   BoundaryValidationType,
   BoundaryViewportType,
   UpdateBoundaryFeatureType,
@@ -79,6 +80,22 @@ const UPLOAD_INSERT_CHUNK = 500;
  * put every household in one square at NaN.
  */
 const MIN_GRID_CELL_DEGREES = 0.0001;
+
+/** Said of a file whose coordinates cannot be a longitude and a latitude. */
+const NOT_IN_DEGREES_MESSAGE =
+  'The coordinates in that file are not in degrees, so its areas cannot be placed on the map. A GeoJSON file needs longitude (-180 to 180) and latitude (-90 to 90). Export the file again with the coordinate system WGS 84 (EPSG:4326), then upload it.';
+
+/** True for a Polygon or MultiPolygon that carries coordinates, whether or not they can be read. */
+function isAreaGeometry(geometry: unknown): boolean {
+  if (typeof geometry !== 'object' || geometry === null) return false;
+  const { type, coordinates } = geometry as { type?: unknown; coordinates?: unknown };
+  return (type === 'Polygon' || type === 'MultiPolygon') && Array.isArray(coordinates) && coordinates.length > 0;
+}
+
+/** True when the geometry schema refused a number for its size. Only coordinates have such a limit. */
+function isCoordinateOutOfRange(issue: { readonly code?: string; readonly origin?: unknown }): boolean {
+  return (issue.code === 'too_big' || issue.code === 'too_small') && issue.origin === 'number';
+}
 
 /**
  * The extent of every located household, read off the same aggregate row that counted them, or null
@@ -445,12 +462,16 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    * to be wrong can be fixed in place rather than re-exported from whatever published it. The
    * original file stays in `files`, so a bad parse can be re-run against the source.
    */
-  public async uploadSet(auth: IAuthKeyPayload, input: UploadBoundarySetType): Promise<BoundarySetRowType> {
+  public async uploadSet(auth: IAuthKeyPayload, input: UploadBoundarySetType): Promise<UploadedBoundarySetType> {
     const repo = this.getRepo();
     await this.assertSetBudget(auth.tenant_id);
 
     const raw = input.file_id != null ? await this.readUploadedFile(auth.tenant_id, input.file_id) : input.geojson;
-    const parsed = this.parseFeatureCollection(raw, input.name_property, input.code_property ?? null);
+    const { areas: parsed, unreadableCount } = this.parseFeatureCollection(
+      raw,
+      input.name_property,
+      input.code_property ?? null,
+    );
 
     const created = await repo.transaction().execute(async (trx) => {
       const slug = await this.uniqueSlug(auth.tenant_id, input.slug ?? input.label, trx);
@@ -500,7 +521,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
     const setId = String(created.id);
     invalidateBoundarySetCache(setId);
-    return this.setRowOf(auth.tenant_id, setId);
+    return { ...(await this.setRowOf(auth.tenant_id, setId)), unreadable_count: unreadableCount };
   }
 
   public async deleteSet(auth: IAuthKeyPayload, setId: string): Promise<boolean> {
@@ -573,21 +594,27 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const setId = String(existing.set_id);
     await this.requireEditableSet(auth.tenant_id, setId);
 
-    const geometry = input.geometry ?? this.readStoredGeometry(existing.geometry, featureId);
-    const name = input.name ?? existing.name;
-    const code = input.code === undefined ? existing.code : (input.code ?? null);
-
     const repo = this.getRepo();
-    await repo.transaction().execute(async (trx) => {
+    const saved = await repo.transaction().execute(async (trx) => {
+      // Read again under a lock, and only the fields that were sent are written: a rename and a new
+      // outline of one area can be saved at the same time, and neither may put the other's old value back.
+      const before = await this.featuresRepo.lockById(auth.tenant_id, featureId, trx);
+      if (!before) throw new NotFoundError('Area not found');
+      const geometry = input.geometry ?? this.readStoredGeometry(before.geometry, featureId);
+      const from = { name: before.name, code: before.code };
+      const to = { name: input.name ?? from.name, code: input.code === undefined ? from.code : input.code };
+
       await this.featuresRepo.update(
         {
           tenant_id: auth.tenant_id,
           id: featureId,
           row: {
-            name,
-            code,
-            geometry: JSON.stringify(geometry),
-            bbox: JSON.stringify(boundaryBBoxOf(geometry)),
+            ...(input.name !== undefined && { name: to.name }),
+            ...(input.code !== undefined && { code: to.code }),
+            ...(input.geometry !== undefined && {
+              geometry: JSON.stringify(geometry),
+              bbox: JSON.stringify(boundaryBBoxOf(geometry)),
+            }),
             updatedby_id: auth.user_id,
             updated_at: new Date(),
           },
@@ -600,21 +627,23 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       // moving its turfs would leave them naming an area this map no longer has, so the refresh
       // would find no doors — or, after a renumbering that reuses names, the wrong ones. Scoped to
       // this layer as well as this tenant, because two layers may both have a "Ward 3".
-      if (name !== existing.name) {
-        await this.featuresRepo.renameAreaOnTurfs(
-          { tenant_id: auth.tenant_id, set_id: setId, from: existing.name, to: name },
-          trx,
-        );
+      if (to.name !== from.name) {
+        await this.featuresRepo.renameAreaOnTurfs({ tenant_id: auth.tenant_id, set_id: setId, from, to: to.name }, trx);
+      }
+      // The campaigns that represent this area hold its name and code as well.
+      if (to.name !== from.name || to.code !== from.code) {
+        await this.featuresRepo.updateAreaOnCampaigns({ tenant_id: auth.tenant_id, set_id: setId, from, to }, trx);
       }
 
       const count = await this.featuresRepo.countForSet(auth.tenant_id, setId, trx);
       await repo.touch(auth.tenant_id, setId, count, trx);
       // Settle delay: area saves arrive in bursts while a map is being drawn; see the constant.
       await enqueueBoundaryMatch(trx, auth.tenant_id, setId, 'all', BOUNDARY_FEATURE_EDIT_SETTLE_MS);
+      return { ...to, geometry };
     });
 
     invalidateBoundarySetCache(setId);
-    return { id: featureId, set_id: setId, name, code, geometry, bbox: boundaryBBoxOf(geometry) };
+    return { id: featureId, set_id: setId, ...saved, bbox: boundaryBBoxOf(saved.geometry) };
   }
 
   public async deleteFeature(auth: IAuthKeyPayload, featureId: string): Promise<boolean> {
@@ -770,12 +799,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
   /** Build a slug that is unique in this workspace, since `(tenant_id, slug)` is a unique key. */
   private async uniqueSlug(tenantId: string, seed: string, trx?: Transaction<Models>): Promise<string> {
-    const base =
-      seed
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60) || 'boundary-set';
+    const base = slugifyRecordName(seed, 'boundary-set').slice(0, 60).replace(/-+$/, '');
 
     const taken = await this.getRepo().takenSlugs(tenantId, trx);
     if (!taken.has(base)) return base;
@@ -829,7 +853,8 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     }
 
     try {
-      return JSON.parse(buffer.toString('utf8'));
+      // Some Windows programs start a text file with a byte order mark, which JSON does not allow.
+      return JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, ''));
     } catch {
       throw new BadRequestError(`"${file.filename}" is not valid JSON, so it cannot be read as GeoJSON.`);
     }
@@ -846,7 +871,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     raw: unknown,
     nameProperty: string,
     codeProperty: string | null,
-  ): { name: string; code: string | null; geometry: BoundaryGeometryType }[] {
+  ): { areas: { name: string; code: string | null; geometry: BoundaryGeometryType }[]; unreadableCount: number } {
     if (typeof raw !== 'object' || raw === null) {
       throw new BadRequestError('That file is not a GeoJSON FeatureCollection.');
     }
@@ -865,6 +890,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
     const parsed: { name: string; code: string | null; geometry: BoundaryGeometryType }[] = [];
     const skipped: number[] = [];
+    let brokenOutlines = 0;
 
     for (const [index, entry] of collection.features.entries()) {
       if (typeof entry !== 'object' || entry === null) {
@@ -874,8 +900,14 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const feature = entry as { properties?: unknown; geometry?: unknown };
       const geometry = boundaryGeometrySchema.safeParse(feature.geometry);
       if (!geometry.success) {
+        // Coordinates in metres are the ordinary export of many city portals. Nothing in such a file
+        // can be placed, and leaving out single areas would make a map with holes.
+        if (isAreaGeometry(feature.geometry) && geometry.error.issues.some(isCoordinateOutOfRange)) {
+          throw new BadRequestError(NOT_IN_DEGREES_MESSAGE);
+        }
         // Points, lines and null geometries are legal GeoJSON and simply have no area, so they are
         // skipped rather than treated as a broken file.
+        if (isAreaGeometry(feature.geometry)) brokenOutlines++;
         skipped.push(index);
         continue;
       }
@@ -904,6 +936,11 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     }
 
     if (parsed.length === 0) {
+      if (brokenOutlines > 0) {
+        throw new BadRequestError(
+          'None of the areas in that file has an outline that can be read. An outline is a closed line with at least three corners. Export the file again from the program that made it.',
+        );
+      }
       throw new BadRequestError(
         'None of the shapes in that file are areas. A boundary file must contain Polygon or MultiPolygon features.',
       );
@@ -911,6 +948,6 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     if (skipped.length > 0) {
       logger.info({ skipped: skipped.length }, 'Boundary upload skipped features with no area');
     }
-    return parsed;
+    return { areas: parsed, unreadableCount: brokenOutlines };
   }
 }

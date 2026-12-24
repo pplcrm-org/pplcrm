@@ -81,10 +81,13 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     return Promise.resolve(false);
   }
 
-  public async getAll(options?: getAllOptionsType) {
-    // Campaigns §15 — the forms page shows the active context's forms.
+  /**
+   * Campaigns §15 — the forms page shows the active context's forms. `allCampaigns`: for a page about the
+   * whole workspace; the server still answers someone limited to one campaign with that campaign's forms only.
+   */
+  public async getAll(options?: getAllOptionsType, read?: { allCampaigns?: boolean }) {
     const signal = this.ac.signal;
-    const campaignId = await selectedCampaignId(this.campaignContext);
+    const campaignId = read?.allCampaigns ? undefined : await selectedCampaignId(this.campaignContext);
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
     const result = await this.api.webForms.getAllWithCounts.query(scoped, { signal });
     const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));

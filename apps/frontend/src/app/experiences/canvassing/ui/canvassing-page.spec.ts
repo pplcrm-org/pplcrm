@@ -52,6 +52,7 @@ function doorsOnly(doors: { lat: number; lng: number; status: 'conversation' | '
 function report(overrides: Partial<FieldReport> = {}): FieldReport {
   return {
     doors: 12,
+    results: 12,
     conversations: 5,
     contactRatePct: 42,
     supportIds: 3,
@@ -64,7 +65,7 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
       no_answer: 7,
     },
     deliveries: 0,
-    perDay: [{ day: '2026-08-01', conversations: 5, no_answer: 7, deliveries: 0 }],
+    perDay: [{ day: '2026-08-01', doors: 12, conversations: 5, no_answer: 7, deliveries: 0 }],
     byHour: [{ hour: 13, conversations: 5, attempts: 12 }],
     byTeam: [],
     topCanvassers: [{ name: 'Dana', doors: 12 }],
@@ -171,9 +172,10 @@ describe('CanvassingPage', () => {
     it('names them beside the answers and in the bars of the day', async () => {
       svc.getFieldReport.mockResolvedValue(
         report({
-          doors: 20,
+          doors: 9,
+          results: 20,
           deliveries: 8,
-          perDay: [{ day: '2026-08-01', conversations: 5, no_answer: 7, deliveries: 8 }],
+          perDay: [{ day: '2026-08-01', doors: 9, conversations: 5, no_answer: 7, deliveries: 8 }],
         }),
       );
       await openReport();
@@ -185,11 +187,68 @@ describe('CanvassingPage', () => {
       expect(segment?.style.width).toBe('58%');
     });
 
+    it('explains that a door counts once and that the contact rate is about results', async () => {
+      await openReport();
+      fixture.detectChanges();
+      expect(text()).toContain('A door counts once, however many results were recorded there.');
+      expect(text()).toContain('Contact rate is the share of results that are conversations');
+    });
+
     it('says nothing about deliveries when there were none', async () => {
       await openReport();
       fixture.detectChanges();
       expect(text()).toContain('No answer 7');
       expect(text()).not.toContain('Deliveries');
+    });
+  });
+
+  // G4-2: the bars showed the number of knocks, and the advice was the same for every report.
+  describe('when doors answer', () => {
+    type Hour = FieldReport['byHour'][number];
+    const EVENING_ADVICE = 'Evenings answer best';
+
+    async function card(byHour: Hour[]): Promise<HTMLElement> {
+      svc.getFieldReport.mockResolvedValue(report({ byHour }));
+      await openReport();
+      const heading = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('h3')).find(
+        (h) => h.textContent?.trim() === 'When doors answer',
+      );
+      if (!heading?.parentElement) throw new Error('expected the card');
+      return heading.parentElement;
+    }
+    const bars = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-hour]')).map((column) => ({
+        hour: Number(column.dataset['hour']),
+        title: column.title,
+        height: column.querySelector<HTMLElement>('.bg-info')?.style.height,
+        // A percentage height is nothing without a height on the parent.
+        room: column.style.height,
+      }));
+
+    it('draws the share of the knocks that were answered, not how many there were', async () => {
+      const root = await card([
+        { hour: 14, conversations: 2, attempts: 40 },
+        { hour: 19, conversations: 15, attempts: 20 },
+      ]);
+      expect(bars(root)).toEqual([
+        { hour: 14, title: '2pm: 2 of 40 knocks led to a conversation (5%)', height: '7%', room: '80px' },
+        { hour: 19, title: '7pm: 15 of 20 knocks led to a conversation (75%)', height: '100%', room: '80px' },
+      ]);
+    });
+
+    it('advises evening shifts only when enough knocks show that evenings answer best', async () => {
+      const afternoon = { hour: 14, conversations: 2, attempts: 40 };
+      expect((await card([afternoon, { hour: 19, conversations: 15, attempts: 20 }])).textContent).toContain(
+        EVENING_ADVICE,
+      );
+      for (const byHour of [
+        [afternoon, { hour: 19, conversations: 1, attempts: 40 }],
+        [afternoon, { hour: 19, conversations: 2, attempts: 2 }],
+        [{ hour: 19, conversations: 15, attempts: 20 }],
+        [{ hour: 10, conversations: 12, attempts: 40 }, afternoon, { hour: 19, conversations: 11, attempts: 40 }],
+      ]) {
+        expect((await card(byHour)).textContent).not.toContain(EVENING_ADVICE);
+      }
     });
   });
 

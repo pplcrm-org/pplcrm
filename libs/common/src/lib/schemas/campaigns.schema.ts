@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BOUNDARY_FEATURE_CODE_MAX } from './boundaries.schema';
 import { descriptionSchema, idSchema, nameSchema, notesSchema } from './core.schema';
 import {
   CHAMBERS,
@@ -61,10 +62,14 @@ export const SEAT_AREAS_MAX = 25;
  * `set_id` is the map the name was chosen from, and is null when the name was typed by hand. That
  * is the ordinary case for municipal wards, which most municipalities do not publish, so free text
  * is a first-class answer here rather than a fallback.
+ *
+ * `code` is the area's code on that map. It tells apart areas that share a name: every state has a
+ * "Congressional District 1" on the published United States map. Without a map it is ignored.
  */
 export const CampaignAreaInputObj = z.object({
   name: z.string().trim().min(1, 'Name the area.').max(SEAT_NAME_MAX, `Use ${SEAT_NAME_MAX} characters or fewer.`),
   set_id: idSchema.nullable().optional(),
+  code: z.string().max(BOUNDARY_FEATURE_CODE_MAX, 'Code is too long').nullable().optional(),
 });
 export type CampaignAreaInputType = z.infer<typeof CampaignAreaInputObj>;
 
@@ -84,6 +89,8 @@ export type SeatAreaSuggestionsType = z.infer<typeof SeatAreaSuggestionsObj>;
 /** One suggestible area, and which map it came from so the form can say. */
 export const SeatAreaSuggestionObj = z.object({
   name: z.string(),
+  /** The area's code on that map, or null when the map has none. */
+  code: z.string().nullable(),
   set_id: z.string(),
   set_label: z.string(),
 });

@@ -676,6 +676,13 @@ describe('CompanionAccessController', () => {
     });
   });
 
+  it('sends no text to a foreign number without its country code, and says how to write it', async () => {
+    const code = await makeJoinCode({ turf_id: s.turfId });
+    await expect(
+      controller.joinStart({ code, first_name: 'Priya', mobile: '0412 345 678' }, '203.0.113.21'),
+    ).rejects.toThrow('start with + and the country code');
+  });
+
   it('verifies a QR joiner through the claim and places them on the turf once approved', async () => {
     await givePlaceholderHousehold();
     const code = await makeJoinCode({ turf_id: s.turfId });

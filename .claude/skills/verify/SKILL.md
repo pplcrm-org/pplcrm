@@ -78,8 +78,8 @@ await page.addInitScript(() => {
    instead"** (ghost button) to get to it. Distinct from the post-sign-in **passkey upsell
    interstitial** (still on `/signin`) — dismiss that one with **"Skip for now"**.
 
-**Trap — rate limits (per IP, in-memory)**: `signUp` allows **5/hour**, `signIn` **10/15min**
-("Too many attempts" banner with a countdown). Failed attempts count, so don't burn signups
+**Trap — rate limits**: `signUp` allows **5/hour** per IP, `signIn` **10 failed/15min** per IP
+and **10/15min** per IP and account ("Too many attempts" banner with a countdown). Failed attempts count, so don't burn signups
 on retries — **reuse** the previous run's throwaway owner (reconstruct its password from its
 timestamp) and only sign up when none exists.
 
@@ -92,8 +92,8 @@ Clean up: `DELETE FROM tenants WHERE id=<n>` does **not** cascade everywhere
 (`campaign_person_facts` FK blocks it). Leave the throwaway tenant and say so in the
 report rather than hand-deleting child tables.
 
-**Trap — sign-in rate limit:** `signIn` is capped at 10 per 15 min per IP
-(`auth/trpc.router.ts`), and each drive script that signs in fresh burns one. After ~10
+**Trap — sign-in rate limit:** `signIn` is capped at 10 per 15 min for one account from one IP, successful
+sign-ins included (`auth/trpc.router.ts`), and each drive script that signs in fresh burns one. After ~10
 runs sign-in silently lands back on `/signin`. Sign in **once**, save session state with
 `context.storageState({ path: 'state.json' })`, and start later scripts with
 `browser.newContext({ storageState: 'state.json' })`.

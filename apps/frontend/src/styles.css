@@ -12,6 +12,9 @@
    libs/uxcommon. */
 @import '../../../libs/uxcommon/src/styles/themes.css';
 
+/* Readable text, label and field-border colours, shared with the companion app. */
+@import '../../../libs/uxcommon/src/styles/readable.css';
+
 @layer base {
   /* Tailwind v4 preflight makes buttons cursor:default; this app's doctrine is
      that every clickable affordance shows a pointer. Anchors are included so
@@ -24,15 +27,6 @@
   summary {
     cursor: pointer;
   }
-}
-
-.input::placeholder,
-textarea::placeholder,
-label.input input::placeholder,
-label.input textarea::placeholder,
-label.input pc-icon,
-label.select pc-icon {
-  color: var(--color-placeholder);
 }
 
 /* Ensure all input elements inside a label.input wrapper grow to take full horizontal space */
@@ -797,62 +791,5 @@ body {
 
   @page {
     margin: 12mm;
-  }
-}
-
-/* ── Readable feedback colours ─────────────────────────────────────────────
-   Last in the file on purpose: these share the utilities layer with Tailwind's generated
-   classes, so at equal specificity the later rule wins. Fills (bg-success, progress bars,
-   map pins) keep the theme colours; only words, small icons and tinted labels change. */
-@layer utilities {
-  .text-success {
-    color: var(--color-success-text);
-  }
-  .text-warning {
-    color: var(--color-warning-text);
-  }
-  .text-info {
-    color: var(--color-info-text);
-  }
-
-  .badge-success {
-    --badge-ink: var(--color-success-text);
-  }
-  .badge-warning {
-    --badge-ink: var(--color-warning-text);
-  }
-  .badge-info {
-    --badge-ink: var(--color-info-text);
-  }
-  .badge-error {
-    --badge-ink: var(--color-error-text);
-  }
-  /* Light tint, readable text, thin outline: the one look for a label that reports a state. */
-  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error) {
-    color: var(--badge-ink);
-  }
-  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error):not(.badge-outline, .badge-soft) {
-    background-color: color-mix(in srgb, var(--badge-color) 14%, var(--color-base-100));
-    border-color: color-mix(in srgb, var(--badge-color) 30%, var(--color-base-100));
-  }
-  .badge:is(.badge-neutral, .badge-ghost):not(.badge-outline) {
-    background-color: color-mix(in srgb, var(--color-base-content) 7%, var(--color-base-100));
-    border-color: transparent;
-  }
-  .badge-neutral:not(.badge-outline) {
-    color: color-mix(in srgb, var(--color-base-content) 80%, transparent);
-  }
-
-  .btn-outline:is(.btn-success, .btn-warning, .btn-info):not(:hover, :disabled, .btn-disabled, .btn-active) {
-    color: var(--btn-ink);
-  }
-  .btn-success {
-    --btn-ink: var(--color-success-text);
-  }
-  .btn-warning {
-    --btn-ink: var(--color-warning-text);
-  }
-  .btn-info {
-    --btn-ink: var(--color-info-text);
   }
 }

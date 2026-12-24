@@ -79,7 +79,8 @@ export class CompanionSettingsService extends CanvassingService {
       tenant_id: auth.tenant_id,
       user_id: auth.user_id,
       activity: 'update',
-      entity: 'campaign',
+      // The name under which the campaign page reads its history.
+      entity: 'campaigns',
       entity_id: String(resolved),
       metadata: { action: 'companion_settings', issues: input.issues.length },
     });

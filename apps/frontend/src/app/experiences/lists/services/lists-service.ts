@@ -1,6 +1,7 @@
 import { Service, inject } from '@angular/core';
 import {
   AddListType,
+  ChangeListMembersType,
   ExportCsvInputType,
   ExportCsvResponseType,
   QueueExportInputType,
@@ -16,8 +17,9 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
   protected override readonly endpointName = 'lists';
 
   private readonly campaignContext = inject(CampaignContextService);
-  /** Campaigns §15 — scope reads and stamp writes with the user's active context. */
-  private async withContext<T extends object | undefined>(options: T, silent?: boolean): Promise<T> {
+  /** Campaigns §15 — scope reads with the campaign that the options name, else the user's active context. */
+  private async withContext<T extends { campaignId?: string } | undefined>(options: T, silent?: boolean): Promise<T> {
+    if (options?.campaignId) return options;
     const campaignId = await selectedCampaignId(this.campaignContext, { silent });
     return (campaignId ? { ...(options ?? {}), campaignId } : options) as T;
   }
@@ -46,9 +48,12 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
     return Promise.resolve(false);
   }
 
-  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
-  public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
-    return this.getAllWithCounts(options, context);
+  /**
+   * `skipErrorHandler`: for a page that shows a failure itself. `allCampaigns`: for a page about the whole
+   * workspace; the server still answers someone limited to one campaign with that campaign's lists only.
+   */
+  public getAll(options?: getAllOptionsType, read?: { skipErrorHandler?: boolean; allCampaigns?: boolean }) {
+    return this.getAllWithCounts(options, read);
   }
 
   // We don't support archives
@@ -56,10 +61,17 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public async getAllWithCounts(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+  public async getAllWithCounts(
+    options?: getAllOptionsType,
+    read?: { skipErrorHandler?: boolean; allCampaigns?: boolean },
+  ) {
     const signal = this.ac.signal;
-    const scoped = await this.withContext(options, context?.skipErrorHandler);
-    return this.api.lists.getAllWithCounts.query(scoped, context ? { signal, context } : { signal });
+    const skipErrorHandler = read?.skipErrorHandler;
+    const scoped = read?.allCampaigns ? options : await this.withContext(options, skipErrorHandler);
+    return this.api.lists.getAllWithCounts.query(
+      scoped,
+      skipErrorHandler ? { signal, context: { skipErrorHandler } } : { signal },
+    );
   }
 
   /** The list pages show a failure themselves. */
@@ -71,6 +83,16 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
 
   public getById(id: string, context?: { skipErrorHandler: boolean }) {
     return context ? this.api.lists.getById.query(id, { context }) : this.api.lists.getById.query(id);
+  }
+
+  /** Put people or households on a static list. The caller shows a failure itself. */
+  public addMembers(input: ChangeListMembersType) {
+    return this.api.lists.addMembers.mutate(input, { context: { skipErrorHandler: true } });
+  }
+
+  /** Take people or households off a static list; the records stay. The caller shows a failure itself. */
+  public removeMembers(input: ChangeListMembersType) {
+    return this.api.lists.removeMembers.mutate(input, { context: { skipErrorHandler: true } });
   }
 
   public getMembersHouseholds(list_id: string) {

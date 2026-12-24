@@ -30,14 +30,12 @@ describe('DashboardRouter', () => {
     } as any);
     const result = await caller.getStats();
 
-    expect(spy).toHaveBeenCalledWith({
-      tenant_id: '1',
-      user_id: '1',
-      session_id: 's1',
-      role: 'owner',
-      campaign_id: null,
-    });
+    const auth = { tenant_id: '1', user_id: '1', session_id: 's1', role: 'owner', campaign_id: null };
+    expect(spy).toHaveBeenCalledWith(auth, undefined);
     expect(result).toEqual(mockStats);
+
+    await caller.getStats({ campaignId: '7' });
+    expect(spy).toHaveBeenLastCalledWith(auth, '7');
   });
 
   it('should reject unauthenticated requests with UNAUTHORIZED', async () => {

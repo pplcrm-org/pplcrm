@@ -469,12 +469,14 @@ export class BoundariesPageState {
   } {
     const value = this.setPayload();
     const spec = this.setSpec();
+    // The form keeps the region chosen for the level of government before this one, which may be in another country.
+    const region = this.setRegionOptions().find((option) => option.code === value.region);
     const chamber = value.chamber === 'upper' || value.chamber === 'lower' ? value.chamber : null;
     return {
       label: value.label.trim(),
       jurisdiction: spec.id,
       role: isBoundaryRole(value.role) ? value.role : 'seat_area',
-      region: spec.country && value.region ? value.region : null,
+      region: region?.code ?? null,
       chamber: spec.usesChamber ? chamber : null,
       vintage: value.vintage.trim() || null,
     };

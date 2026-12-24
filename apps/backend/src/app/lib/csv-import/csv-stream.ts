@@ -11,7 +11,7 @@
  */
 import { parse, type Parser } from 'csv-parse';
 
-import { withoutByteOrderMark, withoutFormulaGuard } from '../../../../../../libs/common/src';
+import { decodeCsvBytes, withoutByteOrderMark, withoutFormulaGuard } from '../../../../../../libs/common/src';
 
 /** Delimiters considered by detection — same candidate set, same order, as the browser worker. */
 export const CSV_DELIMITERS = [',', '\t', ';'] as const;
@@ -87,6 +87,10 @@ function closeSource(stream: NodeJS.ReadableStream): void {
 /**
  * Open a CSV byte stream as an async record generator.
  *
+ * Each cell is decoded by itself with `decodeCsvBytes`, so a Windows-1252 file is read without a pass
+ * over the whole file first, and a job that goes on later reads it the same way. A file that starts
+ * with a byte-order mark says its own encoding, and `csv-parse` then returns text.
+ *
  * Buffers at most {@link SAMPLE_BYTES} to detect the delimiter (skipped when `knownDelimiter`
  * is given — the import job detects once in its counting pass and reuses the answer in the
  * insert pass so both passes read the file identically), then feeds the buffered head and the
@@ -115,6 +119,10 @@ export async function openCsvStream(stream: NodeJS.ReadableStream, knownDelimite
   return { delimiter, records: recordGenerator(stream, iterator, buffered, sourceDone, delimiter) };
 }
 
+function cellText(cell: unknown): string {
+  return cell instanceof Uint8Array ? decodeCsvBytes(cell) : String(cell ?? '');
+}
+
 async function* recordGenerator(
   source: NodeJS.ReadableStream,
   iterator: AsyncIterator<unknown>,
@@ -124,6 +132,7 @@ async function* recordGenerator(
 ): AsyncGenerator<string[], void, undefined> {
   const parser = parse({
     bom: true,
+    encoding: null,
     delimiter,
     relax_column_count: true,
     relax_quotes: true,
@@ -157,7 +166,7 @@ async function* recordGenerator(
   try {
     for await (const record of parser as AsyncIterable<unknown>) {
       if (!Array.isArray(record)) continue;
-      const cells = record.map((cell) => String(cell ?? '').trim());
+      const cells = record.map((cell) => cellText(cell).trim());
       if (cells.every((cell) => cell === '')) continue;
       if (cells.length === 1 && PAGE_MARKER_RE.test(cells[0] ?? '')) continue;
       yield cells;

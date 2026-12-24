@@ -273,8 +273,8 @@
           [routerLink]="['/people', person.id]"
           class="font-semibold text-primary hover:underline cursor-pointer truncate"
         >
-          {{ person.first_name || person.last_name ? (person.first_name + ' ' + (person.last_name || '')).trim() :
-          (email()!.from_name || email()!.from_email) }}
+          {{ person.first_name || person.last_name ? ((person.first_name || '') + ' ' + (person.last_name || '')).trim()
+          : (email()!.from_name || email()!.from_email) }}
         </a>
         <div class="inline-block">
           <button
@@ -307,6 +307,7 @@
                   @if (editingName()) {
                   <div class="flex items-center gap-1">
                     <input
+                      aria-label="First name"
                       #firstNameInput
                       type="text"
                       class="input input-bordered input-xs w-20"
@@ -317,6 +318,7 @@
                       (keydown.escape)="cancelEditName()"
                     />
                     <input
+                      aria-label="Last name"
                       type="text"
                       class="input input-bordered input-xs w-20"
                       placeholder="Last name"
@@ -345,7 +347,7 @@
                   } @else {
                   <div class="group flex items-center gap-1.5">
                     <h3 class="font-bold text-sm">
-                      {{ person.first_name || person.last_name ? (person.first_name + ' ' + (person.last_name ||
+                      {{ person.first_name || person.last_name ? ((person.first_name || '') + ' ' + (person.last_name ||
                       '')).trim() : 'Add a name' }}
                     </h3>
                     <button

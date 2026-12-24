@@ -27,7 +27,12 @@ export class BugReportsRepo extends BaseRepository<'bug_reports'> {
       .executeTakeFirst();
   }
 
-  /** Mark an uploaded file as belonging to a bug report, inside the report's transaction. */
+  /**
+   * Mark an uploaded file as belonging to a bug report, inside the report's transaction. A file that
+   * already belongs to a record keeps its owner: an upload with the same contents as a stored file is
+   * answered with that file, and a newsletter finds its attachments by the owner on the row. The report
+   * itself finds the screenshot through `bug_reports.screenshot_file_id`.
+   */
   public async attachScreenshotToReport(
     input: { tenant_id: string; file_id: string; bug_report_id: string },
     trx: Transaction<Models>,
@@ -37,6 +42,7 @@ export class BugReportsRepo extends BaseRepository<'bug_reports'> {
       .set({ entity_type: 'bug_report', entity_id: input.bug_report_id })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.file_id)
+      .where('entity_type', 'is', null)
       .execute();
   }
 

@@ -64,6 +64,21 @@ export function turfUniverseLine(listName: string | null, targetDoors: number | 
   return 'Built by hand, not from a list';
 }
 
+/** What the wizard, the refresh question and its result call the universe of a turf cut without a list. */
+export const EVERYONE = 'Everyone';
+
+/**
+ * Whether the doors of a turf can be refreshed: a delivery outing re-reads the approved requests, and a
+ * turf cut from a list or from Everyone re-reads that. A turf built by hand has nothing to re-read.
+ */
+export function canRefreshTurf(turf: {
+  list_name: string | null;
+  target_doors: number | null;
+  mode: TurfMode;
+}): boolean {
+  return turf.mode === 'delivery' || turf.list_name != null || turf.target_doors != null;
+}
+
 /** Pin tint on the turf strip map, matched to the badge tone. */
 export const TURF_STATUS_MAP_VARIANT: Record<TurfStatus, PcMapVariant> = {
   draft: 'neutral',

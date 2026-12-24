@@ -1,8 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import type { FastifyRequest } from 'fastify';
 
-import { effectivePlanKeyForFeature, planAllowsFeature } from '@common';
-
+import { tenantMayUseApi } from './api-access';
 import { hashApiKey } from './api-key';
 import { BaseRepository } from './base.repo';
 import { checkRateLimit } from './rate-limiter';
@@ -31,36 +30,28 @@ const KEYED_RATE_WINDOW_MS = 60 * 1000;
  * Returns null in both cases, deliberately: the callers already turn null into the same generic
  * "Invalid API key" as an unknown key. Telling an unauthenticated caller "this workspace is on
  * the free plan" or "is suspended" would leak a tenant's status to anyone holding a stale key.
+ *
+ * @param alsoWithoutAccess resolve the key of such a workspace too. Only for a request that stops
+ * something, such as removing a webhook.
  */
-export async function lookupTenantByApiKey(providedKey: string): Promise<string | null> {
-  const tenantId = await runAcrossTenants(() => findTenantByApiKey(providedKey));
+export async function lookupTenantByApiKey(
+  providedKey: string,
+  { alsoWithoutAccess = false }: { alsoWithoutAccess?: boolean } = {},
+): Promise<string | null> {
+  const tenantId = await runAcrossTenants(() => findTenantByApiKey(providedKey, alsoWithoutAccess));
   if (tenantId) bindRequestTenant(tenantId);
   return tenantId;
 }
 
-async function findTenantByApiKey(providedKey: string): Promise<string | null> {
+async function findTenantByApiKey(providedKey: string, alsoWithoutAccess: boolean): Promise<string | null> {
   const row = await repo.getByKeyHash(hashApiKey(providedKey));
   if (!row) return null;
 
   const tenantId = String(row.tenant_id);
-  if (!(await tenantMayUseApi(tenantId))) return null;
+  if (!alsoWithoutAccess && !(await tenantMayUseApi(BaseRepository.dbInstance, tenantId))) return null;
 
   await repo.updateLastUsed(tenantId, String(row.id));
   return tenantId;
-}
-
-/** Whether the owning tenant is not suspended and its plan still includes API access (GATED_FEATURES.api). The API is
- * in `DEMO_EXCLUDED_FEATURES`, so demo workspaces gate on their STORED plan here: data loaded
- * through a key is not demo data — it survives the demo exit, which would let an unpaid
- * workspace bulk-load a list during the demo and keep it on Free (REVIEW7 C2). */
-async function tenantMayUseApi(tenantId: string): Promise<boolean> {
-  const tenant = await BaseRepository.dbInstance
-    .selectFrom('tenants')
-    .select(['subscription_plan', 'demo_mode_at', 'suspended_at'])
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
-  if (tenant?.suspended_at) return false;
-  return planAllowsFeature(effectivePlanKeyForFeature(tenant?.subscription_plan, tenant?.demo_mode_at, 'api'), 'api');
 }
 
 /**

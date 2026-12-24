@@ -149,6 +149,38 @@ describe('PersonConnectionsController', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
+  it('refuses a mutual connection that was already entered from the other person', async () => {
+    await controller.addConnection(personA, { to_person_id: personB, relation_type: 'spouse', is_mutual: true }, auth);
+
+    await expect(
+      controller.addConnection(personB, { to_person_id: personA, relation_type: 'spouse', is_mutual: true }, auth),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await controller.countForPerson(personA, auth)).toBe(1);
+    expect(await controller.countForPerson(personB, auth)).toBe(1);
+  });
+
+  it('refuses a one-way connection that a mutual one from the other person already states', async () => {
+    await controller.addConnection(personA, { to_person_id: personB, relation_type: 'spouse', is_mutual: true }, auth);
+
+    await expect(
+      controller.addConnection(personB, { to_person_id: personA, relation_type: 'spouse' }, auth),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('keeps one-way connections in both directions, and a mutual one of another type', async () => {
+    await controller.addConnection(personA, { to_person_id: personB, relation_type: 'referred_to' }, auth);
+    await controller.addConnection(personB, { to_person_id: personA, relation_type: 'referred_to' }, auth);
+    await controller.addConnection(personA, { to_person_id: personB, relation_type: 'spouse', is_mutual: true }, auth);
+    await controller.addConnection(
+      personB,
+      { to_person_id: personA, relation_type: 'colleague', is_mutual: true },
+      auth,
+    );
+
+    expect(await controller.countForPerson(personA, auth)).toBe(3);
+    expect(await controller.countForPerson(personB, auth)).toBe(3);
+  });
+
   it('should list connections for a person, including mutual connections from the other side', async () => {
     await controller.addConnection(personA, { to_person_id: personB, relation_type: 'spouse', is_mutual: true }, auth);
 

@@ -31,7 +31,6 @@ export interface SetFormValue {
   region: string;
   chamber: string;
   vintage: string;
-  description: string;
 }
 
 /** The catalog picker's search box. A form because `pc-input` binds a signal-form field. */

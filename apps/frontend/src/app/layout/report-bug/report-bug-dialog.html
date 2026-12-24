@@ -24,6 +24,7 @@
       }
     </div>
 
+    @if (canAttach()) {
     <div class="flex flex-col gap-1.5">
       <label class="text-sm font-semibold text-base-content/80" for="rb-screenshot">Screenshot (optional)</label>
       @if (screenshot(); as file) {
@@ -50,6 +51,7 @@
       <p class="text-xs text-base-content/50">An image up to 5 MB. It goes straight to our team with your report.</p>
       }
     </div>
+    }
 
     <p class="text-xs text-base-content/50 flex items-start gap-1.5">
       <pc-icon name="information-circle" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>

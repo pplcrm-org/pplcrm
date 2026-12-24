@@ -85,6 +85,7 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
     stripeSubscriptionsUpdate.mockReset();
     stripeSubscriptionsRetrieve.mockReset();
     stripeSubscriptionsCancel.mockReset();
+    stripeSubscriptionsRetrieve.mockResolvedValue({ cancel_at_period_end: true, cancel_at: null });
     // Default: Stripe acknowledges the update with a period end on the first item (the shape
     // subscriptionPeriodEnd() reads on the basil-era API).
     stripeSubscriptionsUpdate.mockResolvedValue({
@@ -216,6 +217,20 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       expect(details.canModifySubscription).toBe(true);
     });
 
+    it('reports a cancellation that Stripe holds as a date, with that date', async () => {
+      const { tenantId } = await seed({ subscription_ends_at: new Date('2030-01-31T00:00:00.000Z') });
+      const endsOn = new Date('2030-01-10T00:00:00.000Z');
+      stripeSubscriptionsRetrieve.mockResolvedValue({
+        cancel_at_period_end: false,
+        cancel_at: endsOn.getTime() / 1000,
+      });
+
+      const details = await controller.getBillingDetails({ tenant_id: tenantId });
+
+      expect(details.cancelAtPeriodEnd).toBe(true);
+      expect(details.endsAt).toEqual(endsOn);
+    });
+
     it('degrades cancelAtPeriodEnd to false on a Stripe read failure instead of failing the page', async () => {
       const { tenantId } = await seed();
       stripeSubscriptionsRetrieve.mockRejectedValue(new Error('Stripe is down'));
@@ -245,6 +260,15 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
 
       expect(stripeSubscriptionsUpdate).toHaveBeenCalledExactlyOnceWith(subId, { cancel_at_period_end: false });
       expect(result).toEqual({ resumed: true });
+    });
+
+    it('removes the date instead when Stripe holds the cancellation as one', async () => {
+      const { tenantId, subId } = await seed();
+      stripeSubscriptionsRetrieve.mockResolvedValue({ cancel_at_period_end: false, cancel_at: 1_900_000_000 });
+
+      await controller.resumeSubscription({ tenant_id: tenantId });
+
+      expect(stripeSubscriptionsUpdate).toHaveBeenCalledExactlyOnceWith(subId, { cancel_at: '' });
     });
 
     it('refuses with BadRequestError when no subscription id is stored — nothing to resume', async () => {

@@ -1,6 +1,6 @@
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { onlineDonationLimitsLabel } from '@common';
+import { ADDRESS_COUNTRIES, onlineDonationLimitsLabel } from '@common';
 
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { FormDetail } from '../services/forms-service';
@@ -57,14 +57,18 @@ import { FormDetail } from '../services/forms-service';
                 }
               </label>
               @if (f.key === 'country') {
-                <select class="select select-bordered w-full bg-base-100 text-sm" disabled>
-                  <option>Canada</option>
-                  <option>United States</option>
-                  <option>United Kingdom</option>
-                  <option>Australia</option>
+                <select [attr.aria-label]="f.label" class="select select-bordered w-full bg-base-100 text-sm" disabled>
+                  @for (country of countries; track country.code) {
+                    <option>{{ country.name }}</option>
+                  }
                 </select>
               } @else {
-                <input class="input input-bordered w-full bg-base-100 text-sm" [placeholder]="f.placeholder" disabled />
+                <input
+                  [attr.aria-label]="f.label"
+                  class="input input-bordered w-full bg-base-100 text-sm"
+                  [placeholder]="f.placeholder"
+                  disabled
+                />
               }
             </div>
           }
@@ -84,6 +88,8 @@ export class DonationFormRenderComponent {
   public readonly orgName = input<string>('Your organization');
   /** When true, render the "closed" card instead of the form (archived/unpublished public page). */
   public readonly closed = input<boolean>(false);
+
+  protected readonly countries = ADDRESS_COUNTRIES;
 
   /** The fixed contact + address fields the /d/:slug page always collects, in render order. */
   protected readonly contactFields = [

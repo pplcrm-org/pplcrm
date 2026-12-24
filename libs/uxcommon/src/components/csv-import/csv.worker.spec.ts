@@ -13,67 +13,74 @@ describe('parseCsvText', () => {
 
     expect(headers).toEqual(['name', 'notes']);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toEqual({ name: 'Amira', notes: 'line one\nline two' });
-    expect(rows[1]).toEqual({ name: 'Dana', notes: 'plain' });
+    expect(rows[0]).toEqual(['Amira', 'line one\nline two']);
+    expect(rows[1]).toEqual(['Dana', 'plain']);
   });
 
   it('keeps a quoted delimiter inside the field', () => {
     const { rows } = parseCsvText('name,notes\nAmira,"Hello, world"\n');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: 'Hello, world' }]);
+    expect(rows).toEqual([['Amira', 'Hello, world']]);
   });
 
   it('unescapes doubled quotes inside a quoted field', () => {
     const { rows } = parseCsvText('name,notes\nAmira,"She said ""hi"""\n');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: 'She said "hi"' }]);
+    expect(rows).toEqual([['Amira', 'She said "hi"']]);
   });
 
   it('normalizes CRLF line endings, including inside quoted fields', () => {
     const { rows } = parseCsvText('name,notes\r\nAmira,"one\r\ntwo"\r\nDana,plain\r\n');
 
     expect(rows).toEqual([
-      { name: 'Amira', notes: 'one\ntwo' },
-      { name: 'Dana', notes: 'plain' },
+      ['Amira', 'one\ntwo'],
+      ['Dana', 'plain'],
     ]);
   });
 
   it('trims each cell, as the line-based parser did', () => {
     const { rows } = parseCsvText('name,notes\n  Amira  ,  ok  \n');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: 'ok' }]);
+    expect(rows).toEqual([['Amira', 'ok']]);
   });
 
   it('skips page-marker lines and repeated header lines from paginated exports', () => {
     const { rows } = parseCsvText('name,notes\nAmira,a\nPage 1 of 2\nname,notes\nDana,b\n');
 
     expect(rows).toEqual([
-      { name: 'Amira', notes: 'a' },
-      { name: 'Dana', notes: 'b' },
+      ['Amira', 'a'],
+      ['Dana', 'b'],
     ]);
   });
 
   it('skips blank lines and lines whose cells are all empty', () => {
     const { rows } = parseCsvText('name,notes\n\nAmira,a\n , \n');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: 'a' }]);
+    expect(rows).toEqual([['Amira', 'a']]);
   });
 
   it('parses a final record with no trailing newline', () => {
     const { rows } = parseCsvText('name,notes\nAmira,ok');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: 'ok' }]);
+    expect(rows).toEqual([['Amira', 'ok']]);
   });
 
-  it('fills missing trailing cells with empty strings', () => {
+  it('keeps a row with fewer cells than headings', () => {
     const { rows } = parseCsvText('name,notes\nAmira\n');
 
-    expect(rows).toEqual([{ name: 'Amira', notes: '' }]);
+    expect(rows).toEqual([['Amira']]);
+  });
+
+  it('keeps the cells of two columns with the same heading', () => {
+    const { headers, rows } = parseCsvText('name,email,email\nAmira,amira@example.com,\n');
+
+    expect(headers).toEqual(['name', 'email', 'email']);
+    expect(rows).toEqual([['Amira', 'amira@example.com', '']]);
   });
 
   it('still parses tab- and semicolon-delimited files', () => {
-    expect(parseCsvText('name\tnotes\nAmira\tok\n').rows).toEqual([{ name: 'Amira', notes: 'ok' }]);
-    expect(parseCsvText('name;notes\nAmira;ok\n').rows).toEqual([{ name: 'Amira', notes: 'ok' }]);
+    expect(parseCsvText('name\tnotes\nAmira\tok\n').rows).toEqual([['Amira', 'ok']]);
+    expect(parseCsvText('name;notes\nAmira;ok\n').rows).toEqual([['Amira', 'ok']]);
   });
 });
 

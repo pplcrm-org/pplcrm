@@ -79,6 +79,9 @@ describe('PersonCampaignFacts', () => {
 
     fixture = TestBed.createComponent(PersonCampaignFacts);
     fixture.componentRef.setInput('personId', 'p1');
+    fixture.componentRef.setInput('deceasedAt', null);
+    fixture.componentRef.setInput('senior', null);
+    fixture.componentRef.setInput('householdId', null);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

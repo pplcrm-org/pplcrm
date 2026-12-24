@@ -81,6 +81,18 @@ export function warnBeforeTabCloses(hasUnsavedWork: () => boolean): void {
   inject(DestroyRef).onDestroy(() => window.removeEventListener('beforeunload', onBeforeUnload));
 }
 
+/** The leave prompt of a page that cannot save the work itself. Resolves true when the user discards it. */
+export function confirmDiscard(dialogs: ConfirmDialogService, message: string): Promise<boolean> {
+  return dialogs.confirm({
+    title: 'Leave without saving?',
+    message,
+    variant: 'warning',
+    confirmText: 'Discard changes',
+    cancelText: 'Keep editing',
+    emphasizeCancel: true,
+  });
+}
+
 /**
  * Wires an Angular Signal Forms `form`/`payload` pair up to the "Unsaved changes · N fields" header
  * line, a leave-confirm dialog naming the changed fields, and the browser's own warning on tab close. `dirty()` is per-field and already used
@@ -117,14 +129,7 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
 
       // Without a save handler the page can only offer the two lossy ways out.
       if (!save) {
-        return dialogs.confirm({
-          title: 'Leave without saving?',
-          message: `Your changes to ${recordName} (${fieldList}) will be lost.`,
-          variant: 'warning',
-          confirmText: 'Discard changes',
-          cancelText: 'Keep editing',
-          emphasizeCancel: true,
-        });
+        return confirmDiscard(dialogs, `Your changes to ${recordName} (${fieldList}) will be lost.`);
       }
 
       // Offer the way out of the trap, not just the two ways to lose it: saving is the
@@ -140,7 +145,9 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
         cancelText: 'Keep editing',
       });
       // A failed save keeps the user on the form with their edits intact (the toast says why).
-      if (choice === 'save') return save();
+      // A save that was already running may have stored everything meanwhile. A second one would then add
+      // a new record a second time.
+      if (choice === 'save') return dirtyCount() === 0 || save();
       return choice === 'discard';
     },
   };
@@ -153,7 +160,7 @@ function humanizeFieldKey(key: string): string {
     .toLowerCase();
 }
 
-function joinWithAnd(items: string[]): string {
+export function joinWithAnd(items: string[]): string {
   if (items.length <= 1) return items[0] ?? '';
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;

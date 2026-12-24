@@ -1,21 +1,28 @@
-import { Component, input } from '@angular/core';
+import { Component } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
+
+import { FieldBase } from '../field/field-base';
+import { FieldLabel, FieldNotes } from '../field/field-parts';
 
 @Component({
   selector: 'pc-select',
-  imports: [FormField],
+  imports: [FieldLabel, FieldNotes, FormField],
   template: `
     <div class="flex flex-col gap-1 w-full">
-      @if (label()) {
-        <label class="label py-0 pl-1">
-          <span class="label-text text-xs font-semibold text-base-content/70">{{ label() }}</span>
-        </label>
+      @if (label(); as text) {
+        <pc-field-label [for]="controlId" [text]="text" [required]="isRequired()" />
       }
 
       <select
+        [id]="controlId"
         [formField]="formField()"
         class="select select-bordered w-full"
-        [class.select-error]="formField()().invalid() && (formField()().dirty() || formField()().touched())"
+        [class.select-error]="isInvalid()"
+        [attr.aria-describedby]="describedBy()"
+        [attr.aria-invalid]="isInvalid() || null"
+        [attr.aria-label]="accessibleName()"
+        [attr.aria-required]="isRequired() || null"
+        [attr.autocomplete]="autocomplete() ?? null"
       >
         @if (placeholder()) {
           <option value="">{{ placeholder() }}</option>
@@ -23,16 +30,8 @@ import { FormField } from '@angular/forms/signals';
         <ng-content></ng-content>
       </select>
 
-      @if (formField()().invalid() && (formField()().dirty() || formField()().touched())) {
-        @for (err of formField()().errors(); track err) {
-          <p class="text-[11px] text-error pl-1">{{ err.message }}</p>
-        }
-      }
+      <pc-field-notes [errorId]="errorId" [hint]="hint()" [hintId]="hintId" [messages]="messages()" />
     </div>
   `,
 })
-export class Select {
-  public label = input<string>();
-  public placeholder = input<string>('');
-  public formField = input.required<any>();
-}
+export class Select extends FieldBase<string> {}

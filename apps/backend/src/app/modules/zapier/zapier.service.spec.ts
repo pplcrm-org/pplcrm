@@ -33,7 +33,10 @@ describe('ZapierService subscriptions (database invariants)', () => {
 
   beforeEach(async () => {
     tenantId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Zapier service spec' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Zapier service spec', subscription_plan: 'grassroots' })
+      .execute();
   });
 
   afterEach(async () => {

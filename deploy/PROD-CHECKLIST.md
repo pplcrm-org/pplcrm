@@ -338,11 +338,29 @@ live separately):
   lists the failed events and changes nothing; add event ids, or `--all`, to queue them again.
   Re-processing an event does not record a payment twice.
 
-- **Go back to an earlier backend build.** Every deploy keeps its image, tagged with the commit:
-  `az containerapp update -n <api app> -g <resource group> --image ghcr.io/<owner>/<repo>/backend:<full commit SHA>`,
-  then check that `/healthz` reports that commit. This does not undo database migrations; they are
-  additive, so an earlier build normally runs on the newer schema, but read the migrations added since
-  that commit first. The next push to `main` deploys the newest code again, so revert the faulty commit too.
+- **Go back to an earlier build: the web apps first, then the backend.** The CRM app, the public forms
+  site and the volunteer app are published separately from the backend. A release publishes the backend
+  first, so older apps work with a newer backend. The other way round is not safe: an older backend
+  drops fields it does not know without an error. For example, "Export selected" can then export the
+  whole list, and a door survey can clear an answer that nobody changed. So put all four back to the
+  same commit, in this order:
+
+  1. Find the release of that commit under Actions → Deploy on GitHub, and note when it ran.
+  2. In the Cloudflare dashboard, under Workers & Pages, open **Deployments** of each of these and roll
+     back to the deployment of that release: the Worker `pplforms-edge` (public forms), the Worker
+     `go-edge` (volunteer app) and the Pages project `pplcrm-app` (CRM app). For a Worker,
+     `npx wrangler rollback <version id>` in `infra/pplforms-edge` or `infra/go-edge` does the same.
+     These steps have not been tried on production yet. Try them once before you need them.
+  3. Put the backend back. Every deploy keeps its image, tagged with the commit:
+     `az containerapp update -n <api app> -g <resource group> --image ghcr.io/<owner>/<repo>/backend:<full commit SHA>`,
+     then check that `/healthz` reports that commit.
+  4. Ask people who have the CRM or the volunteer app open to reload it. An open page keeps the newer
+     version until then.
+
+  This does not undo database migrations; they are additive, so an earlier build normally runs on the
+  newer schema, but read the migrations added since that commit first. The next push to `main` deploys
+  the newest code again, so revert the faulty commit too.
+
 - **Revert a faulty commit, but keep its migration files.** Production records every migration it has run
   by its file name. When a release has no file with that name, the `migrate` job stops with
   "previously executed migration … is missing", and no later release goes out until the file is back.

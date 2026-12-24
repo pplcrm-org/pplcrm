@@ -1,7 +1,7 @@
 import type { AliasedRawBuilder, RawBuilder } from 'kysely';
 import { sql } from 'kysely';
 
-import { CLEARED } from '../../../lib/undone-knock';
+import { CLEARED, CONVERSATION } from '../../../lib/undone-knock';
 
 export { CLEARED };
 
@@ -36,13 +36,15 @@ export function lastUndoPerDoor(
 
 /**
  * True for a knock that still counts, the way the volunteer's phone decides it: an undo takes back
- * the results recorded for the door before it, never what was recorded for one resident. The id
+ * the door outcomes (nobody home, refused, delivered, …) recorded before it. It never takes back a
+ * survey, of the household or of one resident, or any other result recorded for one resident. The id
  * decides between a result and its undo when both carry the same time.
  */
 export function knockStands(knocks: string): RawBuilder<boolean> {
   const column = (name: string) => sql.ref(`${knocks}.${name}`);
   return sql<boolean>`(${column('outcome')} <> ${CLEARED} AND (
     ${column('person_id')} IS NOT NULL
+    OR ${column('outcome')} = ${CONVERSATION}
     OR last_undo.id IS NULL
     OR (${column('knocked_at')}, ${column('id')}) > (last_undo.knocked_at, last_undo.id)
   ))`;

@@ -242,8 +242,15 @@ describe('AuthController', () => {
     const self = await controller.getUserById(memberAuth, invited.id);
     expect(self.id).toBe(String(invited.id));
 
-    // But not another user
-    await expect(controller.getUserById(memberAuth, owner.id)).rejects.toThrow(ForbiddenError);
+    // But not another user: a profile holds a colleague's mobile number and previous email address.
+    for (const role of ['user', 'viewer', undefined]) {
+      await expect(controller.getUserById({ ...memberAuth, role }, owner.id)).rejects.toThrow(ForbiddenError);
+      expect((await controller.getUserById({ ...memberAuth, role }, invited.id)).id).toBe(String(invited.id));
+    }
+    expect((await controller.getUserById(authFor(owner), invited.id)).id).toBe(String(invited.id));
+    expect((await controller.getUserById({ ...authFor(owner), role: 'admin' }, invited.id)).id).toBe(
+      String(invited.id),
+    );
 
     await expect(controller.getUserById(authFor(owner), rand())).rejects.toThrow(NotFoundError);
 
@@ -273,6 +280,55 @@ describe('AuthController', () => {
     expect(withCounts.rows.some((u) => u.first_name === 'Listed')).toBe(true);
 
     await cleanup(db, owner.id, owner.tenant_id);
+  });
+
+  // G1-3: the rows were built without campaign_id, so everyone appeared to work in the office campaign.
+  it('getUsersList and getAllUsers say which campaign each user works in', async () => {
+    const [tenantId, ownerId, editorId, campaignId] = [rand(), rand(), rand(), rand()];
+    await db.insertInto('tenants').values({ id: tenantId, name: 'Two Campaigns' }).execute();
+    try {
+      const account = { tenant_id: tenantId, password: 'x', last_name: '', verified: true };
+      await db
+        .insertInto('authusers')
+        .values({ ...account, id: ownerId, email: `o-${ownerId}@example.com`, first_name: 'Olu', role: 'owner' })
+        .execute();
+      await db
+        .insertInto('campaigns')
+        .values({
+          id: campaignId,
+          tenant_id: tenantId,
+          admin_id: ownerId,
+          name: 'Election',
+          kind: 'election',
+          status: 'active',
+          createdby_id: ownerId,
+          updatedby_id: ownerId,
+        })
+        .execute();
+      await db
+        .insertInto('authusers')
+        .values({
+          ...account,
+          id: editorId,
+          email: `e-${editorId}@example.com`,
+          first_name: 'Edi',
+          role: 'user',
+          campaign_id: campaignId,
+        })
+        .execute();
+
+      const auth = { tenant_id: tenantId, user_id: ownerId, session_id: 's' };
+      const lists = [await controller.getUsersList(auth), (await controller.getAllUsers(auth)).rows];
+      for (const rows of lists) {
+        const campaigns = Object.fromEntries(rows.map((row) => [row.id, row.campaign_id]));
+        expect(campaigns).toEqual({ [ownerId]: null, [editorId]: campaignId });
+      }
+    } finally {
+      await db.updateTable('authusers').set({ campaign_id: null }).where('tenant_id', '=', tenantId).execute();
+      for (const table of ['campaigns', 'authusers'])
+        await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    }
   });
 
   // Bug sweep records2-3: the pickers use this list, which stopped at the first 50 users.

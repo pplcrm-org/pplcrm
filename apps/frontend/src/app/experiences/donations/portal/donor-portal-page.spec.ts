@@ -137,6 +137,26 @@ describe('DonorPortalPage', () => {
     return button!;
   }
 
+  it.each([
+    ['past_due', 'Updating your card usually fixes this.', 'Payments for this gift have stopped'],
+    ['unpaid', 'Payments for this gift have stopped', 'usually fixes this'],
+  ] as const)('explains a gift that is %s', async (status, shown, absent) => {
+    apiMock.getSummary.mockResolvedValue({ ...SUMMARY, pledges: SUMMARY.pledges.map((p) => ({ ...p, status })) });
+    await render();
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain(shown);
+    expect(text).not.toContain(absent);
+  });
+
+  it.each([
+    ['active', true],
+    ['unpaid', false],
+  ] as const)('says when the next payment is only if there is one: %s', async (status, shown) => {
+    apiMock.getSummary.mockResolvedValue({ ...SUMMARY, pledges: SUMMARY.pledges.map((p) => ({ ...p, status })) });
+    await render();
+    expect((fixture.nativeElement.textContent as string).includes('next payment')).toBe(shown);
+  });
+
   it('treats a 404 as the dead-link state with the "Email me a new link" exit to /g', async () => {
     apiMock.getSummary.mockRejectedValue(new DonorPortalApiError('gone', 404));
 

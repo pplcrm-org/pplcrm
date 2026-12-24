@@ -18,8 +18,11 @@ import { buildDemoAttachment } from './demo-attachment-assets';
 import type { DemoDataset, DemoEngagementDef, DemoNewsletterDef } from './demo-data-types';
 import { DEMO_DATASETS } from './demo-datasets';
 import {
+  CHAMBERS,
   JURISDICTIONS,
+  JURISDICTION_IDS,
   OFFICIAL_RECEIPT_KINDS,
+  SEAT_TYPES,
   boundaryBBoxOf,
   isJurisdictionId,
   toWorkspaceCurrency,
@@ -94,6 +97,23 @@ export const DemoSeedManifestObj = z.object({
    * a manifest written before boundary sets existed still parses.
    */
   boundary_sets: z.array(z.string()).default([]),
+  /**
+   * The sample office seeding wrote on the workspace's own campaign, which stays on exit-demo.
+   * Absent when signup already held an office, and from manifests written before it was recorded.
+   */
+  campaign_office: z
+    .object({
+      campaign_id: z.string(),
+      jurisdiction: z.enum(JURISDICTION_IDS),
+      office_region: z.string().nullable(),
+      office_locality: z.string().nullable(),
+      chamber: z.enum(CHAMBERS).nullable(),
+      seat_type: z.enum(SEAT_TYPES),
+      seat_name: z.string().nullable(),
+      seat_label_override: z.string().nullable(),
+      office_title: z.string().nullable(),
+    })
+    .optional(),
 });
 export type DemoSeedManifest = z.infer<typeof DemoSeedManifestObj>;
 
@@ -191,23 +211,26 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
   // Both electoral datasets are a council member's operation, so the campaign is given the pack's
   // local office — but ONLY when signup left the office undeclared. An answer the user actually
   // gave is never overwritten: their race is theirs, and the demo data is a sample beside it.
-  await trx
+  // The manifest records what was written, so that exit-demo can take it back.
+  const sampleOffice = {
+    jurisdiction: pack.office.jurisdiction,
+    office_region: pack.office.office_region,
+    office_locality: pack.office.office_locality,
+    chamber: pack.office.chamber,
+    seat_type: pack.office.seat_type,
+    seat_name: pack.office.seat_name,
+    seat_label_override: pack.office.seat_label_override,
+    office_title: pack.office.office_title,
+  };
+  const officeWritten = await trx
     .updateTable('campaigns')
-    .set({
-      jurisdiction: pack.office.jurisdiction,
-      office_region: pack.office.office_region,
-      office_locality: pack.office.office_locality,
-      chamber: pack.office.chamber,
-      seat_type: pack.office.seat_type,
-      seat_name: pack.office.seat_name,
-      seat_label_override: pack.office.seat_label_override,
-      office_title: pack.office.office_title,
-    })
+    .set(sampleOffice)
     .where('tenant_id', '=', tenant_id)
     .where('id', '=', campaign_id)
     .where('jurisdiction', '=', 'other')
     .where('seat_name', 'is', null)
-    .execute();
+    .returning('id')
+    .executeTakeFirst();
 
   // ── Demo teammates (real authusers so Users/assignment/inbox look staffed;
   //    random unguessable password + reserved-domain email = can never sign in).
@@ -1394,6 +1417,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     receipt_settings_seeded: seedsReceipts && Object.keys(dataset.receiptSettings).length > 0,
     receipt_settings: seedsReceipts ? { ...dataset.receiptSettings } : {},
     boundary_sets: [boundary_set_id],
+    ...(officeWritten ? { campaign_office: { campaign_id, ...sampleOffice } } : {}),
   };
 
   await trx
@@ -1450,6 +1474,64 @@ async function deleteSampleReceiptSettings(
     .map((row) => row.key);
   if (keysToDelete.length === 0) return;
   await trx.deleteFrom('settings').where('tenant_id', '=', tenant_id).where('key', 'in', keysToDelete).execute();
+}
+
+/** What a campaign holds when no office was declared: the column defaults. */
+const UNDECLARED_OFFICE = {
+  jurisdiction: 'other',
+  office_region: null,
+  office_locality: null,
+  chamber: null,
+  seat_type: 'district',
+  seat_name: null,
+  seat_label_override: null,
+  office_title: null,
+} as const;
+
+/**
+ * Takes the sample office back from the workspace's own campaign, because its seat name is printed on
+ * tax receipts. The sample seat name always goes. The other parts are kept when the user changed any
+ * part of the office: a sample city or province is then part of the user's own answer.
+ */
+async function resetSampleOffice(
+  tenant_id: string,
+  manifest: DemoSeedManifest,
+  trx: Transaction<Models>,
+): Promise<void> {
+  if (!manifest.campaign_office) return;
+  const { campaign_id, ...sample } = manifest.campaign_office;
+  const current = await trx
+    .selectFrom('campaigns')
+    .select([
+      'jurisdiction',
+      'office_region',
+      'office_locality',
+      'chamber',
+      'seat_type',
+      'seat_name',
+      'seat_label_override',
+      'office_title',
+    ])
+    .where('tenant_id', '=', tenant_id)
+    .where('id', '=', campaign_id)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!current || current.seat_name !== sample.seat_name) return;
+
+  const isUnchanged =
+    current.jurisdiction === sample.jurisdiction &&
+    current.office_region === sample.office_region &&
+    current.office_locality === sample.office_locality &&
+    current.chamber === sample.chamber &&
+    current.seat_type === sample.seat_type &&
+    current.seat_label_override === sample.seat_label_override &&
+    current.office_title === sample.office_title;
+  await trx
+    .updateTable('campaigns')
+    .set(isUnchanged ? UNDECLARED_OFFICE : { seat_name: null })
+    .where('tenant_id', '=', tenant_id)
+    .where('id', '=', campaign_id)
+    .execute();
 }
 
 /**
@@ -1720,6 +1802,7 @@ export async function deleteDemoData(params: DeleteParams, trx: Transaction<Mode
   if (m.receipt_settings_seeded) {
     await deleteSampleReceiptSettings(tenant_id, m, trx);
   }
+  await resetSampleOffice(tenant_id, m, trx);
 
   // Fundraising (§12) — gifts reference pledges (ON DELETE SET NULL), so drop
   // gifts first, then pledges. Both reference persons (SET NULL) but are demo

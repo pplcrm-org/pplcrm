@@ -430,6 +430,38 @@ describe('trpcRouter permission matrix', () => {
       expect(VIEWER_ALLOWED_MUTATIONS).toEqual(expect.arrayContaining(['signOut', 'revokeSession']));
     });
 
+    // The list in trpc.ts names procedures without their router, so a new procedure elsewhere that has
+    // one of these names would be open to a Viewer too. Only a person's own account belongs here, and
+    // reporting a bug, which writes to pplCRM and not to the workspace's records.
+    it('lets a Viewer call only the mutations on their own account, and report a bug', () => {
+      const ownAccount = [
+        'cancelEmailChange',
+        'deleteAvatar',
+        'deletePasskey',
+        'dismissPasskeyPrompt',
+        'passkeyRegistrationOptions',
+        'reauthPasskeyOptions',
+        'revokeOtherSessions',
+        'revokeSession',
+        'setTourState',
+        'signOut',
+        'updatePasskeyName',
+        'uploadAvatar',
+        'verifyPasskeyRegistration',
+      ];
+      expect(ALL_PATHS.filter((p) => typeOf(p) === 'mutation' && isViewerExempt(p)).sort()).toEqual(
+        [
+          ...['auth', 'authusers'].flatMap((name) => ownAccount.map((procedure) => `${name}.${procedure}`)),
+          'bugReports.report',
+          'emails.setAlwaysShowImages',
+          'emails.setEmailReadStatus',
+          'notifications.markAllRead',
+          'notifications.markRead',
+          'users.updateUserProfile',
+        ].sort(),
+      );
+    });
+
     it('PUBLIC_PROCEDURES equals the procedures with no sign-in middleware', () => {
       const derived = ALL_PATHS.filter((p) => gateOf(p) === 'public');
       expect({

@@ -141,6 +141,43 @@ describe('PersonsGrid', () => {
     expect(component['col']).toBeDefined();
   });
 
+  // UX-02: on a list's page these acted on the records themselves, not on the list.
+  describe('on the page of a list', () => {
+    const actionsOf = async (staticListName: string | null) => {
+      fixture.componentRef.setInput('inline', true);
+      fixture.componentRef.setInput('listId', '5');
+      fixture.componentRef.setInput('staticListName', staticListName);
+      await settleColumns(fixture);
+      const grid = component['grid']();
+      return {
+        added: grid?.bulkActions().map((action) => action.label),
+        canClone: grid?.addRoute() != null,
+        canDelete: grid?.disableDelete() === false,
+        canMerge: grid?.disableMerge() === false,
+      };
+    };
+
+    it('offers to remove members of a static list, and not to delete, merge or clone them', async () => {
+      expect(await actionsOf('Door knockers')).toEqual({
+        added: ['Remove from list'],
+        canClone: false,
+        canDelete: false,
+        canMerge: false,
+      });
+    });
+
+    it('offers none of these for a smart list', async () => {
+      expect(await actionsOf(null)).toEqual({ added: [], canClone: false, canDelete: false, canMerge: false });
+    });
+  });
+
+  it('offers to add the selected records to a list on its own page', async () => {
+    await settleColumns(fixture);
+    const grid = component['grid']();
+    expect(grid?.bulkActions().map((action) => action.label)).toEqual(['Add to list']);
+    expect(grid?.disableDelete()).toBe(false);
+  });
+
   // C6:CORE-3: this is the person's own number, and a double-click offered to change the household's address.
   it('edits the home phone in the grid, like the mobile number', () => {
     const column = component['col'].find((c) => c.field === 'home_phone');

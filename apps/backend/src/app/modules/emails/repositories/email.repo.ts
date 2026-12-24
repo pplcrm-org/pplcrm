@@ -158,8 +158,21 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .leftJoin('persons as p_sender', (join) =>
         join.onRef('p_sender.tenant_id', '=', 'emails.tenant_id').onRef('p_sender.email', '=', 'emails.from_email'),
       )
-      .leftJoin('persons as p_sender2', (join) =>
-        join.onRef('p_sender2.tenant_id', '=', 'emails.tenant_id').onRef('p_sender2.email2', '=', 'emails.from_email'),
+      //
+      // The first address belongs to one person in a workspace, the second one can be shared (a
+      // couple, an office). A plain join returned an email once per person, so pages held repeats and
+      // older emails could not be reached. The person who was added first gives the name.
+      .leftJoinLateral(
+        (eb) =>
+          eb
+            .selectFrom('persons as p')
+            .select(['p.first_name', 'p.last_name'])
+            .whereRef('p.tenant_id', '=', 'emails.tenant_id')
+            .whereRef('p.email2', '=', 'emails.from_email')
+            .orderBy('p.id')
+            .limit(1)
+            .as('p_sender2'),
+        (join) => join.onTrue(),
       )
       // `date_sent` now comes from selectAll('emails') — it is denormalized onto the row and kept
       // in step with the header, so selecting eh.date_sent as well would duplicate the alias.

@@ -1,9 +1,11 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { FilesService } from '@experiences/files/services/files.service';
+import { AuthService } from '../../auth/auth-service';
 import { BugReportsService } from '../../services/api/bug-reports-service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 import { ReportBugDialog } from './report-bug-dialog';
@@ -15,8 +17,10 @@ describe('ReportBugDialog', () => {
   let mockBugReportsSvc: any;
   let mockFilesSvc: any;
   let mockAlertSvc: any;
+  const user = signal({ role: 'user' });
 
   beforeEach(async () => {
+    user.set({ role: 'user' });
     mockBugReportsSvc = {
       report: vi.fn().mockResolvedValue({ id: '42' }),
     };
@@ -31,6 +35,7 @@ describe('ReportBugDialog', () => {
     await TestBed.configureTestingModule({
       imports: [ReportBugDialog],
       providers: [
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
         { provide: BugReportsService, useValue: mockBugReportsSvc },
         { provide: FilesService, useValue: mockFilesSvc },
         { provide: AlertService, useValue: mockAlertSvc },
@@ -70,6 +75,15 @@ describe('ReportBugDialog', () => {
       'Thanks for the report. Reference BR-42. Our team will take a look.',
     );
     expect(dialogSvc.visible()).toBe(false);
+  });
+
+  it('does not offer a screenshot to a Viewer, whose upload the server refuses', () => {
+    const picker = () => fixture.nativeElement.querySelector('input[type=file]');
+    expect(picker()).not.toBeNull();
+    user.set({ role: 'viewer' });
+    fixture.detectChanges();
+    expect(picker()).toBeNull();
+    expect(fixture.nativeElement.querySelector('#rb-description')).not.toBeNull();
   });
 
   it('uploads the screenshot first and passes its file id', async () => {

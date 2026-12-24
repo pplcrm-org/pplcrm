@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ListsGridComponent } from './lists-grid';
 import { ListsRefreshService } from '@experiences/lists/services/lists-refresh.service';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { signal } from '@angular/core';
@@ -10,13 +11,8 @@ import { provideRouter } from '@angular/router';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DATA_GRID_CONFIG } from '@frontend/shared/components/datagrid/datagrid.tokens';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-class MockApiService {
-  refreshCount = signal(0);
-  getAll = vi.fn().mockResolvedValue({ rows: [], totalCount: 0 });
-  abort = vi.fn();
-}
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
 
 /**
  * The Definition column renders a stored rule set as a sentence, and a rule on the single-valued
@@ -38,7 +34,6 @@ describe('ListsGridComponent', () => {
   let fixture: ComponentFixture<ListsGridComponent>;
 
   let mockRefreshSvc: any;
-  let mockApiSvc: any;
   let mockTagOptionsSvc: any;
   let refreshCount: ReturnType<typeof signal<number>>;
 
@@ -49,16 +44,13 @@ describe('ListsGridComponent', () => {
       refreshCount,
     };
 
-    mockApiSvc = {
-      getAll: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }),
-      refreshCount: signal(0),
-    };
-    // The component also injects the concrete ListsService for its counts sentence
-    // (ngOnInit → loadCounts → getAll). Without this mock the real service fires a live
-    // tRPC query whose rejection can escape the test as a flaky unhandled error.
+    // The grid and the counts sentence use the same service, as in the app. Without this mock the
+    // real service fires a live tRPC query whose rejection can escape the test as a flaky
+    // unhandled error.
     const mockListsSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }),
       refreshCount: signal(0),
+      abort: vi.fn(),
     };
 
     mockTagOptionsSvc = {
@@ -74,13 +66,12 @@ describe('ListsGridComponent', () => {
         { provide: DATA_GRID_CONFIG, useValue: { messages: { loadFailed: 'Failed to load' } } },
         { provide: ListsRefreshService, useValue: mockRefreshSvc },
         { provide: ListsService, useValue: mockListsSvc },
-        { provide: AbstractAPIService, useValue: mockApiSvc },
         { provide: TagOptionsService, useValue: mockTagOptionsSvc },
         { provide: CampaignContextService, useValue: mockCampaignContext },
       ],
     })
       .overrideComponent(ListsGridComponent, {
-        set: { providers: [{ provide: AbstractAPIService, useClass: MockApiService }] },
+        set: { providers: [{ provide: AbstractAPIService, useExisting: ListsService }] },
       }) // Override component provider
       .compileComponents();
 
@@ -144,14 +135,26 @@ describe('ListsGridComponent', () => {
   // F6:OUT-12. The list page and the list form announce a change through different services.
   describe('the sentence with the number of lists', () => {
     const answer = (total: number) => ({
-      rows: Array.from({ length: total }, () => ({ is_dynamic: true })),
+      rows: Array.from({ length: total }, (_, i) => ({ id: String(i + 1), is_dynamic: true })),
       count: total,
     });
-    let lists: { getAll: ReturnType<typeof vi.fn>; refreshCount: ReturnType<typeof signal<number>> };
+    let lists: {
+      getAll: Mock<(options: { endRow?: number }) => Promise<unknown>>;
+      refreshCount: ReturnType<typeof signal<number>>;
+    };
 
     const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
       fixture.detectChanges();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    /** The sentence asks for the largest page there is; the grid asks for the page on screen. */
+    const isCount = (options: { endRow?: number }) => options.endRow === MAX_PAGE_SIZE;
+    const requests = () => {
+      const all = lists.getAll.mock.calls.map(([options]) => isCount(options));
+      return { counts: all.filter((count) => count).length, rows: all.filter((count) => !count).length };
     };
 
     beforeEach(async () => {
@@ -161,7 +164,29 @@ describe('ListsGridComponent', () => {
     });
 
     it('is counted once when the page opens', () => {
-      expect(lists.getAll).toHaveBeenCalledTimes(1);
+      expect(requests()).toEqual({ counts: 1, rows: 1 });
+      expect(component['summarySentence']()).toMatch(/^3 lists/);
+    });
+
+    it('is counted once, with one request for the rows, when a list was saved before the page opened', async () => {
+      fixture.destroy();
+      refreshCount.set(1); // ListForm.save
+      lists.getAll.mockClear();
+      fixture = TestBed.createComponent(ListsGridComponent);
+      await settle();
+      expect(requests()).toEqual({ counts: 1, rows: 1 });
+    });
+
+    it('is counted again by "Try again" after the lists could not be loaded', async () => {
+      fixture.destroy();
+      lists.getAll.mockRejectedValue(new Error('offline'));
+      fixture = TestBed.createComponent(ListsGridComponent);
+      component = fixture.componentInstance;
+      await settle();
+      lists.getAll.mockResolvedValue(answer(3));
+      const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+      buttons.find((button) => button.textContent?.trim() === 'Try again')?.click();
+      await settle();
       expect(component['summarySentence']()).toMatch(/^3 lists/);
     });
 
@@ -175,15 +200,28 @@ describe('ListsGridComponent', () => {
       refreshCount.update((n) => n + 1); // ListForm.save
       await settle();
       expect(component['summarySentence']()).toMatch(/^4 lists/);
-      expect(lists.getAll).toHaveBeenCalledTimes(3);
+      expect(requests()).toEqual({ counts: 3, rows: 3 });
+    });
+
+    // G8-2: a colleague's list, for example.
+    it.each([false, true])('is counted again, once, when the page is shown again (saved here: %s)', async (here) => {
+      lists.getAll.mockClear().mockResolvedValue(answer(4));
+      TestBed.inject(CachedPageShownService).notify();
+      if (here) refreshCount.update((n) => n + 1);
+      await settle();
+      expect(component['summarySentence']()).toMatch(/^4 lists/);
+      expect(requests()).toEqual({ counts: 1, rows: 1 });
     });
 
     it('keeps the newest answer when an older one arrives later', async () => {
       let answerOlder: (value: unknown) => void = () => undefined;
       const older = new Promise((resolve) => (answerOlder = resolve));
-      lists.getAll.mockReturnValueOnce(older).mockResolvedValueOnce(answer(2));
+      let counts = 0;
+      lists.getAll.mockImplementation((options) =>
+        isCount(options) && ++counts === 1 ? older : Promise.resolve(answer(2)),
+      );
       lists.refreshCount.update((n) => n + 1);
-      fixture.detectChanges();
+      await settle();
       lists.refreshCount.update((n) => n + 1);
       await settle();
       answerOlder(answer(3));

@@ -3,6 +3,8 @@ import { logger } from '../../../logger';
 import {
   FolderRetryList,
   MAX_SAVE_TRIES,
+  MAX_UNFINISHED_STARTS,
+  MessageStarts,
   parseSyncState,
   recordFailedSave,
   serializeSyncState,
@@ -51,6 +53,55 @@ describe('FolderRetryList', () => {
     list.resolve('m1');
     expect(list.recordFailure('m2')).toEqual({ tries: MAX_SAVE_TRIES, skipped: true });
     expect(list.toJSON()).toEqual({});
+  });
+});
+
+describe('MessageStarts', () => {
+  const POSITIONS = { INBOX: 100, SPAM: 90 };
+  let stored: string;
+  const run = {
+    noteStart: async (value: string) => {
+      stored = value;
+      return true;
+    },
+  };
+  /** What a new run of this folder reads after the process has stopped. */
+  const afterRestart = (folder: string) =>
+    new MessageStarts(run, parseSyncState(stored, isNumber), { ...context, folder });
+
+  it('leaves out each message that stops the process, and keeps the stored position', async () => {
+    stored = serializeSyncState({ positions: POSITIONS, retries: { INBOX: { old: 2 } } });
+    for (const id of ['m1', 'm2']) {
+      for (let i = 0; i < MAX_UNFINISHED_STARTS; i++) {
+        const starts = afterRestart('INBOX');
+        if (id === 'm2') expect(await starts.begin('m1')).toBe('skip');
+        expect(await starts.begin(id)).toBe('read');
+      }
+    }
+    const starts = afterRestart('INBOX');
+    expect(await starts.begin('m1')).toBe('skip');
+    expect(await starts.begin('m2')).toBe('skip');
+    expect(await starts.begin('m3')).toBe('read');
+    expect(parseSyncState(stored, isNumber)).toEqual({
+      positions: POSITIONS,
+      retries: { INBOX: { old: 2 } },
+      started: { INBOX: { m1: 3, m2: 3, m3: 1 } },
+    });
+  });
+
+  it('forgets a start that ended, and keeps those of other folders', async () => {
+    stored = serializeSyncState({ positions: POSITIONS, retries: {}, started: { SPAM: { s1: 2 } } });
+    const starts = afterRestart('INBOX');
+    await starts.begin('m1');
+    starts.end('m1');
+    await starts.begin('m2');
+    expect(parseSyncState(stored, isNumber).started).toEqual({ SPAM: { s1: 2 }, INBOX: { m2: 1 } });
+  });
+
+  it('ends the run when the connection changed', async () => {
+    const state = parseSyncState('{"INBOX":100}', isNumber);
+    const starts = new MessageStarts({ noteStart: async () => false }, state, context);
+    expect(await starts.begin('m1')).toBe('stop');
   });
 });
 

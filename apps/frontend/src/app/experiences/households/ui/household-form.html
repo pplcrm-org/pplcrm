@@ -38,7 +38,11 @@
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->
-      <form (submit)="$event.preventDefault()" class="flex flex-col gap-6 lg:col-span-2">
+      <form
+        (submit)="$event.preventDefault()"
+        [attr.inert]="saving() ? '' : null"
+        class="flex flex-col gap-6 lg:col-span-2"
+      >
         <fieldset
           [disabled]="isLoading() || waitingForRecord() || (household()?.is_placeholder ?? false)"
           class="flex flex-col gap-6"
@@ -93,8 +97,11 @@
 
             <!-- Autocomplete Address Search (§6 — Google Places) -->
             <div class="flex flex-col gap-2">
-              <label class="pl-1 text-xs font-semibold text-base-content/70">Search address</label>
+              <label for="household-address-search" class="pl-1 text-xs font-semibold text-base-content/70"
+                >Search address</label
+              >
               <pc-address-autocomplete
+                inputId="household-address-search"
                 [value]="addressSearch()"
                 (textChange)="addressSearch.set($event)"
                 (addressSelected)="handleAddressChange($event)"
@@ -129,6 +136,7 @@
           <pc-card>
             <h3 class="block pc-eyebrow">Door notes</h3>
             <pc-textarea
+              ariaLabel="Door notes"
               placeholder="What a canvasser should know at this door…"
               [formField]="form.notes"
               [rows]="3"

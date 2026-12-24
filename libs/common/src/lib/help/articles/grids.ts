@@ -64,7 +64,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         items: [
           'Open **Columns** and uncheck the fields you want to hide.',
           'Drag a column edge to resize it.',
-          'If you see “No results match these filters”, select **Clear all filters** to see the full grid.',
+          'If you see “No people match” with your search or filters, select the button under it to clear them and see the full grid.',
           'If you see “We couldn’t load” in place of the rows, select **Try again**. Your records have not changed.',
         ],
       },
@@ -88,7 +88,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         items: [
           '**+ Add filter**: choose a field, an operator and a value. Remove the filter above the grid when you’re done.',
           '**Tags**: select one or more tags. A record matches if it has any of the selected tags. Remove the filter to clear the whole group.',
-          '**Issues**: select one or more issues to find records that match any of them.',
+          '**Issues**: select one or more issues to find records that match any of them. With a tag filter as well, a record must match both.',
           '**Lists**: show only the members of one [list](/help/lists).',
         ],
       },
@@ -116,7 +116,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'builder', text: 'The query builder' },
       {
         kind: 'p',
-        text: 'Use the **Advanced query builder** where available to combine AND and OR conditions. For example, find people in Springfield who either donated this year or volunteer. You can use the same conditions in a [list](/help/lists) that updates automatically.',
+        text: 'Use the **Advanced query builder** where available to combine AND and OR conditions. For example, find people in Springfield who either donated this year or volunteer. You can use the same conditions in a [list](/help/lists) that updates automatically. Press **Apply** to use your changes, or **Cancel** to keep the query as it was.',
       },
       {
         kind: 'callout',
@@ -161,9 +161,10 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Add tag**: type a tag name and apply it to every selected row at once.',
+          '**Add tag** (People and Households): type a tag name and apply it to every selected row at once.',
           '**Export**: save the selected rows as CSV, also those you selected on other pages. If some of them are not on the page you see, the file is prepared in the background: find it under **Import / export → Exports**.',
           '**Delete**: remove the selected rows, after a confirmation that states the count.',
+          '**Add to list**: for people and households; puts the selected records on a static list, or on a new one. On the page of a static list this is **Remove from list**. See [Smart and static lists](/help/lists).',
           '**Clone**: available with exactly one row selected; duplicates it as a starting point.',
           '**Merge**: available with exactly two rows selected; combines them into one record.',
         ],

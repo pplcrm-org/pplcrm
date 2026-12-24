@@ -46,7 +46,7 @@ export interface PcPickerOption {
           </span>
           <input
             type="search"
-            class="w-full bg-transparent py-2.5 pl-10 pr-3 text-xs outline-none placeholder:text-base-content/40"
+            class="w-full bg-transparent py-2.5 pl-10 pr-3 text-xs outline-none placeholder:text-base-content/65"
             [attr.aria-label]="'Search ' + plural()"
             [placeholder]="'Search ' + plural() + '…'"
             [value]="search()"

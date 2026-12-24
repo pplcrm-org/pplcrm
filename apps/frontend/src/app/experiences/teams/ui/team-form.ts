@@ -28,6 +28,7 @@ import { AddTeamObj, AddTeamType, IAuthUser, UpdateTeamType } from '../../../../
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
 
 import { UserService } from '../../../services/user.service';
 import { ListsService } from '../../lists/services/lists-service';
@@ -96,6 +97,8 @@ export class TeamFormComponent implements OnInit {
 
   protected readonly detail = signal<TeamDetail | null>(null);
   protected readonly error = signal<string | null>(null);
+  /** The team as loaded or last saved, as `values()` builds it. A save sends the differences. */
+  private stored: UpdateTeamType | null = null;
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
     const teams: PcBreadcrumb = { label: 'Teams', route: '/teams' };
@@ -380,6 +383,7 @@ export class TeamFormComponent implements OnInit {
     if (done instanceof Event) {
       done.preventDefault();
     }
+    if (this.saving()) return false;
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
@@ -412,15 +416,7 @@ export class TeamFormComponent implements OnInit {
           await this.router.navigate(['/teams']);
         }
       } else if (this.id()) {
-        const payload: UpdateTeamType = {
-          name: raw.name?.trim() ?? null,
-          description: raw.description?.trim()?.length ? raw.description.trim() : null,
-          team_captain_id: raw.team_captain_id || null,
-          team_lead_user_id: raw.team_lead_user_id || null,
-          volunteer_ids: raw.volunteer_ids ?? [],
-          list_ids: raw.list_ids ?? [],
-        };
-        result = await this.teams.update(this.id()!, payload);
+        result = await this.teams.update(this.id()!, changedValues(this.stored, this.values()));
         this.teams.triggerRefresh();
         this.detail.set(result);
         this.setForm(result);
@@ -533,6 +529,20 @@ export class TeamFormComponent implements OnInit {
       volunteer_ids: team?.volunteers?.map((v) => v.id) ?? [],
       list_ids: team?.list_ids ?? [],
     });
+    this.stored = this.values();
+  }
+
+  /** The fields of the form as an update takes them. */
+  private values(): UpdateTeamType {
+    const raw = this.payload();
+    return {
+      name: raw.name?.trim() ?? null,
+      description: raw.description?.trim()?.length ? raw.description.trim() : null,
+      team_captain_id: raw.team_captain_id || null,
+      team_lead_user_id: raw.team_lead_user_id || null,
+      volunteer_ids: raw.volunteer_ids ?? [],
+      list_ids: raw.list_ids ?? [],
+    };
   }
 
   protected getPriorityClass(priority: string | null | undefined): string {

@@ -283,11 +283,7 @@ describe('ListForm', () => {
       await open('edit');
       await typeName('New name');
       expect(await form.save(() => undefined, true)).toBe(true);
-      expect(lists.update).toHaveBeenCalledExactlyOnceWith(
-        LIST_ID,
-        { name: 'New name', description: null },
-        { skipErrorHandler: true },
-      );
+      expect(lists.update).toHaveBeenCalledExactlyOnceWith(LIST_ID, { name: 'New name' }, { skipErrorHandler: true });
     });
   });
 
@@ -306,11 +302,7 @@ describe('ListForm', () => {
     await settle();
     await typeName('New name');
     expect(await form.save(() => undefined, true)).toBe(true);
-    expect(lists.update).toHaveBeenCalledExactlyOnceWith(
-      LIST_ID,
-      { name: 'New name', description: 'Kept' },
-      { skipErrorHandler: true },
-    );
+    expect(lists.update).toHaveBeenCalledExactlyOnceWith(LIST_ID, { name: 'New name' }, { skipErrorHandler: true });
   });
 
   // F6:OUT-6. The rules are kept outside the form, so the leave question did not see them.

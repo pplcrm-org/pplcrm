@@ -307,9 +307,9 @@ export async function executeJob(
       await handleExportCsv(job, db);
       break;
     case 'import_csv':
-      // The job row's own id lets the handler tell its own 'processing' row apart from a rival
-      // job for the same import before it enqueues the next segment.
-      await handleImportCsvJob(job, db, { jobId });
+      // The job row's own id and the claim's worker id let the handler tell its own 'processing' row
+      // apart from a rival job for the same import before it enqueues the next segment.
+      await handleImportCsvJob(job, db, { jobId, workerId });
       break;
     default: {
       const _exhaustive: never = job;

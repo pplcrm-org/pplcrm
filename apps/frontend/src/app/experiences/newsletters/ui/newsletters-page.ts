@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -15,6 +14,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
@@ -76,7 +76,7 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
 @Component({
   selector: 'pc-newsletters-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, RouterLink, DatePipe, Icon, GridHeaderComponent, StatusBadge, Table],
+  imports: [EmptyState, RouterLink, Icon, GridHeaderComponent, StatusBadge, Table],
   templateUrl: './newsletters-page.html',
 })
 export class NewslettersPage {
@@ -89,6 +89,8 @@ export class NewslettersPage {
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly settings = inject(SettingsService);
+  /** Times are shown on the workspace's clock, with the zone named. */
+  protected readonly dates = inject(DateFormatService);
 
   protected readonly loading = createLoadingGate();
   protected readonly rows = signal<NewsletterRow[]>([]);
@@ -174,6 +176,11 @@ export class NewslettersPage {
     return STATUS_LABEL[status] ?? (status ? status.charAt(0).toUpperCase() + status.slice(1) : '—');
   }
 
+  /** Before the send, the stored number is the people chosen. Only those subscribed become recipients. */
+  protected isUnsent(row: NewsletterRow): boolean {
+    return row.status === 'draft' || row.status === 'scheduled';
+  }
+
   protected statusTone(status: string): PcStatusType {
     return STATUS_TONE[status] ?? 'ghost';
   }
@@ -215,7 +222,7 @@ export class NewslettersPage {
       return 'Remove the demo data before sending newsletters.';
     }
     if (!this.orgAddressSet()) {
-      return 'Set your organization’s mailing address under Settings → Organization — it appears in the footer of every newsletter';
+      return 'Set your organization’s mailing address under Workspace → Organization — it appears in the footer of every newsletter';
     }
     return null;
   }
@@ -250,7 +257,8 @@ export class NewslettersPage {
     const name = row.name || 'this newsletter';
     const confirmed = await this.dialogs.confirm({
       title: `Send "${name}"?`,
-      message: 'It goes out to everyone in its selected lists and tags right away. Sending cannot be undone.',
+      message:
+        'It goes out right away to the people in its lists and tags who are subscribed in its campaign. Sending cannot be undone.',
       variant: 'danger',
       confirmText: 'Send newsletter',
       cancelText: 'Cancel',

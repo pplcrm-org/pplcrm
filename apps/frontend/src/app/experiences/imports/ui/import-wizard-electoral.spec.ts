@@ -20,17 +20,10 @@ import { TasksService } from '../../tasks/services/tasks-service';
  */
 
 /** Minimal CSV splitter mirroring the shared csv worker's header/row shape, used to stub `parseCsv`. */
-function splitCsv(text: string): { headers: string[]; rows: Array<Record<string, string>> } {
+function splitCsv(text: string): { headers: string[]; rows: string[][] } {
   const [headerLine, ...dataLines] = text.trim().split('\n');
   const headers = (headerLine ?? '').split(',');
-  const rows = dataLines
-    .filter((line) => line.trim().length > 0)
-    .map((line) => {
-      const cells = line.split(',');
-      const row: Record<string, string> = {};
-      headers.forEach((header, index) => (row[header] = cells[index] ?? ''));
-      return row;
-    });
+  const rows = dataLines.filter((line) => line.trim().length > 0).map((line) => line.split(','));
   return { headers, rows };
 }
 

@@ -1,4 +1,4 @@
-import type { RawBuilder, SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
+import type { RawBuilder, Selectable, SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { GetOperandType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -72,6 +72,23 @@ export function authCodeLookupForms(code: string, purpose: AuthCodePurpose): str
  */
 export const userNotDeletedCondition = (): RawBuilder<boolean> => sql<boolean>`authusers.deleted_at IS NULL`;
 
+/** One row of the Users list and of the user pickers. */
+type AuthUserListRow = Pick<
+  Selectable<Models['authusers']>,
+  'email' | 'first_name' | 'last_name' | 'campaign_id' | 'previous_email' | 'previous_role'
+> & {
+  id: string | undefined;
+  role: string | null;
+  verified: boolean;
+  two_factor_enabled: boolean;
+  deletion_scheduled_at: Date | null;
+  deactivated_at: Date | null;
+  last_active_at: Date | null;
+  created_at: Date | null;
+  updated_at: Date | null;
+  avatar_file_id: string | null;
+};
+
 export class AuthUsersRepo extends BaseRepository<'authusers'> {
   constructor() {
     super('authusers');
@@ -80,7 +97,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
   public override async getAllWithCounts(
     input: { tenant_id: string; options?: QueryParams<'authusers'> },
     trx?: Transaction<Models>,
-  ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
+  ): Promise<{ rows: AuthUserListRow[]; count: number }> {
     const options: JoinedQueryParams = (input.options as JoinedQueryParams) ?? {};
     const tenantId = input.tenant_id;
     const searchStr = this.normalizeSearch(typeof options.searchStr === 'string' ? options.searchStr : undefined);
@@ -136,6 +153,8 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
         'authusers.last_name',
         'authusers.role',
         'authusers.campaign_id',
+        'authusers.previous_email',
+        'authusers.previous_role',
         'authusers.verified',
         'authusers.two_factor_enabled',
         'authusers.deletion_scheduled_at',
@@ -182,12 +201,16 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
       .limit(page.limit)
       .execute();
 
-    const rows = rowsRaw.map((row: any) => ({
+    // The return type makes a field that is left out here an error (G1-3).
+    const rows = rowsRaw.map((row: any): AuthUserListRow => ({
       id: row.id != null ? String(row.id) : undefined,
       email: row.email ?? '',
       first_name: row.first_name ?? '',
       last_name: row.effective_last_name ?? row.profile_last_name ?? row.last_name ?? '',
       role: row.role != null ? String(row.role) : null,
+      campaign_id: row.campaign_id != null ? String(row.campaign_id) : null,
+      previous_email: row.previous_email ?? null,
+      previous_role: row.previous_role ?? null,
       verified: this.toBoolean(row.verified),
       two_factor_enabled: this.toBoolean(row.two_factor_enabled),
       deletion_scheduled_at: row.deletion_scheduled_at ?? null,

@@ -70,6 +70,21 @@ export function assertWithinRateLimit(key: string, limit: number, windowMs: numb
   if (hits.length >= limit) throw tooManyRequests(hits[hits.length - limit] ?? now, windowMs, now);
 }
 
+/**
+ * Like {@link isRateLimited}, but a refused request is not recorded. For a limit that many people share:
+ * phones that keep asking by themselves would otherwise keep every one of them refused.
+ */
+export function isRateLimitedCountingAccepted(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
+  return hits.length >= limit || isRateLimited(key, limit, windowMs);
+}
+
+/** Take the newest hit off the count again. For {@link takeSharedAttempt} in durable-rate-limiter.ts. */
+export function forgetNewestHit(key: string): void {
+  store.get(key)?.pop();
+}
+
 function tooManyRequests(oldestHit: number, windowMs: number, now: number): TooManyRequestsError {
   const retryAfterSec = Math.ceil((oldestHit + windowMs - now) / 1000);
   return new TooManyRequestsError(`Too many requests. Retry in ${retryAfterSec} seconds.`, { retryAfterSec });

@@ -48,34 +48,21 @@
       <pc-card title="Profile" subtitle="Their name appears on tasks, notes and the Activity log.">
         <form class="space-y-4" (submit)="save($event)" novalidate>
           <div class="grid gap-4 sm:grid-cols-2">
-            <pc-input
-              id="first_name"
-              label="First name"
-              [formField]="form.first_name"
-              autocomplete="given-name"
-            ></pc-input>
-            <pc-input
-              id="last_name"
-              label="Last name"
-              [formField]="form.last_name"
-              autocomplete="family-name"
-            ></pc-input>
+            <pc-input id="first_name" label="First name" [formField]="form.first_name" autocomplete="off"></pc-input>
+            <pc-input id="last_name" label="Last name" [formField]="form.last_name" autocomplete="off"></pc-input>
             <div class="sm:col-span-2">
               <pc-input
                 id="email"
                 label="Email address"
                 type="email"
                 [formField]="form.email"
-                autocomplete="email"
+                autocomplete="off"
+                [hint]="
+                  emailLock() ||
+                  'Email is how they sign in. Changing it sends a confirmation to the new address first.'
+                "
               ></pc-input>
-              <!-- Locked email explains itself (§2). The server refuses the change either way. -->
-              @if (emailLock(); as reason) {
-              <p id="user-email-lock-reason" class="mt-1 text-xs text-warning">{{ reason }}</p>
-              } @else {
-              <p class="mt-1 text-xs text-base-content/50">
-                Email is how they sign in. Changing it sends a confirmation to the new address first.
-              </p>
-              }
+              <!-- The hint explains a locked email (§2). The server refuses the change either way. -->
             </div>
           </div>
 
@@ -187,7 +174,7 @@
             (change)="changeRole($event)"
           >
             @for (r of roleChoices(); track r) {
-            <option [value]="r" [selected]="r === detail()?.role">{{ roleLabelFor(r) }}</option>
+            <option [value]="r" [selected]="r === targetRole()">{{ roleLabelFor(r) }}</option>
             }
           </select>
           <p class="mt-1 text-xs text-base-content/50">Applies immediately. No save needed.</p>

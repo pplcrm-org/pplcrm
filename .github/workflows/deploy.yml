@@ -69,8 +69,10 @@ jobs:
           K: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
           if [ -n "$K" ]; then
-            find dist/apps/frontend/browser dist/apps/companion/browser -name '*.js' -print0 \
+            find dist/apps/frontend/browser -name '*.js' -print0 \
               | xargs -0 perl -pi -e 's/__PPLCRM_MAPS_KEY__/$ENV{K}/g'
+            # Phones keep the companion's scripts by name, so here the scripts with the key are renamed too.
+            node tools/deploy/inject-maps-key.mjs dist/apps/companion/browser
             echo "Injected maps key into $(grep -rl "$K" dist/apps/frontend/browser dist/apps/companion/browser | wc -l | tr -d ' ') file(s)."
           else
             echo "::warning::VITE_GOOGLE_MAPS_API_KEY secret is empty — maps will render as grey placeholders."

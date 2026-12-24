@@ -1,7 +1,14 @@
 import { randomBytes } from 'crypto';
 import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
-import { DEFAULT_AUTH_ROLE, MAX_PAGE_SIZE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
+import {
+  DEFAULT_AUTH_ROLE,
+  MAX_PAGE_SIZE,
+  effectiveAuthRole,
+  isAuthRole,
+  isEmailChangePending,
+  isPrivilegedRole,
+} from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, InviteAuthUserType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { signedFileDownloadUrl } from '../../../lib/signed-download';
@@ -46,7 +53,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (!user) throw new NotFoundError('User not found');
     const authUser = user as AuthUsersType;
 
-    if (callerRole === 'admin' && authUser.role === 'owner') {
+    if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot deactivate owner accounts.');
     }
     if (authUser.deactivated_at) {
@@ -67,7 +74,7 @@ export class AuthUserAdminService extends AuthServiceBase {
       // Deactivation takes effect immediately, not at next token expiry.
       await this.sessions.deleteByUserId(targetId, auth.tenant_id, trx);
 
-      if (authUser.role === 'owner' || authUser.previous_role === 'owner') {
+      if (effectiveAuthRole(authUser) === 'owner') {
         await this.ensureAtLeastOneOwner(auth.tenant_id, trx, targetId);
       }
 
@@ -108,7 +115,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     // A tombstoned row is not an account — its identity is gone; clearing deactivated_at would
     // resurrect a credential-less shell. The grid hides tombstones, so guard the endpoint too.
     if (authUser.deleted_at) throw new NotFoundError('User not found');
-    if (callerRole === 'admin' && authUser.role === 'owner') {
+    if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot reactivate owner accounts.');
     }
     if (!authUser.deactivated_at && !authUser.deletion_scheduled_at) {
@@ -168,11 +175,17 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (!user) throw new NotFoundError('User not found');
     const authUser = user as AuthUsersType;
 
-    if (callerRole === 'admin' && authUser.role === 'owner') {
+    if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot resend invitations for owners.');
     }
     if (authUser.verified) {
       throw new BadRequestError('This user has already activated their account.');
+    }
+    // Unverified, but not an invitation: a new one would replace the password they use now.
+    if (isEmailChangePending(authUser)) {
+      throw new BadRequestError(
+        'This user already has an account and has changed their email address. Ask them to open the link we sent to the new address, or to undo the change on their Profile page.',
+      );
     }
     if (authUser.deactivated_at) {
       throw new BadRequestError('This account is deactivated. Reactivate it before resending the invitation.');
@@ -232,7 +245,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (!user) throw new NotFoundError('User not found');
     const authUser = user as AuthUsersType;
 
-    if (callerRole === 'admin' && authUser.role === 'owner') {
+    if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot trigger password resets for owners.');
     }
 
@@ -284,7 +297,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const authUser = user as AuthUsersType;
     if (authUser.deleted_at) throw new NotFoundError('User not found');
 
-    if (callerRole === 'admin' && authUser.role === 'owner') {
+    if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot delete owner accounts.');
     }
 
@@ -498,9 +511,12 @@ export class AuthUserAdminService extends AuthServiceBase {
     return { plan, seatLimit: limits.seats, seatsUsed: Number(seatRow?.cnt ?? 0) };
   }
 
+  /**
+   * A whole user record, which holds the mobile number, the previous email address and the notification
+   * settings: for admins, owners and the user themselves. Everyone else has `getUsersList`.
+   */
   public async getUserById(auth: IAuthKeyPayload, id: string) {
-    const callerRole = auth.role;
-    if (callerRole === 'user' && auth.user_id !== String(id)) {
+    if (!isPrivilegedRole(auth.role) && String(auth.user_id) !== String(id)) {
       throw new ForbiddenError('You do not have permission to view this user.');
     }
 
@@ -524,6 +540,9 @@ export class AuthUserAdminService extends AuthServiceBase {
     });
     return result.rows.map((row) => ({
       ...this.sanitizeUser(row),
+      // All staff can read this list. A colleague's waiting email change is shown on the Users pages only.
+      previous_email: null,
+      previous_role: null,
       avatar_url: row['avatar_file_id'] ? signedFileDownloadUrl(String(row['avatar_file_id']), auth.tenant_id) : null,
     }));
   }

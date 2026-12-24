@@ -4,8 +4,9 @@
  *
  *   node tools/deploy/check-migration-names.mjs [branch]
  *
- * verify.yml runs this on every pull request. Run it yourself before a push straight to main (after
- * `git fetch`), and after a `git revert`. Files that are not committed yet are checked too.
+ * verify.yml runs this on every pull request, and on a push to main with the commit that main had before
+ * it. Run it yourself before a push straight to main (after `git fetch`), and after a `git revert`, to
+ * find out earlier. Files that are not committed yet are checked too.
  *
  * Main is what production has run. The migration runner stops a release in two cases, and the other
  * checks see neither of them, because they start from an empty database:
@@ -13,7 +14,9 @@
  * - a new migration sorts before one that has already run (a file brought back after it was removed from
  *   main is not new);
  * - a migration that has already run is gone or has another name. The one exception is a new baseline
- *   (see "Re-squashing" in the pplcrm-migrations skill), which changes schema.sql.
+ *   (see "Re-squashing" in the pplcrm-migrations skill), which changes schema.sql. A migration that came
+ *   to main out of order may get a later name, with the same content: that is the repair when it stopped a
+ *   release.
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -56,6 +59,33 @@ function namesRemovedFrom(branch) {
   );
 }
 
+/**
+ * True when `name` sorted before a migration that `branch` already had when it was added. The runner
+ * refuses such a migration if production had run the other one by then, and a later name is the repair.
+ * It does not prove that the migration never ran: migrations that come to main in one push run together.
+ */
+function cameOutOfOrder(name, branch) {
+  const additions = ['--first-parent', '--diff-merges=first-parent', '--no-renames', '--diff-filter=A', '--no-patch'];
+  const file = `${FOLDER}/${name}.ts`;
+  // The first time: a file that was brought back later has run.
+  const added = git(['log', ...additions, '--format=%H', branch, '--', file])
+    .output.split('\n')
+    .at(-1);
+  if (!added) return false;
+  const parent = git(['rev-parse', '--verify', '--quiet', `${added}^`], [1]).output;
+  const lastBefore = parent === '' ? undefined : namesIn(parent).at(-1);
+  return lastBefore !== undefined && name < lastBefore;
+}
+
+/** True when a migration that is not in `commit` has exactly the content that `name` has there. */
+function hasNewName(name, here, commit) {
+  const before = namesIn(commit);
+  const content = git(['rev-parse', `${commit}:${FOLDER}/${name}.ts`]).output;
+  return here.some(
+    (other) => !before.includes(other) && git(['hash-object', `${FOLDER}/${other}.ts`]).output === content,
+  );
+}
+
 function findProblems(branch) {
   const onBranch = namesIn(branch);
   const last = onBranch.at(-1);
@@ -74,8 +104,13 @@ function findProblems(branch) {
   if (!isNewBaseline) {
     for (const name of namesIn(start)) {
       if (here.includes(name)) continue;
+      const outOfOrder = cameOutOfOrder(name, start);
+      if (outOfOrder && hasNewName(name, here, start)) continue;
       problems.push(
-        `${name} is on ${branch}, and was removed or renamed here. Put the file back; to undo what it did, add a new migration.`,
+        `${name} is on ${branch}, and was removed or renamed here. Put the file back; to undo what it did, add a new migration.` +
+          (outOfOrder
+            ? ' If it stopped a release because it sorts too early, give it a later name and keep its content.'
+            : ''),
       );
     }
   }

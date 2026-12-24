@@ -15,7 +15,14 @@
   }
 
   <!-- Summary stats. Hidden after a failed load: zeros derived from nothing read are not facts. -->
-  @if (!loadFailed()) {
+  @if (!loadFailed() && !_loading.loaded()) {
+  <!-- Pledges that have not arrived are not zero pledges: hold the place of the three tiles. -->
+  <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6" aria-hidden="true">
+    @for (tile of [1, 2, 3]; track tile) {
+    <div class="skeleton h-22 w-full"></div>
+    }
+  </div>
+  } @else if (!loadFailed()) {
   <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
       <div class="stat-title text-xs">Active pledges</div>

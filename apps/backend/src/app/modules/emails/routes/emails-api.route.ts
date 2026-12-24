@@ -1,7 +1,7 @@
 import { Client } from '@microsoft/microsoft-graph-client';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
+import { ALL_FOLDERS, MAX_EMAIL_ATTACHMENTS, outboundProvider } from '../../../../../../../libs/common/src/lib/emails';
 import { MAX_EMAIL_FIELD_BYTES, SaveDraftObj } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import type { FastifyBaseLogger, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import type { Insertable, Kysely, Transaction } from 'kysely';
@@ -11,14 +11,14 @@ import { isPrivilegedRole } from '../../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError } from '../../../errors/app-errors';
 import { authenticateRest } from '../../../lib/rest-auth';
 import { EmailsController } from '../controller';
-import { assertDraftInCampaign, assertMailInCampaign } from '../inbox-campaign-scope';
+import { assertMailInCampaign, campaignForAnswer } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../../lib/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { requestFailureText } from '../../../lib/failure-text';
 import { attachmentDisposition } from '../../../lib/download-headers';
-import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
+import { sanitizeComposedHtml } from '../../../lib/mail/sanitize-util';
 import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
@@ -96,6 +96,8 @@ export function draftNote(draftId: string | null, hadAttachments: boolean): stri
 
 /** Error code on the 413 the send route returns, so the client can tell it apart. */
 const TOO_LARGE_CODE = 'FST_REQ_FILE_TOO_LARGE';
+/** The upload parser's error for more files than the limit it was given. */
+const TOO_MANY_FILES_CODE = 'FST_FILES_LIMIT';
 
 /**
  * A Message-ID for mail we compose, placed on the outgoing message and stored with our copy so
@@ -763,7 +765,11 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     let totalAttachmentBytes = 0;
     try {
       for await (const part of req.parts({
-        limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES, fieldSize: MAX_EMAIL_FIELD_BYTES },
+        limits: {
+          fileSize: MAX_TOTAL_ATTACHMENT_BYTES,
+          fieldSize: MAX_EMAIL_FIELD_BYTES,
+          files: MAX_EMAIL_ATTACHMENTS,
+        },
       })) {
         if (part.type === 'file') {
           const chunks: Buffer[] = [];
@@ -782,20 +788,27 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       }
     } catch (err) {
       if (err instanceof Error && 'code' in err && err.code === TOO_LARGE_CODE) return tooLarge();
+      if (err instanceof Error && 'code' in err && err.code === TOO_MANY_FILES_CODE) {
+        return reply.status(413).send({
+          status: 'error',
+          code: TOO_MANY_FILES_CODE,
+          message: `One email can carry up to ${MAX_EMAIL_ATTACHMENTS} attachments. Remove some and send again.`,
+        });
+      }
       throw err;
     }
 
     // §15 — the active campaign context is sent by the client; the outbound
     // mail and the mailbox it is dispatched through both belong to it.
-    const campaignId = fields.campaignId ? String(fields.campaignId) : null;
-    if (!campaignId) {
+    const requestedCampaignId = fields.campaignId ? String(fields.campaignId) : null;
+    if (!requestedCampaignId) {
       return reply.status(400).send({ status: 'error', message: 'Missing campaign context.' });
     }
 
     // Campaigns §15 — Editors/Viewers are pinned to their admin-assigned campaign
     // (office when unassigned); only admins/owners may dispatch mail through
     // another campaign's mailbox.
-    if (!isPrivilegedRole(authResult.auth.role) && campaignId !== authResult.auth.campaign_pin) {
+    if (!isPrivilegedRole(authResult.auth.role) && requestedCampaignId !== authResult.auth.campaign_pin) {
       return reply.status(403).send({ status: 'error', message: 'You can only send from your assigned campaign.' });
     }
 
@@ -806,7 +819,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     const ccList = parseRecipientField(fields.cc, 'cc');
     const bccList = parseRecipientField(fields.bcc, 'bcc');
     const subject = fields.subject || '';
-    const html = sanitizeHtml(fields.html || '');
+    const html = sanitizeComposedHtml(fields.html);
     // The composer's own draft, if it has one: a failed send updates it instead of adding another.
     const composerDraftId = fields.draftId && /^\d+$/.test(fields.draftId) ? fields.draftId : undefined;
     // The email a Reply / Reply all answers, so this one joins its conversation.
@@ -818,6 +831,19 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       : forwardOfEmailId
         ? { emailId: forwardOfEmailId, kind: 'forward' }
         : undefined;
+    // An answer belongs to the campaign of the email it answers, also when another one is selected.
+    const campaignId = await campaignForAnswer(db, {
+      tenant_id: tenantId,
+      pin: authResult.auth.campaign_pin,
+      campaign_id: requestedCampaignId,
+      email_id: answerTarget?.emailId,
+    }).catch((err: unknown) => {
+      if (err instanceof ForbiddenError) return null;
+      throw err;
+    });
+    if (campaignId === null) {
+      return reply.status(403).send({ status: 'error', message: 'You can only send from your assigned campaign.' });
+    }
     /** Marks the original once the provider has accepted this email; see answer-marker.ts. */
     const markAnswered = () =>
       answerTarget
@@ -846,26 +872,22 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     if (!hasMsConnected && !hasGoogleConnected) {
       return reply.status(400).send({
         status: 'error',
-        message: 'No email dispatch method configured. Please connect a Microsoft or Google account.',
+        // The selected campaign can have a mailbox while the campaign of the answered email has none.
+        message: answerTarget
+          ? 'The campaign that this email belongs to has no connected mailbox, so your message was not sent. ' +
+            'An Admin or Owner can select that campaign and connect a mailbox under Email sync in the workspace settings.'
+          : 'No email dispatch method configured. Please connect a Microsoft or Google account.',
       });
     }
 
-    // Determine send method prioritizing matching address
-    let sendMethod: 'ms' | 'google' = 'ms';
-    if (hasMsConnected && hasGoogleConnected) {
-      if (googleToken?.google_email?.toLowerCase() === fromEmail.toLowerCase()) {
-        sendMethod = 'google';
-      } else {
-        sendMethod = 'ms';
-      }
-    } else if (hasMsConnected) {
-      sendMethod = 'ms';
-    } else if (hasGoogleConnected) {
-      sendMethod = 'google';
-    }
+    const sendMethod = outboundProvider({
+      google: hasGoogleConnected,
+      ms: hasMsConnected,
+      googleEmail: googleToken?.google_email,
+      userEmail: fromEmail,
+    });
 
-    // The email being answered: only one in this send's own campaign counts. Anything else sends
-    // without threading, the same as a new email, so the answer says nothing about other campaigns.
+    // The email being answered. One that no longer exists sends without threading, like a new email.
     const replyOriginal = replyTarget
       ? await loadReplyOriginal(db, tenantId, campaignId, replyTarget.emailId)
       : undefined;
@@ -1236,11 +1258,8 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     if (!isPrivilegedRole(role) && draft.campaignId !== campaign_pin) {
       throw new ForbiddenError('You can only work in your assigned campaign.');
     }
-    if (draft.id) {
-      await assertDraftInCampaign(BaseRepository.dbInstance, { tenant_id, pin: campaign_pin, id: draft.id });
-    }
 
-    const saved = await emails.saveDraft(tenant_id, draft.campaignId, user_id, {
+    const content = {
       id: draft.id,
       to_list: draft.to,
       cc_list: draft.cc ?? [],
@@ -1248,7 +1267,8 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       subject: draft.subject,
       body_html: draft.html,
       answering: draft.answering,
-    });
+    };
+    const saved = await emails.saveDraft(tenant_id, draft.campaignId, user_id, content, campaign_pin);
     return reply.jsendSuccess({ id: String(saved.id) });
   });
 

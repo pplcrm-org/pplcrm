@@ -1,4 +1,5 @@
 import { ForbiddenError, UnauthorizedError } from '../../../errors/app-errors';
+import { assertWithinRateLimit, isRateLimited } from '../../../lib/rate-limiter';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import { CompanionSessionsRepo } from '../repositories/companion-sessions.repo';
@@ -32,6 +33,20 @@ export interface CompanionSessionServiceDeps {
 }
 
 /**
+ * Data requests one device may make per minute. A phone with its turf open sends about two, plus those
+ * that open a turf and send results. Counted for a known session, so nobody can use up another's.
+ */
+const MAX_REQUESTS_PER_DEVICE = 120;
+const DEVICE_WINDOW_MS = 60_000;
+
+/** Refused requests are not recorded, because the phone tries again by itself. */
+function assertDeviceWithinLimit(sessionId: string): void {
+  const key = `companion-session:${sessionId}`;
+  assertWithinRateLimit(key, MAX_REQUESTS_PER_DEVICE, DEVICE_WINDOW_MS);
+  isRateLimited(key, MAX_REQUESTS_PER_DEVICE, DEVICE_WINDOW_MS);
+}
+
+/**
  * The two checks that decide whether a volunteer's device may see data. The canvassing module calls
  * them on every companion data request; `CompanionAccessController` delegates its methods of the
  * same names here.
@@ -51,7 +66,8 @@ export class CompanionSessionService {
    * The guard every companion data endpoint calls: validates the device
    * session, that it belongs to the link's volunteer, and that the volunteer
    * is approved. Throws UnauthorizedError (no/invalid session — the gate
-   * re-verifies) or ForbiddenError (valid session, not approved).
+   * re-verifies), ForbiddenError (valid session, not approved) or
+   * TooManyRequestsError (this device asked too often).
    */
   public async requireSession(
     sessionToken: string | null | undefined,
@@ -63,6 +79,7 @@ export class CompanionSessionService {
     const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
     if (!session || session.tenant_id !== link.tenant_id) throw new UnauthorizedError('Verification required.');
     if (session.revoked_at || session.expires_at < new Date()) throw new UnauthorizedError('Verification required.');
+    assertDeviceWithinLimit(session.id);
 
     const volunteer = await this.volunteersRepo.findById({ tenant_id: link.tenant_id, id: session.volunteer_id });
     if (!volunteer || volunteer.person_id !== link.volunteer_person_id) {
@@ -100,6 +117,7 @@ export class CompanionSessionService {
     const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
     if (!session) throw new UnauthorizedError('Verification required.');
     if (session.revoked_at || session.expires_at < new Date()) throw new UnauthorizedError('Verification required.');
+    assertDeviceWithinLimit(session.id);
     bindRequestTenant(session.tenant_id);
 
     const volunteer = await this.volunteersRepo.findById({

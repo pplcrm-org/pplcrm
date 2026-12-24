@@ -302,10 +302,12 @@ describe('CutTurfsDialog', () => {
       expect(text).toContain('never crosses a boundary line');
     });
 
-    it('says the map does not apply to this campaign when maps exist but the cut is unbounded', async () => {
+    it('gives the possible reasons when maps exist but the cut is unbounded', async () => {
       const text = await renderedText({ bounded: false, hasMap: true });
 
       expect(text).toContain('does not apply to this campaign');
+      expect(text).toContain('none of these doors is in one of its areas');
+      expect(text).toContain('have not been matched to it yet');
       expect(text).not.toContain('never crosses a boundary line');
     });
 

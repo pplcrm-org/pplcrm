@@ -5,6 +5,7 @@ import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { GrainTabs } from '@frontend/shared/components/grain-tabs/grain-tabs';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { PersonsService } from '../../persons/services/persons-service';
@@ -35,7 +36,7 @@ import { CompaniesService } from '../services/companies-service';
         [addRoute]="'add'"
         [totalSentence]="totalSentence()"
         (importCSV)="openImportWizard()"
-        (rowsDeleted)="onRowsDeleted()"
+        (reloading)="reloadTotals()"
         plusIcon="add-company"
         i18n-plusIcon
       >
@@ -68,8 +69,8 @@ export class CompaniesGrid {
 
   private readonly grainTabs = viewChild(GrainTabs);
 
-  /** Deletes change the header counts — re-query the grain sentence and tab totals. */
-  protected onRowsDeleted(): void {
+  /** The grid loads its rows again: read the grain sentence and the tab totals again too. */
+  protected reloadTotals(): void {
     void this.loadGrainSentence();
     this.grainTabs()?.reloadCounts();
   }
@@ -81,12 +82,16 @@ export class CompaniesGrid {
     void this.loadGrainSentence();
   }
 
+  private readonly sentenceGuard = createRequestGuard();
+
   private async loadGrainSentence(): Promise<void> {
+    const isCurrent = this.sentenceGuard.begin();
     try {
       const [people, companies] = await Promise.all([
         this.personsService.countWithCompany(),
         this.companiesService.count(),
       ]);
+      if (!isCurrent()) return;
       const fmt = new Intl.NumberFormat();
       const peopleText = people === 1 ? '1 person' : `${fmt.format(people)} people`;
       const companiesText = companies === 1 ? '1 company' : `${fmt.format(companies)} companies`;

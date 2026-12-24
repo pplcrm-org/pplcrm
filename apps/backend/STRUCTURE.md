@@ -58,6 +58,7 @@ apps/
           2026-12-23-r12-k-invited-user-last-names.ts
           2026-12-23-r12-z100924-donation-lost-disputes.ts
           2026-12-24-drop-unused-search-indexes.ts
+          2026-12-25-sending-resumed-at.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -101,6 +102,7 @@ apps/
               README.md
             boundary-jobs.ts
             boundary-match.ts
+            boundary-set-order.ts
             boundary-store.ts
             geocode-address.ts
             geocode-cache.ts
@@ -134,11 +136,13 @@ apps/
             wiped-tenant-queue.ts
             worker.ts
           mail/
+            address-list.ts
             automation-email-check.ts
             automation-render.ts
             disposable-email-domains.ts
             email-verifier.service.ts
             from-address-policy.ts
+            html-limits.ts
             logo-asset.ts
             mentions-util.ts
             newsletter-mail.service.ts
@@ -178,6 +182,7 @@ apps/
             stripe-invoice-fixtures.ts
           address-normalize.ts
           all-tenants-connection.ts
+          api-access.ts
           api-key.ts
           append-note.ts
           auth-util.ts
@@ -213,6 +218,7 @@ apps/
           newsletter-images.ts
           oauth-callback-limit.ts
           oauth-state.ts
+          one-at-a-time.ts
           outbound-url-guard.ts
           paging.ts
           password-hash.ts
@@ -229,6 +235,7 @@ apps/
           request-logging.ts
           request-scope.ts
           rest-auth.ts
+          run-again.ts
           savepoint.ts
           scheduled-newsletters.ts
           secret-crypto.ts
@@ -244,6 +251,7 @@ apps/
           tag-rules.ts
           tenant-context.ts
           tenant-members.ts
+          time-limit.ts
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
@@ -591,6 +599,7 @@ apps/
               newsletter-service.base.ts
               newsletter-statistics.ts
             controller.ts
+            newsletter-files.ts
             pause-notifications.ts
             preflight.service.ts
             send-guards.ts

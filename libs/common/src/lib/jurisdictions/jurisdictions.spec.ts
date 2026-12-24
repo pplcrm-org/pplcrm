@@ -5,6 +5,7 @@ import {
   JURISDICTION_IDS,
   US_AT_LARGE_CONGRESSIONAL_STATES,
   US_STATES,
+  censusStateCode,
   isJurisdictionId,
   regionsForCountry,
   seatLabelFor,
@@ -267,6 +268,14 @@ describe('regions', () => {
     expect(regionsForCountry('GB')).toEqual([]);
     expect(regionsForCountry(null)).toEqual([]);
     expect(regionsForCountry(undefined)).toEqual([]);
+  });
+
+  it('knows the two digits that start the area codes of every state on the published maps', () => {
+    const codes = US_STATES.map((state) => censusStateCode(state.code));
+    expect(new Set(codes).size).toBe(50);
+    for (const code of codes) expect(code).toMatch(/^\d{2}$/);
+    expect([censusStateCode('OH'), censusStateCode('TX')]).toEqual(['39', '48']);
+    expect([censusStateCode('ON'), censusStateCode(null)]).toEqual([null, null]);
   });
 
   /**

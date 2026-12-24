@@ -152,8 +152,8 @@ export class CutTurfsDialog implements OnInit {
    * This flag never decides whether a cut will be bounded — the preview's own `bounded` field,
    * resolved by the server for this cut, decides that. It plays two smaller parts: `false` shows
    * the up-front "no map yet" note (provable: with no boundary set on file, these turfs will
-   * certainly be unbounded), and `true` lets an unbounded preview say the more useful thing —
-   * that the map the workspace holds does not apply to this campaign's office.
+   * certainly be unbounded), and `true` lets an unbounded preview give the reasons why the map the
+   * workspace holds is not followed: another office, no area at these doors, or not matched yet.
    */
   protected readonly hasBoundaryMap = signal<boolean | null>(null);
 

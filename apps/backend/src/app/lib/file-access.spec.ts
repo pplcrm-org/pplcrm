@@ -36,6 +36,7 @@ const FILES = [
   'imageX',
   'imageY',
   'receiptX',
+  'replacedReceiptPdf',
   'team',
   'avatar',
   'editorUpload',
@@ -172,6 +173,11 @@ beforeAll(async () => {
     amount_cents: 100,
     eligible_cents: 100,
     issuer_snapshot: '{}',
+  });
+  // The first PDF of a cancelled receipt: the receipt points at a newer one. The Editor recorded the gift.
+  await file('replacedReceiptPdf', {
+    storage_key: `receipts/${tenantId}/${rand()}.pdf`,
+    uploaded_by: callers.editorX.userId,
   });
   await file('team', { entity_type: 'team', entity_id: await insert('teams', { ...audit, name: 'Team' }) });
   await insert('profiles', { ...audit, auth_id: admin.userId, avatar_file_id: await file('avatar') });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { NewslettersController } from '../../modules/newsletters/controller';
 import { recomputeNewsletterStatistics } from '../../modules/newsletters/services/newsletter-statistics';
 import { handlePruneNewsletterEvents } from './newsletter.handlers';
 
@@ -175,6 +176,12 @@ describe('newsletter totals after old events are pruned', () => {
         { url: 'https://example.org/new', clicks: 1 },
       ],
     });
+  });
+
+  it('does not count a spam complaint as an unsubscribe in the report', async () => {
+    await sendAndPrune();
+    const report = await new NewslettersController().getReport(tenantId, newsletterId);
+    expect([report.unsubscribes.total, report.spam_reports.total]).toEqual([1, 1]);
   });
 
   it('keeps a temporary bounce apart from a permanent one', async () => {

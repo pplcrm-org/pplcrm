@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CSV_PARSER_FIXTURES, csvFixtureRowsAsObjects } from '../../../../common/src/lib/testing/csv-parser-fixtures';
+import { CSV_PARSER_FIXTURES } from '../../../../common/src/lib/testing/csv-parser-fixtures';
 import { detectDelimiter, parseCsvText } from './csv.worker';
 
 /**
@@ -19,7 +19,7 @@ describe('browser CSV parser vs the shared browser/server fixtures', () => {
 
       const { headers, rows } = parseCsvText(fixture.text);
       expect(headers).toEqual(fixture.headers);
-      expect(rows).toEqual(csvFixtureRowsAsObjects(fixture));
+      expect(rows).toEqual(fixture.rows);
     });
   }
 });

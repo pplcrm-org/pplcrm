@@ -55,6 +55,7 @@ const setupTestBed = async (mode: 'new' | 'edit') => {
 
   mockPersonsSvc = {
     getPeopleInHousehold: vi.fn().mockResolvedValue([]),
+    triggerRefresh: vi.fn(),
   };
 
   mockTagsSvc = {
@@ -340,28 +341,30 @@ describe('HouseholdForm', () => {
       await mockHouseholdsSvc.update.mock.results[0].value;
       fixture.detectChanges();
 
-      expect(mockHouseholdsSvc.update).toHaveBeenCalledWith('123', {
-        home_phone: '555-555-5555',
-        street_num: '1600',
-        street1: 'Amphitheatre Pkwy',
-        street2: '',
-        apt: 'Suite 100',
-        city: 'Mountain View',
-        state: 'CA',
-        zip: '94043',
-        country: 'US',
-        notes: 'Updated Google HQ Note',
-        formatted_address: '1600 Amphitheatre Pkwy, Mountain View, CA',
-        type: 'street_address',
-        lat: 37.422,
-        lng: -122.084,
-      });
+      expect(mockHouseholdsSvc.update).toHaveBeenCalledWith('123', { notes: 'Updated Google HQ Note' });
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household updated.');
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
     });
 
     // Sweep records-1: the old coordinates were sent back with the new address.
     const NO_LOCATION = { lat: null, lng: null, formatted_address: null, type: null };
+
+    // G3-3: the phone and the address went back to what they were when the page was opened.
+    it('sends no phone and no address when only the notes were changed', async () => {
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, notes: 'Ring twice' }));
+      await component['save']();
+      expect(mockHouseholdsSvc.update).toHaveBeenCalledExactlyOnceWith('123', { notes: 'Ring twice' });
+    });
+
+    it('does not send the address again with the next change', async () => {
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'King St' }));
+      await component['save']();
+      component['payload'].update((prev) => ({ ...prev, home_phone: '' }));
+      await component['save']();
+      expect(mockHouseholdsSvc.update).toHaveBeenLastCalledWith('123', { home_phone: '' });
+    });
 
     it('drops the stored map position when the address is changed by hand', async () => {
       await runInit();
@@ -501,11 +504,11 @@ describe('HouseholdForm', () => {
       fixture.componentRef.setInput('id', '999');
       fixture.detectChanges();
       await fixture.whenStable();
+      expect(component['payload']()).toMatchObject({ street1: 'Second St', notes: 'the other one' });
+      component['payload'].update((p) => ({ ...p, home_phone: '555-0100' }));
       await component['save']();
 
-      expect(mockHouseholdsSvc.update.mock.calls).toEqual([
-        ['999', expect.objectContaining({ street1: 'Second St', notes: 'the other one' })],
-      ]);
+      expect(mockHouseholdsSvc.update.mock.calls).toEqual([['999', { home_phone: '555-0100' }]]);
     });
 
     it('saves nothing until that household has loaded', async () => {

@@ -1,9 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { handleSendTransactionalEmail } from '../../jobs/handlers/notifications.handlers';
 import { BaseRepository } from '../../lib/base.repo';
+import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
+import { logger } from '../../logger';
 import { AuthController } from './controller';
 import { AuthRouter } from './trpc.router';
 
@@ -165,11 +168,32 @@ describe('which owner is told', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    await db.updateTable('tenants').set({ paused_at: null }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ paused_at: null, deletion_scheduled_at: null })
+      .where('id', '=', tenantId)
+      .execute();
   });
 
-  it('writes to an active owner about undoing a deletion or a pause', async () => {
-    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+  type QueuedMail = { type?: string; to?: string; subject?: string; tenant_id?: string; audience?: 'account' };
+  const queuedMail = async (): Promise<QueuedMail[]> => {
+    const jobs: { payload: QueuedMail }[] = await db
+      .selectFrom('background_jobs')
+      .select('payload')
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id')
+      .execute();
+    return jobs.map((job) => job.payload).filter((payload) => payload.type === 'send-transactional-email');
+  };
+
+  // G1-8: the emails were sent after the change was saved, and a failed email was reported as a failed
+  // change. They are queued with the change now, so the mail service is not called here at all.
+  beforeEach(async () => {
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+    vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockRejectedValue(new Error('mail service is down'));
+  });
+
+  it('writes to an active owner about undoing a deletion or a pause, also while no mail can be sent', async () => {
     const closed = { deletion_scheduled_at: new Date(Date.now() + 60 * 60 * 1000), paused_at: new Date() };
     const close = () => db.updateTable('tenants').set(closed).where('id', '=', tenantId).execute();
     await signInEveryone();
@@ -183,12 +207,15 @@ describe('which owner is told', () => {
       token: new AuthController().makeDeletionCancelToken(tenantId),
     });
 
-    const owner = mailTo(users.owner);
-    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([owner, owner, owner]);
+    const to = mailTo(users.owner);
+    expect(await queuedMail()).toEqual([
+      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account deletion was canceled' }),
+      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account has been reactivated' }),
+      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account deletion was canceled' }),
+    ]);
   });
 
   it('writes to the owner who asked, when there is an earlier owner', async () => {
-    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
     // Ids from rand() are below 110000010, so this owner comes after the other one.
     const second = String(200000000 + Math.floor(Math.random() * 1000000));
     await addUser(second, 'owner');
@@ -198,15 +225,27 @@ describe('which owner is told', () => {
     };
 
     await (await asSecond()).pauseTenant();
-    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([mailTo(second)]);
-
     await (await asSecond()).scheduleTenantDeletion({ reauth: { method: 'password', password: PASSWORD } });
-    const jobs: { payload: { type?: string; to?: string } }[] = await db
-      .selectFrom('background_jobs')
-      .select('payload')
-      .where('tenant_id', '=', tenantId)
-      .orderBy('id', 'desc')
-      .execute();
-    expect(jobs.find((job) => job.payload.type === 'send-transactional-email')?.payload.to).toBe(mailTo(second));
+    expect((await queuedMail()).map((mail) => mail.to)).toEqual([mailTo(second), mailTo(second)]);
+  });
+
+  it('the email about a pause is one that a paused or suspended workspace may still send', async () => {
+    await signInEveryone();
+    await as('owner').pauseTenant();
+    const [mail] = await queuedMail();
+    expect(mail).toMatchObject({ to: mailTo(users.owner), subject: 'Your account has been paused' });
+
+    await db.updateTable('tenants').set({ suspended_at: new Date() }).where('id', '=', tenantId).execute();
+    try {
+      vi.mocked(TransactionalEmailService.prototype.sendMail).mockRestore();
+      const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+      const info = vi.spyOn(logger, 'info');
+      await handleSendTransactionalEmail(mail as JobPayloadOf<'send-transactional-email'>, db);
+      // Without a mail account (as in tests) the service writes this line in the place where it sends.
+      const handedOver = info.mock.calls.filter(([, text]) => String(text).includes('Transactional Email Outbound'));
+      expect(handedOver.length + fetched.mock.calls.length).toBe(1);
+    } finally {
+      await db.updateTable('tenants').set({ suspended_at: null }).where('id', '=', tenantId).execute();
+    }
   });
 });

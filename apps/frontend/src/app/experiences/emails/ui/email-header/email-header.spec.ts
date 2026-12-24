@@ -24,9 +24,10 @@ const email = (id: string, overrides: Partial<EmailType> = {}): EmailType => ({
   ...overrides,
 });
 
-const PEOPLE: Record<string, { id: string; first_name: string; last_name: string }> = {
+const PEOPLE: Record<string, { id: string; first_name: string | null; last_name: string }> = {
   A: { id: 'p-jane', first_name: 'Jane', last_name: 'Doe' },
   B: { id: 'p-bob', first_name: 'Bob', last_name: 'Ray' },
+  S: { id: 'p-smith', first_name: null, last_name: 'Smith' },
 };
 
 // shared2-2: the header is reused for the next email, and kept the name being edited for the last one.
@@ -84,6 +85,15 @@ describe('EmailHeader name edit when the open email changes', () => {
     });
     fixture = TestBed.createComponent(EmailHeader);
     await open(email('A'));
+  });
+
+  // G4-9: a connected app can add a person with a last name only.
+  it('shows a person without a first name by the last name', async () => {
+    await open(email('S'));
+    const page: HTMLElement = fixture.nativeElement;
+    const links = [...page.querySelectorAll('a[href="/people/p-smith"]')].map((link) => link.textContent?.trim());
+    expect(links).toContain('Smith');
+    expect(page.textContent).not.toContain('null');
   });
 
   it('ends the edit, so the name typed for one sender is not offered for the next', async () => {

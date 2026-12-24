@@ -9,6 +9,7 @@ import type { MailAttachment } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../lib/storage.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { GEOCODE_PRIORITY } from '../../lib/jobs/job-claim';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 
@@ -95,12 +96,14 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
     .groupBy('type')
     .execute();
 
-  // Queue health: oldest job that is eligible to run but still pending.
+  // Queue health: oldest job that is eligible to run but still pending. Address lookups are left out:
+  // they wait on purpose while any other job is due, for hours after a large import.
   const backlog = await db
     .selectFrom('background_jobs')
     .select(sql<Date | null>`min(run_at)`.as('oldest_run_at'))
     .where('status', '=', 'pending')
     .where('run_at', '<=', now)
+    .where('priority', '>', GEOCODE_PRIORITY)
     .executeTakeFirst();
   const backlogAgeMs = backlog?.oldest_run_at ? now.getTime() - new Date(backlog.oldest_run_at).getTime() : 0;
   const backlogged = backlogAgeMs > BACKLOG_ALERT_MS;

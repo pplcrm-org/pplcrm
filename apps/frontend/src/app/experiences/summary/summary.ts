@@ -239,6 +239,8 @@ export class Summary implements OnInit {
   // LIVE KPIs (always fresh, every load)
   protected readonly unassignedOpenCount = signal(0);
   protected readonly totalOpenCount = signal(0);
+  /** Open emails of every campaign the user may see, which is what the closed counts of a window cover. */
+  private readonly statisticsOpenCount = signal(0);
   protected readonly activeContactsCount = signal(0);
   /** Raw per-user live rows (open counts + SLA breach counts); joined with the snapshot window below. */
   protected readonly userLive = signal<DashboardUserLiveRow[]>([]);
@@ -335,7 +337,7 @@ export class Summary implements OnInit {
   protected readonly resolutionRate = computed(() => {
     const win = this.selectedWindow();
     if (!win) return 0;
-    const denom = win.closedCount + this.totalOpenCount();
+    const denom = win.closedCount + this.statisticsOpenCount();
     return denom > 0 ? Math.round((win.closedCount / denom) * 100) : 0;
   });
 
@@ -452,6 +454,7 @@ export class Summary implements OnInit {
     this.statsFailed.set(false);
     this.unassignedOpenCount.set(stats.unassignedCount || 0);
     this.totalOpenCount.set(stats.totalOpenCount || 0);
+    this.statisticsOpenCount.set(stats.statisticsOpenCount || 0);
     this.userLive.set(stats.userLive ?? []);
     this.fieldStats.set(stats.field ?? null);
     this.donationsMonth.set(stats.donations ?? null);
@@ -572,16 +575,12 @@ export class Summary implements OnInit {
   }
 
   private formatHours(hours: number): string {
-    if (hours < 1) {
-      const minutes = Math.round(hours * 60);
-      return `${minutes}m`;
-    }
-    if (hours >= 24) {
-      const days = Math.floor(hours / 24);
-      const remainingHours = Math.round(hours % 24);
-      return `${days}d ${remainingHours}h`;
-    }
-    return `${hours.toFixed(1)}h`;
+    // Rounded before it is split, so that 59.7 minutes is not "60m" and 47.6 hours is not "1d 24h".
+    const minutes = Math.round(hours * 60);
+    if (minutes < 60) return `${minutes}m`;
+    if (Number(hours.toFixed(1)) < 24) return `${hours.toFixed(1)}h`;
+    const wholeHours = Math.round(hours);
+    return `${Math.floor(wholeHours / 24)}d ${wholeHours % 24}h`;
   }
 
   /** "—" when the window holds no samples (backend sends null, never a fabricated 0). */

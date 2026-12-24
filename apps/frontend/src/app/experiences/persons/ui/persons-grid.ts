@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { Component, effect, inject, input, OnInit, output, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
@@ -29,6 +29,7 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
@@ -36,11 +37,13 @@ import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { seatStatusShortLabelFor } from '../../households/services/household-areas';
+import { injectListMemberActions } from '../../lists/services/list-member-actions';
+import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { DATA_TYPE, PersonsService } from '../services/persons-service';
 
 @Component({
   selector: 'pc-persons-grid',
-  imports: [DataGrid, GrainTabs, Icon, ModalShell],
+  imports: [AddToListDialog, DataGrid, GrainTabs, Icon, ModalShell],
   templateUrl: './persons-grid.html',
   host: { class: 'block h-full' },
   providers: [
@@ -75,8 +78,8 @@ export class PersonsGrid implements OnInit {
 
   public readonly onConfirmDeleteBind = (selected: any[]) => this.confirmDelete(selected);
 
-  /** Deletes change the header counts — re-query the total sentence and grain-tab totals. */
-  protected onRowsDeleted(): void {
+  /** The grid loads its rows again: read the total sentence and the grain-tab totals again too. */
+  protected reloadTotals(): void {
     void this.loadTotalCount();
     this.grainTabs()?.reloadCounts();
   }
@@ -100,6 +103,7 @@ export class PersonsGrid implements OnInit {
       // Combined identity column: the door that opens the record. Non-editable and
       // non-hidable; first/last name remain separately editable to its right.
       field: 'name',
+      exportParts: ['first_name', 'last_name'],
       headerName: 'Name',
       editable: false,
       doorColumn: true,
@@ -119,6 +123,7 @@ export class PersonsGrid implements OnInit {
     { field: 'last_name', headerName: 'Last name', editable: true, hide: true },
     {
       field: 'address',
+      exportParts: ['street_num', 'apt', 'street1', 'street2', 'city', 'state', 'zip', 'country'],
       headerName: 'Address',
       editable: false,
       // Not a grow column — a narrow address just wraps to a second line, which reads fine.
@@ -317,8 +322,22 @@ export class PersonsGrid implements OnInit {
 
   public listId = input<string | null>(null);
 
+  /** On a list's page: the name of the list when its members are chosen by hand, null for a smart list. */
+  public staticListName = input<string | null>(null);
+  public readonly listMembersChanged = output<void>();
+
+  protected readonly listMembers = injectListMemberActions({
+    object: 'people',
+    grid: () => this.grid(),
+    inline: this.inline,
+    listId: this.listId,
+    staticListName: this.staticListName,
+    changed: () => this.listMembersChanged.emit(),
+  });
+
   /** Grain total sentence for the header (spec §5): "{n} people total". */
   protected readonly totalSentence = signal<string | null>(null);
+  private readonly totalGuard = createRequestGuard();
 
   /** Pre-filter the grid from a door link — Tags admin's PEOPLE count (`?tag=`, spec §9.1) and
    * Issues admin's PEOPLE INTERESTED count (`?issue=`, spec §9.2) both land here. Read once on
@@ -475,8 +494,10 @@ export class PersonsGrid implements OnInit {
    * status (§15), not grid segments — so only the overall total is fetched.
    */
   private async loadTotalCount(): Promise<void> {
+    const isCurrent = this.totalGuard.begin();
     try {
       const total = await this.personsService.count();
+      if (!isCurrent()) return;
       this.totalSentence.set(total === 1 ? '1 person total' : `${new Intl.NumberFormat().format(total)} people total`);
     } catch (err) {
       console.error('Failed to load total count', err);

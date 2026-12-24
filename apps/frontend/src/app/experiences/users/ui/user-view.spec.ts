@@ -107,9 +107,20 @@ describe('UserViewComponent (merged view + edit)', () => {
     await component['save']();
     // John is a verified account that is not the viewer's own, so the email is locked and is
     // left out of the save (see the email-lock tests below).
-    expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'Johnny', last_name: 'Doe' });
+    expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'Johnny' });
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('User updated');
     expect(mockUsersSvc.triggerRefresh).toHaveBeenCalled();
+  });
+
+  it('compares the next save with the last one, also when the user cannot be read again after it', async () => {
+    mockUsersSvc.getById.mockRejectedValue(new Error('offline'));
+    component['payload'].set({ email: 'john@example.com', first_name: 'Johnny', last_name: '' });
+    await component['save']();
+    expect(mockUsersSvc.update).toHaveBeenLastCalledWith('user-123', { first_name: 'Johnny', last_name: null });
+
+    component['payload'].set({ email: 'john@example.com', first_name: 'John', last_name: '' });
+    await component['save']();
+    expect(mockUsersSvc.update).toHaveBeenLastCalledWith('user-123', { first_name: 'John' });
   });
 
   // F1:ADM-9
@@ -137,10 +148,7 @@ describe('UserViewComponent (merged view + edit)', () => {
 
     mockUsersSvc.getById.mockResolvedValue(userDetail({ first_name: 'Jonathan', last_name: 'Doherty' }));
     await component['save']();
-    expect(mockUsersSvc.update).toHaveBeenLastCalledWith('user-123', {
-      first_name: 'Jonathan',
-      last_name: 'Doherty',
-    });
+    expect(mockUsersSvc.update).toHaveBeenLastCalledWith('user-123', { last_name: 'Doherty' });
     expect(component['form']().dirty()).toBe(false);
   });
 
@@ -149,8 +157,9 @@ describe('UserViewComponent (merged view + edit)', () => {
   // The server refuses anything else; the page locks the field and says why.
   describe('email lock', () => {
     const emailInput = (): HTMLInputElement => fixture.nativeElement.querySelector('input[type="email"]');
-    const lockReason = (): string | null =>
-      fixture.nativeElement.querySelector('#user-email-lock-reason')?.textContent?.trim() ?? null;
+    // What a screen reader reads with the field, so the reason must be connected to it.
+    const emailHint = (): string | undefined =>
+      fixture.nativeElement.querySelector(`#${emailInput().getAttribute('aria-describedby')}`)?.textContent?.trim();
 
     it.each([
       ['an owner', 'owner', 'user'],
@@ -165,7 +174,7 @@ describe('UserViewComponent (merged view + edit)', () => {
           'Only the account holder can change this email address, from their own profile.',
         );
         expect(emailInput().disabled).toBe(true);
-        expect(lockReason()).toBe('Only the account holder can change this email address, from their own profile.');
+        expect(emailHint()).toBe('Only the account holder can change this email address, from their own profile.');
       },
     );
 
@@ -173,23 +182,19 @@ describe('UserViewComponent (merged view + edit)', () => {
       component['payload'].set({ email: 'attacker@example.com', first_name: 'John', last_name: 'Doe' });
       await component['save']();
       expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
-      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'John', last_name: 'Doe' });
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {});
     });
 
     it.each(['user', 'viewer'])('leaves the email of an invited (unverified) %s editable', async (role) => {
       await setup(userDetail({ role, verified: false }), { id: 'current-user-id', role: 'admin' });
       expect(component['emailLock']()).toBeNull();
       expect(emailInput().disabled).toBe(false);
-      expect(lockReason()).toBeNull();
+      expect(emailHint()).toMatch(/^Email is how they sign in/);
 
       component['payload'].set({ email: 'right@example.com', first_name: 'John', last_name: 'Doe' });
       await component['save']();
       expect(mockDialogSvc.confirm).toHaveBeenCalled();
-      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {
-        email: 'right@example.com',
-        first_name: 'John',
-        last_name: 'Doe',
-      });
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { email: 'right@example.com' });
       // The new address only gets a verification link; the toast names the step that sends the invitation.
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(
         'Email updated. Use Resend invite to send the invitation to right@example.com',
@@ -199,7 +204,7 @@ describe('UserViewComponent (merged view + edit)', () => {
     it('locks the email of an invited admin and offers the exit: delete and invite again', async () => {
       await setup(userDetail({ role: 'admin', verified: false }), { id: 'current-user-id', role: 'admin' });
       expect(emailInput().disabled).toBe(true);
-      expect(lockReason()).toBe(
+      expect(emailHint()).toBe(
         "The email on an admin or owner invitation can't be edited. To use another address, delete this user and invite them again.",
       );
     });
@@ -207,7 +212,7 @@ describe('UserViewComponent (merged view + edit)', () => {
     it('does not offer an admin a delete they do not have on an invited owner', async () => {
       await setup(userDetail({ role: 'owner', verified: false }), { id: 'current-user-id', role: 'admin' });
       expect(component['canDelete']()).toBe(false);
-      expect(lockReason()).toBe(
+      expect(emailHint()).toBe(
         "The email on an owner invitation can't be edited. An owner can delete this user and invite them again.",
       );
     });
@@ -218,7 +223,7 @@ describe('UserViewComponent (merged view + edit)', () => {
         { id: 'current-user-id', role: 'admin' },
       );
       expect(emailInput().disabled).toBe(true);
-      expect(lockReason()).toBe(
+      expect(emailHint()).toBe(
         'An email change is waiting to be verified. Only the account holder can change or cancel it, from their own profile.',
       );
     });
@@ -234,11 +239,7 @@ describe('UserViewComponent (merged view + edit)', () => {
       expect(mockUsersSvc.update).not.toHaveBeenCalled();
       await TestBed.inject(ReauthService).request()?.attempt(proof);
       await saved;
-      expect(mockUsersSvc.update).toHaveBeenCalledWith(
-        'user-123',
-        { email: 'mine@example.com', first_name: 'John', last_name: 'Doe' },
-        proof,
-      );
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { email: 'mine@example.com' }, proof);
     });
   });
 
@@ -297,6 +298,44 @@ describe('UserViewComponent (merged view + edit)', () => {
     expect(component['canDelete']()).toBe(false);
     expect(component['showDeactivateAction']()).toBe(false);
     expect(component['roleLock']()).toBe("Only an owner can change an owner's role");
+  });
+
+  // G1-1 and G1-4: this account looked like an invited Viewer, so an admin was offered to delete an owner
+  // and to replace the password of a member.
+  describe('while the user confirms a new email address', () => {
+    const waiting = (previous_role: string) =>
+      userDetail({ role: 'viewer', verified: false, previous_email: 'before@example.com', previous_role });
+
+    it('shows an owner as an owner, and offers an admin nothing they may not do', async () => {
+      await setup(waiting('owner'), { id: 'current-user-id', role: 'admin' });
+      expect(component['roleLabel']()).toBe('Owner');
+      expect(component['canDelete']()).toBe(false);
+      expect(component['showDeactivateAction']()).toBe(false);
+      expect(component['roleLock']()).toBe("Only an owner can change an owner's role");
+    });
+
+    it('does not call a member invited, and does not offer to resend an invitation', async () => {
+      await setup(waiting('user'), { id: 'current-user-id', role: 'admin' });
+      expect(component['status']()?.label).toBe('Confirming new email');
+      expect(component['lastActiveLabel']()).toBe('—');
+      expect(component['lifecycleStrip']()).toMatchObject({
+        text: 'Has not confirmed john@example.com yet. They can only view until they do',
+        action: null,
+      });
+      expect(fixture.nativeElement.textContent).not.toContain('Resend invite');
+      expect(component['canDelete']()).toBe(true);
+    });
+
+    it('shows and changes the real role', async () => {
+      await setup(waiting('user'));
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('#user-role');
+      expect(select.value).toBe('user');
+
+      select.value = 'viewer';
+      await component['changeRole']({ target: select } as unknown as Event);
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { role: 'viewer' });
+      expect(component['roleLabel']()).toBe('Viewer');
+    });
   });
 
   // F4:SHR-1: J or K moved on under the open question, and the next user was deleted.

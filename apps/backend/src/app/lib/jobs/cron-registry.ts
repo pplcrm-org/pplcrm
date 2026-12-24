@@ -19,10 +19,11 @@ export const CRON_JOBS = {
   process_drip_workflows: TEN_MINUTES_MS,
   schedule_sync_jobs: TEN_MINUTES_MS,
   detect_task_sla_breaches: HOUR_MS,
+  // Hourly, because the day begins at another hour in each workspace's time zone.
+  detect_date_arrivals: HOUR_MS,
   check_all_usage_limits: DAY_MS,
   check_due_tasks: DAY_MS,
   cleanup_activities: DAY_MS,
-  detect_date_arrivals: DAY_MS,
   detect_lapsed_supporters: DAY_MS,
   perform_scheduled_deletions: DAY_MS,
   prune_newsletter_events: DAY_MS,

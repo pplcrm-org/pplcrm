@@ -211,7 +211,10 @@ describe('BoundariesSettingsComponent', () => {
           Promise.resolve(makeFeature({ id, ...data })),
         ),
       uploadOriginalFile: vi.fn().mockResolvedValue('99'),
-      uploadSet: vi.fn().mockResolvedValue(makeSet({ id: '3', label: 'Uploaded wards', source: 'upload' })),
+      uploadSet: vi.fn().mockResolvedValue({
+        ...makeSet({ id: '3', label: 'Uploaded wards', source: 'upload' }),
+        unreadable_count: 0,
+      }),
       validate: vi.fn().mockResolvedValue(VALIDATION),
     };
     alerts = { showError: vi.fn(), showSuccess: vi.fn() };

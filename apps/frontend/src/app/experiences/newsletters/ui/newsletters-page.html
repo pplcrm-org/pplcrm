@@ -124,7 +124,8 @@
         }
       </td>
       <td class="tabular-nums text-base-content/70">
-        @if (row.total_recipients > 0) { {{ formatNumber(row.total_recipients) }} recipients } @else {
+        @if (row.total_recipients > 0) { {{ formatNumber(row.total_recipients) }} {{ isUnsent(row) ? 'chosen' :
+        'recipients' }} } @else {
         <span class="text-base-content/40">—</span>
         }
       </td>
@@ -140,11 +141,13 @@
       </td>
       <td class="whitespace-nowrap tabular-nums text-base-content/60">
         @if (row.status === 'draft' && row.send_date) {
-        <span class="text-base-content/60">Planned {{ row.send_date | date: 'MMM d, h:mm a' }}, not scheduled</span>
+        <span class="text-base-content/60"
+          >Planned {{ dates.formatDateTime(row.send_date, 'MMM d') }}, not scheduled</span
+        >
         } @else if (row.status === 'scheduled' && row.send_date) {
-        <span>{{ row.send_date | date: 'MMM d, h:mm a' }}</span>
+        <span>{{ dates.formatDateTime(row.send_date, 'MMM d') }}</span>
         } @else if (row.send_date) {
-        <span>{{ row.send_date | date: 'MMM d, y' }}</span>
+        <span>{{ dates.format(row.send_date, 'MMM d, y') }}</span>
         } @else {
         <span class="text-base-content/40">Not scheduled</span>
         }

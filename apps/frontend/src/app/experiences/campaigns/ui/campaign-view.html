@@ -88,7 +88,11 @@
           behind an explicit confirmation. That judgment is yours.
         </p>
         <div class="flex flex-col gap-2">
-          <select class="select select-bordered select-sm w-full" (change)="onCarrySourceChange($event)">
+          <select
+            aria-label="Campaign to copy from"
+            class="select select-bordered select-sm w-full"
+            (change)="onCarrySourceChange($event)"
+          >
             <option value="" i18n>Choose a campaign…</option>
             @for (source of carrySources(); track source.id) {
             <option [value]="source.id">{{ source.name }}@if (source.status === 'archived') { (archived) }</option>

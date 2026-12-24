@@ -561,6 +561,7 @@
               <pc-icon name="bars-3" [size]="4"></pc-icon>
             </button>
             <input
+              [attr.aria-label]="'Show ' + field.label"
               type="checkbox"
               class="checkbox checkbox-sm"
               [checked]="field.on"
@@ -608,10 +609,11 @@
             (change)="addList($any($event.target).value); $any($event.target).value = ''"
           >
             <option value="">Choose a list…</option>
-            @for (list of lists(); track list.id) {
+            @for (list of choosableLists(); track list.id) {
             <option [value]="list.id">{{ list.name }}</option>
             }
           </select>
+          <span class="text-xs text-base-content/50">Only static lists of people are offered.</span>
         </label>
         @if (form.target_lists.length > 0) {
         <div class="flex flex-wrap gap-2">

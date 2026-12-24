@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { trackRequestScope } from '../../../lib/request-scope';
@@ -228,6 +228,55 @@ describe('volunteer addresses that take a device session', () => {
       for (const [method, url, payload] of everyAddress())
         expect((await ask(method, url, ours.sam.session, payload)).status, `${method} ${url}`).toBe(403);
       await nothingWritten();
+    });
+  });
+
+  // Everyone at a launch on one venue's wifi shares an address, so the limit that stops one phone may
+  // not stop the others.
+  describe('how many requests they accept', () => {
+    const PER_DEVICE = 120;
+    const PER_ADDRESS = 600;
+    const MINUTE = 60_000;
+    let address = 0;
+
+    beforeEach(() => {
+      address += 1;
+      // Only the clock: the database driver needs real timers.
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const askFrom = async (session: string | null): Promise<number> =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/my-turfs',
+          remoteAddress: `203.0.113.${address}`,
+          headers: session == null ? {} : { 'x-companion-session': session },
+        })
+      ).statusCode;
+    const askTimes = async (count: number, session: string | null): Promise<Set<number>> => {
+      const seen = new Set<number>();
+      for (let i = 0; i < count; i++) seen.add(await askFrom(session));
+      return seen;
+    };
+
+    it('stops the one phone that sends too many, and accepts it again a minute later', async () => {
+      expect(await askTimes(PER_DEVICE, ours.sam.session)).toEqual(new Set([200]));
+      expect(await askTimes(5, ours.sam.session)).toEqual(new Set([429]));
+      expect(await askFrom(ours.kim.session)).toBe(200);
+      vi.setSystemTime(Date.now() + MINUTE);
+      expect(await askFrom(ours.sam.session)).toBe(200);
+    });
+
+    it('stops an address that keeps trying sessions, and does not count what it refused', async () => {
+      expect(await askTimes(PER_ADDRESS, null)).toEqual(new Set([401]));
+      vi.setSystemTime(Date.now() + MINUTE / 2);
+      expect(await askTimes(PER_ADDRESS + 1, ours.sam.session)).toEqual(new Set([429]));
+      vi.setSystemTime(Date.now() + MINUTE / 2);
+      expect(await askFrom(ours.sam.session)).toBe(200);
     });
   });
 

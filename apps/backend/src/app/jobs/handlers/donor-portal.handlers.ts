@@ -1,5 +1,5 @@
 import { formatMoney, toWorkspaceCurrency } from '@common';
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
@@ -7,6 +7,7 @@ import { logger } from '../../logger';
 import { html } from '../../lib/html-escape';
 import { MAX_MAIL_WAIT_MS, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
+import { isOpenTransaction } from '../../lib/statement-timeout';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
 import { hashToken } from '../../lib/token-hash';
@@ -156,38 +157,47 @@ export async function handleNotifyDonorPledgeCancelled(
     .where('authusers.deleted_at', 'is', null)
     .execute();
 
-  for (const admin of admins) {
-    try {
+  // One transaction, with one queued email per person: a failure leaves nothing behind, so the job can
+  // be tried again without a second notice, and a mail provider that does not answer holds up one email.
+  const work = async (trx: Transaction<Models>): Promise<void> => {
+    const { NotificationsRepo } = await import('../../modules/notifications/repositories/notifications.repo');
+    const notificationsRepo = new NotificationsRepo();
+    const staffMail = new TransactionalEmailService({ defaultAudience: 'staff' });
+    for (const admin of admins) {
       if (notificationEnabled(admin.profile_preferences, 'donor_pledge_cancelled_in_app')) {
-        const { NotificationsRepo } = await import('../../modules/notifications/repositories/notifications.repo');
-        await new NotificationsRepo().pushNotification({
-          tenant_id: job.tenant_id,
-          user_id: String(admin.id),
-          title: 'Monthly pledge cancelled',
-          message: summary,
-          type: 'donations',
-          link: '/donations/pledges',
-        });
+        await notificationsRepo.pushNotification(
+          {
+            tenant_id: job.tenant_id,
+            user_id: String(admin.id),
+            title: 'Monthly pledge cancelled',
+            message: summary,
+            type: 'donations',
+            link: '/donations/pledges',
+          },
+          trx,
+        );
       }
       if (notificationEnabled(admin.profile_preferences, 'donor_pledge_cancelled') && admin.email) {
-        const staffMail = new TransactionalEmailService({ defaultAudience: 'staff' });
-        await staffMail.sendMail({
-          to: admin.email,
-          subject: 'A donor cancelled their monthly pledge',
-          notificationSettingsLink: true,
-          tenant_id: job.tenant_id,
-          text: `Hi ${admin.first_name || 'there'},\n\n${summary}\n\nSee your pledges under Donations → Pledges: ${env.appUrl}/donations/pledges`,
-          // `summary` carries the donor's name as the donor typed it on the public donation
-          // form: `html` escapes it here. The text body and the bell use it as plain text.
-          html: html`<h2>Monthly pledge cancelled</h2>
-            <p>Hi ${admin.first_name || 'there'},</p>
-            <p>${summary}</p>
-            <div class="btn-container"><a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a></div>`,
-        });
+        await staffMail.enqueueMail(
+          {
+            to: admin.email,
+            subject: 'A donor cancelled their monthly pledge',
+            notificationSettingsLink: true,
+            tenant_id: job.tenant_id,
+            text: `Hi ${admin.first_name || 'there'},\n\n${summary}\n\nSee your pledges under Donations → Pledges: ${env.appUrl}/donations/pledges`,
+            // `summary` carries the donor's name as the donor typed it on the public donation
+            // form: `html` escapes it here. The text body and the bell use it as plain text.
+            html: html`<h2>Monthly pledge cancelled</h2>
+              <p>Hi ${admin.first_name || 'there'},</p>
+              <p>${summary}</p>
+              <div class="btn-container">
+                <a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a>
+              </div>`,
+          },
+          trx,
+        );
       }
-    } catch (err) {
-      // One admin's failed notification must not stop the rest of the roster.
-      logger.error({ err, tenantId: job.tenant_id, adminId: admin.id }, 'Failed to notify pledge cancellation');
     }
-  }
+  };
+  await (isOpenTransaction(db) ? work(db) : db.transaction().execute(work));
 }

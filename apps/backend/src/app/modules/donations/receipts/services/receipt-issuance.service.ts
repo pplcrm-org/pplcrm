@@ -67,7 +67,12 @@ export class ReceiptIssuanceService extends ReceiptsService {
     const campaign = await this.lookups.loadCampaignFacts(tenantId, donation.campaign_id);
     const { settings } = await this.settings.assertIssuable(tenantId, campaign);
 
-    const { donor, hasAddress } = await this.lookups.resolveDonor(tenantId, donation.person_id, donation);
+    // A first receipt prints the address given with the gift. After a cancelled one, the household comes
+    // first, so that a corrected address is printed.
+    const replacesCancelled = (await this.getRepo().getOfficialReceiptsForDonation(tenantId, donationId)).length > 0;
+    const { donor, hasAddress } = replacesCancelled
+      ? await this.lookups.resolveDonorForReplacement(tenantId, donation.person_id, donation)
+      : await this.lookups.resolveDonor(tenantId, donation.person_id, donation);
     if (!donor) throw new PreconditionFailedError('This gift has no donor name on file.');
     if (!hasAddress) {
       throw new PreconditionFailedError(
@@ -165,8 +170,13 @@ export class ReceiptIssuanceService extends ReceiptsService {
     const existing = await this.getRepo().getLiveAcknowledgementForDonation(tenantId, donationId);
     if (existing) return { receipt: existing };
 
-    const { donor } = await this.lookups.resolveDonor(tenantId, donation.person_id, donation);
-    if (!donor) return { receipt: null, skipped: 'Gift has no donor name on file' };
+    const { donor } = opts.replacesReceiptId
+      ? await this.lookups.resolveDonorForReplacement(tenantId, donation.person_id, donation, { emailAsName: true })
+      : await this.lookups.resolveDonor(tenantId, donation.person_id, donation, {
+          emailAsName: true,
+          giftEmail: donation.email,
+        });
+    if (!donor) return { receipt: null, skipped: 'Gift has no donor name or email on file' };
 
     const settings = await this.settings.loadSettings(tenantId);
     const orgName = await this.lookups.resolveOrgName(tenantId, settings);
@@ -287,7 +297,11 @@ export class ReceiptIssuanceService extends ReceiptsService {
         excludeElectionCampaignGifts: excludeElectionGifts,
       }),
     );
-    if (!donor) throw new NotFoundError('Person not found');
+    if (!donor) {
+      throw new PreconditionFailedError(
+        'This donor has no name on file. Add one to their record, then issue the receipt.',
+      );
+    }
     if (!hasAddress) {
       throw new PreconditionFailedError(
         'This donor has no mailing address on file. Add one to their household, then issue the receipt.',
@@ -442,7 +456,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
    * Transactional outbox: the PDF render and the donor email happen in the worker, and the job
    * exists only if the issuance it belongs to commits. Shared by acknowledgements and tax receipts.
    */
-  private async enqueueRenderJob(
+  public async enqueueRenderJob(
     trx: Transaction<Models>,
     tenantId: string,
     receiptId: string,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_PAGE_SIZE } from '../../../../../../libs/common/src';
+import { MAX_PAGE_SIZE, idSchema } from '../../../../../../libs/common/src';
 import { authProcedure, router } from '../../../trpc';
 import { DashboardController } from './controller';
 
@@ -16,8 +16,13 @@ const dashboardPageInput = z.object({
   limit: z.number().int().min(1).max(MAX_PAGE_SIZE),
 });
 
+/** The campaign selected in the web app (§15). A user limited to one campaign may name only that one. */
+const selectedCampaign = z.object({ campaignId: idSchema.optional() });
+
 export const DashboardRouter = router({
-  getStats: authProcedure.query(({ ctx }) => dashboard.getStats(ctx.auth)),
+  getStats: authProcedure
+    .input(selectedCampaign.optional())
+    .query(({ input, ctx }) => dashboard.getStats(ctx.auth, input?.campaignId)),
 
   // Poll target while a snapshot refresh is pending — a single-row read, so the 4-second poll
   // stops re-running every live dashboard query (REVIEW7 A8).
@@ -28,7 +33,7 @@ export const DashboardRouter = router({
   refreshStats: authProcedure.mutation(({ ctx }) => dashboard.refreshStats(ctx.auth)),
 
   getBreachedEmails: authProcedure
-    .input(dashboardPageInput)
+    .input(dashboardPageInput.extend(selectedCampaign.shape))
     .query(({ input, ctx }) => dashboard.getBreachedEmails(ctx.auth, input)),
 
   getBreachedTasks: authProcedure

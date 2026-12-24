@@ -65,7 +65,7 @@ export function createCrudRouter<
           .min(1, 'At least one ID is required')
           .max(MAX_BULK_IDS, 'Too many items selected for one action'),
       )
-      .mutation(({ input, ctx }) => controller.deleteMany(ctx.auth.tenant_id, input)),
+      .mutation(({ input, ctx }) => controller.deleteManyAndLog(ctx.auth.tenant_id, input, ctx.auth.user_id)),
     count: procedure.query(({ ctx }) => controller.getCount(ctx.auth.tenant_id)),
     exportCsv: procedure
       .input(exportCsvInput)

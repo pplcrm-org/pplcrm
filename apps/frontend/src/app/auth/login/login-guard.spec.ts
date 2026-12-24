@@ -55,4 +55,14 @@ describe('LoginGuard', () => {
       expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
     });
   });
+
+  // G1-2: authGuard lets this user in, so there is no loop, and "Undo change" is inside the app.
+  it('sends a user whose changed email waits for confirmation into the app', () => {
+    mockAuthSvc.getUser.mockReturnValue({ id: 'u1', email_verified: false, previous_email: 'before@example.com' });
+
+    TestBed.runInInjectionContext(() => {
+      void loginGuard({} as any, {} as any);
+      expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/dashboard');
+    });
+  });
 });

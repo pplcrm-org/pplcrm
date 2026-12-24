@@ -293,7 +293,13 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
           .select(['id', 'lat', 'lng'])
           .execute();
         for (const r of rows) {
-          out.push({ household_id: String(r.id), lat: r.lat ?? null, lng: r.lng ?? null, boundaryName: null });
+          out.push({
+            household_id: String(r.id),
+            lat: r.lat ?? null,
+            lng: r.lng ?? null,
+            boundaryName: null,
+            boundaryCode: null,
+          });
         }
         continue;
       }
@@ -309,7 +315,13 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
         .where('households.tenant_id', '=', input.tenant_id)
         .where('households.id', 'in', ids)
         .where('households.do_not_contact', '=', false)
-        .select(['households.id as id', 'households.lat as lat', 'households.lng as lng', 'hd.name as boundary_name'])
+        .select([
+          'households.id as id',
+          'households.lat as lat',
+          'households.lng as lng',
+          'hd.name as boundary_name',
+          'hd.code as boundary_code',
+        ])
         .execute();
       for (const r of rows) {
         out.push({
@@ -317,6 +329,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
           lat: r.lat ?? null,
           lng: r.lng ?? null,
           boundaryName: r.boundary_name == null ? null : String(r.boundary_name),
+          boundaryCode: r.boundary_code ?? null,
         });
       }
     }

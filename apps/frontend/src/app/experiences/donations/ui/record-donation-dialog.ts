@@ -9,7 +9,7 @@ import {
   CONFIRM_DONATION_ABOVE_CENTS,
   DONATION_METHODS,
   DONATION_METHOD_LABELS,
-  STRIPE_CONNECT_COUNTRIES,
+  ADDRESS_COUNTRIES,
   type DonationMethod,
 } from '../../../../../../../libs/common/src';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -56,7 +56,7 @@ function toCountryCode(raw: string): string {
   const value = raw.trim();
   if (!value) return '';
   const upper = value.toUpperCase();
-  return STRIPE_CONNECT_COUNTRIES.find((c) => c.code === upper || c.name.toUpperCase() === upper)?.code ?? value;
+  return ADDRESS_COUNTRIES.find((c) => c.code === upper || c.name.toUpperCase() === upper)?.code ?? value;
 }
 
 /**
@@ -150,8 +150,8 @@ export class RecordDonationDialog {
    */
   protected readonly countryOptions = computed<ReadonlyArray<{ code: string; name: string }>>(() => {
     const current = this.country().trim();
-    if (!current || STRIPE_CONNECT_COUNTRIES.some((c) => c.code === current)) return STRIPE_CONNECT_COUNTRIES;
-    return [{ code: current, name: current }, ...STRIPE_CONNECT_COUNTRIES];
+    if (!current || ADDRESS_COUNTRIES.some((c) => c.code === current)) return ADDRESS_COUNTRIES;
+    return [{ code: current, name: current }, ...ADDRESS_COUNTRIES];
   });
 
   /**
@@ -201,7 +201,7 @@ export class RecordDonationDialog {
       try {
         const ctx = await this.donationsSvc.getResidencyContext();
         const code = (ctx.country ?? '').trim().toUpperCase();
-        this.workspaceCountry.set(STRIPE_CONNECT_COUNTRIES.some((c) => c.code === code) ? code : '');
+        this.workspaceCountry.set(ADDRESS_COUNTRIES.some((c) => c.code === code) ? code : '');
       } catch {
         // Leave it blank — an unreachable setting is no reason to guess a country onto a receipt.
         return;

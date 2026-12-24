@@ -25,11 +25,11 @@
         <button
           type="button"
           class="btn btn-sm btn-outline btn-primary"
-          [disabled]="isDemo()"
+          [disabled]="isDemo() || sendingTest()"
           (click)="sendTestEmail()"
         >
-          <pc-icon name="paper-airplane" [size]="4"></pc-icon>
-          Send test email
+          @if (sendingTest()) { <span class="loading loading-spinner loading-xs"></span> } @else {
+          <pc-icon name="paper-airplane" [size]="4"></pc-icon> } Send test email
         </button>
       </span>
     </div>

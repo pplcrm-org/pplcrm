@@ -1,8 +1,9 @@
 import {
+  ADDRESS_COUNTRIES,
   CA_PROVINCES,
   DEFAULT_DONATION_LIMIT_DOLLARS,
-  STRIPE_CONNECT_COUNTRIES,
   US_STATES,
+  donorRegionCode,
   formatMoney,
   toStripeCurrency,
   toWorkspaceCurrency,
@@ -128,7 +129,7 @@ function regionCodeCountry(code: string): string | null {
 function normalizeCountryCode(raw: string): string {
   const value = raw.trim().toUpperCase();
   if (!value) return '';
-  const named = STRIPE_CONNECT_COUNTRIES.find((c) => c.name.toUpperCase() === value);
+  const named = ADDRESS_COUNTRIES.find((c) => c.name.toUpperCase() === value);
   return named ? named.code : value;
 }
 
@@ -285,6 +286,19 @@ export class DonationsService {
     return toWorkspaceCurrency(await this.getSettingVal(tenantId, 'organization.currency'));
   }
 
+  /**
+   * The countries the donation page offers: the ones donors are accepted from, or every country when
+   * the workspace has no such restriction.
+   */
+  public async donorCountries(tenantId: string): Promise<readonly { code: string; name: string }[]> {
+    if ((await this.getSettingVal(tenantId, 'donations.restrict_residency')) !== true) return ADDRESS_COUNTRIES;
+    const allowed = String((await this.getSettingVal(tenantId, 'donations.allowed_countries')) || '')
+      .split(',')
+      .map((country) => normalizeCountryCode(country));
+    const offered = ADDRESS_COUNTRIES.filter((country) => allowed.includes(country.code));
+    return offered.length > 0 ? offered : ADDRESS_COUNTRIES;
+  }
+
   /** Formats amounts that belong to the workspace, such as its limit, in the workspace currency. */
   private async workspaceMoney(tenantId: string): Promise<(cents: number) => string> {
     const currency = await this.getWorkspaceCurrency(tenantId);
@@ -433,7 +447,7 @@ export class DonationsService {
 
     if (restrictResidency) {
       const country = normalizeCountryCode(address.country || '');
-      const state = (address.state || '').trim().toUpperCase();
+      const state = donorRegionCode(country, address.state || '');
 
       // Restriction on with no countries selected enforces nothing — every donor passes. This is
       // deliberately left permissive (refusing everyone would take a workspace's donations offline

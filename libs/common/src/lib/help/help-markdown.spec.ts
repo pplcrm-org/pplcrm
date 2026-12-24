@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { articleToMarkdown, blockToMarkdown } from './help-markdown';
+import { HELP_ARTICLES } from './help-content';
+import { articleToMarkdown, blockToMarkdown, toPublicLinks } from './help-markdown';
 
 import type { HelpArticle } from './help-types';
 
@@ -65,5 +66,22 @@ describe('articleToMarkdown', () => {
       ],
     };
     expect(articleToMarkdown(article)).toBe('# Welcome\n\nA quick tour.\n\nHello.\n\n## Next steps');
+  });
+});
+
+// G5-4: the published files are read outside the app, where the app's own addresses lead nowhere.
+describe('toPublicLinks', () => {
+  const SITES = { siteUrl: 'https://site.test', appUrl: 'https://app.test' };
+
+  it('points article links to the website and other links to the app', () => {
+    expect(toPublicLinks('See [Import](/help/import), [People](/people) and [below](#more).', SITES)).toBe(
+      'See [Import](https://site.test/docs/import), [People](https://app.test/people) and [below](#more).',
+    );
+  });
+
+  it('leaves no address of the app without its site in any article', () => {
+    for (const article of HELP_ARTICLES) {
+      expect(toPublicLinks(articleToMarkdown(article), SITES), article.id).not.toMatch(/\]\(\//);
+    }
   });
 });

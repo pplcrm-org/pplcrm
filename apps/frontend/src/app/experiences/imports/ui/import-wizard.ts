@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -9,10 +10,12 @@ import {
   PLANS_BY_KEY,
   PersonsImportMappingObj,
   TasksImportMappingObj,
+  decodeCsvBytes,
   effectivePlanKey,
   emailSchema,
   importRowLimitFor,
   planAllowsGeocoding,
+  withoutByteOrderMark,
   withoutFormulaGuard,
 } from '@common';
 import { Icon } from '@icons/icon';
@@ -22,6 +25,8 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
 import { isServerUnreachable } from '../../../services/api/user-message';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { confirmDiscard, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { CompaniesService } from '../../companies/services/companies-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { ListsService } from '../../lists/services/lists-service';
@@ -30,6 +35,7 @@ import { TasksService } from '../../tasks/services/tasks-service';
 import {
   IMPORT_ENTITY_CONFIGS,
   IMPORT_ENTITY_TYPES,
+  autoMapHeaders,
   isImportEntityType,
   type ImportEntityType,
 } from '../import-entity-config';
@@ -88,12 +94,14 @@ const FULL_PARSE_MAX_BYTES = 2 * 1024 * 1024;
 const PREVIEW_HEAD_BYTES = 512 * 1024;
 /** Preview mode keeps at most this many parsed rows — plenty for mapping samples. */
 const PREVIEW_ROW_LIMIT = 1000;
+/** What a text decoder writes for a byte that it cannot read. */
+const UNREADABLE_CHARACTER = '\uFFFD';
 /** The file-size cap in the unit the error message quotes. */
 const MAX_IMPORT_FILE_MB = MAX_IMPORT_FILE_BYTES / (1024 * 1024);
 
 @Component({
   selector: 'pc-import-wizard',
-  imports: [Icon, RouterLink],
+  imports: [Icon, NgTemplateOutlet, RouterLink],
   templateUrl: './import-wizard.html',
 })
 export class ImportWizard {
@@ -101,6 +109,7 @@ export class ImportWizard {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
+  private readonly dialogs = inject(ConfirmDialogService);
   private readonly personsService = inject(PersonsService);
   private readonly companiesService = inject(CompaniesService);
   private readonly householdsService = inject(HouseholdsService);
@@ -174,7 +183,8 @@ export class ImportWizard {
    */
   protected readonly previewMode = signal(false);
   protected readonly headers = signal<string[]>([]);
-  protected readonly rawRows = signal<Array<Record<string, string>>>([]);
+  /** The cells of each parsed row in file order, because two columns can have the same heading. */
+  protected readonly rawRows = signal<string[][]>([]);
 
   protected readonly rowCount = computed(() => this.rawRows().length);
   protected readonly columnCount = computed(() => this.headers().length);
@@ -201,14 +211,12 @@ export class ImportWizard {
 
   /** Every parsed row, with only its mapped, non-blank fields — drives the Review step's numbers. */
   protected readonly mappedRows = computed(() => {
-    const headers = this.headers();
     const mapping = this.mapping();
     return this.rawRows().map((row) => {
       const out: Record<string, string> = {};
-      headers.forEach((header, idx) => {
-        const field = mapping[idx];
+      mapping.forEach((field, idx) => {
         if (!field) return;
-        const value = withoutFormulaGuard((row[header] ?? '').toString().trim()).trim();
+        const value = withoutFormulaGuard((row[idx] ?? '').trim()).trim();
         if (value && !(field in out)) out[field] = value;
       });
       return out;
@@ -254,9 +262,26 @@ export class ImportWizard {
     const matched = new Set(this.duplicateMatches().map((m) => m.email.toLowerCase()));
     return this.validEmailRows().filter((r) => matched.has(r.email.toLowerCase())).length;
   });
+  /** Rows whose email address an earlier row of this file already has. */
+  private readonly repeatedEmailRows = computed(() => {
+    const seen = new Set<string>();
+    return this.validEmailRows().filter((r) => {
+      const email = r.email.toLowerCase();
+      if (seen.has(email)) return true;
+      seen.add(email);
+      return false;
+    });
+  });
+  protected readonly repeatedEmailRowCount = computed(() => this.repeatedEmailRows().length);
+  /** How many rows the choice about duplicates is applied to, or null while that is not known. */
+  protected readonly duplicateChoiceRowCount = computed(() => {
+    if (this.duplicateCheck() !== 'complete') return null;
+    const matched = new Set(this.duplicateMatches().map((m) => m.email.toLowerCase()));
+    const repeated = new Set(this.repeatedEmailRows().map((r) => r.idx));
+    return this.validEmailRows().filter((r) => matched.has(r.email.toLowerCase()) || repeated.has(r.idx)).length;
+  });
   protected readonly reviewIsClean = computed(
-    () =>
-      this.duplicateCheck() === 'complete' && this.duplicateMatches().length === 0 && this.badEmailRows().length === 0,
+    () => this.duplicateChoiceRowCount() === 0 && this.badEmailRows().length === 0,
   );
 
   protected readonly parsedTags = computed(() =>
@@ -335,14 +360,26 @@ export class ImportWizard {
       this.destroyed = true;
       this.clearPoll();
     });
+    warnBeforeTabCloses(() => this.hasUnsentFile());
     void this.loadExistingListNames();
+  }
+
+  /** A file is chosen and not imported yet. Leaving loses it, the column mapping and the choices made. */
+  private readonly hasUnsentFile = computed(() => this.fileName() !== null && this.run().status === 'idle');
+
+  public canDeactivate(): boolean | Promise<boolean> {
+    if (!this.hasUnsentFile()) return true;
+    return confirmDiscard(
+      this.dialogs,
+      `“${this.fileName()}” is not imported yet. The file and the choices you made for it will be lost.`,
+    );
   }
 
   /** Switch record type — remaps the already-parsed headers with the new type's heuristic. */
   protected setEntity(type: ImportEntityType): void {
     if (this.entity() === type || this.importActive()) return;
     this.entity.set(type);
-    this.mapping.set(this.headers().map((h) => IMPORT_ENTITY_CONFIGS[type].autoMapHeader(h)));
+    this.mapping.set(autoMapHeaders(IMPORT_ENTITY_CONFIGS[type], this.headers()));
     this.duplicateDecision.set('merge');
     this.tagsText.set('');
     this.listName.set('');
@@ -408,11 +445,9 @@ export class ImportWizard {
     const preview = file.size > FULL_PARSE_MAX_BYTES;
     this.previewMode.set(preview);
     try {
-      // UTF-8 and Excel-exported CSVs both decode correctly as text — Excel's
-      // CSV export is UTF-8 (sometimes BOM-prefixed), which readAsText handles.
       // Preview mode reads only the head of the file; the server parses the whole
       // file during the import, so nothing is lost by not parsing it here.
-      const text = preview ? await this.readPreviewText(file) : await this.readFileAsText(file);
+      const text = preview ? await this.readPreviewText(file) : await this.readFileAsText(file, false);
       const { headers, rows } = await this.parseCsv(text);
       if (!preview && rows.length > this.maxRows()) {
         this.alerts.showError(this.overRowLimitMessage(rows.length));
@@ -421,7 +456,7 @@ export class ImportWizard {
       }
       this.headers.set(headers);
       this.rawRows.set(preview ? rows.slice(0, PREVIEW_ROW_LIMIT) : rows);
-      this.mapping.set(headers.map((h) => this.config().autoMapHeader(h)));
+      this.mapping.set(autoMapHeaders(this.config(), headers));
     } catch {
       this.alerts.showError('Failed to read that file. Make sure it is a CSV export.');
       this.fileName.set(null);
@@ -453,12 +488,24 @@ export class ImportWizard {
     );
   }
 
-  private readFileAsText(file: Blob): Promise<string> {
+  /**
+   * The text of a file. The import job reads the same file with `decodeCsvBytes`, so this does too when
+   * the browser's own reading, which knows UTF-8 and UTF-16, meets a byte that it cannot read.
+   */
+  private async readFileAsText(file: Blob, cutOff: boolean): Promise<string> {
+    const text = await this.readBlob((reader) => reader.readAsText(file));
+    if (typeof text === 'string' && !text.includes(UNREADABLE_CHARACTER)) return text;
+    const bytes = await this.readBlob((reader) => reader.readAsArrayBuffer(file));
+    if (!(bytes instanceof ArrayBuffer)) return '';
+    return withoutByteOrderMark(decodeCsvBytes(new Uint8Array(bytes), { cutOff }));
+  }
+
+  private readBlob(start: (reader: FileReader) => void): Promise<FileReader['result']> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve((reader.result as string) || '');
+      reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
-      reader.readAsText(file);
+      start(reader);
     });
   }
 
@@ -469,7 +516,7 @@ export class ImportWizard {
    * on the last newline OUTSIDE quotes, dropping the trailing incomplete record whole.
    */
   private async readPreviewText(file: File): Promise<string> {
-    const head = await this.readFileAsText(file.slice(0, PREVIEW_HEAD_BYTES));
+    const head = await this.readFileAsText(file.slice(0, PREVIEW_HEAD_BYTES), true);
     const lastNewline = this.lastUnquotedNewline(head);
     return lastNewline > 0 ? head.slice(0, lastNewline) : head;
   }
@@ -491,7 +538,7 @@ export class ImportWizard {
   }
 
   /** Reuses the shared CSV/TSV parsing worker (libs/uxcommon/components/csv-import) — no second parser. */
-  private parseCsv(text: string): Promise<{ headers: string[]; rows: Array<Record<string, string>> }> {
+  private parseCsv(text: string): Promise<{ headers: string[]; rows: string[][] }> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(
         new URL('../../../../../../../libs/uxcommon/src/components/csv-import/csv.worker.ts', import.meta.url),
@@ -501,7 +548,7 @@ export class ImportWizard {
         const data = e.data as {
           type: string;
           headers?: string[];
-          rows?: Array<Record<string, string>>;
+          rows?: string[][];
           message?: string;
         };
         worker.terminate();
@@ -538,11 +585,9 @@ export class ImportWizard {
   }
 
   protected sampleValues(headerIdx: number): string {
-    const header = this.headers()[headerIdx];
-    if (!header) return '';
     return this.rawRows()
       .slice(0, 2)
-      .map((row) => row[header])
+      .map((row) => row[headerIdx])
       .filter((v) => !!v)
       .join(', ');
   }

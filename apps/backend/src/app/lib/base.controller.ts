@@ -12,7 +12,8 @@ import { logger } from '../logger';
 import type { ReferenceExpression, Transaction } from 'kysely';
 
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../libs/common/src/lib/kysely.models';
-import type { BaseRepository, QueryParams } from './base.repo';
+import { NotFoundError } from '../errors/app-errors';
+import { RECORD_GONE_MESSAGE, type BaseRepository, type QueryParams } from './base.repo';
 import { rowsToCsv } from './csv';
 import { notificationEnabled } from './profile-preferences';
 import { findUserToNotify } from './tenant-members';
@@ -184,6 +185,47 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     });
   }
 
+  /** `deleteMany` for a user's request: the activity log gets one entry with the count. */
+  public async deleteManyAndLog(tenant_id: TypeTenantId<T>, idsToDelete: string[], userId: string): Promise<boolean> {
+    const deleted = await this.deleteMany(tenant_id, idsToDelete);
+    if (deleted) await this.logBulkDelete(String(tenant_id), userId, new Set(idsToDelete).size);
+    return deleted;
+  }
+
+  protected async logBulkDelete(tenant_id: string, user_id: string, count: number): Promise<void> {
+    try {
+      await this.userActivity.log({
+        tenant_id,
+        user_id,
+        activity: 'delete',
+        entity: String(this.repo.getTableName()),
+        quantity: count,
+        metadata: { action: 'bulk_delete', count },
+      });
+    } catch (e) {
+      logger.error({ err: e }, 'Failed to log bulk delete activity');
+    }
+  }
+
+  /** Writes the merge of `source_id` into `target_id` on the record that was kept. */
+  protected async logMerge(auth: IAuthKeyPayload, target_id: string, source_id: string): Promise<void> {
+    try {
+      const kept = await this.repo.getOneById({ id: target_id, tenant_id: auth.tenant_id });
+      const entity = String(this.repo.getTableName());
+      await this.userActivity.log({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'merge',
+        entity,
+        entity_id: target_id,
+        quantity: 1,
+        metadata: { target_id, source_id, entity_label: this.getEntityLabel(entity, kept) },
+      });
+    } catch (e) {
+      logger.error({ err: e }, 'Failed to log merge activity');
+    }
+  }
+
   public find(input: { tenant_id: string; key: string; column: ReferenceExpression<Models, T> }) {
     return this.repo.find({
       tenant_id: input.tenant_id,
@@ -214,14 +256,20 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     return this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id });
   }
 
+  /** Refuses with NOT_FOUND when no row matches: the record was deleted or merged since the page opened. */
   public async update(
     input: { tenant_id: string; id: string; row: OperationDataType<T, 'update'> },
-    /** `skipActivity`: write no activity-log entry, for saves a screen makes on its own. */
-    options: { skipActivity?: boolean } = {},
+    /**
+     * `skipActivity`: write no activity-log entry, for saves a screen makes on its own.
+     * `allowMissing`: return undefined when no row matches, for a caller that has its own answer.
+     */
+    options: { skipActivity?: boolean; allowMissing?: boolean } = {},
     trx?: Transaction<Models>,
   ) {
     if (options.skipActivity) {
-      return this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row }, trx);
+      const saved = await this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row }, trx);
+      if (saved === undefined && !options.allowMissing) throw new NotFoundError(RECORD_GONE_MESSAGE);
+      return saved;
     }
     let original: Record<string, unknown> | undefined;
     try {
@@ -233,6 +281,10 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
       logger.error({ err }, 'Failed to fetch original record for activity log');
     }
     const result = await this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row }, trx);
+    if (result === undefined) {
+      if (options.allowMissing) return result;
+      throw new NotFoundError(RECORD_GONE_MESSAGE);
+    }
     try {
       const rowObj = input.row as Record<string, unknown>;
       const actor = rowObj['updatedby_id'];

@@ -179,6 +179,25 @@ describe('EventsFrontendService', () => {
       );
     });
 
+    it('reads every campaign the user may see when the page asks for that', async () => {
+      mockApi.events.getAll.query.mockResolvedValue({ rows: [], count: 0 });
+
+      await service.getAll({ limit: 1000 } as any, { allCampaigns: true });
+
+      expect(mockApi.events.getAll.query).toHaveBeenCalledWith({ limit: 1000 }, { signal: (service as any).ac.signal });
+    });
+
+    it('reads the ended events of every campaign when the page asks for that', async () => {
+      mockApi.events.getAll.query.mockResolvedValue({ rows: [], count: 0 });
+
+      await service.getAllArchived({ limit: 1000 } as any, { allCampaigns: true });
+
+      expect(mockApi.events.getAll.query).toHaveBeenCalledWith(
+        { limit: 1000, includeArchived: true },
+        { signal: (service as any).ac.signal },
+      );
+    });
+
     it('stamps new events with the active campaign id', async () => {
       mockApi.events.add.mutate.mockResolvedValue({ id: 'e1' });
 

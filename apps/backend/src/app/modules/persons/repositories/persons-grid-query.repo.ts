@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, JoinBuilder, Transaction } from 'kysely';
+import type { ExpressionBuilder, JoinBuilder, RawBuilder, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -14,6 +14,7 @@ import {
   electoralAreaSelects,
   listAreaSetColumns,
   resolveSeatContext,
+  seatStatusExpression,
   seatStatusSelect,
   referencesElectoralAreas,
 } from '../../households/electoral-areas';
@@ -67,6 +68,7 @@ const SORTABLE_PERSON_HOUSEHOLD_COLUMNS: readonly string[] = [
 const SORTABLE_PERSON_ALIASES: readonly string[] = [
   'electoral_area',
   'any_electoral_area',
+  'seat_status',
   'support_level',
   'voting_status',
   'subscription_status',
@@ -311,8 +313,6 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
             .on('csub.campaign_id', '=', campaignId),
         )
         .where('households.tenant_id', '=', tenantId)
-        .$if(!!tags?.length, (q) => q.where('tags.name', 'in', tags ?? []).where('tags.type', '=', 'tag'))
-        .$if(!!issues?.length, (q) => q.where('tags.name', 'in', issues ?? []).where('tags.type', '=', 'issue'))
         .$if(!!volunteerStatus?.length, (q) => q.where('persons.volunteer_status', 'in', volunteerStatus ?? []))
         .$if(!!options.listId, (qb) =>
           qb.where('persons.id', 'in', (eb: any) =>
@@ -370,40 +370,15 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
           });
         }
       }
-      if (filterModel['tags']?.value && filterModel['issues']?.value) {
-        // One joined row is either a tag or an issue, never both, so two filters need a lookup each.
-        for (const [field, type] of [
-          ['tags', 'tag'],
-          ['issues', 'issue'],
-        ] as const) {
-          q = q.where('persons.id', 'in', (eb: ExpressionBuilder<Models, 'persons'>) =>
-            this.applyColumnFilter(
-              eb
-                .selectFrom('map_peoples_tags as named')
-                .innerJoin('tags as name', 'name.id', 'named.tag_id')
-                .select('named.person_id')
-                .where('named.tenant_id', '=', tenantId)
-                .where('name.type', '=', type),
-              'name.name',
-              filterModel[field],
-            ),
-          );
-        }
-      } else if (filterModel['tags']?.value) {
-        q = q.where('tags.type', '=', 'tag');
-        q = this.applyColumnFilter(q, 'tags.name', filterModel['tags']);
-      } else if (filterModel['issues']?.value) {
-        q = q.where('tags.type', '=', 'issue');
-        q = this.applyColumnFilter(q, 'tags.name', filterModel['issues']);
-      }
-
-      // Apply advanced query builder filters if present
       const tagLookup = {
         mapTable: 'map_peoples_tags',
         ownerColumn: 'person_id',
         recordRef: 'persons.id',
         tenantId,
       } as const;
+      q = this.applyTagConditions(q, { tag: tags, issue: issues }, filterModel, tagLookup);
+
+      // Apply advanced query builder filters if present
       const columnMapping = {
         first_name: { col: 'persons.first_name' },
         last_name: { col: 'persons.last_name' },
@@ -496,17 +471,24 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
     // term actually reads them; the tag join always rides (it is part of the predicate), which is
     // what the GROUP BY dedupes.
     if (input.idsOnly) {
-      const sortTerms: { ref: string; dir: 'asc' | 'desc' }[] = [];
+      const sortTerms: { ref: string | RawBuilder<unknown>; groupBy: string[]; dir: 'asc' | 'desc' }[] = [];
       for (const term of expandPersonSort(options.sortModel)) {
         const resolved = resolvePersonSortColumn(term.colId, areaSetFields);
         if (resolved == null) continue;
+        if (resolved === 'seat_status') {
+          // Grouped by the columns that its CASE reads.
+          const groupBy = ['hd_areas.electoral_area', 'hd_areas.electoral_area_code', 'households.boundary_checked_at'];
+          const ref = seatStatusExpression(seatSetId, seat.seatAreas, seat.setStampedAt, seat.setHasPolygons);
+          sortTerms.push({ ref, groupBy, dir: term.sort });
+          continue;
+        }
         const ref = idsOnlySortRef(resolved, areaSetFields);
-        if (ref != null) sortTerms.push({ ref, dir: term.sort });
+        if (ref != null) sortTerms.push({ ref, groupBy: [ref], dir: term.sort });
       }
-      const sortNeedsElectoral = sortTerms.some((t) => t.ref.startsWith('hd_areas.'));
+      const sortNeedsElectoral = sortTerms.some((t) => t.groupBy.some((ref) => ref.startsWith('hd_areas.')));
       let idsQuery = applyFilters(this.getSelect(trx), countNeedsElectoral || sortNeedsElectoral, needsStats)
         .select('persons.id')
-        .groupBy(['persons.id', ...sortTerms.map((t) => t.ref)]);
+        .groupBy(['persons.id', ...sortTerms.flatMap((t) => t.groupBy)]);
       for (const t of sortTerms) idsQuery = idsQuery.orderBy(t.ref, t.dir);
       const idRows = await idsQuery
         // Deterministic tiebreak so equal sort keys cannot reshuffle between requests.
@@ -566,7 +548,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         ...(needsStats ? PERSON_STATS_REFS : []),
         // Whether this person's household is in the campaign's own territory. Reads the household
         // joined above, so a person with no household answers 'unknown' rather than a wrong 'no'.
-        seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons),
+        seatStatusSelect(seatSetId, seat.seatAreas, seat.setStampedAt, seat.setHasPolygons),
         sql<string[]>`coalesce(array_remove(array_agg(CASE WHEN tags.type = 'tag' THEN tags.name END), null), '{}')`.as(
           'tags',
         ),
@@ -608,6 +590,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'persons.senior',
         'csub.status',
         'hd_areas.electoral_area',
+        'hd_areas.electoral_area_code',
         'hd_areas.any_electoral_area',
         ...areaSetRefs(areaSetColumns),
         ...(needsStats ? PERSON_STATS_REFS : []),

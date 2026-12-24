@@ -359,6 +359,15 @@ describe('CompanionGate', () => {
     expect(fixture.nativeElement.querySelector('input[name="contact"]')).not.toBeNull();
   });
 
+  // A04-8: the link of an archived campaign showed the ordinary sign-up form.
+  it('says that the campaign is closed, and still lets an approved volunteer sign in', async () => {
+    getAccess.mockResolvedValue({ state: 'need_identity', organizerName: 'Avery', closed: true });
+    const fixture = await createGate('join', 'JOINCODE1');
+    const text = String(fixture.nativeElement.textContent).replace(/\s+/g, ' ');
+    expect(text).toContain('This campaign is closed and takes no new volunteers. Ask Avery for a new link.');
+    expect(fixture.nativeElement.querySelector('input[name="contact"]')).not.toBeNull();
+  });
+
   it('shows the reason when the link filled up before the code was entered', async () => {
     getAccess.mockResolvedValue({ state: 'need_identity' });
     joinStart.mockResolvedValue({ claim: 'claim-1', channel: 'email', masked: 'd•••@example.com' });

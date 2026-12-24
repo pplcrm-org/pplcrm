@@ -10,7 +10,7 @@ import {
   CompanionVerifyStartObj,
 } from '../../../../../../../libs/common/src';
 import { CompanionAccessController } from '../controller';
-import { isRateLimited } from '../../../lib/rate-limiter';
+import { isRateLimitedCountingAccepted } from '../../../lib/rate-limiter';
 import {
   PUBLIC_FAILURE_MESSAGE,
   httpStatusOf as statusOf,
@@ -36,9 +36,12 @@ const RATE_WINDOW_MS = 60_000;
  * their own, tighter limits in the controller.
  */
 const RATE_MAX = 300;
-/** Delegates to the shared limiter so these counters are swept instead of growing forever. */
+/**
+ * Refused requests are not counted, because a waiting phone keeps asking: with too many phones on one
+ * address only the excess is refused. An address still gets no more than RATE_MAX answers a minute.
+ */
 function rateLimited(ip: string): boolean {
-  return isRateLimited(`companion-public:${ip}`, RATE_MAX, RATE_WINDOW_MS);
+  return isRateLimitedCountingAccepted(`companion-public:${ip}`, RATE_MAX, RATE_WINDOW_MS);
 }
 
 /**

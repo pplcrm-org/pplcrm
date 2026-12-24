@@ -294,6 +294,22 @@ describe('PersonView when the record changes', () => {
 
   // F5:REC-7
   describe('the answer about the electoral area', () => {
+    // A04-12: a page opened directly or reloaded has the person before the selected campaign.
+    it('is asked for the selected campaign, also when that arrives after the person', async () => {
+      let active: string | null = null;
+      const loaded = deferred<undefined>();
+      Object.assign(TestBed.inject(CampaignContextService), {
+        activeCampaignId: () => active,
+        ensureLoaded: () => loaded.promise,
+      });
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(heading()).toBe('Ann Able'));
+      active = 'c2';
+      loaded.resolve(undefined);
+      await vi.waitFor(() => expect(households.getSeatStatus).toHaveBeenCalled());
+      expect(households.getSeatStatus.mock.calls.map(([, campaign]) => campaign)).toEqual(['c2']);
+    });
+
     it('of the previous person is not shown on the next one when it arrives late', async () => {
       const slow = deferred<string>();
       households.getSeatStatus.mockResolvedValue('outside').mockReturnValueOnce(slow.promise);

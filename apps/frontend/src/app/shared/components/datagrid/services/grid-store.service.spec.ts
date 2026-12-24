@@ -11,9 +11,9 @@ const KEY = 'pcdg:grid-store-restore-spec';
  * three members `GridStoreService` touches. The double-cast is unavoidable for a test double of
  * an interface this large.
  */
-function fakeTable(columnIds: string[]): Table<GridRow> {
+function fakeTable(columnIds: string[], unsortable: string[] = []): Table<GridRow> {
   const table = {
-    getAllLeafColumns: () => columnIds.map((id) => ({ id })),
+    getAllLeafColumns: () => columnIds.map((id) => ({ id, columnDef: { enableSorting: !unsortable.includes(id) } })),
     getState: () => ({}),
     setOptions: (updater: (prev: { state?: Record<string, unknown> }) => unknown) => {
       void updater({ state: {} });
@@ -70,6 +70,21 @@ describe('GridStoreService state restore', () => {
     store.loadState();
 
     expect(store.sorting()).toEqual([]);
+  });
+
+  it('drops a saved sort on a column that cannot be sorted, and keeps the others', () => {
+    const sorting = [
+      { id: 'receipt_status', desc: false },
+      { id: 'city', desc: true },
+    ];
+    localStorage.setItem(KEY, JSON.stringify({ sorting, filters: { receipt_status: 'none' } }));
+
+    store.attachTable(fakeTable(['city', 'receipt_status'], ['receipt_status']));
+    store.setPersistKey(KEY);
+    store.loadState();
+
+    expect(store.sorting()).toEqual([{ id: 'city', desc: true }]);
+    expect(store.filterValues()).toEqual({ receipt_status: 'none' });
   });
 
   it('restores state naming known columns unchanged', () => {

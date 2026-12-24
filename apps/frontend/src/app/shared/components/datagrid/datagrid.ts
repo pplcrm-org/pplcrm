@@ -22,6 +22,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
 import { SEARCH_TYPING_PAUSE_MS, SearchService } from '@frontend/services/api/search-service';
+import { CachedPageShownService } from '@frontend/routing/cached-page-shown.service';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -43,7 +44,6 @@ import {
   type GridFilterOption,
   MAX_PAGE_SIZE,
   QueryBuilderGroupNode,
-  cloneQueryBuilderNode,
   getAllOptionsType,
   isOfferedGridFilter,
 } from '../../../../../../../libs/common/src';
@@ -64,7 +64,7 @@ import { PinningController } from './controllers/pinning.controller';
 import { RecordLinksController } from './controllers/record-links.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
-import type { GridRow } from './types';
+import type { GridBulkAction, GridRow } from './types';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
 import { GridAdvancedFilterService } from './services/grid-advanced-filter.service';
@@ -103,6 +103,7 @@ import { EditableCellDirective } from './directives/editable-cell.directive';
 import { HeaderResizeDirective } from './directives/header-resize.directive';
 import { GridStoreService } from './services/grid-store.service';
 import { isRecord } from './is-record';
+import { rowDisplayName } from './row-display-name';
 import { TagCellController } from './controllers/tag-cell.controller';
 import { UndoManager } from './undo-redo-mgr';
 
@@ -193,6 +194,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Injected Services
   public readonly alertSvc = inject(AlertService);
   private readonly dateFormatSvc = inject(DateFormatService);
+  private readonly pageShown = inject(CachedPageShownService);
   private readonly dataSvc = inject(DataGridDataService);
   private readonly filtersSvc = inject(DataGridFiltersService);
   private readonly selSvc = inject(DataGridSelectionService);
@@ -252,7 +254,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       !this.isLoading() &&
       !this.showLoadError() &&
       this.totalCountAll() === 0 &&
-      !this.hasActiveFilters(),
+      !this.anyFilterActive(),
   );
   /**
    * The latest load failed and there are no earlier rows to keep showing. Nothing is known about
@@ -271,14 +273,16 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.hasActiveAdvancedFilters(),
   );
 
-  /** True when anything — including the list filter — is narrowing the results. */
-  public readonly anyFilterActive = computed(
-    () =>
-      this.hasActiveFilters() ||
-      this.selectedListId() !== null ||
-      this.selectedNarrowType() !== null ||
-      this.searchTerm().trim() !== '',
+  /** True when a filter other than the search is narrowing the results. */
+  private readonly hasOtherFilters = computed(
+    () => this.hasActiveFilters() || this.selectedListId() !== null || this.selectedNarrowType() !== null,
   );
+
+  /**
+   * True when anything the user chose — a search, a filter or a list — is narrowing the results. The
+   * list of a page that shows one list's members (the `listId` input) does not count.
+   */
+  public readonly anyFilterActive = computed(() => this.hasOtherFilters() || this.searchTerm().trim() !== '');
 
   /** Every active filter as a named, individually removable chip. */
   public readonly filterChips = computed<GridFilterChip[]>(() => {
@@ -471,16 +475,32 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private readonly emptyText = computed(() =>
     this.archiveMode() ? this.config.messages.archiveEmpty : this.config.messages.empty,
   );
-  public readonly emptyStateTitle = computed(
-    () => this.emptyText()?.title ?? (this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet'),
-  );
-  public readonly emptyStateHint = computed(
-    () =>
+  public readonly emptyStateTitle = computed(() => {
+    // The page shows one list's members. The workspace may hold many records that are not in it.
+    if (this.listId()) return `No ${this.recordsWord} in this list`;
+    return this.emptyText()?.title ?? (this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet');
+  });
+  public readonly emptyStateHint = computed(() => {
+    if (this.listId()) return undefined;
+    return (
       this.emptyText()?.hint ??
       (this.hasEntityNoun
         ? `Your ${this.entityNounPlural} will appear here once you add the first one.`
-        : 'Records will appear here once you add the first one.'),
-  );
+        : 'Records will appear here once you add the first one.')
+    );
+  });
+  private readonly recordsWord = this.hasEntityNoun ? this.entityNounPlural : 'records';
+  /** Shown when a search or a filter matched nothing: names the search when there is one. */
+  protected readonly noMatchTitle = computed(() => {
+    const searched = this.searchTerm() ? this.searchSvc.typedText().trim() || this.searchTerm() : '';
+    if (!searched) return `No ${this.recordsWord} match your filters`;
+    const alsoFiltered = this.hasOtherFilters() ? ' and your filters' : '';
+    return `No ${this.recordsWord} match “${searched}”${alsoFiltered}`;
+  });
+  protected readonly clearNoMatchLabel = computed(() => {
+    if (!this.searchTerm()) return 'Clear all filters';
+    return this.hasOtherFilters() ? 'Clear search and filters' : 'Clear search';
+  });
   protected readonly loadErrorTitle = this.hasEntityNoun
     ? `We couldn’t load your ${this.entityNounPlural}`
     : 'We couldn’t load this list';
@@ -590,8 +610,12 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // viewport handled by controller
 
   public readonly importCSV = output<string>();
-  /** Fires after a delete flow completes and the grid has refreshed, so pages can re-query header counts. */
-  public readonly rowsDeleted = output<void>();
+  /**
+   * The grid asks for its rows again because records may have changed: a save or bulk action in this
+   * tab, the Refresh button, or this kept page being shown again. A page loads the totals it shows
+   * beside the grid on this. A filter, sort or page change does not fire it: it changes no total.
+   */
+  public readonly reloading = output<void>();
   public readonly showArchiveIcon = input<boolean>(false);
   public readonly archiveIcon = input<PcIconNameType>('archive-box');
   public readonly archiveTip = input<string>('See archived tasks');
@@ -667,6 +691,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
    * saved filter on any other is dropped. Null offers every column, whether or not the query reads it.
    */
   public filterFields = input<GridFilterFields | null>(null);
+  /** Actions of the page itself in the selection bar, e.g. "Add to list". */
+  public bulkActions = input<readonly GridBulkAction[]>([]);
   public disableDelete = input<boolean>(true);
   public disableMerge = input<boolean>(true);
   public disableExport = input<boolean>(false);
@@ -850,6 +876,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Proxy aliases — same public names used by the toolbar and datagrid.html
   public readonly showAdvancedFilterBuilder = this.advFilter.showAdvancedFilterBuilder;
   public readonly advFilterRoot = this.advFilter.advFilterRoot;
+  protected readonly advFilterDraft = this.advFilter.draftRoot;
   public readonly hasActiveAdvancedFilters = this.advFilter.hasActiveAdvancedFilters;
 
   protected readonly advancedFilterFields = computed<QueryBuilderField[]>(() => {
@@ -891,12 +918,21 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.advFilter.clear(() => void this.loadPage(0));
   }
   public onAdvancedFilterChanged() {
-    this.advFilterRoot.update((root) => cloneQueryBuilderNode(root) as QueryBuilderGroupNode);
+    this.advFilter.draftEdited();
   }
 
   private _initialized = false;
   private _destroyed = false;
   private _lastPageSize: number | null = null;
+
+  /** Changes when records may have changed: a save in this tab, or this kept page being shown again. */
+  private readonly changeMark = computed(() => `${this.gridSvc.refreshCount()}/${this.pageShown.count()}`);
+  /** `changeMark` when the newest request for rows was sent, or null when its answer was not used. */
+  private loadedMark: string | null = untracked(this.changeMark);
+  /** `changeMark` when `reloading` was last fired. */
+  private announcedMark = untracked(this.changeMark);
+  /** Where the rows were scrolled to. The browser forgets it when a kept page leaves the screen. */
+  private scrolledTo = { top: 0, left: 0 };
 
   constructor() {
     if (this.store) {
@@ -915,15 +951,21 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     // BreadcrumbDefaultsService — the grid no longer publishes its own. (Publishing
     // here broke on route-reuse: detached grids never ran their clear-on-destroy.)
 
-    // Records changed elsewhere. The first load covers every change made before the grid existed.
-    let seenRefreshCount = untracked(this.gridSvc.refreshCount);
+    // Records changed elsewhere, or may have while this kept page was off screen: `refreshCount` does
+    // not count the saves of colleagues, public forms and jobs. The first load covers every change
+    // made before the grid existed. A reload waits until an open cell editor is closed. It is decided
+    // a microtask later, so that one load answers several signals and any load they start themselves.
     effect(() => {
-      const count = this.gridSvc.refreshCount();
-      if (count === seenRefreshCount) return;
-      seenRefreshCount = count;
-      untracked(() => {
-        void this.refresh();
-      });
+      this.changeMark();
+      this.editingCell();
+      queueMicrotask(() => this.reloadIfChanged());
+    });
+    effect(() => {
+      this.pageShown.count();
+      const scroller = this.scrollerRef()?.nativeElement;
+      if (!scroller) return;
+      scroller.scrollTop = this.scrolledTo.top;
+      scroller.scrollLeft = this.scrolledTo.left;
     });
 
     // A tag or issue was made, renamed or deleted: the Tags and Issues filters must offer it.
@@ -939,6 +981,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     effect(() => {
       this.editingCell();
       this.tagSearch.set('');
+    });
+
+    // This grid's page is on screen, for the first time or again from the cache: a search typed for
+    // another list does not apply here.
+    effect(() => {
+      this.pageShown.count();
+      if (!this.ignoreGlobalSearch()) untracked(() => this.searchSvc.showList());
     });
 
     // React to global search (SSRM: trigger server-side filter)
@@ -1065,7 +1114,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
 
     // Tell the navbar a grid is consuming the search term on this page (⌘K = filter).
-    if (!this.ignoreGlobalSearch()) this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
+    if (!this.ignoreGlobalSearch()) {
+      this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
+      this.searchSvc.showList();
+    }
 
     void (async () => {
       this.undoMgr.initialize(this);
@@ -1223,12 +1275,17 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     await this.router.navigate([this.addRoute()], { relativeTo: this.route, state: { cloneData } });
   }
 
+  public runBulkAction(action: GridBulkAction): void {
+    const ids = this.getSelectedRows().map((row) => row.id);
+    if (ids.length) action.run(ids);
+  }
+
   public doClone() {
     void this.cloneSelected();
   }
 
   /** One record from the server, or null when there is none to use: not readable, or the person left the page. */
-  private async readRecord(id: string): Promise<unknown> {
+  public async readRecord(id: string): Promise<GridRow | null> {
     const { url } = this.router;
     const end = this._loading.begin();
     try {
@@ -1616,6 +1673,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return Array.from(ids).map((id) => toRow(id)) as unknown as (Partial<RowOf<T>> & { id: string })[];
   }
 
+  /** Names a row's checkbox after the record, by the text of the column that opens it. */
+  protected rowSelectLabel(row: GridRow): string {
+    const door = this.colDefsWithEdit.find((col) => col.doorColumn);
+    const shown = door ? this.getCellValue(row, door) : null;
+    return `Select ${typeof shown === 'string' && shown.trim() ? shown.trim() : rowDisplayName(row)}`;
+  }
+
   protected handleCellClick(row: GridRow, col: ColDef, event?: Event) {
     if (col.isCellInteractive && !col.isCellInteractive(row)) return;
     // The door cell (e.g. Name) opens the record, routing through view() so the
@@ -1790,8 +1854,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Theme no-op (unused)
 
   // Sorting
-  protected isSortable(col: ColDef): boolean {
-    return !!col.field; // simple toggle; extend as needed
+  protected isSortable(col: ColDef | undefined): boolean {
+    return !!col?.field && col.sortable !== false;
   }
 
   // TanStack helpers
@@ -1974,9 +2038,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Virtualization helpers
   protected onScroll(event: Event) {
-    // No infinite scroll or virtualization-driven paging; ignore scroll.
-    // Keep handler to allow future enhancements.
-    void event;
+    if (!(event.target instanceof HTMLElement)) return;
+    this.scrolledTo = { top: event.target.scrollTop, left: event.target.scrollLeft };
   }
 
   // Prevent drag-reorder when grabbing selection resizer
@@ -2075,8 +2138,41 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     await this.loadPage(this.pageIndex() - 1);
   }
 
+  /** Ask for the page on screen again, because records may have changed. Filters, sort and selection stay. */
   public async refresh(): Promise<void> {
-    await this.loadPage(this.fetchCtrl.pageToReload());
+    this.announceReload();
+    await this.reloadRows();
+  }
+
+  private announceReload(): void {
+    this.announcedMark = untracked(this.changeMark);
+    if (!this._destroyed) this.reloading.emit();
+  }
+
+  private reloadIfChanged(): void {
+    if (this._destroyed || this.editingCell()) return;
+    const mark = this.changeMark();
+    if (mark !== this.announcedMark) this.announceReload();
+    if (mark !== this.loadedMark) void this.reloadRows();
+  }
+
+  /**
+   * An answer that arrives while a cell is edited, or after a cell was saved, may hold the values from
+   * before that edit. It is not shown; the rows are asked for again once no cell is being edited.
+   */
+  private async reloadRows(): Promise<void> {
+    const saves = this.store.editCommitCount();
+    let unused = false;
+    await this.loadPage(this.fetchCtrl.pageToReload(), false, () => {
+      unused = this.editingCell() !== null || this.store.editCommitCount() !== saves;
+      return unused;
+    });
+    if (unused) {
+      this.loadedMark = null;
+      this.reloadIfChanged();
+    } else {
+      await this.fetchCtrl.dropMissingFromSelection();
+    }
   }
 
   /**
@@ -2418,12 +2514,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // selection resize handled by ResizingController
 
-  public async loadPage(index: number, append = false) {
+  public async loadPage(index: number, append = false, isUnusable?: () => boolean) {
     if (!this.fetchCtrl) return;
+    this.loadedMark = untracked(this.changeMark);
     // This request already carries a typed filter that was still waiting, so the waiting load is
     // dropped. A page number chosen before that filter applied belongs to the earlier result.
-    if (this.cancelTypedFilterLoad()) await this.fetchCtrl.loadPage(0);
-    else await this.fetchCtrl.loadPage(index, append);
+    if (this.cancelTypedFilterLoad()) await this.fetchCtrl.loadPage(0, false, isUnusable);
+    else await this.fetchCtrl.loadPage(index, append, isUnusable);
   }
 
   private typedFilterTimer: ReturnType<typeof setTimeout> | null = null;

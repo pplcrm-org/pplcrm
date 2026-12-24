@@ -2,6 +2,7 @@ import { createPublicKey, createVerify } from 'crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { BaseRepository } from '../../../lib/base.repo';
 import { emitDomainEvent } from '../../../lib/domain-events';
+import { OneAtATime } from '../../../lib/one-at-a-time';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
@@ -284,6 +285,38 @@ async function applyAutomationEvent(ev: SendGridEvent): Promise<void> {
   }
 }
 
+/**
+ * SendGrid reports a large newsletter in many deliveries at the same time. The recount of one waits for
+ * a lock on the newsletter row, so each of them used to hold a database connection until its turn came,
+ * and nobody else got one.
+ */
+const recounts = new OneAtATime<RecomputeError | null>();
+
+/** The totals of a newsletter could not be stored. SendGrid is then asked to send its report again. */
+class RecomputeError extends Error {
+  public override readonly name = 'RecomputeError';
+}
+
+/**
+ * Recalculate the totals of one newsletter and apply the abuse tripwires (§ anti-spam): a high
+ * hard-bounce rate pauses the tenant's sending, a high spam-complaint rate suspends the account pending
+ * human review. They run after the totals, so an in-flight send's worker loop sees the flag on its next
+ * batch, and also when the totals failed.
+ */
+async function recountNewsletter(tenantId: string, newsletterId: string): Promise<RecomputeError | null> {
+  return runWithTenant(tenantId, async () => {
+    const failure = await db
+      .transaction()
+      .execute((trx) => recomputeNewsletterStatistics(trx, tenantId, newsletterId))
+      .then(
+        () => null,
+        (err: unknown) => new RecomputeError('Statistics not recomputed', { cause: err }),
+      );
+    await applyEngagementTripwires(db, tenantId, newsletterId);
+    return failure;
+  });
+}
+
 const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   fastify.post('/webhook', { bodyLimit: WEBHOOK_BODY_LIMIT_BYTES }, async (req: FastifyRequest, reply) => {
     // req.body is the raw string (see content-type parser in fastify.server.ts)
@@ -424,17 +457,10 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
       for (const key of processedNewsletters) {
         const [tenantId, newsletterId] = key.split(':') as [string, string];
 
-        const recompute = runWithTenant(tenantId, () =>
-          db.transaction().execute((trx) => recomputeNewsletterStatistics(trx, tenantId, newsletterId)),
-        );
-        await recompute.catch((err: unknown) =>
-          noteFailure(err, `Failed to recompute the statistics of newsletter ${newsletterId}`),
-        );
-
-        // Abuse tripwires (§ anti-spam): a high hard-bounce rate pauses the tenant's sending, a
-        // high spam-complaint rate suspends the account pending human review. Runs after the
-        // aggregates so an in-flight send's worker loop sees the flag on its next batch.
-        await runWithTenant(tenantId, () => applyEngagementTripwires(db, tenantId, newsletterId));
+        const recomputeError = await recounts.run(key, () => recountNewsletter(tenantId, newsletterId));
+        if (recomputeError) {
+          noteFailure(recomputeError.cause, `Failed to recompute the statistics of newsletter ${newsletterId}`);
+        }
       }
 
       // Same tripwires for automation volume: newsletters and automation emails alike are

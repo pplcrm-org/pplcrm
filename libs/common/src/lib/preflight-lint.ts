@@ -144,6 +144,27 @@ function sameSite(a: string, b: string): boolean {
   return ha === hb || ha.endsWith(`.${hb}`) || hb.endsWith(`.${ha}`);
 }
 
+/** A site address in link text: scheme or `www.` (group 1), host (group 2), and the path, which is skipped. */
+const SITE_IN_TEXT = /((?:https?:\/\/)?(?:www\.)?)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#]\S*)?/gi;
+
+/** File endings that are not also site endings. `.zip` and `.mov` are real site endings, so they are not here. */
+const FILE_ENDING =
+  /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv|ics|epub|jpe?g|png|gif|webp|heic|mp[34]|wav|html?)$/i;
+
+/** "Rev.Smith": two words without a space after the point. Common site endings count however they are written. */
+const CAPITALIZED_WORD_ENDING = /\.(?!(?:Com|Net|Org|Info|Biz|Gov|Edu|Io|Co|Ca|Us|Uk|Eu)$)[A-Z][a-z]+$/;
+
+/** The first site that link text names, or null when it names none. */
+function claimedSite(text: string): string | null {
+  for (const [, prefix, host] of text.matchAll(SITE_IN_TEXT)) {
+    // Only a plausible site ending counts (avoids "e.g" style false hits).
+    if (!host || !/\.[a-z]{2,}$/i.test(host)) continue;
+    if (!prefix && (FILE_ENDING.test(host) || CAPITALIZED_WORD_ENDING.test(host))) continue;
+    return host;
+  }
+  return null;
+}
+
 interface AnchorRef {
   href: string;
   text: string;
@@ -444,16 +465,11 @@ function lintBody(html: string, out: PreflightFinding[]): void {
   }
 
   // Anchor text that names one site while the href goes to another is the signature phishing shape.
-  const DOMAIN_IN_TEXT_RE = /(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i;
   const mismatched = httpAnchors.filter((a) => {
     // mailto:, tel: and sms: links have no site to compare with.
     if (a.url.protocol !== 'http:' && a.url.protocol !== 'https:') return false;
-    const m = DOMAIN_IN_TEXT_RE.exec(a.text);
-    if (!m?.[1]) return false;
-    const claimed = m[1];
-    // Only treat it as a domain claim when it has a plausible TLD (avoids "e.g" style false hits).
-    if (!/\.[a-z]{2,}$/i.test(claimed)) return false;
-    return !sameSite(claimed, a.url.hostname);
+    const claimed = claimedSite(a.text);
+    return claimed != null && !sameSite(claimed, a.url.hostname);
   });
   if (mismatched.length > 0) {
     out.push(

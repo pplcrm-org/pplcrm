@@ -417,4 +417,89 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
 
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  // A05-2: every save sent the status as it was when the page opened.
+  describe('when the status was changed elsewhere while the page is open', () => {
+    /** The status the server holds. It stores the one it is sent and keeps its own when none is sent. */
+    let onServer: string;
+
+    beforeEach(() => {
+      onServer = 'active';
+      wfSvc.getById.mockImplementation(() => Promise.resolve(stored({ status: onServer })));
+      wfSvc.updateWithSteps.mockImplementation((_id: string, row: { status?: string }) => {
+        onServer = row.status ?? onServer;
+        return Promise.resolve({ success: true });
+      });
+    });
+
+    async function saveNewSubject(): Promise<void> {
+      component['steps'].update((steps) => steps.map((s) => ({ ...s, subject: 'Hello again' })));
+      await component['save']();
+      await settle();
+    }
+
+    it.each([
+      ['active', 'paused'],
+      ['paused', 'active'],
+    ])('a page opened while it was %s leaves it %s, and shows that', async (opened, now) => {
+      onServer = opened;
+      await open();
+      onServer = now;
+
+      await saveNewSubject();
+
+      expect(onServer).toBe(now);
+      expect(component['payload']().status).toBe(now);
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      expect(alertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining(now === 'active' ? 'is on' : 'is paused'));
+    });
+
+    it('can be paused here when a save is refused because the automation was switched on elsewhere', async () => {
+      // The server refuses unfinished emails while the automation is on.
+      wfSvc.updateWithSteps.mockImplementation((_id: string, row: { status?: string }) => {
+        const status = row.status ?? onServer;
+        if (status === 'active') return Promise.reject(new Error('Step 1 cannot be used while this automation is on.'));
+        onServer = status;
+        return Promise.resolve({ success: true });
+      });
+      onServer = 'paused';
+      await open();
+      onServer = 'active';
+
+      await saveNewSubject();
+      expect(alertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('cannot be used'));
+      expect(component['payload']().status).toBe('active');
+      expect(component['unsavedChanges'].dirtyCount()).toBeGreaterThan(0);
+
+      component['setStatus']('paused');
+      await saveNewSubject();
+      expect(onServer).toBe('paused');
+      expect(alertSvc.showSuccess).toHaveBeenCalled();
+    });
+
+    it('keeps the status chosen on this page when the save is refused', async () => {
+      onServer = 'paused';
+      await open();
+      wfSvc.updateWithSteps.mockRejectedValue(new Error('Step 1 cannot be used while this automation is on.'));
+      component['setStatus']('active');
+      await saveNewSubject();
+      expect(component['payload']().status).toBe('active');
+    });
+
+    it('says nothing about the status when nobody changed it', async () => {
+      await open();
+      await saveNewSubject();
+      expect(alertSvc.showInfo).not.toHaveBeenCalled();
+    });
+
+    it('stores the status chosen on this page', async () => {
+      await open();
+      component['setStatus']('paused');
+      await saveNewSubject();
+      expect(onServer).toBe('paused');
+      onServer = 'active';
+      await saveNewSubject();
+      expect(onServer).toBe('active');
+    });
+  });
 });

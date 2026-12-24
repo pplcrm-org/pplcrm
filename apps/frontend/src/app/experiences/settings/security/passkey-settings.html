@@ -36,6 +36,7 @@
         @if (pk.editingName) {
         <div class="flex items-center gap-2">
           <input
+            aria-label="Passkey name"
             type="text"
             class="input input-sm input-bordered flex-1 max-w-xs"
             [value]="pk.pendingName"

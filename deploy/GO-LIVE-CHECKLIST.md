@@ -464,8 +464,8 @@ Re-verified against the live Container App: all expected env vars present (incl.
       actions, find-person search, workspace-API-key auth); its README has the exact commands —
       `zapier register` once, then `zapier validate` + `zapier push`, then `zapier promote` plus
       Zapier's app review to appear in their public directory. The backend endpoints it calls are
-      already deployed. Until the app is live in the directory, the pricing page's "API access &
-      300+ integrations" row is not something a customer can act on. After promotion, add a
+      already deployed. Until the app is live in the directory, the pricing page's "API access
+      and integrations" row is not something a customer can act on. After promotion, add a
       "connect pplCRM in Zapier" sentence to the forms help article's API section
       (`libs/common/src/lib/help/articles/engagement.ts`) — it deliberately does not claim a
       directory listing exists yet.

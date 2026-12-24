@@ -16,7 +16,8 @@
  * How it stays correct across releases:
  * - A page load asks the network first, so a new release is used as soon as there is signal. The
  *   stored page is used only when the network fails or takes longer than NAVIGATION_WAIT_MS.
- * - File names contain a hash of their content, so a stored file is never out of date.
+ * - File names contain a hash of their content, so a stored file is never out of date. The deploy keeps
+ *   this true when it writes the maps key into the scripts (tools/deploy/inject-maps-key.mjs).
  * - A release is stored as a whole: all its files first, the page last. A download that breaks off
  *   leaves the previous release in place, complete.
  */

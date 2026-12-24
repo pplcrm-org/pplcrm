@@ -225,7 +225,7 @@
 
 @if (urlPrompt(); as prompt) {
 <div class="flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-200 px-2 py-1.5">
-  <label class="text-xs font-medium" [for]="'pc-rte-url'"
+  <label class="text-xs font-medium" for="pc-rte-url"
     >{{ prompt.kind === 'link' ? 'Link address' : 'Video address' }}</label
   >
   <input

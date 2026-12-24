@@ -26,7 +26,7 @@
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->
-      <form (submit)="save($event)" novalidate class="lg:col-span-2">
+      <form (submit)="save($event)" [attr.inert]="saving() ? '' : null" novalidate class="lg:col-span-2">
         <fieldset [disabled]="isLoading() || waitingForRecord()">
           <pc-card>
             <!-- Name -->
@@ -34,6 +34,7 @@
               <pc-input
                 label="Company name"
                 placeholder="e.g. Acme Corp"
+                autocomplete="off"
                 [formField]="form.name"
                 (blurred)="onNameBlur()"
               ></pc-input>
@@ -55,14 +56,27 @@
                 label="Website"
                 type="url"
                 placeholder="https://example.com"
+                autocomplete="off"
                 [formField]="form.website"
               ></pc-input>
               <pc-input label="Industry" placeholder="e.g. Healthcare" [formField]="form.industry"></pc-input>
             </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <pc-input label="Email" type="email" placeholder="info@example.com" [formField]="form.email"></pc-input>
-              <pc-input label="Phone" type="tel" placeholder="+1 555-0100" [formField]="form.phone"></pc-input>
+              <pc-input
+                label="Email"
+                type="email"
+                placeholder="info@example.com"
+                autocomplete="off"
+                [formField]="form.email"
+              ></pc-input>
+              <pc-input
+                label="Phone"
+                type="tel"
+                placeholder="+1 555-0100"
+                autocomplete="off"
+                [formField]="form.phone"
+              ></pc-input>
             </div>
 
             <!-- Description -->

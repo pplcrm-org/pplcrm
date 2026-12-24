@@ -154,6 +154,17 @@ describe('FormsService', () => {
       );
     });
 
+    it('reads every campaign the user may see when the page asks for that', async () => {
+      mockApi.webForms.getAllWithCounts.query.mockResolvedValue({ rows: [], count: 0 });
+
+      await service.getAll({ limit: 1000 } as any, { allCampaigns: true });
+
+      expect(mockApi.webForms.getAllWithCounts.query).toHaveBeenCalledWith(
+        { limit: 1000 },
+        { signal: (service as any).ac.signal },
+      );
+    });
+
     it('stamps newly created forms with the active campaign id', async () => {
       mockApi.webForms.create = { mutate: vi.fn().mockResolvedValue({ id: 'f1' }) };
 

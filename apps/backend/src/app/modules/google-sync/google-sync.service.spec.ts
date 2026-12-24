@@ -3,7 +3,7 @@ import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { EmailsController } from '../emails/controller';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
-import { MAX_SAVE_TRIES, MailboxSyncRun } from '../emails/services/sync-retry-list';
+import { MAX_SAVE_TRIES, MAX_UNFINISHED_STARTS, MailboxSyncRun } from '../emails/services/sync-retry-list';
 import { GoogleSyncService } from './google-sync.service';
 
 // The initial-sync window and the deletion sweep are coupled, and getting the coupling wrong
@@ -276,6 +276,45 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect(Object.keys(JSON.parse(savedDeltaLinks[0]))).toEqual(['INBOX']);
   });
 
+  // A13-1: splitting this header needed 8 seconds, and storing the recipients in one statement failed.
+  it('stores a message with 10,000 recipients', async () => {
+    const to = Array.from({ length: 10_000 }, (_, i) => `"Last${i}, First${i}" <person${i}@example.com>`).join(', ');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (new URL(url).pathname.endsWith('/messages')) {
+          return Response.json({ messages: url.includes('INBOX') ? [{ id: 'WIDE' }] : [] });
+        }
+        return Response.json({
+          id: 'WIDE',
+          labelIds: ['INBOX'],
+          payload: {
+            mimeType: 'text/plain',
+            headers: [
+              { name: 'From', value: 'sender@example.com' },
+              { name: 'To', value: to },
+            ],
+            body: { data: Buffer.from('hello').toString('base64url') },
+          },
+        });
+      }),
+    );
+    const { inserted } = await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(
+      tenantId,
+      campaignId,
+      userId,
+    );
+    expect(inserted).toBe(1);
+    const recipients = await db
+      .selectFrom('email_recipients')
+      .select(['name', 'email'])
+      .where('tenant_id', '=', tenantId)
+      .orderBy('pos')
+      .execute();
+    expect(recipients).toHaveLength(10_000);
+    expect(recipients[9_999]).toEqual({ name: 'Last9999, First9999', email: 'person9999@example.com' });
+  }, 30_000);
+
   // The folder position moves past a message that failed to save, so the message itself has to be
   // remembered: it used to be logged once and never fetched again.
   describe('a message that could not be saved', () => {
@@ -349,6 +388,37 @@ describe('GoogleSyncService initial window (integration)', () => {
       expect(detailRequests).toEqual(['FLAKY']);
       expect(await survives('FLAKY')).toBe(true);
       expect(JSON.parse(second.stored)._retry).toBeUndefined();
+    });
+
+    // A13-1. When a message ends the process, no error can be caught: only the start was recorded.
+    it('is left out when the process has stopped three times while reading it', async () => {
+      stubMailbox(['A', 'KILLER', 'B']);
+      const oauth = (await makeOAuthStub(JSON.stringify(POSITIONS))) as any;
+      const sync = () => new GoogleSyncService(db, oauth).syncTenant(tenantId, campaignId, userId);
+      const reads = () => detailRequests.filter((id) => id === 'KILLER').length;
+      const answer = globalThis.fetch;
+      // The message is fetched and nothing follows, as when the process is ended there.
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          const res = await answer(url);
+          return url.includes('/KILLER') ? await new Promise<Response>(() => undefined) : res;
+        }),
+      );
+      for (let restart = 1; restart <= MAX_UNFINISHED_STARTS; restart++) {
+        void sync();
+        await vi.waitFor(() => expect(reads()).toBe(restart), { timeout: 5_000 });
+      }
+      expect(JSON.parse((await storedRow()).delta_link).INBOX).toBe(WATERMARK);
+
+      const { inserted } = await sync();
+
+      expect(reads()).toBe(MAX_UNFINISHED_STARTS);
+      expect(inserted).toBe(1); // B. A was saved before the first stop.
+      expect(await survives('B')).toBe(true);
+      const stored = JSON.parse((await storedRow()).delta_link);
+      expect(stored.INBOX).toBeGreaterThan(WATERMARK);
+      expect(stored._started).toBeUndefined();
     });
 
     it('is given up on after the last allowed try', async () => {

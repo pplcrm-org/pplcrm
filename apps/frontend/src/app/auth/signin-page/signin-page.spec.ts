@@ -79,7 +79,7 @@ describe('SignInPage', () => {
     [
       'signed-out-on-device',
       'showWarn',
-      'Signed out on this device. The session stays open on the server until you are back online.',
+      'Signed out on this device. The session stays open on the server until the app can finish the sign-out.',
     ],
   ])('explains why the last session ended: %s', (reason, method, text) => {
     mockAuthSvc.takeSessionEndReason.mockReturnValue(reason);
@@ -117,6 +117,17 @@ describe('SignInPage', () => {
     fixture2.detectChanges();
 
     expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  // G1-2: authGuard lets this user in, so the sign-in page must not hold them back.
+  it('forwards a signed-in user whose changed email waits for confirmation', () => {
+    mockAuthSvc.getUserSignal.mockReturnValue(
+      signal({ id: '123', email_verified: false, previous_email: 'before@example.com' }),
+    );
+
+    TestBed.createComponent(SignInPage).detectChanges();
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['dashboard']);
   });
 
   it('should toggle token persistence', () => {

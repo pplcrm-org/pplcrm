@@ -183,6 +183,21 @@ describe('injectUnsavedChanges', () => {
       await expect(handle.confirmDiscardIfDirty('this person', save)).resolves.toBe(false);
     });
 
+    // Audit A15-2: a save that was running when the question appeared.
+    it('does not save again when everything was stored before the user picked Save changes', async () => {
+      markDirty('firstName');
+      const storedMeanwhile = Promise.resolve().then(() => {
+        dirtySig.set(new Set());
+        return 'save';
+      });
+      chooseMock.mockReturnValue(storedMeanwhile);
+      const save = vi.fn().mockResolvedValue(true);
+
+      await expect(handle.confirmDiscardIfDirty('this person', save)).resolves.toBe(true);
+
+      expect(save).not.toHaveBeenCalled();
+    });
+
     it('leaves without saving when the user picks Discard changes', async () => {
       markDirty('firstName');
       chooseMock.mockResolvedValue('discard');

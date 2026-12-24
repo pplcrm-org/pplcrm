@@ -56,6 +56,17 @@ describe('starter vocabulary', () => {
     }
   });
 
+  // UX-31. The public page of a form shows its description, and these told staff how to publish it.
+  it('describes every starter form to the public, not to staff', () => {
+    for (const mode of ORG_MODES) {
+      for (const form of starterFormsFor(mode)) {
+        expect(form.description, `${mode} ${form.slug}`).not.toMatch(
+          /publish|customi[sz]e|tasks?\b|deliveries|assign|your website|constituents|form for/i,
+        );
+      }
+    }
+  });
+
   it('does not repeat a tag name within any mode', () => {
     for (const mode of ORG_MODES) {
       const names = starterTagsFor(mode).map((t) => t.name);

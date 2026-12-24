@@ -1,6 +1,13 @@
-import type { AddListType, IAuthKeyPayload, getAllOptionsType } from '../../../../../../../libs/common/src';
+import type { Transaction } from 'kysely';
+
+import type {
+  AddListType,
+  ChangeListMembersType,
+  IAuthKeyPayload,
+  getAllOptionsType,
+} from '../../../../../../../libs/common/src';
 import { getAllOptions, hasUnfinishedRule } from '../../../../../../../libs/common/src';
-import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { toTRPCError } from '../../../errors/to-trpc-errors';
@@ -8,7 +15,11 @@ import { BaseController } from '../../../lib/base.controller';
 import type { QueryParams } from '../../../lib/base.repo';
 import { shortName } from '../../../lib/newsletter-audience';
 import { FULL_SCAN_BATCH_SIZE } from '../../../lib/paging';
-import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
+import {
+  LONG_STATEMENT_TIMEOUT_MS,
+  extendStatementTimeout,
+  withStatementTimeout,
+} from '../../../lib/statement-timeout';
 import {
   ISSUE_RULE_FIELDS,
   TAG_RULE_FIELDS,
@@ -16,7 +27,6 @@ import {
   normalizeLabelName,
   rewriteLabelRules,
 } from '../../../lib/tag-rules';
-import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -151,6 +161,32 @@ class ListRecords extends BaseController<'lists', ListsRepo> {
   ): ReturnType<ListRecords['resolveCreatorAndUpdater']> {
     return this.resolveCreatorAndUpdater(tenantId, record);
   }
+
+  /** One activity entry on the list for a change to its members. */
+  public async logMembersChange(
+    input: {
+      tenant_id: string;
+      user_id: string;
+      id: string;
+      quantity: number;
+      action: 'add_members' | 'remove_members';
+      object: ListShape['object'];
+    },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await this.userActivity.log(
+      {
+        tenant_id: input.tenant_id,
+        user_id: input.user_id,
+        activity: 'update',
+        entity: 'lists',
+        entity_id: input.id,
+        quantity: input.quantity,
+        metadata: { id: input.id, action: input.action, object: input.object, count: input.quantity },
+      },
+      trx,
+    );
+  }
 }
 
 /** A list row as `ListRecords.add` returns it. */
@@ -158,6 +194,12 @@ export type CreatedList = Awaited<ReturnType<ListRecords['add']>>;
 
 /** A list row with the creator and updater names added, as `BaseController` types that result. */
 export type ListWithNames = Awaited<ReturnType<ListRecords['withCreatorAndUpdater']>>;
+
+/** How many of the records `addMembers` was given are new on the list, and how many were on it already. */
+export interface AddedListMembers {
+  added: number;
+  already: number;
+}
 
 /** What `refreshList` returns: the list row, with `status` replaced when a refresh was queued. */
 export type RefreshedList = Record<string, unknown>;
@@ -278,22 +320,17 @@ export class ListsService {
     }
   }
 
-  /**
-   * `nameScope` is the campaign whose lists the new name must differ from, for a caller that looks up
-   * and creates lists of one campaign. Without it the name is compared as described below.
-   */
-  public async addList(
-    payload: AddListType,
-    auth: IAuthKeyPayload,
-    nameScope: string | null = null,
-  ): Promise<CreatedList> {
-    // Enforce unique list names per tenant. This check is the friendly path; two concurrent
+  public async addList(payload: AddListType, auth: IAuthKeyPayload): Promise<CreatedList> {
+    // The context this segment belongs to (§15); defaults to the office.
+    const campaign_id = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: payload.campaign_id,
+    });
+
+    // List names are unique within a campaign. This check is the friendly path; two concurrent
     // creates can both pass it, so uq_lists_tenant_campaign_name is the real guarantee and the
     // 23505 below turns the loser of that race into the same CONFLICT rather than a 500.
-    // Someone limited to one campaign is checked against that campaign's lists only (§15): they
-    // cannot see another campaign's list of the same name, and the index allows it.
-    const nameCampaignId = pinnedCampaignId() ?? nameScope;
-    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, nameCampaignId);
+    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, campaign_id);
     // Thrown as a TRPCError, as before the move: the newsletters and canvassing modules catch this
     // with `err instanceof TRPCError && err.code === 'CONFLICT'`.
     if (existing) throw toTRPCError(new ConflictError('A list with this name already exists.'));
@@ -305,11 +342,7 @@ export class ListsService {
       is_dynamic: payload.is_dynamic ?? false,
       definition: payload.definition ? withStoredLabelNames(payload.definition) : null,
       tenant_id: auth.tenant_id,
-      // The context this segment belongs to (§15); defaults to the office.
-      campaign_id: await this.campaignsRepo.resolveForWrite({
-        tenant_id: auth.tenant_id,
-        campaign_id: payload.campaign_id,
-      }),
+      campaign_id,
       createdby_id: auth.user_id,
       updatedby_id: auth.user_id,
       status: (payload.is_dynamic ?? false) ? 'refreshing' : 'idle',
@@ -377,22 +410,7 @@ export class ListsService {
             // in the request: a large list meant thousands of sequential trigger evaluations
             // inside the HTTP call. Enqueued in this transaction, so a rollback takes the jobs
             // with it and a commit can never lose them.
-            const triggerJobs: OperationDataType<'background_jobs', 'insert'>[] = [];
-            for (let i = 0; i < existingIds.length; i += LIST_JOINED_TRIGGER_CHUNK_SIZE) {
-              triggerJobs.push({
-                tenant_id: auth.tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'trigger_list_joined',
-                  tenant_id: auth.tenant_id,
-                  list_id: created.id,
-                  person_ids: existingIds.slice(i, i + LIST_JOINED_TRIGGER_CHUNK_SIZE),
-                }),
-                run_at: new Date(),
-              });
-            }
-            if (triggerJobs.length) await this.relatedRepo.insertBackgroundJobs(trx, triggerJobs);
+            await this.queueListJoined(trx, auth.tenant_id, String(created.id), existingIds);
           } else {
             const existingIds = await this.mapListsHouseholdsRepo.lockExistingHouseholdIds(
               trx,
@@ -422,6 +440,108 @@ export class ListsService {
     }
 
     return list;
+  }
+
+  /** Queue the `list_joined` automation trigger for people just put on a list, in the same transaction. */
+  private async queueListJoined(
+    trx: Transaction<Models>,
+    tenant_id: string,
+    list_id: string,
+    person_ids: string[],
+  ): Promise<void> {
+    const jobs: OperationDataType<'background_jobs', 'insert'>[] = [];
+    for (let i = 0; i < person_ids.length; i += LIST_JOINED_TRIGGER_CHUNK_SIZE) {
+      jobs.push({
+        tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'trigger_list_joined',
+          tenant_id,
+          list_id,
+          person_ids: person_ids.slice(i, i + LIST_JOINED_TRIGGER_CHUNK_SIZE),
+        }),
+        run_at: new Date(),
+      });
+    }
+    if (jobs.length) await this.relatedRepo.insertBackgroundJobs(trx, jobs);
+  }
+
+  /**
+   * Put people or households on a static list. Somebody who is on it already stays on it and starts
+   * no automation again; somebody deleted meanwhile is left out.
+   */
+  public async addMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<AddedListMembers> {
+    return this.changeMembers(auth, input, 'add_members', async (trx, object) => {
+      const { tenant_id, user_id } = auth;
+      const { list_id } = input;
+      if (object === 'people') {
+        const existing = await this.mapListsPersonsRepo.lockExistingPersonIds(trx, tenant_id, input.member_ids);
+        const added = await this.mapListsPersonsRepo.addMembers(trx, {
+          tenant_id,
+          list_id,
+          person_ids: existing,
+          user_id,
+        });
+        await this.queueListJoined(trx, tenant_id, list_id, added);
+        return { changed: added.length, result: { added: added.length, already: existing.length - added.length } };
+      }
+      const existing = await this.mapListsHouseholdsRepo.lockExistingHouseholdIds(trx, tenant_id, input.member_ids);
+      const added = await this.mapListsHouseholdsRepo.addMembers(trx, {
+        tenant_id,
+        list_id,
+        household_ids: existing,
+        user_id,
+      });
+      return { changed: added.length, result: { added: added.length, already: existing.length - added.length } };
+    });
+  }
+
+  /** Take people or households off a static list. The records themselves stay. */
+  public async removeMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<{ removed: number }> {
+    return this.changeMembers(auth, input, 'remove_members', async (trx, object) => {
+      const target = { tenant_id: auth.tenant_id, list_id: input.list_id };
+      const removed =
+        object === 'people'
+          ? await this.mapListsPersonsRepo.removeMembers(trx, { ...target, person_ids: input.member_ids })
+          : await this.mapListsHouseholdsRepo.removeMembers(trx, { ...target, household_ids: input.member_ids });
+      return { changed: removed, result: { removed } };
+    });
+  }
+
+  /**
+   * What adding and removing members have in common. The list is locked first, so it cannot be deleted
+   * or become a smart list before its members are saved. A smart list is refused: its next refresh
+   * would undo the change.
+   */
+  private async changeMembers<T>(
+    auth: IAuthKeyPayload,
+    input: ChangeListMembersType,
+    action: 'add_members' | 'remove_members',
+    change: (trx: Transaction<Models>, object: ListShape['object']) => Promise<{ changed: number; result: T }>,
+  ): Promise<T> {
+    const { tenant_id, user_id } = auth;
+    const id = input.list_id;
+    await this.getRepo().assertWithinPin({ tenant_id, ids: [id] });
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
+        const list = await this.getRepo().lockRefreshBasis(trx, { tenant_id, id });
+        if (!list) throw new NotFoundError('That list no longer exists.');
+        if (list.is_dynamic) {
+          throw new BadRequestError('A smart list picks its own members from its rules. Choose a static list.');
+        }
+        const { changed, result } = await change(trx, list.object);
+        if (changed > 0) {
+          await this.getRepo().markChanged(trx, { tenant_id, id, user_id });
+          await this.records.logMembersChange(
+            { tenant_id, user_id, id, quantity: changed, action, object: list.object },
+            trx,
+          );
+        }
+        return result;
+      });
   }
 
   public async refreshList(auth: IAuthKeyPayload, id: string): Promise<RefreshedList> {

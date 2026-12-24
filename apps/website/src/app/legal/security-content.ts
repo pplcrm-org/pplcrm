@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 20, 2026',
+  updated: 'December 24, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -72,7 +72,7 @@ export const SECURITY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'A turf or delivery outing can show names, addresses and door history. The door list excludes email addresses, phone numbers and donation history. By default, approved canvassers can choose other turfs within eligible campaigns. An unassigned volunteer without an active campaign restriction from a join code may see choices across all active campaigns in the workspace. You can restrict this access by workspace or volunteer. Individual settings take precedence over workspace defaults.',
+      text: 'A turf or delivery outing can show names, addresses and door history. The door list excludes email addresses, phone numbers and donation history. By default, approved canvassers can choose other turfs within eligible campaigns. An unassigned volunteer who did not join through a campaign’s link may see choices across all active campaigns in the workspace. When a campaign is archived, volunteers who joined through its link or worked only on its turfs lose access until staff assign them to an active campaign or they open an active campaign’s link. You can restrict this access by workspace or volunteer. Individual settings take precedence over workspace defaults.',
     },
     {
       kind: 'p',

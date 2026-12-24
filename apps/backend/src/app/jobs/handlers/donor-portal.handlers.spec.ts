@@ -290,6 +290,18 @@ describe('donor-portal job handlers', () => {
       return String(row.id);
     };
 
+    /** The queued emails, in the shape the job sends them. */
+    const queuedMails = async (): Promise<Record<string, unknown>[]> => {
+      const jobs = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      return jobs.map((job: { payload: unknown }) =>
+        typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload,
+      );
+    };
+
     const notificationsFor = async (): Promise<Array<{ user_id: unknown; title: unknown }>> =>
       db.selectFrom('notifications').select(['user_id', 'title']).where('tenant_id', '=', seed.tenantId).execute();
 
@@ -306,8 +318,9 @@ describe('donor-portal job handlers', () => {
       expect(bells).toHaveLength(1);
       expect(String(bells[0].user_id)).toBe(seed.userId);
       expect(bells[0].title).toBe('Monthly pledge cancelled');
-      expect(sendMail).toHaveBeenCalledTimes(1);
-      const message = sendMail.mock.calls[0][0] as unknown as Record<string, unknown>;
+      const mails = await queuedMails();
+      expect(mails).toHaveLength(1);
+      const message = mails[0];
       expect(message['to']).toBe(`admin-${seed.userId}@example.com`);
       expect(String(message['text'])).toContain('Dana Donor');
       expect(String(message['text'])).toContain('CA$25.00/month');
@@ -328,7 +341,7 @@ describe('donor-portal job handlers', () => {
         db,
       );
 
-      expect(sentMail().text).toContain('their £25.00/month gift');
+      expect((await queuedMails())[0]['text']).toContain('their £25.00/month gift');
     });
 
     /**
@@ -353,7 +366,7 @@ describe('donor-portal job handlers', () => {
         );
 
         const summary = 'Donor cancelled their CA$25.00/month gift from their giving portal.';
-        const mail = sentMail();
+        const [mail] = await queuedMails();
         expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
         expect(mail.html).toContain(`<p>${escaped} ${summary}</p>`);
         for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
@@ -392,7 +405,7 @@ describe('donor-portal job handlers', () => {
       );
 
       expect(await notificationsFor()).toHaveLength(0);
-      expect(sendMail).not.toHaveBeenCalled();
+      expect(await queuedMails()).toHaveLength(0);
     });
 
     it('notifies nobody when the workspace has no active admin or owner', async () => {
@@ -422,7 +435,7 @@ describe('donor-portal job handlers', () => {
       );
 
       expect(await notificationsFor()).toHaveLength(0);
-      expect(sendMail).not.toHaveBeenCalled();
+      expect(await queuedMails()).toHaveLength(0);
     });
   });
 });

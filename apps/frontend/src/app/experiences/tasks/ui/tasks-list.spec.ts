@@ -114,7 +114,7 @@ describe('TasksList', () => {
   });
 
   // P1:FE-7: the load is capped, and by id the cap left out the newest tasks.
-  it('asks for the open tasks first, then the newest, and still lists them oldest first', async () => {
+  it('asks for the open tasks that are due first, and lists undated ones oldest first', async () => {
     mockTasksSvc.getAll.mockResolvedValue({
       rows: ['1200', '900', '1100'].map((id) => ({ id, name: `Task ${id}`, status: 'todo' })),
       count: 3,
@@ -123,9 +123,34 @@ describe('TasksList', () => {
 
     expect(mockTasksSvc.getAll.mock.calls[0][0].sortModel).toEqual([
       { colId: 'open_first', sort: 'asc' },
+      { colId: 'due_at', sort: 'asc' },
       { colId: 'created_at', sort: 'desc' },
     ]);
     expect(component['tasks']().map((t) => t.id)).toEqual(['900', '1100', '1200']);
+  });
+
+  // UX-13.
+  it('lists tasks by due date, then by priority, with undated ones last', async () => {
+    const task = (id: string, due_at: string | null, priority: string | null) => ({
+      id,
+      name: `Task ${id}`,
+      status: 'todo',
+      due_at,
+      priority,
+    });
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: [
+        task('1', null, 'urgent'),
+        task('2', '2020-03-02T00:00:00.000Z', 'urgent'),
+        task('3', '2020-03-01T00:00:00.000Z', null),
+        task('4', '2020-03-01T00:00:00.000Z', 'low'),
+        task('5', '2020-03-01T00:00:00.000Z', 'high'),
+        task('6', null, null),
+      ],
+      count: 6,
+    });
+    await runInit();
+    expect(component['tasks']().map((t) => t.id)).toEqual(['5', '4', '3', '2', '1', '6']);
   });
 
   it('should compute All/Mine/Unassigned/Done tab counts', async () => {

@@ -1,4 +1,5 @@
-import { Service, signal, debounced, effect } from '@angular/core';
+import { Location } from '@angular/common';
+import { Service, signal, debounced, effect, inject } from '@angular/core';
 
 /** How long typing must pause, in ms, before a search or a typed column filter is sent. */
 export const SEARCH_TYPING_PAUSE_MS = 300;
@@ -57,7 +58,35 @@ export class SearchService {
     });
   }
 
+  private readonly location = inject(Location);
+
+  /** The address, without its query, of the page the search was typed on. */
+  private searchedPage: string | null = null;
+
+  /** The search of a list while the page of one of its records shows a list of its own. */
+  private outerSearch: { page: string; text: string } | null = null;
+
+  /**
+   * A list that uses the search is on screen. Each list has its own search, so one typed on another
+   * list is cleared. One typed on this list is kept, also after opening a record and coming back.
+   */
+  public showList(): void {
+    const page = this.currentPage();
+    if (this.searchedPage === page) return;
+
+    const text = this._typedText();
+    const outer = this.searchedPage !== null && text ? { page: this.searchedPage, text } : this.outerSearch;
+    if (this.searchedPage !== null) this.clearSearch();
+    this.outerSearch = outer && page.startsWith(`${outer.page}/`) ? outer : null;
+    if (outer?.page === page) this.doSearchImmediate(outer.text);
+  }
+
+  private currentPage(): string {
+    return this.location.path().split(/[?#]/)[0] ?? '';
+  }
+
   public clearSearch(): void {
+    this.searchedPage = null;
     this._typedText.set('');
     if (this._rawSearch() !== '') {
       this._rawSearch.set('');
@@ -66,6 +95,7 @@ export class SearchService {
   }
 
   public doSearch(value: string): void {
+    this.searchedPage = this.currentPage();
     this._typedText.set(value);
     const norm = this.normalize(value);
     if (norm !== this._rawSearch()) {
@@ -78,6 +108,7 @@ export class SearchService {
   }
 
   public doSearchImmediate(value: string): void {
+    this.searchedPage = this.currentPage();
     this._typedText.set(value);
     const norm = this.normalize(value);
     if (norm !== this._rawSearch()) {

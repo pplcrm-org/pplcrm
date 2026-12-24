@@ -30,14 +30,21 @@ describe('CommandPalette help results', () => {
     fixture.detectChanges();
   });
 
-  it('does not load the help articles until something is typed, then lists the matches', async () => {
-    expect(component['searchHelp']()).toBeUndefined();
+  it(
+    'does not load the help articles until something is typed, then lists the matches',
+    { timeout: 15_000 },
+    async () => {
+      expect(component['searchHelp']()).toBeUndefined();
 
-    component['onInput']('newsletter');
-    fixture.detectChanges();
+      component['onInput']('newsletter');
+      fixture.detectChanges();
 
-    await vi.waitFor(() => expect(component['results']().some((r) => r.kind === 'Help')).toBe(true));
-  });
+      // Loading the articles takes more than waitFor's default second when all test files run at once.
+      await vi.waitFor(() => expect(component['results']().some((r) => r.kind === 'Help')).toBe(true), {
+        timeout: 10_000,
+      });
+    },
+  );
 });
 
 // F4:SHR-6

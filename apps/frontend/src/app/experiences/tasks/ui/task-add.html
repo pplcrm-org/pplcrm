@@ -19,7 +19,7 @@
     ></pc-form-actions>
   </div>
 
-  <form class="space-y-6" (submit)="submit($event)" novalidate>
+  <form class="space-y-6" [attr.inert]="submitting() ? '' : null" (submit)="submit($event)" novalidate>
     <!-- Task Name -->
     <div class="form-control w-full">
       <label class="label mb-1.5 font-semibold text-sm text-base-content" for="name">

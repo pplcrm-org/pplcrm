@@ -1,3 +1,5 @@
+import { taskDetailsHtml } from '@common';
+
 import { type TrustedHtml, trustedHtml } from '../../lib/html-escape';
 import { htmlToPlainText } from '../../lib/mail/newsletter-render';
 import { sanitizeHtml } from '../../lib/mail/sanitize-util';
@@ -14,7 +16,7 @@ export interface TaskEmailDetails {
 }
 
 /**
- * Prepares a task's `details` (HTML written by the rich-text editor) for the task
+ * Prepares a task's `details` (HTML from the rich-text editor, or plain text) for the task
  * assignment emails.
  *
  * The HTML is cleaned with DOMPurify before it is marked trusted, so `trustedHtml` only
@@ -23,7 +25,7 @@ export interface TaskEmailDetails {
  * cleaned (an empty editor paragraph, or only a script), becomes {@link NO_TASK_DETAILS}.
  */
 export function taskEmailDetails(details: string | null | undefined): TaskEmailDetails {
-  const cleaned = sanitizeHtml(details);
+  const cleaned = sanitizeHtml(taskDetailsHtml(details));
   const text = htmlToPlainText(cleaned);
   if (!text) return { html: trustedHtml(NO_TASK_DETAILS), text: NO_TASK_DETAILS };
   return { html: trustedHtml(cleaned), text };

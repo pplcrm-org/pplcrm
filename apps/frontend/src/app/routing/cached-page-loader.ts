@@ -41,7 +41,8 @@ export interface CachedPageLoader {
  * It refreshes every time the page is shown again. `changed` cannot rule that out: it counts saves
  * made in this tab only, not those of colleagues, public forms or background jobs.
  *
- * Grids built on `pc-datagrid` do not need this; they reload on their service's `refreshCount`.
+ * Grids built on `pc-datagrid` do not need this; the grid itself reloads at the same moments and keeps
+ * its page, filters and selection. It fires `(reloading)`, on which a page loads its own totals.
  * Must be called in an injection context (a field initializer or the constructor).
  */
 export function createCachedPageLoader<T>(options: CachedPageLoaderOptions<T>): CachedPageLoader {

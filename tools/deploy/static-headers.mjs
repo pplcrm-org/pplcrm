@@ -13,8 +13,9 @@
  *
  * Script and style files keep Cloudflare's default cache time on purpose. A request for a script
  * that no longer exists is answered with index.html, so a long cache time would keep that wrong
- * answer in the visitor's browser for as long. The maps key is also written into the scripts after
- * their names are fixed, so a new key does not change the names.
+ * answer in the visitor's browser for as long. In the CRM app the maps key is also written into the
+ * scripts after their names are fixed, so a new key does not change the names there. (The companion's
+ * scripts do get new names: inject-maps-key.mjs.)
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';

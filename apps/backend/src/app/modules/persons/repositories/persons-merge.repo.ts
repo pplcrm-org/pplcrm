@@ -716,7 +716,8 @@ async function mergeCampaignSubscriptions(trx: Transaction<Models>, { input }: P
 
 /**
  * Person-to-person connections, both directions. Deletes an edge that would join the kept person to
- * itself or repeat an edge the kept person already has, and moves the rest.
+ * itself or repeat an edge the kept person already has, and moves the rest. Of two mutual edges that
+ * join the same two people from opposite sides, the older one is kept.
  */
 async function repointPersonConnections(trx: Transaction<Models>, { input }: PersonMergeContext): Promise<void> {
   // 9. person_connections — re-point both edge directions. Drop edges that would become a
@@ -785,6 +786,27 @@ async function repointPersonConnections(trx: Transaction<Models>, { input }: Per
         .execute();
     }
   }
+  // A mutual connection is shown on both people. When the two merged people had the same one, entered
+  // from opposite sides, the person would now list it twice, so only the older one is kept.
+  await trx
+    .deleteFrom('person_connections as pc')
+    .where('pc.tenant_id', '=', input.tenant_id)
+    .where('pc.is_mutual', '=', true)
+    .where((eb) => eb.or([eb('pc.from_person_id', '=', input.target_id), eb('pc.to_person_id', '=', input.target_id)]))
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('person_connections as other')
+          .select('other.id')
+          .where('other.tenant_id', '=', input.tenant_id)
+          .where('other.is_mutual', '=', true)
+          .whereRef('other.from_person_id', '=', 'pc.to_person_id')
+          .whereRef('other.to_person_id', '=', 'pc.from_person_id')
+          .whereRef('other.relation_type', '=', 'pc.relation_type')
+          .whereRef('other.id', '<', 'pc.id'),
+      ),
+    )
+    .execute();
 }
 
 /** Moves the merged-away person's activity log entries to the kept person. */

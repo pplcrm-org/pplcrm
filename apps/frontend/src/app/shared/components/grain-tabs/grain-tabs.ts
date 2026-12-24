@@ -3,6 +3,7 @@ import { CompaniesService } from '@experiences/companies/services/companies-serv
 import { HouseholdsService } from '@experiences/households/services/households-service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { PcTabOption, TabBar } from '@uxcommon/components/tabs/tabs';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 /**
  * The People grain tabs (spec §5): one row under the grid header that switches the
@@ -15,8 +16,8 @@ import { PcTabOption, TabBar } from '@uxcommon/components/tabs/tabs';
  * shared bar's `underline` variant rather than its own markup — Forms and Deliveries use
  * the same variant and can no longer drift from it.
  *
- * Counts load once per instantiation; until a count arrives the label renders without
- * a number (never a fake or stale one).
+ * Counts load with the page, and again when its grid reloads (`reloadCounts`); until a count
+ * arrives the label renders without a number (never a fake or stale one).
  */
 @Component({
   selector: 'pc-grain-tabs',
@@ -45,7 +46,7 @@ export class GrainTabs {
     void this.loadCounts();
   }
 
-  /** Re-query the per-grain totals (e.g. after a delete on the hosting grid). */
+  /** Re-query the per-grain totals when the hosting grid says that it loads its rows again. */
   public reloadCounts(): void {
     void this.loadCounts();
   }
@@ -57,13 +58,17 @@ export class GrainTabs {
       : { id, label, route, exact: true, badge: this.formatter.format(count) };
   }
 
+  private readonly countsGuard = createRequestGuard();
+
   private async loadCounts(): Promise<void> {
+    const isCurrent = this.countsGuard.begin();
     // Each count fails independently; a failed count simply leaves that label bare.
     const [people, households, companies] = await Promise.allSettled([
       this.personsSvc.count(),
       this.householdsSvc.count(),
       this.companiesSvc.count(),
     ]);
+    if (!isCurrent()) return;
     if (people.status === 'fulfilled') this.peopleCount.set(people.value);
     if (households.status === 'fulfilled') this.householdsCount.set(households.value);
     if (companies.status === 'fulfilled') this.companiesCount.set(companies.value);

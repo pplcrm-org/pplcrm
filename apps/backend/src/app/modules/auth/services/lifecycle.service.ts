@@ -6,6 +6,7 @@ import type { AuthUsersType, Models } from '../../../../../../../libs/common/src
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { html } from '../../../lib/html-escape';
+import { formatZonedDate, formatZonedDateTime, loadTenantTimeZone } from '../../../lib/local-time';
 import { enqueueSubscriptionCollectionSync } from '../../billing/subscription-sync';
 import { assertReauthenticated } from '../reauth';
 import { DELETION_CANCEL_TOKEN_TTL_MS } from '../auth-constants';
@@ -73,21 +74,24 @@ export class AuthLifecycleService extends AuthServiceBase {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', auth.tenant_id).execute();
       // Invoices restart, unless the workspace is also paused.
       await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
-    });
 
-    if (ownerEmail?.email) {
-      await this.mailService.sendMail({
-        to: ownerEmail.email,
-        tenant_id: String(auth.tenant_id),
-        subject: 'Your account deletion was canceled',
-        text: `Hi ${ownerEmail.first_name},\n\nYour account deletion request has been canceled. Your account and all data remain intact.`,
-        html: html`<h2>Account deletion canceled</h2>
-          <p>Hi ${ownerEmail.first_name},</p>
-          <p>
-            Your account deletion request has been canceled. Your account and all data remain intact. Welcome back!
-          </p>`,
-      });
-    }
+      if (ownerEmail?.email) {
+        await this.mailService.enqueueMail(
+          {
+            to: ownerEmail.email,
+            tenant_id: String(auth.tenant_id),
+            subject: 'Your account deletion was canceled',
+            text: `Hi ${ownerEmail.first_name},\n\nYour account deletion request has been canceled. Your account and all data remain intact.`,
+            html: html`<h2>Account deletion canceled</h2>
+              <p>Hi ${ownerEmail.first_name},</p>
+              <p>
+                Your account deletion request has been canceled. Your account and all data remain intact. Welcome back!
+              </p>`,
+          },
+          trx,
+        );
+      }
+    });
 
     return { success: true };
   }
@@ -129,19 +133,23 @@ export class AuthLifecycleService extends AuthServiceBase {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', tenantId).execute();
       // Invoices restart, unless the workspace is also paused.
       await enqueueSubscriptionCollectionSync(trx, tenantId);
-    });
 
-    if (ownerEmail?.email) {
-      await this.mailService.sendMail({
-        to: ownerEmail.email,
-        subject: 'Your account deletion was canceled',
-        text: `Hi ${ownerEmail.first_name},\n\nYour account deletion has been canceled. Your account and all data remain intact. You can sign back in at any time.`,
-        html: html`<h2>Account deletion canceled</h2>
-          <p>Hi ${ownerEmail.first_name},</p>
-          <p>Your account deletion has been canceled. Your account and all data remain intact.</p>
-          <p><a href="${env.appUrl}/signin">Sign back in</a> to continue using pplCRM.</p>`,
-      });
-    }
+      if (ownerEmail?.email) {
+        await this.mailService.enqueueMail(
+          {
+            to: ownerEmail.email,
+            tenant_id: tenantId,
+            subject: 'Your account deletion was canceled',
+            text: `Hi ${ownerEmail.first_name},\n\nYour account deletion has been canceled. Your account and all data remain intact. You can sign back in at any time.`,
+            html: html`<h2>Account deletion canceled</h2>
+              <p>Hi ${ownerEmail.first_name},</p>
+              <p>Your account deletion has been canceled. Your account and all data remain intact.</p>
+              <p><a href="${env.appUrl}/signin">Sign back in</a> to continue using pplCRM.</p>`,
+          },
+          trx,
+        );
+      }
+    });
 
     return { success: true };
   }
@@ -200,23 +208,28 @@ export class AuthLifecycleService extends AuthServiceBase {
 
       // Stop Stripe invoices while the workspace is paused: the email below promises that (T1-1).
       await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
-    });
 
-    if (ownerEmail?.email) {
-      await this.mailService.sendMail({
-        to: ownerEmail.email,
-        tenant_id: String(auth.tenant_id),
-        subject: 'Your account has been paused',
-        text: `Hi ${ownerEmail.first_name},\n\nYour account has been paused. Your data is preserved and billing has been paused. You can reactivate your account at any time by logging back in and visiting your account settings.`,
-        html: html`<h2>Account paused</h2>
-          <p>Hi ${ownerEmail.first_name},</p>
-          <p>
-            Your account has been paused as requested. Your data is safely preserved and you will not be billed during
-            this period.
-          </p>
-          <p>You can reactivate your account at any time by signing back in and visiting your account settings.</p>`,
-      });
-    }
+      if (ownerEmail?.email) {
+        await this.mailService.enqueueMail(
+          {
+            to: ownerEmail.email,
+            tenant_id: String(auth.tenant_id),
+            subject: 'Your account has been paused',
+            text: `Hi ${ownerEmail.first_name},\n\nYour account has been paused. Your data is preserved and billing has been paused. You can reactivate your account at any time by logging back in and visiting your account settings.`,
+            html: html`<h2>Account paused</h2>
+              <p>Hi ${ownerEmail.first_name},</p>
+              <p>
+                Your account has been paused as requested. Your data is safely preserved and you will not be billed
+                during this period.
+              </p>
+              <p>
+                You can reactivate your account at any time by signing back in and visiting your account settings.
+              </p>`,
+          },
+          trx,
+        );
+      }
+    });
 
     return { success: true };
   }
@@ -239,19 +252,22 @@ export class AuthLifecycleService extends AuthServiceBase {
       await trx.updateTable('tenants').set({ paused_at: null }).where('id', '=', auth.tenant_id).execute();
       // Invoices restart on the same price and quantity, unless deletion is still scheduled (T1-1).
       await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
-    });
 
-    if (ownerEmail?.email) {
-      await this.mailService.sendMail({
-        to: ownerEmail.email,
-        tenant_id: String(auth.tenant_id),
-        subject: 'Your account has been reactivated',
-        text: `Hi ${ownerEmail.first_name},\n\nYour account has been successfully reactivated. Welcome back!`,
-        html: html`<h2>Account reactivated</h2>
-          <p>Hi ${ownerEmail.first_name},</p>
-          <p>Your account has been reactivated. Everything is back to normal. Welcome back!</p>`,
-      });
-    }
+      if (ownerEmail?.email) {
+        await this.mailService.enqueueMail(
+          {
+            to: ownerEmail.email,
+            tenant_id: String(auth.tenant_id),
+            subject: 'Your account has been reactivated',
+            text: `Hi ${ownerEmail.first_name},\n\nYour account has been successfully reactivated. Welcome back!`,
+            html: html`<h2>Account reactivated</h2>
+              <p>Hi ${ownerEmail.first_name},</p>
+              <p>Your account has been reactivated. Everything is back to normal. Welcome back!</p>`,
+          },
+          trx,
+        );
+      }
+    });
 
     return { success: true };
   }
@@ -262,6 +278,8 @@ export class AuthLifecycleService extends AuthServiceBase {
     if (!user) throw new NotFoundError('User not found');
     const authUser = user as AuthUsersType;
     const deletionDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    const deletionDay = formatZonedDate(deletionDate, await loadTenantTimeZone(repo.db, auth.tenant_id));
 
     await repo.transaction().execute(async (trx) => {
       await this.assertAnotherUserCanSignIn(auth.tenant_id, String(authUser.id), trx);
@@ -279,12 +297,12 @@ export class AuthLifecycleService extends AuthServiceBase {
           to: authUser.email,
           tenant_id: auth.tenant_id,
           subject: 'Your account is scheduled for deletion',
-          text: `Hi ${authUser.first_name},\n\nYour account has been scheduled for deletion on ${deletionDate.toLocaleDateString()}.\n\nIf this was a mistake, you can cancel the deletion at any time before this date by signing back in.`,
+          text: `Hi ${authUser.first_name},\n\nYour account has been scheduled for deletion on ${deletionDay}.\n\nIf this was a mistake, you can cancel the deletion at any time before this date by signing back in.`,
           html: html`<h2>Account scheduled for deletion</h2>
             <p>Hi ${authUser.first_name},</p>
             <p>
               As requested, your pplCRM account has been scheduled for permanent deletion on
-              <strong>${deletionDate.toLocaleDateString()}</strong>.
+              <strong>${deletionDay}</strong>.
             </p>
             <p>
               Your sign-in and personal details (email, name, credentials) will be permanently removed. Work you
@@ -355,7 +373,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     const deletionDate = new Date(Date.now() + WORKSPACE_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000);
     const cancelToken = this.makeDeletionCancelToken(String(auth.tenant_id));
     const cancelUrl = `${env.appUrl}/cancel-deletion?tid=${auth.tenant_id}&token=${cancelToken}`;
-    const deletionDateStr = deletionDate.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
+    const deletionDateStr = formatZonedDateTime(deletionDate, await loadTenantTimeZone(db, auth.tenant_id));
 
     await db.transaction().execute(async (trx) => {
       await trx

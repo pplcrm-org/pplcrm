@@ -32,7 +32,11 @@ describe.each([
         { provide: ConfirmDialogService, useValue: {} },
         {
           provide: CampaignContextService,
-          useValue: { activeCampaignId: () => '1', ensureLoaded: vi.fn().mockResolvedValue(undefined) },
+          useValue: {
+            activeCampaignId: () => '1',
+            campaigns: () => [],
+            ensureLoaded: vi.fn().mockResolvedValue(undefined),
+          },
         },
       ],
     });

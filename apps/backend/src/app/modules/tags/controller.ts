@@ -3,6 +3,7 @@ import type { AddTagType, IAuthKeyPayload, UpdateTagType } from '../../../../../
 import { BadRequestError, ConflictError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { isAppErrorLike } from '../../errors/to-trpc-errors';
 import { BaseController } from '../../lib/base.controller';
+import { runAgainAfterCollision } from '../../lib/run-again';
 import { STATEMENT_TIMEOUT_MESSAGE, isStatementTimeout } from '../../lib/statement-timeout';
 import { logger } from '../../logger';
 import { TagsRepo, type TagAdminRow } from './repositories/tags.repo';
@@ -90,12 +91,8 @@ export class TagsController extends BaseController<'tags', TagsRepo> {
   /** §9.1 "Move everyone to" — merge `sourceId` into `targetId`. */
   public async mergeTags(sourceId: string, targetId: string, auth: IAuthKeyPayload) {
     try {
-      return await this.getRepo().mergeTags({
-        tenant_id: auth.tenant_id,
-        source_id: sourceId,
-        target_id: targetId,
-        user_id: auth.user_id,
-      });
+      const input = { tenant_id: auth.tenant_id, source_id: sourceId, target_id: targetId, user_id: auth.user_id };
+      return await runAgainAfterCollision(() => this.getRepo().mergeTags(input));
     } catch (err) {
       if (isAppErrorLike(err)) throw err;
       logger.error({ err, tenantId: auth.tenant_id, sourceId, targetId }, 'Tag merge failed');

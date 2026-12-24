@@ -2,6 +2,8 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 
+import { isAllowedVideoEmbed } from '../../pipes/sanitize-html.pipe';
+
 /**
  * Font, size and indent values. They are the values the Quill editor used for the same choices,
  * so text keeps its look; they are written as inline styles so the look survives outside the
@@ -136,8 +138,8 @@ export const BlockFormat = Extension.create({
 });
 
 /**
- * An embedded video player (an iframe), as Quill's video button made. Only an http or https
- * address is accepted, both when inserted and when read back from saved HTML.
+ * An embedded video player (an iframe), as Quill's video button made. Only the players that
+ * SanitizeHtmlPipe keeps are read from pasted or saved HTML; any other would disappear after saving.
  */
 export const Video = Node.create({
   name: 'video',
@@ -155,7 +157,7 @@ export const Video = Node.create({
         tag: 'iframe[src]',
         getAttrs: (element: HTMLElement) => {
           const src = element.getAttribute('src');
-          return src && /^https?:\/\//i.test(src) ? { src } : false;
+          return isAllowedVideoEmbed(src) ? { src } : false;
         },
       },
     ];
@@ -192,18 +194,19 @@ export function normalizeLinkUrl(raw: string): string | null {
 }
 
 /**
- * Turns a video page address into an address that can be embedded, the way Quill did: a
- * YouTube or Vimeo page address becomes that site's player address, and any other http or https
- * address is used as given. Returns null for anything else.
+ * Turns the address of a YouTube or Vimeo video into that site's player address. A player address is
+ * used as given. Returns null for anything else: SanitizeHtmlPipe removes every other player when the
+ * text is shown, so the video would disappear after saving.
  */
 export function videoEmbedUrl(raw: string): string | null {
   const value = raw.trim();
   const youtube =
     /^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/watch.*[?&]v=([a-zA-Z0-9_-]+)/.exec(value) ??
+    /^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(?:shorts|live)\/([a-zA-Z0-9_-]+)/.exec(value) ??
     /^(?:https?:\/\/)?(?:www\.)?youtu\.be\/([a-zA-Z0-9_-]+)/.exec(value);
   if (youtube) return `https://www.youtube.com/embed/${youtube[1]}?showinfo=0`;
   const vimeo = /^(?:https?:\/\/)?(?:www\.)?vimeo\.com\/(\d+)/.exec(value);
   if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}/`;
   const url = normalizeLinkUrl(value);
-  return url && /^https?:\/\//i.test(url) ? url : null;
+  return isAllowedVideoEmbed(url) ? url : null;
 }

@@ -12,7 +12,7 @@ import {
 import { BaseRepository } from '../../../lib/base.repo';
 import { enqueueGeocodeJobs } from '../../../lib/gis/geocode-queue';
 import { assertDifferentRecords, KEEP_DELIVERY_TIME, pickMergePair } from '../../../lib/merge-pair';
-import { CLEARED } from '../../../lib/undone-knock';
+import { CLEARED, CONVERSATION } from '../../../lib/undone-knock';
 
 /** Who is merging what: the tenant, the household kept (target), the one merged away (source), the acting user. */
 interface HouseholdMergeIds {
@@ -86,6 +86,7 @@ export class HouseholdsMergeRepo extends BaseRepository<'households'> {
       await this.fillBlankFieldsOnTarget(trx, ctx);
       await transferTags(trx, ctx);
       await transferLists(trx, ctx);
+      await markResidentsOfUnmarkedRecord(trx, ctx);
       await reassignResidents(trx, ctx);
       await copyBoundaryDistricts(trx, ctx);
       await deleteUndoneDoorResults(trx, ctx);
@@ -146,6 +147,7 @@ export class HouseholdsMergeRepo extends BaseRepository<'households'> {
       targetUpdate['lng'] = null;
       targetUpdate['formatted_address'] = null;
       targetUpdate['type'] = null;
+      targetUpdate['boundary_checked_at'] = null;
       targetUpdate['geocoding_status'] = isBlankAddress(merged) || isIncompleteAddress(merged) ? 'failed' : 'pending';
       // Neither household's areas are known to be right for the new address.
       await clearMappedAreas(trx, input.tenant_id, [input.target_id, input.source_id]);
@@ -293,6 +295,31 @@ async function transferLists(trx: Transaction<Models>, { input }: HouseholdMerge
     .execute();
 }
 
+/**
+ * "Do not contact" on a household covers everyone who lives there, and letters, emails and calls are
+ * decided by person. When only one of the two records has the mark, the people of the other record get
+ * it here, on every channel. The people of the marked record keep what they have: staff may have taken
+ * the mark off one of them. Must run before the residents move, while it is known who lived where.
+ */
+async function markResidentsOfUnmarkedRecord(
+  trx: Transaction<Models>,
+  { input, target, source }: HouseholdMergeContext,
+): Promise<void> {
+  if (target.do_not_contact === source.do_not_contact) return;
+  await trx
+    .updateTable('persons')
+    .set({
+      do_not_contact: true,
+      do_not_contact_channels: null,
+      updated_at: sql`now()`,
+      updatedby_id: input.user_id,
+    })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('household_id', '=', target.do_not_contact ? input.source_id : input.target_id)
+    .where((eb) => eb.or([eb('do_not_contact', '=', false), eb('do_not_contact_channels', 'is not', null)]))
+    .execute();
+}
+
 /** Moves the people living in the merged-away household to the kept household. */
 async function reassignResidents(trx: Transaction<Models>, { input }: HouseholdMergeContext): Promise<void> {
   // 4. Reassign people (persons.household_id)
@@ -323,10 +350,11 @@ async function copyBoundaryDistricts(trx: Transaction<Models>, { input }: Househ
 }
 
 /**
- * An undo takes back the earlier results of its door. After the merge the two doors are one, so an undo
+ * An undo takes back the earlier outcomes of its door. After the merge the two doors are one, so an undo
  * made at one of them would also take back the results of the other. On every turf where both
  * households have knocks, each household's undos are deleted together with the results they took back.
- * Results recorded for a resident are not affected by an undo and stay. Must run before the knocks move.
+ * Surveys, and results recorded for a resident, are not affected by an undo and stay. Must run before
+ * the knocks move.
  */
 async function deleteUndoneDoorResults(trx: Transaction<Models>, { input }: HouseholdMergeContext): Promise<void> {
   await sql`
@@ -352,7 +380,11 @@ async function deleteUndoneDoorResults(trx: Transaction<Models>, { input }: Hous
       AND knock.household_id = last_undo.household_id
       AND (
         knock.outcome = ${CLEARED}
-        OR (knock.person_id IS NULL AND (knock.knocked_at, knock.id) < (last_undo.knocked_at, last_undo.id))
+        OR (
+          knock.person_id IS NULL
+          AND knock.outcome <> ${CONVERSATION}
+          AND (knock.knocked_at, knock.id) < (last_undo.knocked_at, last_undo.id)
+        )
       )
   `.execute(trx);
 }

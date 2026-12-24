@@ -86,6 +86,12 @@ export class JoinCodesService extends CompanionAccessService {
       if (!turf) throw new NotFoundError('Turf not found.');
       campaignId = turf.campaign_id != null ? String(turf.campaign_id) : null;
     }
+    // Its links take nobody new, so a new poster would only turn people away.
+    if (await this.lookups.campaignClosed(auth.tenant_id, campaignId)) {
+      throw new BadRequestError(
+        'This campaign is archived, so it takes no new volunteers. Unarchive it to make a link.',
+      );
+    }
     const { id } = await this.joinCodesRepo.createCode({
       tenant_id: auth.tenant_id,
       campaign_id: campaignId,

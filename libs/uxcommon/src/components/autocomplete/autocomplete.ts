@@ -14,6 +14,7 @@ const HIDE_DELAY_MS = 200;
     >
       <ng-content></ng-content>
       <input
+        [attr.aria-label]="ariaLabel() || placeholder()"
         #inputEl
         type="text"
         class="grow basis-0 min-w-0 border-none bg-transparent p-0 focus:outline-none"
@@ -55,6 +56,8 @@ export class AutoComplete {
   public filterSvc = input<TFILTER | null>(null);
   public readonly inputRef = viewChild.required<ElementRef<HTMLInputElement>>('inputEl');
 
+  /** The name of the text field. The placeholder is used without it. */
+  public readonly ariaLabel = input<string>();
   public placeholder = input('');
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

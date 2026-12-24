@@ -1,9 +1,12 @@
-import { Component, ElementRef, computed, effect, inject, input, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 
 import { ALERTTYPE, AlertService } from './alert-service';
+
+/** The support reference that an unexpected error ends with (`withSupportReference` in the CRM). */
+const REFERENCE_AT_END = /Reference: ([A-Za-z0-9_-]{8,64})$/;
 
 @Component({
   selector: 'pc-alerts',
@@ -50,8 +53,37 @@ export class Alerts {
     }
   }
 
+  /** The toast whose reference was copied last, to say so on its button. */
+  protected readonly copiedId = signal<string | null>(null);
+
+  protected referenceIn(text: string): string | null {
+    return REFERENCE_AT_END.exec(text)?.[1] ?? null;
+  }
+
+  protected async copyReference(id: string, reference: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(reference);
+      this.copiedId.set(id);
+    } catch (err) {
+      // The text of the toast can still be selected and copied by hand.
+      console.error('The reference could not be copied', err);
+    }
+  }
+
   protected dismiss(id: string): void {
     this.alertSvc.dismiss(id);
+  }
+
+  protected pause(id: string): void {
+    this.alertSvc.pause(id);
+  }
+
+  /** Goes on once neither the pointer nor the keyboard focus is in the toast. */
+  protected resume(id: string, card: HTMLElement, event: FocusEvent | MouseEvent): void {
+    const movedTo = event.relatedTarget;
+    if (movedTo instanceof Node && card.contains(movedTo)) return;
+    if (event.type === 'mouseleave' ? card.contains(document.activeElement) : card.matches(':hover')) return;
+    this.alertSvc.resume(id);
   }
 
   protected getEnterAnim(): string {

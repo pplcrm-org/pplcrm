@@ -34,7 +34,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
           'Each file must be **50 MB** or smaller. Check the upload screen for your plan’s row limit. Split larger files into batches. If you exceed the row limit, no records are saved. Small files are rejected during upload. For large files, check import history for the failed import, row count and limit.',
           'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, unless the address has no street, and new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes.',
           'A households file that already names each row’s district, ward or precinct can bring those in too, with no lookup and no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
-          'Both UTF-8 and Excel-exported CSVs work as-is.',
+          'A CSV saved from Excel works as it is, both as “CSV UTF-8” and as plain “CSV”.',
+          'When two columns have the same heading, or are matched to the same field, the first one with a value in the row is used.',
         ],
       },
       { kind: 'h2', id: 'steps', text: 'The four steps' },
@@ -54,7 +55,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Review',
             detail:
-              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
+              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. The same choice applies to a row that repeats the email address of an earlier row in the file, so two people who share an address become one person when you merge; the list of reasons after the import names them. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
           },
           {
             title: 'Import',
@@ -69,7 +70,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           'Spot-check a few records against the source file.',
           'If you chose "import as new anyway" for any matched duplicates, run the [Duplicates](/duplicates) finder to reconcile them when convenient.',
-          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows, rows lost to a chunk error, or tasks imported without the due date or assignee in the file. The row numbers are the rows of your file, not counting the header.',
+          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows, rows lost to a chunk error, people merged into an earlier row of the file, or tasks imported without the status, priority, due date or assignee in the file. The row numbers are the rows of your file, not counting the header.',
           'An import or export that fails shows a short plain reason in its row. If the cause was a fault on our side, the row says so in general terms; run it again, and contact support if it keeps failing.',
           'An import belongs to the campaign you are working in, and so does a new list that it creates: for administrators and owners, the campaign selected under [Workspace → Campaigns](/workspace/campaigns). If the imported people also have records in a campaign you cannot open, the delete dialog says so without naming it, and its counts cover only your own campaign.',
           'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first. It is also refused while any of them has a monthly gift that is still running, because their card would still be charged. If you also delete the households, one where somebody from outside the import lives is kept. If any of the deleted people were volunteers, their Canvass Companion access ends at once.',
@@ -120,12 +121,12 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is: the import takes that apostrophe off.',
+        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. For People and Households, the parts of a name and an address (first name, last name, street, city and so on) are written in columns of their own beside the **Name**, **Address** or **Household** column. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is: the import takes that apostrophe off, and uses the separate parts of the name and address.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
         kind: 'p',
-        text: 'Large exports run in the background. Find their status under **Import / export → Exports**. Download the file when it is ready. A small export that downloaded directly to your browser may only have a history entry.',
+        text: 'Large exports run in the background. Find their status under **Import / export → Exports**. The status updates by itself, and the email you get when the file is ready links to this tab. Download the file when it is ready. A small export that downloaded directly to your browser may only have a history entry.',
       },
       {
         kind: 'p',
@@ -202,7 +203,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When a merge gives a household a new address, its place on the map is updated too. If both households have an open request for a yard sign or a flyer, the kept household’s request stays open and the other one is declined. If the declined request was out for delivery, the kept request takes its place, unless it is out for delivery itself.',
+        text: 'If one of two households is marked **Do not contact**, the merged household is too, and everyone from the other household gets the mark as well. When a merge gives a household a new address, its place on the map is updated too. If both households have an open request for a yard sign or a flyer, the kept household’s request stays open and the other one is declined. If the declined request was out for delivery, the kept request takes its place, unless it is out for delivery itself.',
       },
       {
         kind: 'p',

@@ -159,9 +159,11 @@ describe('SettingsPage', () => {
 
     const router = TestBed.inject(Router);
     component['selectSection']('notifications');
-    // Query params are preserved so a go-live `?setup` hop between sections keeps its way back.
+    // Query params are preserved so a go-live `?setup` hop between sections keeps its way back. Only
+    // the campaign of a "Reconnect a mailbox" link goes.
     expect(router.navigate).toHaveBeenCalledWith(['/', 'workspace', 'notifications'], {
-      queryParamsHandling: 'preserve',
+      queryParams: { campaign: null },
+      queryParamsHandling: 'merge',
     });
 
     fixture.componentRef.setInput('section', 'notifications');
@@ -220,6 +222,27 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
 
     expect(component['isSectionInvalid'](orgSection!)).toBe(true);
+  });
+
+  it('asks for the working hours in time fields, and refuses an empty one', async () => {
+    snapshotSignalValue.set({ ...snapshotSignalValue(), 'sla.working_hours_start': '9:00' });
+    fixture = TestBed.createComponent(SettingsPage);
+    fixture.componentRef.setInput('section', 'sla');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const start: HTMLInputElement = fixture.nativeElement.querySelector('#sla_working_hours_start');
+    expect(start.type).toBe('time');
+    // A time field shows nothing for "9:00".
+    expect(start.value).toBe('09:00');
+    expect(fixture.nativeElement.querySelector('#sla_working_hours_end').value).toBe('17:00');
+
+    start.value = '';
+    start.dispatchEvent(new Event('input'));
+    start.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(start.closest('div')?.textContent).toContain('Enter a time.');
   });
 
   it('should reset section fields back to original settings', () => {

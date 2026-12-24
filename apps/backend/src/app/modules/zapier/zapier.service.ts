@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError } from '../../errors/app-errors';
+import { tenantMayUseApi } from '../../lib/api-access';
 import { BaseRepository } from '../../lib/base.repo';
 import { OutsideServiceError } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
@@ -62,7 +63,11 @@ export async function queueZapierTrigger(
   await queueZapierTriggers(db, tenant_id, event_type, [data]);
 }
 
-/** The same event for many records: the webhooks are read once, and the jobs are inserted in batches. */
+/**
+ * The same event for many records: the webhooks are read once, and the jobs are inserted in batches.
+ * Nothing is queued for a workspace that may not use the API now. Its webhooks are kept, and are called
+ * again for events after it regains the API.
+ */
 export async function queueZapierTriggers(
   db: Kysely<Models>,
   tenant_id: string,
@@ -77,6 +82,7 @@ export async function queueZapierTriggers(
     .where('event_type', '=', event_type)
     .execute();
   if (subs.length === 0) return;
+  if (!(await tenantMayUseApi(db, tenant_id))) return;
 
   // One job per webhook and record, so that each is retried on its own and one that fails cannot
   // make the others receive the event twice.

@@ -1,5 +1,5 @@
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
-import { canChangeAnotherUsersEmail, isPrivilegedRole } from '../../../../../../libs/common/src';
+import { canChangeAnotherUsersEmail, isEmailChangePending, isPrivilegedRole } from '../../../../../../libs/common/src';
 import type { EmailChangeTarget } from '../../../../../../libs/common/src';
 
 /**
@@ -11,6 +11,8 @@ export interface UserStatusSource {
   verified: boolean;
   deletion_scheduled_at?: string | Date | null;
   deactivated_at?: string | Date | null;
+  /** Set while the user confirms a new email address. They are unverified then, but not a new invitation. */
+  previous_email?: string | null;
 }
 
 const MINUTE = 60 * 1000;
@@ -22,13 +24,22 @@ export function userIsDeactivated(u: UserStatusSource): boolean {
   return !!u.deactivated_at || !!u.deletion_scheduled_at;
 }
 
+/** Has not accepted the invitation yet. */
+export function userIsInvited(u: UserStatusSource): boolean {
+  return !u.verified && !isEmailChangePending(u) && !userIsDeactivated(u);
+}
+
 export function userStatus(u: UserStatusSource): { label: string; tone: PcStatusType } {
   if (userIsDeactivated(u)) return { label: 'Deactivated', tone: 'ghost' };
-  if (!u.verified) return { label: 'Invited', tone: 'warning' };
+  if (userIsInvited(u)) return { label: 'Invited', tone: 'warning' };
+  if (!u.verified) return { label: 'Confirming new email', tone: 'warning' };
   return { label: 'Active', tone: 'success' };
 }
 
-/** Why this user's role can't be changed — null when it can. Doubles as the visible reason (§2 explained-disabled). */
+/**
+ * Why this user's role can't be changed — null when it can. Doubles as the visible reason (§2 explained-disabled).
+ * `targetRole` is their `effectiveAuthRole`, as everywhere on these pages.
+ */
 export function userRoleLockReason(opts: {
   isSelf: boolean;
   callerRole: string | null | undefined;
@@ -59,7 +70,7 @@ export function userEmailLockReason(opts: {
   if (opts.isSelf) return null;
   const { target } = opts;
   if (canChangeAnotherUsersEmail(target)) return null;
-  if (target.previous_email) {
+  if (isEmailChangePending(target)) {
     return 'An email change is waiting to be verified. Only the account holder can change or cancel it, from their own profile.';
   }
   if (target.verified === false && isPrivilegedRole(target.role)) {
@@ -104,7 +115,7 @@ export function userRelativeTime(value: string | Date): string {
 export function userLastActiveLabel(
   u: UserStatusSource & { created_at?: string | Date | null; last_active_at?: string | Date | null },
 ): string {
-  if (!u.verified && !userIsDeactivated(u)) {
+  if (userIsInvited(u)) {
     const sent = userShortDate(u.created_at);
     return sent ? `Invite sent ${sent}` : 'Invite sent';
   }

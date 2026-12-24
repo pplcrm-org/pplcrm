@@ -12,7 +12,13 @@ import type {
   UpdateCampaignType,
   UpsertCampaignPersonFactType,
 } from '../../../../../../libs/common/src';
-import { UpdateCampaignObj, isJurisdictionId, isPrivilegedRole } from '../../../../../../libs/common/src';
+import {
+  JURISDICTIONS,
+  UpdateCampaignObj,
+  censusStateCode,
+  isJurisdictionId,
+  isPrivilegedRole,
+} from '../../../../../../libs/common/src';
 
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
@@ -280,8 +286,12 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
    * ward map the workspace drew or uploaded itself. A workspace with no matching map gets an empty
    * list and the form falls back to plain typing, which is a supported answer rather than a failure.
    *
-   * Names are deduplicated across maps but keep the map they came from, so the form can show
-   * "Ward 3 — Town wards" when two maps both name a Ward 3.
+   * A name two maps share is offered once, from the map that decides whether an address is in the
+   * campaign's territory. Two areas of one map that share a name are both offered when their codes
+   * differ, because the code is then what tells them apart.
+   *
+   * The published United States maps cover the whole country and repeat their names in every state, so
+   * only the areas of the campaign's own state are offered from them.
    */
   public async getAreaSuggestions(
     auth: IAuthKeyPayload,
@@ -296,7 +306,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     });
     if (sets.length === 0) return [];
 
-    const labelById = new Map(sets.map((set) => [String(set.id), set.label]));
+    const setById = new Map(sets.map((set, index) => [String(set.id), { ...set, index }]));
     // Reads stored rows and published files alike, so a drawn ward map and a published riding map
     // both answer here without the caller knowing which is which.
     const loaded = await loadBoundarySets(
@@ -305,18 +315,29 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       sets.map((set) => String(set.id)),
     );
 
-    const seen = new Set<string>();
+    loaded.sort((a, b) => (setById.get(a.id)?.index ?? 0) - (setById.get(b.id)?.index ?? 0));
+
+    const stateCode =
+      JURISDICTIONS[input.jurisdiction].country === 'US' ? censusStateCode(input.office_region?.trim()) : null;
+    const offered = new Map<string, { set_id: string; codes: Set<string | null> }>();
     const suggestions: SeatAreaSuggestionType[] = [];
     for (const set of loaded) {
+      const nationwide = set.source === 'bundled' && setById.get(set.id)?.region == null;
       for (const feature of set.features) {
         const name = feature.name.trim();
+        const code = feature.code;
+        if (name.length === 0) continue;
+        if (nationwide && stateCode !== null && !code?.startsWith(stateCode)) continue;
+
         const key = name.toLowerCase();
-        if (name.length === 0 || seen.has(key)) continue;
-        seen.add(key);
-        suggestions.push({ name, set_id: set.id, set_label: labelById.get(set.id) ?? set.label });
+        const earlier = offered.get(key) ?? { set_id: set.id, codes: new Set() };
+        if (earlier.set_id !== set.id || earlier.codes.has(code)) continue;
+        earlier.codes.add(code);
+        offered.set(key, earlier);
+        suggestions.push({ name, code, set_id: set.id, set_label: setById.get(set.id)?.label ?? set.label });
       }
     }
-    suggestions.sort((a, b) => a.name.localeCompare(b.name));
+    suggestions.sort((a, b) => a.name.localeCompare(b.name) || (a.code ?? '').localeCompare(b.code ?? ''));
     return suggestions;
   }
 
@@ -339,13 +360,15 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     if (areas === undefined) return;
 
     const seen = new Set<string>();
-    const rows: { name: string; set_id: string | null }[] = [];
+    const rows: { name: string; set_id: string | null; code: string | null }[] = [];
     for (const area of areas) {
       const name = area.name.trim();
       const key = name.toLowerCase();
       if (name.length === 0 || seen.has(key)) continue;
       seen.add(key);
-      rows.push({ name, set_id: area.set_id ?? null });
+      const set_id = area.set_id ?? null;
+      // A code says nothing without the map it belongs to.
+      rows.push({ name, set_id, code: set_id === null ? null : (area.code ?? null) });
     }
 
     const setIds = [...new Set(rows.map((row) => row.set_id).filter((id): id is string => id !== null))];

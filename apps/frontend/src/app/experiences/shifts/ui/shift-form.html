@@ -25,7 +25,7 @@
       [btn1Text]="isNew() ? 'Create event' : 'Save event'"
       [showDelete]="!isNew()"
       [dirtyFieldCount]="dirtyFieldCount()"
-      deleteText="Delete event"
+      deleteText="Delete shift"
       (save)="save($event)"
       (delete)="deleteEvent()"
     ></pc-detail-header>
@@ -47,13 +47,19 @@
     }
 
     <!-- Event details form -->
-    <form (submit)="save($event)" class="grid grid-cols-1 md:grid-cols-3 gap-6" novalidate>
+    <form
+      (submit)="save($event)"
+      [attr.inert]="saving() ? '' : null"
+      class="grid grid-cols-1 md:grid-cols-3 gap-6"
+      novalidate
+    >
       <!-- Left 2 cols: Main details -->
       <div class="md:col-span-2 space-y-6">
         <pc-card title="Event details">
           <pc-input
             id="event-name"
-            label="Event name *"
+            label="Event name"
+            [required]="true"
             [formField]="form.name"
             placeholder="E.g., Weekend Door Knocking Campaign"
           ></pc-input>
@@ -61,10 +67,11 @@
           <div>
             <pc-input
               id="event-slug"
-              label="Event page address *"
+              label="Event page address"
+              [required]="true"
               [formField]="form.slug"
               placeholder="e.g. weekend-knocking"
-              [hasError]="slugUnique() === false"
+              [error]="slugUnique() === false ? 'That address is in use. Try adding the date.' : null"
               (input)="onSlugInput()"
             >
               <span pc-prefix class="text-xs text-base-content/50 font-mono">/v/</span>
@@ -75,8 +82,6 @@
             </p>
             } @else if (slugUnique() === true) {
             <p class="text-xs text-success mt-0.5 pl-1">This address is available.</p>
-            } @else if (slugUnique() === false) {
-            <p class="text-xs text-error mt-0.5 pl-1">That address is in use. Try adding the date.</p>
             }
           </div>
 
@@ -146,9 +151,14 @@
 
           <!-- Search to Add Volunteers -->
           <div class="relative space-y-1">
-            <label class="label text-xs font-semibold text-base-content/65 uppercase">Add volunteer to roster</label>
+            <label
+              for="shift-form-add-volunteer-to-roster"
+              class="label text-xs font-semibold text-base-content/65 uppercase"
+              >Add volunteer to roster</label
+            >
             <div class="relative">
               <input
+                id="shift-form-add-volunteer-to-roster"
                 type="text"
                 class="input input-bordered w-full pl-10"
                 placeholder="Search volunteers by name or email..."
@@ -235,6 +245,7 @@
                   <!-- Shift status dropdown -->
                   <td>
                     <select
+                      attr.aria-label="Status of {{ shift.first_name }} {{ shift.last_name }}"
                       class="select select-bordered select-sm w-full font-medium"
                       [value]="shift.status"
                       (change)="onShiftStatusChange(shift, $event)"
@@ -251,6 +262,7 @@
                   <!-- Hours worked input -->
                   <td>
                     <input
+                      attr.aria-label="Hours worked by {{ shift.first_name }} {{ shift.last_name }}"
                       type="number"
                       class="input input-bordered input-sm w-full text-center font-mono"
                       placeholder="--"
@@ -265,6 +277,7 @@
                   <!-- Notes -->
                   <td>
                     <input
+                      attr.aria-label="Notes on {{ shift.first_name }} {{ shift.last_name }}"
                       type="text"
                       class="input input-bordered input-sm w-full"
                       placeholder="Optional details..."
@@ -312,6 +325,7 @@
         >
           <div class="flex gap-2 items-center">
             <input
+              aria-label="Public signup link"
               #publicUrlInput
               readonly
               type="text"
@@ -347,7 +361,8 @@
           @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
-            label="Start Date & Time *"
+            label="Start date and time"
+            [required]="true"
             type="datetime-local"
             [formField]="form.start_time"
           ></pc-input>
@@ -355,14 +370,12 @@
           <div>
             <pc-input
               id="end-time"
-              label="End Date & Time *"
+              label="End date and time"
+              [required]="true"
               type="datetime-local"
               [formField]="form.end_time"
-              [hasError]="endBeforeStartError()"
+              [error]="endBeforeStartError() ? 'The event must end after it starts.' : null"
             ></pc-input>
-            @if (endBeforeStartError()) {
-            <p class="text-xs text-error mt-0.5 pl-1">✗ End date & time must be after the start date & time.</p>
-            }
             <p class="mt-1 pl-1 text-xs text-base-content/60">
               Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
             </p>

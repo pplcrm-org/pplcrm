@@ -130,6 +130,7 @@
           </div>
           <div class="flex items-center gap-2">
             <select
+              [attr.aria-label]="'Field for the column ' + header"
               class="select select-bordered select-sm w-56"
               [value]="mapping()[idx] || ''"
               (change)="setMapping(idx, $any($event.target).value)"
@@ -217,52 +218,11 @@
       <div class="card-body gap-3">
         <p class="pc-eyebrow">Duplicates</p>
         <p class="text-sm text-base-content/70">
-          This file was not checked for duplicates ahead of time; it is too large to scan in the browser. Rows matching
-          an email you already have are handled during the import by the choice below and reported in the completion
-          summary.
+          This file was not checked for duplicates ahead of time; it is too large to scan in the browser. Rows with an
+          email address that you already have, or that an earlier row of the file has, are handled during the import by
+          the choice below and reported in the completion summary.
         </p>
-        <div class="form-control gap-2 mt-2">
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'merge'"
-              (change)="duplicateDecision.set('merge')"
-            />
-            <span class="text-sm">
-              <span class="font-medium text-base-content">Merge into existing</span>
-              <span class="block text-xs text-base-content/60">
-                Recommended: fills blank fields, never overwrites
-              </span>
-            </span>
-          </label>
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'skip'"
-              (change)="duplicateDecision.set('skip')"
-            />
-            <span class="text-sm font-medium text-base-content">Skip duplicate rows</span>
-          </label>
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'import_new'"
-              (change)="duplicateDecision.set('import_new')"
-            />
-            <span class="text-sm">
-              <span class="font-medium text-base-content">Import as new anyway</span>
-              <span class="block text-xs text-base-content/60">
-                Creates duplicates to resolve later in Duplicates
-              </span>
-            </span>
-          </label>
-        </div>
+        <ng-container [ngTemplateOutlet]="duplicateChoice"></ng-container>
       </div>
     </div>
     } @if (config().supportsEmailReview && !previewMode()) { @if (duplicateCheckFailed()) {
@@ -278,9 +238,10 @@
       <pc-icon name="check-circle" class="text-success" [size]="5"></pc-icon>
       <span>No duplicate emails and no email problems found in this file.</span>
     </div>
-    } @if (duplicateMatches().length > 0) {
+    } @if (duplicateCheckFailed() || duplicateChoiceRowCount()) {
     <div class="card pc-panel">
       <div class="card-body gap-3">
+        @if (duplicateMatches().length > 0) {
         <p class="pc-eyebrow">{{ duplicateRowCount() }} rows match people you already have</p>
         <ul class="space-y-1">
           @for (match of duplicateMatches(); track match.person_id) {
@@ -288,8 +249,13 @@
             <span class="font-mono text-base-content/70">{{ match.email }}</span>
             <pc-icon name="arrow-right-start-on-rectangle" class="text-base-content/30" [size]="4"></pc-icon>
             @if (match.slug) {
-            <a [routerLink]="['/people', match.slug]" class="link link-primary underline decoration-primary/40"
-              >{{ match.name }}</a
+            <!-- A new tab, because leaving this page loses the file and the column mapping. -->
+            <a
+              [routerLink]="['/people', match.slug]"
+              target="_blank"
+              rel="noopener"
+              class="link link-primary underline decoration-primary/40"
+              >{{ match.name }}<span class="sr-only"> (opens in a new tab)</span></a
             >
             } @else {
             <span class="text-base-content">{{ match.name }}</span>
@@ -297,51 +263,17 @@
           </li>
           }
         </ul>
+        } @else {
+        <p class="pc-eyebrow">Duplicates</p>
+        } @if (repeatedEmailRowCount() > 0) {
+        <p class="text-sm text-base-content/70">
+          {{ repeatedEmailRowCount() }} {{ repeatedEmailRowCount() === 1 ? 'row repeats' : 'rows repeat' }} an email
+          address of an earlier row in this file. The choice below also applies to them: people who share an address
+          become one person when they are merged.
+        </p>
+        }
 
-        <div class="form-control gap-2 mt-2">
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'merge'"
-              (change)="duplicateDecision.set('merge')"
-            />
-            <span class="text-sm">
-              <span class="font-medium text-base-content">Merge into existing</span>
-              <span class="block text-xs text-base-content/60">
-                Recommended: fills blank fields, never overwrites
-              </span>
-            </span>
-          </label>
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'skip'"
-              (change)="duplicateDecision.set('skip')"
-            />
-            <span class="text-sm font-medium text-base-content">
-              Skip the {{ duplicateRowCount() }} duplicate rows
-            </span>
-          </label>
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              type="radio"
-              name="duplicateDecision"
-              class="radio radio-primary radio-sm mt-1"
-              [checked]="duplicateDecision() === 'import_new'"
-              (change)="duplicateDecision.set('import_new')"
-            />
-            <span class="text-sm">
-              <span class="font-medium text-base-content">Import as new anyway</span>
-              <span class="block text-xs text-base-content/60">
-                Creates {{ duplicateRowCount() }} duplicates to resolve later in Duplicates
-              </span>
-            </span>
-          </label>
-        </div>
+        <ng-container [ngTemplateOutlet]="duplicateChoice"></ng-container>
       </div>
     </div>
     } @if (badEmailRows().length > 0) {
@@ -568,3 +500,51 @@
   </div>
   }
 </div>
+
+<!-- What to do with duplicate rows. The counts are left out while they are not known. -->
+<ng-template #duplicateChoice>
+  <div class="form-control gap-2 mt-2">
+    <label class="flex items-start gap-3 cursor-pointer">
+      <input
+        type="radio"
+        name="duplicateDecision"
+        class="radio radio-primary radio-sm mt-1"
+        [checked]="duplicateDecision() === 'merge'"
+        (change)="duplicateDecision.set('merge')"
+      />
+      <span class="text-sm">
+        <span class="font-medium text-base-content">Merge into existing</span>
+        <span class="block text-xs text-base-content/60"> Recommended: fills blank fields, never overwrites </span>
+      </span>
+    </label>
+    <label class="flex items-start gap-3 cursor-pointer">
+      <input
+        type="radio"
+        name="duplicateDecision"
+        class="radio radio-primary radio-sm mt-1"
+        [checked]="duplicateDecision() === 'skip'"
+        (change)="duplicateDecision.set('skip')"
+      />
+      <span class="text-sm font-medium text-base-content">
+        @if (duplicateChoiceRowCount(); as count) { Skip the {{ count }} duplicate {{ count === 1 ? 'row' : 'rows' }} }
+        @else { Skip duplicate rows }
+      </span>
+    </label>
+    <label class="flex items-start gap-3 cursor-pointer">
+      <input
+        type="radio"
+        name="duplicateDecision"
+        class="radio radio-primary radio-sm mt-1"
+        [checked]="duplicateDecision() === 'import_new'"
+        (change)="duplicateDecision.set('import_new')"
+      />
+      <span class="text-sm">
+        <span class="font-medium text-base-content">Import as new anyway</span>
+        <span class="block text-xs text-base-content/60">
+          @if (duplicateChoiceRowCount(); as count) { Creates {{ count }} {{ count === 1 ? 'duplicate' : 'duplicates' }}
+          to resolve later in Duplicates } @else { Creates duplicates to resolve later in Duplicates }
+        </span>
+      </span>
+    </label>
+  </div>
+</ng-template>

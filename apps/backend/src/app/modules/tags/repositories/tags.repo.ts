@@ -23,6 +23,9 @@ import type {
   TypeTenantId,
 } from '../../../../../../../libs/common/src/lib/kysely.models';
 
+const TAG_GONE_MESSAGE =
+  'One of the two tags no longer exists. It may have been merged or deleted already. Reload the page and try again.';
+
 /** Row shape for the §9.1/§9.2 admin pages (Tags admin / Issues admin). Not paginated —
  * tag/issue vocabularies are small (dozens, not thousands), so the admin page fetches
  * the whole list in one round trip and does its own client-side sentence/callout math. */
@@ -144,6 +147,22 @@ export class TagsRepo extends BaseRepository<'tags'> {
     return await this.transaction().execute(async (trx) => {
       if (!input.ids.length) return false;
 
+      // Past imports no longer name the tag. Before the tags are locked: a running import locks its own
+      // row before it adds tags, so the other order could end in a deadlock.
+      await trx
+        .updateTable('data_imports')
+        .set({ tag_id: null })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('tag_id', 'in', (eb) =>
+          eb
+            .selectFrom('tags')
+            .select('tags.id')
+            .where('tags.tenant_id', '=', input.tenant_id)
+            .where('tags.id', 'in', input.ids)
+            .where('tags.deletable', '=', true),
+        )
+        .execute();
+
       const deletableRows = await trx
         .selectFrom(this.table)
         .select(['id', 'name', 'type'])
@@ -166,14 +185,6 @@ export class TagsRepo extends BaseRepository<'tags'> {
         .execute();
       await trx
         .deleteFrom('map_peoples_tags')
-        .where('tag_id', 'in', deletableIds)
-        .where('tenant_id', '=', input.tenant_id)
-        .execute();
-
-      // Fix: Nullify the tag association on past imports before deleting the tag
-      await trx
-        .updateTable('data_imports')
-        .set({ tag_id: null })
         .where('tag_id', 'in', deletableIds)
         .where('tenant_id', '=', input.tenant_id)
         .execute();
@@ -496,6 +507,45 @@ export class TagsRepo extends BaseRepository<'tags'> {
   }
 
   /**
+   * The id of each tag, keyed by the name given, which must be in lower case. A tag that is missing is
+   * added. `remembered` holds the ids an import found for its earlier rows: they are used as long as the
+   * tag exists, so a tag renamed while the file is read stays one tag. The tags are taken in one order,
+   * so that two imports with the same new tags wait for each other. Must run in a transaction.
+   */
+  public async findOrAddAll(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; user_id: string; names: Iterable<string>; remembered: ReadonlyMap<string, string> },
+  ): Promise<Map<string, string>> {
+    const { tenant_id, user_id, remembered } = input;
+    const names = [...new Set(input.names)].sort();
+    const knownIds = names.flatMap((name) => remembered.get(name) ?? []);
+    // Locked against deletion until this transaction ends.
+    const existing = knownIds.length
+      ? await this.getSelect(trx)
+          .select('id')
+          .where('tenant_id', '=', tenant_id)
+          .where('id', 'in', knownIds)
+          .orderBy('id')
+          .forKeyShare()
+          .execute()
+      : [];
+    const existingIds = new Set(existing.map((tag) => String(tag.id)));
+
+    const idByName = new Map<string, string>();
+    for (const name of names) {
+      const known = remembered.get(name);
+      if (known !== undefined && existingIds.has(known)) {
+        idByName.set(name, known);
+        continue;
+      }
+      const row = { name, tenant_id, deletable: true, createdby_id: user_id, updatedby_id: user_id };
+      const tag = await this.addOrGet({ row, onConflictColumn: 'name' }, trx);
+      if (tag) idByName.set(name, String(tag.id));
+    }
+    return idByName;
+  }
+
+  /**
    * Merge `source_id` into `target_id` (spec §9.1 "Move everyone to"): every person/household
    * carrying the source tag ends up carrying the target tag instead (fills, never duplicates —
    * a record that already has both just keeps one row), the source's name is replaced by the
@@ -516,6 +566,11 @@ export class TagsRepo extends BaseRepository<'tags'> {
     }
 
     return this.transaction().execute(async (trx) => {
+      // The merges of one workspace take turns, so that each one reads what the one before it left. Two
+      // that share a tag could otherwise move people, forms or automations to a tag the other deletes.
+      // Only merges take this lock, and first of all, so it holds nothing else up.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`tag-merge:${input.tenant_id}`}))`.execute(trx);
+
       const [source, target] = await Promise.all([
         this.getSelect(trx)
           .selectAll()
@@ -530,7 +585,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
       ]);
 
       if (!source || !target) {
-        throw new NotFoundError('Source or target tag not found.');
+        throw new NotFoundError(TAG_GONE_MESSAGE);
       }
       if (source.type !== target.type) {
         throw new BadRequestError('Cannot merge a tag into an issue (or vice versa).');
@@ -551,82 +606,16 @@ export class TagsRepo extends BaseRepository<'tags'> {
         .execute();
       await this.repointAddTagSteps(trx, input.tenant_id, input.source_id, { id: input.target_id, name: target.name });
 
-      // Re-point people/households that only have the source tag; the ones that already carry
-      // the target tag just drop the now-redundant source row. Set-based (INSERT … SELECT with a
-      // NOT EXISTS guard, then one DELETE), NOT the fetch-diff-insert-loop shape `mergePersons`
-      // uses: a person merge touches one record's few associations, but a tag can sit on tens of
-      // thousands of people, and the loop shape executed one INSERT round-trip per person inside
-      // this transaction — minutes of lock-holding on the mapping table while the request timed
-      // out. Here no ids ever leave the database.
-      await trx
-        .insertInto('map_peoples_tags')
-        .columns(['tenant_id', 'person_id', 'tag_id', 'createdby_id', 'updatedby_id'])
-        .expression(
-          trx
-            .selectFrom('map_peoples_tags as src')
-            .select((eb) => [
-              eb.val(input.tenant_id).as('tenant_id'),
-              eb.ref('src.person_id').as('person_id'),
-              eb.val(input.target_id).as('tag_id'),
-              eb.val(input.user_id).as('createdby_id'),
-              eb.val(input.user_id).as('updatedby_id'),
-            ])
-            .where('src.tenant_id', '=', input.tenant_id)
-            .where('src.tag_id', '=', input.source_id)
-            .where((eb) =>
-              eb.not(
-                eb.exists(
-                  eb
-                    .selectFrom('map_peoples_tags as tgt')
-                    .select('tgt.tag_id')
-                    .where('tgt.tenant_id', '=', input.tenant_id)
-                    .whereRef('tgt.person_id', '=', 'src.person_id')
-                    .where('tgt.tag_id', '=', input.target_id),
-                ),
-              ),
-            ),
-        )
-        .execute();
-      await trx
-        .deleteFrom('map_peoples_tags')
+      // Stops the kept tag from being deleted meanwhile. Requests that add this tag are not held up.
+      const kept = await this.getSelect(trx)
+        .select('id')
         .where('tenant_id', '=', input.tenant_id)
-        .where('tag_id', '=', input.source_id)
-        .execute();
+        .where('id', '=', input.target_id)
+        .forKeyShare()
+        .executeTakeFirst();
+      if (!kept) throw new NotFoundError(TAG_GONE_MESSAGE);
 
-      await trx
-        .insertInto('map_households_tags')
-        .columns(['tenant_id', 'household_id', 'tag_id', 'createdby_id', 'updatedby_id'])
-        .expression(
-          trx
-            .selectFrom('map_households_tags as src')
-            .select((eb) => [
-              eb.val(input.tenant_id).as('tenant_id'),
-              eb.ref('src.household_id').as('household_id'),
-              eb.val(input.target_id).as('tag_id'),
-              eb.val(input.user_id).as('createdby_id'),
-              eb.val(input.user_id).as('updatedby_id'),
-            ])
-            .where('src.tenant_id', '=', input.tenant_id)
-            .where('src.tag_id', '=', input.source_id)
-            .where((eb) =>
-              eb.not(
-                eb.exists(
-                  eb
-                    .selectFrom('map_households_tags as tgt')
-                    .select('tgt.tag_id')
-                    .where('tgt.tenant_id', '=', input.tenant_id)
-                    .whereRef('tgt.household_id', '=', 'src.household_id')
-                    .where('tgt.tag_id', '=', input.target_id),
-                ),
-              ),
-            ),
-        )
-        .execute();
-      await trx
-        .deleteFrom('map_households_tags')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('tag_id', '=', input.source_id)
-        .execute();
+      await this.moveTagAssignments(trx, input);
 
       // Historical imports still labeled by the source tag now point at the survivor.
       await trx
@@ -639,10 +628,82 @@ export class TagsRepo extends BaseRepository<'tags'> {
       // Same invariant as renameTag() above — `type` is enum-shaped by the write paths, not the column.
       await this.propagateNameChange(trx, input.tenant_id, source.type as 'tag' | 'issue', source.name, target.name);
 
+      // Waits for the requests that are adding the source tag now, and moves the rows they wrote. Without
+      // it those rows were deleted with the tag. Only here, after everything else: an import locks its
+      // own row, changed above, before it adds tags, so holding the tag earlier could end in a deadlock.
+      const removed = await this.getSelect(trx)
+        .select('id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.source_id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!removed) throw new NotFoundError(TAG_GONE_MESSAGE);
+      await this.moveTagAssignments(trx, input);
+
       await trx.deleteFrom('tags').where('tenant_id', '=', input.tenant_id).where('id', '=', input.source_id).execute();
 
       return target;
     });
+  }
+
+  /** Gives every person and household that has the source tag the target tag instead. */
+  private async moveTagAssignments(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; source_id: string; target_id: string; user_id: string },
+  ): Promise<void> {
+    // Set-based, NOT the fetch-diff-insert-loop shape `mergePersons` uses: a person merge touches one
+    // record's few associations, but a tag can sit on tens of thousands of people, and the loop shape
+    // executed one INSERT round-trip per person inside this transaction — minutes of lock-holding on
+    // the mapping table while the request timed out. Here no ids ever leave the database.
+    // The rows added are exactly the rows deleted, in one statement: a row that another request saves
+    // in between stays for the second call. A record that has the target tag, or is getting it from
+    // another request, keeps one row.
+    await trx
+      .with('moved', (db) =>
+        db
+          .deleteFrom('map_peoples_tags')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('tag_id', '=', input.source_id)
+          .returning('person_id'),
+      )
+      .insertInto('map_peoples_tags')
+      .columns(['tenant_id', 'person_id', 'tag_id', 'createdby_id', 'updatedby_id'])
+      .expression((from) =>
+        from
+          .selectFrom('moved')
+          .select((eb) => [
+            eb.val(input.tenant_id).as('tenant_id'),
+            eb.ref('moved.person_id').as('person_id'),
+            eb.val(input.target_id).as('tag_id'),
+            eb.val(input.user_id).as('createdby_id'),
+            eb.val(input.user_id).as('updatedby_id'),
+          ]),
+      )
+      .onConflict((oc) => oc.columns(['tenant_id', 'person_id', 'tag_id']).doNothing())
+      .execute();
+    await trx
+      .with('moved', (db) =>
+        db
+          .deleteFrom('map_households_tags')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('tag_id', '=', input.source_id)
+          .returning('household_id'),
+      )
+      .insertInto('map_households_tags')
+      .columns(['tenant_id', 'household_id', 'tag_id', 'createdby_id', 'updatedby_id'])
+      .expression((from) =>
+        from
+          .selectFrom('moved')
+          .select((eb) => [
+            eb.val(input.tenant_id).as('tenant_id'),
+            eb.ref('moved.household_id').as('household_id'),
+            eb.val(input.target_id).as('tag_id'),
+            eb.val(input.user_id).as('createdby_id'),
+            eb.val(input.user_id).as('updatedby_id'),
+          ]),
+      )
+      .onConflict((oc) => oc.columns(['tenant_id', 'household_id', 'tag_id']).doNothing())
+      .execute();
   }
 
   /** Makes every `add_tag` automation step that names the tag `fromId` name `to` instead. */

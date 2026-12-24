@@ -325,6 +325,22 @@ describe('DonationsSettingsComponent card components', () => {
     expect(savedValue('donations.tax_credit_tiers')).toBe(JSON.stringify([{ limit: 900, rate: 0.5 }]));
   });
 
+  it('does not say that tax credits are calculated, because nothing calculates them', async () => {
+    await press('Delete');
+    const card = find<HTMLElement>('pc-donations-tiers-card').textContent ?? '';
+    expect(card).toContain('No tax credit tiers defined yet.');
+    expect(card).not.toMatch(/computed automatically|set up credit calculations|will not receive any tax credit/);
+  });
+
+  it('offers a country outside North America for the donors it accepts', () => {
+    setChecked('#restrict_residency', true);
+    find('input[placeholder="Type to search country..."]').dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    const names = [...root().querySelectorAll('pc-donations-residency-card li')].map((li) => li.textContent?.trim());
+    expect(names).toContain('Ireland (IE)');
+    expect(names).toContain('India (IN)');
+  });
+
   it('writes the regime and an issuer field chosen in the receipts card to the page, and Save sends them', async () => {
     // The issuer fields are offered only once a regime that this workspace issues itself is chosen.
     expect(root().querySelector('#receipt-org-name')).toBeNull();
@@ -338,6 +354,22 @@ describe('DonationsSettingsComponent card components', () => {
     await press('Save changes');
     expect(savedValue('receipts.regime')).toBe('cra_charity');
     expect(savedValue('receipts.org_legal_name')).toBe('Friends of Ward 4');
+  });
+
+  // X-3
+  it('names the smallest fallback limit in the currency of the workspace', () => {
+    settings.snapshotSignal.set({ 'organization.currency': 'GBP' });
+    type('#donation_limit', '0');
+    const text = find<HTMLElement>('pc-donations-periods-card').textContent ?? '';
+    expect(text).toContain('Enter an amount of at least £1.00.');
+    expect(text).not.toContain('$');
+  });
+
+  // G8-3: a field that comes later in the page can cover the code.
+  it('places the currency code after each amount field, so that the field does not cover it', async () => {
+    await press('Add period');
+    const fields = ['#new_limit', '#donation_limit', 'pc-donations-periods-card input[type="number"].input-sm'];
+    expect(fields.map((field) => find(field).nextElementSibling?.textContent?.trim())).toEqual(['CAD', 'CAD', 'CAD']);
   });
 
   it('puts every card back to the saved values when Reset is pressed', async () => {

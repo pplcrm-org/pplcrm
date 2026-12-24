@@ -249,7 +249,8 @@ export interface DemoKnockDef {
   household: string;
   /** Resident spoken to (conversation outcomes); links the knock to a contact. */
   person?: string;
-  outcome: 'conversation' | 'no_answer' | 'not_home' | 'refused' | 'inaccessible';
+  /** A result for the door. Not `not_home`: volunteers record that for a named resident only. */
+  outcome: 'conversation' | 'no_answer' | 'refused' | 'inaccessible';
   /**
    * The voter's stance — only meaningful on a conversation.
    *

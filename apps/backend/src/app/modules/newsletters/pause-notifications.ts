@@ -101,7 +101,13 @@ export async function notifySendingPaused(
 /** One newsletter was stopped part-way. Call once, when its status changes to paused. */
 export async function notifyNewsletterPaused(
   trx: Trx,
-  input: { tenantId: string; newsletterId: string; cause: NewsletterPauseCause },
+  input: {
+    tenantId: string;
+    newsletterId: string;
+    cause: NewsletterPauseCause;
+    /** For `send_failed`: what went wrong and what to do, when that is known. */
+    failure?: string;
+  },
 ): Promise<void> {
   const newsletter = await loadNewsletter(trx, input.tenantId, input.newsletterId);
   if (!newsletter) return;
@@ -151,7 +157,7 @@ export async function notifyNewsletterPaused(
         notice: {
           type: NEWSLETTER_NOTICE,
           title,
-          message: `${stopped} Sending failed after several automatic tries. Open the newsletter and choose Resume sending. If it pauses again, contact support.`,
+          message: `${stopped} ${input.failure ?? 'Sending failed after several automatic tries. Open the newsletter and choose Resume sending. If it pauses again, contact support.'}`,
           link,
         },
       });

@@ -40,7 +40,7 @@ describe('bulk tag attach', () => {
       [tenantId, 'Bulk Tag Tenant'],
       [otherTenantId, 'Bulk Tag Other Tenant'],
     ] as const) {
-      await db.insertInto('tenants').values({ id, name }).execute();
+      await db.insertInto('tenants').values({ id, name, subscription_plan: 'grassroots' }).execute();
     }
     await db
       .insertInto('authusers')

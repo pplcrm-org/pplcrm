@@ -214,4 +214,38 @@ describe('handleDetectLapsedSupporters', () => {
     await handleDetectLapsedSupporters(ctx.trx);
     expect(new Set(await enrolledIn(workflowId)).size).toBe(501);
   });
+
+  // A05-7: the webhook stores opens and clicks of automation emails on workflow_runs only.
+  it.each([
+    ['clicked yesterday', { opened_at: daysAgo(1), clicked_at: daysAgo(1) }, false],
+    ['opened yesterday', { opened_at: daysAgo(1), clicked_at: null }, false],
+    ['opened before the window', { opened_at: daysAgo(120), clicked_at: null }, true],
+    ['not opened', { opened_at: null, clicked_at: null }, true],
+  ])('a person who has an automation email %s: enrolled', async (_name, engagement, expected) => {
+    const [reader, quiet] = (await addQuietPeople('Pat', 2)) as [string, string];
+    const series = rand();
+    await trx
+      .insertInto('workflows')
+      .values({ id: series, tenant_id: tenantId, name: 'Welcome', trigger_type: 'manual', status: 'active', ...audit })
+      .execute();
+    await trx
+      .insertInto('workflow_runs')
+      .values({
+        tenant_id: tenantId,
+        workflow_id: series,
+        person_id: reader,
+        step_number: 1,
+        step_kind: 'send_email',
+        status: 'success',
+        ...engagement,
+      })
+      .execute();
+    const winBack = await addWorkflow(null);
+
+    await handleDetectLapsedSupporters(ctx.trx);
+
+    const enrolled = await enrolledIn(winBack);
+    expect(enrolled).toContain(quiet);
+    expect(enrolled.includes(reader)).toBe(expected);
+  });
 });

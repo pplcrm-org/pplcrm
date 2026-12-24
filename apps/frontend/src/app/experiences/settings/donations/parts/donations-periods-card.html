@@ -39,6 +39,7 @@
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <input
+          [attr.aria-label]="'Enable ' + period.name"
           type="checkbox"
           class="toggle toggle-xs toggle-success"
           [checked]="period.is_active"
@@ -77,8 +78,9 @@
   <div class="space-y-3 p-4 rounded-xl border border-base-300 bg-base-200/20 mt-1">
     <h4 class="text-xs font-bold text-base-content/90">New donation period</h4>
     <div class="flex flex-col gap-1.5">
-      <label class="text-xs font-semibold">Period name</label>
+      <label for="donations-periods-card-period-name" class="text-xs font-semibold">Period name</label>
       <input
+        id="donations-periods-card-period-name"
         type="text"
         class="input input-sm input-bordered bg-base-200/30"
         placeholder="e.g. 2024 Municipal Campaign"
@@ -102,8 +104,9 @@
     }
     <div class="grid grid-cols-2 gap-3">
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-semibold">Start date</label>
+        <label for="donations-periods-card-start-date" class="text-xs font-semibold">Start date</label>
         <input
+          id="donations-periods-card-start-date"
           type="date"
           class="input input-sm input-bordered bg-base-200/30"
           [value]="newPeriodStartDate()"
@@ -111,8 +114,11 @@
         />
       </div>
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-semibold">End date <span class="text-base-content/40">(optional)</span></label>
+        <label for="donations-periods-card-end-date-optional" class="text-xs font-semibold"
+          >End date <span class="text-base-content/40">(optional)</span></label
+        >
         <input
+          id="donations-periods-card-end-date-optional"
           type="date"
           class="input input-sm input-bordered bg-base-200/30"
           [value]="newPeriodEndDate()"
@@ -123,14 +129,16 @@
     <div class="flex flex-col gap-1.5">
       <label class="text-xs font-semibold">Limit per Donor ({{ money.currency() }})</label>
       <div class="relative max-w-xs">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-bold"
-          >{{ money.currency() }}</span
-        >
         <input
+          aria-label="Donation limit for this period"
           type="number"
           class="input input-sm input-bordered bg-base-200/30 pl-12 w-full no-spinner"
           [formField]="newPeriodLimitForm"
         />
+        <span
+          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-bold"
+          >{{ money.currency() }}</span
+        >
       </div>
     </div>
     <div class="flex items-center gap-2 pt-1">
@@ -154,10 +162,8 @@
       donation.
     </p>
     <div class="relative max-w-xs">
-      <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-semibold"
-        >{{ money.currency() }}</span
-      >
       <input
+        aria-label="Donation limit"
         id="donation_limit"
         type="number"
         min="1"
@@ -166,9 +172,13 @@
         [value]="donationLimit()"
         (input)="donationLimit.set($any($event.target).value)"
       />
+      <span
+        class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-semibold"
+        >{{ money.currency() }}</span
+      >
     </div>
     @if (donationLimitInvalid()) {
-    <p class="text-[11px] text-error mt-1">Enter an amount of at least $1.</p>
+    <p class="text-[11px] text-error mt-1">Enter an amount of at least {{ money.formatUnits(1) }}.</p>
     }
   </div>
 </div>

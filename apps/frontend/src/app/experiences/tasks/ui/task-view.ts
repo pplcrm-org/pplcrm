@@ -23,6 +23,8 @@ import { TeamsService } from '../../teams/services/teams-service';
 
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { taskDetailsHtml } from '@common';
+import { confirmDiscard, joinWithAnd, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -120,6 +122,9 @@ export class TaskView {
   protected isEditingDueDate = signal(false);
   protected tempDetails = signal('');
   protected readonly isSavingDetails = signal(false);
+  /** The description as HTML. It is stored as plain text when it was not written in the editor of this page. */
+  protected readonly detailsHtml = computed(() => taskDetailsHtml(this.task()?.details));
+
   protected readonly defaultDetails = '<p class="text-base-content/50">No description yet. Click here to add one.</p>';
   private readonly activityHistory = viewChild<RecordActivities>('activityHistory');
 
@@ -149,7 +154,28 @@ export class TaskView {
   protected readonly statuses = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
 
+  /** What was typed for this task and is not stored, in words the user reads. */
+  private readonly unsavedText = computed(() => {
+    const parts: string[] = [];
+    if (this.isEditingDetails() && this.tempDetails() !== this.detailsHtml()) parts.push('description');
+    if (this.newComment().trim()) parts.push('comment');
+    if (this.subtaskName().trim()) parts.push('subtask');
+    if (this.attName().trim() || this.attUrl().trim()) parts.push('attachment');
+    return parts;
+  });
+
+  /**
+   * Route-level leave check (unsavedChangesGuard). The router also asks it before it shows another
+   * task on this same page: the next and previous buttons and keys, and any link to a task.
+   */
+  public canDeactivate(): boolean | Promise<boolean> {
+    const parts = this.unsavedText();
+    if (parts.length === 0) return true;
+    return confirmDiscard(this.dialogs, `The ${joinWithAnd(parts)} you typed for ${this.pageTitle()} will be lost.`);
+  }
+
   constructor() {
+    warnBeforeTabCloses(() => this.unsavedText().length > 0);
     // Track id() so record navigation (prev/next reuses this component) reloads the task.
     effect(() => {
       const currentId = this.id();
@@ -333,7 +359,7 @@ export class TaskView {
 
   // Inline details (rich-text description) editing trigger & save
   protected startEditingDetails() {
-    this.tempDetails.set(this.task()?.details || '');
+    this.tempDetails.set(this.detailsHtml());
     this.isEditingDetails.set(true);
   }
 
@@ -546,6 +572,8 @@ export class TaskView {
         if (deleted) {
           this.tasks.triggerRefresh();
           this.alertSvc.showSuccess('Task deleted.');
+          // Text typed for the deleted task can no longer be saved, so leaving must not ask about it.
+          if (this.recordId() === id) this.discardTypedText();
           void this.router.navigate(['/tasks']);
         } else {
           this.alertSvc.showError('We couldn’t delete this task.');

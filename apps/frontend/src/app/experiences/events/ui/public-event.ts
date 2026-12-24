@@ -1,10 +1,29 @@
 import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, workspaceTimeZone, type WorkspaceCurrency } from '@common';
+import {
+  ADDRESS_COUNTRIES,
+  DEFAULT_CURRENCY,
+  contactFieldInput,
+  formatMoney,
+  toWorkspaceCurrency,
+  workspaceTimeZone,
+  type WorkspaceCurrency,
+} from '@common';
 
 import { formatStart, formatStartAndEnd } from '../../../shared/format-in-zone';
+import { answerErrorId, answerErrors, answerId, focusFirstError } from '../../../shared/public-answers';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
@@ -57,12 +76,7 @@ const FIELD_LABELS: Record<string, string> = {
   notes: 'Notes / message',
 };
 
-const COUNTRY_OPTIONS = [
-  { value: 'CA', label: 'Canada' },
-  { value: 'US', label: 'United States' },
-  { value: 'GB', label: 'United Kingdom' },
-  { value: 'AU', label: 'Australia' },
-] as const;
+const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code, label: name }));
 
 /**
  * Unauthenticated public event page served at /e/:slug (event RSVP) and /v/:slug (volunteer
@@ -172,16 +186,20 @@ const COUNTRY_OPTIONS = [
                 <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
                   @for (field of formFields(); track field.key) {
                     <div class="flex flex-col gap-2" [class.md:max-w-[380px]]="field.kind !== 'area'">
-                      <label class="text-sm font-medium text-base-content" [for]="field.key">
+                      <label class="text-sm font-medium text-base-content" [for]="answerId(field.key)">
                         {{ field.label }}
                         @if (field.required) {
-                          <span class="text-base-content/50"> *</span>
+                          <span class="text-error" aria-hidden="true">*</span>
                         }
                       </label>
                       @switch (field.kind) {
                         @case ('area') {
                           <textarea
-                            [id]="field.key"
+                            [id]="answerId(field.key)"
+                            [attr.data-answer]="field.key"
+                            [attr.aria-required]="field.required"
+                            [attr.aria-invalid]="!!errors()[field.key]"
+                            [attr.aria-describedby]="errors()[field.key] ? answerErrorId(field.key) : null"
                             class="textarea textarea-bordered min-h-[76px] w-full resize-none text-sm"
                             [class.textarea-error]="!!errors()[field.key]"
                             (input)="setValue(field.key, $any($event.target).value)"
@@ -189,8 +207,13 @@ const COUNTRY_OPTIONS = [
                         }
                         @case ('country') {
                           <select
-                            [id]="field.key"
+                            [id]="answerId(field.key)"
+                            [attr.data-answer]="field.key"
+                            [attr.aria-required]="field.required"
+                            [attr.aria-invalid]="!!errors()[field.key]"
+                            [attr.aria-describedby]="errors()[field.key] ? answerErrorId(field.key) : null"
                             class="select select-bordered w-full text-sm"
+                            [attr.autocomplete]="contactFieldInput(field.key).autocomplete"
                             [class.select-error]="!!errors()[field.key]"
                             (change)="setValue(field.key, $any($event.target).value)"
                           >
@@ -202,22 +225,29 @@ const COUNTRY_OPTIONS = [
                         }
                         @default {
                           <input
-                            [id]="field.key"
+                            [id]="answerId(field.key)"
+                            [attr.data-answer]="field.key"
+                            [attr.aria-required]="field.required"
+                            [attr.aria-invalid]="!!errors()[field.key]"
+                            [attr.aria-describedby]="errors()[field.key] ? answerErrorId(field.key) : null"
                             class="input input-bordered w-full text-sm"
                             [class.input-error]="!!errors()[field.key]"
-                            [type]="field.kind === 'email' ? 'email' : 'text'"
+                            [type]="contactFieldInput(field.key).type"
+                            [attr.autocomplete]="contactFieldInput(field.key).autocomplete"
                             (input)="setValue(field.key, $any($event.target).value)"
                           />
                         }
                       }
                       @if (errors()[field.key]) {
-                        <span class="text-xs text-error">{{ errors()[field.key] }}</span>
+                        <span class="text-xs text-error" [id]="answerErrorId(field.key)">{{
+                          errors()[field.key]
+                        }}</span>
                       }
                     </div>
                   }
 
                   @if (submitError()) {
-                    <p class="text-sm text-error">{{ submitError() }}</p>
+                    <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
                   }
 
                   <button class="btn btn-primary mt-1 w-full md:max-w-[380px]" [disabled]="submitting()" type="submit">
@@ -275,8 +305,13 @@ const COUNTRY_OPTIONS = [
   `,
 })
 export class PublicEventComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
 
+  protected readonly answerErrorId = answerErrorId;
+  protected readonly answerId = answerId;
+  protected readonly contactFieldInput = contactFieldInput;
   protected readonly kind: PublicEventKind = this.route.snapshot.data['kind'] === 'volunteer' ? 'volunteer' : 'event';
   protected readonly countryOptions = COUNTRY_OPTIONS;
 
@@ -360,14 +395,11 @@ export class PublicEventComponent implements OnInit {
   protected async submit(): Promise<void> {
     if (this.submitting()) return;
 
-    const errors: Record<string, string> = {};
-    for (const field of this.formFields()) {
-      if (field.required && !(this.values.get(field.key) ?? '').trim()) {
-        errors[field.key] = `${field.label} is required.`;
-      }
-    }
+    const fields = this.formFields();
+    const errors = answerErrors(fields, this.values);
+    this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
-      this.errors.set(errors);
+      afterNextRender(() => focusFirstError(this.host.nativeElement, fields, errors), { injector: this.injector });
       return;
     }
 

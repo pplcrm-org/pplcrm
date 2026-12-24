@@ -331,12 +331,16 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       .execute();
   }
 
+  /**
+   * `dropPdf` takes the stored PDF off the row, because a new one marked CANCELLED is being queued. The
+   * file itself is kept: it is the document the donor received.
+   */
   public async cancelReceipt(
     tenantId: string,
     receiptId: string,
     userId: string,
     reason: string,
-    options?: { reissueRequired?: boolean; trx?: Transaction<Models> },
+    options?: { reissueRequired?: boolean; dropPdf?: boolean; trx?: Transaction<Models> },
   ): Promise<void> {
     await (options?.trx ?? this.db)
       .updateTable('donation_receipts')
@@ -346,6 +350,7 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
         cancelled_at: new Date(),
         cancelled_by: userId,
         reissue_required: options?.reissueRequired ?? false,
+        ...(options?.dropPdf ? { file_id: null, pdf_failed_at: null, pdf_error: null } : {}),
         updated_at: new Date(),
         updatedby_id: userId,
       })
@@ -579,6 +584,51 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       );
     if (afterPersonId) query = query.where('person_id', '>', afterPersonId);
     return query.orderBy('person_id', 'asc').limit(limit).execute() as Promise<{ person_id: string }[]>;
+  }
+
+  /**
+   * Donors with a gift in the year who can get no document, because neither their record nor any of
+   * those gifts has a name or an email address. `gift_at` is their latest gift of that year. A donor
+   * who already has a document for the year is left out.
+   */
+  public async listUnnameableStatementDonors(
+    tenantId: string,
+    year: number,
+  ): Promise<{ person_id: string; phone: string | null; gift_at: Date }[]> {
+    const { start, endExclusive } = torontoYearRange(year);
+    const rows = await this.db
+      .selectFrom('donations as d')
+      .innerJoin('persons as p', 'p.id', 'd.person_id')
+      .select(({ fn }) => ['p.id as person_id', 'p.mobile', 'p.home_phone', fn.max('d.created_at').as('gift_at')])
+      .where('d.tenant_id', '=', tenantId)
+      .where('p.tenant_id', '=', tenantId)
+      .where('d.status', '=', 'succeeded')
+      .where('d.created_at', '>=', start)
+      .where('d.created_at', '<', endExclusive)
+      .where(sql<boolean>`btrim(concat(p.first_name, p.middle_names, p.last_name)) = ''`)
+      .where(sql<boolean>`coalesce(p.email, '') = ''`)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('donation_receipts as dr')
+              .select('dr.id')
+              .where('dr.tenant_id', '=', tenantId)
+              .whereRef('dr.person_id', '=', 'p.id')
+              .where('dr.kind', 'in', ['statement', 'cumulative'])
+              .where('dr.status', '=', 'issued')
+              .where(coverageYearRef('dr'), '=', year),
+          ),
+        ),
+      )
+      .groupBy(['p.id', 'p.mobile', 'p.home_phone'])
+      .having(sql<boolean>`coalesce(max(d.email), '') = ''`)
+      .orderBy('p.id', 'asc')
+      .execute();
+    return rows.map((row) => ({
+      person_id: String(row.person_id),
+      phone: row.mobile || row.home_phone,
+      gift_at: new Date(row.gift_at),
+    }));
   }
 
   /** How many donors gave (succeeded) in a year — the run's donors_total denominator. */

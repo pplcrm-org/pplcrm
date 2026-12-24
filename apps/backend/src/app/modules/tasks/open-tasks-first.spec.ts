@@ -18,10 +18,10 @@ describe('a limited load of tasks', () => {
   /** The order they are made in, so also the order of their ids. */
   const TASKS = [
     { name: 'old done', status: 'done', position: 0 },
-    { name: 'old open', status: 'todo', position: 0 },
+    { name: 'old open', status: 'todo', position: 0, due_at: new Date(Date.UTC(2026, 1, 2)) },
     { name: 'dragged down', status: 'waiting', position: 7 },
-    { name: 'new done', status: 'done', position: 0 },
-    { name: 'new open', status: 'in_progress', position: 0 },
+    { name: 'new done', status: 'done', position: 0, due_at: new Date(Date.UTC(2026, 0, 2)) },
+    { name: 'new open', status: 'in_progress', position: 0, due_at: new Date(Date.UTC(2026, 1, 9)) },
     { name: 'archived', status: 'archived', position: 0 },
   ];
 
@@ -30,6 +30,7 @@ describe('a limited load of tasks', () => {
   const byList: getAllOptionsType = {
     sortModel: [
       { colId: 'open_first', sort: 'asc' },
+      { colId: 'due_at', sort: 'asc' },
       { colId: 'created_at', sort: 'desc' },
     ],
   };
@@ -71,9 +72,9 @@ describe('a limited load of tasks', () => {
     await db.deleteFrom('tenants').where('id', 'in', [tenantId, otherTenantId]).execute();
   });
 
-  it('gives the list the open tasks, newest first, before the closed ones', async () => {
-    expect(await names({ ...byList, limit: 2 })).toEqual(['new open', 'dragged down']);
-    expect(await names(byList)).toEqual(['new open', 'dragged down', 'old open', 'new done', 'old done']);
+  it('gives the list the open tasks that are due first, undated ones last, before the closed ones', async () => {
+    expect(await names({ ...byList, limit: 2 })).toEqual(['old open', 'new open']);
+    expect(await names(byList)).toEqual(['old open', 'new open', 'dragged down', 'new done', 'old done']);
   });
 
   it('gives the board the top of its columns before the cards further down', async () => {

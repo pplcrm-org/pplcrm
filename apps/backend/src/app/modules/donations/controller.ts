@@ -367,6 +367,11 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     return this.service.getWorkspaceCurrency(tenantId);
   }
 
+  /** The countries a donor can choose on the workspace's donation pages. */
+  public donorCountries(tenantId: string): Promise<readonly { code: string; name: string }[]> {
+    return this.service.donorCountries(tenantId);
+  }
+
   public calculateTaxCredit(
     amountCents: number,
     cumulativeBeforeCents: number,

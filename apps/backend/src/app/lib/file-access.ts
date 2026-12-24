@@ -4,6 +4,9 @@ import { isPrivilegedRole } from '../../../../../libs/common/src';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { pinnedCampaignId } from './tenant-context';
 
+/** Every receipt PDF is stored under this prefix (jobs/handlers/receipts.handlers.ts), and nothing else is. */
+const RECEIPT_KEY_PREFIX = 'receipts/';
+
 /** Who is asking for a file. Every value is the server's own answer, never taken from the request. */
 export interface FileReader {
   readonly tenant_id: string;
@@ -43,13 +46,17 @@ export function fileOpenableBy(
 ): ExpressionWrapper<Models, 'files', SqlBool> {
   if (isPrivilegedRole(reader.role)) return eb.lit(true);
 
-  const isReceipt = eb.exists(
-    eb
-      .selectFrom('donation_receipts')
-      .select('donation_receipts.id')
-      .where('donation_receipts.tenant_id', '=', reader.tenant_id)
-      .whereRef('donation_receipts.file_id', '=', 'files.id'),
-  );
+  const isReceipt = eb.or([
+    eb.exists(
+      eb
+        .selectFrom('donation_receipts')
+        .select('donation_receipts.id')
+        .where('donation_receipts.tenant_id', '=', reader.tenant_id)
+        .whereRef('donation_receipts.file_id', '=', 'files.id'),
+    ),
+    // The first PDF of a cancelled receipt, which no receipt points at any more.
+    eb('files.storage_key', 'like', `${RECEIPT_KEY_PREFIX}%`),
+  ]);
   const pin = reader.campaign_pin;
   if (pin === null) return eb.not(isReceipt);
 

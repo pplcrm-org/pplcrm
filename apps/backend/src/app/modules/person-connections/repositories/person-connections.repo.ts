@@ -75,7 +75,11 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
       .execute();
   }
 
-  /** The id of the connection of this type from one person to another, when one exists. */
+  /**
+   * The id of a connection of this type that already says what the new one would: one from the same
+   * person to the same person, or a mutual one entered from the other person. A one-way connection from
+   * the other person says something else, so it does not count.
+   */
   public findExisting(input: {
     tenant_id: string;
     from_person_id: string;
@@ -86,9 +90,17 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
       .selectFrom('person_connections')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
-      .where('from_person_id', '=', input.from_person_id)
-      .where('to_person_id', '=', input.to_person_id)
       .where('relation_type', '=', input.relation_type)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('from_person_id', '=', input.from_person_id), eb('to_person_id', '=', input.to_person_id)]),
+          eb.and([
+            eb('is_mutual', '=', true),
+            eb('from_person_id', '=', input.to_person_id),
+            eb('to_person_id', '=', input.from_person_id),
+          ]),
+        ]),
+      )
       .executeTakeFirst();
   }
 

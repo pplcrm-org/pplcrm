@@ -68,7 +68,7 @@
     } @if (email()?.date_sent) {
     <div class="flex items-center gap-2 text-base-content/60">
       <pc-icon name="clock" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
-      <span>Last inbound {{ email()!.date_sent | timeAgo:{ style: 'long' } }}</span>
+      <span>This email was sent {{ email()!.date_sent | timeAgo:{ style: 'long' } }}</span>
     </div>
     }
   </div>

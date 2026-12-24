@@ -541,10 +541,24 @@ export async function suspendTenant(db: Db, tenantId: string, reason: string): P
 }
 
 /**
+ * When support last lifted a pause or suspension of this workspace, or null. What arrived before it has
+ * been reviewed: counted again, it would stop the workspace at the next event of any kind.
+ */
+async function loadResumedAt(db: Db, tenantId: string): Promise<Date | null> {
+  const tenant = await db
+    .selectFrom('tenants')
+    .select('sending_resumed_at')
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+  return tenant?.sending_resumed_at ? new Date(tenant.sending_resumed_at) : null;
+}
+
+/**
  * Evaluate a newsletter's engagement against the abuse tripwires and pause/suspend its tenant.
  * Called from the SendGrid event webhook after each aggregate recompute. Uses hard bounces only
  * (SendGrid `bounce` events excluding the soft `blocked` sub-type) so soft failures and
- * suppression `dropped` events never count against the tenant.
+ * suppression `dropped` events never count against the tenant. After support has lifted a pause, only
+ * events that arrived later count.
  */
 export async function applyEngagementTripwires(db: Db, tenantId: string, newsletterId: string): Promise<void> {
   const newsletter = await db
@@ -556,6 +570,7 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
   const totalRecipients = Number(newsletter?.total_recipients ?? 0);
   if (totalRecipients < TRIPWIRE_MIN_RECIPIENTS) return;
 
+  const resumedAt = await loadResumedAt(db, tenantId);
   const stats = await db
     .selectFrom('newsletter_events')
     .select([
@@ -566,6 +581,8 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
     ])
     .where('tenant_id', '=', tenantId)
     .where('newsletter_id', '=', newsletterId)
+    // When it was stored, not when it happened: SendGrid can report late.
+    .$if(resumedAt !== null, (qb) => qb.where('created_at', '>', resumedAt))
     .executeTakeFirst();
 
   const hardBounces = Number(stats?.hard_bounces ?? 0);
@@ -599,20 +616,31 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
  * AUTOMATION_TRIPWIRE_WINDOW_DAYS window — sends metered into `newsletter_send_log`
  * (`source='automation'`, written on actual delivery) vs the hard bounces / spam complaints the
  * webhook stamps onto `workflow_runs` (`bounced_at` / `spam_reported_at`; soft `blocked`
- * bounces are never stamped). Send-log retention (32 days) comfortably outlives the window.
+ * bounces are never stamped). Send-log retention (32 days) comfortably outlives the window. After
+ * support has lifted a pause, the window begins no earlier than that.
  */
 export async function applyAutomationTripwires(db: Db, tenantId: string): Promise<void> {
-  const since = new Date(Date.now() - AUTOMATION_TRIPWIRE_WINDOW_DAYS * DAY_MS);
+  const sentSince = async (from: Date): Promise<number> => {
+    const sent = await db
+      .selectFrom('newsletter_send_log')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum('recipient_count'), sql<number>`0`).as('total'))
+      .where('tenant_id', '=', tenantId)
+      .where('source', '=', 'automation')
+      .where('created_at', '>=', from)
+      .executeTakeFirst();
+    return Number(sent?.total ?? 0);
+  };
 
-  const sent = await db
-    .selectFrom('newsletter_send_log')
-    .select((eb) => eb.fn.coalesce(eb.fn.sum('recipient_count'), sql<number>`0`).as('total'))
-    .where('tenant_id', '=', tenantId)
-    .where('source', '=', 'automation')
-    .where('created_at', '>=', since)
-    .executeTakeFirst();
-  const totalRecipients = Number(sent?.total ?? 0);
+  let since = new Date(Date.now() - AUTOMATION_TRIPWIRE_WINDOW_DAYS * DAY_MS);
+  let totalRecipients = await sentSince(since);
   if (totalRecipients < TRIPWIRE_MIN_RECIPIENTS) return;
+
+  const resumedAt = await loadResumedAt(db, tenantId);
+  if (resumedAt && resumedAt > since) {
+    since = resumedAt;
+    totalRecipients = await sentSince(since);
+    if (totalRecipients < TRIPWIRE_MIN_RECIPIENTS) return;
+  }
 
   const stats = await db
     .selectFrom('workflow_runs')

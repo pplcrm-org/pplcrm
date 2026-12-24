@@ -11,6 +11,7 @@ import {
   PLANS_BY_KEY,
 } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { ConflictError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { CompaniesController } from '../../modules/companies/controller';
 import { HouseholdsController } from '../../modules/households/controller';
@@ -27,6 +28,7 @@ import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import type { EmailVerificationSummary } from '../../lib/mail/email-verifier.service';
 import { IMPORT_CONTINUATION_PRIORITY } from '../../lib/jobs/job-claim';
+import { JobPostponedError } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf, LegacyImportJobPayload } from '../../lib/jobs/job-payloads';
 import { runImportEmailVerification } from './import-verification';
@@ -600,6 +602,16 @@ async function mergeCsvSkipReasons(
  */
 export const IMPORT_ROWS_PER_RUN = 20_000;
 
+/** How long a job waits after it met another job of the same import. */
+const RIVAL_IMPORT_WAIT_MS = 60_000;
+
+interface ImportRunOptions {
+  rowsPerRun?: number;
+  jobId?: string;
+  /** The `locked_by` value of this claim. */
+  workerId?: string;
+}
+
 interface BoundedImportFeed {
   rows: AsyncGenerator<StoredImportRow, void, undefined>;
   /** True once the budget filled with the source still holding more rows. Valid after `rows` ends. */
@@ -654,22 +666,31 @@ function boundImportFeed(
 async function enqueueImportContinuation(
   db: Kysely<Models>,
   payload: JobPayloadOf<'import_csv'>,
-  currentJobId: string | undefined,
+  current: { jobId?: string; workerId?: string },
 ): Promise<void> {
   // Belt and braces against a second chain forming. The real protection is the compare-and-set on
   // `processed_row_offset` in the per-entity processors — a duplicate run's chunk transaction
   // rolls back rather than re-inserting. This check just avoids lengthening the queue with a link
   // that has an owner already: if another `import_csv` job for this import is still pending or
   // processing, that job will resume from the durable cursor, so the chain continues without us.
+  // This run's own row is such a job too once this worker has lost it (a shutdown put it back in the
+  // queue, or the run passed the time limit): whoever claims it next imports the rest.
   // Skipped when the caller does not know its own job row's id, because this job is itself
   // 'processing' and would always match.
-  if (currentJobId != null) {
+  const { jobId, workerId } = current;
+  if (jobId != null) {
     const rival = await db
       .selectFrom('background_jobs')
       .select('id')
       .where('tenant_id', '=', payload.tenant_id)
       .where('status', 'in', ['pending', 'processing'])
-      .where('id', '!=', currentJobId)
+      .where((eb) =>
+        eb.or([
+          eb('id', '!=', jobId),
+          eb('status', '=', 'pending'),
+          ...(workerId == null ? [] : [eb('locked_by', 'is distinct from', workerId)]),
+        ]),
+      )
       .where(sql`payload->>'type'`, '=', 'import_csv')
       .where(sql`payload->>'import_id'`, '=', payload.import_id)
       .limit(1)
@@ -717,10 +738,31 @@ async function enqueueImportContinuation(
 export async function handleImportCsvJob(
   payload: JobPayloadOf<'import_csv'>,
   db: Kysely<Models>,
-  options?: { rowsPerRun?: number; jobId?: string },
+  options: ImportRunOptions = {},
 ): Promise<void> {
   const runState = await readImportRunState(db, payload.tenant_id, payload.import_id);
   if (runState.completedAlready) return;
+  try {
+    await importNextRows(payload, db, runState, options);
+  } catch (err) {
+    // The importers refuse rows that another job of this import has saved meanwhile. That is not a
+    // failure of this job: it waits and goes on from where the other job stops. Only when the import
+    // moved forward, so that a job which cannot move it still runs out of attempts.
+    if (!(err instanceof ConflictError)) throw err;
+    const now = await readImportRunState(db, payload.tenant_id, payload.import_id);
+    if (now.completedAlready) return;
+    if (now.resumeOffset <= runState.resumeOffset) throw err;
+    throw new JobPostponedError(err.message, new Date(Date.now() + RIVAL_IMPORT_WAIT_MS));
+  }
+}
+
+/** One run of {@link handleImportCsvJob}: the rows from the stored position, up to the run's limit. */
+async function importNextRows(
+  payload: JobPayloadOf<'import_csv'>,
+  db: Kysely<Models>,
+  runState: ImportRunState,
+  options: ImportRunOptions,
+): Promise<void> {
   const resuming = runState.resumeOffset > 0;
 
   await markImportProcessing(payload.tenant_id, payload.import_id);
@@ -781,6 +823,15 @@ export async function handleImportCsvJob(
       return;
     }
 
+    // The processors store the count with the rows they accept, so a file without any would show 0.
+    if (preSkipped > 0) {
+      await importsRepo.update({
+        tenant_id: payload.tenant_id,
+        id: payload.import_id,
+        row: { skipped_count: preSkipped, updated_at: new Date() },
+      });
+    }
+
     // Persist the counting pass's skips for the non-persons sources BEFORE any chunk commits,
     // so a crash cannot lose them (the persons path hands them to its processor instead, which
     // persists them with its first chunk).
@@ -803,7 +854,7 @@ export async function handleImportCsvJob(
   const feed = boundImportFeed(
     streamValidCsvRows(payload, rowSchema, delimiter),
     runState.resumeOffset,
-    options?.rowsPerRun ?? IMPORT_ROWS_PER_RUN,
+    options.rowsPerRun ?? IMPORT_ROWS_PER_RUN,
     (row, index) => {
       if (payload.source === 'persons' && index >= runState.verifiedOffset) collectEmail(row);
     },
@@ -888,7 +939,7 @@ export async function handleImportCsvJob(
   // resume cursor is already durable, so the continuation (or a crash re-run) picks up exactly
   // where this run's last committed chunk left off.
   if (feed.sourceHadMore()) {
-    await enqueueImportContinuation(db, payload, options?.jobId);
+    await enqueueImportContinuation(db, payload, options);
     logger.info(
       { importId: payload.import_id, tenantId: payload.tenant_id },
       'Import run budget reached; continuation job enqueued',
@@ -908,10 +959,13 @@ export async function handleImportCsvJob(
  * do not deduplicate, so marking it failed while a retry was still queued would land every row
  * twice.
  *
- * When the worker process died there is no handler error to show, and the import may have been
- * settled by a run that finished just before, so only a row still pending or processing is
- * touched. Without that case the History page narrated a running import that no longer existed,
- * and delete refuses a processing row, so it could not even be cleared.
+ * The import may have been settled by a run that finished just before, so only a row still pending or
+ * processing is touched. When the worker process died there is no handler error to show. Without that
+ * case the History page narrated a running import that no longer existed, and delete refuses a
+ * processing row, so it could not even be cleared.
+ *
+ * Nothing is touched while another job for the import is waiting or running, because that job goes on
+ * with the rows that are left. If it ends without finishing them, stale recovery ends the import.
  */
 export const importFailureHook: JobFailureHook = {
   name: 'import',
@@ -920,17 +974,17 @@ export const importFailureHook: JobFailureHook = {
     const tenantId = String(payload.tenant_id);
     const importId = String(payload.import_id);
 
-    if (cause === 'attempts-exhausted') {
-      await importsRepo.update({
-        tenant_id: tenantId,
-        id: importId,
-        row: {
-          status: 'failed',
-          error_message: importFailureText(errorMsg), // the error itself is in the worker's log line
-          processed_at: new Date(),
-          updated_at: new Date(),
-        },
-      });
+    const otherJob = await db
+      .selectFrom('background_jobs')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('status', 'in', ['pending', 'processing'])
+      .where(sql<string>`coalesce(payload->>'type', 'import_csv')`, '=', 'import_csv')
+      .where(sql<string>`payload->>'import_id'`, '=', importId)
+      .limit(1)
+      .executeTakeFirst();
+    if (otherJob) {
+      logger.warn({ importId, tenantId, jobId: otherJob.id }, 'Import not marked failed: another job works on it');
       return;
     }
 
@@ -938,7 +992,8 @@ export const importFailureHook: JobFailureHook = {
       .updateTable('data_imports')
       .set({
         status: 'failed',
-        error_message: IMPORT_STOPPED_MESSAGE,
+        // The error itself is in the worker's log line.
+        error_message: cause === 'attempts-exhausted' ? importFailureText(errorMsg) : IMPORT_STOPPED_MESSAGE,
         processed_at: new Date(),
         updated_at: new Date(),
       })

@@ -328,6 +328,8 @@ export interface TurfDetail {
   travel: TurfTravel;
   list_id: string | null;
   list_name: string | null;
+  /** As on the list page: set with no list = cut from Everyone; null = built by hand. */
+  target_doors: number | null;
   campaign_name: string;
   /** The campaign the turf belongs to, so the page can link to it. */
   campaign_id: string | null;
@@ -355,10 +357,11 @@ export interface TurfDetail {
 }
 
 /**
- * The engine's preview arithmetic plus whether THIS cut resolved a boundary map.
+ * The engine's preview arithmetic plus whether a boundary map keeps doors apart in THIS cut.
  *
- * `bounded` is false when no map applies to the cut — the workspace holds none, or none of the
- * ones it holds matches the campaign's office — so the turfs will be grouped on geography alone.
+ * `bounded` is false when none of the doors has an area on a map that applies to the cut — the
+ * workspace holds no map, none of the ones it holds matches the campaign's office, or the map has not
+ * been matched yet — so the turfs will be grouped on geography alone.
  * The dialog words its boundary promise from this, never from "does any map exist", which proves
  * nothing about a particular cut.
  */

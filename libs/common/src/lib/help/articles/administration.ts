@@ -39,7 +39,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Include the area code. If pplCRM can’t text the number, it won’t save it. Clear the number to stop texts. You can receive volunteer approval alerts (see [Settings](/help/settings)) or use **Send to my phone** to get a QR signup page to show volunteers.',
+        text: 'Include the area code. For a number outside North America, start with + and the country code. If pplCRM can’t text the number, it won’t save it. Clear the number to stop texts. You can receive volunteer approval alerts (see [Settings](/help/settings)) or use **Send to my phone** to get a QR signup page to show volunteers.',
       },
       {
         kind: 'p',
@@ -54,7 +54,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Verify your email',
-        text: 'If a “verification pending” notice sits at the top of your profile, click the link in the verification email. Some features stay limited until your address is confirmed.',
+        text: 'If a “verification pending” notice sits at the top of your profile, click the link in the verification email. Until your address is confirmed, you can view the workspace but not change anything in it. If the new address is wrong, select **Undo change** to go back to your old one.',
       },
       { kind: 'h2', id: 'signing-out', text: 'Signing out' },
       {
@@ -101,7 +101,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet) or **Deactivated**. **MFA** shows who uses multi-factor authentication. **Last active** reflects sign-in sessions.',
+        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet), **Confirming new email** (has an account, but hasn’t confirmed a changed email address) or **Deactivated**. **MFA** shows who uses multi-factor authentication. **Last active** reflects sign-in sessions.',
       },
       {
         kind: 'p',
@@ -125,13 +125,13 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'invite', text: 'Inviting someone' },
       {
         kind: 'p',
-        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to issue a fresh link and temporary password. When every seat is in use, the button explains that too; free a seat or upgrade under **Settings → Billing**.',
+        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to issue a fresh link and temporary password. When every seat is in use, the button explains that too; free a seat or upgrade under **Workspace → Billing**.',
       },
       { kind: 'h2', id: 'roles', text: 'The roles' },
       {
         kind: 'list',
         items: [
-          '**Viewer**: read-only. Sees the data, changes nothing. Right for stakeholders and observers.',
+          '**Viewer**: read-only. Sees the data, changes nothing in it. A Viewer can still change their own photo, passkeys and notification settings, and report a bug. Right for stakeholders and observers.',
           '**Editor**: the working role. Manages contacts, sends newsletters, runs the daily work.',
           '**Admin**: everything, plus the Admin area, which holds users, workspace configuration, and the workspace-wide activity log.',
           '**Owner**: everything an admin can do, plus pausing the workspace or scheduling its deletion. Every workspace keeps at least one owner, and only an owner can change another owner’s role.',
@@ -143,12 +143,12 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'New invitations default to the role set under **Workspace → Teams & Access**. Grant the least role that lets someone do their job. You can always raise it later.',
+        text: 'New invitations default to the role set under **Workspace → Teams & access**. Grant the least role that lets someone do their job. You can always raise it later.',
       },
       { kind: 'h2', id: 'mfa', text: 'Multi-factor authentication' },
       {
         kind: 'p',
-        text: 'Turn on **Require MFA for all users** (Workspace → Teams & Access) and every sign-in from a new device or location must be confirmed with an email verification code. Strongly recommended once more than a couple of people share the workspace. Turning the requirement off again asks for your password or a passkey.',
+        text: 'Turn on **Require MFA for all users** (Workspace → Teams & access) and every sign-in from a new device or location must be confirmed with an email verification code. Strongly recommended once more than a couple of people share the workspace. Turning the requirement off again asks for your password or a passkey.',
       },
       {
         kind: 'callout',
@@ -203,7 +203,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
           '**Teams & access**: default role for invitations and the MFA requirement.',
-          '**Data & duplicates**: maintenance for the address matching behind duplicate detection. Recomputing address fingerprints is worth doing if your addresses were imported oddly and duplicates are being missed; it is available once a month.',
+          '**Data & duplicates**: **Check addresses** compares every household address again. Use it if households at the same address are not listed as duplicates. You can do this once a month.',
           '**Communications**: default from-name and from-address (only an address on a domain you have verified, or your workspace’s own pplCRM address), reply-to, the newsletter footer disclaimer, and double opt-in for web-form subscribers.',
           '**Email sync**: connect your email provider so incoming and outgoing email syncs into your pplCRM inbox.',
           '**Domain verification**: the DNS records (SPF, DKIM, DMARC) that let you send email from your own domain.',
@@ -240,7 +240,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. Moving to **Free** is different — it is a cancellation; see [Canceling a paid plan](#cancel-downgrade).',
+        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
       },
       {
         kind: 'p',
@@ -267,7 +267,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting submissions, API keys and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting submissions, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',
@@ -343,7 +343,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A roaming volunteer without an assignment can browse unretired turfs in **all active campaigns** unless their join code identifies an active campaign. Once assigned, they can browse turfs in the campaigns they work in.',
+        text: 'A roaming volunteer without an assignment can browse unretired turfs in **all active campaigns**. If they joined through a campaign’s link, they can browse only the turfs of that campaign. Once assigned, they can browse turfs in the campaigns they work in. When all of those campaigns are archived, volunteers lose access: they can browse no turfs until you assign them to one in an active campaign, or they open the join link of an active campaign.',
       },
       { kind: 'h2', id: 'revoke', text: 'Revoking access' },
       {
@@ -437,7 +437,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'What an administrator or owner creates belongs to the campaign that is selected at that moment: newsletters, event pages, forms, donation pages, lists, delivery requests, turfs, and the list that an import creates. The Forms page and the **Requests** tab of Canvassing show the selected campaign too. None of these can be created in an archived campaign, so select an active one first.',
+        text: 'What an administrator or owner creates belongs to the campaign that is selected at that moment: newsletters, event pages, forms, donation pages, lists, delivery requests, turfs, and the list that an import creates. The Forms, Events, Lists and Newsletters pages and the **Requests** tab of Canvassing show the selected campaign too, and the [Dashboard](/dashboard) counts its emails and draft newsletters. None of these can be created in an archived campaign, so select an active one first.',
       },
       { kind: 'h2', id: 'separate', text: 'What is separate per campaign' },
       {
@@ -466,8 +466,9 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         items: [
           '**Scheduled newsletters** are not sent. They return to drafts, and the confirmation names them before you archive. A newsletter that is already being sent is finished. A paused one cannot be resumed while the campaign is archived.',
           '**Public forms, donation pages and event registration pages** close. A visitor sees that the page is closed, and nothing is saved or charged. Sign-up pages for volunteer shifts stay open, because shifts do not belong to a campaign.',
+          '**Volunteer join links** take nobody new. The person sees that the campaign is closed and is told to ask you for a new link. Volunteers you have already approved can still sign in, but they see no turfs of this campaign, and joining through its link gives them none of another campaign.',
           '**Payments that a donor has already started** are still recorded, and monthly gifts continue to be charged. To stop a monthly gift, cancel it under [Monthly pledges](/donations/pledges). Links to confirm an email subscription still work too.',
-          '**If you unarchive the campaign**, its published forms and pages open again. Its newsletters stay drafts, so nothing is sent until you schedule or send it.',
+          '**If you unarchive the campaign**, its published forms and pages open again, and its join links take new volunteers. Its newsletters stay drafts, so nothing is sent until you schedule or send it.',
         ],
       },
       {
@@ -567,7 +568,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Chamber** — upper or lower. US state races only.',
           '**Elected at large** — tick this when the seat has no territory of its own: a US senator, a governor, a mayor, an at-large councillor, or the single statewide congressional seat that Alaska, Delaware, North Dakota, South Dakota, Vermont and Wyoming each have. Ticking it hides the seat name, because there is not one — the seat covers the municipality you named, or the whole region if you named none.',
           '**Seat name** — `Ottawa Centre`, `Calgary-Elbow`, `Ward 14`, `OH-3`, `LD-12`. This is the district printed on donation receipts, which is not always the area you canvass: a candidate running in one city ward is still a candidate of the whole municipality, so the receipt names the municipality.',
-          '**Which areas this campaign represents** — the separate question of which map areas are yours, used to tell whether an address is in your territory. Usually one, and you pick it from whichever map covers your office. Add several when several areas elect one seat: a regional councillor elected by two wards represents both, and an address in either counts as inside. If no map covers your office yet — which is normal for municipal wards, since most municipalities publish none — type the name instead and add a map later.',
+          '**Which areas this campaign represents** — the separate question of which map areas are yours, used to tell whether an address is in your territory. Usually one, and you pick it from whichever map covers your office. Add several when several areas elect one seat: a regional councillor elected by two wards represents both, and an address in either counts as inside. If no map covers your office yet — which is normal for municipal wards, since most municipalities publish none — type the name instead and add a map later. When a map is there, choose the area from the list rather than typing it: a map can hold two areas of the same name, and only a chosen one says which of them is yours. From the published United States maps the list shows the districts of your own state.',
           '**Seat position** — only where more than one person is elected from the same district. Arizona’s House and New Jersey’s General Assembly elect two per district, Washington numbers positions within each legislative district, and at-large council seats are frequently numbered. Type whatever the ballot says: `Position 2`, `Seat B`, `Place 4`.',
           '**What to call this area** — a manual override for the word. Leave it blank unless your race genuinely uses something other than what the app picked.',
           '**Office title** — `MP`, `MLA`, `Councillor`, `Representative`, `Senator`. It appears in wording and nothing else.',
@@ -681,7 +682,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           {
             title: 'Get the file as GeoJSON',
             detail:
-              'Most open-data portals offer GeoJSON directly. If yours only publishes a shapefile, convert it to GeoJSON first with whatever mapping tool you already use.',
+              'Most open-data portals offer GeoJSON directly. If yours only publishes a shapefile, convert it to GeoJSON first with whatever mapping tool you already use. The coordinates have to be longitude and latitude in degrees (WGS 84, also called EPSG:4326); a file in metres is refused. An area whose outline is broken is left out, and a message after the upload says how many were.',
           },
           {
             title: 'Open Boundaries in [Workspace settings](/workspace) and choose to upload',
@@ -720,7 +721,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'turfs', text: 'Boundaries and canvassing turfs' },
       {
         kind: 'p',
-        text: 'Turf cutting uses the finest voting-subdivision map your workspace holds for that campaign’s jurisdiction and region. With none, it falls back to the seat-area map. With neither, every door lands in one bucket and turfs are grouped purely by which doors sit near each other — which is what happened before boundary maps existed, now reached deliberately instead of by accident. See [Canvassing](/help/canvassing).',
+        text: 'Turf cutting uses the finest voting-subdivision map your workspace holds for that campaign’s jurisdiction and region. With none, it falls back to the seat-area map, and then to ward or district names from an imported file. A map you have not drawn any area on yet is left out. With none of these, every door lands in one bucket and turfs are grouped purely by which doors sit near each other — which is what happened before boundary maps existed, now reached deliberately instead of by accident. See [Canvassing](/help/canvassing).',
       },
       {
         kind: 'callout',
@@ -731,7 +732,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'housekeeping', text: 'Renaming, replacing and deleting' },
       {
         kind: 'p',
-        text: 'Rename a set or any single area at any time; the new name shows everywhere immediately. Deleting a set removes it and every household’s membership in it, and changes nothing else about those households. Because matching is free, deleting a set and adding a better one costs nothing but a little of our own processing, so there is no reason to live with a map you have outgrown.',
+        text: 'Rename a set or any single area at any time. The turfs cut from an area and the campaigns that represent it take the new name at once; the households in it follow when they are matched again, usually within a few minutes. Deleting a set removes it and every household’s membership in it, and changes nothing else about those households. Because matching is free, deleting a set and adding a better one costs nothing but a little of our own processing, so there is no reason to live with a map you have outgrown.',
       },
     ],
   },
@@ -775,7 +776,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           {
             title: 'Open Boundaries in [Workspace settings](/workspace) and choose to draw a map',
             detail:
-              'The map opens framed on your workspace, showing the households you have coordinates for — as individual pins, or as counted groups when there are too many pins to draw. See [What you see underneath at full size](#households-under-the-map).',
+              'The map opens framed on your workspace, showing the households you have coordinates for — as individual pins, or as counted groups when there are too many pins to draw. See **What you see underneath at full size** below.',
           },
           {
             title: 'Name the set and give it a role',

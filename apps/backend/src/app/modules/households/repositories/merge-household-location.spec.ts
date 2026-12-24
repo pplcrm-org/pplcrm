@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { fingerprintFull } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
 import {
   addRecord,
@@ -93,7 +94,7 @@ describe('the address of a merged household', () => {
 
   it('can be found again: an import that names the address finds the kept household', async () => {
     const { id } = await merge({ geocoding_status: 'failed' }, { ...ADDRESS, ...POSITION });
-    const found = await repo.findByFingerprint({ tenant_id: w.tenantId, fp_full: '1 elm street toronto on m5v 1a1' });
+    const found = await repo.findByFingerprint({ tenant_id: w.tenantId, fp_full: fingerprintFull(ADDRESS) ?? '' });
     expect(String(found?.id)).toBe(id);
   });
 

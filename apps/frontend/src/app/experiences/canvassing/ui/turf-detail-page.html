@@ -54,13 +54,17 @@
           <pc-row-actions [label]="'More actions for ' + d.name">
             <li><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
             <li><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
-            <!-- Only a turf cut from a list can be re-synced with one. Naming the list
+            <!-- Only a turf cut from a list or from Everyone can be re-synced with it. Naming the list
                  in the label is what makes the action legible at all (§2/§3). A retired
                  turf takes no more doors, and is already retired. -->
             @if (d.status !== 'retired') { @if (d.mode === 'delivery') {
             <li><button type="button" (click)="refreshFromList()">Refresh doors from the request pool</button></li>
-            } @else if (d.list_name) {
-            <li><button type="button" (click)="refreshFromList()">Refresh doors from {{ d.list_name }}</button></li>
+            } @else if (canRefresh(d)) {
+            <li>
+              <button type="button" (click)="refreshFromList()">
+                Refresh doors from {{ d.list_name ?? everyone }}
+              </button>
+            </li>
             } @else {
             <li>
               <button type="button" disabled title="This turf was built by hand, so there is no list to re-read.">
@@ -108,11 +112,13 @@
           }
         </div>
         <div>
-          <p class="pc-eyebrow">{{ isDelivery() ? 'Cut from' : 'Cut from list' }}</p>
+          <p class="pc-eyebrow">{{ isDelivery() || cutFromEveryone(d) ? 'Cut from' : 'Cut from list' }}</p>
           @if (isDelivery()) {
           <p class="text-base-content/80">The approved requests</p>
           } @else if (d.list_id) {
           <a class="text-primary" [routerLink]="['/lists', d.list_id]">{{ d.list_name || 'List' }}</a>
+          } @else if (cutFromEveryone(d)) {
+          <p class="text-base-content/80">{{ everyone }} — the whole workspace</p>
           } @else {
           <p class="text-base-content/50">Built by hand</p>
           }
@@ -373,9 +379,10 @@
           } } @empty {
           <tr>
             <td colspan="7" class="py-10 text-center text-sm text-base-content/60">
-              @if (doorFilter() === 'all') { @if (d.list_id) { This turf has no doors yet. "Refresh doors from list"
-              pulls in everyone currently in {{ d.list_name || 'its list' }}. } @else { This turf has no doors yet. It
-              was built by hand, so doors are added by cutting turfs from a list. } } @else { No doors in this view. }
+              @if (doorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. "Refresh doors from {{
+              isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}" adds the ones that belong to it. } @else
+              { This turf has no doors yet. It was built by hand, so doors are added by cutting turfs from a list. } }
+              @else { No doors in this view. }
             </td>
           </tr>
           }

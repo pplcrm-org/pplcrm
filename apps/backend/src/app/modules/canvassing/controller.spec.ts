@@ -1877,7 +1877,7 @@ describe('CanvassingController', () => {
       .where('map_peoples_tags.tenant_id', '=', s.tenantId)
       .where('map_peoples_tags.person_id', '=', String(newPersonId))
       .execute();
-    expect(tagged.map((t) => t.name)).toContain('Added at door');
+    expect(tagged.map((t) => t.name)).toContain('added at door');
 
     // An op against a household outside the turf is rejected (ack, not throw).
     const bad = await controller.postCompanionResults(token, session, [
@@ -2534,6 +2534,79 @@ describe('CanvassingController', () => {
     expect(content).not.toContain('2025-03-08');
   });
 
+  it('counts a door once in the field report, however many results were recorded at it', async () => {
+    await controller.cutTurfs(auth, { doors_per_turf: 40 });
+    const [turf] = await controller.getTurfs(auth);
+    if (!turf) throw new Error('expected a turf');
+    const [family, single] = s.householdIds;
+    const [ann, ben] = await Promise.all(
+      ['Ann', 'Ben'].map(async (first_name) => {
+        const by = { createdby_id: s.userId, updatedby_id: s.userId };
+        const row = await db
+          .insertInto('persons')
+          .values({ tenant_id: s.tenantId, campaign_id: s.campaignId, household_id: family, first_name, ...by })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return String(row.id);
+      }),
+    );
+    const supporter = { outcome: 'conversation' as const, response: 'supporter' as const };
+    const noAnswer = { outcome: 'no_answer' as const };
+    // Saturday: two residents of one home, and nobody at another. Sunday: the first home again.
+    const knocks = [
+      { ...supporter, household_id: family, person_id: ann, knocked_at: '2025-03-08T18:00:00Z' },
+      { ...supporter, household_id: family, person_id: ben, knocked_at: '2025-03-08T18:05:00Z' },
+      { ...noAnswer, household_id: single, person_id: null, knocked_at: '2025-03-08T19:00:00Z' },
+      { ...noAnswer, household_id: family, person_id: null, knocked_at: '2025-03-09T18:00:00Z' },
+    ];
+    await db
+      .insertInto('turf_knocks')
+      .values(
+        knocks.map((knock, i) => ({
+          ...knock,
+          tenant_id: s.tenantId,
+          turf_id: turf.id,
+          canvasser_name: 'Sam Volunteer',
+          client_knock_id: `door-${s.tenantId}-${i}`,
+          knocked_at: new Date(knock.knocked_at),
+          createdby_id: s.userId,
+          updatedby_id: s.userId,
+        })),
+      )
+      .execute();
+
+    const report = await new TurfKnocksRepo().getFieldReport({
+      tenant_id: s.tenantId,
+      from: new Date('2025-03-01T00:00:00Z'),
+      to: new Date('2025-04-01T00:00:00Z'),
+      time_zone: 'America/Toronto',
+    });
+    expect({
+      doors: report.doors,
+      results: report.results,
+      conversations: report.conversations,
+      noAnswer: report.responseMix.no_answer,
+      contactRatePct: report.contactRatePct,
+      teams: report.byTeam.map((t) => t.doors),
+      canvassers: report.topCanvassers.map((c) => c.doors),
+      modes: report.byMode.map((m) => m.doors),
+      days: report.perDay.map((d) => [d.day, d.doors]),
+    }).toEqual({
+      doors: 2,
+      results: 4,
+      conversations: 2,
+      noAnswer: 2,
+      contactRatePct: 50,
+      teams: [2],
+      canvassers: [2],
+      modes: [2],
+      days: [
+        ['2025-03-08', 2],
+        ['2025-03-09', 1],
+      ],
+    });
+  });
+
   it('is honest about a turf whose boundary map is gone: doors still leave, none are added, and the response says why', async () => {
     await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 40 });
     const w1 = (await controller.getTurfs(auth)).find((t) => t.boundary_name === 'W1');
@@ -3085,6 +3158,8 @@ describe('CanvassingController', () => {
       for (const t of turfs) {
         expect(t.list_id).toBeNull();
         expect(t.list_name).toBeNull();
+        // The turf page tells such a turf from one built by hand by this number, as the list page does.
+        expect((await controller.getTurfDetail(auth, t.id)).target_doors).toBe(20);
       }
       const total = turfs.reduce((n, t) => n + t.door_count, 0);
       expect(total).toBe(40);

@@ -1,20 +1,30 @@
-import { computed, signal } from '@angular/core';
+import { computed, linkedSignal, signal } from '@angular/core';
 import type { ColumnDef as ColDef } from '../grid-defaults';
-import type {
-  QueryBuilderGroupNode,
-  QueryBuilderNode,
-  QueryBuilderRuleNode,
+import {
+  type QueryBuilderGroupNode,
+  type QueryBuilderNode,
+  type QueryBuilderRuleNode,
+  cloneQueryBuilderNode,
 } from '../../../../../../../../libs/common/src';
+
+/** A copy that shares no node with the original, because the builder changes the nodes it is given. */
+const copyOf = (root: QueryBuilderGroupNode): QueryBuilderGroupNode => ({
+  ...root,
+  rules: root.rules.map(cloneQueryBuilderNode),
+});
 
 export class GridAdvancedFilterService {
   // ── Signals ───────────────────────────────────────────────────────────────
   readonly showAdvancedFilterBuilder = signal<boolean>(false);
+  /** The rules in force: what requests, exports, the selection and the filter chip read. */
   readonly advFilterRoot = signal<QueryBuilderGroupNode>({
     kind: 'group',
     id: 'root',
     conjunction: 'AND',
     rules: [],
   });
+  /** The rules shown in the builder. Only Apply puts them in force. */
+  readonly draftRoot = linkedSignal<QueryBuilderGroupNode>(() => copyOf(this.advFilterRoot()));
 
   // ── Computeds ─────────────────────────────────────────────────────────────
   readonly hasActiveAdvancedFilters = computed(() => {
@@ -79,8 +89,10 @@ export class GridAdvancedFilterService {
   // ── Actions ───────────────────────────────────────────────────────────────
 
   openAdvancedFilterBuilder(getColDefs: () => ColDef[]): void {
+    // Edits that were cancelled the last time are dropped here.
+    this.draftRoot.set(copyOf(this.advFilterRoot()));
     this.showAdvancedFilterBuilder.set(true);
-    if (this.advFilterRoot().rules.length === 0) {
+    if (this.draftRoot().rules.length === 0) {
       this.addRule(getColDefs);
     }
   }
@@ -100,13 +112,19 @@ export class GridAdvancedFilterService {
       op: 'contains',
       value: '',
     };
-    this.advFilterRoot.update((root) => ({
+    this.draftRoot.update((root) => ({
       ...root,
       rules: [...root.rules, newRule],
     }));
   }
 
+  /** The builder changed the draft's nodes in place. A new object makes the page show the change. */
+  draftEdited(): void {
+    this.draftRoot.update(copyOf);
+  }
+
   apply(doRefresh: () => void): void {
+    this.advFilterRoot.set(copyOf(this.draftRoot()));
     this.showAdvancedFilterBuilder.set(false);
     doRefresh();
   }

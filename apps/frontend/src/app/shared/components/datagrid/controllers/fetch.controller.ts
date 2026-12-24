@@ -72,12 +72,18 @@ export class FetchController {
     return newest && (newest.pending || this._loadFailed()) ? newest.index : this.store.pageIndex();
   }
 
-  async loadPage(index: number, append?: boolean): Promise<void> {
+  /**
+   * `isUnusable` is asked when the answer arrives. If it says yes, the grid stays as it is, and the
+   * next reload asks for this page again.
+   */
+  async loadPage(index: number, append?: boolean, isUnusable?: () => boolean): Promise<void> {
     if (this.disposed) return;
     const requestId = ++this.loadSeq;
+    this.matchingCache = null; // a record opened before the answer arrives must not use the old ids
     const request = { index, pageSize: this.store.pageSize(), scope: this.matchScope(), pending: true };
     this.newest = request;
     let lastPage: number | null = null;
+    let notShown = false;
     // The gate flips its `loaded` signal (which the grid reads as hasLoaded) when
     // this fetch completes — via the disposer below. No separate bookkeeping here.
     const end = this.grid._loading.begin();
@@ -101,6 +107,10 @@ export class FetchController {
         ? await this.gridSvc.getAllArchived(options)
         : await this.gridSvc.getAll(options);
       if (requestId !== this.loadSeq) return; // stale response — a newer request owns the grid state
+      if (isUnusable?.()) {
+        notShown = true;
+        return;
+      }
       this._loadFailed.set(false);
       this.matchingCache = null; // fresh rows on screen; a held id set may no longer match them
       const incoming = data.rows ?? [];
@@ -128,11 +138,44 @@ export class FetchController {
         this.alertSvc.showError(this.grid.config.messages.loadFailed);
       }
     } finally {
-      request.pending = false;
+      request.pending = notShown;
       end();
       // Always a lower page than the one that was empty, so this ends.
-      if (lastPage !== null) await this.loadPage(lastPage);
+      if (lastPage !== null) await this.loadPage(lastPage, false, isUnusable);
     }
+  }
+
+  /**
+   * Untick the rows that no longer match, for example because a colleague deleted them. A row missing
+   * from the page can be on another page now, so the server is asked, and only when rows are ticked.
+   * Nothing is unticked when the server's answer is not complete or did not arrive.
+   */
+  async dropMissingFromSelection(): Promise<void> {
+    const { store } = this;
+    if (this.disposed || this._loadFailed() || (!store.allSelected() && store.selectedIdSet().size === 0)) return;
+    const scope = this.matchScope();
+    const matching = await this.matchingSelectionForNav().catch(() => null);
+    if (!matching || matching.capped || this.disposed || this.matchScope() !== scope) return;
+    // The rows on screen were read separately, so they count too.
+    const existing = new Set([...matching.ids, ...store.rows().map((row) => this.grid.toId(row))]);
+
+    if (!store.allSelected()) {
+      const kept = [...store.selectedIdSet()].filter((id) => existing.has(id));
+      if (kept.length < store.selectedIdSet().size) store.selectedIdSet.set(new Set(kept));
+      return;
+    }
+    const kept = store.allSelectedIds().filter((id) => existing.has(id));
+    if (kept.length === 0) {
+      this.grid.clearAllSelection();
+      return;
+    }
+    // Also when none is gone: records added since are not ticked, so the bar must not say "All".
+    store.allSelectedMatched.set(matching.matched);
+    store.allSelectedCapped.set(false);
+    if (kept.length === store.allSelectedIds().length) return;
+    store.allSelectedIds.set(kept);
+    store.allSelectedIdSet.set(new Set(kept));
+    store.allSelectedCount.set(kept.length);
   }
 
   /**

@@ -10,6 +10,8 @@
     type="text"
     class="input input-bordered input-xs w-40"
     placeholder="Tag name"
+    aria-label="Tag name"
+    i18n-aria-label="@@datagrid.bulk.tagAriaLabel"
     i18n-placeholder="@@datagrid.bulk.tagPlaceholder"
     [value]="grid.bulkTagValue()"
     (input)="grid.bulkTagValue.set($any($event.target).value)"
@@ -23,12 +25,17 @@
   <button class="btn btn-outline btn-accent btn-xs" (click)="grid.cancelBulkTag()">
     <ng-container i18n="Datagrid|Cancel bulk add-tag@@datagrid.bulk.tagCancel">Cancel</ng-container>
   </button>
-  } @else {
+  } @else { @if (grid.gridSvc.supportsTags) {
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.openBulkTag()">
     <pc-icon name="label" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk add-tag action@@datagrid.bulk.tag">Add tag</ng-container>
   </button>
-  @if (!grid.disableExport()) {
+  } @for (action of grid.bulkActions(); track action.id) {
+  <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.runBulkAction(action)">
+    <pc-icon [name]="action.icon" [size]="4"></pc-icon>
+    {{ action.label }}
+  </button>
+  } @if (!grid.disableExport()) {
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.doExportSelected()">
     <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk export action@@datagrid.bulk.export">Export</ng-container>

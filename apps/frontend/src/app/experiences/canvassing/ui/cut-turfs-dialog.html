@@ -226,9 +226,11 @@
     <p class="mt-1 text-base-content/60">
       @if (p.bounded) { Doors in a turf sit next to each other, and a turf never crosses a boundary line. Those lines
       follow the rivers, rail lines and big roads, so a volunteer is not sent across one. } @else if (hasBoundaryMap()
-      === true) { This workspace's boundary map does not apply to this campaign's office, so these turfs are grouped
-      purely by how close the doors are to each other. They are labelled unbounded. } @else { Doors in a turf sit next
-      to each other, and with no boundary map that closeness is the only thing grouping them. }
+      === true) { These turfs do not follow a boundary map. They are grouped purely by how close the doors are to each
+      other, and are labelled unbounded. Either the workspace's map does not apply to this campaign's office, or none of
+      these doors is in one of its areas, or the map is new and the households have not been matched to it yet. If the
+      map is new, wait a few minutes and check again before you cut. } @else { Doors in a turf sit next to each other,
+      and with no boundary map that closeness is the only thing grouping them. }
     </p>
     @if (p.unplaced > 0) {
     <p class="mt-1 text-warning">

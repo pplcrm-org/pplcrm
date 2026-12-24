@@ -4,7 +4,7 @@ import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { html, joinHtml, trustedHtml, type TrustedHtml } from '../../lib/html-escape';
-import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone } from '../../lib/local-time';
+import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone, localDateIn } from '../../lib/local-time';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
@@ -35,8 +35,8 @@ const DEFAULT_MAIL_AUDIENCE = 'contact';
 
 /**
  * A task's due date is a calendar date, not a moment. The date picker saves "2027-01-15", which is
- * stored as midnight UTC on that date (the importer stores noon UTC), so the date is read back in
- * UTC: that is the day the person picked. Reading it in the workspace's zone would print the day
+ * stored as midnight UTC on that date, so the date is read back in UTC: that is the day the person
+ * picked. Reading it in the workspace's zone would print the day
  * before for every workspace west of UTC.
  */
 const TASK_DUE_DATE_ZONE = 'UTC';
@@ -741,7 +741,19 @@ export async function handleCheckDueTasks(db: Kysely<Models>): Promise<void> {
   await scheduleNextRun(db, 'check_due_tasks', CRON_JOBS.check_due_tasks);
 }
 
-/** Not executed — only used to derive the row type each keyset page returns. */
+/** No clock is further ahead of UTC: a day that has begun anywhere has begun in UTC within this time. */
+const FURTHEST_AHEAD_OF_UTC_MS = 14 * 60 * 60 * 1000;
+
+/**
+ * Whether a task's due day has come at `now` in `zone`. The two are compared as calendar days: compared
+ * as moments, a task was listed on the evening before its due day in the Americas.
+ */
+function dueDayHasCome(dueAt: Date, now: Date, zone: string): boolean {
+  const today = localDateIn(now, zone);
+  return dueAt.getTime() < Date.UTC(today.year, today.month - 1, today.day + 1);
+}
+
+/** Open tasks that are due in at least one time zone; `dueDayHasCome` decides for the task's workspace. */
 function dueTasksBaseQuery(db: Kysely<Models>, now: Date) {
   return (
     db
@@ -760,7 +772,7 @@ function dueTasksBaseQuery(db: Kysely<Models>, now: Date) {
         'profiles.preferences as profile_preferences',
       ])
       .where('tasks.status', 'not in', ['done', 'archived'])
-      .where('tasks.due_at', '<=', now)
+      .where('tasks.due_at', '<=', new Date(now.getTime() + FURTHEST_AHEAD_OF_UTC_MS))
       // A deactivated or deleted user has no access to the workspace any more, so they get no
       // digest of its tasks — the email would hand task names to someone who was locked out.
       .where('authusers.deleted_at', 'is', null)
@@ -777,6 +789,7 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
   // the attempts are used up, marks it failed for the ops watchdog to report. Nothing has been
   // sent before the scan finishes, so a retry cannot send anything twice.
   const userTasksMap = new Map<string, DueTaskRow[]>();
+  const zones = new Map<string, string>();
   let cursor: DueTasksCursor | null = null;
 
   // Keyset-paginated (due_at, id) instead of one unbounded cross-tenant query: this join
@@ -799,6 +812,11 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
     if (page.length === 0) break;
 
     for (const row of page) {
+      const tenantId = String(row.tenant_id);
+      const zone = zones.get(tenantId) ?? (await loadTenantTimeZone(db, tenantId));
+      zones.set(tenantId, zone);
+      if (row.due_at == null || !dueDayHasCome(new Date(row.due_at), now, zone)) continue;
+
       const userId = String(row.user_id);
       let userTasks = userTasksMap.get(userId);
       if (!userTasks) {
@@ -809,7 +827,7 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
     }
 
     const lastRow = page[page.length - 1];
-    // `due_at <= now` in the WHERE clause already excludes null due_at rows.
+    // The comparison of `due_at` in the WHERE clause already excludes null due_at rows.
     if (lastRow && lastRow.due_at != null) {
       cursor = { dueAt: new Date(lastRow.due_at), taskId: String(lastRow.task_id) };
     }
@@ -906,8 +924,7 @@ async function notifyUserOfDueTasks(
  *
  * A thin wrapper over `processMentions` so the work runs on the outbox instead of as a detached
  * promise on the comment request. The comment itself is already committed by the time this runs;
- * this only fans out notifications, so a retry is safe (pushNotification/sendMail are the same
- * per-user, preference-gated calls the inline version made).
+ * this only stores notices and queues emails, in one transaction, so a retry repeats nothing.
  */
 export async function handleProcessMentions(
   payload: JobPayloadOf<'process_mentions'>,

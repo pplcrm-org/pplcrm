@@ -31,6 +31,14 @@ describe('an optional reference to another record', () => {
   });
 });
 
+// G3-3: the form sends only what was changed.
+describe('UpdateTeamObj', () => {
+  it('accepts a change without the name, and still refuses an empty name', () => {
+    expect(UpdateTeamObj.parse({ description: 'Door knockers' })).toEqual({ description: 'Door knockers' });
+    expect(UpdateTeamObj.safeParse({ name: '' }).success).toBe(false);
+  });
+});
+
 describe('AddConnectionObj', () => {
   const custom = { to_person_id: '2', relation_type: 'custom' };
 

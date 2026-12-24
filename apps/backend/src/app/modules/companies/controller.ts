@@ -13,6 +13,7 @@ import type { Transaction } from 'kysely';
 import { slugifyRecordName } from '../../../../../../libs/common/src';
 import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
 import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
+import { LOCK_TIMEOUT, runAgainAfterCollision } from '../../lib/run-again';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { importRowsFailureText } from '../../lib/failure-text';
@@ -201,12 +202,11 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
   }
 
   public async mergeCompanies(target_id: string, source_id: string, auth: IAuthKeyPayload) {
-    return this.getRepo().mergeCompanies({
-      tenant_id: auth.tenant_id,
-      target_id,
-      source_id,
-      user_id: auth.user_id,
-    });
+    const input = { tenant_id: auth.tenant_id, target_id, source_id, user_id: auth.user_id };
+    // A merge of two people of these companies locks the same rows in another order.
+    const result = await runAgainAfterCollision(() => this.getRepo().mergeCompanies(input));
+    await this.logMerge(auth, target_id, source_id);
+    return result;
   }
 
   /**
@@ -340,46 +340,48 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
             notes: raw['notes'] ?? null,
             file_id: import_id,
           }));
-          await this.getRepo()
-            .transaction()
-            .execute(async (trx) => {
-              // Claim this chunk's slice of the file before doing any work in the transaction.
-              // The cursor moves by compare-and-set: the update only lands while the stored
-              // offset is still exactly where this run read it. Two concurrent deliveries of one
-              // import (a continuation queued before the first job's completion write landed,
-              // then that job requeued) both start from the same offset; whichever reaches this
-              // statement second matches no row, throws, and the whole transaction — inserts
-              // included — rolls back instead of writing the same companies twice. Doing it
-              // first also takes the cursor row's lock before any insert work is wasted.
-              const advanced = await this.getRepo().advanceImportCursor(
-                { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
-                trx,
-              );
-              if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
-                offsetConflict = true;
-                throw new ConflictError(
-                  `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+          const importChunk = () =>
+            this.getRepo()
+              .transaction()
+              .execute(async (trx) => {
+                // Claim this chunk's slice of the file before doing any work in the transaction.
+                // The cursor moves by compare-and-set: the update only lands while the stored
+                // offset is still exactly where this run read it. Two concurrent deliveries of one
+                // import (a continuation queued before the first job's completion write landed,
+                // then that job requeued) both start from the same offset; whichever reaches this
+                // statement second matches no row, throws, and the whole transaction — inserts
+                // included — rolls back instead of writing the same companies twice. Doing it
+                // first also takes the cursor row's lock before any insert work is wasted.
+                const advanced = await this.getRepo().advanceImportCursor(
+                  { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
+                  trx,
                 );
-              }
+                if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+                  offsetConflict = true;
+                  throw new ConflictError(
+                    `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+                  );
+                }
 
-              await this.getRepo().insertImportedCompanies(companyRows, trx);
-              // The chunk's counters, in the SAME transaction as its rows and as the cursor move
-              // above, so a crash can never separate committed rows from the recorded offset.
-              await this.importsRepo.update(
-                {
-                  tenant_id: tenant_id,
-                  id: import_id,
-                  row: {
-                    inserted_count: results.inserted + validRows.length,
-                    error_count: results.errors,
-                    skipped_count: skippedBase + results.skipped,
-                    updatedby_id: user_id,
-                    updated_at: new Date(),
-                  } as unknown as OperationDataType<'data_imports', 'update'>,
-                },
-                trx,
-              );
-            });
+                await this.getRepo().insertImportedCompanies(companyRows, trx);
+                // The chunk's counters, in the SAME transaction as its rows and as the cursor move
+                // above, so a crash can never separate committed rows from the recorded offset.
+                await this.importsRepo.update(
+                  {
+                    tenant_id: tenant_id,
+                    id: import_id,
+                    row: {
+                      inserted_count: results.inserted + validRows.length,
+                      error_count: results.errors,
+                      skipped_count: skippedBase + results.skipped,
+                      updatedby_id: user_id,
+                      updated_at: new Date(),
+                    } as unknown as OperationDataType<'data_imports', 'update'>,
+                  },
+                  trx,
+                );
+              });
+          await runAgainAfterCollision(importChunk, { also: [LOCK_TIMEOUT] });
           results.inserted += validRows.length;
           chunkCommitted = true;
         } catch (err) {

@@ -3,7 +3,9 @@ import { FormField, type FieldTree } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 
+import { TimeZoneLabelPipe } from '../../../../shared/pipes/time-zone-label.pipe';
 import {
+  ONLY_SUBSCRIBED_TEXT,
   estimatedPeopleLabel,
   formatCount,
   localDateValue,
@@ -11,8 +13,6 @@ import {
   preflightGaugeClass,
   preflightSeverityClass,
   preflightSeverityIcon,
-  scheduledDateLabel,
-  scheduledWhenLabel,
 } from '../newsletter-add.helpers';
 import {
   SCHEDULE_COACH,
@@ -39,7 +39,7 @@ import { NewsletterComposeState } from '../newsletter-add.state';
  */
 @Component({
   selector: 'pc-newsletter-add-review-step',
-  imports: [FormField, Icon, RouterLink],
+  imports: [FormField, Icon, RouterLink, TimeZoneLabelPipe],
   templateUrl: './newsletter-add-review-step.html',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   host: { class: 'contents' },
@@ -66,10 +66,15 @@ export class NewsletterAddReviewStepComponent {
   protected readonly estimatedAudienceCount = this.compose.estimatedAudienceCount;
   protected readonly showFieldErrors = this.compose.showFieldErrors;
   protected readonly showDatePicker = signal(false);
+  /** The zone the send time is typed in, or null until it is known. */
+  protected readonly zone = this.compose.zone;
+  /** The moment whose zone name is shown: "EST" or "EDT" depends on the day. */
+  protected readonly zoneNameAt = computed(() => this.compose.scheduledAt() ?? new Date());
 
   protected readonly scheduleCoach = SCHEDULE_COACH;
   protected readonly formatCount = formatCount;
   protected readonly estimatedPeopleLabel = estimatedPeopleLabel;
+  protected readonly onlySubscribedText = ONLY_SUBSCRIBED_TEXT;
   protected readonly preflightBandCopy = preflightBandCopy;
   protected readonly preflightGaugeClass = preflightGaugeClass;
   protected readonly preflightSeverityClass = preflightSeverityClass;
@@ -86,7 +91,7 @@ export class NewsletterAddReviewStepComponent {
     return resetsAt ? this.dateFormatter.format(new Date(resetsAt)) : '';
   });
 
-  protected selectedTemplateName(): string {
+  protected selectedTemplateName(): string | null {
     return this.compose.selectedTemplateName();
   }
 
@@ -103,7 +108,7 @@ export class NewsletterAddReviewStepComponent {
   }
 
   protected scheduledDateDisplay(): string {
-    return scheduledDateLabel(this.scheduledDateValue()) || 'Select a date';
+    return this.compose.scheduledDateLabel() || 'Select a date';
   }
 
   /** The Timing row: the picked date and time, or which of the two is still missing. */
@@ -111,7 +116,7 @@ export class NewsletterAddReviewStepComponent {
     const { timingMode, scheduledDate, scheduledTime } = this.regularPayload();
     if (timingMode !== 'schedule') return 'Send now';
     if (!scheduledDate) return 'No date chosen';
-    const when = scheduledWhenLabel(scheduledDate, scheduledTime);
+    const when = this.compose.scheduledWhenLabel();
     return scheduledTime ? when : `${when}, no time chosen`;
   }
 

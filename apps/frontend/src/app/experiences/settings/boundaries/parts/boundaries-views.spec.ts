@@ -82,6 +82,8 @@ const WARDS_GEOJSON = JSON.stringify({
 describe('BoundariesSettingsComponent view components', () => {
   let fixture: ComponentFixture<BoundariesSettingsComponent>;
   let page: BoundariesSettingsComponent;
+  const user = signal({ role: 'admin' });
+  let alerts: Record<'showError' | 'showSuccess' | 'showWarn', ReturnType<typeof vi.fn>>;
   let boundaries: {
     createDrawnSet: ReturnType<typeof vi.fn>;
     listFeatures: ReturnType<typeof vi.fn>;
@@ -126,6 +128,8 @@ describe('BoundariesSettingsComponent view components', () => {
   }
 
   beforeEach(async () => {
+    alerts = { showError: vi.fn(), showSuccess: vi.fn(), showWarn: vi.fn() };
+    user.set({ role: 'admin' });
     boundaries = {
       createDrawnSet: vi.fn().mockResolvedValue({ ...SET, id: '2', label: 'Neighbourhoods', feature_count: 0 }),
       listFeatures: vi.fn().mockResolvedValue({ set_id: '1', features: [FEATURE], total: 1, truncated: false }),
@@ -135,7 +139,9 @@ describe('BoundariesSettingsComponent view components', () => {
       listSets: vi.fn().mockResolvedValue([SET]),
       rematch: vi.fn().mockResolvedValue({ queued: true }),
       uploadOriginalFile: vi.fn().mockResolvedValue('99'),
-      uploadSet: vi.fn().mockResolvedValue({ ...SET, id: '3', label: 'Uploaded wards', source: 'upload' }),
+      uploadSet: vi
+        .fn()
+        .mockResolvedValue({ ...SET, id: '3', label: 'Uploaded wards', source: 'upload', unreadable_count: 0 }),
       validate: vi.fn().mockResolvedValue({
         set_id: '1',
         examined: 120,
@@ -151,9 +157,9 @@ describe('BoundariesSettingsComponent view components', () => {
       providers: [
         provideRouter([]),
         { provide: BoundariesService, useValue: boundaries },
-        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        { provide: AlertService, useValue: alerts },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
-        { provide: AuthService, useValue: { getUserSignal: () => signal({ role: 'admin' }) } },
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
         {
           provide: CampaignContextService,
           useValue: { campaigns: signal([]), ensureLoaded: vi.fn().mockResolvedValue(undefined) },
@@ -222,6 +228,98 @@ describe('BoundariesSettingsComponent view components', () => {
     expect(page['state'].drawing()).toBe(true);
   });
 
+  // G2-13: the form asked for notes, and nothing kept them.
+  it('asks only for what is stored with the map', async () => {
+    await press('Draw a map');
+    expect(root().textContent).not.toContain('Notes');
+    type('Ottawa wards 2022', 'Neighbourhoods');
+    await press('Create map and start drawing');
+    expect(boundaries.createDrawnSet.mock.calls[0]?.[0]).toEqual({
+      label: 'Neighbourhoods',
+      jurisdiction: 'other',
+      role: 'seat_area',
+      region: null,
+      chamber: null,
+      vintage: null,
+    });
+  });
+
+  // G4-5: "ON" stayed on a map whose level was changed to one of the United States.
+  describe('the province or state of a new map', () => {
+    async function choose(label: string, value: string): Promise<void> {
+      const field = [...root().querySelectorAll('pc-select')].find((el) => el.textContent?.includes(label));
+      const select = field?.querySelector('select');
+      if (!select) throw new Error(`No select is called "${label}" on the view that is showing.`);
+      select.value = value;
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+    const createdWith = async () => {
+      type('Ottawa wards 2022', 'Neighbourhoods');
+      await press('Create map and start drawing');
+      return boundaries.createDrawnSet.mock.calls[0]?.[0];
+    };
+
+    beforeEach(async () => {
+      await press('Draw a map');
+      await choose('Level of government', 'ca_provincial');
+      await choose('Province or state', 'ON');
+    });
+
+    it('is stored when it belongs to the chosen level of government', async () => {
+      expect(await createdWith()).toMatchObject({ jurisdiction: 'ca_provincial', region: 'ON' });
+    });
+
+    it('is left empty after a change to a level of the other country', async () => {
+      await choose('Level of government', 'us_local');
+      expect(await createdWith()).toMatchObject({ jurisdiction: 'us_local', region: null });
+    });
+  });
+
+  // G2-12: the card said "No household has coordinates yet" about a map without areas.
+  describe('the fit card when nothing was checked', () => {
+    const nothingChecked = (total_geocoded: number) =>
+      boundaries.validate.mockResolvedValue({
+        set_id: '1',
+        examined: 0,
+        total_geocoded,
+        unmatched: 0,
+        multiply_matched: 0,
+        capped: false,
+      });
+
+    it('says that the map has no areas when there are located households', async () => {
+      nothingChecked(120);
+      await press('Ottawa wards 2022');
+      expect(root().textContent).toContain('because this map had no areas. Draw an area, then press Check again.');
+      expect(root().textContent).not.toContain('there is nothing to check this map against');
+      expect(root().textContent).not.toContain('Every household that has coordinates');
+    });
+
+    it('does not ask somebody who may not edit maps to draw', async () => {
+      user.set({ role: 'editor' });
+      nothingChecked(120);
+      await press('Ottawa wards 2022');
+      expect(root().textContent).toContain('because this map had no areas.');
+      expect(root().textContent).not.toContain('Draw an area');
+    });
+
+    it('does not ask to draw on a map that cannot be edited', async () => {
+      boundaries.listSets.mockResolvedValue([{ ...SET, source: 'bundled', editable: false }]);
+      await page['state'].loadSets();
+      nothingChecked(120);
+      await press('Ottawa wards 2022');
+      expect(root().textContent).toContain('The areas of this map could not be read');
+    });
+
+    it('control: says that no household has coordinates when that is so', async () => {
+      nothingChecked(0);
+      await press('Ottawa wards 2022');
+      expect(root().textContent).toContain('there is nothing to check this map against');
+    });
+  });
+
   it('refuses to create a drawn map with no name, and stays on the draw view', async () => {
     await press('Draw a map');
 
@@ -229,6 +327,24 @@ describe('BoundariesSettingsComponent view components', () => {
 
     expect(boundaries.createDrawnSet).not.toHaveBeenCalled();
     expect(page['mode']()).toBe('draw-new');
+  });
+
+  it.each([
+    [0, null],
+    [1, '1 area was left out because its outline could not be read.'],
+    [3, '3 areas were left out because their outlines could not be read.'],
+  ])('after an upload that left out %i areas, says so', async (unreadable_count, warning) => {
+    boundaries.uploadSet.mockResolvedValue({ ...SET, id: '3', label: 'Uploaded wards', unreadable_count });
+    await press('Upload GeoJSON');
+    page['state'].chosenFile.set(new File([WARDS_GEOJSON], 'ottawa-wards.geojson'));
+    page['state'].inspection.set({ featureCount: 2, areaCount: 2, skippedCount: 0, maxVertices: 5, properties: [] });
+    page['state'].uploadPayload.set({ nameProperty: 'WARD_NAME', codeProperty: '' });
+    page['state'].setPayload.update((value) => ({ ...value, label: 'Uploaded wards' }));
+    await settle();
+    await press('Add this map');
+    expect(alerts.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Uploaded wards added'));
+    if (warning) expect(alerts.showWarn).toHaveBeenCalledWith(expect.stringContaining(warning));
+    else expect(alerts.showWarn).not.toHaveBeenCalled();
   });
 
   it('reads a file chosen in the upload view into the shared draft, then adds the map and opens it', async () => {

@@ -37,14 +37,19 @@ export class EventsFrontendService extends AbstractAPIService<'events', UpdateEv
     return Promise.resolve(false);
   }
 
-  public async getAll(options?: getAllOptionsType) {
+  /**
+   * `allCampaigns`, here and below: for a page about the whole workspace. The server still answers someone
+   * limited to one campaign with that campaign's events only.
+   */
+  public async getAll(options?: getAllOptionsType, read?: { allCampaigns?: boolean }) {
     const signal = this.ac.signal;
-    return this.api.events.getAll.query(await this.scoped(options), { signal });
+    return this.api.events.getAll.query(read?.allCampaigns ? options : await this.scoped(options), { signal });
   }
 
-  public async getAllArchived(options?: getAllOptionsType) {
+  public async getAllArchived(options?: getAllOptionsType, read?: { allCampaigns?: boolean }) {
     const signal = this.ac.signal;
-    return this.api.events.getAll.query({ ...(await this.scoped(options)), includeArchived: true }, { signal });
+    const scoped = read?.allCampaigns ? options : await this.scoped(options);
+    return this.api.events.getAll.query({ ...scoped, includeArchived: true }, { signal });
   }
 
   /** Campaigns §15 — the events pages show the active context's events. */

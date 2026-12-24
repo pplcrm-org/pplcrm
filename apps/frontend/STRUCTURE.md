@@ -187,6 +187,7 @@ apps/
                 email-comments.html
                 email-comments.ts
               email-compose/
+                compose-sender.ts
                 email-compose.html
                 email-compose.ts
               email-create-task-dialog/
@@ -240,6 +241,7 @@ apps/
               forms-page.html
               forms-page.ts
               public-form.ts
+            form-target-lists.ts
             forms-url-matcher.ts
           fundraising/
             ui/
@@ -284,10 +286,12 @@ apps/
             services/
               list-consumers.ts
               list-definition.ts
+              list-member-actions.ts
               list-rule-fields.ts
               lists-refresh.service.ts
               lists-service.ts
             ui/
+              add-to-list-dialog.ts
               list-form.html
               list-form.ts
               list-view.html
@@ -433,7 +437,9 @@ apps/
             storage/
               storage-settings.html
               storage-settings.ts
+            mailbox-campaign.ts
             mailbox-connect-error.ts
+            mailbox-return-address.ts
             personal-settings-redirect.ts
             settings-page.html
             settings-page.ts
@@ -672,6 +678,7 @@ apps/
               datagrid.ts
               grid-defaults.ts
               is-record.ts
+              row-display-name.ts
               tool-button.ts
               types.ts
               undo-redo-mgr.ts
@@ -690,6 +697,7 @@ apps/
           services/
             currency.service.ts
             date-format.service.ts
+          changed-values.ts
           csv-download.ts
           delete-title.ts
           dollars-to-cents.ts
@@ -697,9 +705,12 @@ apps/
           help-doors.ts
           pending-window.ts
           platform-keys.ts
+          public-answers.ts
           public-page-meta.ts
           public-pages.ts
           saved-form.ts
+          tab-in-address.ts
+          workspace-zone.ts
         testing/
           many-lists.ts
           pretend-time-zone.ts

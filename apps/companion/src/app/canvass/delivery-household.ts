@@ -137,6 +137,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
                 }
               </div>
               <input
+                aria-label="What happened"
                 type="text"
                 class="input input-bordered input-sm w-full"
                 placeholder="Or say what happened…"

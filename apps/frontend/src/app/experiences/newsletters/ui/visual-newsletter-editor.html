@@ -492,6 +492,7 @@
           </span>
         </div>
         <textarea
+          aria-label="Newsletter HTML"
           class="textarea textarea-bordered font-mono text-xs w-full flex-1"
           [value]="rawHtmlDraft()"
           (input)="onRawHtmlInput($event)"
@@ -594,8 +595,9 @@
         <!-- Text Styles -->
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Font size</label>
+            <label for="block-font-size" class="label text-xs font-semibold py-1">Font size</label>
             <select
+              id="block-font-size"
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.fontSize ?? ''"
               (change)="setBlockStyle(block, 'fontSize', $event)"
@@ -613,8 +615,9 @@
           </div>
 
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text align</label>
+            <label for="block-text-align" class="label text-xs font-semibold py-1">Text align</label>
             <select
+              id="block-text-align"
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
@@ -628,8 +631,9 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text color</label>
+            <label for="block-text-color-2" class="label text-xs font-semibold py-1">Text color</label>
             <input
+              id="block-text-color-2"
               type="color"
               class="input input-bordered p-1 w-full h-8"
               [value]="block.styles?.color ?? ''"
@@ -637,8 +641,9 @@
             />
           </div>
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Color hex</label>
+            <label for="block-color-hex" class="label text-xs font-semibold py-1">Color hex</label>
             <input
+              id="block-color-hex"
               type="text"
               class="input input-bordered input-sm w-full font-mono text-xs"
               [value]="block.styles?.color ?? ''"
@@ -653,6 +658,7 @@
         <div class="form-control">
           <label class="label text-xs font-semibold py-1">Image</label>
           <input
+            aria-label="Image file"
             #imageFileInput
             type="file"
             class="hidden"
@@ -678,8 +684,11 @@
         </div>
 
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Or paste an image address</label>
+          <label for="block-or-paste-an-image-address" class="label text-xs font-semibold py-1"
+            >Or paste an image address</label
+          >
           <input
+            id="block-or-paste-an-image-address"
             type="text"
             class="input input-bordered w-full input-sm"
             [value]="block.imageUrl ?? ''"
@@ -689,8 +698,9 @@
         </div>
 
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Alt text</label>
+          <label for="block-alt-text" class="label text-xs font-semibold py-1">Alt text</label>
           <input
+            id="block-alt-text"
             type="text"
             class="input input-bordered w-full input-sm"
             [value]="block.imageAlt ?? ''"
@@ -700,8 +710,11 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Max Width (e.g. 100%, 300px)</label>
+            <label for="block-max-width-e-g-100-300px" class="label text-xs font-semibold py-1"
+              >Max Width (e.g. 100%, 300px)</label
+            >
             <input
+              id="block-max-width-e-g-100-300px"
               type="text"
               class="input input-bordered w-full input-sm"
               [value]="block.imageWidth ?? ''"
@@ -710,8 +723,9 @@
           </div>
 
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Alignment</label>
+            <label for="block-alignment-3" class="label text-xs font-semibold py-1">Alignment</label>
             <select
+              id="block-alignment-3"
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
@@ -724,8 +738,9 @@
         </div>
 
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Link URL (Optional)</label>
+          <label for="block-link-url-optional" class="label text-xs font-semibold py-1">Link URL (Optional)</label>
           <input
+            id="block-link-url-optional"
             type="text"
             class="input input-bordered w-full input-sm"
             [value]="block.linkUrl ?? ''"
@@ -763,8 +778,9 @@
         </div>
 
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Link URL</label>
+          <label for="block-link-url" class="label text-xs font-semibold py-1">Link URL</label>
           <input
+            id="block-link-url"
             type="text"
             class="input input-bordered w-full input-sm"
             [value]="block.linkUrl ?? ''"
@@ -775,8 +791,9 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Bg color</label>
+            <label for="block-bg-color" class="label text-xs font-semibold py-1">Bg color</label>
             <input
+              id="block-bg-color"
               type="color"
               class="input input-bordered p-1 w-full h-8"
               [value]="block.styles?.backgroundColor ?? ''"
@@ -784,8 +801,9 @@
             />
           </div>
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text color</label>
+            <label for="block-text-color" class="label text-xs font-semibold py-1">Text color</label>
             <input
+              id="block-text-color"
               type="color"
               class="input input-bordered p-1 w-full h-8"
               [value]="block.styles?.color ?? ''"
@@ -796,8 +814,9 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Border Radius (px)</label>
+            <label for="block-border-radius-px" class="label text-xs font-semibold py-1">Border Radius (px)</label>
             <input
+              id="block-border-radius-px"
               type="number"
               class="input input-bordered w-full input-sm"
               [value]="block.styles?.borderRadius ?? ''"
@@ -808,8 +827,9 @@
           </div>
 
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Alignment</label>
+            <label for="block-alignment-2" class="label text-xs font-semibold py-1">Alignment</label>
             <select
+              id="block-alignment-2"
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
@@ -826,8 +846,9 @@
         @if (block.type === 'divider') {
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Divider color</label>
+            <label for="block-divider-color" class="label text-xs font-semibold py-1">Divider color</label>
             <input
+              id="block-divider-color"
               type="color"
               class="input input-bordered p-1 w-full h-8"
               [value]="block.styles?.borderColor ?? ''"
@@ -836,8 +857,9 @@
           </div>
 
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Line Thickness (px)</label>
+            <label for="block-line-thickness-px" class="label text-xs font-semibold py-1">Line Thickness (px)</label>
             <input
+              id="block-line-thickness-px"
               type="number"
               class="input input-bordered w-full input-sm"
               [value]="block.styles?.borderWidth ?? ''"
@@ -852,8 +874,9 @@
         <!-- SPACER EDIT FIELDS -->
         @if (block.type === 'spacer') {
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Spacer Height (px)</label>
+          <label for="block-spacer-height-px" class="label text-xs font-semibold py-1">Spacer Height (px)</label>
           <input
+            id="block-spacer-height-px"
             type="number"
             class="input input-bordered w-full input-sm"
             [value]="block.styles?.height ?? ''"
@@ -869,8 +892,9 @@
         @if (block.type === 'social') {
         <div class="space-y-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Icon Style & Colors</label>
+            <label for="block-icon-style-colors" class="label text-xs font-semibold py-1">Icon Style & Colors</label>
             <select
+              id="block-icon-style-colors"
               class="select select-bordered select-sm w-full"
               [value]="block.socialIconStyle ?? 'circular-solid'"
               (change)="setSocialIconStyle(block, $event)"
@@ -887,6 +911,7 @@
           <div class="flex flex-col gap-1 border border-base-200 rounded p-2 bg-base-50">
             <span class="text-[10px] font-bold uppercase text-base-content/60">{{ social.platform }} URL</span>
             <input
+              [attr.aria-label]="social.platform + ' address'"
               type="text"
               class="input input-bordered input-xs w-full font-mono"
               [value]="social.url"
@@ -897,8 +922,9 @@
           }
 
           <div class="form-control mt-2">
-            <label class="label text-xs font-semibold py-1">Alignment</label>
+            <label for="block-alignment" class="label text-xs font-semibold py-1">Alignment</label>
             <select
+              id="block-alignment"
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
@@ -916,8 +942,11 @@
           <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="form-control">
-              <label class="label text-[10px] uppercase font-bold py-0">Padding Top (px)</label>
+              <label for="block-padding-top-px" class="label text-[10px] uppercase font-bold py-0"
+                >Padding Top (px)</label
+              >
               <input
+                id="block-padding-top-px"
                 type="number"
                 class="input input-bordered w-full input-sm"
                 [value]="block.styles?.paddingTop ?? ''"
@@ -928,8 +957,11 @@
             </div>
 
             <div class="form-control">
-              <label class="label text-[10px] uppercase font-bold py-0">Padding Bottom (px)</label>
+              <label for="block-padding-bottom-px" class="label text-[10px] uppercase font-bold py-0"
+                >Padding Bottom (px)</label
+              >
               <input
+                id="block-padding-bottom-px"
                 type="number"
                 class="input input-bordered w-full input-sm"
                 [value]="block.styles?.paddingBottom ?? ''"

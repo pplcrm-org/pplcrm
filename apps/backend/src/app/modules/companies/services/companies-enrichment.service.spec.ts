@@ -226,6 +226,36 @@ describe('CompaniesEnrichmentService against the database', () => {
     expect(row?.website).toBe('https://acme.example');
   });
 
+  it.each([
+    ['found the company', { website: 'https://google.example', phone: '1', description: 'Google', industry: 'Bank' }],
+    ['found nothing', null],
+  ])('keeps what a user saved while Google was asked, when Google %s', async (_what, result) => {
+    vi.spyOn(CompaniesEnrichmentService, 'lookupOutcome').mockImplementation(async () => {
+      await ctx.trx
+        .updateTable('companies')
+        .set({ website: 'https://typed.example', phone: '416 555 0199' })
+        .where('id', '=', companyId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      return result ? { status: 'ok', result } : { status: 'no_match' };
+    });
+
+    await service().enrichCompany(companyId, tenantId);
+
+    const row = await ctx.trx
+      .selectFrom('companies')
+      .select(['website', 'phone', 'description', 'industry'])
+      .where('id', '=', companyId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    expect(row).toEqual({
+      website: 'https://typed.example',
+      phone: '416 555 0199',
+      description: result?.description ?? null,
+      industry: result?.industry ?? null,
+    });
+  });
+
   it('re-runs a refused lookup when the user presses Re-check Google', async () => {
     vi.spyOn(CompaniesEnrichmentService, 'lookupOutcome').mockResolvedValue({ status: 'no_match' });
     await ctx.trx

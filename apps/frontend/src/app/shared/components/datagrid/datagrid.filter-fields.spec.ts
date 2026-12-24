@@ -84,7 +84,7 @@ describe('DataGrid with declared filter columns', () => {
   it('starts a new rule on a column the rule builder offers', async () => {
     const grid = await create(PEOPLE_FILTER_FIELDS);
     grid.openAdvancedFilterBuilder();
-    expect(grid.advFilterRoot().rules).toMatchObject([{ field: 'name', op: 'contains' }]);
+    expect(grid.advFilter.draftRoot().rules).toMatchObject([{ field: 'name', op: 'contains' }]);
   });
 
   it('still offers every column on a page that declares none', async () => {

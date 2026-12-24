@@ -93,7 +93,7 @@ function instantFromZonedTime(date: ZonedParts, hour: number, minute: number, ti
   return asIfUtc - zoneOffsetMs(firstPass, timeZone);
 }
 
-/** The start and end of the working hours of one calendar day, as instants. */
+/** The start and end of the working hours that begin on one calendar day, as instants. */
 interface WorkingWindow {
   start: number;
   end: number;
@@ -110,21 +110,33 @@ const WORKING_WINDOWS = new Map<string, Map<number, WorkingWindow>>();
 const MAX_KEPT_WINDOWS = 20_000;
 let keptWindows = 0;
 
+/** A time of day. */
+interface ClockTime {
+  hour: number;
+  minute: number;
+}
+
+/** Hours such as 18:00 to 02:00 end on the day after the one they start on. */
+function endsNextDay(from: ClockTime, to: ClockTime): boolean {
+  return to.hour * 60 + to.minute <= from.hour * 60 + from.minute;
+}
+
 /** The working window of the calendar day `cursor` (a UTC midnight). `kept` is its map in WORKING_WINDOWS. */
 function workingWindow(
   kept: Map<number, WorkingWindow>,
   cursor: number,
-  from: { hour: number; minute: number },
-  to: { hour: number; minute: number },
+  from: ClockTime,
+  to: ClockTime,
   timeZone: string,
 ): WorkingWindow {
   let window = kept.get(cursor);
   if (!window) {
     const day = new Date(cursor);
     const date: ZonedParts = { year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate() };
+    const endDate = endsNextDay(from, to) ? { ...date, day: date.day + 1 } : date;
     window = {
       start: instantFromZonedTime(date, from.hour, from.minute, timeZone),
-      end: instantFromZonedTime(date, to.hour, to.minute, timeZone),
+      end: instantFromZonedTime(endDate, to.hour, to.minute, timeZone),
     };
     kept.set(cursor, window);
     keptWindows++;
@@ -152,6 +164,8 @@ function keptWindowsFor(key: string): Map<number, WorkingWindow> {
  * `timeZone` decides which wall clock "09:00–17:00, Mon–Fri" refers to. Pass the workspace's
  * `organization.timezone` so the answer is the same whether it is computed on the server or
  * in a browser; omitting it falls back to DEFAULT_TIMEZONE rather than to the runtime zone.
+ *
+ * Hours that end at or before their start end on the next day, and count for the day they start on.
  */
 export function calculateWorkingTimeMs(
   startDate: Date,
@@ -182,11 +196,11 @@ export function calculateWorkingTimeMs(
   // a UTC midnight, so stepping it never drifts across a DST boundary.
   const firstDay = zonedDate(startMs, zone);
   const lastDay = zonedDate(endMs, zone);
-  let cursor = Date.UTC(firstDay.year, firstDay.month - 1, firstDay.day);
+  const from: ClockTime = { hour: startHour, minute: startMin };
+  const to: ClockTime = { hour: endHour, minute: endMin };
+  // The hours that began the day before can reach into the first day.
+  let cursor = Date.UTC(firstDay.year, firstDay.month - 1, firstDay.day - (endsNextDay(from, to) ? 1 : 0));
   const lastCursor = Date.UTC(lastDay.year, lastDay.month - 1, lastDay.day);
-
-  const from = { hour: startHour, minute: startMin };
-  const to = { hour: endHour, minute: endMin };
   const kept = keptWindowsFor(`${zone} ${startHour}:${startMin} ${endHour}:${endMin}`);
   let totalMs = 0;
 

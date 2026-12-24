@@ -74,7 +74,11 @@ export class ProfilePage implements OnInit {
       if (!value) return null;
       return normalizeE164(value)
         ? null
-        : { kind: 'untextable-mobile', message: 'Include the area code, e.g. (613) 555-0142.' };
+        : {
+            kind: 'untextable-mobile',
+            message:
+              'Include the area code, such as (613) 555-0142. For a number outside North America, start with + and the country code.',
+          };
     });
     disabled(p.email, () => this.isViewer() || this.saving());
     disabled(p.first_name, () => this.isViewer() || this.saving());

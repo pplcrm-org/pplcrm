@@ -18,19 +18,22 @@ export {
   TENANT_PENDING_APPROVAL_REASON,
   authRoleLabel,
   canChangeAnotherUsersEmail,
+  effectiveAuthRole,
   isAuthRole,
+  isEmailChangePending,
   isPrivilegedRole,
   signInInputObj,
   SIGNUP_BOT_CHECK_ACTION,
   signUpInputObj,
 } from './lib/auth';
-export type { AuthRole, EmailChangeTarget } from './lib/auth';
+export type { AuthRole, EmailChangeTarget, PendingEmailChange } from './lib/auth';
 export type { ReauthProofType, ReauthPurpose } from './lib/schemas/auth.schema';
 
 export type {
   INow,
   AddTagType,
   AddListType,
+  ChangeListMembersType,
   AddMarketingEmailType,
   AddTaskType,
   AddTeamType,
@@ -124,6 +127,7 @@ export {
   hasUnfinishedRule,
   AddTagObj,
   AddListObj,
+  ChangeListMembersObj,
   AddMarketingEmailObj,
   NEWSLETTER_CLIENT_STATUSES,
   AddTaskObj,
@@ -479,6 +483,7 @@ export {
   parseGridCount,
 } from './lib/grid-filter-fields';
 
+export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';
@@ -558,7 +563,9 @@ export type {
   RecordDonationType,
   StripeConnectCountry,
 } from './lib/schemas/donations.schema';
+export { donorRegionCode, FRENCH_REGIONS, GERMAN_STATES, INDIAN_STATES } from './lib/donor-regions';
 export {
+  ADDRESS_COUNTRIES,
   CONFIRM_DONATION_ABOVE_CENTS,
   STRIPE_CONNECT_COUNTRIES,
   countryDisplayName,
@@ -582,6 +589,7 @@ export type {
   AddDrawnBoundarySetType,
   AddPublishedBoundarySetType,
   UploadBoundarySetType,
+  UploadedBoundarySetType,
   AddBoundaryFeatureType,
   UpdateBoundaryFeatureType,
   BoundarySetRowType,
@@ -683,6 +691,7 @@ export {
   US_AT_LARGE_CONGRESSIONAL_STATES,
   US_STATES,
   isJurisdictionId,
+  censusStateCode,
   regionsForCountry,
   seatLabelFor,
   seatLabelPluralFor,
@@ -766,7 +775,15 @@ export type {
   TurfDeliveryPurpose,
 } from './lib/schemas/deliveries.schema';
 
-export { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark, withoutFormulaGuard } from './lib/csv';
+export {
+  csvFromCells,
+  decodeCsvBytes,
+  escapeCsvCell,
+  withByteOrderMark,
+  withoutByteOrderMark,
+  withoutFormulaGuard,
+} from './lib/csv';
+export { taskDetailsHtml } from './lib/task-details';
 export { debounce, escapeHtml, sleep, slugifyHandle, slugifyRecordName, RESERVED_SUBDOMAINS } from './lib/utils';
 export {
   CROCKFORD_ALPHABET,
@@ -983,5 +1000,6 @@ export type {
 } from './lib/schemas/import-rows.schema';
 export * from './lib/workspace-deletion';
 export { MFA_REQUIRED_SETTING_KEY } from './lib/schemas/settings.schema';
+export * from './lib/newsletter-files';
 export * from './lib/newsletter-images';
 export { findMentions, type Mention, type MentionableUser } from './lib/mentions';

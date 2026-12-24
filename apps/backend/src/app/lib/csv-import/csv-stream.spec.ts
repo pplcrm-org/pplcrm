@@ -54,6 +54,15 @@ describe('openCsvStream', () => {
     expect(records[0]).toEqual(['first', 'second']);
   });
 
+  it('reads a file in the Windows encoding that Excel writes for its plain CSV choice', async () => {
+    const text = 'first;last\nJos\u00e9;B\u00e9langer\nAnn;Lee\n';
+    expect(await collect(Buffer.from(text, 'latin1'))).toEqual([
+      ['first', 'last'],
+      ['Jos\u00e9', 'B\u00e9langer'],
+      ['Ann', 'Lee'],
+    ]);
+  });
+
   it('tolerates CRLF line endings', async () => {
     const records = await collect('a,b\r\n1,2\r\n');
     expect(records).toEqual([

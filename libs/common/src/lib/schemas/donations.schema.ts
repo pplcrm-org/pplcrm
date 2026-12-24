@@ -160,9 +160,25 @@ export const STRIPE_CONNECT_COUNTRY_CODES = STRIPE_CONNECT_COUNTRIES.map((c) => 
 export const stripeConnectCountrySchema = z.enum(STRIPE_CONNECT_COUNTRY_CODES);
 export type StripeConnectCountry = z.infer<typeof stripeConnectCountrySchema>;
 
-const COUNTRY_NAME_BY_CODE: Record<string, string> = Object.fromEntries(
-  STRIPE_CONNECT_COUNTRIES.map((c) => [c.code, c.name]),
-);
+/** The countries most people using the app live in. They come first, and the first one is preselected. */
+const LISTED_FIRST: readonly string[] = ['CA', 'US', 'GB', 'AU'];
+
+function listPosition(country: { code: string }): number {
+  const position = LISTED_FIRST.indexOf(country.code);
+  return position === -1 ? LISTED_FIRST.length : position;
+}
+
+/**
+ * The countries a person can choose for their address: on donation pages, their embed code and event
+ * pages, and in the residency settings that decide which donors are accepted. One list, because a
+ * country that settings accept but a page does not offer would leave every donor there refused.
+ */
+export const ADDRESS_COUNTRIES: readonly { code: string; name: string }[] = [
+  ...STRIPE_CONNECT_COUNTRIES,
+  { code: 'IN', name: 'India' },
+].sort((a, b) => listPosition(a) - listPosition(b) || a.name.localeCompare(b.name));
+
+const COUNTRY_NAME_BY_CODE: Record<string, string> = Object.fromEntries(ADDRESS_COUNTRIES.map((c) => [c.code, c.name]));
 
 /**
  * Renders a stored donor country for display. Donation address country was historically saved as

@@ -462,7 +462,7 @@ describe('handleProcessDripWorkflows — a notification step', () => {
   /** Runs a notify_team step addressed to `notifyUserId`, given the seeded tenant's owner id. */
   async function runNotifyStep(
     pickUser: (ownerId: string, otherTenantUserId: string) => string,
-    { deactivated = false } = {},
+    { deactivated = false, chosen = true } = {},
   ) {
     const other = await seed(ctx.trx, []);
     const { tenantId, workflowId } = await seed(ctx.trx, [{ kind: 'notify_team', config: {} }]);
@@ -485,7 +485,7 @@ describe('handleProcessDripWorkflows — a notification step', () => {
     }
     await ctx.trx
       .updateTable('workflow_steps')
-      .set({ config: JSON.stringify({ notify_user_id: target }) })
+      .set({ config: JSON.stringify({ notify_user_id: chosen ? target : null }) })
       .where('tenant_id', '=', tenantId)
       .where('workflow_id', '=', workflowId)
       .execute();
@@ -518,6 +518,20 @@ describe('handleProcessDripWorkflows — a notification step', () => {
     expect(notified).toHaveLength(0);
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(/person to notify is no longer/);
+  });
+
+  // A05-6: "Automation owner" is the preselected choice, and it was not checked.
+  it('does not notify the automation owner once that user is deactivated', async () => {
+    const { notified, run } = await runNotifyStep((owner) => owner, { deactivated: true, chosen: false });
+    expect(notified).toHaveLength(0);
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/owner of this automation is no longer/);
+  });
+
+  it('notifies the automation owner when nobody is chosen', async () => {
+    const { notified, run } = await runNotifyStep((owner) => owner, { chosen: false });
+    expect(notified).toHaveLength(1);
+    expect(run.status).toBe('success');
   });
 
   it('notifies a user of the same workspace', async () => {

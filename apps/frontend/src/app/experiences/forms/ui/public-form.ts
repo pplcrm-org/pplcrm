@@ -1,9 +1,20 @@
 import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { FormField, safeRedirectUrl } from '../../../../../../../libs/common/src';
+import { FormField, contactFieldInput, safeRedirectUrl } from '../../../../../../../libs/common/src';
 
+import { answerErrorId, answerErrors, answerHelpId, answerId, focusFirstError } from '../../../shared/public-answers';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
@@ -27,7 +38,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
  */
 @Component({
   selector: 'pc-public-form',
-  imports: [Icon, PublicOrgHeader],
+  imports: [Icon, NgTemplateOutlet, PublicOrgHeader],
   host: { '(window:pageshow)': 'onPageShow($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -49,80 +60,123 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
 
             <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
               @for (field of form()!.fields; track field.key) {
-                <div class="flex flex-col gap-2">
-                  <label class="text-sm font-medium text-base-content">
-                    {{ field.label }}
-                    @if (field.required) {
-                      <span class="text-base-content/50"> *</span>
-                    }
-                  </label>
-
-                  @switch (field.type) {
-                    @case ('area') {
-                      <textarea
-                        class="textarea textarea-bordered min-h-[76px] w-full resize-none text-sm"
-                        [class.textarea-error]="!!errors()[field.key]"
-                        [placeholder]="field.placeholder ?? ''"
-                        (input)="setValue(field.key, $any($event.target).value)"
-                      ></textarea>
-                    }
-                    @case ('select') {
-                      <select
-                        class="select select-bordered w-full text-sm"
-                        [class.select-error]="!!errors()[field.key]"
-                        (change)="setValue(field.key, $any($event.target).value)"
-                      >
-                        <option value="">Choose…</option>
-                        @for (opt of field.options ?? []; track opt) {
-                          <option [value]="opt">{{ opt }}</option>
-                        }
-                      </select>
-                    }
-                    @case ('checks') {
-                      <div class="flex flex-col gap-2">
-                        @for (opt of field.options ?? []; track opt) {
-                          <label class="flex items-center gap-2 text-sm text-base-content">
-                            <input
-                              type="checkbox"
-                              class="checkbox checkbox-sm"
-                              (change)="toggleCheck(field.key, opt)"
-                            />
-                            {{ opt }}
-                          </label>
-                        }
-                      </div>
-                    }
-                    @case ('checkbox') {
+                @let error = errors()[field.key];
+                @if (field.type === 'checks') {
+                  <fieldset class="flex flex-col gap-2" [attr.aria-describedby]="describedBy(field)">
+                    <legend class="mb-2 text-sm font-medium text-base-content">
+                      {{ field.label }}
+                      @if (field.required) {
+                        <span class="text-error" aria-hidden="true">*</span>
+                        <span class="sr-only">(required)</span>
+                      }
+                    </legend>
+                    @for (opt of field.options ?? []; track opt; let first = $first) {
                       <label class="flex items-center gap-2 text-sm text-base-content">
                         <input
                           type="checkbox"
                           class="checkbox checkbox-sm"
-                          (change)="setValue(field.key, $any($event.target).checked ? 'yes' : '')"
+                          [attr.data-answer]="first ? field.key : null"
+                          [attr.aria-describedby]="first && error ? answerErrorId(field.key) : null"
+                          (change)="toggleCheck(field.key, opt)"
                         />
-                        Yes
+                        {{ opt }}
                       </label>
                     }
-                    @default {
-                      <input
-                        class="input input-bordered w-full text-sm"
-                        [class.input-error]="!!errors()[field.key]"
-                        [type]="field.key === 'email' ? 'email' : 'text'"
-                        [placeholder]="field.placeholder ?? ''"
-                        (input)="setValue(field.key, $any($event.target).value)"
-                      />
-                    }
-                  }
+                    <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ field, error }" />
+                  </fieldset>
+                } @else {
+                  <div class="flex flex-col gap-2">
+                    <label
+                      class="text-sm font-medium text-base-content"
+                      [attr.id]="answerId(field.key) + '-label'"
+                      [attr.for]="answerId(field.key)"
+                    >
+                      {{ field.label }}
+                      @if (field.required) {
+                        <span class="text-error" aria-hidden="true">*</span>
+                      }
+                    </label>
 
-                  @if (errors()[field.key]) {
-                    <span class="text-xs text-error">{{ errors()[field.key] }}</span>
-                  } @else if (field.help) {
-                    <span class="text-xs text-base-content/50">{{ field.help }}</span>
-                  }
-                </div>
+                    @switch (field.type) {
+                      @case ('area') {
+                        <textarea
+                          class="textarea textarea-bordered min-h-[76px] w-full resize-none text-sm"
+                          [class.textarea-error]="!!error"
+                          [id]="answerId(field.key)"
+                          [attr.data-answer]="field.key"
+                          [attr.aria-required]="field.required"
+                          [attr.aria-invalid]="!!error"
+                          [attr.aria-describedby]="describedBy(field)"
+                          [placeholder]="field.placeholder ?? ''"
+                          (input)="setValue(field.key, $any($event.target).value)"
+                        ></textarea>
+                      }
+                      @case ('select') {
+                        <select
+                          class="select select-bordered w-full text-sm"
+                          [class.select-error]="!!error"
+                          [id]="answerId(field.key)"
+                          [attr.data-answer]="field.key"
+                          [attr.aria-required]="field.required"
+                          [attr.aria-invalid]="!!error"
+                          [attr.aria-describedby]="describedBy(field)"
+                          (change)="setValue(field.key, $any($event.target).value)"
+                        >
+                          <option value="">Choose…</option>
+                          @for (opt of field.options ?? []; track opt) {
+                            <option [value]="opt">{{ opt }}</option>
+                          }
+                        </select>
+                      }
+                      @case ('checkbox') {
+                        <label class="flex items-center gap-2 text-sm text-base-content">
+                          <input
+                            type="checkbox"
+                            class="checkbox checkbox-sm"
+                            [id]="answerId(field.key)"
+                            [attr.data-answer]="field.key"
+                            [attr.aria-labelledby]="answerId(field.key) + '-label ' + answerId(field.key) + '-yes'"
+                            [attr.aria-required]="field.required"
+                            [attr.aria-invalid]="!!error"
+                            [attr.aria-describedby]="describedBy(field)"
+                            (change)="setValue(field.key, $any($event.target).checked ? 'yes' : '')"
+                          />
+                          <span [attr.id]="answerId(field.key) + '-yes'">Yes</span>
+                        </label>
+                      }
+                      @default {
+                        @let kind = contactFieldInput(field.key);
+                        <input
+                          class="input input-bordered w-full text-sm"
+                          [class.input-error]="!!error"
+                          [id]="answerId(field.key)"
+                          [type]="kind.type"
+                          [attr.autocomplete]="kind.autocomplete"
+                          [attr.data-answer]="field.key"
+                          [attr.aria-required]="field.required"
+                          [attr.aria-invalid]="!!error"
+                          [attr.aria-describedby]="describedBy(field)"
+                          [placeholder]="field.placeholder ?? ''"
+                          (input)="setValue(field.key, $any($event.target).value)"
+                        />
+                      }
+                    }
+                    <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ field, error }" />
+                  </div>
+                }
               }
 
+              <ng-template #notes let-field="field" let-error="error">
+                @if (error) {
+                  <span class="text-xs text-error" [id]="answerErrorId(field.key)">{{ error }}</span>
+                }
+                @if (field.help) {
+                  <span class="text-xs text-base-content/60" [id]="answerHelpId(field.key)">{{ field.help }}</span>
+                }
+              </ng-template>
+
               @if (submitError()) {
-                <p class="text-sm text-error">{{ submitError() }}</p>
+                <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
               }
 
               <button class="btn btn-primary mt-1 w-full" [disabled]="submitting()" type="submit">
@@ -168,7 +222,14 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
   `,
 })
 export class PublicFormComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
+
+  protected readonly answerErrorId = answerErrorId;
+  protected readonly answerHelpId = answerHelpId;
+  protected readonly answerId = answerId;
+  protected readonly contactFieldInput = contactFieldInput;
 
   protected readonly state = signal<PageState>('loading');
   private readonly pageMeta = inject(PublicPageMeta);
@@ -230,6 +291,15 @@ export class PublicFormComponent implements OnInit {
     if (event.persisted) this.submitting.set(false);
   }
 
+  /** The texts a screen reader reads after the label: what is wrong, then the help. */
+  protected describedBy(field: FormField): string | null {
+    const ids = [
+      ...(this.errors()[field.key] ? [answerErrorId(field.key)] : []),
+      ...(field.help ? [answerHelpId(field.key)] : []),
+    ];
+    return ids.length ? ids.join(' ') : null;
+  }
+
   protected setValue(key: string, value: string): void {
     this.values.set(key, value);
     if (this.errors()[key]) {
@@ -260,14 +330,10 @@ export class PublicFormComponent implements OnInit {
     const form = this.form();
     if (!form || this.submitting()) return;
 
-    const errors: Record<string, string> = {};
-    for (const field of form.fields) {
-      if (field.required && !(this.values.get(field.key) ?? '').trim()) {
-        errors[field.key] = `${field.label} is required.`;
-      }
-    }
+    const errors = answerErrors(form.fields, this.values);
+    this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
-      this.errors.set(errors);
+      afterNextRender(() => focusFirstError(this.host.nativeElement, form.fields, errors), { injector: this.injector });
       return;
     }
 

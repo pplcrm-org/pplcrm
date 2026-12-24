@@ -28,6 +28,7 @@
       <div class="text-lg font-semibold tabular-nums">{{ (validation()?.examined ?? 0).toLocaleString() }}</div>
       <p class="text-xs text-base-content/60">
         @if (validation()?.capped) { Stopped early, out of {{ (validation()?.total_geocoded ?? 0).toLocaleString() }}
+        located households. } @else if (noAreas()) { Out of {{ (validation()?.total_geocoded ?? 0).toLocaleString() }}
         located households. } @else { Every household that has coordinates. }
       </p>
     </div>

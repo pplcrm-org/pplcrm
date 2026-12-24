@@ -16,7 +16,7 @@ description: "Why `nx lint` passing does NOT mean the pre-commit hook will pass,
   ```
 - `nx lint <project>` runs `eslint '<project>/**/*.ts' ...` (an inferred `@nx/eslint/plugin` target since Nx 24; the patterns and the `command: "eslint"` override live in each `project.json`, and the globs must stay single-quoted or the shell expands `**` one directory deep). ESLint 10 then loads the **project-local** config (e.g. `apps/frontend/eslint.config.cjs`). Whether that enforces the root's promise rules depends on whether the project config spreads the root config in — and the four projects are split:
   - **backend** and **common**: their configs spread in the root config (`...require('../../eslint.config.cjs')`), so `nx lint backend` / `nx lint common` enforce the promise rules **and** their own project rules. For these two, `nx lint` is a superset of the hook.
-  - **frontend** and **uxcommon**: their configs do **not** spread the root, so under `nx lint frontend` / `nx lint uxcommon`, `no-floating-promises` and `no-misused-promises` are **not enforced at all**. This is where the gap still lives. (They aren't merged yet because each has pre-existing violations that would surface: frontend trips `@angular-eslint/no-output-native` in `multiselect-filter.ts`/`singleselect-filter.ts`, uxcommon trips `@angular-eslint/prefer-inject` in several files. Fixing those and spreading the root config there too is the intended follow-up.)
+  - **frontend** and **uxcommon**: their configs do **not** spread the root, so under `nx lint frontend` / `nx lint uxcommon`, `no-floating-promises` and `no-misused-promises` are **not enforced at all**. This is where the gap still lives. (They aren't merged yet because each has pre-existing violations that would surface: frontend trips `@angular-eslint/no-output-native` in `singleselect-filter.ts`, uxcommon trips `@angular-eslint/prefer-inject` in several files. Fixing those and spreading the root config there too is the intended follow-up.)
 - The hook's **second** step (added 2026-07-30) runs `npx nx lint backend` when — and only when — the staged set contains a file matching `^apps/backend/src/.*\.ts$`. Rationale: `local/no-unscoped-db-query` lives only in `apps/backend/eslint.config.cjs`, so before this step a Kysely query missing its `.where('tenant_id', ...)` filter could reach a commit with nothing objecting. ~25s uncached, near-instant on an Nx cache hit. Frontend is deliberately **not** gated this way — its project config carries no security rule worth 25s on every commit.
 
 Verified with a throwaway file containing one floating promise:
@@ -161,8 +161,8 @@ Things worth knowing about that workflow:
 
 - **The `lint` job runs both lint paths**, for the disjoint-rule-set reason this whole skill is
   about. The root-config step is scoped to **changed files** (same as the hook) because the repo has
-  13 pre-existing root-config errors in 6 files — `@angular-eslint/no-input-rename` in
-  `sticky-pin.directive.ts`, `no-output-native` in the two datagrid filters + `side-drawer` +
+  12 pre-existing root-config errors in 5 files — `@angular-eslint/no-input-rename` in
+  `sticky-pin.directive.ts`, `no-output-native` in `singleselect-filter.ts` + `side-drawer` +
   `tagitem`, and `no-undef` in `apps/website/tools/social/render.mjs`. Clearing those means renaming
   public component inputs/outputs and updating every template that binds them. Once they're fixed,
   that step can go repo-wide.

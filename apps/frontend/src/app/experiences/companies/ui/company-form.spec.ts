@@ -331,10 +331,8 @@ describe('CompanyForm', () => {
     await settle();
     typeName('Acme Two');
     await component['save']();
-    expect(mockCompaniesSvc.update).toHaveBeenCalledWith(
-      'c-1',
-      expect.objectContaining({ name: 'Acme Two', notes: 'N' }),
-    );
+    expect(component['payload']().notes).toBe('N');
+    expect(mockCompaniesSvc.update).toHaveBeenCalledWith('c-1', { name: 'Acme Two' });
   });
 
   // F5:REC-10

@@ -51,6 +51,52 @@ export class MapListsHouseholdsRepo extends BaseRepository<'map_lists_households
     return rows.map((row) => String(row.id));
   }
 
+  /**
+   * Put these households on a list, in the caller's transaction. Returns the ids that were not on it
+   * before; the others stay as they are. Pass ids from `lockExistingHouseholdIds`.
+   */
+  public async addMembers(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; list_id: string; household_ids: string[]; user_id: string },
+  ): Promise<string[]> {
+    if (input.household_ids.length === 0) return [];
+    const added = await trx
+      .insertInto('map_lists_households')
+      .columns(['tenant_id', 'list_id', 'household_id', 'createdby_id', 'updatedby_id'])
+      .expression(
+        trx
+          .selectFrom('households')
+          .select((eb) => [
+            'households.tenant_id',
+            sql<string>`${input.list_id}::bigint`.as('list_id'),
+            eb.ref('households.id').as('household_id'),
+            sql<string>`${input.user_id}::bigint`.as('createdby_id'),
+            sql<string>`${input.user_id}::bigint`.as('updatedby_id'),
+          ])
+          .where('households.tenant_id', '=', input.tenant_id)
+          // One bound value however many ids there are, as in `lockExistingHouseholdIds`.
+          .where(sql<boolean>`households.id = any(${input.household_ids}::bigint[])`),
+      )
+      .onConflict((oc) => oc.columns(['tenant_id', 'list_id', 'household_id']).doNothing())
+      .returning('household_id')
+      .execute();
+    return added.map((row) => String(row.household_id));
+  }
+
+  /** Take these households off a list. Returns how many were on it. */
+  public async removeMembers(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; list_id: string; household_ids: string[] },
+  ): Promise<number> {
+    const result = await trx
+      .deleteFrom('map_lists_households')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('list_id', '=', input.list_id)
+      .where(sql<boolean>`household_id = any(${input.household_ids}::bigint[])`)
+      .executeTakeFirst();
+    return Number(result.numDeletedRows);
+  }
+
   /** Remove every saved member of one list. */
   public async deleteByListId(trx: Transaction<Models>, tenantId: string, listId: string): Promise<void> {
     await trx

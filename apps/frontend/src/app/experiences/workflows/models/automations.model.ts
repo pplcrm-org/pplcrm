@@ -58,7 +58,8 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
     type: 'payment_event',
     icon: 'credit-card',
     title: 'Billing / payment event',
-    description: 'Runs on a Stripe webhook: a payment, a failure, a subscription change.',
+    description:
+      'Runs when an invoice for your own pplCRM plan is paid, or when its payment fails. It enrolls the contact who has the same email address as your workspace owner.',
   },
   {
     type: 'volunteer_shift_status',

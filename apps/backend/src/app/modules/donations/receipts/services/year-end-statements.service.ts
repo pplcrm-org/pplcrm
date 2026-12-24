@@ -45,7 +45,7 @@ export class YearEndStatementsService extends ReceiptsService {
         return await this.issuance.insertCumulativeReceipt(tenantId, userId, personId, year, issuanceSettings, {});
       } catch (err) {
         // Nothing left to receipt (every gift covered, or only candidate-campaign gifts the
-        // electoral authority receipts), or this donor cannot be receipted (no address, a missing
+        // electoral authority receipts), or this donor cannot be receipted (no name, no address, a missing
         // candidate field such as BC's polling day). Fall through to the summary — never leave the
         // donor with nothing because one of them failed a tax-document rule. The summary lists
         // EVERY gift, candidate gifts included: it is not an official receipt, so nothing bars it
@@ -59,7 +59,8 @@ export class YearEndStatementsService extends ReceiptsService {
 
   /**
    * Create one donor's year-end statement row + items. Returns null when the donor has nothing to
-   * state or already has a live statement (idempotent rerun).
+   * state or already has a live statement (idempotent rerun). A donor without a name is named by their
+   * email address; one with neither is refused, so that the run counts them as failed.
    *
    * A workspace with no receipting regime reaches here for every donor, and the statement row then
    * carries a null regime — the summary asserts no tax treatment, so there is nothing to stamp.
@@ -94,8 +95,12 @@ export class YearEndStatementsService extends ReceiptsService {
     if (gifts.length === 0) return null;
     const currency = sharedCurrency(gifts);
 
-    const { donor } = await this.lookups.resolveDonorForGifts(tenantId, personId, () => Promise.resolve(gifts));
-    if (!donor) return null;
+    const giftEmail = gifts.find((gift) => gift.email)?.email ?? null;
+    const { donor } = await this.lookups.resolveDonorForGifts(tenantId, personId, () => Promise.resolve(gifts), {
+      emailAsName: true,
+      giftEmail,
+    });
+    if (!donor) throw new PreconditionFailedError('This donor has no name and no email address on file.');
 
     const orgName = await this.lookups.resolveOrgName(tenantId, settings);
 
@@ -123,7 +128,7 @@ export class YearEndStatementsService extends ReceiptsService {
               campaign_id: null,
               donor_name: donor.name,
               // A record without an email: the address the donor gave with a gift.
-              donor_email: donor.email ?? gifts[0]?.email ?? null,
+              donor_email: donor.email ?? giftEmail,
               donor_address_line1: donor.line1,
               donor_address_line2: donor.line2,
               donor_city: donor.city,

@@ -7,7 +7,7 @@ import { idSchema, queryBuilderNodeSchema } from './core.schema';
 // the hourly detect_task_sla_breaches cron (spec §4 → §16), which enrolls the breached
 // task's linked person. `supporter_lapsed` is fired by the daily detect_lapsed_supporters
 // cron; its trigger_event_id holds the inactivity threshold in days (default 90).
-// `date_arrives` is fired by the daily detect_date_arrivals cron; its trigger_event_id
+// `date_arrives` is fired by the hourly detect_date_arrivals cron; its trigger_event_id
 // holds a DateArrivesConfigObj JSON blob (days before a campaign's end date + the list
 // whose members enroll). `sign_delivered` fires when a household's yard-sign request
 // reaches 'delivered', enrolling the requester; its trigger_event_id is always null.
@@ -350,7 +350,7 @@ export const DATE_ARRIVES_MAX_DAYS_BEFORE = 365;
  * What a `date_arrives` workflow stores in `trigger_event_id` (as a JSON string, because the
  * column holds one text value and this trigger needs three): fire `days_before` days before
  * `campaign_id`'s end date, enrolling every current member of `list_id`. 0 = on the end date
- * itself. The daily cron re-reads the campaign's end date at every run, so moving the date
+ * itself. The hourly cron re-reads the campaign's end date at every run, so moving the date
  * moves the firing day with no workflow edit.
  */
 export const DateArrivesConfigObj = z.object({

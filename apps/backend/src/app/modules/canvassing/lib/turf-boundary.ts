@@ -17,6 +17,7 @@ import type { Kysely, Transaction } from 'kysely';
 
 import {
   isJurisdictionId,
+  JURISDICTIONS,
   seatLabelFor,
   seatLabelPluralFor,
   subdivisionLabelFor,
@@ -24,6 +25,7 @@ import {
   type JurisdictionId,
 } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { exactChamberFirst, GENERAL_COLUMN_LAST } from '../../../lib/gis/boundary-set-order';
 
 /** What a turf is cut against, and the campaign's own word for one of those areas. */
 export interface TurfBoundaryContext {
@@ -70,7 +72,11 @@ type Conn = Kysely<Models> | Transaction<Models>;
  *    that a turf should not straddle, and the engine chunks each area into target-sized turfs
  *    anyway.
  *
- * 3. **Otherwise no set at all.** Every door then lands in one bucket and the clustering is purely
+ * 3. **Otherwise the areas of another office that came with an imported file.** A voter file's ward or
+ *    district column is a line a turf should not straddle either, whichever office the campaign
+ *    contests. The last column of the file's fixed order is taken, which is the finest one.
+ *
+ * 4. **Otherwise no set at all.** Every door then lands in one bucket and the clustering is purely
  *    geographic. This is not a degraded mode bolted on for safety: it is what every workspace that
  *    has not imported, uploaded or drawn a map gets, and it produces perfectly walkable turfs. It
  *    is also exactly what the product did in practice before boundary sets existed, since the only
@@ -79,7 +85,8 @@ type Conn = Kysely<Models> | Transaction<Models>;
  *    rather than reached by accident and labelled with a null nobody explained.
  *
  * A set with `region` NULL is national and matches any campaign region; a set with a region matches
- * only a campaign in that region. Ties are broken by the newest set (highest id) so that re-running
+ * only a campaign in that region. A map in which nobody has drawn an area yet is never chosen: it would
+ * keep nothing apart, and would hide the map that does. Ties are broken by the newest set (highest id) so that re-running
  * a cut with the same data always picks the same map.
  *
  * `campaign_id` may be null, in which case the workspace's permanent office campaign is used —
@@ -106,6 +113,15 @@ export async function resolveTurfBoundary(
       set_id: seatArea,
       label: seatLabelFor(office.jurisdiction, office.region, office.seat_label_override),
       label_plural: seatLabelPluralFor(office.jurisdiction, office.region, office.seat_label_override),
+    };
+  }
+
+  const imported = await importedSeatSetOfAnotherOffice(db, input.tenant_id, office);
+  if (imported) {
+    return {
+      set_id: imported.id,
+      label: seatLabelFor(imported.jurisdiction, office.region, null),
+      label_plural: seatLabelPluralFor(imported.jurisdiction, office.region, null),
     };
   }
 
@@ -169,6 +185,8 @@ async function finestSetForRole(
     .where('tenant_id', '=', tenant_id)
     .where('jurisdiction', '=', office.jurisdiction)
     .where('role', '=', role)
+    // NULL, not 0, for an imported set, so it stays.
+    .where('feature_count', 'is distinct from', 0)
     .where((eb) =>
       // A national set covers every region; a regional set covers only its own.
       office.region ? eb.or([eb('region', 'is', null), eb('region', '=', office.region)]) : eb('region', 'is', null),
@@ -183,7 +201,31 @@ async function finestSetForRole(
         : eb('chamber', 'is', null),
     )
     .orderBy(sql`feature_count DESC NULLS LAST`)
+    .orderBy(exactChamberFirst(office.chamber), 'desc')
+    .orderBy(GENERAL_COLUMN_LAST)
     .orderBy('id', 'desc')
     .executeTakeFirst();
   return row ? String(row.id) : null;
+}
+
+/** The newest imported seat-area set that is not from another country than the campaign's office. */
+async function importedSeatSetOfAnotherOffice(
+  db: Conn,
+  tenant_id: string,
+  office: CampaignOffice,
+): Promise<{ id: string; jurisdiction: JurisdictionId } | null> {
+  const country = JURISDICTIONS[office.jurisdiction].country;
+  const rows = await db
+    .selectFrom('boundary_sets')
+    .select(['id', 'jurisdiction'])
+    .where('tenant_id', '=', tenant_id)
+    .where('role', '=', SEAT_AREA_ROLE)
+    .where('source', '=', 'import')
+    .orderBy('id', 'desc')
+    .execute();
+  for (const { id, jurisdiction } of rows) {
+    if (!isJurisdictionId(jurisdiction)) continue;
+    if (country === null || JURISDICTIONS[jurisdiction].country === country) return { id: String(id), jurisdiction };
+  }
+  return null;
 }

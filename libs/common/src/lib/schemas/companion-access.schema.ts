@@ -151,6 +151,11 @@ export interface CompanionAccessPayload {
    * phone; anyone else needs a new link. Only set on the 'join' kind.
    */
   full?: boolean;
+  /**
+   * The campaign of the join link is archived. Approved volunteers can still sign in with it on a new
+   * phone; it takes nobody new. Only set on the 'join' kind.
+   */
+  closed?: boolean;
 }
 
 /** Response of POST /api/companion/verify/confirm. */

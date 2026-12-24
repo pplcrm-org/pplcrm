@@ -9,6 +9,7 @@ import { EmailIngesterService } from '../emails/services/email-ingester.service'
 import {
   FolderRetryList,
   MailboxSyncRun,
+  MessageStarts,
   parseSyncState,
   recordFailedSave,
   serializeSyncState,
@@ -279,6 +280,12 @@ export class MsSyncService {
       if (!(await run.isCurrent())) return { inserted };
       const folderDeltaLink = state.positions[folder.wellKnownName] || null;
       const retryList = new FolderRetryList(state.retries[folder.wellKnownName]);
+      const starts = new MessageStarts(run, state, {
+        provider: 'ms',
+        tenantId,
+        campaignId,
+        folder: folder.wellKnownName,
+      });
 
       // An initial walk the page cap cut off last time carries on where it stopped, with its own
       // window. Its listing is incomplete by definition, so it never runs the sweep.
@@ -383,11 +390,19 @@ export class MsSyncService {
             if (!isNaN(received.getTime()) && received < folderWindowStart) continue;
           }
 
+          const start = await starts.begin(String(msg.id));
+          if (start === 'stop') return { inserted };
+          if (start === 'skip') {
+            retryList.resolve(String(msg.id));
+            continue;
+          }
           try {
             const wasSaved = await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder, run);
             if (wasSaved) inserted++;
+            starts.end(String(msg.id));
             retryList.resolve(String(msg.id));
           } catch (err) {
+            starts.end(String(msg.id));
             const status = getStatusCode(err);
             if (status === 401 || status === 429) {
               // Refused because of the account, not the message: keep it for the next run without
@@ -447,12 +462,20 @@ export class MsSyncService {
       // fetched by id. The request goes through the folder, so a message that was moved or deleted
       // since is a 404. The initial window does not apply: these were accepted when first listed.
       for (const msgId of retryList.untriedIds()) {
+        const start = await starts.begin(msgId);
+        if (start === 'stop') return { inserted };
+        if (start === 'skip') {
+          retryList.resolve(msgId);
+          continue;
+        }
         try {
           const msg = await this.fetchFromFolder(client, call, folder.wellKnownName, msgId);
           if (msg && (await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder, run)))
             inserted++;
+          starts.end(msgId);
           retryList.resolve(msgId);
         } catch (err) {
+          starts.end(msgId);
           const status = getStatusCode(err);
           if (status === 401 || status === 429) {
             // Refused because of the account, not the message: the rest stay listed, no try used.
@@ -466,6 +489,7 @@ export class MsSyncService {
         }
       }
       state.retries[folder.wellKnownName] = retryList.toJSON();
+      delete state.started?.[folder.wellKnownName];
 
       // Checkpoint per folder, so a later folder failing does not discard earlier progress. Written
       // only if the connection is still the one this run started on (see MailboxSyncRun);

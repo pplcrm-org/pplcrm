@@ -31,6 +31,10 @@ import { injectTypedTimes } from '../../events/ui/typed-times';
 import { ShiftsService } from '../services/shifts-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
+
+/** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
+const TOGETHER = [['start_time', 'end_time']] as const;
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
 function isZeroCapacity(capacity: number | null): boolean {
@@ -128,6 +132,8 @@ export class ShiftFormComponent implements OnInit {
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddVolunteerEventObj);
   });
+  /** The event as loaded or last saved, as `values()` builds it. A save sends the differences. */
+  private stored: ReturnType<typeof this.values> | null = null;
   /** The signup fields as last loaded or saved; they are ticked in a picker, not in the form. */
   private readonly savedFields = signal<readonly string[]>(this.selectedFields());
   protected readonly unsavedChanges = injectUnsavedChanges(
@@ -260,8 +266,8 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete event',
-      message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
+      title: 'Delete this shift?',
+      message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -271,7 +277,7 @@ export class ShiftFormComponent implements OnInit {
     try {
       await this.volunteerEventsSvc.delete(this.id()!);
       this.volunteerEventsSvc.triggerRefresh();
-      this.alerts.showSuccess('Event deleted');
+      this.alerts.showSuccess('Shift deleted');
       // The edits belonged to a record that is gone, so leaving must not ask about them.
       this.dirtyShiftIds.set(new Set());
       this.savedFields.set(this.selectedFields());
@@ -345,6 +351,8 @@ export class ShiftFormComponent implements OnInit {
         this.savedFields.set((event as any).fields);
       }
 
+      const [start, end] = [this.times.start(), this.times.end()];
+      this.stored = start && end ? this.values(start, end) : null;
       await this.loadRoster();
     } catch (err) {
       this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load event');
@@ -481,10 +489,32 @@ export class ShiftFormComponent implements OnInit {
     });
   }
 
+  /** The fields of the form as the server takes them. */
+  private values(start: Date, end: Date) {
+    const raw = this.payload();
+    return {
+      name: raw.name.trim(),
+      slug: raw.slug.trim(),
+      description: raw.description?.trim() || null,
+      location_address: raw.location_address?.trim() || null,
+      start_time: start,
+      end_time: end,
+      capacity: raw.capacity ? Number(raw.capacity) : null,
+      contact_email: raw.contact_email?.trim() || null,
+      contact_phone: raw.contact_phone?.trim() || null,
+      is_private: !!raw.is_private,
+      send_reminder: !!raw.send_reminder,
+      send_signup_confirmation: !!raw.send_signup_confirmation,
+      send_volunteer_alert: !!raw.send_volunteer_alert,
+      fields: this.selectedFields(),
+    };
+  }
+
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) {
       done.preventDefault();
     }
+    if (this.saving()) return false;
     this.form().markAsTouched();
     if (this.form().invalid()) {
       focusFirstInvalidField(this.host.nativeElement);
@@ -513,30 +543,14 @@ export class ShiftFormComponent implements OnInit {
     }
 
     if (this.slugUnique() === false) {
-      this.alerts.showError('This URL slug is already in use. Please choose a different one.');
+      this.alerts.showError('That address is in use. Try adding the date.');
       return false;
     }
 
     this.saving.set(true);
     this.error.set(null);
 
-    const raw = this.payload();
-    const data = {
-      name: raw.name.trim(),
-      slug: raw.slug.trim(),
-      description: raw.description?.trim() || null,
-      location_address: raw.location_address?.trim() || null,
-      start_time,
-      end_time,
-      capacity: raw.capacity ? Number(raw.capacity) : null,
-      contact_email: raw.contact_email?.trim() || null,
-      contact_phone: raw.contact_phone?.trim() || null,
-      is_private: !!raw.is_private,
-      send_reminder: !!raw.send_reminder,
-      send_signup_confirmation: !!raw.send_signup_confirmation,
-      send_volunteer_alert: !!raw.send_volunteer_alert,
-      fields: this.selectedFields(),
-    };
+    const data = this.values(start_time, end_time);
 
     try {
       // Hours and Notes typed into the roster table are pending edits on this page too.
@@ -552,11 +566,13 @@ export class ShiftFormComponent implements OnInit {
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/shifts', res.id]);
       } else {
-        await this.volunteerEventsSvc.update(this.id()!, data as UpdateVolunteerEventType);
+        const changes = changedValues(this.stored, data, TOGETHER);
+        await this.volunteerEventsSvc.update(this.id()!, changes as UpdateVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
         this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
+        this.stored = data;
         this.form().reset();
         if (typeof done === 'function') {
           done();

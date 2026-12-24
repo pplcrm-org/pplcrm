@@ -37,7 +37,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         items: [
           '**Rename** updates the label everywhere it is referenced: on people, in saved lists, on forms, in newsletters and in automations. One rename, one pass.',
           '**Merge into another tag/issue** ("Move everyone to…") folds a duplicate label into the one you pick; everyone carrying the old label ends up carrying the new one, and the old label is deleted. Lists, forms, newsletters and automations that used the old label use the new one. The merge itself does not start any automation, but from then on an automation that started from the old label starts whenever the new one is added.',
-          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind. A label cannot be deleted while a newsletter that has not been sent excludes it, because the people with it would then receive that newsletter. The message names the newsletter.',
+          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind. A label cannot be deleted while a newsletter that has not been sent excludes it, because the people with it would then receive that newsletter. The same goes for a newsletter that excludes a smart list with a rule that looks for the label. The message names the newsletter.',
           'The PEOPLE / PEOPLE INTERESTED count on each row is a door. Click it to open the People grid pre-filtered to that exact tag or issue.',
         ],
       },
@@ -91,10 +91,29 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'For example, create a rule for people in Springfield with the **lawn-sign** tag. When you add the tag to a Springfield resident, they join the list. Remove the tag or change their address to another city and they leave the list.',
       },
-      { kind: 'h2', id: 'static', text: 'Static lists keep the original members' },
+      { kind: 'h2', id: 'static', text: 'Static lists change only when you change them' },
       {
         kind: 'p',
-        text: 'A static list saves the people or households that match when you create it. After that, you add or remove members yourself. Use a static list to keep a record of who attended an event.',
+        text: 'A static list saves the people or households that match when you create it. It does not change when their details change. Use a static list to keep a record of who attended an event.',
+      },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Add to a static list',
+            detail:
+              'On [People](/people) or [Households](/households), select the records and choose **Add to list**. Pick a static list, or choose **New list…** and enter a name. Records that are on the list already stay on it once.',
+          },
+          {
+            title: 'Remove from a static list',
+            detail:
+              'Open the list, select the records in **Members** and choose **Remove from list**. Only the list changes. The people or households themselves are kept.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'An automation can also add people, with its **Add to list** step. Adding somebody to a list starts the automations that run when a person joins that list. You cannot add to or remove from a smart list by hand: change its rules or the details of the person instead.',
       },
       { kind: 'h2', id: 'built-in', text: 'The two lists you always have' },
       {

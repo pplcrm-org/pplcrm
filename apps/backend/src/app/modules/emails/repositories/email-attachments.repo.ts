@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
-import type { HasRow } from '../../../../../../../libs/common/src/lib/emails';
+import { type HasRow, allowsInlineImages } from '../../../../../../../libs/common/src/lib/emails';
 
 export class EmailAttachmentsRepo extends BaseRepository<'email_attachments'> {
   constructor() {
@@ -20,6 +20,20 @@ export class EmailAttachmentsRepo extends BaseRepository<'email_attachments'> {
 
   public getByEmailId(tenant_id: string, email_id: string) {
     return this.getManyBy('email_id', { tenant_id, value: email_id });
+  }
+
+  /** The Content-IDs of the pictures that the body of this email shows; none while it is in Spam. */
+  public async getShownContentIds(tenant_id: string, email_id: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('email_attachments as a')
+      .innerJoin('emails as e', (join) => join.onRef('e.id', '=', 'a.email_id').on('e.tenant_id', '=', tenant_id))
+      .select(['a.cid', 'e.folder_id'])
+      .where('a.tenant_id', '=', tenant_id)
+      .where('a.email_id', '=', email_id)
+      .where('a.is_inline', '=', true)
+      .where('a.cid', 'is not', null)
+      .execute();
+    return rows.flatMap(({ cid, folder_id }) => (cid && allowsInlineImages(String(folder_id)) ? [cid] : []));
   }
 
   public getCountByEmails(tenant_id: string) {

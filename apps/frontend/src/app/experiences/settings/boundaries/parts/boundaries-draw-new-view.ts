@@ -6,7 +6,6 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card } from '@uxcommon/components/card/card';
 import { Input } from '@uxcommon/components/input/input';
 import { Select } from '@uxcommon/components/select/select';
-import { Textarea } from '@uxcommon/components/textarea/textarea';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import type { SetFormValue } from '../boundaries-settings.model';
@@ -26,7 +25,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-draw-new-view',
-  imports: [Card, Icon, Input, RouterLink, Select, Textarea],
+  imports: [Card, Icon, Input, RouterLink, Select],
   templateUrl: './boundaries-draw-new-view.html',
   host: { class: 'block space-y-5' },
 })
@@ -57,10 +56,7 @@ export class BoundariesDrawNewViewComponent {
 
     this.saving.set(true);
     try {
-      const created = await this.boundaries.createDrawnSet({
-        ...this.state.setInputFromForm(),
-        description: this.state.setPayload().description.trim() || null,
-      });
+      const created = await this.boundaries.createDrawnSet(this.state.setInputFromForm());
       this.state.sets.update((sets) => [created, ...sets]);
       this.alerts.showSuccess(`${created.label} is ready. Draw its first area on the map.`);
       await this.state.openMap(created);

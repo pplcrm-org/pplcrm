@@ -77,6 +77,11 @@ export function notPeopleListsMessage(names: string[]): string {
   );
 }
 
+/** Why a newsletter is not saved with a list of another campaign. No name: the reader may not open that campaign. */
+export const OTHER_CAMPAIGN_LIST_MESSAGE =
+  'The audience has a list of another campaign. Remove it, and choose a list of the campaign that this newsletter ' +
+  'belongs to.';
+
 /** Why a newsletter that includes these smart lists is refused: they may hold more people than meant. */
 export function unfinishedListsMessage(names: string[]): string {
   const one = new Set(names).size === 1;

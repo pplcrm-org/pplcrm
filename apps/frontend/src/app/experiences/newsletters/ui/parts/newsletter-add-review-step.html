@@ -3,10 +3,12 @@
   <div class="pc-panel p-5">
     <h3 class="mb-3 border-b border-base-200 pb-3 pc-eyebrow">Review</h3>
     <dl class="divide-y divide-base-200 text-sm">
+      @if (selectedTemplateName(); as templateName) {
       <div class="flex items-center justify-between gap-4 py-2.5">
         <dt class="text-base-content/60">Template</dt>
-        <dd class="font-medium">{{ selectedTemplateName() }}</dd>
+        <dd class="font-medium">{{ templateName }}</dd>
       </div>
+      }
       <div class="flex items-center justify-between gap-4 py-2.5">
         <dt class="text-base-content/60">Subject</dt>
         <dd class="truncate text-right font-medium">{{ regularPayload().subject || '—' }}</dd>
@@ -18,8 +20,13 @@
         </dd>
       </div>
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">Audience (estimate)</dt>
-        <dd class="font-medium tabular-nums text-primary">{{ estimatedPeopleLabel(estimatedAudienceCount()) }}</dd>
+        <dt class="shrink-0 text-base-content/60">People chosen</dt>
+        <dd class="text-right">
+          <span class="block font-medium tabular-nums text-primary">
+            {{ estimatedPeopleLabel(estimatedAudienceCount()) }}
+          </span>
+          <span class="block text-xs text-base-content/60">{{ onlySubscribedText }}.</span>
+        </dd>
       </div>
       @if (sendQuota(); as quota) { @if (quota.remaining != null && quota.cap != null) {
       <div class="flex items-center justify-between gap-4 py-2.5">
@@ -48,10 +55,10 @@
     <div class="alert alert-warning mt-3 items-start text-sm" role="alert">
       <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
       <span>
-        This audience estimate is larger than the {{ formatCount(sendQuota()?.remaining ?? 0) }} emails left in your
-        plan's monthly allowance@if (quotaResetLabel()) { (resets {{ quotaResetLabel() }})}. The estimate counts people
-        in more than one list or tag more than once, so the send may still fit — if it does not, the send is refused
-        with an explanation. Narrow the audience, or
+        The number of people chosen is larger than the {{ formatCount(sendQuota()?.remaining ?? 0) }} emails left in
+        your plan's monthly allowance@if (quotaResetLabel()) { (resets {{ quotaResetLabel() }})}. It can include people
+        who are not subscribed, and counts people in more than one list or tag more than once, so the send may still fit
+        — if it does not, the send is refused with an explanation. Narrow the audience, or
         <a routerLink="/workspace/billing" class="link">upgrade your plan</a>
         for a larger allowance.
       </span>
@@ -118,15 +125,20 @@
         }
       </div>
       <div class="flex flex-col gap-1">
-        <label class="text-xs font-medium">Send time</label>
+        <label for="newsletter-add-review-step-send-time" class="text-xs font-medium">Send time</label>
         <input
+          id="newsletter-add-review-step-send-time"
           type="time"
           class="input input-bordered input-sm w-full"
           [formField]="form().scheduledTime"
           (input)="onTimingChange()"
         />
       </div>
-      @if (timingNeedsDate() && showFieldErrors()) {
+      @if (zone(); as zone) {
+      <p class="text-xs text-base-content/60 sm:col-span-2">
+        Both are in your workspace’s time zone, {{ zone }} ({{ zoneNameAt() | timeZoneLabel: zone }}).
+      </p>
+      } @if (timingNeedsDate() && showFieldErrors()) {
       <p class="text-xs text-error sm:col-span-2">{{ scheduleCoach }}</p>
       }
     </div>

@@ -11,10 +11,10 @@
  * same order — so the office picker and the residency picker cannot drift apart. That page's
  * residency card (`parts/donations-residency-card.ts`) now imports them from here.
  *
- * Deliberately NOT moved here: the country list and the German state list from that same page.
+ * Deliberately NOT here: the countries a donor can live in (`ADDRESS_COUNTRIES` in
+ * `schemas/donations.schema.ts`) and the German, French and Indian regions (`donor-regions.ts`).
  * Donation residency accepts money from many more countries than pplCRM models elections in; this
- * module is only about where a campaign runs, and that is Canada and the United States. Keeping
- * the wider country list on the donations page keeps the two concerns from being confused.
+ * module is only about where a campaign runs, and that is Canada and the United States.
  *
  * Codes are the ISO 3166-2 subdivision codes without the country prefix (ON, not CA-ON), which is
  * what both the donations settings and Stripe's country/state fields already use.
@@ -109,6 +109,69 @@ export const US_STATES: readonly Region[] = [
   { code: 'WI', name: 'Wisconsin' },
   { code: 'WY', name: 'Wyoming' },
 ];
+
+/**
+ * The two digits the Census Bureau uses for each state (FIPS 5-2). Every area code on the published
+ * United States maps starts with them, and they are all that tells "Congressional District 12" of Ohio
+ * from the one of Texas.
+ */
+const CENSUS_STATE_CODES: Readonly<Record<string, string>> = {
+  AL: '01',
+  AK: '02',
+  AZ: '04',
+  AR: '05',
+  CA: '06',
+  CO: '08',
+  CT: '09',
+  DE: '10',
+  FL: '12',
+  GA: '13',
+  HI: '15',
+  ID: '16',
+  IL: '17',
+  IN: '18',
+  IA: '19',
+  KS: '20',
+  KY: '21',
+  LA: '22',
+  ME: '23',
+  MD: '24',
+  MA: '25',
+  MI: '26',
+  MN: '27',
+  MS: '28',
+  MO: '29',
+  MT: '30',
+  NE: '31',
+  NV: '32',
+  NH: '33',
+  NJ: '34',
+  NM: '35',
+  NY: '36',
+  NC: '37',
+  ND: '38',
+  OH: '39',
+  OK: '40',
+  OR: '41',
+  PA: '42',
+  RI: '44',
+  SC: '45',
+  SD: '46',
+  TN: '47',
+  TX: '48',
+  UT: '49',
+  VT: '50',
+  VA: '51',
+  WA: '53',
+  WV: '54',
+  WI: '55',
+  WY: '56',
+};
+
+/** The Census Bureau's two digits for a state ('OH' -> '39'), or null for anything that is not a state. */
+export function censusStateCode(state: string | null | undefined): string | null {
+  return state ? (CENSUS_STATE_CODES[state] ?? null) : null;
+}
 
 /**
  * The region list for a country code, or an empty list for a country this module does not model.

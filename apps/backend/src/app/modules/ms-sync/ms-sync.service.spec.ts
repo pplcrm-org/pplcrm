@@ -32,7 +32,7 @@ vi.mock('@microsoft/microsoft-graph-client', () => ({
 
 const { MsSyncService, inReplyToOfGraphMessage } = await import('./ms-sync.service');
 const { EmailIngesterService } = await import('../emails/services/email-ingester.service');
-const { MAX_SAVE_TRIES, MailboxSyncRun } = await import('../emails/services/sync-retry-list');
+const { MAX_SAVE_TRIES, MAX_UNFINISHED_STARTS, MailboxSyncRun } = await import('../emails/services/sync-retry-list');
 
 // The Graph adapter carries the same two invariants as the Gmail one, and the same consequence for
 // getting them wrong: an initial sync must be bounded to 48 hours, and the deletion sweep must only
@@ -309,6 +309,45 @@ describe('MsSyncService initial window (integration)', () => {
     await service.syncTenant(tenantId, campaignId, userId);
 
     expect(requestedUrls()).toContain(stored);
+  });
+
+  // A13-1. When a message ends the process, no error can be caught: only the start was recorded.
+  it('leaves a message out when the process has stopped three times while reading it', async () => {
+    const page = [graphMessage('A', '<a@example.com>'), graphMessage('KILLER', '<k@example.com>')];
+    let reads = 0;
+    graphGet.mockImplementation(async (url: string) => {
+      if (String(url).includes('/messages/KILLER/attachments')) {
+        reads++;
+        return await new Promise(() => undefined); // nothing follows, as when the process is ended
+      }
+      if (String(url).includes('/attachments')) return { value: [] };
+      return {
+        value: String(url).includes('/mailFolders/inbox/') ? [...page, graphMessage('B', '<b@example.com>')] : [],
+        '@odata.deltaLink': 'https://graph/delta-next',
+      };
+    });
+    const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
+    const storedState = async () => {
+      const row = await db
+        .selectFrom('ms_oauth_tokens')
+        .select('delta_link')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      return JSON.parse(row.delta_link);
+    };
+    for (let restart = 1; restart <= MAX_UNFINISHED_STARTS; restart++) {
+      void service.syncTenant(tenantId, campaignId, userId);
+      await vi.waitFor(() => expect(reads).toBe(restart), { timeout: 5_000 });
+      // The new position arrived with the page, but the page was not finished.
+      expect((await storedState()).inbox).toBe(storedDelta('inbox'));
+    }
+
+    await service.syncTenant(tenantId, campaignId, userId);
+
+    expect(reads).toBe(MAX_UNFINISHED_STARTS);
+    expect([await survives('A'), await survives('KILLER'), await survives('B')]).toEqual([true, false, true]);
+    expect((await storedState()).inbox).toBe('https://graph/delta-next');
+    expect((await storedState())._started).toBeUndefined();
   });
 
   it('restarts bounded after a 410 Gone, not unfiltered', async () => {

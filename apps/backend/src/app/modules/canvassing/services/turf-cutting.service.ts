@@ -85,7 +85,6 @@ export class TurfCuttingService extends CanvassingService {
           ...(campaignId !== null && { campaign_id: campaignId }),
         },
         auth,
-        campaignId,
       );
       return { list_id: String(created.id), name, reused: false };
     } catch (err) {
@@ -123,7 +122,8 @@ export class TurfCuttingService extends CanvassingService {
     const free = doors.filter((d) => !covered.has(d.household_id));
     return {
       ...previewCutPlan(free, input.doors_per_turf),
-      bounded: boundary.set_id != null,
+      // From the doors, not from the map: a map none of these doors has an area on keeps nothing apart.
+      bounded: free.some((d) => d.lat != null && d.lng != null && d.boundaryName != null),
       already_in_turf: covered.size,
     };
   }
@@ -612,7 +612,7 @@ export class TurfCuttingService extends CanvassingService {
    * lines; re-deriving the map here would silently start adding doors from a different set of
    * areas to a turf a volunteer is already walking.
    *
-   * One name comparison serves every stored state, because the doors are resolved against the
+   * One comparison of the area serves every stored state, because the doors are resolved against the
    * turf's own map first:
    *
    * - set + name: a door matches when it resolves to the same named area of that map.
@@ -628,7 +628,7 @@ export class TurfCuttingService extends CanvassingService {
    */
   private async locatedDoorsInTurfArea(
     auth: IAuthKeyPayload,
-    turf: { boundary_set_id: string | null; boundary_name: string | null },
+    turf: { id: string; boundary_set_id: string | null; boundary_name: string | null },
     members: Set<string>,
   ): Promise<DoorPoint[]> {
     if (members.size === 0) return [];
@@ -641,6 +641,18 @@ export class TurfCuttingService extends CanvassingService {
     // with no coordinates reads as boundaryName null and would slip into a no-map or
     // outside-every-area turf, putting a pinless door on a canvasser's walk map. It joins on a
     // later refresh once geocoding places it.
-    return geo.filter((d) => d.lat != null && d.lng != null && d.boundaryName === turf.boundary_name);
+    const inArea = geo.filter((d) => d.lat != null && d.lng != null && d.boundaryName === turf.boundary_name);
+
+    // Two areas of one map can share a name, and then only their codes tell them apart. A turf stores
+    // the name, so its code is read from the doors it already has. With no such door left, the name decides.
+    // `members` need not hold those doors: a delivery refresh is given only the requests still waiting.
+    if (turf.boundary_name === null || inArea.length === 0) return inArea;
+    const ownDoors = await this.turfsRepo().getHouseholdsGeo({
+      tenant_id: auth.tenant_id,
+      household_ids: await this.turfHouseholds.getHouseholdIds({ tenant_id: auth.tenant_id, turf_id: turf.id }),
+      boundary_set_id: turf.boundary_set_id,
+    });
+    const ownCodes = new Set(ownDoors.filter((d) => d.boundaryName === turf.boundary_name).map((d) => d.boundaryCode));
+    return ownCodes.size === 0 ? inArea : inArea.filter((d) => ownCodes.has(d.boundaryCode));
   }
 }

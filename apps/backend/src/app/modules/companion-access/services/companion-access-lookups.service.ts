@@ -77,6 +77,19 @@ export class CompanionAccessLookups extends CompanionAccessService {
     return this.joinCodeLive(code) && code.use_count < joinLinkRequestLimit(code.max_uses);
   }
 
+  /**
+   * Whether the campaign is archived. Its links take nobody new and put nobody on a turf, until it is
+   * unarchived. False for a link without a campaign. Needs the request bound to the workspace.
+   */
+  public async campaignClosed(
+    tenant_id: string,
+    campaign_id: string | null,
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    if (!campaign_id) return false;
+    return (await this.relatedRepo.findCampaignStatus(tenant_id, campaign_id, trx))?.status === 'archived';
+  }
+
   /** "Maple Ward — turf 3" / the campaign name — what the scanner is signing up for. */
   public async joinCodeLabel(code: ResolvedJoinCode, trx?: Transaction<Models>): Promise<string | undefined> {
     if (code.turf_id) {
@@ -92,7 +105,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
 
   /**
    * Idempotently put a volunteer on a turf: no-op result when the turf is gone or
-   * retired or its campaign's last day is over, the existing assignment when they are already on it, a fresh one
+   * retired or its campaign is archived or its last day is over, the existing assignment when they are already on it, a fresh one
    * otherwise. An expired assignment opens nothing, so it is replaced; extending it
    * would make the old link in the volunteer's messages work again. Shared by
    * approval-time placement and by `attachJoinCode`, so the two paths can never
@@ -108,6 +121,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
   ): Promise<{ created: boolean } | null> {
     const turf = await this.relatedRepo.findTurfStatus(input.tenant_id, input.turf_id, trx);
     if (!turf || String(turf.status) === 'retired') return null;
+    if (await this.campaignClosed(input.tenant_id, turf.campaign_id, trx)) return null;
 
     const existing = await this.turfAssignmentsRepo.findActiveForVolunteer(
       { tenant_id: input.tenant_id, turf_id: input.turf_id, volunteer_person_id: input.volunteer_person_id },

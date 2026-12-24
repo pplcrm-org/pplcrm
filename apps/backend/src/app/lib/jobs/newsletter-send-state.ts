@@ -290,6 +290,7 @@ export async function pauseNewsletterSend(
   db: Kysely<Models>,
   { tenantId, newsletterId }: NewsletterRef,
   cause: NewsletterPauseCause,
+  failure?: string,
 ): Promise<void> {
   await db.transaction().execute(async (trx) => {
     const paused = await trx
@@ -299,7 +300,8 @@ export async function pauseNewsletterSend(
       .where('id', '=', newsletterId)
       .where('status', 'in', [...SENDING_STATUSES])
       .executeTakeFirst();
-    if (Number(paused.numUpdatedRows) > 0) await notifyNewsletterPaused(trx, { tenantId, newsletterId, cause });
+    if (Number(paused.numUpdatedRows) > 0)
+      await notifyNewsletterPaused(trx, { tenantId, newsletterId, cause, failure });
   });
 }
 
@@ -368,7 +370,11 @@ export function markNewsletterSent(
  * payload stored on the job row now, not the one the worker started with: it says which batch was
  * claimed last and whether that batch is known to have failed.
  */
-export async function pauseNewsletterAfterFailedJob(db: Kysely<Models>, jobPayload: unknown): Promise<void> {
+export async function pauseNewsletterAfterFailedJob(
+  db: Kysely<Models>,
+  jobPayload: unknown,
+  failure?: string,
+): Promise<void> {
   const parsed = storedSendPayloadSchema.safeParse(jobPayload);
   if (!parsed.success) return;
   const { tenantId, newsletterId, offset, cursor, claimFailed } = parsed.data;
@@ -379,6 +385,6 @@ export async function pauseNewsletterAfterFailedJob(db: Kysely<Models>, jobPaylo
     cursor: cursor ?? null,
     claimFailed: claimFailed ?? false,
   });
-  await pauseNewsletterSend(db, { tenantId, newsletterId }, 'send_failed');
+  await pauseNewsletterSend(db, { tenantId, newsletterId }, 'send_failed', failure);
   logger.warn({ tenantId, newsletterId }, 'Newsletter send permanently failed — moved to paused for supervised resume');
 }

@@ -354,6 +354,18 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
       .execute();
   }
 
+  /** Record the link an approved volunteer opened as the one they belong to. */
+  public async setJoinCode(
+    input: { tenant_id: string; id: string; join_code_id: string; user_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    await this.getUpdate(trx)
+      .set({ join_code_id: input.join_code_id, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
   /** Burn the claim once redeemed. `join_code_id` stays — it is provenance, not a credential. */
   public async clearJoinClaim(input: { tenant_id: string; id: string }, trx?: Transaction<Models>): Promise<void> {
     await this.getUpdate(trx)

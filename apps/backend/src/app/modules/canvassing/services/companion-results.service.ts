@@ -22,7 +22,8 @@ import type { TurfLookupsService } from './turf-lookups.service';
 import type { CompanionSideEffectsService } from './companion-side-effects.service';
 
 const COMPANION_SOURCE = 'companion';
-const ADDED_AT_DOOR_TAG = 'Added at door';
+/** In lower case, as every tag is stored and looked up (see `TagsRepo`). */
+const ADDED_AT_DOOR_TAG = 'added at door';
 const DOOR_ANNOUNCEMENT_SAVEPOINT = 'door_announcement';
 const FIRST_SERVER_ERROR_STATUS = 500;
 
@@ -622,6 +623,7 @@ export class CompanionResultsService extends CanvassingService {
       .select(['id'])
       .where('tenant_id', '=', tenant_id)
       .where('name', '=', name)
+      .where('type', '=', 'tag')
       .executeTakeFirst();
     if (!tag) return undefined;
     const added = await trx

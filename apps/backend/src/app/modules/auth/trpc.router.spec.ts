@@ -207,6 +207,24 @@ describe('AuthRouter', () => {
     expect(thisDevice.res.clearCookie).toHaveBeenCalledWith('pc_refresh', { path: '/' });
   });
 
+  // G1-6: the browser finishes a sign-out later when the answer is an error. It can only do that while it
+  // still has the refresh cookie, so an error must mean that the cookie is unchanged.
+  it('clears the refresh cookie on sign-out only when the session has really ended', async () => {
+    const spy = vi.spyOn(AuthController.prototype, 'signOut').mockResolvedValue(null as any);
+    const authedCtx = () => ({ ...cookieCtx(), auth: { tenant_id: '1', user_id: '1', session_id: 's1' } });
+
+    const ended = authedCtx();
+    await AuthRouter.createCaller(ended as any).signOut();
+    expect(ended.res.clearCookie).toHaveBeenCalledWith('pc_refresh', { path: '/' });
+
+    spy.mockRejectedValue(new Error('connection terminated'));
+    const failed = authedCtx();
+    await expect(AuthRouter.createCaller(failed as any).signOut()).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+    });
+    expect(failed.res.clearCookie).not.toHaveBeenCalled();
+  });
+
   it('should call signIn on the controller and move the refresh token to the cookie', async () => {
     const mockTokens = { auth_token: 'abc', refresh_token: 'def', refresh_expires_at: null };
     const spy = vi.spyOn(AuthController.prototype, 'signIn').mockResolvedValue(mockTokens as any);
@@ -438,6 +456,9 @@ describe('AuthController Integration', () => {
     expect(stored?.mobile).toBe('+16135550142');
 
     await expect(controller.updateUser(authPayload, user.id, { mobile: '555-0142' })).rejects.toThrow(BadRequestError);
+    await expect(controller.updateUser(authPayload, user.id, { mobile: '0412 345 678' })).rejects.toThrow(
+      'start with + and the country code',
+    );
 
     const cleared = await controller.updateUser(authPayload, user.id, { mobile: '' });
     expect(cleared.mobile).toBeNull();

@@ -200,6 +200,49 @@ describe('mergePersons re-points everything that names the source person', () =>
     await cleanTenant(db, seed.tenantId);
   });
 
+  // Each duplicate can have the same spouse, entered once from the duplicate and once from the spouse.
+  it('keeps one mutual connection when both people had it, entered from opposite sides', async () => {
+    const target = await addPerson('Kept');
+    const source = await addPerson('Merged');
+    const spouse = await addPerson('Spouse');
+    const connect = (from: string, to: string, relation_type: string, is_mutual: boolean): Promise<unknown> =>
+      db
+        .insertInto('person_connections')
+        .values({
+          tenant_id: seed.tenantId,
+          from_person_id: from,
+          to_person_id: to,
+          relation_type,
+          is_mutual,
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .execute();
+    await connect(target.id, spouse.id, 'spouse', true);
+    await connect(spouse.id, source.id, 'spouse', true);
+    await connect(target.id, spouse.id, 'referred_to', false);
+    await connect(spouse.id, source.id, 'referred_to', false);
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    const left: { from_person_id: string; relation_type: string }[] = await db
+      .selectFrom('person_connections')
+      .select(['from_person_id', 'relation_type'])
+      .where('tenant_id', '=', seed.tenantId)
+      .orderBy('id')
+      .execute();
+    expect(left.map((c) => [String(c.from_person_id), c.relation_type])).toEqual([
+      [String(target.id), 'spouse'],
+      [String(target.id), 'referred_to'],
+      [String(spouse.id), 'referred_to'],
+    ]);
+  });
+
   it('moves the source person tasks to the target instead of leaving them with no person', async () => {
     const target = await addPerson('Target');
     const source = await addPerson('Source');

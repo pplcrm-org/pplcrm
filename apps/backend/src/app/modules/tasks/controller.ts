@@ -22,10 +22,11 @@ import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { importRowsFailureText } from '../../lib/failure-text';
+import { LOCK_TIMEOUT, runAgainAfterCollision } from '../../lib/run-again';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
-import { TASK_STATUSES, calculateWorkingTimeMs } from '../../../../../../libs/common/src';
-import type { ReorderTasksType } from '../../../../../../libs/common/src';
+import { TASK_STATUSES, TASK_STATUS_LABELS, calculateWorkingTimeMs } from '../../../../../../libs/common/src';
+import type { ReorderTasksType, TaskStatus } from '../../../../../../libs/common/src';
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
@@ -37,6 +38,17 @@ import { taskEmailDetails } from './task-email-details';
  * wizard's field hint and by the skip reason a value that matches none of them produces.
  */
 export const IMPORT_DUE_DATE_FORMATS = 'YYYY-MM-DD or DD/MM/YYYY';
+
+/** Status words of other products, spelled as the importer compares them: lower case, no spaces. */
+const IMPORTED_STATUS_WORDS: Readonly<Record<string, TaskStatus>> = {
+  completed: 'done',
+  complete: 'done',
+  closed: 'done',
+  finished: 'done',
+  open: 'todo',
+  new: 'todo',
+  notstarted: 'todo',
+};
 
 /** Separator between the distinct chunk-failure messages stored in `data_imports.error_message`. */
 const ERROR_MESSAGE_JOINER = '; ';
@@ -50,29 +62,35 @@ function storedErrorMessages(stored: string | null | undefined): string[] {
   return (stored ?? '').split(ERROR_MESSAGE_JOINER).filter((message) => message.length > 0);
 }
 
-/** Noon, so a date-only value is the same calendar day in every timezone the app displays it in. */
-const DATE_ONLY_HOUR = 12;
 const MONTHS_IN_YEAR = 12;
+const CENTURY = 2000;
+
+/** A time of day after a date, with or without seconds, "AM"/"PM" and an offset: " 14:30", "T14:30:00Z". */
+const TIME_AFTER_DATE = String.raw`(?:(?:T|,?\s+)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[ap]\.?m\.?)?\s*(?:Z|[+-]\d{2}:?\d{2})?)?`;
+const YEAR_FIRST_DATE = new RegExp(String.raw`^(\d{4})[-/](\d{1,2})[-/](\d{1,2})${TIME_AFTER_DATE}$`, 'i');
+const DAY_FIRST_DATE = new RegExp(String.raw`^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})${TIME_AFTER_DATE}$`, 'i');
+/** A time of day anywhere in a text, with the offset or "GMT" that follows it. */
+const TIME_IN_TEXT =
+  /\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[ap]\.?m\.?)?\s*(?:(?:GMT|UTC)?\s*[+-]\d{2}:?\d{2}|GMT|UTC|Z\b)?/i;
+const MONTH_NAME = /(?:^|[^a-z])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
 
 /**
  * Read one imported due-date cell.
  *
- * Handing the raw text to `new Date()` was wrong in three separate ways, all silent: a
- * day-first cell like `05/06/2026` (June 5th on a Canadian file, the product's main market) was
- * read as May 6th; an impossible-in-US cell like `13/05/2026` became no due date at all with no
- * reason recorded; and a date-only ISO cell was read as UTC midnight, which displays as the
- * previous day west of Greenwich. So the formats are now explicit:
+ * Handing the raw text to `new Date()` was wrong and silent: it reads `05/06/2026` (June 5th on a
+ * Canadian file, the product's main market) as May 6th, and a bare number as a year. So the formats
+ * are explicit:
  *
  *  - `YYYY-MM-DD` (and `YYYY/MM/DD`) — year first, unambiguous.
- *  - `D/M/YYYY`, `D-M-YYYY`, `D.M.YYYY` — day first. When the second number is above 12 the cell
- *    can only be month-first (`05/13/2026`), so it is read that way; when both numbers are 12 or
- *    below the cell is genuinely ambiguous and day-first wins, which is what the wizard's field
- *    hint tells the person mapping the column.
- *  - Anything else (`13 May 2026`, a full ISO timestamp with a `T`) falls through to the
- *    JavaScript parser, which handles month names and offsets correctly.
+ *  - `D/M/YYYY`, `D-M-YYYY`, `D.M.YYYY`, also with a two-digit year — day first. When the second
+ *    number is above 12 the cell can only be month-first (`05/13/2026`), so it is read that way; when
+ *    both numbers are 12 or below the cell is genuinely ambiguous and day-first wins, which is what the
+ *    wizard's field hint tells the person mapping the column.
+ *  - A date with the month as a word and a year (`13 May 2026`) — the JavaScript parser reads these
+ *    correctly.
  *
- * Date-only values are built at local noon so no timezone can shift the calendar day.
- * Returns null when the cell cannot be read as a date at all — the caller records that.
+ * A time after the date is left out: a due date is a day. It is stored as the task form stores it,
+ * midnight UTC on that day. Returns null for anything else — the caller records that.
  */
 export function parseImportedDueDate(raw: string): Date | null {
   const text = raw.trim();
@@ -80,28 +98,36 @@ export function parseImportedDueDate(raw: string): Date | null {
 
   const build = (year: number, month: number, day: number): Date | null => {
     if (month < 1 || month > MONTHS_IN_YEAR || day < 1 || day > 31) return null;
-    const date = new Date(year, month - 1, day, DATE_ONLY_HOUR, 0, 0, 0);
+    const date = new Date(Date.UTC(year, month - 1, day));
     // Rejects a real-calendar impossibility such as 31/02: the Date constructor rolls it over.
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
     return date;
   };
 
-  const yearFirst = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(text);
+  const yearFirst = YEAR_FIRST_DATE.exec(text);
   if (yearFirst) {
     return build(Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3]));
   }
 
-  const dayFirst = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
+  const dayFirst = DAY_FIRST_DATE.exec(text);
   if (dayFirst) {
     const first = Number(dayFirst[1]);
     const second = Number(dayFirst[2]);
-    const year = Number(dayFirst[3]);
+    const written = Number(dayFirst[3]);
+    const year = dayFirst[3]?.length === 2 ? CENTURY + written : written;
     // Only a month-first file can put something above 12 in the middle position.
     return second > MONTHS_IN_YEAR ? build(year, first, second) : build(year, second, first);
   }
 
-  const parsed = new Date(text);
-  return isNaN(parsed.getTime()) ? null : parsed;
+  if (!MONTH_NAME.test(text)) return null;
+  // Without its time: an evening with an offset would be read as the next day.
+  const dateText = text.replace(TIME_IN_TEXT, ' ');
+  const parsed = new Date(dateText);
+  if (isNaN(parsed.getTime())) return null;
+  // Without a year in the text ("May 13") the parser makes one up.
+  const numbers = dateText.match(/\d+/g) ?? [];
+  if (numbers.length < 2 || !numbers.some((n) => Number(n) % 100 === parsed.getFullYear() % 100)) return null;
+  return build(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 export class TasksController extends BaseController<'tasks', TasksRepo> {
@@ -538,7 +564,15 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         if (raw['status']) {
           const normStatus = normalize(raw['status']);
           const matchedStatus = validStatuses.find((s) => normalize(s) === normStatus);
-          if (matchedStatus) status = matchedStatus;
+          const known = matchedStatus ?? IMPORTED_STATUS_WORDS[normStatus];
+          if (known) status = known;
+          else if (normStatus && skipReasons.length < SKIP_REASONS_CAP) {
+            // The task is still imported, so say what was left out (same as the assignee and the due date).
+            skipReasons.push({
+              row: rowNumber,
+              reason: `Row ${rowNumber}: "${raw['status'].trim()}" is not a task status; the task was imported as ${TASK_STATUS_LABELS.todo}`,
+            });
+          }
         }
 
         let priority: string | null = null;
@@ -546,6 +580,12 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           const normPriority = normalize(raw['priority']);
           const matchedPriority = validPriorities.find((p) => normalize(p) === normPriority);
           if (matchedPriority) priority = matchedPriority;
+          else if (normPriority && skipReasons.length < SKIP_REASONS_CAP) {
+            skipReasons.push({
+              row: rowNumber,
+              reason: `Row ${rowNumber}: "${raw['priority'].trim()}" is not a task priority; the task was imported without a priority`,
+            });
+          }
         }
 
         let assigned_to: string | null = null;
@@ -604,55 +644,57 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       let offsetConflict = false;
       if (taskRows.length > 0) {
         try {
-          await this.getRepo()
-            .transaction()
-            .execute(async (trx) => {
-              // Claim this chunk's slice of the file before doing any work in the transaction.
-              // The cursor moves by compare-and-set: the update only lands while the stored
-              // offset is still exactly where this run read it. Two concurrent deliveries of one
-              // import (a continuation queued before the first job's completion write landed,
-              // then that job requeued) both start from the same offset; whichever reaches this
-              // statement second matches no row, throws, and the whole transaction — inserts
-              // included — rolls back instead of writing the same tasks twice. Doing it first
-              // also takes the cursor row's lock before any insert work is wasted.
-              const advanced = await this.getRepo().advanceImportCursor(
-                { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
-                trx,
-              );
-              if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
-                offsetConflict = true;
-                throw new ConflictError(
-                  `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+          const importChunk = () =>
+            this.getRepo()
+              .transaction()
+              .execute(async (trx) => {
+                // Claim this chunk's slice of the file before doing any work in the transaction.
+                // The cursor moves by compare-and-set: the update only lands while the stored
+                // offset is still exactly where this run read it. Two concurrent deliveries of one
+                // import (a continuation queued before the first job's completion write landed,
+                // then that job requeued) both start from the same offset; whichever reaches this
+                // statement second matches no row, throws, and the whole transaction — inserts
+                // included — rolls back instead of writing the same tasks twice. Doing it first
+                // also takes the cursor row's lock before any insert work is wasted.
+                const advanced = await this.getRepo().advanceImportCursor(
+                  { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
+                  trx,
                 );
-              }
+                if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+                  offsetConflict = true;
+                  throw new ConflictError(
+                    `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
+                  );
+                }
 
-              // Chunk inserts to a safe limit (e.g., 2000 rows * 10 cols = 20,000 params)
-              const CHUNK_SIZE = 2000;
-              for (let i = 0; i < taskRows.length; i += CHUNK_SIZE) {
-                const chunk = taskRows.slice(i, i + CHUNK_SIZE);
-                await this.getRepo().insertImportedTasks(chunk, trx);
-              }
-              // The chunk's counters, in the SAME transaction as its rows and as the cursor move
-              // at the top of this transaction, so a crash can never separate committed rows
-              // from the recorded offset.
-              await this.importsRepo.update(
-                {
-                  tenant_id: tenant_id,
-                  id: import_id,
-                  row: {
-                    inserted_count: results.inserted + taskRows.length,
-                    error_count: results.errors,
-                    skipped_count: skippedBase + results.skipped,
-                    // Carried in the same transaction as the rows, so the unreadable due dates
-                    // this chunk recorded survive a crash exactly as its inserts do.
-                    skip_reasons: JSON.stringify(skipReasons),
-                    updatedby_id: user_id,
-                    updated_at: new Date(),
-                  } as unknown as OperationDataType<'data_imports', 'update'>,
-                },
-                trx,
-              );
-            });
+                // Chunk inserts to a safe limit (e.g., 2000 rows * 10 cols = 20,000 params)
+                const CHUNK_SIZE = 2000;
+                for (let i = 0; i < taskRows.length; i += CHUNK_SIZE) {
+                  const chunk = taskRows.slice(i, i + CHUNK_SIZE);
+                  await this.getRepo().insertImportedTasks(chunk, trx);
+                }
+                // The chunk's counters, in the SAME transaction as its rows and as the cursor move
+                // at the top of this transaction, so a crash can never separate committed rows
+                // from the recorded offset.
+                await this.importsRepo.update(
+                  {
+                    tenant_id: tenant_id,
+                    id: import_id,
+                    row: {
+                      inserted_count: results.inserted + taskRows.length,
+                      error_count: results.errors,
+                      skipped_count: skippedBase + results.skipped,
+                      // Carried in the same transaction as the rows, so the unreadable due dates
+                      // this chunk recorded survive a crash exactly as its inserts do.
+                      skip_reasons: JSON.stringify(skipReasons),
+                      updatedby_id: user_id,
+                      updated_at: new Date(),
+                    } as unknown as OperationDataType<'data_imports', 'update'>,
+                  },
+                  trx,
+                );
+              });
+          await runAgainAfterCollision(importChunk, { also: [LOCK_TIMEOUT] });
           results.inserted += taskRows.length;
           chunkCommitted = true;
         } catch (err: unknown) {

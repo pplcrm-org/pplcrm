@@ -73,6 +73,17 @@ function wholeAmountFilter(filter: GridColumnFilter): GridColumnFilter {
 /** Plain donations columns the client may sort by; joined/derived columns are mapped explicitly. */
 const DONATION_SORTABLE_COLUMNS = ['method', 'created_at', 'country', 'state'];
 
+type DonationSortTerm = { target: string | RawBuilder<unknown>; direction: 'asc' | 'desc' };
+
+/** What one sort of the grid orders by. Empty for a column that cannot be sorted, such as the receipt state. */
+function donationSortTerm({ colId, sort }: { colId: string; sort: string }): DonationSortTerm[] {
+  const direction = sort === 'desc' ? 'desc' : 'asc';
+  if (colId === 'donor_name') return [{ target: sql.raw(DONOR_NAME_SQL), direction }];
+  if (colId === 'person_email') return [{ target: sql.raw(DONOR_EMAIL_SQL), direction }];
+  if (colId === 'amount') return [{ target: 'donations.kept_amount', direction }];
+  return DONATION_SORTABLE_COLUMNS.includes(colId) ? [{ target: `donations.${colId}`, direction }] : [];
+}
+
 /** Bounded window for a getAll with no explicit page — the grid's "capture every matching id"
  * call (record prev/next navigation) sends no startRow/endRow. Past this many gifts the detail
  * pager just doesn't appear; the alternative is an unbounded fetch on every row click. */
@@ -279,7 +290,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    * The `donation_scope` filter-model key is how the One-time tab excludes monthly-pledge
    * installments (`pledge_id` non-null) without a second endpoint. Receipt state is merged after
    * the page is cut, because it spans two more tables. A filter on it looks it up per gift, only
-   * when that filter is set; sorting by it is not supported.
+   * when that filter is set; a sort by it is ignored, and the page offers none.
    */
   public override async getAllWithCounts(
     input: { tenant_id: string; options?: QueryParams<'donations' | 'persons'> },
@@ -302,6 +313,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     // Office-fund gifts carry the office campaign's id, so they are visible to callers pinned to
     // the office context and not to callers pinned to a real campaign.
     const campaignId = this.campaignPin();
+    const sortTerms = (options.sortModel ?? []).flatMap((term) => donationSortTerm(term));
 
     const applyFilters = (qb: AnyQB): AnyQB => {
       let q: AnyQB = qb
@@ -358,26 +370,10 @@ export class DonationsRepo extends BaseRepository<'donations'> {
         this.db.fn.coalesce('persons.last_name', 'donations.last_name').as('person_last_name'),
         this.db.fn.coalesce('persons.email', 'donations.email').as('person_email'),
       ])
-      .$if(Array.isArray(options.sortModel) && options.sortModel.length > 0, (builder: AnyQB) =>
-        (options.sortModel ?? []).reduce((acc: AnyQB, sort: { colId: string; sort: 'asc' | 'desc' }) => {
-          const direction: 'asc' | 'desc' = sort.sort === 'desc' ? 'desc' : 'asc';
-          switch (sort.colId) {
-            case 'donor_name':
-              return acc.orderBy(sql.raw(DONOR_NAME_SQL), direction);
-            case 'person_email':
-              return acc.orderBy(sql.raw(DONOR_EMAIL_SQL), direction);
-            case 'amount':
-              return acc.orderBy('donations.kept_amount', direction);
-            default:
-              return DONATION_SORTABLE_COLUMNS.includes(sort.colId)
-                ? acc.orderBy(`donations.${sort.colId}`, direction)
-                : acc;
-          }
-        }, builder),
+      .$if(sortTerms.length > 0, (builder: AnyQB) =>
+        sortTerms.reduce((acc: AnyQB, { target, direction }) => acc.orderBy(target, direction), builder),
       )
-      .$if(!options.sortModel || options.sortModel.length === 0, (builder: AnyQB) =>
-        builder.orderBy('donations.created_at', 'desc'),
-      )
+      .$if(sortTerms.length === 0, (builder: AnyQB) => builder.orderBy('donations.created_at', 'desc'))
       .orderBy('donations.id', 'desc')
       .offset(startRow)
       .limit(limit)

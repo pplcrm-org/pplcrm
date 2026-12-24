@@ -163,9 +163,7 @@ describe('EventFormComponent', () => {
 
     await component['save']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'This URL slug is already in use. Please choose a different one.',
-    );
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is in use. Try adding the date.');
     expect(mockEventsFrontendSvc.add).not.toHaveBeenCalled();
   });
 
@@ -207,6 +205,30 @@ describe('EventFormComponent', () => {
   });
 
   // frontend-a-4: the collected fields are ticked in a picker, not in the form.
+  // G3-3: the start, the capacity and "published" went back to what they were when the page was opened.
+  it.each([
+    ['a cleared description only', { description: '' }, { description: null }],
+    [
+      'the start and the end together',
+      { start_time: '2026-08-01T19:00' },
+      { start_time: new Date('2026-08-01T23:00:00Z'), end_time: new Date('2026-08-02T00:00:00Z') },
+    ],
+  ])('sends %s when that was changed', async (_what, change, sent) => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({
+      id: 'e-1',
+      ...validPayload,
+      description: 'Bring a friend',
+      start_time: '2026-08-01T22:00:00Z',
+      end_time: '2026-08-02T00:00:00Z',
+    });
+    mockEventsFrontendSvc.update.mockResolvedValue({});
+    await createComponent('e-1');
+    await fixture.whenStable();
+    component['payload'].update((p) => ({ ...p, ...change }));
+    await component['save']();
+    expect(mockEventsFrontendSvc.update).toHaveBeenCalledExactlyOnceWith('e-1', sent);
+  });
+
   it('lets a change to only the collected fields be saved, and has nothing unsaved after that', async () => {
     mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload, fields: ['email', 'notes'] });
     mockEventsFrontendSvc.update.mockResolvedValue(undefined);

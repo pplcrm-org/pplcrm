@@ -33,7 +33,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'donations', text: 'Donations: money received' },
       {
         kind: 'p',
-        text: 'The [Donations](/donations) grid is the ledger of received gifts. Each donation belongs to a person, so a donor’s full giving history is always one click away on their profile’s **Donations** tab. The list works like the other grids — search finds donors by name or email, columns filter and sort, and long ledgers page instead of loading every gift at once — but rows are read-only: donation amounts and receipts have legal weight, so open a gift to change anything about it. See [Working in grids](/help/grid-basics).',
+        text: 'The [Donations](/donations) grid is the ledger of received gifts. Each donation belongs to a person, so a donor’s full giving history is always one click away on their profile’s **Donations** tab. The list works like the other grids — search finds donors by name or email, columns filter and sort (**Receipt** only filters), and long ledgers page instead of loading every gift at once — but rows are read-only: donation amounts and receipts have legal weight, so open a gift to change anything about it. See [Working in grids](/help/grid-basics).',
       },
       {
         kind: 'p',
@@ -88,7 +88,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If you do restrict where donors may live, the provinces or states you pick apply only to donors from the country they belong to. Allowing Canada and Ontario alongside the United Kingdom accepts every UK donor, because no UK regions were named — it does not refuse them for living outside Ontario. Contribution-limit windows and the Stripe connection itself are administrator or owner settings; editors can record and view gifts but cannot change them.',
+        text: 'If you do restrict where donors may live, choose the allowed countries first. While no province, state or region is selected, every donor from those countries is accepted. As soon as one is selected, only donors who live in a selected province, state or region are accepted, whichever country they are from. Allowing Canada, the United Kingdom and Ontario therefore refuses every donor from the United Kingdom. A donor may write the province or state as a code or as its name in English, such as ON or Ontario. A donation page offers only the countries you allow. Contribution-limit windows and the Stripe connection itself are administrator or owner settings; editors can record and view gifts but cannot change them.',
       },
       {
         kind: 'p',
@@ -234,7 +234,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'statements', text: 'The year-end run' },
       {
         kind: 'p',
-        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead. Both documents print the address on the donor’s household. When the household has none, they print the one given with the newest gift.',
+        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead. Both documents print the address on the donor’s household. When the household has none, they print the one given with the newest gift. An official receipt needs the donor’s name. A donor without a name gets the giving summary, which shows their email address in place of the name. A donor with neither a name nor an email address gets no document, and the finished run says who was left out.',
       },
       {
         kind: 'p',
@@ -247,7 +247,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'issuing', text: 'Issuing a tax receipt on request' },
       {
         kind: 'p',
-        text: 'A donor who wants their tax receipt before year end does not have to wait. Open the gift from the [Donations](/donations) grid (or the person’s Donations tab) and press **Issue receipt**. Tax receipts are **numbered gap-free per year** and immutable once issued: corrections go through **cancel and replace**, which cancels the old receipt (kept forever, marked cancelled, with your reason) and issues a successor that prints “cancels and replaces receipt No. …”. If a receipted gift is refunded or charged back, its receipt is cancelled automatically.',
+        text: 'A donor who wants their tax receipt before year end does not have to wait. Open the gift from the [Donations](/donations) grid (or the person’s Donations tab) and press **Issue receipt**. Tax receipts are **numbered gap-free per year** and immutable once issued: corrections go through **cancel and replace**, which cancels the old receipt (kept forever, marked cancelled, with your reason) and issues a successor that prints “cancels and replaces receipt No. …”. The new receipt takes the name from the donor’s record and the address from their household as they are now, so correct those first. The PDF of a cancelled receipt is made again with a CANCELLED mark. If a receipted gift is refunded or charged back, its receipt is cancelled automatically.',
       },
       {
         kind: 'p',
@@ -346,7 +346,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Event and shift times are always in your workspace’s time zone, wherever you or your visitors are. This applies when you type a start and end, in the lists, on the public pages and in the emails, and the time zone is named beside the times. An administrator can change it under **Settings → Organization**. Events and shifts that are already saved keep their real start and end when it changes, so the clock times shown for them change: check them afterwards. Sign-up closes when the event ends. Event registration also closes while the event’s campaign is archived.',
+        text: 'Event and shift times are always in your workspace’s time zone, wherever you or your visitors are. This applies when you type a start and end, in the lists, on the public pages and in the emails, and the time zone is named beside the times. An administrator can change it under **Workspace → Organization**. Events and shifts that are already saved keep their real start and end when it changes, so the clock times shown for them change: check them afterwards. Sign-up closes when the event ends. Event registration also closes while the event’s campaign is archived.',
       },
       { kind: 'h2', id: 'sign-up-emails', text: 'Confirmation and reminder emails' },
       {
@@ -425,7 +425,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'responses', text: 'How form responses update contacts' },
       {
         kind: 'p',
-        text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**, so your segmentation stays effortless. When someone ticks several options, the response shows them together, separated by commas. Export the responses to CSV anytime.',
+        text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**. Only static lists of people can be chosen there. When someone ticks several options, the response shows them together, separated by commas. Export the responses to CSV anytime.',
       },
       {
         kind: 'p',
@@ -485,7 +485,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. `person_created` is also sent for people a volunteer adds at the door and people who join through a volunteer link, but not for imported people. `person_tag_added` is also sent when an automation adds a tag the person did not have, and for the tag **Added at door** that people added at the door get. `person_updated` is sent only when a save changed something. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. A workspace can have up to **100** webhooks. If a webhook does not accept an event, pplCRM tries again for about eight hours. A webhook that answers `410 Gone`, or that keeps failing for several days, is removed. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
+        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. `person_created` is also sent for people a volunteer adds at the door and people who join through a volunteer link, but not for imported people. `person_tag_added` is also sent when an automation adds a tag the person did not have, and for the tag **added at door** that people added at the door get. `person_updated` is sent only when a save changed something. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. A workspace can have up to **100** webhooks. If a webhook does not accept an event, pplCRM tries again for about eight hours. A webhook that answers `410 Gone`, or that keeps failing for several days, is removed. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
       },
       {
         kind: 'callout',
@@ -503,7 +503,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Forms need a paid plan — including forms already published',
-        text: 'Forms are available on **Grassroots** and above. If your workspace moves to the Free plan, published forms stop accepting submissions: anyone opening one on your website sees an error. Nothing is deleted — your forms and every response you have already collected stay exactly as they are, and everything resumes the moment you upgrade again. The Billing page warns you about this, and tells you how many published forms are affected, before the change goes through.',
+        text: 'Forms are available on **Grassroots** and above. If your workspace moves to the Free plan, published forms stop accepting submissions: anyone who opens one sees that it is closed. Donation pages do the same. Nothing is deleted — your forms and every response you have already collected stay exactly as they are, and everything resumes the moment you upgrade again. The Billing page warns you about this, and tells you how many published forms are affected, before the change goes through.',
       },
       {
         kind: 'callout',
@@ -650,7 +650,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” in Settings → Companion Apps. You can also override it for one person from the Volunteer access page. After the campaign’s last day, volunteers can no longer pick a turf or join one with a code. You can still add them yourself.',
+        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” under **Workspace → Companion apps**. You can also override it for one person from the Volunteer access page. After the campaign’s last day, volunteers can no longer pick a turf or join one with a code. You can still add them yourself.',
       },
       {
         kind: 'callout',
@@ -719,7 +719,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'several-join-links', text: 'Use several links' },
       {
         kind: 'p',
-        text: 'You can have several links at the same time, for example one named “Saturday launch” and one named “Campus table”. Each has its own code, QR and count. Only your team sees the names. **Turn off** stops one link for good and leaves the others working. The printed walk map and **Copy join link** use the newest link that still has room.',
+        text: 'You can have several links at the same time, for example one named “Saturday launch” and one named “Campus table”. Each has its own code, QR and count. Only your team sees the names. **Turn off** stops one link for good and leaves the others working. A link of an archived campaign takes no new volunteers. The printed walk map and **Copy join link** use the newest link that still has room.',
       },
       { kind: 'h2', id: 'approve-by-text', text: 'Approve from your phone' },
       {
@@ -877,7 +877,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits and leaves out results a volunteer undid. A sign or flyer delivery counts as a door and is listed under **Deliveries**. It is not counted as **No answer**, and the contact rate leaves it out. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
+        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Workspace → Organization**. The report uses synced visits and leaves out results a volunteer undid. A door counts once, however many results were recorded there. A door visited on two days counts once in the total and once on each day. The contact rate is the share of results that are conversations. A sign or flyer delivery counts as a door and is listed under **Deliveries**. It is not counted as **No answer**, and the contact rate leaves it out. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',

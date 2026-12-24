@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
@@ -73,7 +74,8 @@ export class DonationsGridComponent implements OnInit {
   protected readonly _loading = createLoadingGate();
 
   /** Header-tile aggregates, computed server-side — the grid only ever holds one page of rows,
-   * so totals can no longer be summed client-side. */
+   * so totals can no longer be summed client-side. Null until the first totals have arrived: the
+   * page states no number then, because zeros would read as "you have raised nothing". */
   protected readonly summary = signal<DonationLedgerSummary | null>(null);
 
   /**
@@ -118,6 +120,7 @@ export class DonationsGridComponent implements OnInit {
    * month, which is the number that moves there. */
   protected readonly headerSentence = computed(() => {
     if (this.summaryFailed()) return 'Donation totals could not be loaded';
+    if (!this.summary()) return null;
     const allTime = this.scope === 'all';
     const count = allTime ? this.totalGiftCount() : this.thisMonthCount();
     const formattedTotal = allTime ? this.totalRaised() : this.thisMonthTotal();
@@ -198,6 +201,7 @@ export class DonationsGridComponent implements OnInit {
       field: 'receipt_status',
       headerName: 'Receipt',
       editable: false,
+      sortable: false,
       width: 170,
       cellRenderer: (params: CellParams) => {
         const number = params?.data?.['receipt_number'];
@@ -228,13 +232,15 @@ export class DonationsGridComponent implements OnInit {
     // donation dialog, the sibling All/One-time tab, or a person's page. Both tabs stay alive in
     // the route-reuse cache, so a page that did not do the recording kept its old rows until the
     // browser reloaded; a page that is detached right now reacts when it is shown again.
+    // The first load covers every gift written before this page existed.
+    let seen = untracked(this.donationsChanged.version);
     effect(() => {
-      if (this.donationsChanged.version() === 0) return;
-      untracked(() => {
-        void this.loadSummary();
-        // The grid listens to the service's refresh signal and re-fetches its current page.
-        this.donationsSvc.triggerRefresh();
-      });
+      const version = this.donationsChanged.version();
+      if (version === seen) return;
+      seen = version;
+      // The grid listens to the service's refresh signal and re-fetches its current page. It also says
+      // so, on which the template loads the totals again.
+      untracked(() => this.donationsSvc.triggerRefresh());
     });
   }
 
@@ -266,17 +272,23 @@ export class DonationsGridComponent implements OnInit {
     return method in DONATION_METHOD_LABELS ? DONATION_METHOD_LABELS[method as DonationMethod] : method;
   }
 
-  /** Retry button on the totals-failed state. */
+  /** The retry button on the totals-failed state, and every time the grid loads its rows again. */
   protected retrySummary(): void {
     void this.loadSummary();
   }
 
+  private readonly summaryGuard = createRequestGuard();
+
   private async loadSummary(): Promise<void> {
+    const isCurrent = this.summaryGuard.begin();
     const end = this._loading.begin();
     try {
-      this.summary.set(await this.donationsSvc.getLedgerSummary(this.scope));
+      const summary = await this.donationsSvc.getLedgerSummary(this.scope);
+      if (!isCurrent()) return;
+      this.summary.set(summary);
       this.summaryFailed.set(false);
     } catch (_err) {
+      if (!isCurrent()) return;
       this.summaryFailed.set(true);
       this.alertSvc.showError('Failed to load donation totals. Please try again.');
     } finally {

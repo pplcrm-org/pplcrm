@@ -89,19 +89,18 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     return updated;
   }
 
-  /** The stored status of a newsletter. Nobody else can change it until `trx` ends. */
-  public async holdStatus(
+  /** The stored status of a newsletter and its last change. Nobody else can change it until `trx` ends. */
+  public async holdForUpdate(
     input: { tenant_id: string; id: string },
     trx: Transaction<Models>,
-  ): Promise<string | undefined> {
-    const row = await trx
+  ): Promise<Pick<NewsletterRow, 'status' | 'updated_at' | 'updatedby_id'> | undefined> {
+    return trx
       .selectFrom('newsletters')
-      .select('status')
+      .select(['status', 'updated_at', 'updatedby_id'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .forUpdate()
       .executeTakeFirst();
-    return row?.status;
   }
 
   public async getAllWithCount(
@@ -245,10 +244,10 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   public findExistingLists(
     input: { tenant_id: string; ids: string[] },
     trx: Transaction<Models>,
-  ): Promise<Pick<Selectable<Models['lists']>, 'id' | 'name' | 'object'>[]> {
+  ): Promise<Pick<Selectable<Models['lists']>, 'campaign_id' | 'id' | 'name' | 'object'>[]> {
     return trx
       .selectFrom('lists')
-      .select(['id', 'name', 'object'])
+      .select(['campaign_id', 'id', 'name', 'object'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', 'in', input.ids)
       .orderBy('id')

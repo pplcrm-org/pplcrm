@@ -1,6 +1,7 @@
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { RouterOutputs } from '../../../services/api/trpc-types';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 /** The full `dashboard.getStats` response: live fields plus the background-job snapshot. */
 export type DashboardStats = RouterOutputs['dashboard']['getStats'];
@@ -9,8 +10,12 @@ export type DashboardUserLiveRow = DashboardStats['userLive'][number];
 
 @Service()
 export class DashboardService extends TRPCService<any> {
-  public getStats() {
-    return this.api.dashboard.getStats.query();
+  private readonly campaignContext = inject(CampaignContextService);
+
+  /** The counts that open a page of the selected campaign (§15) count that campaign, as the page does. */
+  public async getStats() {
+    const campaignId = await selectedCampaignId(this.campaignContext);
+    return this.api.dashboard.getStats.query({ campaignId });
   }
 
   /** Single-row poll target while a snapshot refresh is pending (REVIEW7 A8). */
@@ -28,8 +33,12 @@ export class DashboardService extends TRPCService<any> {
   }
 
   /** The dashboard reports a failure of this list, and of the tasks one, in the list's own place. */
-  public getBreachedEmails(page: number, limit: number) {
-    return this.api.dashboard.getBreachedEmails.query({ page, limit }, { context: { skipErrorHandler: true } });
+  public async getBreachedEmails(page: number, limit: number) {
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+    return this.api.dashboard.getBreachedEmails.query(
+      { page, limit, campaignId },
+      { context: { skipErrorHandler: true } },
+    );
   }
 
   public getBreachedTasks(page: number, limit: number) {

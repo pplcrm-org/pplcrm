@@ -24,6 +24,11 @@ export interface ColumnDef {
   doorSubtitle?: (p: CellParams) => string | null;
   editable?: boolean;
   equals?: (a: unknown, b: unknown) => boolean;
+  /**
+   * The stored fields this column's text is made of. A CSV export writes each of them after this
+   * column, also when their own columns are hidden, because an import cannot take the text apart again.
+   */
+  exportParts?: readonly string[];
   field?: string;
   headerName?: string;
   hide?: boolean;
@@ -32,6 +37,8 @@ export interface ColumnDef {
   onCellClicked?: (event: CellParams) => void;
   onCellDoubleClicked?: (event: CellParams) => void;
   isCellInteractive?: (row: GridRow) => boolean;
+  /** False for a column whose list query cannot sort by it. The heading then offers no sort. */
+  sortable?: boolean;
   tagColumn?: boolean;
   valueFormatter?: (p: CellParams) => unknown;
 

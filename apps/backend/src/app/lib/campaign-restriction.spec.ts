@@ -475,6 +475,34 @@ describe('campaign restriction', () => {
       await expect(activity.getActivities({ entity: 'persons', entityId: sharedPerson })).resolves.toBeTruthy();
     });
 
+    it('reads and adds to the history of a form or donation page only in those campaigns', async () => {
+      const c = who();
+      const activity = ActivityRouter.createCaller(ctx(c));
+      for (const side of SIDES) {
+        for (const form_type of ['standard', 'donation']) {
+          const entity = 'web_forms';
+          // The id of a form is a UUID, not a number like the ids of the other records.
+          const entityId = await insert('web_forms', {
+            campaign_id: rec[side].campaign,
+            name: `Page ${rand()}`,
+            slug: `page-${rand()}`,
+            form_type,
+            createdby_id: admin.userId,
+            updatedby_id: admin.userId,
+          });
+          const read = () => activity.getActivities({ entity, entityId });
+          const write = () => activity.logInteraction({ entity, entityId, type: 'note', note: 'Seen' });
+          if (c.sees.includes(side)) {
+            await expect(write()).resolves.toBeUndefined();
+            await expect(read()).resolves.toMatchObject({ rows: [{ entity, entity_id: entityId }] });
+          } else {
+            await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+            await expect(write()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+          }
+        }
+      }
+    });
+
     it('opens the workspace activity feed and its export only to an Admin', async () => {
       const c = who();
       const activity = ActivityRouter.createCaller(ctx(c));
@@ -486,6 +514,14 @@ describe('campaign restriction', () => {
         await expect(activity.exportCsv({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
         for (const entity of ['authusers', 'settings', 'something_new']) {
           await expect(activity.getActivities({ entity, entityId: '1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        }
+        // An id that cannot belong to the kind of record is refused, not a database error.
+        for (const [entity, entityId] of [
+          ['web_forms', '1'],
+          ['web_forms', 'not-an-id'],
+          ['turf', '3f0c1b52-6a0e-4c39-9d0a-0d8c3f6f7a11'],
+        ]) {
+          await expect(activity.getActivities({ entity, entityId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
         }
       }
     });
@@ -928,6 +964,29 @@ describe('campaign restriction', () => {
   });
 
   describe('changes that are allowed', () => {
+    it('lets an Editor save a list and filter people by a tag whose name contains "campaign"', async () => {
+      const rule = { kind: 'rule' as const, id: 'r1', field: 'tags', op: 'contains', value: 'Campaign volunteer' };
+      const inner = { kind: 'group' as const, id: 'g2', conjunction: 'OR' as const, rules: [rule] };
+      const rules = { kind: 'group' as const, id: 'g1', conjunction: 'AND' as const, rules: [inner] };
+      const newList = (is_dynamic: boolean) => ({
+        campaign_id: rec.x.campaign,
+        name: `Campaign volunteers ${rand()}`,
+        description: null,
+        object: 'people' as const,
+        is_dynamic,
+        definition: { filterModel: { tags_expression: rules }, advancedFilterModel: rules },
+      });
+      const lists = ListsRouter.createCaller(ctx(assigned));
+      for (const is_dynamic of [true, false]) await expect(lists.add(newList(is_dynamic))).resolves.toBeTruthy();
+      await expect(
+        PersonsRouter.createCaller(ctx(assigned)).getAllWithAddress({
+          startRow: 0,
+          endRow: 10,
+          advancedFilterModel: rules,
+        }),
+      ).resolves.toMatchObject({ count: 0 });
+    });
+
     it('lets an assigned Editor change their own campaign', async () => {
       await canvassing(assigned).updateTurf({ id: rec.x.turf, data: { name: 'Renamed by editor' } });
       expect((await readRow('turfs', rec.x.turf))?.['name']).toBe('Renamed by editor');

@@ -198,7 +198,8 @@ export class DonationViewComponent {
         title: `Replace receipt ${receipt.receipt_number}?`,
         message:
           'The current receipt is cancelled and a new one is issued in its place. The new PDF ' +
-          'states which receipt it cancels and replaces. Give a short reason.',
+          "states which receipt it cancels and replaces. It uses the name on the donor's record and the " +
+          'address on their household as they are now, so correct those first. Give a short reason.',
         inputPlaceholder: 'e.g. Donor name was misspelled',
         confirmText: 'Cancel and replace',
         cancelText: 'Keep receipt',
@@ -212,7 +213,8 @@ export class DonationViewComponent {
         title: `Reissue receipt ${receipt.receipt_number}?`,
         message:
           'A new numbered receipt replaces this cancelled one, is saved as a PDF, and is emailed to ' +
-          'the donor if they have an email address on file. Issued receipts cannot be edited — only ' +
+          "the donor if they have an email address on file. It uses the name on the donor's record and the " +
+          'address on their household as they are now. Issued receipts cannot be edited — only ' +
           'cancelled and replaced.',
         confirmText: 'Reissue receipt',
         cancelText: 'Not now',

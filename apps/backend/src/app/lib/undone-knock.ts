@@ -1,20 +1,25 @@
 import type { RawBuilder } from 'kysely';
 import { sql } from 'kysely';
 
-/** The knock outcome an undo writes. It takes back the result of the door and is not a visit itself. */
+/** The knock outcome an undo writes. It takes back the outcome of the door and is not a visit itself. */
 export const CLEARED = 'cleared';
 
+/** The outcome of a survey. An undo is only ever made for the outcome of a door, so it never takes back a survey. */
+export const CONVERSATION = 'conversation';
+
 /**
- * True for a knock that still counts: an undo takes back the results recorded for the door before it,
- * never what was recorded for one resident. The same rule as `knockStands` in the canvassing module
- * (`modules/canvassing/lib/standing-knock.ts`); change both together. This one is for a query that
- * reads only a few doors (one household, or a subquery per person): it looks up each knock's own undo
- * instead of joining the last undo of every door in the workspace.
+ * True for a knock that still counts: an undo takes back the door outcomes (nobody home, refused,
+ * delivered, …) recorded before it, never a survey and never what was recorded for one resident. The
+ * same rule as `knockStands` in the canvassing module (`modules/canvassing/lib/standing-knock.ts`);
+ * change both together. This one is for a query that reads only a few doors (one household, or a
+ * subquery per person): it looks up each knock's own undo instead of joining the last undo of every
+ * door in the workspace.
  */
 export function knockNotUndone(knocks: string): RawBuilder<boolean> {
   const column = (name: string) => sql.ref(`${knocks}.${name}`);
   return sql<boolean>`(${column('outcome')} <> ${CLEARED} AND (
     ${column('person_id')} IS NOT NULL
+    OR ${column('outcome')} = ${CONVERSATION}
     OR NOT EXISTS (
       SELECT 1 FROM turf_knocks AS undone
       WHERE undone.tenant_id = ${column('tenant_id')}

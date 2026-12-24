@@ -38,7 +38,7 @@ describe.each([
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
         {
           provide: CampaignContextService,
-          useValue: { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => '1' },
+          useValue: { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => '1', campaigns: () => [] },
         },
       ],
     });

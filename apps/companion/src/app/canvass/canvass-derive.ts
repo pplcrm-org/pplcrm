@@ -703,10 +703,10 @@ export function applyLocalOps(
         // Somebody talked, so an earlier "No answer" no longer describes the door.
         if (!doorIsLater) h.door_outcome = null;
         if (op.payload.person_id == null) {
-          if (!doorIsLater) {
-            h.hh_survey = prefill;
-            h.door_recorded_at = op.recorded_at ?? h.door_recorded_at;
-          }
+          // A later door outcome, or taking one back, leaves an earlier household survey in place. The
+          // time on file does not say which of the two it belongs to, so a survey on file is kept.
+          if (!doorIsLater || h.hh_survey == null) h.hh_survey = prefill;
+          if (!doorIsLater) h.door_recorded_at = op.recorded_at ?? h.door_recorded_at;
         } else {
           const person = h.people.find((p) => p.id === String(op.payload.person_id));
           if (person) {

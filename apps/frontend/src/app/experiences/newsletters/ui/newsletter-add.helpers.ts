@@ -1,4 +1,4 @@
-import type { PreflightBand, PreflightSeverity } from '@common';
+import { type PreflightBand, type PreflightSeverity, zonedInputText } from '@common';
 import type { PcIconNameType } from '@icons/icons.index';
 
 import type { RegularNewsletterPayload, VerifiedDomainEntry } from './newsletter-add.model';
@@ -37,14 +37,17 @@ export function peopleLabel(value: number): string {
 }
 
 /**
- * The same label, said as the estimate it is. The wizard's estimated audience count adds list
- * sizes and tag usage without removing people who appear in more than one of them, and subtracts
- * excluded lists in full, so it is never presented as the exact number of recipients — the server
- * works that out when the send runs.
+ * The same label, said as the estimate it is. The wizard's audience count adds list sizes and tag
+ * usage without removing people who appear in more than one of them, and subtracts excluded lists in
+ * full. It also holds people who are not subscribed. So it is the number of people chosen, and never
+ * presented as the number of recipients — the server works that out when the send runs.
  */
 export function estimatedPeopleLabel(value: number): string {
   return `about ${peopleLabel(value)}`;
 }
+
+/** Said wherever the number of people chosen is shown, because the email may go to far fewer. */
+export const ONLY_SUBSCRIBED_TEXT = 'Only people who are subscribed in this newsletter’s campaign receive it';
 
 /** The sentence under the deliverability gauge for each score band. */
 export function preflightBandCopy(band: PreflightBand): string {
@@ -133,34 +136,7 @@ export function sendableFromAddresses(
   return options;
 }
 
-const scheduleDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const scheduleTimeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-
-/**
- * The moment a picked date and time mean in the user's own time zone. Null without a date. Never read
- * the date on its own with `new Date('2027-03-15')`: that is midnight UTC, the day before in Canada
- * and the US.
- */
-export function scheduledMoment(date: string, time: string): Date | null {
-  const parsed = new Date(`${date}T${time || '00:00'}`);
-  return date && !Number.isNaN(parsed.getTime()) ? parsed : null;
-}
-
-/** The picked date, for example "Mar 15, 2027"; empty without one. */
-export function scheduledDateLabel(date: string): string {
-  const moment = scheduledMoment(date, '');
-  return moment ? scheduleDateFormatter.format(moment) : date;
-}
-
-/** The picked date with the time when there is one, for example "Mar 15, 2027 at 9:30 AM". */
-export function scheduledWhenLabel(date: string, time: string): string {
-  const moment = time ? scheduledMoment(date, time) : null;
-  return moment
-    ? `${scheduleDateFormatter.format(moment)} at ${scheduleTimeFormatter.format(moment)}`
-    : scheduledDateLabel(date);
-}
-
-/** The `YYYY-MM-DD` of a moment in the user's own time zone, as the date field stores it. */
+/** The `YYYY-MM-DD` that a date object of the calendar stands for: such an object is in the browser's time zone. */
 export function localDateValue(moment: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${moment.getFullYear()}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`;
@@ -189,19 +165,21 @@ export function parseIdSets(value: unknown): { include: string[]; exclude: strin
 /**
  * The wizard payload after a stored draft row is laid over it. `name` is the row's `name` column
  * as a string, which the caller has already read (it also shows it as the page title). Fields the
- * draft does not carry keep the value already in `p`.
+ * draft does not carry keep the value already in `p`. `timeZone` is the workspace's: the send time is
+ * typed and shown on its clock.
  */
 export function payloadFromDraft(
   p: RegularNewsletterPayload,
   row: Record<string, unknown>,
   name: string,
+  timeZone: string,
 ): RegularNewsletterPayload {
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const lists = parseIdSets(row['target_lists']);
   const tags = parseIdSets(row['segments']);
   const rawDate = row['send_date'];
   const sendDate = rawDate instanceof Date && !Number.isNaN(rawDate.getTime()) ? rawDate : null;
-  const pad = (n: number): string => String(n).padStart(2, '0');
+  const [sendDay = '', sendTime = ''] = zonedInputText(sendDate, timeZone).split('T');
   return {
     ...p,
     // Drafts saved without a subject fall back to a placeholder name; don't hydrate that back in.
@@ -217,8 +195,8 @@ export function payloadFromDraft(
     includeTags: tags.include,
     excludeTags: tags.exclude,
     timingMode: sendDate ? 'schedule' : p.timingMode,
-    scheduledDate: sendDate ? localDateValue(sendDate) : p.scheduledDate,
-    scheduledTime: sendDate ? `${pad(sendDate.getHours())}:${pad(sendDate.getMinutes())}` : p.scheduledTime,
+    scheduledDate: sendDate ? sendDay : p.scheduledDate,
+    scheduledTime: sendDate ? sendTime : p.scheduledTime,
   };
 }
 
@@ -229,6 +207,12 @@ export function extractId(created: unknown): string | null {
     return id != null ? String(id) : null;
   }
   return null;
+}
+
+/** When a newsletter that the server returned was last changed; undefined when the answer does not say. */
+export function lastChangedAt(newsletter: unknown): Date | undefined {
+  if (!newsletter || typeof newsletter !== 'object' || !('updated_at' in newsletter)) return undefined;
+  return newsletter.updated_at instanceof Date ? newsletter.updated_at : undefined;
 }
 
 /** True when the answer to a save says that it took a scheduled newsletter off the calendar. */

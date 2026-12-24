@@ -149,13 +149,13 @@ export class TagCellController {
     showTags(next);
 
     try {
-      const removedTeamNames = await this.applyTagDiff(id, diff, col);
+      await this.applyTagDiff(id, diff, col);
       const finalTags = await this.refreshTagsFromServer(id, next, col);
       // The undo step holds what this edit changed, not the tags others added meanwhile, so that
       // undo does not remove theirs.
       this.grid.updateEditedRowInCachesFn(id, field, next, previous, this.tagTypeFor(col));
       showTags(finalTags);
-      this.notifyTagSuccess(opts?.successMessage, removedTeamNames, diff);
+      this.notifyTagSuccess(opts?.successMessage, diff);
     } catch {
       showTags(previous);
       const errorMsg = this.tagTypeFor(col) === 'issue' ? 'Failed to update issues' : 'Failed to update tags';
@@ -179,21 +179,13 @@ export class TagCellController {
     };
   }
 
-  private async applyTagDiff(id: string, diff: TagDiff, col?: ColDef): Promise<string[]> {
-    const removedTeamNames: string[] = [];
+  private async applyTagDiff(id: string, diff: TagDiff, col?: ColDef): Promise<void> {
     const type = this.tagTypeFor(col);
 
     for (const tag of diff.toRemove) {
       const detachResult = await this.grid.gridSvc.detachTag(id, tag, type);
       if (detachResult === false) {
         throw new Error('Tag removal was rejected');
-      }
-      const teams = isRecord(detachResult) ? detachResult['removed_teams'] : undefined;
-      if (Array.isArray(teams)) {
-        for (const team of teams) {
-          const name = isRecord(team) && typeof team['name'] === 'string' ? team['name'] : '';
-          removedTeamNames.push(name || 'Unnamed team');
-        }
       }
     }
 
@@ -205,8 +197,6 @@ export class TagCellController {
     if (diff.toAdd.length > 0 || diff.toRemove.length > 0) {
       void this.dgTagOptionsSvc.invalidate(type);
     }
-
-    return removedTeamNames;
   }
 
   private async refreshTagsFromServer(id: string, fallback: string[], col?: ColDef): Promise<string[]> {
@@ -222,21 +212,9 @@ export class TagCellController {
     return fallback;
   }
 
-  private notifyTagSuccess(successMessage: string | undefined, removedTeamNames: string[], diff: TagDiff) {
-    const hasRemovedTeams = removedTeamNames.length > 0;
+  private notifyTagSuccess(successMessage: string | undefined, diff: TagDiff) {
     const message = successMessage ?? this.buildTagSuccessMessage(diff);
-    if (!message && !hasRemovedTeams) return;
-
-    if (message) {
-      if (hasRemovedTeams) {
-        this.alertSvc.showSuccess(`${message}; removed from teams: ${removedTeamNames.join(', ')}`);
-      } else {
-        this.alertSvc.showSuccess(message);
-      }
-      return;
-    }
-
-    this.alertSvc.showSuccess(`Removed from teams: ${removedTeamNames.join(', ')}`);
+    if (message) this.alertSvc.showSuccess(message);
   }
 
   private buildTagSuccessMessage(diff: TagDiff): string | undefined {

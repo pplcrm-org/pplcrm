@@ -82,7 +82,7 @@ export class DataGridTableService {
         id: c.field as string,
         header: c.headerName || (c.field as string),
         accessorFn: (row: GridRow) => row?.[c.field as string],
-        enableSorting: true,
+        enableSorting: c.sortable !== false,
         // The name column's text is built from other fields, so the table cannot tell it is text.
         // Without this its first click sorts Z to A.
         ...(c.doorColumn ? { sortDescFirst: false } : {}),

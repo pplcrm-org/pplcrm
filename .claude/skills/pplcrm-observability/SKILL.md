@@ -100,7 +100,8 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
 `cron-registry.spec.ts` hard-codes the expected type list as a drift tripwire. Each cycle it:
 
 1. Digests **new** `status='failed'` rows in `background_jobs` (grouped by `payload->>'type'`) and
-   `webhook_events`, queue backlog (oldest runnable pending job > 15 min), and tenants newly
+   `webhook_events`, queue backlog (oldest runnable pending job > 15 min, not counting address
+   lookups, which wait at `GEOCODE_PRIORITY` while other work is due), and tenants newly
    `sending_paused_at` — watermarked via `details.last_checked_at`, so nothing is reported twice.
 2. Emails the digest to `OPS_ALERT_EMAIL` **directly** through `TransactionalEmailService` — never
    via `enqueueMail`, because the queue may be the sick component. Unset env = log-only.

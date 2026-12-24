@@ -571,14 +571,17 @@ describe('DataGrid selection when the search or a filter changes', () => {
       expect(showInfo).not.toHaveBeenCalled();
     });
 
-    // The builder's rules are sent by the next request of any kind (a page turn included), applied
-    // or not, so the selection is emptied as soon as a rule becomes active.
-    it('an advanced-filter rule that is edited but not yet applied also empties the selection', async () => {
+    // Only applied rules decide which rows match.
+    it('an advanced-filter rule empties the selection when it is applied, not while it is edited', async () => {
       await selectAllMatching();
 
-      component.advFilterRoot.set(nameRule);
+      component.openAdvancedFilterBuilder();
+      component.advFilter.draftRoot.set(nameRule);
       await settle();
+      expect(internals().allSelected()).toBe(true);
 
+      component.applyAdvancedFilter();
+      await settle();
       expectNoSelection();
     });
   });

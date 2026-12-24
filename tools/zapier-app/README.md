@@ -52,8 +52,8 @@ gitignored; a new checkout re-links with `zapier link`.
 
 ## Marketing dependency
 
-The public pricing page's plan-comparison row "API access & 300+ integrations"
+The public pricing page's plan-comparison row "API access and integrations"
 (`libs/common/src/lib/billing/plans.ts`, FEATURE_MATRIX `api` row) assumes a pplCRM app
-exists in Zapier's directory. Until this app is pushed and promoted, that number is only a
-statement about Zapier's directory, not something a customer can use. If the app is ever
+exists in Zapier's directory. Until this app is pushed and promoted, customers can use the
+API but cannot find the Zapier app. The row states no number of integrations. If the app is ever
 unpublished, revisit that row — see the `pplcrm-website-claims` skill.

@@ -1,6 +1,7 @@
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import { calculateWorkingTimeMs } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
+import { localDateIn, localDateStartUtc } from '../../lib/local-time';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
@@ -77,13 +78,15 @@ export class DashboardController {
 
   /**
    * Open inbox emails older (calendar) than the SLA, each with its first-response times resolved
-   * in the same query. These rows carry a subject and a sender, so someone
-   * limited to one campaign gets that campaign's mail only, as in the inbox (§15).
+   * in the same query. Limited to `campaignId`, as in the inbox (§15).
    */
-  private async breachedEmailCandidates(tenant_id: string, emailSlaMs: number): Promise<BreachedEmailCandidate[]> {
-    const pin = pinnedCampaignId();
+  private async breachedEmailCandidates(
+    tenant_id: string,
+    campaignId: string | null,
+    emailSlaMs: number,
+  ): Promise<BreachedEmailCandidate[]> {
     const cutoff = new Date(Date.now() - emailSlaMs);
-    return this.dashboardRepo.findBreachedEmailCandidates(tenant_id, pin, cutoff);
+    return this.dashboardRepo.findBreachedEmailCandidates(tenant_id, campaignId, cutoff);
   }
 
   /** Same rule as always: breached = past the working-hours SLA with no first response of any kind. */
@@ -172,30 +175,51 @@ export class DashboardController {
   }
 
   /**
-   * New contacts per UTC date, oldest first, one entry for every date from 30 days ago to today: the
+   * New contacts per day on the workspace's clock, oldest first, one entry from 30 days ago to today: the
    * chart spaces its points evenly, so a missing date would misplace the rest. That is 31 dates, the
    * first one partial. Empty when nobody was added, which is what makes the page say so.
    */
-  private async contactsGrowth(tenant_id: string): Promise<{ date: string; count: number }[]> {
-    const now = Date.now();
+  private async contactsGrowth(tenant_id: string, timeZone: string): Promise<{ date: string; count: number }[]> {
+    const now = new Date();
+    const today = localDateIn(now, timeZone);
+    const days = Array.from({ length: GROWTH_WINDOW_DAYS + 1 }, (_, i) => {
+      const day = today.day - GROWTH_WINDOW_DAYS + i;
+      return {
+        date: new Date(Date.UTC(today.year, today.month - 1, day)).toISOString().slice(0, 10),
+        start: localDateStartUtc(today.year, today.month, day, timeZone),
+      };
+    });
     const rows = await this.dashboardRepo.countNewContactsByDay(
       tenant_id,
-      new Date(now - GROWTH_WINDOW_DAYS * MS_PER_DAY),
+      new Date(now.getTime() - GROWTH_WINDOW_DAYS * MS_PER_DAY),
+      days.map((day) => day.start),
     );
     if (rows.length === 0) return [];
-    const counts = new Map(rows.map((r) => [r.day, Number(r.count)]));
-    return Array.from({ length: GROWTH_WINDOW_DAYS + 1 }, (_, i) => {
-      const date = new Date(now - (GROWTH_WINDOW_DAYS - i) * MS_PER_DAY).toISOString().slice(0, 10);
-      return { date, count: counts.get(date) ?? 0 };
-    });
+    const counts = new Map(rows.map((r) => [Number(r.day), Number(r.count)]));
+    return days.map(({ date }, i) => ({ date, count: counts.get(i + 1) ?? 0 }));
   }
 
-  public async getStats(auth: IAuthKeyPayload) {
+  /**
+   * The campaign whose records a count includes, or null for all: the only one of a caller limited to
+   * one, else the campaign selected in the web app.
+   */
+  private countedCampaign(selected: string | undefined): string | null {
+    return pinnedCampaignId() ?? (selected || null);
+  }
+
+  /**
+   * `selectedCampaignId` is the campaign an Admin works in. A count whose link opens a page of the
+   * selected campaign (inbox, newsletters, delivery requests) includes that campaign only, so it agrees
+   * with the page. The canvassing and donation pages show every campaign to an Admin, and so do their
+   * counts; the statistics are about the whole workspace.
+   */
+  public async getStats(auth: IAuthKeyPayload, selectedCampaignId?: string) {
     const tenant_id = auth.tenant_id;
     const sla = await this.loadSla(tenant_id);
     const { taskSlaHours, emailSlaHours } = sla;
     const emailSlaMs = emailSlaHours * MS_PER_HOUR;
     const campaignPin = pinnedCampaignId();
+    const campaignId = this.countedCampaign(selectedCampaignId);
 
     const { users, userMap } = await this.loadUserMap(tenant_id);
 
@@ -204,20 +228,24 @@ export class DashboardController {
     // integers' worth of information at fifty thousand rows' cost (REVIEW7 A1). `detached_at`
     // matches the inbox's own counts: a message archived upstream is invisible there, so the
     // dashboard must not keep counting it (REVIEW7 A10).
-    const openRows = await this.dashboardRepo.countOpenInboxEmailsByAssignee(tenant_id, campaignPin);
+    const openRows = await this.dashboardRepo.countOpenInboxEmailsByAssignee(tenant_id, campaignPin, campaignId);
 
     const openCountByUser = new Map<string, number>();
     let unassignedCount = 0;
     let totalOpenCount = 0;
+    // Compared with the closed emails of the statistics, which cover all campaigns.
+    let statisticsOpenCount = 0;
     let oldestUnassignedCreatedAt: Date | null = null;
     for (const row of openRows) {
       const cnt = Number(row.cnt || 0);
+      const cntAll = Number(row.cnt_all || 0);
       totalOpenCount += cnt;
+      statisticsOpenCount += cntAll;
       if (row.assigned_to == null) {
         unassignedCount = cnt;
         oldestUnassignedCreatedAt = row.oldest ? new Date(row.oldest) : null;
       } else {
-        openCountByUser.set(String(row.assigned_to), cnt);
+        openCountByUser.set(String(row.assigned_to), cntAll);
       }
     }
 
@@ -239,7 +267,7 @@ export class DashboardController {
     }
 
     // Live SLA breaches, both kinds, calendar-pre-filtered in SQL.
-    const emailCandidates = await this.breachedEmailCandidates(tenant_id, emailSlaMs);
+    const emailCandidates = await this.breachedEmailCandidates(tenant_id, campaignId, emailSlaMs);
     const breachedEmails = this.breachedEmailsFrom(emailCandidates, sla, userMap);
     const breachedTasks = await this.breachedTasksList(tenant_id, sla, userMap);
 
@@ -257,10 +285,10 @@ export class DashboardController {
     }
 
     // 5. Contacts Growth (Last 30 days) — already bounded.
-    const contactsGrowth = await this.contactsGrowth(tenant_id);
+    const contactsGrowth = await this.contactsGrowth(tenant_id, sla.timeZone);
 
     // 5.2 Latest unsent (draft) newsletter → "ready to send" next-action card + briefing clause.
-    const draftRow = await this.dashboardRepo.findLatestDraftNewsletter(tenant_id, campaignPin);
+    const draftRow = await this.dashboardRepo.findLatestDraftNewsletter(tenant_id, campaignId);
     const draftNewsletter = draftRow
       ? { id: String(draftRow.id), name: draftRow.name, total_recipients: Number(draftRow.total_recipients || 0) }
       : null;
@@ -299,8 +327,8 @@ export class DashboardController {
     // acted_at timestamp; a direct flip (staff or canvasser with no pending stop) has only the
     // request row's updated_at — good enough for a 7-day activity tile. The NOT EXISTS keeps
     // each request counted once whichever path delivered it.
-    const signStops = await this.dashboardRepo.countSignsDeliveredByStop(tenant_id, campaignPin);
-    const signDirect = await this.dashboardRepo.countSignsDeliveredDirectly(tenant_id, campaignPin);
+    const signStops = await this.dashboardRepo.countSignsDeliveredByStop(tenant_id, campaignId);
+    const signDirect = await this.dashboardRepo.countSignsDeliveredDirectly(tenant_id, campaignId);
 
     const field = {
       doorsKnocked7d: Number(knockRow?.doors ?? 0),
@@ -359,6 +387,7 @@ export class DashboardController {
     return {
       unassignedCount,
       totalOpenCount,
+      statisticsOpenCount,
       userLive,
       field,
       donations,
@@ -402,14 +431,18 @@ export class DashboardController {
     return { status };
   }
 
-  public async getBreachedEmails(auth: IAuthKeyPayload, input: { page: number; limit: number }) {
+  public async getBreachedEmails(auth: IAuthKeyPayload, input: { page: number; limit: number; campaignId?: string }) {
     const tenant_id = auth.tenant_id;
     const { page, limit } = input;
     const offset = (page - 1) * limit;
 
     const sla = await this.loadSla(tenant_id);
     const { userMap } = await this.loadUserMap(tenant_id);
-    const candidates = await this.breachedEmailCandidates(tenant_id, sla.emailSlaHours * MS_PER_HOUR);
+    const candidates = await this.breachedEmailCandidates(
+      tenant_id,
+      this.countedCampaign(input.campaignId),
+      sla.emailSlaHours * MS_PER_HOUR,
+    );
     const breached = this.breachedEmailsFrom(candidates, sla, userMap);
 
     const totalCount = breached.length;

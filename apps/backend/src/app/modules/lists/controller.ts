@@ -1,5 +1,6 @@
 import type {
   AddListType,
+  ChangeListMembersType,
   IAuthKeyPayload,
   UpdateListType,
   getAllOptionsType,
@@ -19,7 +20,7 @@ import type { ListRefreshBasis } from './repositories/lists.repo';
 import { MapListsHouseholdsRepo } from './repositories/map-lists-households.repo';
 import { MapListsPersonsRepo } from './repositories/map-lists-persons.repo';
 import { ListsService, scopedDefinition, withStoredLabelNames } from './services/lists.service';
-import type { ListCurrentMembers } from './services/lists.service';
+import type { AddedListMembers, ListCurrentMembers } from './services/lists.service';
 import { ensureSystemLists, queueSystemListRefreshes } from './system-lists';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
@@ -145,6 +146,14 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     return this.service.addList(payload, auth);
   }
 
+  public addMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<AddedListMembers> {
+    return this.service.addMembers(auth, input);
+  }
+
+  public removeMembers(auth: IAuthKeyPayload, input: ChangeListMembersType): Promise<{ removed: number }> {
+    return this.service.removeMembers(auth, input);
+  }
+
   public async refreshList(auth: IAuthKeyPayload, id: string): Promise<any> {
     return this.service.refreshList(auth, id);
   }
@@ -169,7 +178,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
           // Set back to idle if no definition
           await this.update(
             { tenant_id, id, row: { status: 'idle', updated_at: new Date(), updatedby_id: user_id } },
-            { skipActivity: true },
+            { skipActivity: true, allowMissing: true },
           );
           return list;
         }
@@ -198,7 +207,8 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
             updatedby_id: user_id,
           },
         },
-        { skipActivity: true },
+        // Deleted during the refresh: the error below is the one to report.
+        { skipActivity: true, allowMissing: true },
       );
       throw error;
     }

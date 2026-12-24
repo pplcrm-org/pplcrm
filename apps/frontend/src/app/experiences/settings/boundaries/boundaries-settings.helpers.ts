@@ -19,7 +19,7 @@ import type { SetFormValue } from './boundaries-settings.model';
  */
 
 export function emptySetForm(): SetFormValue {
-  return { label: '', jurisdiction: 'other', role: 'seat_area', region: '', chamber: '', vintage: '', description: '' };
+  return { label: '', jurisdiction: 'other', role: 'seat_area', region: '', chamber: '', vintage: '' };
 }
 
 /** Narrow a stored `boundary_sets.source` string, which arrives from the wire as plain text. */

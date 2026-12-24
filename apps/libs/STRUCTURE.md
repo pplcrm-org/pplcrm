@@ -22,6 +22,7 @@ libs/
             catalog.entries.ts
             catalog.types.ts
             index.ts
+          property-text.ts
         geo/
           haversine.ts
           live-geometry.ts
@@ -98,6 +99,7 @@ libs/
           csv-parser-fixtures.ts
         auth.ts
         canvass-universes.ts
+        contact-field-input.ts
         csv.ts
         data-residency.ts
         dns-label.ts
@@ -106,6 +108,8 @@ libs/
         grid-filter-fields.ts
         jsend.ts
         kysely.models.ts
+        mentions.ts
+        merge-fields.ts
         models.ts
         money.ts
         newsletter-images.ts
@@ -119,6 +123,9 @@ libs/
         system-lists.ts
         utils.ts
         workspace-deletion.ts
+        zoned-time.ts
+      companion.ts
+      help.ts
       index.ts
   uxcommon/
     src/
@@ -157,6 +164,9 @@ libs/
         entity-picker/
           entity-picker.css
           entity-picker.ts
+        field/
+          field-base.ts
+          field-parts.ts
         fields-selector/
           fields-selector.html
           fields-selector.ts
@@ -238,9 +248,11 @@ libs/
         filesize.pipe.ts
         mention.pipe.ts
         sanitize-html.pipe.ts
+        sentence-label.pipe.ts
         svg-html-pipe.ts
         timeago.pipe.ts
       styles/
+        readable.css
         themes.css
       index.ts
       loading-gate.ts

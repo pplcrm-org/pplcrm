@@ -16,6 +16,13 @@ import {
 import { ReceiptsService, type ReceiptsDeps } from './receipt-service.base';
 import type { ReceiptSettingsService } from './receipt-settings.service';
 
+/** What a document that is not an official receipt prints for a donor without a name. */
+interface DonorNameOptions {
+  emailAsName?: boolean;
+  /** An email address the donor gave with a gift, for a record without one. */
+  giftEmail?: string | null;
+}
+
 export class ReceiptLookupsService extends ReceiptsService {
   constructor(
     deps: ReceiptsDeps,
@@ -30,6 +37,9 @@ export class ReceiptLookupsService extends ReceiptsService {
    * Donor identity + mailing address frozen onto the receipt. Address priority: the donation
    * row's own snapshot (collected at gift time — required since 2026-08), then the person's
    * household. Null address → the caller blocks with "needs donor address" (legacy gifts only).
+   *
+   * `emailAsName` is for documents that are not official receipts: a donor without a name is then
+   * named by their email address, or by `giftEmail` when their record has none.
    */
   public async resolveDonor(
     tenantId: string,
@@ -38,15 +48,18 @@ export class ReceiptLookupsService extends ReceiptsService {
     // own name/address snapshot, same as a person row that no longer exists.
     personId: string | null,
     donation?: Selectable<Models['donations']> | null,
+    opts: DonorNameOptions = {},
   ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
     const person =
       personId == null ? undefined : await this.relatedRepo.findPersonWithHouseholdAddress(tenantId, personId);
 
-    const name = [person?.first_name, person?.middle_names, person?.last_name]
+    const email = person?.email ?? donation?.email ?? null;
+    const fullName = [person?.first_name, person?.middle_names, person?.last_name]
       .concat(!person ? [donation?.first_name, donation?.last_name] : [])
       .filter((part): part is string => Boolean(part && part.trim()))
       .join(' ')
       .trim();
+    const name = fullName || (opts.emailAsName ? (email ?? opts.giftEmail) : null);
     if (!name) return { donor: null, hasAddress: false };
 
     let line1: string | null = null;
@@ -75,7 +88,7 @@ export class ReceiptLookupsService extends ReceiptsService {
     return {
       donor: {
         name,
-        email: person?.email ?? donation?.email ?? null,
+        email,
         line1,
         line2,
         city,
@@ -96,13 +109,32 @@ export class ReceiptLookupsService extends ReceiptsService {
     tenantId: string,
     personId: string | null,
     gifts: () => Promise<Selectable<Models['donations']>[]>,
+    opts: DonorNameOptions = {},
   ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
-    const fromHousehold = await this.resolveDonor(tenantId, personId);
+    const fromHousehold = await this.resolveDonor(tenantId, personId, null, opts);
     if (fromHousehold.hasAddress) return fromHousehold;
     const newestAddressed = (await gifts())
       .filter((gift) => gift.street && gift.city)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-    return newestAddressed ? this.resolveDonor(tenantId, personId, newestAddressed) : fromHousehold;
+    return newestAddressed ? this.resolveDonor(tenantId, personId, newestAddressed, opts) : fromHousehold;
+  }
+
+  /**
+   * Donor identity + mailing address for a new document about one gift after an earlier one was
+   * cancelled. The household comes first here too: the gift keeps the address it was given with, so
+   * reading that first would print a wrong address again.
+   */
+  public async resolveDonorForReplacement(
+    tenantId: string,
+    personId: string | null,
+    gift: Selectable<Models['donations']>,
+    opts: DonorNameOptions = {},
+  ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
+    const { donor, hasAddress } = await this.resolveDonorForGifts(tenantId, personId, () => Promise.resolve([gift]), {
+      ...opts,
+      giftEmail: gift.email,
+    });
+    return { donor: donor && { ...donor, email: donor.email ?? gift.email }, hasAddress };
   }
 
   /**

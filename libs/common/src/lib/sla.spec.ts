@@ -51,6 +51,38 @@ describe('calculateWorkingTimeMs', () => {
     expect(calculateWorkingTimeMs(start, end, workingDays, 'invalid', endHours, zone)).toBe(2 * HOUR);
   });
 
+  describe('working hours that end before they start', () => {
+    /** Monday 7 December 2026 00:00 to Friday 11 December 2026 00:00 in Toronto: four days. */
+    const workedFrom = (start: string, end: string, days = [0, 1, 2, 3, 4, 5, 6]): number =>
+      calculateWorkingTimeMs(
+        new Date('2026-12-07T05:00:00Z'),
+        new Date('2026-12-11T05:00:00Z'),
+        days,
+        start,
+        end,
+        zone,
+      ) / HOUR;
+
+    it('end on the next day, so an evening shift counts its eight hours a day', () => {
+      expect(workedFrom('18:00', '02:00')).toBe(32);
+    });
+
+    it('do not make every record look new', () => {
+      expect(workedFrom('9:00', '5:00')).toBe(80);
+    });
+
+    it('count the hours after midnight for the day on which the shift began', () => {
+      // Only Mondays: 18:00 on Monday to 02:00 on Tuesday.
+      expect(workedFrom('18:00', '02:00', [1])).toBe(8);
+      // Only Sundays: of the shift of 6 December, the two hours after midnight are in the period.
+      expect(workedFrom('18:00', '02:00', [0])).toBe(2);
+    });
+
+    it('count the whole day when the two times are the same', () => {
+      expect(workedFrom('00:00', '00:00')).toBe(96);
+    });
+  });
+
   it('reads the working window in the workspace zone, not the runtime zone', () => {
     // The same instants: Wed 08:00–15:00 in Toronto, but 21:00–04:00 in Tokyo.
     expect(hoursBetween('2026-03-11T12:00:00Z', '2026-03-11T19:00:00Z', 'America/Toronto')).toBe(6);

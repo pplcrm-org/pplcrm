@@ -33,7 +33,7 @@
   </div>
   }
 
-  <form class="grid gap-6" (submit)="save($event)" novalidate>
+  <form class="grid gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
     <!--
       The office card. Only workspaces that run elections contest a seat, so a church or charity
       never sees it. Each question appears only once the answer above it makes it meaningful.
@@ -225,14 +225,15 @@
 
         @if (visibleAreaSuggestions().length > 0) {
         <ul class="flex flex-wrap gap-2">
-          @for (suggestion of visibleAreaSuggestions(); track suggestion.name) {
+          @for (suggestion of visibleAreaSuggestions(); track suggestion.set_id + '|' + suggestion.name + '|' +
+          suggestion.code) {
           <li>
             <button
               type="button"
               class="btn btn-outline btn-primary btn-xs"
-              (click)="addArea(suggestion.name, suggestion.set_id)"
+              (click)="addArea(suggestion.name, suggestion.set_id, suggestion.code)"
             >
-              {{ suggestion.name }}
+              {{ suggestionLabel(suggestion) }}
             </button>
           </li>
           }

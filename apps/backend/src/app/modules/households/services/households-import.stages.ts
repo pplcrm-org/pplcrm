@@ -75,6 +75,8 @@ export interface HouseholdsImportRun {
   readonly errorMessages: string[];
   /** Why each skipped or lost row was skipped, capped at `SKIP_REASONS_CAP`. */
   readonly skipReasons: HouseholdSkipReason[];
+  /** The import's tags as committed chunks found or created them, keyed by lower-case name. */
+  readonly tagIdByName: Map<string, string>;
   /** Source rows consumed so far, the resume offset included. */
   rowsSeen: number;
 }

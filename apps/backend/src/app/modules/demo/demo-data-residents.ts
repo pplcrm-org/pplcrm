@@ -553,8 +553,7 @@ export const FILLER_FIRST_RESIDENT: ReadonlyMap<string, string> = NEIGHBOURHOOD.
 
 const KNOCK_OUTCOME_WEIGHTS = [
   ['conversation', 42],
-  ['no_answer', 30],
-  ['not_home', 15],
+  ['no_answer', 45],
   ['refused', 8],
   ['inaccessible', 5],
 ] as const satisfies readonly (readonly [DemoKnockDef['outcome'], number])[];

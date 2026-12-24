@@ -21,6 +21,7 @@ import { bindRequestTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import { inSavepoint } from '../../../lib/savepoint';
 import { logger } from '../../../logger';
+import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
@@ -45,6 +46,9 @@ const JOIN_START_PER_CODE_PER_DAY = 400;
  * endpoint into an oracle for which codes exist and who is already in the database.
  */
 const JOIN_REFUSAL = 'That code is not accepting new volunteers. Ask your organizer for a new link.';
+
+/** The link's campaign is archived. The page says so too, before anything is typed. */
+const JOIN_CLOSED = 'This campaign is closed and takes no new volunteers. Ask your organizer for a new link.';
 
 const PERSON_CREATED_SAVEPOINT = 'join_person_created';
 
@@ -73,9 +77,10 @@ export class JoinService extends CompanionAccessService {
    *   need it to sign in on a new phone. So on a full link only, the answer shows whether a contact
    *   belongs to a volunteer who already verified. Each such try sends that person a code and counts
    *   toward the limits here.
+   * - The link of an archived campaign refuses everyone except approved volunteers, in the same way.
    * - A suspended organization cannot burn outbound cost here, mirroring `verifyStart`.
-   * - Every refusal is the same message (`JOIN_REFUSAL`), so this cannot be used to
-   *   probe which codes exist.
+   * - Every other refusal is the same message (`JOIN_REFUSAL`), so this cannot be used to
+   *   probe which codes exist. `JOIN_CLOSED` tells nothing that the page of the link does not show.
    *
    * The response shape is identical whether or not the person already existed. The
    * amount of WORK differs slightly (an INSERT in one case), which is a timing signal
@@ -106,13 +111,20 @@ export class JoinService extends CompanionAccessService {
     const email = input.email ? input.email.trim().toLowerCase() : null;
     const sms = input.mobile ? normalizeE164(input.mobile) : null;
     const destination = email ?? sms;
-    if (!destination) throw new BadRequestError('Enter an email or a mobile number we can text.');
+    if (!destination) {
+      throw new BadRequestError(
+        'Enter an email or a mobile number we can text. For a number outside North America, start with + and the country code.',
+      );
+    }
     const channel: CompanionVerifyChannel = email ? 'email' : 'sms';
     // Before anything is looked up or written, so a refusal cannot depend on who is on file and
     // does not use up one of the code's requests.
     await assertJoinDestinationAllowed(destination);
-    if (joinLinkFull(joinCode) && !(await this.alreadyVerified(joinCode.tenant_id, input, { email, sms }))) {
-      throw new NotFoundError(JOIN_REFUSAL);
+    const closed = await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id);
+    if (closed || joinLinkFull(joinCode)) {
+      const volunteer = await this.returningVolunteer(joinCode.tenant_id, input, { email, sms });
+      if (closed && volunteer?.status !== 'approved') throw new NotFoundError(JOIN_CLOSED);
+      if (!volunteer) throw new NotFoundError(JOIN_REFUSAL);
     }
 
     const verifyCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -149,7 +161,8 @@ export class JoinService extends CompanionAccessService {
           id: volunteer.id,
           claim_hash: hashToken(claim),
           expires_at: new Date(Date.now() + JOIN_CLAIM_TTL_MS),
-          join_code_id: joinCode.id,
+          // The link of an archived campaign gives no access, so it must not replace the one they have.
+          join_code_id: closed && volunteer.join_code_id ? volunteer.join_code_id : joinCode.id,
           user_id: joinCode.created_by,
         },
         trx,
@@ -212,10 +225,12 @@ export class JoinService extends CompanionAccessService {
       throw new ForbiddenError('Waiting for your organizer to approve you.');
     }
 
+    const volunteer = resolved.volunteer;
+    await this.followActiveCampaign(joinCode, volunteer);
+
     const turfId = joinCode.turf_id;
     if (!turfId) return { turf_id: null };
 
-    const volunteer = resolved.volunteer;
     const placed = await this.volunteersRepo.transaction().execute(async (trx) =>
       this.lookups.ensureTurfAssignment(
         {
@@ -250,6 +265,37 @@ export class JoinService extends CompanionAccessService {
       });
     }
     return { turf_id: turfId };
+  }
+
+  /**
+   * Somebody who joined through the link of a campaign that is now archived, or whose turfs are all in
+   * archived campaigns, can browse none until an organizer gives them an active campaign. Its link does
+   * that, so it becomes theirs, as it does when they sign in with it on a new phone. A volunteer whose own
+   * link is for an active campaign keeps that one.
+   */
+  private async followActiveCampaign(joinCode: ResolvedJoinCode, volunteer: CompanionVolunteer): Promise<void> {
+    const { tenant_id, campaign_id } = joinCode;
+    if (!campaign_id || volunteer.join_code_id === joinCode.id) return;
+    const own = volunteer.join_code_id
+      ? await this.joinCodesRepo.findById({ tenant_id, id: volunteer.join_code_id })
+      : null;
+    if (own?.campaign_id) {
+      if (!(await this.lookups.campaignClosed(tenant_id, own.campaign_id))) return;
+    } else if (
+      !(await this.turfAssignmentsRepo.placedInArchivedCampaign({
+        tenant_id,
+        volunteer_person_id: volunteer.person_id,
+      }))
+    ) {
+      return;
+    }
+    if (await this.lookups.campaignClosed(tenant_id, campaign_id)) return;
+    await this.volunteersRepo.setJoinCode({
+      tenant_id,
+      id: volunteer.id,
+      join_code_id: joinCode.id,
+      user_id: joinCode.created_by,
+    });
   }
 
   /**
@@ -336,15 +382,15 @@ export class JoinService extends CompanionAccessService {
     return existing?.id == null ? null : String(existing.id);
   }
 
-  /** Whether this contact belongs to a volunteer who verified before and still has access. */
-  private async alreadyVerified(
+  /** The volunteer this contact belongs to, if they verified before and still have access. */
+  private async returningVolunteer(
     tenant_id: string,
     input: CompanionJoinStartType,
     contact: { email: string | null; sms: string | null },
-  ): Promise<boolean> {
+  ): Promise<CompanionVolunteer | null> {
     const person_id = await this.findJoiner(tenant_id, input, contact);
-    if (!person_id) return false;
+    if (!person_id) return null;
     const volunteer = await this.volunteersRepo.findByPerson({ tenant_id, person_id });
-    return volunteer?.verified_at != null && volunteer.status !== 'revoked';
+    return volunteer?.verified_at != null && volunteer.status !== 'revoked' ? volunteer : null;
   }
 }

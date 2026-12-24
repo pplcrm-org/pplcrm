@@ -111,6 +111,16 @@ describe('FundraisingFormComponent', () => {
     });
   });
 
+  // The server gives a donor the chosen tags and the tag with the page name. "Donor" is not a tag.
+  it('names only the tag that is really added by itself', async () => {
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+    const page = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(page).toContain('Source: [Page Name]');
+    expect(page).not.toContain('Donor will also be');
+  });
+
   it('should load an existing donation page in edit mode', async () => {
     mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
     mockFormsSvc.getById.mockResolvedValue({
@@ -340,6 +350,42 @@ describe('FundraisingFormComponent', () => {
     expect(component['selectedLists']()).toEqual([]);
   });
 
+  it('offers only the lists that form responses can be added to', async () => {
+    mockListsSvc.getAll.mockResolvedValue({
+      rows: [
+        { id: 'l1', name: 'Newsletter', object: 'people', is_dynamic: false },
+        { id: 'l2', name: 'Recent donors', object: 'people', is_dynamic: true },
+        { id: 'l3', name: 'Lawn sign homes', object: 'households', is_dynamic: false },
+      ],
+      count: 3,
+    });
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+    // A list saved on the page earlier keeps its name, so that it can be recognised and removed.
+    component['selectedLists'].set(['l2']);
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const options = [...root.querySelectorAll('option')].map((option) => option.textContent?.trim());
+    expect(options).toContain('Newsletter');
+    expect(options).not.toContain('Recent donors');
+    expect(options).not.toContain('Lawn sign homes');
+    expect(root.querySelector('pc-tagitem')?.textContent).toContain('Recent donors');
+  });
+
+  it('lets a donor from every country the workspace can accept name it in the pasted HTML', async () => {
+    mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+    mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Gala', slug: 'gala', form_type: 'donation' });
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+    const snippet = component['embedSnippet']();
+    expect(snippet).toContain('<option value="CA">Canada</option>');
+    expect(snippet).toContain('<option value="IE">Ireland</option>');
+    expect(snippet).toContain('<option value="IN">India</option>');
+  });
+
   it('should copy the embed snippet to the clipboard and show a success alert', async () => {
     mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
     mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Gala', slug: 'gala', form_type: 'donation' });
@@ -364,6 +410,18 @@ describe('FundraisingFormComponent', () => {
     await createComponent();
     await component['loadLists']();
     expect(component['availableLists']()).toHaveLength(MANY_LISTS);
+  });
+
+  // A04-2: an Admin can open a page of a campaign that is not the selected one.
+  it('offers the lists of the campaign that a stored page belongs to', async () => {
+    mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+    mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Annual Gala', status: 'draft', campaign_id: '7' });
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+    expect(mockListsSvc.getAll.mock.calls.map(([options]: [{ campaignId?: string }]) => options.campaignId)).toEqual([
+      '7',
+    ]);
   });
 
   describe('an existing page', () => {
@@ -445,17 +503,13 @@ describe('FundraisingFormComponent', () => {
       expect(page().textContent).toContain('Your lists could not be loaded');
       typeName('Annual Gala 2027');
       expect(await component['save']()).toBe(true);
-      expect(mockFormsSvc.update).toHaveBeenCalledWith('page-1', {
-        name: 'Annual Gala 2027',
-        description: STORED.description,
-        redirect_url: STORED.redirect_url,
-        target_tags: STORED.target_tags,
-        target_lists: STORED.target_lists,
-        status: 'archived',
-        fields: STORED.fields,
-        send_confirmation: true,
-        send_alert: false,
-      });
+      expect(mockFormsSvc.update).toHaveBeenCalledExactlyOnceWith('page-1', { name: 'Annual Gala 2027' });
+
+      // Saving again sends what changed since then: the lists that were removed, and the name put back.
+      component['selectedLists'].set([]);
+      typeName('Annual Gala');
+      expect(await component['save']()).toBe(true);
+      expect(mockFormsSvc.update).toHaveBeenLastCalledWith('page-1', { name: 'Annual Gala', target_lists: null });
     });
 
     // F2:OPS-1: a slow list request does not hold the page back.

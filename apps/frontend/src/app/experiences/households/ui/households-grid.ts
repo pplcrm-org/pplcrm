@@ -1,4 +1,4 @@
-import { Component, inject, input, OnInit, signal, viewChild } from '@angular/core';
+import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
@@ -12,18 +12,21 @@ import { HOUSEHOLD_FILTER_FIELDS, UpdateHouseholdsObj } from '../../../../../../
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { injectListMemberActions } from '../../lists/services/list-member-actions';
+import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { PersonsService } from '../../persons/services/persons-service';
 import { seatStatusShortLabelFor } from '../services/household-areas';
 import { HouseholdsService } from '../services/households-service';
 
 @Component({
   selector: 'pc-households-grid',
-  imports: [DataGrid, GrainTabs],
+  imports: [AddToListDialog, DataGrid, GrainTabs],
   host: { class: 'block h-full' },
   template: `
     <div class="flex h-full min-h-0 flex-col gap-6">
@@ -44,17 +47,17 @@ import { HouseholdsService } from '../services/households-service';
           [listId]="listId()"
           [colDefs]="col"
           [filterFields]="filterFields"
-          [disableDelete]="false"
-          [disableMerge]="false"
+          [bulkActions]="listMembers.bulkActions()"
+          [disableDelete]="inline()"
+          [disableMerge]="inline()"
           [disableView]="false"
           [disableImport]="false"
           [confirmDeleteOverride]="onConfirmDeleteBind"
-          (rowsDeleted)="onRowsDeleted()"
+          (reloading)="reloadTotals()"
           [rowCanSelect]="rowCanSelectFn"
-          [totalSentence]="totalSentence()"
+          [totalSentence]="inline() ? null : totalSentence()"
           (importCSV)="openImportWizard()"
-          addRoute="add"
-          i18n-addRoute
+          [addRoute]="inline() ? null : 'add'"
           plusIcon="add-home"
           i18n-plusIcon
         >
@@ -77,6 +80,9 @@ import { HouseholdsService } from '../services/households-service';
             </p>
           }
         </pc-datagrid>
+      }
+      @if (listMembers.adding(); as ids) {
+        <pc-add-to-list-dialog object="households" [ids]="ids" (done)="listMembers.closeAdding($event)" />
       }
     </div>
   `,
@@ -124,6 +130,7 @@ export class HouseholdsGrid implements OnInit {
       // The door that opens the household record: a generated address string, just like
       // the People grid's combined Name column. People count rides along as a muted subtitle.
       field: 'household',
+      exportParts: ['street_num', 'apt', 'street1', 'street2', 'city', 'state', 'zip', 'country'],
       headerName: 'Household',
       editable: false,
       doorColumn: true,
@@ -256,6 +263,20 @@ export class HouseholdsGrid implements OnInit {
     },
   ];
   public listId = input<string | null>(null);
+
+  /** On a list's page: the name of the list when its members are chosen by hand, null for a smart list. */
+  public staticListName = input<string | null>(null);
+  public readonly listMembersChanged = output<void>();
+
+  protected readonly listMembers = injectListMemberActions({
+    object: 'households',
+    grid: () => this.grid(),
+    inline: this.inline,
+    listId: this.listId,
+    staticListName: this.staticListName,
+    changed: () => this.listMembersChanged.emit(),
+  });
+
   public showHeader = input<boolean>(true);
 
   /**
@@ -377,16 +398,21 @@ export class HouseholdsGrid implements OnInit {
    * address has no coordinates. Telling someone their Vancouver donor is simply "No" would hide
    * that the answer for a Milton address might still be arriving.
    */
-  /** Deletes change the header counts — re-query the grain sentence, unhoused note, and tab totals. */
-  protected onRowsDeleted(): void {
+  /** The grid loads its rows again: read the grain sentence, unhoused note and tab totals again too. */
+  protected reloadTotals(): void {
     void this.loadGrainSentence();
     if (!this.inline()) void this.loadUnhoused();
     this.grainTabs()?.reloadCounts();
   }
 
+  private readonly unhousedGuard = createRequestGuard();
+  private readonly sentenceGuard = createRequestGuard();
+
   private async loadUnhoused(): Promise<void> {
+    const isCurrent = this.unhousedGuard.begin();
     try {
-      this.unhoused.set(await this.householdsService.getUnhoused());
+      const unhoused = await this.householdsService.getUnhoused();
+      if (isCurrent()) this.unhoused.set(unhoused);
     } catch (err) {
       console.error('Failed to load unhoused people count', err);
     }
@@ -399,11 +425,13 @@ export class HouseholdsGrid implements OnInit {
   }
 
   private async loadGrainSentence(): Promise<void> {
+    const isCurrent = this.sentenceGuard.begin();
     try {
       const [total, areas] = await Promise.all([
         this.householdsService.count(),
         this.householdsService.countDistinctAreas(),
       ]);
+      if (!isCurrent()) return;
       const fmt = new Intl.NumberFormat();
       const households = total === 1 ? '1 household' : `${fmt.format(total)} households`;
       // seatLabel()/seatLabelPlural() always resolve — "District"/"Districts" via the 'other'

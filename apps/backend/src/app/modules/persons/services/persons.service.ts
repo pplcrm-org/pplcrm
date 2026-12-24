@@ -5,7 +5,8 @@ import type { IAuthKeyPayload, PersonMergeImpactType, UpdatePersonsType } from '
 import { slugAfterRename } from '../../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
-import { BadRequestError } from '../../../errors/app-errors';
+import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { RECORD_GONE_MESSAGE } from '../../../lib/base.repo';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../../lib/tenant-members';
@@ -17,8 +18,6 @@ import { PersonsRepo } from '../repositories/persons.repo';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { CompaniesRepo } from '../../companies/repositories/companies.repo';
-import { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
-import { TeamsRepo } from '../../teams/repositories/teams.repo';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { ImportsRepo } from '../../imports/repositories/imports.repo';
 import { ListsRepo } from '../../lists/repositories/lists.repo';
@@ -63,8 +62,6 @@ export class PersonsService {
   private mapPersonsTagRepo = new MapPersonsTagRepo();
   private currentCampaign = new CurrentCampaignService();
   private tagsRepo = new TagsRepo();
-  private mapTeamsPersonsRepo = new MapTeamsPersonsRepo();
-  private teamsRepo = new TeamsRepo();
   private importsRepo = new ImportsRepo();
   private personsRepo = new PersonsRepo();
   private userActivity = new UserActivityRepo();
@@ -77,8 +74,6 @@ export class PersonsService {
     mapPersonsTagRepo: this.mapPersonsTagRepo,
     campaignsRepo: this.campaignsRepo,
     tagsRepo: this.tagsRepo,
-    mapTeamsPersonsRepo: this.mapTeamsPersonsRepo,
-    teamsRepo: this.teamsRepo,
     importsRepo: this.importsRepo,
     personsRepo: this.personsRepo,
     userActivity: this.userActivity,
@@ -310,6 +305,8 @@ export class PersonsService {
         updatedby_id: auth.user_id,
       } as OperationDataType<'persons', 'update'>,
     });
+    // Deleted or merged into another person since the page opened: nothing was saved.
+    if (!result) throw new NotFoundError(RECORD_GONE_MESSAGE);
     const resultObj = result && typeof result === 'object' ? (result as Record<string, unknown>) : null;
     const changes = original && resultObj ? changedFields(data, original, resultObj) : {};
     if (result && typeof result === 'object') {

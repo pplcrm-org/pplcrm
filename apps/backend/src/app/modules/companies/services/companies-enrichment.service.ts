@@ -1,4 +1,4 @@
-import type { Kysely, Transaction, Updateable } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { COMPANY_LOOKUP_MIN_PLAN, PLANS_BY_KEY, effectivePlanKey, planAllowsCompanyLookup } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -427,21 +427,6 @@ export class CompaniesEnrichmentService {
     // 'ok' or 'no_match': Google answered. Both are final, so the company is marked enriched and
     // is never re-queued automatically — 'no_match' simply has nothing to copy across.
     const lookup = outcome.status === 'ok' ? outcome.result : { ...EMPTY_LOOKUP };
-    const { website, phone, description, industry } = lookup;
-
-    const fields: Updateable<Models['companies']> = {};
-    if (!company.website || company.website.trim() === '') {
-      fields.website = website;
-    }
-    if (!company.phone || company.phone.trim() === '') {
-      fields.phone = phone;
-    }
-    if (!company.description || company.description.trim() === '') {
-      fields.description = description;
-    }
-    if (!company.industry || company.industry.trim() === '') {
-      fields.industry = industry;
-    }
 
     await this.saveEnrichment(
       companyId,
@@ -452,7 +437,7 @@ export class CompaniesEnrichmentService {
         google_lookup: { status: outcome.status, at: lookedUpAt },
         place_details: outcome.status === 'ok' ? outcome.result : null,
       },
-      fields,
+      lookup,
     );
   }
 
@@ -460,8 +445,19 @@ export class CompaniesEnrichmentService {
     companyId: string,
     tenantId: string,
     enrichment: Record<string, unknown>,
-    fields: Updateable<Models['companies']> = {},
+    lookup?: CompanyLookupResult,
   ): Promise<void> {
+    // Decided by the row as it is now, because a user may have saved the company while Google was asked.
+    const ifBlank = (column: keyof CompanyLookupResult, found: string | null) =>
+      sql<
+        string | null
+      >`case when btrim(coalesce(${sql.ref(column)}, '')) = '' then ${found}::text else ${sql.ref(column)} end`;
+    const fields = lookup && {
+      website: ifBlank('website', lookup.website),
+      phone: ifBlank('phone', lookup.phone),
+      description: ifBlank('description', lookup.description),
+      industry: ifBlank('industry', lookup.industry),
+    };
     await this.db
       .updateTable('companies')
       .set({ ...fields, enrichment: JSON.stringify(enrichment), updated_at: new Date() })

@@ -1,11 +1,13 @@
-import { Component, OnInit, inject, signal, DestroyRef } from '@angular/core';
+import { Component, OnInit, inject, signal, DestroyRef, effect, input, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { mailboxCampaign } from '../mailbox-campaign';
 import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
+import { mailboxReturnAddress } from '../mailbox-return-address';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
 const MAX_POLL_FAILURES = 3;
@@ -22,9 +24,15 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly campaignContext = inject(CampaignContextService);
 
-  /** Campaigns §15 — a mailbox connection belongs to the active context. */
+  /** The campaign named by the link that opened the page, if any. */
+  public readonly campaign = input<string>();
+  /** Campaigns §15 — a mailbox connection belongs to one campaign: the linked one, else the selected one. */
+  protected readonly target = mailboxCampaign(this.campaign);
+  /** The campaign whose status is on screen. */
+  private shownId: string | null = null;
+
   private campaignId(): string {
-    const id = this.campaignContext.activeCampaignId();
+    const id = this.target()?.id;
     if (!id) throw new Error('No active campaign selected');
     return id;
   }
@@ -51,6 +59,20 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   constructor() {
     super();
     this.destroyRef.onDestroy(() => this.stopPollingStatus());
+    // A link to another campaign's mailbox was followed while this page was open.
+    effect(() => {
+      const id = this.target()?.id;
+      if (id && this.shownId && id !== this.shownId) untracked(() => this.showOtherCampaign());
+    });
+  }
+
+  private showOtherCampaign(): void {
+    this.stopPollingStatus();
+    this.status.set(null);
+    this.connectError.set(null);
+    this.lastSyncResult.set(null);
+    this.isLoading.set(true);
+    void this.loadStatus();
   }
 
   public ngOnInit(): void {
@@ -63,11 +85,12 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
 
     // Handle OAuth redirect result (google_connected or google_error query params)
     const params = this.route.snapshot.queryParamMap;
-    if (params.has('google_connected')) {
-      this.alertSvc.showSuccess('Google account connected.');
-    } else if (params.has('google_error')) {
+    // The error is read first: the address can still hold an earlier success.
+    if (params.has('google_error')) {
       // Fixed text only: the code comes from the URL, which anyone can craft.
       this.connectError.set(mailboxConnectErrorMessage(params.get('google_error') ?? '', 'Google'));
+    } else if (params.has('google_connected')) {
+      this.alertSvc.showSuccess('Google account connected.');
     }
 
     await this.loadStatus();
@@ -77,7 +100,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     this.isConnecting.set(true);
     this.connectError.set(null);
     try {
-      const returnTo = window.location.pathname + window.location.search;
+      const returnTo = mailboxReturnAddress();
       const result = await this.api.googleSync.getAuthUrl.query({ campaignId: this.campaignId(), returnTo });
       window.location.href = result.url;
     } catch {
@@ -153,9 +176,12 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   }
 
   private async loadStatus() {
+    const campaignId = this.target()?.id ?? null;
+    this.shownId = campaignId;
     try {
       const s = await this.api.googleSync.getConnectionStatus.query({ campaignId: this.campaignId() });
       if (this.destroyRef.destroyed) return; // a timer started now would never be stopped
+      if (campaignId !== this.shownId) return; // the page shows another campaign by now
       this.status.set(s);
       if (s?.syncing) {
         this.isSyncing.set(true);
@@ -168,7 +194,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       console.error('Failed to load connection status:', err);
       this.isSyncing.set(false);
     } finally {
-      this.isLoading.set(false);
+      if (campaignId === this.shownId) this.isLoading.set(false);
     }
   }
 
@@ -182,9 +208,10 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   }
 
   private async pollStep(): Promise<void> {
+    const campaignId = this.shownId;
     try {
       const s = await this.api.googleSync.getConnectionStatus.query({ campaignId: this.campaignId() });
-      if (this.destroyRef.destroyed) return;
+      if (this.destroyRef.destroyed || campaignId !== this.shownId) return;
       this.pollFailures = 0;
       this.status.set(s);
       if (!s?.syncing) {
@@ -199,7 +226,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
         }
       }
     } catch (err) {
-      if (this.destroyRef.destroyed) return;
+      if (this.destroyRef.destroyed || campaignId !== this.shownId) return;
       console.error('Error polling sync status:', err);
       // One failed check can be a network blip, so keep polling a few more times. Stopping at the
       // first failure left isSyncing on, with every button disabled until the page was reloaded.

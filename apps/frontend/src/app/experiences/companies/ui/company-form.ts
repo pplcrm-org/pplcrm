@@ -17,6 +17,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { StatusBadge as PcStatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { changedValues } from '../../../shared/changed-values';
 
 const EMPTY_FORM = {
   name: '',
@@ -59,6 +60,8 @@ export class CompanyForm {
     const id: unknown = this.company()?.id;
     return id == null ? null : String(id);
   });
+  /** The fields as loaded or last saved. A save sends the differences. */
+  private stored: typeof EMPTY_FORM | null = null;
   protected readonly loadFailed = signal(false);
 
   /** People employed here — feeds the Overview rail (§7). */
@@ -165,6 +168,7 @@ export class CompanyForm {
         phone: data.phone ?? '',
         notes: data.notes ?? '',
       });
+      this.stored = this.payload();
       this.form().reset();
       const employees = await this.personsSvc.countByCompanyId(id).catch(() => 0);
       if (isCurrent()) this.employeeCount.set(employees);
@@ -271,7 +275,9 @@ export class CompanyForm {
       await this.companiesSvc.delete(id);
       this.recordLists.reload('companies');
       this.alertSvc.showSuccess('Company deleted');
-      if (this.recordId() === id) await this.router.navigate(['/companies']);
+      if (this.recordId() !== id) return;
+      this.form().reset(); // there is nothing left to save, so leaving must not ask
+      await this.router.navigate(['/companies']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -300,7 +306,7 @@ export class CompanyForm {
       done.preventDefault();
     }
     if (this.saving()) return false;
-    // Every field is sent, so saving a form that was never filled in would erase the record.
+    // Without the stored values every field would be sent, and an empty form would erase the record.
     if (this.waitingForRecord()) {
       this.alertSvc.showError('This company has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
@@ -312,7 +318,7 @@ export class CompanyForm {
     const end = this._loading.begin();
     try {
       if (editing) {
-        await this.companiesSvc.update(editing, raw);
+        await this.companiesSvc.update(editing, changedValues(this.stored, raw));
       } else {
         await this.companiesSvc.add(raw);
       }
@@ -320,6 +326,7 @@ export class CompanyForm {
       this.alertSvc.showSuccess(editing ? 'Company updated.' : 'Company added.');
       // The form can show another company by now: it stays open, with what was typed for that one.
       if (this.recordId() !== editing) return true;
+      this.stored = raw;
       // Mark the form pristine so the deactivate guard doesn't prompt
       // "Leave without saving?" on the post-save navigation.
       this.form().reset();

@@ -110,4 +110,19 @@ describe('AuthGuard', () => {
     expect(mockRouter.navigateByUrl).toHaveBeenCalledTimes(1);
     expect(mockRouter.navigateByUrl).toHaveBeenCalledWith(expect.stringContaining('/signin?verificationPending=true'));
   });
+
+  // G1-2: a page reload sent this user to sign-in, away from "Undo change", and with a mistyped address
+  // there was no way back.
+  it('lets in a user whose changed email waits for confirmation', () => {
+    const user = { id: 'u1', email: 'mistyped@example.com', email_verified: false, role: 'viewer' };
+
+    expect(run({ ...user, previous_email: 'right@example.com' })).toBe(true);
+    expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('still sends that user to the page of a paused workspace', () => {
+    run({ id: 'u1', email_verified: false, previous_email: 'right@example.com', tenant_paused_at: '2026-12-01' });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/resume-account');
+  });
 });

@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { SearchService } from './search-service';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -131,5 +132,38 @@ describe('SearchService', () => {
     service.doSearch('  ');
     service.clearSearch();
     expect(service.typedText()).toBe('');
+  });
+
+  // UX-08. The text typed on People went on filtering Donations, which then looked empty.
+  describe('moving between lists', () => {
+    const openList = (path: string): void => {
+      vi.spyOn(TestBed.inject(Location), 'path').mockReturnValue(path);
+      service.showList();
+    };
+    beforeEach(() => {
+      openList('/people');
+      service.doSearchImmediate('Ann');
+    });
+
+    it('clears the search on another list', () => {
+      openList('/households');
+      expect([service.typedText(), service.searchSignal()]).toEqual(['', '']);
+      openList('/people');
+      expect(service.typedText()).toBe('');
+    });
+
+    it('keeps it when the same list is shown again, also with a filter in the address', () => {
+      openList('/people?tag=donor');
+      expect(service.searchSignal()).toBe('ann');
+    });
+
+    it('does not apply it to the members of an opened list, and restores it on the way back', () => {
+      openList('/lists');
+      service.doSearchImmediate('Donors');
+      openList('/lists/5');
+      expect(service.searchSignal()).toBe('');
+      openList('/lists');
+      expect([service.typedText(), service.searchSignal()]).toEqual(['Donors', 'donors']);
+    });
   });
 });

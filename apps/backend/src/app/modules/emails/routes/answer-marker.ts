@@ -10,8 +10,9 @@ import { UserActivityRepo } from '../../../lib/user-activity.repo';
  *
  * Written only after the provider ACCEPTED the reply or forward (the success path of the send
  * route, after recordAsSent). A refused or unconfirmed send marks nothing. The original is looked
- * up in the send's own tenant AND campaign, like the reply-threading lookup: an id from another
- * campaign, or one that does not exist, marks nothing and answers the same.
+ * up in the send's own tenant AND campaign, like the reply-threading lookup. The send route has
+ * already taken that campaign from the original (campaignForAnswer); an id that does not exist
+ * marks nothing.
  */
 
 /** What the composer said the email answers: a reply (also reply all) or a forward. */

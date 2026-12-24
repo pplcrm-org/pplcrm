@@ -1,7 +1,8 @@
 import { isAuthRole } from '@common';
+import { articleToPlainText, HELP_ARTICLES } from '@common/help';
 import { describe, expect, it } from 'vitest';
 
-import { SETTINGS_SECTIONS } from './settings.config';
+import { CUSTOM_SECTIONS, SETTINGS_SECTIONS } from './settings.config';
 
 /**
  * Invariants over the declarative settings config. These caught a live defect: the
@@ -38,5 +39,26 @@ describe('SETTINGS_SECTIONS', () => {
   it('keeps setting keys unique across sections', () => {
     const keys = fields.map((field) => field.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+// G5-10: the page is opened with "Workspace" in the menu. "Settings" opens a person's own preferences.
+describe('help articles that name a workspace section', () => {
+  const titles = [...SETTINGS_SECTIONS, ...CUSTOM_SECTIONS].map((section) => section.title);
+  const texts = HELP_ARTICLES.map((article) => ({ id: article.id, text: articleToPlainText(article) }));
+
+  it('use the title that the section has', () => {
+    const wrong = texts.flatMap(({ id, text }) =>
+      [...text.matchAll(/Workspace(?: settings)? → (.{1,40})/g)]
+        .map(([, rest]) => rest ?? '')
+        .filter((rest) => !titles.some((title) => rest.startsWith(title)))
+        .map((rest) => `${id}: ${rest}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it('do not send the reader to "Settings" for a workspace section', () => {
+    const wrong = texts.filter(({ text }) => /(?<!Workspace )[Ss]ettings →/.test(text)).map(({ id }) => id);
+    expect(wrong).toEqual([]);
   });
 });

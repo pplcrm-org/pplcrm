@@ -66,10 +66,22 @@ function describeNode(node: QueryBuilderNode, seatLabel: string | null): string 
   return describeGroup(node, seatLabel);
 }
 
+/** A group with one rule says the same as that rule. */
+function withoutLoneGroups(node: QueryBuilderNode): QueryBuilderNode {
+  if (node.kind !== 'group' || node.rules?.length !== 1) return node;
+  const [only] = node.rules;
+  return only ? withoutLoneGroups(only) : node;
+}
+
 function describeGroup(group: QueryBuilderGroupNode, seatLabel: string | null): string {
   if (!group.rules?.length) return 'Everyone';
   const joiner = group.conjunction === 'OR' ? ' or ' : ' and ';
-  const parts = group.rules.map((rule) => describeNode(rule, seatLabel));
+  const parts = group.rules.map(withoutLoneGroups).map((rule) => {
+    const text = describeNode(rule, seatLabel);
+    // Without the brackets, "(a or b) and c" and "a or (b and c)" would read the same.
+    const isOneOfSeveral = rule.kind === 'group' && rule.rules?.length > 1 && group.rules.length > 1;
+    return isOneOfSeveral ? `(${text})` : text;
+  });
   return parts.join(joiner);
 }
 

@@ -215,6 +215,13 @@
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [formField]="section.form[field.controlName]"
               />
+              } @case ('time') {
+              <input
+                [id]="field.controlName"
+                type="time"
+                class="input input-bordered focus:input-primary w-full bg-base-200/30"
+                [formField]="section.form[field.controlName]"
+              />
               } @case ('day-toggles') {
               <div class="flex flex-wrap gap-1.5 pt-0.5" role="group" [attr.aria-label]="field.config.label">
                 @for (day of dayChips; track day.value) {
@@ -326,6 +333,7 @@
               <div class="flex flex-col sm:flex-row gap-3 max-w-lg">
                 <div class="flex-1">
                   <input
+                    aria-label="New sender email address"
                     type="email"
                     placeholder="sender@example.com"
                     class="input input-bordered focus:input-primary w-full bg-base-200/30 text-xs"
@@ -405,10 +413,10 @@
               class="card border border-base-200 bg-base-50/50 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div class="space-y-1">
-                <h4 class="text-xs font-bold text-base-content/90">Address fingerprints maintenance</h4>
+                <h4 class="text-xs font-bold text-base-content/90">Check addresses for duplicates</h4>
                 <p class="text-xs text-base-content/50">
-                  Recompute address fingerprints for duplicate matching. Use this if address normalization rules have
-                  changed.
+                  Compares every household address again. Use this if households at the same address are not listed as
+                  duplicates. You can do this once a month.
                 </p>
                 @if (isFingerprintRecomputeCooldown() && fingerprintRecomputeNextAvailable()) {
                 <p class="text-xs text-warning mt-1 font-medium">
@@ -424,7 +432,7 @@
               >
                 @if (recomputingFingerprints()) {
                 <span class="loading loading-spinner loading-xs mr-2"></span>
-                } Recompute fingerprints
+                } Check addresses
               </button>
             </div>
           </div>
@@ -506,7 +514,7 @@
                 </svg>
                 Microsoft Office 365
               </h3>
-              <pc-ms-sync-settings></pc-ms-sync-settings>
+              <pc-ms-sync-settings [campaign]="campaign()"></pc-ms-sync-settings>
             </div>
 
             <!-- Google Suite Card -->
@@ -532,7 +540,7 @@
                 </svg>
                 Google Suite (Gmail)
               </h3>
-              <pc-google-sync-settings></pc-google-sync-settings>
+              <pc-google-sync-settings [campaign]="campaign()"></pc-google-sync-settings>
             </div>
           </div>
           } @case ('campaigns') {

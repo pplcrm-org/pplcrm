@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { buildDeleteConfirmMessage, deletionRefusal } from '@experiences/lists/services/list-consumers';
@@ -9,6 +9,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -39,6 +40,7 @@ export class ListView implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly dates = inject(DateFormatService);
   protected loading = signal<boolean>(false);
   protected refreshing = signal<boolean>(false);
   protected memberCount = signal<number>(0);
@@ -53,10 +55,18 @@ export class ListView implements OnDestroy {
     { id: 'newsletters', label: 'Newsletter campaigns', badge: this.stats()?.newsletters?.length || 0 },
   ]);
 
+  private readonly history = viewChild(RecordActivities);
+
   protected isPeople = computed(() => this.object() === 'people');
 
   /** Built-in lists (§8) — product-owned, so undeletable and unrenameable. */
   protected readonly isSystem = computed(() => this.listData()?.system_key != null);
+
+  /** Whose members can be removed by hand. A smart list picks its own. */
+  protected readonly staticListName = computed(() => {
+    const list = this.listData();
+    return list && !list.is_dynamic ? list.name : null;
+  });
 
   /** Stored before such rules were refused. A static list keeps its saved members, whatever its rules. */
   protected readonly hasUnfinishedRule = computed(() => {
@@ -109,6 +119,18 @@ export class ListView implements OnDestroy {
     }
   }
 
+  /** Members were removed in the grid, which shows that itself. */
+  protected async onMembersChanged(): Promise<void> {
+    const id = this.id();
+    this.history()?.loadActivities();
+    try {
+      const count = await this.lists.getMemberCount(id, QUIET);
+      if (id === this.id()) this.memberCount.set(count);
+    } catch {
+      // The list did change, and that was said. The number is right again when the page is next opened.
+    }
+  }
+
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private pollCount = 0;
 
@@ -116,7 +138,7 @@ export class ListView implements OnDestroy {
     try {
       this.refreshing.set(true);
       await this.lists.refreshList(this.id(), QUIET);
-      this.alerts.showSuccess('Refresh job scheduled in background');
+      this.alerts.showSuccess('Refreshing this list. New members appear shortly.');
       this.pollRefreshStatus();
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not refresh the list. Please try again.'));
@@ -217,7 +239,7 @@ export class ListView implements OnDestroy {
     if (!value) return '—';
     const date = value instanceof Date ? value : new Date(value);
     if (isNaN(date.getTime())) return '—';
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return this.dates.formatDateTime(date);
   }
 
   protected formatPercent(value: number | null | undefined): string {

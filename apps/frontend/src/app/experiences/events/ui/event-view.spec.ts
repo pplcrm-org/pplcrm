@@ -405,6 +405,28 @@ describe('EventViewComponent', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration removed');
   });
 
+  it('names a person whose record has no first name by the last name', async () => {
+    await fixture.whenStable();
+    const person = { id: 'p9', first_name: null, last_name: 'Smith' };
+    component['selectPerson'](person);
+    expect(component['personSearch']()).toBe('Smith');
+
+    mockEventsSvc.checkIn.mockResolvedValue({});
+    mockEventsSvc.getRegistrations.mockResolvedValue([]);
+    await component['checkIn'](person);
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Smith checked in');
+
+    mockDialogSvc.confirm.mockResolvedValue(false);
+    await component['deleteRegistration'](person);
+    expect(mockDialogSvc.confirm.mock.lastCall?.[0].message).toBe('Remove Smith from this event?');
+  });
+
+  it('names a person without a name by the email address', async () => {
+    await fixture.whenStable();
+    component['selectPerson']({ id: 'p9', first_name: null, last_name: null, email: 'ann@example.org' });
+    expect(component['personSearch']()).toBe('ann@example.org');
+  });
+
   // F4:SHR-1: J or K moved on under the open question, and the next event was deleted.
   describe('when the record changes', () => {
     const loadNext = async (load: Promise<unknown>) => {

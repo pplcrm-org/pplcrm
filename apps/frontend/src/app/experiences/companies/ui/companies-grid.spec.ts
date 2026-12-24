@@ -76,6 +76,21 @@ describe('CompaniesGrid', () => {
     expect(peopleCol?.valueFormatter?.({ data: {} } as any)).toBe('0 people');
   });
 
+  it('does not offer "Add tag" for ticked companies, which have no tags', async () => {
+    mockCompaniesSvc.getAll.mockResolvedValue({ rows: [{ id: '1', name: 'Maple Bakery' }], count: 1 });
+    const host = fixture.nativeElement as HTMLElement;
+    const buttonLabels = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const box = host.querySelector<HTMLInputElement>('tbody input[type=checkbox]');
+      if (box && !box.checked) box.click();
+      fixture.detectChanges();
+      const labels = [...host.querySelectorAll('pc-dg-bulk-bar button')].map((b) => b.textContent?.trim());
+      expect(labels).toContain('Merge');
+      return labels;
+    });
+    expect(buttonLabels).not.toContain('Add tag');
+  });
+
   it('offers as filters exactly the columns the list query applies, and no query builder', async () => {
     const grid = await vi.waitFor(() => {
       fixture.detectChanges();

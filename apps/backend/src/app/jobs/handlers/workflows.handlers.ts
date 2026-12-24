@@ -14,9 +14,11 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
+import { LOCK_TIMEOUT, runAgainAfterCollision } from '../../lib/run-again';
 import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../lib/statement-timeout';
 import { SLA_SETTING_KEYS, type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
 import {
@@ -32,7 +34,7 @@ import { newsletterPreflight } from '../../modules/newsletters/preflight.service
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
-import { DAY_MS, HOUR_MS, scheduleNextRun, TEN_MINUTES_MS } from '../../lib/jobs/reschedule';
+import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 
 const ENROLLMENT_BATCH_SIZE = 500;
 
@@ -45,7 +47,7 @@ class SkipStepError extends Error {}
 class RetryLaterError extends Error {}
 
 /** The workspace itself can't send, whoever the recipient is. Everyone else in it who is due at an
- * email step is postponed together (see postponeDueEmailSteps). */
+ * email step is postponed together (see postponeDueEnrollments). */
 class TenantSendingBlockedError extends RetryLaterError {}
 
 /** The step's own content scores too low to send. The person waits at the step, as with
@@ -105,11 +107,17 @@ async function recordContentBlockOnce(trx: Transaction<Models>, run: Parameters<
 const POSTPONE_CHUNK_SIZE = 5000;
 
 /**
- * Postpones by one hour every due enrollment of a workspace whose current step is an email.
- * Checking them one by one takes about 12 queries each and gives the same answer for all of them.
- * Enrollments at any other step are left due: a tag or a task does not depend on the sending limit.
+ * Postpones by one hour the due enrollments of a workspace that cannot go on: all of them when its plan
+ * has no automations, or those whose current step is an email when it cannot send. Checking them one by
+ * one takes several queries each and gives the same answer for all of them. With `emailStepsOnly`,
+ * enrollments at any other step are left due: a tag or a task does not depend on the sending limit.
  */
-async function postponeDueEmailSteps(db: Kysely<Models>, tenantId: string, dueBy: Date): Promise<number> {
+async function postponeDueEnrollments(
+  db: Kysely<Models>,
+  tenantId: string,
+  dueBy: Date,
+  { emailStepsOnly }: { emailStepsOnly: boolean },
+): Promise<number> {
   let postponed = 0;
   for (;;) {
     // Two statements on purpose. As one UPDATE with this query inside it, Postgres can rescan the
@@ -119,17 +127,20 @@ async function postponeDueEmailSteps(db: Kysely<Models>, tenantId: string, dueBy
       .innerJoin('workflows as w', (join) =>
         join.onRef('w.id', '=', 'e.workflow_id').onRef('w.tenant_id', '=', 'e.tenant_id'),
       )
-      .innerJoin('workflow_steps as s', (join) =>
-        join
-          .onRef('s.workflow_id', '=', 'e.workflow_id')
-          .onRef('s.tenant_id', '=', 'e.tenant_id')
-          .onRef('s.step_number', '=', 'e.current_step_number'),
+      .$if(emailStepsOnly, (qb) =>
+        qb
+          .innerJoin('workflow_steps as s', (join) =>
+            join
+              .onRef('s.workflow_id', '=', 'e.workflow_id')
+              .onRef('s.tenant_id', '=', 'e.tenant_id')
+              .onRef('s.step_number', '=', 'e.current_step_number'),
+          )
+          .where('s.kind', '=', 'send_email'),
       )
       .select('e.id')
       .where('e.tenant_id', '=', tenantId)
       .where('e.status', '=', 'active')
       .where('e.next_run_at', '<=', dueBy)
-      .where('s.kind', '=', 'send_email')
       .where('w.status', '!=', 'paused')
       .limit(POSTPONE_CHUNK_SIZE)
       .execute();
@@ -194,6 +205,19 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
     .selectAll()
     .where('status', '=', 'active')
     .where('next_run_at', '<=', now)
+    // The people in a paused automation stay due and use up no run. They go on in the first run after
+    // the automation is switched on again.
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('workflows')
+            .select('workflows.id')
+            .whereRef('workflows.tenant_id', '=', 'workflow_enrollments.tenant_id')
+            .whereRef('workflows.id', '=', 'workflow_enrollments.workflow_id')
+            .where('workflows.status', '=', 'paused'),
+        ),
+      ),
+    )
     // Oldest-due first, so a full batch can never be the same rows every tick while newer due
     // enrollments (possibly other tenants') wait behind them.
     .orderBy('next_run_at', 'asc')
@@ -215,7 +239,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   const automationsAllowedByTenant = new Map<string, boolean>();
   const emailProblemsByWorkflow = new Map<string, EmailContentProblems>();
   const blockedTenants = new Set<string>();
-  /** Enrollments of this batch that postponeDueEmailSteps already moved to a later run. */
+  /** Enrollments of this batch that postponeDueEnrollments already moved to a later run. */
   const postponedIds = new Set<string>();
 
   for (const enrollment of pendingEnrollments) {
@@ -232,21 +256,19 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
         automationsAllowed = automationsRunFor(tenantRow);
         automationsAllowedByTenant.set(tenantId, automationsAllowed);
         if (!automationsAllowed) {
+          const postponed = await postponeDueEnrollments(db, tenantId, now, { emailStepsOnly: false });
           logger.info(
-            { tenantId, plan: tenantRow?.subscription_plan ?? null, demoMode: tenantRow?.demo_mode_at != null },
+            {
+              tenantId,
+              postponed,
+              plan: tenantRow?.subscription_plan ?? null,
+              demoMode: tenantRow?.demo_mode_at != null,
+            },
             '[plan-gate] Tenant plan does not include automations (or workspace is in demo mode) — drip enrollments deferred, not run',
           );
         }
       }
-      if (!automationsAllowed) {
-        await db
-          .updateTable('workflow_enrollments')
-          .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
-          .where('tenant_id', '=', enrollment.tenant_id)
-          .where('id', '=', enrollment.id)
-          .execute();
-        continue;
-      }
+      if (!automationsAllowed) continue;
 
       const workflowKey = `${tenantId}:${enrollment.workflow_id}`;
       let emailProblems = emailProblemsByWorkflow.get(workflowKey);
@@ -256,152 +278,194 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
       }
 
       let sendingBlocked = false;
-      await db.transaction().execute(async (trx) => {
-        // Before the enrollment, in the order replaceSteps takes its locks. A save of the steps
-        // renumbers them and moves the enrollments; this job must run entirely before or after it.
-        const workflow = await trx
-          .selectFrom('workflows')
-          .select(['id', 'name', 'status', 'createdby_id', 'exit_conditions', 'message_class'])
-          .where('tenant_id', '=', enrollment.tenant_id)
-          .where('id', '=', enrollment.workflow_id)
-          .forShare()
-          .executeTakeFirst();
-
-        const lockedEnrollment = await trx
-          .selectFrom('workflow_enrollments')
-          .selectAll()
-          .where('tenant_id', '=', enrollment.tenant_id)
-          .where('id', '=', enrollment.id)
-          .where('status', '=', 'active')
-          .where('next_run_at', '<=', now)
-          .forUpdate()
-          .skipLocked()
-          .executeTakeFirst();
-
-        if (!lockedEnrollment) return;
-
-        // Workflow gone, or paused → do not run. Push the enrollment forward so a paused
-        // automation doesn't hot-loop the batch; it resumes cleanly when un-paused.
-        if (!workflow) {
-          await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
-          return;
-        }
-        if (workflow.status === 'paused') {
-          await trx
-            .updateTable('workflow_enrollments')
-            .set({ next_run_at: new Date(Date.now() + TEN_MINUTES_MS), updated_at: new Date() })
-            .where('tenant_id', '=', lockedEnrollment.tenant_id)
-            .where('id', '=', lockedEnrollment.id)
-            .execute();
-          return;
-        }
-
-        const person = await trx
-          .selectFrom('persons')
-          .select(['id', 'email', 'first_name', 'last_name', 'mobile', 'home_phone'])
-          .where('tenant_id', '=', lockedEnrollment.tenant_id)
-          .where('id', '=', lockedEnrollment.person_id)
-          .executeTakeFirst();
-
-        // Sequence-level goals: the moment one is met the enrollment ends — a supporter who
-        // already donated must not get the rest of the ask sequence.
-        const exitReason = await findMetExitCondition(trx, {
-          tenantId: lockedEnrollment.tenant_id,
-          enrollmentId: lockedEnrollment.id,
-          personId: lockedEnrollment.person_id,
-          enrolledAt: new Date(lockedEnrollment.enrolled_at),
-          exitConditions: workflow.exit_conditions,
-        });
-        if (exitReason) {
-          await recordRun(trx, {
-            tenantId: lockedEnrollment.tenant_id,
-            workflowId: lockedEnrollment.workflow_id,
-            enrollmentId: lockedEnrollment.id,
-            personId: lockedEnrollment.person_id,
-            stepNumber: null,
-            stepKind: 'exit',
-            status: 'success',
-            error: exitReason,
-          });
-          await trx
-            .updateTable('workflow_enrollments')
-            .set({ status: 'exited', next_run_at: null, updated_at: new Date() })
-            .where('tenant_id', '=', lockedEnrollment.tenant_id)
-            .where('id', '=', lockedEnrollment.id)
-            .execute();
-          return;
-        }
-
-        const actorId = workflow.createdby_id ? String(workflow.createdby_id) : null;
-        let currentStepNumber = lockedEnrollment.current_step_number;
-
-        for (let i = 0; i < MAX_ACTIONS_PER_TICK; i++) {
-          const step = await trx
-            .selectFrom('workflow_steps')
-            .selectAll()
-            .where('tenant_id', '=', lockedEnrollment.tenant_id)
-            .where('workflow_id', '=', lockedEnrollment.workflow_id)
-            .where('step_number', '=', currentStepNumber)
+      const runDueSteps = (willRunAgain: (err: unknown) => boolean) =>
+        db.transaction().execute(async (trx) => {
+          // Before the enrollment, in the order replaceSteps takes its locks. A save of the steps
+          // renumbers them and moves the enrollments; this job must run entirely before or after it.
+          const workflow = await trx
+            .selectFrom('workflows')
+            .select(['id', 'name', 'status', 'createdby_id', 'exit_conditions', 'message_class'])
+            .where('tenant_id', '=', enrollment.tenant_id)
+            .where('id', '=', enrollment.workflow_id)
+            .forShare()
             .executeTakeFirst();
 
-          if (!step) {
+          const lockedEnrollment = await trx
+            .selectFrom('workflow_enrollments')
+            .selectAll()
+            .where('tenant_id', '=', enrollment.tenant_id)
+            .where('id', '=', enrollment.id)
+            .where('status', '=', 'active')
+            .where('next_run_at', '<=', now)
+            .forUpdate()
+            .skipLocked()
+            .executeTakeFirst();
+
+          if (!lockedEnrollment) return;
+
+          // Workflow gone, or paused since the batch was read → do not run. It resumes cleanly when un-paused.
+          if (!workflow) {
             await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
             return;
           }
+          if (workflow.status === 'paused') return;
 
-          const nextStep = await trx
-            .selectFrom('workflow_steps')
-            .select(['step_number'])
+          const person = await trx
+            .selectFrom('persons')
+            .select(['id', 'email', 'first_name', 'last_name', 'mobile', 'home_phone'])
             .where('tenant_id', '=', lockedEnrollment.tenant_id)
-            .where('workflow_id', '=', lockedEnrollment.workflow_id)
-            .where('step_number', '>', currentStepNumber)
-            .orderBy('step_number', 'asc')
-            .limit(1)
+            .where('id', '=', lockedEnrollment.person_id)
             .executeTakeFirst();
 
-          // `wait`: schedule the delay, advance past the wait, and stop for this tick.
-          if (step.kind === 'wait') {
-            const delayMs =
-              step.delay_unit === 'hours' ? step.delay_days * 60 * 60 * 1000 : step.delay_days * 24 * 60 * 60 * 1000;
-            if (nextStep) {
-              await trx
-                .updateTable('workflow_enrollments')
-                .set({
-                  current_step_number: nextStep.step_number,
-                  next_run_at: new Date(Date.now() + delayMs),
-                  updated_at: new Date(),
-                })
-                .where('tenant_id', '=', lockedEnrollment.tenant_id)
-                .where('id', '=', lockedEnrollment.id)
-                .execute();
-            } else {
-              await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
-            }
-            return;
-          }
-
-          // Action step: execute, record the run (success, skipped, or failed), then advance.
-          // send_email records its own run first (the delivery job carries the run id for
-          // engagement stamping); every other kind is recorded here after executing.
-          //
-          // The step runs inside a savepoint. A SQL error in a step (a foreign-key violation, say)
-          // aborts the whole Postgres transaction; without the savepoint the failed-run insert
-          // below would itself fail, the transaction would roll back, and the enrollment would
-          // stay due forever with nothing recorded. Rolling back to the savepoint undoes only the
-          // step's own writes and leaves the transaction usable.
-          await sql`SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
-          try {
-            const outcome = await executeActionStep(trx, {
+          // Sequence-level goals: the moment one is met the enrollment ends — a supporter who
+          // already donated must not get the rest of the ask sequence.
+          const exitReason = await findMetExitCondition(trx, {
+            tenantId: lockedEnrollment.tenant_id,
+            enrollmentId: lockedEnrollment.id,
+            personId: lockedEnrollment.person_id,
+            enrolledAt: new Date(lockedEnrollment.enrolled_at),
+            exitConditions: workflow.exit_conditions,
+          });
+          if (exitReason) {
+            await recordRun(trx, {
               tenantId: lockedEnrollment.tenant_id,
               workflowId: lockedEnrollment.workflow_id,
               enrollmentId: lockedEnrollment.id,
-              actorId,
-              person: person ?? null,
-              step,
-              messageClass: workflow.message_class,
-              emailProblems,
+              personId: lockedEnrollment.person_id,
+              stepNumber: null,
+              stepKind: 'exit',
+              status: 'success',
+              error: exitReason,
             });
-            if (!outcome.runRecorded) {
+            await trx
+              .updateTable('workflow_enrollments')
+              .set({ status: 'exited', next_run_at: null, updated_at: new Date() })
+              .where('tenant_id', '=', lockedEnrollment.tenant_id)
+              .where('id', '=', lockedEnrollment.id)
+              .execute();
+            return;
+          }
+
+          const actorId = workflow.createdby_id ? String(workflow.createdby_id) : null;
+          let currentStepNumber = lockedEnrollment.current_step_number;
+
+          for (let i = 0; i < MAX_ACTIONS_PER_TICK; i++) {
+            const step = await trx
+              .selectFrom('workflow_steps')
+              .selectAll()
+              .where('tenant_id', '=', lockedEnrollment.tenant_id)
+              .where('workflow_id', '=', lockedEnrollment.workflow_id)
+              .where('step_number', '=', currentStepNumber)
+              .executeTakeFirst();
+
+            if (!step) {
+              await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
+              return;
+            }
+
+            const nextStep = await trx
+              .selectFrom('workflow_steps')
+              .select(['step_number'])
+              .where('tenant_id', '=', lockedEnrollment.tenant_id)
+              .where('workflow_id', '=', lockedEnrollment.workflow_id)
+              .where('step_number', '>', currentStepNumber)
+              .orderBy('step_number', 'asc')
+              .limit(1)
+              .executeTakeFirst();
+
+            // `wait`: schedule the delay, advance past the wait, and stop for this tick.
+            if (step.kind === 'wait') {
+              const delayMs =
+                step.delay_unit === 'hours' ? step.delay_days * 60 * 60 * 1000 : step.delay_days * 24 * 60 * 60 * 1000;
+              if (nextStep) {
+                await trx
+                  .updateTable('workflow_enrollments')
+                  .set({
+                    current_step_number: nextStep.step_number,
+                    next_run_at: new Date(Date.now() + delayMs),
+                    updated_at: new Date(),
+                  })
+                  .where('tenant_id', '=', lockedEnrollment.tenant_id)
+                  .where('id', '=', lockedEnrollment.id)
+                  .execute();
+              } else {
+                await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
+              }
+              return;
+            }
+
+            // Action step: execute, record the run (success, skipped, or failed), then advance.
+            // send_email records its own run first (the delivery job carries the run id for
+            // engagement stamping); every other kind is recorded here after executing.
+            //
+            // The step runs inside a savepoint. A SQL error in a step (a foreign-key violation, say)
+            // aborts the whole Postgres transaction; without the savepoint the failed-run insert
+            // below would itself fail, the transaction would roll back, and the enrollment would
+            // stay due forever with nothing recorded. Rolling back to the savepoint undoes only the
+            // step's own writes and leaves the transaction usable.
+            await sql`SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
+            try {
+              const outcome = await executeActionStep(trx, {
+                tenantId: lockedEnrollment.tenant_id,
+                workflowId: lockedEnrollment.workflow_id,
+                enrollmentId: lockedEnrollment.id,
+                actorId,
+                person: person ?? null,
+                step,
+                messageClass: workflow.message_class,
+                emailProblems,
+              });
+              if (!outcome.runRecorded) {
+                await recordRun(trx, {
+                  tenantId: lockedEnrollment.tenant_id,
+                  workflowId: lockedEnrollment.workflow_id,
+                  enrollmentId: lockedEnrollment.id,
+                  personId: lockedEnrollment.person_id,
+                  stepNumber: step.step_number,
+                  stepKind: step.kind,
+                  status: 'success',
+                  error: null,
+                });
+              }
+              await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
+            } catch (err) {
+              // Undo whatever the step wrote (and clear an aborted-transaction state) before
+              // recording the outcome; a skipped or deferred step must leave nothing behind either.
+              await sql`ROLLBACK TO SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
+              await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
+              // Cancelled by the database because of other work on this person, such as a merge. Nothing
+              // is wrong with the step: undo this transaction and run it again. After the last run the step
+              // is recorded as failed, below, so that it cannot hold the person up for ever.
+              if (willRunAgain(err)) throw err;
+              // Tenant-level sending block: defer the whole enrollment an hour without advancing
+              // or recording a run — a welcome email during a payment hold is late, not lost.
+              if (err instanceof RetryLaterError) {
+                sendingBlocked = err instanceof TenantSendingBlockedError;
+                if (err instanceof ContentBlockedError) {
+                  await recordContentBlockOnce(trx, {
+                    tenantId: lockedEnrollment.tenant_id,
+                    workflowId: lockedEnrollment.workflow_id,
+                    enrollmentId: lockedEnrollment.id,
+                    personId: lockedEnrollment.person_id,
+                    stepNumber: step.step_number,
+                    stepKind: step.kind,
+                    status: 'failed',
+                    error: err.message,
+                  });
+                }
+                await trx
+                  .updateTable('workflow_enrollments')
+                  .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
+                  .where('tenant_id', '=', lockedEnrollment.tenant_id)
+                  .where('id', '=', lockedEnrollment.id)
+                  .execute();
+                logger.info(
+                  { workflowId: lockedEnrollment.workflow_id, reason: err.message },
+                  'Automation send deferred — sending blocked, allowance exhausted, or email content not sendable',
+                );
+                return;
+              }
+              const message = err instanceof Error ? err.message : String(err);
               await recordRun(trx, {
                 tenantId: lockedEnrollment.tenant_id,
                 workflowId: lockedEnrollment.workflow_id,
@@ -409,80 +473,36 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 personId: lockedEnrollment.person_id,
                 stepNumber: step.step_number,
                 stepKind: step.kind,
-                status: 'success',
-                error: null,
+                status: err instanceof SkipStepError ? 'skipped' : 'failed',
+                error: message,
               });
-            }
-            await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
-          } catch (err) {
-            // Undo whatever the step wrote (and clear an aborted-transaction state) before
-            // recording the outcome; a skipped or deferred step must leave nothing behind either.
-            await sql`ROLLBACK TO SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
-            await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
-            // Tenant-level sending block: defer the whole enrollment an hour without advancing
-            // or recording a run — a welcome email during a payment hold is late, not lost.
-            if (err instanceof RetryLaterError) {
-              sendingBlocked = err instanceof TenantSendingBlockedError;
-              if (err instanceof ContentBlockedError) {
-                await recordContentBlockOnce(trx, {
-                  tenantId: lockedEnrollment.tenant_id,
-                  workflowId: lockedEnrollment.workflow_id,
-                  enrollmentId: lockedEnrollment.id,
-                  personId: lockedEnrollment.person_id,
-                  stepNumber: step.step_number,
-                  stepKind: step.kind,
-                  status: 'failed',
-                  error: err.message,
-                });
+              if (!(err instanceof SkipStepError)) {
+                logger.error({ err }, `Workflow ${lockedEnrollment.workflow_id} step ${step.step_number} failed`);
               }
-              await trx
-                .updateTable('workflow_enrollments')
-                .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
-                .where('tenant_id', '=', lockedEnrollment.tenant_id)
-                .where('id', '=', lockedEnrollment.id)
-                .execute();
-              logger.info(
-                { workflowId: lockedEnrollment.workflow_id, reason: err.message },
-                'Automation send deferred — sending blocked, allowance exhausted, or email content not sendable',
-              );
+              // Narrate-and-continue: the failing/skipped step is recorded; the sequence advances
+              // so one bad step doesn't wedge the enrollment forever (spec §16).
+            }
+
+            if (!nextStep) {
+              await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
               return;
             }
-            const message = err instanceof Error ? err.message : String(err);
-            await recordRun(trx, {
-              tenantId: lockedEnrollment.tenant_id,
-              workflowId: lockedEnrollment.workflow_id,
-              enrollmentId: lockedEnrollment.id,
-              personId: lockedEnrollment.person_id,
-              stepNumber: step.step_number,
-              stepKind: step.kind,
-              status: err instanceof SkipStepError ? 'skipped' : 'failed',
-              error: message,
-            });
-            if (!(err instanceof SkipStepError)) {
-              logger.error({ err }, `Workflow ${lockedEnrollment.workflow_id} step ${step.step_number} failed`);
-            }
-            // Narrate-and-continue: the failing/skipped step is recorded; the sequence advances
-            // so one bad step doesn't wedge the enrollment forever (spec §16).
+            currentStepNumber = nextStep.step_number;
+            await trx
+              .updateTable('workflow_enrollments')
+              .set({ current_step_number: currentStepNumber, next_run_at: new Date(), updated_at: new Date() })
+              .where('tenant_id', '=', lockedEnrollment.tenant_id)
+              .where('id', '=', lockedEnrollment.id)
+              .execute();
           }
-
-          if (!nextStep) {
-            await completeEnrollment(trx, lockedEnrollment.tenant_id, lockedEnrollment.id);
-            return;
-          }
-          currentStepNumber = nextStep.step_number;
-          await trx
-            .updateTable('workflow_enrollments')
-            .set({ current_step_number: currentStepNumber, next_run_at: new Date(), updated_at: new Date() })
-            .where('tenant_id', '=', lockedEnrollment.tenant_id)
-            .where('id', '=', lockedEnrollment.id)
-            .execute();
-        }
-      });
+        });
+      // A run that is undone has queued and recorded nothing: every step writes through the transaction.
+      await runAgainAfterCollision(runDueSteps, { also: [LOCK_TIMEOUT] });
 
       // Once per workspace and run. Runs after the commit, so that it holds no lock while it works.
       if (sendingBlocked && !blockedTenants.has(tenantId)) {
         blockedTenants.add(tenantId);
-        const postponed = await postponeDueEmailSteps(db, tenantId, now);
+        const postponed = await postponeDueEnrollments(db, tenantId, now, { emailStepsOnly: true });
         const inBatch = pendingEnrollments.filter((e) => String(e.tenant_id) === tenantId).map((e) => String(e.id));
         const notDue = await db
           .selectFrom('workflow_enrollments')
@@ -523,8 +543,12 @@ const LAPSED_SCAN_PAGE_SIZE = 500;
  * completed win-back sequence would otherwise re-enroll the same person every day. Anyone
  * enrolled in this workflow within the last 2×N days is excluded — a person gets at most one
  * win-back per two windows. People who fail the conditions leave no such record, so the scan reads
- * past them in id order instead of stopping at a fixed number of candidates. First activation on a big stale list is capped at 500 enrollments
- * per workflow per day (the sends are additionally metered by the tenant's caps).
+ * past them in id order instead of stopping at a fixed number of candidates. First activation on a
+ * big stale list is capped at 500 enrollments per workflow per day (the sends are additionally
+ * metered by the tenant's caps).
+ *
+ * An open or click of an automation email counts as activity too. Those are stored on workflow_runs,
+ * which is kept for 90 days, so a longer window sees only the last 90 days of them.
  */
 export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<void> {
   const now = new Date();
@@ -628,6 +652,20 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
           .orderBy('persons.id')
           .limit(LAPSED_SCAN_PAGE_SIZE);
 
+        // Read once and not joined above: workflow_runs has no index on the person.
+        const readers = await executeWithStatementTimeout(
+          db,
+          LONG_STATEMENT_TIMEOUT_MS,
+          db
+            .selectFrom('workflow_runs')
+            .select('person_id')
+            .distinct()
+            .where('tenant_id', '=', tenantId)
+            .where('person_id', 'is not', null)
+            .where((eb) => eb.or([eb('opened_at', '>', cutoff), eb('clicked_at', '>', cutoff)])),
+        );
+        const readerIds = new Set(readers.map((row) => String(row.person_id)));
+
         let enrolled = 0;
         let lastPersonId = '0';
         let morePages = true;
@@ -641,6 +679,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
           for (const candidate of candidates) {
             if (enrolled >= MAX_LAPSED_ENROLLMENTS_PER_RUN) break;
             lastPersonId = String(candidate.id);
+            if (readerIds.has(lastPersonId)) continue;
             // Each enrollment gets its own transaction, unless the caller is already inside one.
             const trx = db.isTransaction ? db : undefined;
             if (await controller.enrollIfConditionsMet(tenantId, candidate, wf, actorId, trx)) enrolled += 1;
@@ -662,20 +701,23 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
 const DATE_ARRIVES_PAGE_SIZE = 500;
 const DATE_ARRIVES_GRACE_DAYS = 2;
 const DATE_ARRIVES_DEDUPE_DAYS = 7;
+/** The hour of the workspace's day from which people are enrolled, so that no email goes out at night. */
+const DATE_ARRIVES_START_HOUR = 8;
 
 /**
- * Daily scan behind the `date_arrives` trigger ("A campaign date arrives"). Each active
+ * Hourly scan behind the `date_arrives` trigger ("A campaign date arrives"). Each active
  * workflow stores a DateArrivesConfigObj JSON blob in trigger_event_id: fire `days_before`
  * days before `campaign_id`'s end date, enrolling every current member of `list_id` (people
  * lists only — enrollments are person rows). The end date is re-read at every run, so moving
  * the campaign's date moves the firing day with no workflow edit.
  *
- * Day math is UTC-calendar. A workflow fires on its target day OR up to
+ * Days are those of the workspace's own time zone, and nobody is enrolled before
+ * DATE_ARRIVES_START_HOUR. A workflow fires on its target day OR up to
  * DATE_ARRIVES_GRACE_DAYS after it — a worker outage on election-day-minus-14 must not
  * silently skip the countdown send — but never once the end date itself is over: nobody should
  * get "today is election day" the day after. Anyone enrolled in this workflow within the last
- * DATE_ARRIVES_DEDUPE_DAYS is passed over, so neither the grace window nor a repeated run enrolls
- * a person twice.
+ * DATE_ARRIVES_DEDUPE_DAYS is passed over, and each enrollment carries a key made of the end date, the
+ * number of days and the person, so neither the grace window nor a repeated run enrolls a person twice.
  *
  * One run goes through the whole list, a page at a time, and enrolls into the scanned workflow
  * only. Going through `triggerWorkflow` instead would enroll the person in every other workflow
@@ -683,8 +725,7 @@ const DATE_ARRIVES_DEDUPE_DAYS = 7;
  */
 export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void> {
   const now = new Date();
-  const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  // NOTE: unscoped by design — the daily cron enumerates every tenant's active date_arrives
+  // NOTE: unscoped by design — the cron enumerates every tenant's active date_arrives
   // workflows in one pass; each row carries the tenant_id that scopes all downstream work.
   // eslint-disable-next-line local/no-unscoped-db-query
   const dateWorkflows = await db
@@ -718,6 +759,7 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
           .where('id', '=', config.campaign_id)
           .executeTakeFirst();
         if (!campaign || campaign.status === 'archived' || !campaign.enddate) continue;
+        // Both days are written as midnight UTC, so that they can be subtracted.
         const endMs = Date.parse(`${campaign.enddate}T00:00:00Z`);
         if (Number.isNaN(endMs)) {
           logger.warn(
@@ -726,8 +768,11 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
           );
           continue;
         }
-        if (todayUtcMs > endMs) continue;
-        const daysPastTarget = Math.floor((todayUtcMs - (endMs - config.days_before * DAY_MS)) / DAY_MS);
+        const local = localDayAndHourReader(await loadTenantTimeZone(db, tenantId))(now);
+        if (local.hour < DATE_ARRIVES_START_HOUR) continue;
+        const todayMs = Date.parse(`${local.day}T00:00:00Z`);
+        if (todayMs > endMs) continue;
+        const daysPastTarget = Math.floor((todayMs - (endMs - config.days_before * DAY_MS)) / DAY_MS);
         if (daysPastTarget < 0 || daysPastTarget > DATE_ARRIVES_GRACE_DAYS) continue;
 
         // getCurrentMembers and the enrollments need an acting user; the tenant admin is the same
@@ -770,6 +815,8 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
             .where('created_at', '>', dedupeCutoff)
             .execute();
           const recentIds = new Set(recent.map((r) => String(r.person_id)));
+          // The usual case in all runs of a day but the first.
+          if (pageIds.every((id) => recentIds.has(String(id)))) continue;
           const people = await db
             .selectFrom('persons')
             .selectAll()
@@ -778,7 +825,15 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
             .execute();
           for (const person of people) {
             if (recentIds.has(String(person.id))) continue;
-            if (await workflowsCtrl.enrollIfConditionsMet(tenantId, person, wf, actorId, trx)) enrolled += 1;
+            const triggerKey = ['date', campaign.enddate, config.days_before, String(person.id)].join(':');
+            try {
+              if (await workflowsCtrl.enrollIfConditionsMet(tenantId, person, wf, actorId, trx, triggerKey)) {
+                enrolled += 1;
+              }
+            } catch (err) {
+              // The next hourly scan tries this person again.
+              logger.warn({ err, workflowId, personId: String(person.id) }, '[date-arrives] Could not enroll a person');
+            }
           }
         }
         if (enrolled > 0) {
@@ -1166,7 +1221,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // the run fails with the fix named rather than deferring forever.
       if (!(await hasVerifiedSendingDomain(trx, ctx.tenantId))) {
         throw new Error(
-          'Verify a sending domain and choose a From address (Settings) so automation emails can send. This email was not sent.',
+          'Verify a sending domain (Workspace → Domain verification) and choose a From address (Workspace → Communications) so automation emails can send. This email was not sent.',
         );
       }
       if (needsPhoneVerification(tenant)) {
@@ -1180,7 +1235,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         case 'marketing':
           if (!(await hasOrganizationAddress(trx, ctx.tenantId))) {
             throw new Error(
-              'Set your organization’s mailing address (Settings → Organization) so marketing automation emails can send — anti-spam laws (like CAN-SPAM and CASL) require it in the footer. This email was not sent.',
+              'Set your organization’s mailing address (Workspace → Organization) so marketing automation emails can send — anti-spam laws (like CAN-SPAM and CASL) require it in the footer. This email was not sent.',
             );
           }
           break;
@@ -1386,24 +1441,21 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
 
     case 'notify_team': {
       const chosenUserId = str(config['notify_user_id']);
-      if (chosenUserId) {
-        // The foreign key accepts a user of any workspace, so check whose user this is.
-        const user = await trx
-          .selectFrom('authusers')
-          .select('id')
-          .where('tenant_id', '=', ctx.tenantId)
-          .where('id', '=', chosenUserId)
-          .where('deleted_at', 'is', null)
-          .where('deactivated_at', 'is', null)
-          .executeTakeFirst();
-        if (!user) {
-          throw new Error(
-            'The person to notify is no longer an active user of this workspace. Edit the step and choose someone else.',
-          );
-        }
-      }
       const targetUserId = chosenUserId || ctx.actorId;
       if (!targetUserId) throw new Error('No team member configured to notify');
+      // The foreign key accepts a user of any workspace, so check whose user this is.
+      const user = await trx
+        .selectFrom('authusers')
+        .select('id')
+        .where('tenant_id', '=', ctx.tenantId)
+        .where('id', '=', targetUserId)
+        .where('deleted_at', 'is', null)
+        .where('deactivated_at', 'is', null)
+        .executeTakeFirst();
+      if (!user) {
+        const who = chosenUserId ? 'The person to notify' : 'The owner of this automation';
+        throw new Error(`${who} is no longer an active user of this workspace. Edit the step and choose someone else.`);
+      }
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'a contact';
       const message = str(config['notify_message']) || `Automation update for ${contactName}`;
       await trx

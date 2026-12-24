@@ -10,15 +10,16 @@
  *   npm run boundary-catalog -- build [--only <slug>]
  *     Downloads each source's file, converts it to WGS84 GeoJSON, simplifies it until it satisfies
  *     the product's own caps, writes `<slug>.geojson`, and regenerates the generated catalog file
- *     that describes what it wrote.
+ *     that describes what it wrote. With --only, the other maps stay in that file as they are.
  *
  *   npm run boundary-catalog -- validate
  *     Re-checks every built file against the caps and against the checksum the catalog records,
  *     without downloading anything. This is what to run after pulling someone else's build.
  *
- *   npm run boundary-catalog -- upload
+ *   npm run boundary-catalog -- upload [--only <slug>]
  *     Pushes the built files to the reserved `catalog/boundaries/` storage prefix the backend reads
- *     from. Uses the same storage account and connection string the application uses.
+ *     from. Uses the same storage account and connection string the application uses. With --only,
+ *     just that map needs to be built on this machine.
  *
  * ## Why the conversion is not optional
  *
@@ -268,7 +269,12 @@ async function convert(source: PublishedBoundarySource, input: string): Promise<
 
 // ── The generated catalog file ────────────────────────────────────────────────────────────────
 
-function entryFor(built: BuiltFile, supersededBy: string | null): PublishedBoundaryEntry {
+/** The catalog as it is now, before this run writes it. */
+async function currentEntries(): Promise<readonly PublishedBoundaryEntry[]> {
+  return (await import('../libs/common/src/lib/boundaries/catalog/catalog.entries')).PUBLISHED_BOUNDARY_ENTRIES;
+}
+
+function entryFor(built: BuiltFile): Omit<PublishedBoundaryEntry, 'supersededBy'> {
   const { source } = built;
   return {
     slug: source.slug,
@@ -289,7 +295,6 @@ function entryFor(built: BuiltFile, supersededBy: string | null): PublishedBound
     featureCount: built.featureCount,
     bytes: built.bytes,
     sha256: built.sha256,
-    supersededBy,
   };
 }
 
@@ -352,15 +357,26 @@ async function build(only: string | null): Promise<void> {
     built.push(await convert(source, input));
   }
 
+  // The file is always written whole, so after a build of one map the others come from the present catalog.
+  const entries = new Map<string, Omit<PublishedBoundaryEntry, 'supersededBy'>>();
+  if (only) for (const entry of await currentEntries()) entries.set(entry.slug, entry);
+  for (const item of built) entries.set(item.source.slug, entryFor(item));
+  const listed = PUBLISHED_BOUNDARY_SOURCES.filter((source) => entries.has(source.slug));
+
   // A source that supersedes another marks it, so the picker can show the older edition as replaced
   // rather than dropping it — a campaign fighting an election under the old lines still needs them.
   const replacedBy = new Map<string, string>();
-  for (const { source } of built) {
+  for (const source of listed) {
     if (source.supersedes) replacedBy.set(source.supersedes, source.slug);
   }
 
-  writeCatalogFile(built.map((b) => entryFor(b, replacedBy.get(b.source.slug) ?? null)));
-  log('\nNext: npm run boundary-catalog -- upload');
+  writeCatalogFile(
+    listed.flatMap(({ slug }) => {
+      const entry = entries.get(slug);
+      return entry ? [{ ...entry, supersededBy: replacedBy.get(slug) ?? null }] : [];
+    }),
+  );
+  log(`\nNext: npm run boundary-catalog -- upload${only ? ` --only ${only}` : ''}`);
 }
 
 /**
@@ -371,10 +387,7 @@ async function build(only: string | null): Promise<void> {
  * than against the sources, because the generated catalog is what the application will trust.
  */
 async function validate(): Promise<void> {
-  const { PUBLISHED_BOUNDARY_ENTRIES } =
-    (await import('../libs/common/src/lib/boundaries/catalog/catalog.entries')) as {
-      PUBLISHED_BOUNDARY_ENTRIES: readonly PublishedBoundaryEntry[];
-    };
+  const PUBLISHED_BOUNDARY_ENTRIES = await currentEntries();
 
   if (PUBLISHED_BOUNDARY_ENTRIES.length === 0) {
     log('The generated catalog is empty, so there is nothing to validate.');
@@ -414,27 +427,25 @@ async function validate(): Promise<void> {
 }
 
 /** Push the built files to the storage prefix the backend reads them from. */
-async function upload(): Promise<void> {
+async function upload(only: string | null): Promise<void> {
   const connectionString = process.env['AZURE_STORAGE_CONNECTION_STRING'];
   if (!connectionString) {
     fail('AZURE_STORAGE_CONNECTION_STRING is not set. Point it at the account the backend reads.');
   }
   const containerName = process.env['AZURE_STORAGE_CONTAINER'] ?? 'uploads';
 
-  const { PUBLISHED_BOUNDARY_ENTRIES } =
-    (await import('../libs/common/src/lib/boundaries/catalog/catalog.entries')) as {
-      PUBLISHED_BOUNDARY_ENTRIES: readonly PublishedBoundaryEntry[];
-    };
-
-  if (PUBLISHED_BOUNDARY_ENTRIES.length === 0) {
+  const catalog = await currentEntries();
+  if (catalog.length === 0) {
     log('The generated catalog is empty, so there is nothing to upload.');
     return;
   }
+  const entries = only ? catalog.filter((entry) => entry.slug === only) : catalog;
+  if (entries.length === 0) fail(`The generated catalog has no map named "${only}".`);
 
   const container = BlobServiceClient.fromConnectionString(connectionString).getContainerClient(containerName);
   await container.createIfNotExists();
 
-  for (const entry of PUBLISHED_BOUNDARY_ENTRIES) {
+  for (const entry of entries) {
     const filePath = path.join(BUILD_DIR, `${entry.slug}.geojson`);
     if (!fs.existsSync(filePath)) fail(`${entry.slug}.geojson is not built. Run build first.`);
 
@@ -451,7 +462,7 @@ async function upload(): Promise<void> {
     log(`  uploaded ${key}`);
   }
 
-  log(`\nUploaded ${PUBLISHED_BOUNDARY_ENTRIES.length} files to ${containerName}/${STORAGE_PREFIX}.`);
+  log(`\nUploaded ${entries.length} files to ${containerName}/${STORAGE_PREFIX}.`);
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────────────────────
@@ -469,10 +480,10 @@ async function main(): Promise<void> {
       await validate();
       break;
     case 'upload':
-      await upload();
+      await upload(only);
       break;
     default:
-      fail('Usage: npm run boundary-catalog -- <build [--only <slug>] | validate | upload>');
+      fail('Usage: npm run boundary-catalog -- <build [--only <slug>] | validate | upload [--only <slug>]>');
   }
 }
 
