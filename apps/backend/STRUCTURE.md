@@ -59,6 +59,7 @@ apps/
           2026-12-23-r12-z100924-donation-lost-disputes.ts
           2026-12-24-drop-unused-search-indexes.ts
           2026-12-25-sending-resumed-at.ts
+          2026-12-26-email-opt-outs.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -201,6 +202,7 @@ apps/
           download-headers.ts
           durable-rate-limiter.ts
           edge-visitor.ts
+          email-opt-outs.repo.ts
           engagement-stats.ts
           failure-text.ts
           fastify.types.ts
@@ -334,6 +336,7 @@ apps/
               campaign-subscriptions.repo.ts
               campaigns.repo.ts
             controller.ts
+            subscription-confirmation.ts
             trpc.router.ts
           canvassing/
             lib/

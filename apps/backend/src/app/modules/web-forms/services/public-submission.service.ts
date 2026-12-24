@@ -3,9 +3,15 @@ import { safeRedirectUrl } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
 import { env } from '../../../../env';
-import { createVerifier } from 'fast-jwt';
 import { publicOrgName, type PublicTenant } from '../../../lib/public-tenant';
+import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
+import {
+  type ConfirmationLink,
+  mustConfirmByEmail,
+  readConfirmationLink,
+} from '../../campaigns/subscription-confirmation';
 import { DonationsService } from '../../donations/services/donations.service';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
@@ -19,7 +25,7 @@ import { isRateLimited } from '../../../lib/rate-limiter';
 import { MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
 import { assertPlanFeature, hasPlanFeature } from '../../../lib/plan-gate';
-import { BadRequestError, InternalError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
+import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { assertTurnstilePassed } from '../turnstile';
 import { WebFormsService } from './web-forms-service.base';
 import { normalizeForm } from './web-forms-shared';
@@ -28,7 +34,6 @@ import {
   gatherContactFields,
   HONEYPOT_FIELD,
   isDonationType,
-  isRecord,
   isYardSignRequested,
   keepConfiguredAnswers,
   parseConfiguredFields,
@@ -98,12 +103,22 @@ interface SubmissionWrite {
   email: string;
   contact: SubmissionContact;
   thankSubmitter: boolean;
-  /** Whether a double opt-in link may still be emailed to this address today. */
+  /** Whether a double opt-in link may be emailed: within the daily limit, or an integration is trusted. */
   mayConfirm: boolean;
+  /**
+   * Whether another confirmation email to this address is within the daily limit. Someone who
+   * unsubscribed is never sent more, also not for a trusted integration.
+   */
+  withinDailyLimit: boolean;
 }
+
+/** What a confirmation link did. */
+type ConfirmOutcome = 'confirmed' | 'nothing_to_confirm' | 'unsubscribed_since';
 
 export class PublicSubmissionService extends WebFormsService {
   private readonly campaignsRepo = new CampaignsRepo();
+  private readonly optOuts = new EmailOptOutsRepo();
+  private readonly subscriptions = new CampaignSubscriptionsRepo();
 
   /**
    * Tenant-scoped lookup for the server-rendered public donation page (/api/forms/d/:slug).
@@ -281,7 +296,7 @@ export class PublicSubmissionService extends WebFormsService {
     // A donation form thanks only for a payment, which nobody makes to fill someone's inbox. So a payment
     // page that is opened and left does not use up the emails this person can still get today.
     const thankSubmitter = trusted || isDonationType(form.form_type) || (await mayThankSubmitter(tenantId, email));
-    const mayConfirm = trusted || (await maySendConfirmationLink(tenantId, email));
+    const withinDailyLimit = await maySendConfirmationLink(tenantId, email);
 
     // 11. Find or Create person & apply merges/tags
     const write: SubmissionWrite = {
@@ -293,7 +308,8 @@ export class PublicSubmissionService extends WebFormsService {
       email,
       contact,
       thankSubmitter,
-      mayConfirm,
+      mayConfirm: trusted || withinDailyLimit,
+      withinDailyLimit,
     };
     // Staff can merge this person away between the lookup and the first row that names them. A new run
     // finds the kept one.
@@ -451,7 +467,7 @@ export class PublicSubmissionService extends WebFormsService {
     trx: Transaction<Models>,
     input: SubmissionWrite,
   ): Promise<{ resolvedPersonId: string; resolvedCreatorId: string; formMailJobId: string | null }> {
-    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter, mayConfirm } = input;
+    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter } = input;
     // Asked again, because the campaign may have been archived since the form was loaded. Before anything
     // else in this transaction, as `holdWritable` asks.
     await this.assertCampaignOpen(form, trx);
@@ -494,7 +510,8 @@ export class PublicSubmissionService extends WebFormsService {
       email,
       firstName: contact.firstName,
       doubleOptIn,
-      mayConfirm,
+      mayConfirm: input.mayConfirm,
+      withinDailyLimit: input.withinDailyLimit,
       creatorId,
     });
 
@@ -586,77 +603,94 @@ export class PublicSubmissionService extends WebFormsService {
   }
 
   /**
-   * Confirms a pending double opt-in subscription from a signed link. Public (unauthenticated) — the
-   * token carries the workspace and the address it was sent to. Idempotent: an already-confirmed person stays
-   * confirmed.
+   * Subscribes a person who opened the signed link in a confirmation email: a new subscriber of a
+   * workspace with double opt-in, or somebody who had unsubscribed and asked again. Public
+   * (unauthenticated) — the token carries the workspace and the address it was sent to. Idempotent: an
+   * already-confirmed person stays confirmed.
    */
   public async confirmSubscription(token: string): Promise<{ success: boolean }> {
-    const key = process.env['SHARED_SECRET'] || env.sharedSecret;
-    if (!key) {
-      throw new InternalError('Server misconfiguration: SHARED_SECRET is missing.');
-    }
-
-    const verifier = createVerifier({ algorithms: ['HS256'], key, ignoreExpiration: false });
-
-    let payload: unknown;
-    try {
-      payload = await verifier(token);
-    } catch {
-      throw new BadRequestError('This confirmation link is invalid or has expired.');
-    }
-
-    if (
-      !isRecord(payload) ||
-      payload['purpose'] !== 'confirm-subscription' ||
-      !payload['tenant_id'] ||
-      typeof payload['email'] !== 'string' ||
-      !payload['email'].trim()
-    ) {
-      throw new BadRequestError('This confirmation link is invalid. Open the full link in your email.');
-    }
-
-    const tenantId = String(payload['tenant_id']);
+    const link = readConfirmationLink(token);
     // The address decides, not the person the link was made for. Staff may have merged that contact into
     // another one since: the consent then waits on whoever has the address now. Newsletters go to the
     // address on the person, so confirming a person who has another one would subscribe an address that
     // nobody confirmed.
     const holder = await this.submissionRepo.findPersonIdByEmail({
-      tenant_id: tenantId,
-      lowercase_email: payload['email'].trim().toLowerCase(),
+      tenant_id: link.tenantId,
+      lowercase_email: link.email,
     });
-    if (holder && (await this.confirmPerson(tenantId, String(holder.id)))) return { success: true };
-
-    // Signing up again does not subscribe someone who unsubscribed, because anyone can type an address.
-    throw new BadRequestError(
-      'This link no longer matches a subscription. If you unsubscribed and want these emails again, contact the organization that sent the link. Otherwise, sign up again.',
-    );
+    const outcome = holder ? await this.confirmPerson(link, String(holder.id)) : 'nothing_to_confirm';
+    switch (outcome) {
+      case 'confirmed':
+        return { success: true };
+      case 'unsubscribed_since':
+        throw new BadRequestError(
+          'You unsubscribed after this link was sent to you. To get these emails again, sign up again and open the link in the new email.',
+        );
+      case 'nothing_to_confirm':
+        throw new BadRequestError('This link no longer matches a subscription. Please sign up again.');
+      default: {
+        const _exhaustive: never = outcome;
+        return _exhaustive;
+      }
+    }
   }
 
   /**
-   * Turns the pending subscriptions of one person into subscribed ones. Returns whether the person is
-   * subscribed now, so a link that is opened twice succeeds twice, and one whose person is gone or
-   * has unsubscribed since does not claim to.
+   * Subscribes one person with their confirmation link. Every pending subscription becomes a subscribed
+   * one. When the person had unsubscribed, before they asked for this link, only the campaign of the
+   * link is subscribed and the rest stays unsubscribed.
+   *
+   * Deliberately allowed even if the campaign has since been archived: the confirmation belongs to when
+   * the link was sent.
    */
-  private async confirmPerson(tenantId: string, personId: string): Promise<boolean> {
-    // Double opt-in confirmed: every pending subscription for this person
-    // becomes subscribed (§15). Deliberately allowed even if the campaign has
-    // since been archived — the confirmation belongs to when the link was sent.
-    const confirmed = await this.submissionRepo.confirmPendingSubscriptions({
-      tenant_id: tenantId,
-      person_id: personId,
-    });
-    if (confirmed === 0) return this.submissionRepo.isSubscribed({ tenant_id: tenantId, person_id: personId });
+  private async confirmPerson(link: ConfirmationLink, personId: string): Promise<ConfirmOutcome> {
+    const { tenantId, campaignId, email, askedAt } = link;
+    const person = { tenant_id: tenantId, person_id: personId };
+    const { outcome, changed } = await this.getRepo()
+      .transaction()
+      .execute(async (trx: Transaction<Models>): Promise<{ outcome: ConfirmOutcome; changed: boolean }> => {
+        const optedOut = await this.optOuts.findActive({ ...person, email }, trx);
+        if (!optedOut) {
+          const confirmed = await this.submissionRepo.confirmPendingSubscriptions(trx, person);
+          if (confirmed > 0) return { outcome: 'confirmed', changed: true };
+          // Opened before: the person is subscribed already.
+          const subscribed = await this.submissionRepo.isSubscribed(trx, { ...person, campaign_id: campaignId });
+          if (subscribed) return { outcome: 'confirmed', changed: false };
+        }
+        // An older link does not say which campaign it is for, so it cannot subscribe anyone again.
+        if (!campaignId) return { outcome: optedOut ? 'unsubscribed_since' : 'nothing_to_confirm', changed: false };
 
-    // REVIEW4 T1-2: pending → subscribed is the real signup moment for double-opt-in tenants —
-    // fire the new_subscriber automations. Best-effort: the consent write above is already
-    // committed, so an enrollment failure must not fail the confirmation. A re-click updates
-    // zero rows and fires nothing.
-    try {
-      await emitDomainEvent({ type: 'person.subscription_changed', tenantId, personId, status: 'subscribed' });
-    } catch (err) {
-      logger.error({ err }, 'Failed to trigger new_subscriber workflow after double opt-in confirmation');
+        const subscription = { ...person, campaign_id: campaignId, email };
+        const unsubscribed = await mustConfirmByEmail(trx, subscription);
+        if (!unsubscribed) return { outcome: 'nothing_to_confirm', changed: false };
+        const refused =
+          unsubscribed.unsubscribed_at >= askedAt ||
+          (await this.optOuts.end({ ...person, email, asked_at: askedAt }, trx)) === 'unsubscribed_since';
+        if (refused) return { outcome: 'unsubscribed_since', changed: false };
+
+        const campaign = await this.submissionRepo.findCampaignCreator(trx, {
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+        });
+        if (!campaign) return { outcome: 'nothing_to_confirm', changed: false };
+        await this.subscriptions.setStatus(
+          { ...subscription, status: 'subscribed', consent_source: 'form', user_id: String(campaign.createdby_id) },
+          trx,
+        );
+        return { outcome: 'confirmed', changed: true };
+      });
+
+    // REVIEW4 T1-2: this is the real signup moment for a confirmed subscriber — fire the new_subscriber
+    // automations. Best-effort: the consent write above is already committed, so an enrollment failure
+    // must not fail the confirmation. A re-click changes nothing and fires nothing.
+    if (changed) {
+      try {
+        await emitDomainEvent({ type: 'person.subscription_changed', tenantId, personId, status: 'subscribed' });
+      } catch (err) {
+        logger.error({ err }, 'Failed to trigger new_subscriber workflow after double opt-in confirmation');
+      }
     }
-    return true;
+    return outcome;
   }
 
   private async isDoubleOptInEnabled(tenantId: string, trx: Transaction<Models>): Promise<boolean> {

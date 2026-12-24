@@ -5,11 +5,12 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { encodeUnsubscribeToken } from '../unsubscribe-token';
 import unsubscribeRoute from './unsubscribe.route';
 import { trackRequestScope } from '../../../lib/request-scope';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import { resolveAutomationSendConsent } from '../../workflows/automation-consent';
 import { WorkflowsController } from '../../workflows/controller';
 
 /**
- * The RFC 8058 contract for the automation-email unsubscribe route:
+ * The RFC 8058 contract for the unsubscribe link of automation emails:
  *  - GET never mutates (mail scanners prefetch links) — it renders a confirm page.
  *  - POST mutates. Both the confirm page's <form> submit and a one-click client POST arrive as
  *    application/x-www-form-urlencoded, which the global server does not parse — the route must
@@ -136,7 +137,7 @@ describe('unsubscribe route (automation emails)', () => {
   });
 
   it('a server fault shows a page that can be tried again, without the database wording', async () => {
-    const spy = vi.spyOn(db, 'selectFrom').mockImplementation(() => {
+    const spy = vi.spyOn(db, 'transaction').mockImplementation(() => {
       throw new Error('relation "persons" does not exist');
     });
     const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
@@ -214,20 +215,16 @@ describe('unsubscribe route (automation emails)', () => {
     const post = () => app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
     const rows = (): Promise<unknown[]> =>
       db
-        .selectFrom('campaign_subscriptions')
-        .select(['status', 'consent_at', 'email', 'campaign_id', 'person_id', 'createdby_id'])
+        .selectFrom('email_opt_outs')
+        .select(['email', 'person_id', 'opted_out_at', 'resubscribed_at'])
         .where('tenant_id', '=', tenantId)
         .execute();
 
     beforeEach(async () => {
-      await db.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
       await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
     });
 
-    afterEach(async () => {
-      vi.restoreAllMocks();
-      await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
-    });
+    afterEach(() => vi.restoreAllMocks());
 
     it('stores the opt-out once, so relationship automations stop emailing them', async () => {
       const changed = vi
@@ -237,16 +234,9 @@ describe('unsubscribe route (automation emails)', () => {
       expect((await resolveAutomationSendConsent(db, tenantId, person, 'relationship')).ok).toBe(true);
 
       expect((await post()).statusCode).toBe(200);
-
-      const optOut = {
-        status: 'unsubscribed',
-        consent_at: null,
-        email: 'supporter@example.com',
-        campaign_id: campaignId,
-        person_id: personId,
-        createdby_id: userId,
-      };
-      expect(await rows()).toEqual([optOut]);
+      const [optOut, ...others] = await rows();
+      expect(optOut).toMatchObject({ email: 'supporter@example.com', person_id: personId, resubscribed_at: null });
+      expect(others).toEqual([]);
       expect((await resolveAutomationSendConsent(db, tenantId, person, 'relationship')).ok).toBe(false);
 
       expect((await post()).statusCode).toBe(200);
@@ -255,7 +245,7 @@ describe('unsubscribe route (automation emails)', () => {
     });
 
     it('does not say they are unsubscribed when the opt-out cannot be stored', async () => {
-      await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
+      vi.spyOn(EmailOptOutsRepo.prototype, 'record').mockRejectedValue(new Error('terminating connection'));
 
       const res = await post();
 
@@ -285,12 +275,10 @@ describe('unsubscribe route (automation emails)', () => {
 });
 
 /**
- * Newsletters carry the same one-click header, but a newsletter belongs to ONE campaign — so its
- * token carries a campaignId and the opt-out must stop only that campaign. That has to match what
- * the body's footer link does (SendGrid's unsubscribe event flips just the newsletter's campaign),
- * because both controls appear in the same email.
+ * Every link stops all campaigns. Newsletter links made before that rule hold a campaignId and used to
+ * stop that campaign only; they are still in inboxes and now do the same as a new one.
  */
-describe('unsubscribe route (newsletter one-click, campaign-scoped)', () => {
+describe('unsubscribe route (several campaigns)', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the private db handle
   const db = (BaseRepository as any)._db;
   let app: FastifyInstance;
@@ -403,39 +391,21 @@ describe('unsubscribe route (newsletter one-click, campaign-scoped)', () => {
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
 
-  it('stops only the token’s campaign, leaving the person subscribed elsewhere', async () => {
-    const token = encodeUnsubscribeToken({
-      tenantId,
-      personId,
-      email: 'dual@example.com',
-      campaignId: campaignA,
-    });
+  /** A newsletter link as it was made when it stopped one campaign only. */
+  const oldNewsletterToken = (campaignId: string): string => {
+    const payload = { tenantId, personId, email: 'dual@example.com', campaignId };
+    return encodeUnsubscribeToken(payload);
+  };
 
-    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
+  it('stops every campaign, also with an old newsletter link that names one campaign', async () => {
+    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${oldNewsletterToken(campaignA)}` });
 
     expect(res.statusCode).toBe(200);
     expect(await statusOf(subA)).toBe('unsubscribed');
-    expect(await statusOf(subB)).toBe('subscribed');
+    expect(await statusOf(subB)).toBe('unsubscribed');
   });
 
-  it('stores the opt-out in the token’s campaign when that campaign has no row (mail-jobs-1)', async () => {
-    await db.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
-    await db.deleteFrom('campaign_subscriptions').where('id', '=', subB).execute();
-    const token = encodeUnsubscribeToken({ tenantId, personId, email: 'dual@example.com', campaignId: campaignB });
-
-    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
-
-    expect(res.statusCode).toBe(200);
-    expect(await statusOf(subA)).toBe('subscribed');
-    const inB = await db
-      .selectFrom('campaign_subscriptions')
-      .select('status')
-      .where('campaign_id', '=', campaignB)
-      .execute();
-    expect(inB).toEqual([{ status: 'unsubscribed' }]);
-  });
-
-  it('still stops every campaign when the token carries no campaign (automation, and old links)', async () => {
+  it('stops every campaign with the link of an automation email', async () => {
     const token = encodeUnsubscribeToken({ tenantId, personId, email: 'dual@example.com' });
 
     await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
@@ -444,17 +414,21 @@ describe('unsubscribe route (newsletter one-click, campaign-scoped)', () => {
     expect(await statusOf(subB)).toBe('unsubscribed');
   });
 
-  it('round-trips the campaign scope through the signed token', async () => {
-    const token = encodeUnsubscribeToken({
-      tenantId,
-      personId,
-      email: 'dual@example.com',
-      campaignId: campaignA,
-    });
-    const res = await app.inject({ method: 'GET', url: `/api/unsubscribe/${token}` });
+  it('only asks for confirmation on GET', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/unsubscribe/${oldNewsletterToken(campaignA)}` });
 
-    // GET still only confirms — scoping must not have made it mutate.
     expect(res.statusCode).toBe(200);
     expect(await statusOf(subA)).toBe('subscribed');
+    expect(
+      await db.selectFrom('email_opt_outs').select('id').where('tenant_id', '=', tenantId).executeTakeFirst(),
+    ).toBeUndefined();
+  });
+
+  it('says that the link of a test email works, without unsubscribing anyone', async () => {
+    for (const method of ['GET', 'POST'] as const) {
+      const res = await app.inject({ method, url: '/api/unsubscribe/test' });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('This was a test email');
+    }
   });
 });

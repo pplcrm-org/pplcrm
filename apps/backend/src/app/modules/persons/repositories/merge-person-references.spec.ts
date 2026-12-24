@@ -749,6 +749,10 @@ describe('mergePersons re-points everything that names the source person', () =>
    * default answer for a column that names a person is "re-point it".
    */
   const NOT_RE_POINTED: Record<string, string> = {
+    'email_opt_outs.person_id':
+      'The merge writes the opt-out for the kept person instead (EmailOptOutsRepo.combine), under every ' +
+      'address the two had. The rows of the merged-away person keep the address and lose the person ' +
+      '(ON DELETE SET NULL).',
     'potential_duplicates.person_id':
       'Duplicate-detection scratch data, ON DELETE CASCADE on purpose. The groups are ' +
       'recomputed by DuplicateMaintenanceService after the merge, so carrying stale rows ' +

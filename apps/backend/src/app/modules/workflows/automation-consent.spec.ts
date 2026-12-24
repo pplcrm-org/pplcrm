@@ -5,6 +5,7 @@ import { resolveAutomationSendConsent } from './automation-consent';
 interface FakeResults {
   suppressed?: boolean;
   dnc?: boolean;
+  optedOut?: boolean;
   subscriptions?: { status: string }[];
 }
 
@@ -15,8 +16,11 @@ function fakeDb(results: FakeResults) {
       const chain = {
         select: () => chain,
         where: () => chain,
+        orderBy: () => chain,
+        limit: () => chain,
         executeTakeFirst: async () => {
           if (table === 'email_suppressions') return results.suppressed ? { id: '1' } : undefined;
+          if (table === 'email_opt_outs') return results.optedOut ? { opted_out_at: new Date() } : undefined;
           if (table === 'persons') return results.dnc ? { id: '9' } : undefined;
           return undefined;
         },
@@ -42,6 +46,17 @@ describe('resolveAutomationSendConsent (relationship class)', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toMatch(/do-not-contact/);
   });
+
+  it.each(['relationship', 'marketing'] as const)(
+    'blocks a %s email to someone who unsubscribed from the organization, whatever their campaigns say',
+    async (messageClass) => {
+      const db = fakeDb({ optedOut: true, subscriptions: [{ status: 'subscribed' }] });
+      expect(await resolveAutomationSendConsent(db, '1', person, messageClass)).toEqual({
+        ok: false,
+        reason: 'Contact has unsubscribed from your emails',
+      });
+    },
+  );
 
   it('blocks someone unsubscribed from every campaign', async () => {
     const result = await resolveAutomationSendConsent(

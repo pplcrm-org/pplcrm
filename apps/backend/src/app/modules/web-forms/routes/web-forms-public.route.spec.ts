@@ -1060,12 +1060,20 @@ describe('web-forms public route (/api/forms)', () => {
         expect(await confirmationJobs()).toBe(1);
       });
 
-      it.each(['subscribed', 'unsubscribed'])('sends nothing to a person who is %s', async (status) => {
-        await addContact(status);
+      it('sends nothing to a person who is subscribed', async () => {
+        await addContact('subscribed');
         await submit();
         expect(await submissions()).toHaveLength(1);
         expect(await confirmationJobs()).toBe(0);
-        expect(await consentStatuses()).toEqual([status]);
+        expect(await consentStatuses()).toEqual(['subscribed']);
+      });
+
+      it('sends the link to a person who is unsubscribed, and leaves them unsubscribed until they open it', async () => {
+        await addContact('unsubscribed');
+        await submit();
+        expect(await submissions()).toHaveLength(1);
+        expect(await confirmationJobs()).toBe(1);
+        expect(await consentStatuses()).toEqual(['unsubscribed']);
       });
     });
 

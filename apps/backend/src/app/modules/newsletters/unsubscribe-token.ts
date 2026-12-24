@@ -2,8 +2,8 @@ import { createHmac, timingSafeEqual } from 'crypto';
 
 import { env } from '../../../env';
 
-// Automation emails are marketing-content mail, so each one carries a per-recipient
-// unsubscribe link. The link must be unforgeable (it flips consent for a specific person)
+// Every newsletter and automation email carries its own unsubscribe link for each recipient.
+// The link must be unforgeable (it ends consent for a specific person)
 // and must keep working indefinitely — an email can sit in an inbox for months — so unlike
 // oauth-state tokens (lib/oauth-state.ts, same HMAC shape) it deliberately has NO TTL.
 // Compromise requires the server secret; the token grants nothing but "unsubscribe me".
@@ -13,22 +13,35 @@ export interface UnsubscribeTokenPayload {
   personId: string;
   email: string;
   /**
-   * Scope of the opt-out. A newsletter belongs to exactly one campaign, so its one-click
-   * unsubscribe must stop only that campaign — the same thing the footer link does (SendGrid's
-   * unsubscribe event flips just that campaign, see newsletters-webhook.route). An automation is
-   * not campaign-scoped, so it omits this and the route falls back to stopping every campaign.
-   *
-   * Optional so tokens minted before this field still decode: an old link in an inbox keeps
-   * working and keeps its original organization-wide meaning.
+   * The newsletter whose email carried the link, so that its report can count the unsubscribe. Absent
+   * for an automation email. It does not limit the opt-out: every link stops all email of the
+   * organization. Newsletter links made before that rule hold a `campaignId` instead, which is ignored.
    */
-  campaignId?: string;
+  newsletterId?: string;
 }
 
 function sign(data: string): string {
   return createHmac('sha256', env.sharedSecret).update(`unsubscribe:${data}`).digest('base64url');
 }
 
-/** Produce a signed unsubscribe token for one recipient of one tenant's automation email. */
+/** The link that ends all newsletters and automation emails of one organization for one recipient. */
+export function unsubscribeUrlFor(payload: UnsubscribeTokenPayload): string {
+  return unsubscribeUrlWith(encodeUnsubscribeToken(payload));
+}
+
+/** In place of a token in a test email, which has no recipient to unsubscribe. */
+export const TEST_UNSUBSCRIBE_TOKEN = 'test';
+
+/** The link in a test email. It opens a page that says so, and unsubscribes nobody. */
+export function testUnsubscribeUrl(): string {
+  return unsubscribeUrlWith(TEST_UNSUBSCRIBE_TOKEN);
+}
+
+function unsubscribeUrlWith(token: string): string {
+  return `${env.apiUrl}/api/unsubscribe/${token}`;
+}
+
+/** Produce the signed token in one recipient's unsubscribe link. */
 export function encodeUnsubscribeToken(payload: UnsubscribeTokenPayload): string {
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${data}.${sign(data)}`;
@@ -62,6 +75,6 @@ export function decodeUnsubscribeToken(raw: string | undefined | null): Unsubscr
     tenantId: String(parsed.tenantId),
     personId: String(parsed.personId),
     email: String(parsed.email),
-    ...(parsed.campaignId ? { campaignId: String(parsed.campaignId) } : {}),
+    ...(parsed.newsletterId ? { newsletterId: String(parsed.newsletterId) } : {}),
   };
 }

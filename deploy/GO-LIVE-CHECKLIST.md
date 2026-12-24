@@ -235,6 +235,10 @@ Key is present but the feature was **deferred** (mock mode).
       Verified in the dashboard 2026-07-21** (DKIM CNAMEs `s1`/`s2._domainkey` live in DNS).
 - [ ] Set up the **free-tier subuser** if using it to isolate free-plan sending reputation
       (`sendgrid-free-tier-subuser` is currently empty).
+- [ ] Check the **global unsubscribe list** in the main SendGrid account and in the free-tier subuser, and remove the
+      addresses that are only there from tests. SendGrid keeps blocking every address on them, for all tenants;
+      pplCRM no longer uses those lists and does not change them.
+- [ ] Send one real newsletter and check its headers (`docs/deliverability-w1-list-unsubscribe.md`).
 - [ ] Register the newsletter signed-event webhook (§7).
 - Note the anti-abuse layer (send caps, warm-up, bounce tripwires) in the `pplcrm-sending-guards` skill —
   review thresholds before opening bulk send to real tenants.

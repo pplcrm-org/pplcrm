@@ -15,6 +15,7 @@ import {
   waitUntilBlocked,
   type FormWorkspace,
 } from '../test-utils/public-form-workspace';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { PersonsService } from '../../persons/services/persons.service';
 import { WebFormsController } from '../controller';
@@ -249,8 +250,7 @@ describe('public form submissions', () => {
         ({ success }) => (success ? 'confirmed' : 'not confirmed'),
         (err: Error) => err.message,
       );
-    const NOTHING_TO_CONFIRM =
-      'This link no longer matches a subscription. If you unsubscribed and want these emails again, contact the organization that sent the link. Otherwise, sign up again.';
+    const NOTHING_TO_CONFIRM = 'This link no longer matches a subscription. Please sign up again.';
 
     /** Someone who signed up through a form of a workspace with double opt-in. */
     const pendingPerson = async (email: string): Promise<string> => {
@@ -323,6 +323,99 @@ describe('public form submissions', () => {
         .execute();
       expect(await open(linkFor(id, 'pat@example.com'))).toBe(NOTHING_TO_CONFIRM);
       expect(await status(id)).toEqual(['unsubscribed']);
+    });
+  });
+
+  // Owner decision 2026-12-24: anybody can type somebody else's address into a form.
+  describe('somebody who unsubscribed and is entered in a signup form again', () => {
+    const PAT = 'pat@example.com';
+    const optOuts = new EmailOptOutsRepo();
+    let patId: string;
+
+    /** Pat signs up in the office and the election campaign, without double opt-in, and then unsubscribes. */
+    beforeEach(async () => {
+      await addForm(w, 'join');
+      await addForm(w, 'race', { campaign_id: w.electionId });
+      await submitForm(w, 'join', { email: PAT });
+      await submitForm(w, 'race', { email: PAT });
+      patId = String((await person(PAT))?.id);
+      expect(await statuses()).toEqual({ office: 'subscribed', election: 'subscribed' });
+      await unsubscribe();
+    });
+
+    const unsubscribe = () =>
+      optOuts
+        .transaction()
+        .execute((trx) =>
+          optOuts.record({ tenant_id: w.tenantId, person_id: patId, email: PAT, newsletter_id: null }, trx),
+        );
+    const statuses = async (): Promise<Record<string, string>> => {
+      const rows: { campaign_id: string; status: string }[] = await db
+        .selectFrom('campaign_subscriptions')
+        .select(['campaign_id', 'status'])
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      const of = (id: string): string => rows.find((row) => String(row.campaign_id) === id)?.status ?? 'none';
+      return { office: of(w.officeId), election: of(w.electionId) };
+    };
+    const isOptedOut = async (): Promise<boolean> =>
+      (await optOuts.findActive({ tenant_id: w.tenantId, person_id: patId, email: PAT })) !== undefined;
+    /** The links in the confirmation emails that are waiting to be sent, oldest first. */
+    const links = async (): Promise<string[]> => {
+      const jobs: { payload: { type: string; email: string; confirmUrl: string } }[] = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', w.tenantId)
+        .orderBy('id')
+        .execute();
+      const emails = jobs.map((job) => job.payload).filter((p) => p.type === 'send-subscription-confirmation');
+      expect(emails.every((p) => p.email === PAT)).toBe(true);
+      return emails.map((p) => p.confirmUrl.split('token=')[1] ?? '');
+    };
+    const open = (link: string | undefined): Promise<string> =>
+      outcomeOf(new WebFormsController().confirmSubscription(link ?? ''));
+
+    it('is not subscribed by the form alone; they get the email with the link, also without double opt-in', async () => {
+      await submitForm(w, 'race', { email: PAT });
+      expect(await statuses()).toEqual({ office: 'unsubscribed', election: 'unsubscribed' });
+      expect(await isOptedOut()).toBe(true);
+      expect(await links()).toHaveLength(1);
+    });
+
+    it('is subscribed by the link, only in the campaign of that form, and stays so when it is opened twice', async () => {
+      await submitForm(w, 'race', { email: PAT });
+      const [link] = await links();
+      expect(await open(link)).toBe('saved');
+      expect(await statuses()).toEqual({ office: 'unsubscribed', election: 'subscribed' });
+      expect(await isOptedOut()).toBe(false);
+      expect(await open(link)).toBe('saved');
+      expect(await statuses()).toEqual({ office: 'unsubscribed', election: 'subscribed' });
+    });
+
+    it('is not subscribed by a link that was made before they unsubscribed', async () => {
+      await submitForm(w, 'race', { email: PAT });
+      const [older] = await links();
+      await unsubscribe(); // Already unsubscribed: this changes nothing, and the link stays good.
+      expect(await open(older)).toBe('saved');
+      await unsubscribe();
+      expect(await open(older)).toMatch(/^You unsubscribed after this link was sent/);
+      expect(await statuses()).toEqual({ office: 'unsubscribed', election: 'unsubscribed' });
+      expect(await isOptedOut()).toBe(true);
+    });
+
+    it('gets at most three of those emails a day', async () => {
+      // Every submission with an address counts, so also the two of the setup.
+      await db.deleteFrom('rate_limits').where('key', 'like', `%:${w.tenantId}%`).execute();
+      for (let i = 0; i < 5; i++) await submitForm(w, 'join', { email: PAT });
+      expect(await links()).toHaveLength(3);
+      expect(await isOptedOut()).toBe(true);
+    });
+
+    it('is not given away by the answer of the form', async () => {
+      const known = await submitForm(w, 'join', { email: PAT });
+      const stranger = await submitForm(w, 'join', { email: 'stranger@example.com' });
+      const withoutId = (answer: object): object => JSON.parse(JSON.stringify(answer).replace(/"\d+"/g, '"id"'));
+      expect(withoutId(known)).toEqual(withoutId(stranger));
     });
   });
 });

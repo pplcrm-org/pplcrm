@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
-import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import newslettersWebhookRoute from './newsletters-webhook.route';
 import { trackRequestScope } from '../../../lib/request-scope';
 import { WorkflowsController } from '../../workflows/controller';
@@ -401,6 +401,40 @@ describe('newsletters webhook route (SendGrid events)', () => {
     expect(sub?.status).toBe('subscribed');
   });
 
+  // For emails sent before pplCRM used its own link.
+  it.each(['unsubscribe', 'group_unsubscribe'])('stores a SendGrid %s for the whole organization', async (event) => {
+    await addSubscriber();
+    await post([makeEvent({ event, email: 'optout@example.com' })]);
+
+    const optOut = await new EmailOptOutsRepo().findActive({
+      tenant_id: tenantId,
+      person_id: null,
+      email: 'optout@example.com',
+    });
+    expect(String(optOut?.newsletter_id)).toBe(newsletterId);
+    expect(optOut?.opted_out_at).toEqual(new Date(1752700000 * 1000));
+    expect(Number((await newsletterRow()).unsubscribe_count)).toBe(1);
+  });
+
+  it('does not undo a subscription the person made after an event that arrives late', async () => {
+    await addSubscriber();
+    await db
+      .updateTable('campaign_subscriptions')
+      .set({ consent_source: 'form' })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+
+    await post([makeEvent({ event: 'unsubscribe', email: 'optout@example.com' })]);
+
+    const sub = await db
+      .selectFrom('campaign_subscriptions')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    expect(sub?.status).toBe('subscribed');
+    expect(await db.selectFrom('email_opt_outs').select('id').where('tenant_id', '=', tenantId).execute()).toEqual([]);
+  });
+
   it('marks the campaign subscription unsubscribed when the recipient opts out', async () => {
     await addSubscriber();
 
@@ -543,7 +577,7 @@ describe('newsletters webhook route (SendGrid events)', () => {
         makeEvent({ sg_event_id: `o-${newsletterId}`, event: 'open' }),
         makeEvent({ sg_event_id: `c-${newsletterId}`, event: 'click', url: 'https://vote.example.org' }),
       ];
-      vi.spyOn(CampaignSubscriptionsRepo.prototype, 'unsubscribeByEmail').mockRejectedValueOnce(retryable());
+      vi.spyOn(EmailOptOutsRepo.prototype, 'record').mockRejectedValueOnce(retryable());
 
       const first = await post(batch);
       expect(first.statusCode).toBe(503);

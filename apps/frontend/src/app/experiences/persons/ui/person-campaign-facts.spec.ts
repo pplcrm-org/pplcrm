@@ -27,6 +27,7 @@ describe('PersonCampaignFacts', () => {
   let updatePerson: ReturnType<typeof vi.fn>;
   let upsertPersonFact: ReturnType<typeof vi.fn>;
   let getPersonFacts: ReturnType<typeof vi.fn>;
+  let optedOutAt: string | null = null;
   const triggerRefresh = vi.fn();
 
   const text = (): string => fixture.nativeElement.textContent ?? '';
@@ -64,6 +65,7 @@ describe('PersonCampaignFacts', () => {
               email: 'someone@example.com',
               do_not_contact: false,
               suppressions: [],
+              opted_out_at: optedOutAt,
               // Subscribed in the active context, so the card renders the Unsubscribe control —
               // the specific thing that disappears if this card is ever hidden wholesale.
               subscriptions: [{ campaign_id: 'c1', status: 'subscribed', consent_source: 'import', consent_at: null }],
@@ -89,6 +91,30 @@ describe('PersonCampaignFacts', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    optedOutAt = null;
+  });
+
+  describe('email consent', () => {
+    const buttons = (): string[] =>
+      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).map((b) =>
+        (b.textContent ?? '').trim(),
+      );
+
+    it('shows the status in the active campaign, and staff can change it', async () => {
+      await build('campaign', []);
+      expect(text()).not.toContain('Unsubscribed from all email');
+      expect(buttons()).toContain('Unsubscribe');
+    });
+
+    it('shows when the person unsubscribed from all email, and offers staff no way to subscribe them', async () => {
+      optedOutAt = '2026-12-20T15:00:00.000Z';
+      await build('campaign', []);
+      expect(text()).toContain('Unsubscribed from all email');
+      expect(text().replace(/\s+/g, ' ')).toContain('They unsubscribed on Dec 20, 2026');
+      expect(text()).toContain('signup forms');
+      expect(buttons()).not.toContain('Subscribe');
+      expect(buttons()).not.toContain('Unsubscribe');
+    });
   });
 
   describe('an electoral workspace', () => {

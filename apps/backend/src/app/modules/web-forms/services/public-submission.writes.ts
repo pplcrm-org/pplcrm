@@ -1,12 +1,11 @@
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
 import { slugAfterRename } from '@common';
-import { env } from '../../../../env';
-import { createSigner } from 'fast-jwt';
 import { findOrCreateSubmittedAddressHousehold, type SubmittedAddress } from '../../households/submitted-address';
 import { InternalError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
+import { mustConfirmByEmail, queueSubscriptionConfirmation } from '../../campaigns/subscription-confirmation';
 import type { PublicSubmissionRepo } from '../repositories/public-submission.repo';
 import type { WebFormsRepo } from '../repositories/web-forms.repo';
 import type { WebFormsDeps } from './web-forms-service.base';
@@ -139,42 +138,13 @@ async function linkExistingPerson(
 }
 
 /**
- * Inserts a transactional-outbox job that emails a person a signed confirmation link. The job
- * runs only if the surrounding submission transaction commits, keeping the pending person and the
- * confirmation email consistent.
- */
-async function enqueueSubscriptionConfirmation(
-  trx: Transaction<Models>,
-  submissionRepo: PublicSubmissionRepo,
-  args: { tenantId: string; personId: string; email: string; firstName: string | null },
-): Promise<void> {
-  const key = process.env['SHARED_SECRET'] || env.sharedSecret;
-  if (!key) {
-    logger.error('Cannot send subscription confirmation: SHARED_SECRET is missing.');
-    return;
-  }
-
-  const signer = createSigner({ algorithm: 'HS256', key, expiresIn: '7d' });
-  const token = signer({
-    tenant_id: args.tenantId,
-    person_id: args.personId,
-    email: args.email.toLowerCase().trim(),
-    purpose: 'confirm-subscription',
-  });
-  const confirmUrl = `${env.appUrl}/confirm-subscription?token=${token}`;
-
-  await submissionRepo.queueSubscriptionConfirmation(trx, {
-    tenant_id: args.tenantId,
-    email: args.email,
-    first_name: args.firstName,
-    confirm_url: confirmUrl,
-  });
-}
-
-/**
  * Records consent for the form's campaign. With double opt-in it queues the email with the link to
  * confirm, for everyone whose consent is waiting and unless `mayConfirm` is false. Without it, when a
  * subscribed row was really added, it announces that; a failure of the announcement is only logged.
+ *
+ * For someone who unsubscribed, from all email or from this campaign, nothing is recorded: anyone can
+ * type an address into a form. They get the email with the link, also without double opt-in, unless
+ * `withinDailyLimit` is false. The visitor who filled in the form is not told.
  */
 export async function recordFormConsent(
   trx: Transaction<Models>,
@@ -187,18 +157,25 @@ export async function recordFormConsent(
     firstName: string | null;
     doubleOptIn: boolean;
     mayConfirm: boolean;
+    withinDailyLimit: boolean;
     creatorId: string;
   },
 ): Promise<void> {
   const { tenantId, campaignId, personId, email, firstName, doubleOptIn, mayConfirm, creatorId } = args;
+  const subscription = { tenant_id: tenantId, campaign_id: campaignId, person_id: personId };
+  const confirmation = { tenantId, campaignId, personId, email, firstName };
+
+  if (await mustConfirmByEmail(trx, { ...subscription, email })) {
+    if (args.withinDailyLimit) await queueSubscriptionConfirmation(trx, confirmation);
+    return;
+  }
+
   // Consent lives in campaign_subscriptions (§15): a form submission is
   // consent for THIS form's campaign only — pending until confirmed when
   // the tenant requires double opt-in. doNothing keeps an existing row
-  // (including a deliberate 'unsubscribed') authoritative over re-submits.
+  // authoritative over re-submits.
   const insertedSubscription = await submissionRepo.insertFormSubscription(trx, {
-    tenant_id: tenantId,
-    campaign_id: campaignId,
-    person_id: personId,
+    ...subscription,
     email,
     status: doubleOptIn ? 'pending' : 'subscribed',
     consent_at: doubleOptIn ? null : new Date(),
@@ -206,17 +183,12 @@ export async function recordFormConsent(
   });
 
   // The link is the only way to confirm, so it goes to someone who was already a contact too, and again
-  // to someone who has not confirmed yet (the link expires). Never to a person who is already subscribed
-  // or who unsubscribed.
+  // to someone who has not confirmed yet (the link expires). Never to a person who is already subscribed.
   if (doubleOptIn && mayConfirm) {
     const waiting =
       insertedSubscription !== undefined ||
-      (await submissionRepo.findSubscriptionStatus(trx, {
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        person_id: personId,
-      })) === 'pending';
-    if (waiting) await enqueueSubscriptionConfirmation(trx, submissionRepo, { tenantId, personId, email, firstName });
+      (await submissionRepo.findSubscriptionStatus(trx, subscription)) === 'pending';
+    if (waiting) await queueSubscriptionConfirmation(trx, confirmation);
   }
 
   // REVIEW4 T1-2: a row that landed 'subscribed' just now is a real signup — fire the

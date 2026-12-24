@@ -1,6 +1,6 @@
 ---
 name: pplcrm-campaigns
-description: How Campaigns (§15) scope data — office/election contexts, which office a campaign contests (the nine jurisdiction/seat columns and the jurisdiction vocabulary registry), the shared-rolodex vs campaign-scoped-facts split, the three-layer email consent model, and admin-assigned membership. USE WHEN touching modules/campaigns, experiences/campaigns, campaign_person_facts / campaign_subscriptions / email_suppressions, campaigns.jurisdiction / seat_type / chamber or libs/common/src/lib/jurisdictions, labelling a riding/district/ward in the UI, support level or voting status, DNC, newsletter sendability, domain scoping via options.campaignId, authusers.campaign_id, archive/carry-over rules, or adding a campaign_id column to any table. EXAMPLES 'why is this person not getting the newsletter', 'which campaign does a knock update', 'why is this editor forbidden from another campaign'.
+description: How Campaigns (§15) scope data — office/election contexts, which office a campaign contests (the nine jurisdiction/seat columns and the jurisdiction vocabulary registry), the shared-rolodex vs campaign-scoped-facts split, the four-layer email consent model (with the organization-wide unsubscribe in email_opt_outs), and admin-assigned membership. USE WHEN touching modules/campaigns, experiences/campaigns, campaign_person_facts / campaign_subscriptions / email_opt_outs / email_suppressions, campaigns.jurisdiction / seat_type / chamber or libs/common/src/lib/jurisdictions, labelling a riding/district/ward in the UI, support level or voting status, DNC, newsletter sendability, domain scoping via options.campaignId, authusers.campaign_id, archive/carry-over rules, or adding a campaign_id column to any table. EXAMPLES 'why is this person not getting the newsletter', 'which campaign does a knock update', 'why is this editor forbidden from another campaign'.
 ---
 
 # Campaigns (§15): office/election contexts
@@ -30,14 +30,45 @@ person columns, NULL = "not one". No system tags remain; the `system-tags.ts` ma
   source/recorded_by/recorded_at. Upserts touch only provided fields (a knock recording support
   must not wipe voting status). Enums live in `libs/common/src/lib/schemas/campaigns.schema.ts`.
 - `campaign_subscriptions` — per-campaign email CONSENT: `status subscribed|pending|unsubscribed`;
-  express-vs-implied is `consent_source (form|import|manual|copied)`, not a status.
+  express-vs-implied is `consent_source (form|import|manual|copied|canvass|donor_portal)`, not a status.
+- `email_opt_outs` — the person's own unsubscribe, for the WHOLE organization. See the next section.
 - `email_suppressions` — GLOBAL address health per (tenant, email): hard_bounce / spam_complaint /
   manual. Fed by the SendGrid webhook route.
 - `persons.do_not_contact` + `do_not_contact_channels` — global person override (null = all channels).
 - `persons.campaign_id` / `households.campaign_id` are **nullable provenance only** — never filter by them.
 
-**Sendable in campaign X** = subscribed row in X ∧ no suppression for the email ∧ not DNC(email).
-The single choke point is `NewslettersController.buildRecipientQuery` — change sendability there.
+**Sendable in campaign X** = subscribed row in X ∧ no opt-out in force ∧ no suppression for the email ∧
+not DNC(email). The choke point for newsletters is `NewslettersController.buildRecipientQuery`, and for
+automation emails `resolveAutomationSendConsent` — change sendability there.
+
+## An unsubscribe applies to the whole organization (owner decision 2026-12-24)
+
+It replaces the older rule that a newsletter unsubscribe ended one campaign's subscription.
+
+- **What it stops:** every newsletter and automation email of the tenant, from every campaign, including
+  campaigns created later. Not receipts, sign-in emails or form confirmations. The contact stays.
+- **Where:** `lib/email-opt-outs.repo.ts` (`EmailOptOutsRepo`). One row per
+  address and person; it matches a person by address OR person id. In force while `resubscribed_at` is null.
+  `record` also sets all of the person's subscribed and pending rows to 'unsubscribed', and keeps
+  `consent_at` and `consent_source`.
+- **Every query that selects, counts or shows subscribers must check it:** `.where(personNotOptedOut())` or
+  `personOptedOut()` in a query on `persons`, `findActive` for one person. A `campaign_subscriptions` row
+  that says 'subscribed' is not enough. Used by newsletter recipients, automation consent, the billing count,
+  the people grid and lists (`PERSON_SUBSCRIPTION_STATUS_SQL`), the lapsed-supporter scan and `copySubscribed`.
+- **It survives** an edited address, a merge (`combine`), and a deleted contact who is imported again. A
+  trigger on `persons` (`keep_email_opt_out`) does the first and the last.
+- **Who can end it:** only the person. With the link in a confirmation email
+  (`modules/campaigns/subscription-confirmation.ts`), or by turning a newsletter on in the donor portal. Both
+  subscribe one campaign; the others stay unsubscribed. A signup form and a tick at the door only queue that
+  email, because either can be given somebody else's address; the same goes for a person who is unsubscribed
+  in just that campaign. A link made before the unsubscribe does not work (`asked_at` in the token).
+- **Staff cannot end it.** `setSubscription('subscribed')` throws PRECONDITION_FAILED. Staff who set one
+  campaign to 'unsubscribed' change that campaign only, and store no opt-out.
+- **The link** is pplCRM's own signed `/api/unsubscribe/<token>` in the footer, in `{UnsubscribeUrl}` and in the
+  List-Unsubscribe header. SendGrid's own (`subscription_tracking`) is always off, because its list is shared by
+  every tenant on the same SendGrid account. See `docs/deliverability-w1-list-unsubscribe.md`.
+- **The report** counts an unsubscribe once per person, for the newsletter whose link caused it
+  (`countNewsletterUnsubscribe`).
 
 ## What office a campaign contests (nine columns, added 2026-08-02)
 
@@ -195,7 +226,8 @@ them to one in an active campaign or they open the join link of an active campai
 `support_level` rows as `source='carryover'` without clobbering existing target rows; **voting
 status never copies**; subscriptions copy only with `copy_subscriptions: true` — the UI
 (campaign-view carry-over card) puts a compliance confirmation dialog in front of that flag, and
-copied rows get `consent_source='copied'` with the original `consent_at` preserved.
+copied rows get `consent_source='copied'` with the original `consent_at` preserved. People who unsubscribed
+from the organization are skipped.
 
 ## Traps
 

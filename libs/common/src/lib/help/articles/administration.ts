@@ -445,7 +445,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         items: [
           '**Support level** records a voter’s position for this election.',
           '**Voting status** records voting intentions, advance or election day votes, or ineligibility.',
-          '**Email consent** is specific to its purpose. Check permission for each campaign. A hard bounce, spam complaint or do-not-contact flag can suppress messages across the workspace.',
+          '**Email consent** is specific to its purpose. Check permission for each campaign. When a person uses an unsubscribe link, they leave every campaign at once. A hard bounce, spam complaint or do-not-contact flag can suppress messages across the workspace.',
           '**Outreach and fundraising** records include campaign-specific newsletters, donations, forms, events and field assignments. Campaign contexts do not provide separate billing accounts.',
           '**Inbox** connections are campaign-specific. Check the active context before connecting Gmail or Microsoft mail. See [The shared inbox](/help/inbox).',
         ],

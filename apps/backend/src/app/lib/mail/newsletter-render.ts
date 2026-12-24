@@ -31,7 +31,19 @@ export interface MergeRecipient {
   firstName?: string | null;
   lastName?: string | null;
   phone?: string | null;
+  /** This recipient's own unsubscribe link, for the `{UnsubscribeUrl}` field. */
+  unsubscribeUrl?: string;
 }
+
+/** The merge field that becomes the recipient's unsubscribe link, in a footer or in the author's text. */
+export const UNSUBSCRIBE_URL_TOKEN = '{UnsubscribeUrl}';
+const UNSUBSCRIBE_URL_FIELD = 'unsubscribeurl';
+
+/**
+ * Goes before the `href` of an unsubscribe link: SendGrid then leaves the address as it is, so that an
+ * unsubscribe is not counted as a click. SendGrid documents exactly this spelling, without quotes.
+ */
+export const NO_CLICK_TRACKING = 'clicktracking=off';
 
 /** Escapes the characters that would break out of an HTML text/attribute context. */
 function escapeHtml(value: string): string {
@@ -86,9 +98,17 @@ export function injectPreheader(html: string, previewText: string | null | undef
   return preheader + html;
 }
 
+/** Links to `{UnsubscribeUrl}`. Reads the sanitizer's output, where every attribute value is in double quotes. */
+const UNSUBSCRIBE_LINK_RE = /<a\b(?=(?:[^<>"]|"[^"]*")*\shref="\s*\{UnsubscribeUrl(?:\|[^}"]*)?\}\s*")/gi;
+
+/** Keeps SendGrid from counting a click on an author's own `{UnsubscribeUrl}` link. */
+function leaveUnsubscribeLinksUntracked(html: string): string {
+  return html.replace(UNSUBSCRIBE_LINK_RE, (tag) => `${tag} ${NO_CLICK_TRACKING}`);
+}
+
 /**
  * Composes the send-time HTML transforms: sanitize, strip block data, rewrite images,
- * inject preheader.
+ * mark unsubscribe links, inject preheader.
  *
  * SECURITY (finding M4): the sanitize step was missing, which made this path asymmetric
  * with the mailbox-compose path (modules/emails/controller.ts), where tenant HTML IS
@@ -104,6 +124,7 @@ export function renderNewsletterHtml(html: string, options: { baseUrl: string; p
   let out = sanitizeEmailDocument(html);
   out = stripEditorBlockData(out);
   out = rewriteRelativeImageUrls(out, options.baseUrl);
+  out = leaveUnsubscribeLinksUntracked(out);
   out = injectPreheader(out, options.previewText);
   return out;
 }
@@ -149,7 +170,8 @@ export function htmlToPlainText(html: string): string {
     (_match, attributes: string, inner: string) => {
       const text = inner.replace(/<[^>]+>/g, '').trim();
       const url = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(attributes)?.[2]?.trim() ?? '';
-      if (!/^https?:\/\//i.test(url) || text === url) return text || url;
+      // The unsubscribe link is still a merge field here, and each recipient's address replaces it later.
+      if (!/^(?:https?:\/\/|\{UnsubscribeUrl\b)/i.test(url) || text === url) return text || url;
       return text ? `${text} (${url})` : url;
     },
   );
@@ -178,6 +200,11 @@ export function extractMergeTokens(...contents: (string | null | undefined)[]): 
   return [...byToken.values()];
 }
 
+/** Whether a merge field is the unsubscribe link. Its value is made by pplCRM and is a complete address. */
+export function isUnsubscribeUrlField(field: string): boolean {
+  return field.toLowerCase() === UNSUBSCRIBE_URL_FIELD;
+}
+
 /** Resolves a single merge field for a recipient. Returns null when the field is unknown or empty. */
 export function mergeFieldValue(field: string, recipient: MergeRecipient): string | null {
   switch (field.toLowerCase()) {
@@ -191,6 +218,8 @@ export function mergeFieldValue(field: string, recipient: MergeRecipient): strin
       return recipient.email ?? null;
     case 'phone':
       return recipient.phone ?? null;
+    case UNSUBSCRIBE_URL_FIELD:
+      return recipient.unsubscribeUrl ?? null;
     default:
       return null; // unknown field — resolved via fallback below
   }

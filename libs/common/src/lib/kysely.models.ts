@@ -37,6 +37,7 @@ export interface Models {
   campaign_person_facts: CampaignPersonFacts;
   campaign_subscriptions: CampaignSubscriptions;
   campaigns: Campaigns;
+  email_opt_outs: EmailOptOuts;
   email_suppressions: EmailSuppressions;
   households: Households;
   map_campaigns_users: MapCampaignsUsers;
@@ -265,6 +266,25 @@ interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'upd
    * permanent office context. Ignored for admins/owners (they see every campaign).
    */
   campaign_id: string | null;
+}
+
+/**
+ * Who unsubscribed from ALL email of the organization. Counts when the address or the person matches,
+ * and overrides every row in CampaignSubscriptions. Read and written through EmailOptOutsRepo.
+ */
+interface EmailOptOuts {
+  id: Generated<string>;
+  tenant_id: string;
+  /** Lowercase. */
+  email: string;
+  /** NULL when the contact was deleted, or was never known. */
+  person_id: string | null;
+  /** The newsletter whose link was used. NULL for an automation email or an unknown newsletter. */
+  newsletter_id: string | null;
+  opted_out_at: Timestamp;
+  /** When the person subscribed again. NULL while the opt-out is in force. */
+  resubscribed_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
 }
 
 /** Per-campaign email CONSENT (§15). Address health lives in EmailSuppressions; DNC on Persons. */

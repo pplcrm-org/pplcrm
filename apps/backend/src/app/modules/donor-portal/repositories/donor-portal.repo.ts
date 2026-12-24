@@ -449,6 +449,19 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .executeTakeFirst();
   }
 
+  public findPersonEmail(
+    tenantId: string,
+    personId: string,
+    trx: Transaction<Models>,
+  ): Promise<Columns<'persons', 'email'> | undefined> {
+    return trx
+      .selectFrom('persons')
+      .select('email')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', personId)
+      .executeTakeFirst();
+  }
+
   /** Unsubscribe, unless already unsubscribed. Returns the number of rows changed. */
   public async markSubscriptionUnsubscribed(
     input: { tenant_id: string; campaign_id: string; person_id: string },

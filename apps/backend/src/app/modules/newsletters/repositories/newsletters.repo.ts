@@ -1,6 +1,8 @@
 import type { Insertable, SelectQueryBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
+
 import type { QueryParams } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -405,7 +407,8 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .where('persons.tenant_id', '=', tenant_id)
       .where('persons.email', 'is not', null)
       .where('persons.email', '!=', '')
-      // Sendability (§15) = subscribed in THIS campaign ∧ address not suppressed ∧ not DNC(email).
+      // Sendability (§15) = subscribed in THIS campaign ∧ not unsubscribed from the whole organization
+      // ∧ address not suppressed ∧ not DNC(email).
       // 1. Per-campaign consent: an explicit subscribed row in the newsletter's campaign.
       .where((eb) =>
         eb.exists(
@@ -418,7 +421,9 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
             .where(sql<boolean>`campaign_subscriptions.person_id = persons.id`),
         ),
       )
-      // 2. Global address health: hard bounces / spam complaints kill the address everywhere.
+      // 2. The person's own unsubscribe from all email. It overrides every campaign.
+      .where(personNotOptedOut())
+      // 3. Global address health: hard bounces / spam complaints kill the address everywhere.
       .where((eb) =>
         eb.not(
           eb.exists(
@@ -430,7 +435,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           ),
         ),
       )
-      // 3. Person-level do-not-contact (null channel list = all channels).
+      // 4. Person-level do-not-contact (null channel list = all channels).
       .where(
         sql<boolean>`NOT (persons.do_not_contact AND (persons.do_not_contact_channels IS NULL OR 'email' = ANY(persons.do_not_contact_channels)))`,
       );

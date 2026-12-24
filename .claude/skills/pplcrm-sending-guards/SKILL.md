@@ -310,7 +310,7 @@ paused, logged once per tenant per tick as `[plan-gate]`), so a downgrade actual
 automations. The workflow `send_email` step then checks the step's engagement condition
 (`config.send_condition`, evaluated against the previous email run's `opened_at`/`clicked_at` —
 unmet → `skipped` run), consent via `modules/workflows/automation-consent.ts` (suppressed / DNC /
-unsubscribed-from-all-campaigns → run recorded as `skipped`, not failed), checks
+unsubscribed from the organization or from all campaigns → run recorded as `skipped`, not failed), checks
 `assertTenantSendingNotBlocked` (blocked → enrollment deferred 1h, not advanced), the identity
 gates — `hasVerifiedSendingDomain` and, on Free, phone verification (`needsPhoneVerification` →
 `AUTOMATION_PHONE_UNVERIFIED_MESSAGE`); either missing → failed run with the fix named — and the
@@ -331,9 +331,11 @@ step inserts its `workflow_runs` row first, then enqueues `send-automation-email
 writes bounce/complaint suppressions. Workflow-level `exit_conditions` (jsonb string[] —
 donated / opened_any_email / clicked_any_email) end an enrollment early (`status='exited'`,
 run row `step_kind='exit'`). Automation emails carry a per-recipient HMAC unsubscribe link
-(`modules/newsletters/unsubscribe-token.ts` → public `GET /api/unsubscribe/:token`, which flips
-all the person's `campaign_subscriptions` to unsubscribed) in a server-appended footer
-(`buildAutomationFooter`; SendGrid subscription tracking disabled for these sends).
+(`modules/newsletters/unsubscribe-token.ts` → public `/api/unsubscribe/:token`; GET shows a page, POST
+stores the organization-wide opt-out) in a server-appended footer (`buildAutomationFooter`). Newsletters
+use the same link, one per recipient. SendGrid's own subscription tracking is off for every send, including
+tests: its list is shared by all tenants on one SendGrid account. Unsubscribe links carry
+`clicktracking=off`, so that an unsubscribe is not counted as a click. See `pplcrm-campaigns`.
 
 **Scheduled newsletters:** `process_scheduled_newsletters` (5-min cron,
 `jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through

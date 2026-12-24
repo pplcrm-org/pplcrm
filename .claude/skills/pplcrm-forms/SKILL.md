@@ -235,8 +235,12 @@ the non-obvious traps below explain the mechanics.
 - **Submissions write consent into `campaign_subscriptions` for the FORM's campaign**, not the
   legacy `persons.opt_in_status` (dropped 2026-07-15 migration). Double opt-in → `status='pending'`;
   the confirm link flips every pending row for the person to `subscribed` (allowed even if the
-  campaign was archived meanwhile). An existing row — including a deliberate `unsubscribed` —
-  wins over a re-submit (`ON CONFLICT DO NOTHING`).
+  campaign was archived meanwhile). An existing row wins over a re-submit (`ON CONFLICT DO NOTHING`).
+- **Someone who unsubscribed is never subscribed by a submission** (owner decision 2026-12-24): anybody can
+  type somebody else's address. `recordFormConsent` then stores nothing and queues the confirmation email, also
+  when double opt-in is off, within the daily limit of `maySendConfirmationLink` (a trusted API key does not
+  bypass it here). The click subscribes only the campaign of that form and ends the organization-wide opt-out,
+  unless the person unsubscribed after the link was made. The response to the visitor is the same for everybody.
 - Donation-form submits no longer apply a `donor` tag: donor is DERIVED from the donations table.
 - The forms grid filters by the active context (`options.campaignId` → web-forms repo).
   See `pplcrm-campaigns` for the full contexts model.

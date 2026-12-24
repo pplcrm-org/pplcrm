@@ -3,8 +3,12 @@ import { sql } from 'kysely';
 
 import type { WorkflowMessageClass, WorkflowTriggerType } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { EmailOptOutsRepo, personOptedOut } from '../../lib/email-opt-outs.repo';
 
 type Db = Kysely<Models> | Transaction<Models>;
+
+const optOuts = new EmailOptOutsRepo();
+const UNSUBSCRIBED_REASON = 'Contact has unsubscribed from your emails';
 
 export type AutomationSendConsent = { ok: true } | { ok: false; reason: string };
 
@@ -27,13 +31,14 @@ const GOODBYE_TRIGGER: WorkflowTriggerType = 'new_unsubscriber';
 /**
  * May an automation `send_email` step email this person? Automations aren't campaign-scoped
  * (workflows has no campaign_id), so this is the workflow analogue of the newsletter
- * sendability triad (NewslettersController.buildRecipientQuery). Both classes share the first
- * two checks; the third branches on the automation's message class:
+ * sendability rule (NewslettersController.buildRecipientQuery). Both classes share the first
+ * three checks; the fourth branches on the automation's message class:
  *  1. Address suppressed (hard bounce / spam complaint) → never.
  *  2. Person is do-not-contact for email → never. The same when the address is the SECOND address of
  *     somebody who is: a volunteer link or a public form matches people on their first address only,
  *     so such a person is on file twice once they sign up with the second one.
- *  3. 'relationship' (operational mail triggered by the recipient's own action): a person with
+ *  3. Person or address unsubscribed from all email of the organization → never.
+ *  4. 'relationship' (operational mail triggered by the recipient's own action): a person with
  *     subscription rows and NONE subscribed has unsubscribed → skip; a person with NO rows at
  *     all is allowed — they never joined the newsletter and this is not newsletter mail — unless
  *     the address is the second address of somebody who has unsubscribed.
@@ -41,7 +46,7 @@ const GOODBYE_TRIGGER: WorkflowTriggerType = 'new_unsubscriber';
  *     rows, or rows with none subscribed, → skip. This is what stops automations being used
  *     as a consent-free newsletter channel.
  *
- * One deliberate exception to rule 3 exists — see `goodbyeCarveOutApplies`.
+ * One deliberate exception to rules 3 and 4 exists — see `goodbyeCarveOutApplies`.
  */
 export async function resolveAutomationSendConsent(
   db: Db,
@@ -68,6 +73,12 @@ export async function resolveAutomationSendConsent(
     .executeTakeFirst();
   if (dnc) return { ok: false, reason: 'Contact is marked do-not-contact for email' };
 
+  if (await optOuts.findActive({ tenant_id: tenantId, person_id: person.id, email }, db)) {
+    const isGoodbye =
+      messageClass === 'relationship' && (await goodbyeCarveOutApplies(db, tenantId, person.id, context));
+    return isGoodbye ? { ok: true } : { ok: false, reason: UNSUBSCRIBED_REASON };
+  }
+
   const subscriptions = await db
     .selectFrom('campaign_subscriptions')
     .select(['status'])
@@ -82,7 +93,7 @@ export async function resolveAutomationSendConsent(
         if (await goodbyeCarveOutApplies(db, tenantId, person.id, context)) {
           return { ok: true };
         }
-        return { ok: false, reason: 'Contact has unsubscribed from your emails' };
+        return { ok: false, reason: UNSUBSCRIBED_REASON };
       }
       if (subscriptions.length === 0 && (await isSecondAddressOfUnsubscribed(db, tenantId, person.id, email))) {
         return { ok: false, reason: 'This address belongs to a contact who has unsubscribed from your emails' };
@@ -94,7 +105,7 @@ export async function resolveAutomationSendConsent(
           ok: false,
           reason:
             subscriptions.length > 0
-              ? 'Contact has unsubscribed from your emails'
+              ? UNSUBSCRIBED_REASON
               : 'Marketing automations only email subscribed contacts — this contact has never subscribed',
         };
       }
@@ -106,7 +117,10 @@ export async function resolveAutomationSendConsent(
   }
 }
 
-/** Whether another person has this as their second address and has subscription rows, none subscribed. */
+/**
+ * Whether another person has this as their second address and has unsubscribed: from all email, or they
+ * have subscription rows and none is subscribed.
+ */
 async function isSecondAddressOfUnsubscribed(
   db: Db,
   tenantId: string,
@@ -119,12 +133,13 @@ async function isSecondAddressOfUnsubscribed(
     .where('persons.tenant_id', '=', tenantId)
     .where('persons.email2', '=', email)
     .where('persons.id', '!=', personId)
-    .where(({ and, exists, not, selectFrom }) => {
+    .where(({ and, exists, not, or, selectFrom }) => {
       const rows = selectFrom('campaign_subscriptions as cs')
         .select('cs.id')
         .where('cs.tenant_id', '=', tenantId)
         .whereRef('cs.person_id', '=', 'persons.id');
-      return and([exists(rows), not(exists(rows.where('cs.status', '=', 'subscribed')))]);
+      const noneSubscribed = and([exists(rows), not(exists(rows.where('cs.status', '=', 'subscribed')))]);
+      return or([personOptedOut(), noneSubscribed]);
     })
     .executeTakeFirst();
   return holder != null;
@@ -134,9 +149,9 @@ async function isSecondAddressOfUnsubscribed(
  * THE ONE PLACE THE CONSENT RULE IS DELIBERATELY RELAXED (maintainer decision, REVIEW5
  * operator question 3).
  *
- * The one-click "unsubscribe from everything" link fires the `new_unsubscriber` trigger, and the
- * state it leaves behind — subscription rows with none subscribed — is exactly what the
- * relationship rule above refuses to email. So an automation on that trigger could never send
+ * The unsubscribe link fires the `new_unsubscriber` trigger, and the state it leaves behind — an
+ * opt-out from all email, and subscription rows with none subscribed — is exactly what the
+ * rules above refuse to email. So an automation on that trigger could never send
  * the goodbye message its own trigger card offers; only its tagging/task/notify steps ran.
  * This carve-out lets such an automation send ONE last email.
  *

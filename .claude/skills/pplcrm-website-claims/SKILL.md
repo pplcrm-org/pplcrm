@@ -38,7 +38,7 @@ grep -rn "<the number or term>" apps/website/src libs/common/src/lib/billing/pla
 
 **Checks for all landing pages and feature guides (17 December 2026)**
 
-- Use `billing/subscriber-count.ts` for billing. Count contact records with a primary email, excluding Do not contact and suppression matches. Consent is a separate sending rule. Duplicates can count. Use the plan ladders for prices and the monthly email allowance. Billing is USD, converted amounts are estimates.
+- Use `billing/subscriber-count.ts` for billing. Count contact records with a primary email, excluding Do not contact, suppression matches and people who unsubscribed from the organization (`email_opt_outs`). Other consent is a separate sending rule: a contact who never subscribed, or who left one campaign, counts. Duplicates can count. Use the plan ladders for prices and the monthly email allowance. Billing is USD, converted amounts are estimates.
 - Compare `GATED_FEATURES`, `DEMO_EXCLUDED_FEATURES`, the demo guards and `auth/tenant-approval.ts`. Review precedes beta access unless auto-approved. Demo records allow exploration of paid tools but exclude API access, live connections, invitations and sending. Do not imply these tools are included in Free.
 - Use `modules/campaigns/controller.ts` (including carryOver), `org-mode.ts` and the campaigns skill. Workspaces scope records and billing. Campaign contexts share people, households, companies and tags. Keep office and election workspaces separate in all examples.
 - For `/features` and its children check the corresponding modules (persons, households, inbox, tasks, forms, newsletters, donations, receipts, volunteers, automations) and linked Help articles. Confirm plan gates separately. Keep `feature-list.ts`, route metadata and generated links aligned.
@@ -105,13 +105,15 @@ grep -rn "<the number or term>" apps/website/src libs/common/src/lib/billing/pla
 
 - The site does NOT claim SOC 2 / ISO certification; the security page explicitly disclaims
   badges. Keep it that way until an audit actually happens.
-- The site does NOT claim an RFC 8058 one-click List-Unsubscribe header, but the reason has
-  changed: **we now set the header pair ourselves** on both the newsletter and automation paths
-  (`lib/mail/newsletter-mail.service.ts`, per-recipient on each personalization). The claim is
-  still held back only because SendGrid may ALSO inject one when subscription tracking is on,
-  and the duplicate has not been checked against a live send — see
-  `docs/deliverability-w1-list-unsubscribe.md`. Once that check is clean, this gap can become a
-  real claim. The current site wording stays "a working unsubscribe link".
+- The site does NOT claim an RFC 8058 one-click List-Unsubscribe header. We set the header pair ourselves
+  on newsletters and automation emails (`lib/mail/newsletter-mail.service.ts`), and SendGrid's subscription
+  tracking is off, so it should add none. The claim is held back until the headers of a live email were
+  read once — see `docs/deliverability-w1-list-unsubscribe.md`. The current site wording stays "a working
+  unsubscribe link".
+- The site DOES claim that an unsubscribe stops all newsletters and automated emails of the organization, and
+  that only the person can subscribe again (`faq-page.ts`, `privacy-content.ts`). Source:
+  `lib/email-opt-outs.repo.ts`. The privacy policy also says that the address of a
+  person who unsubscribed is kept after their contact record is deleted.
 - Do not promise US or EU hosting until real provisioning and backups are verified.
 - Governing law is written as Ontario, Canada and the legal entity is just "pplCRM" — no
   registered entity name exists in the repo. If the business incorporates or picks a different
