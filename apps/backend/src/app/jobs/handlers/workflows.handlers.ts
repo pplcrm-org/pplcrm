@@ -31,7 +31,8 @@ import {
   remainingSendAllowance,
 } from '../../modules/newsletters/send-guards';
 import { newsletterPreflight } from '../../modules/newsletters/preflight.service';
-import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
+import { personNotOptedOut } from '../../lib/email-opt-outs.repo';
+import { unsubscribeUrlFor } from '../../modules/newsletters/unsubscribe-token';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
@@ -596,6 +597,8 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
           .where('persons.tenant_id', '=', tenantId)
           .where('persons.email', 'is not', null)
           .where('persons.email', '!=', '')
+          // An organization-wide unsubscribe overrides every subscription.
+          .where(personNotOptedOut())
           // Subscribed long enough ago that "quiet since then" is meaningful.
           .where(({ exists, selectFrom }) =>
             exists(
@@ -1153,7 +1156,12 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // An empty step must fail loudly, not fall back to a canned "this is an automated
       // message" body — a placeholder email to a real supporter damages trust.
       // Cleaned and filled in here because the delivery handler sends the payload as it is.
-      const recipient = { ...person, email: person.email };
+      const unsubscribeUrl = unsubscribeUrlFor({
+        tenantId: ctx.tenantId,
+        personId: person.id,
+        email: person.email,
+      });
+      const recipient = { ...person, email: person.email, unsubscribeUrl };
       const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
       if (!text && !html) throw new Error('This email step has no content — edit the step and add a message');
       // Uploaded images in this step are now in a sent email and must never be swept.
@@ -1254,12 +1262,6 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       if ((await remainingSendAllowance(trx, tenant, new Date())) - pendingSends < 1) {
         throw new TenantSendingBlockedError('Sending allowance exhausted for now');
       }
-
-      const unsubscribeUrl = `${env.apiUrl}/api/unsubscribe/${encodeUnsubscribeToken({
-        tenantId: ctx.tenantId,
-        personId: person.id,
-        email: person.email,
-      })}`;
 
       // Record the run BEFORE enqueueing the delivery job — the job carries the run id as a
       // SendGrid custom arg, and the event webhook stamps opens/clicks back onto this row.

@@ -48,7 +48,7 @@ function makeFakeDb(data: Record<string, unknown>) {
   const makeBuilder = (table: string): Record<string, unknown> => {
     const b: Record<string, unknown> = {};
     const chain = (): Record<string, unknown> => b;
-    for (const m of ['select', 'where', 'onConflict']) b[m] = vi.fn(chain);
+    for (const m of ['select', 'where', 'orderBy', 'limit', 'onConflict']) b[m] = vi.fn(chain);
     b['values'] = vi.fn((values: Record<string, unknown>): Record<string, unknown> => {
       inserts.push({ table, values });
       return b;

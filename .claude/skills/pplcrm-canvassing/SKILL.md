@@ -609,7 +609,10 @@ of an archived campaign; they open again if the campaign is unarchived.
   `set_dnc` → `persons.do_not_contact`; contact capture fills blanks only (an email
   that already belongs to another person goes to `email2`); a survey recorded before
   the stored fact (`recorded_at`) does not overwrite it;
-  `subscribe` → `campaign_subscriptions` with `consent_source='canvass'`;
+  `subscribe` → `campaign_subscriptions` with `consent_source='canvass'`; for a person who
+  unsubscribed (from all email, or from this campaign) it only queues the confirmation email, and
+  the ack carries a warning for the volunteer. Only a new tick made after the unsubscribe does that,
+  not a repeated one (`mayAskToConfirm`, `subscription-confirmation.ts`);
   `wants_volunteer` → sets `persons.volunteer_status = 'prospective'` when it is
   NULL (first-class status, §15 — not a tag; + 'added at door' tag on person_create);
   `senior` → `persons.senior`, two transitions only (see "Two person columns the

@@ -150,13 +150,20 @@ export class PersonCampaignFacts {
   protected readonly suppressed = computed(() => (this.consent()?.suppressions.length ?? 0) > 0);
 
   /**
+   * When the person unsubscribed from all email of the organization, or null. It outweighs the status in
+   * every campaign, and only the person can end it.
+   */
+  protected readonly optedOutAt = computed(() => this.consent()?.opted_out_at ?? null);
+
+  /**
    * One honest, derived sendability state for the active context (§15):
-   * subscribed in this campaign ∧ address healthy ∧ not DNC(email).
+   * not unsubscribed from all email ∧ subscribed in this campaign ∧ address healthy ∧ not DNC(email).
    */
   protected readonly sendState = computed<{ label: string; tone: 'ok' | 'warn' | 'muted' }>(() => {
     if (this.loadFailed()) return { label: 'Could not be loaded', tone: 'warn' };
     if (!this.hasEmail()) return { label: 'No email address', tone: 'muted' };
     if (this.doNotContact()) return { label: 'Do not contact', tone: 'warn' };
+    if (this.optedOutAt()) return { label: 'Unsubscribed from all email', tone: 'warn' };
     const sub = this.activeSubscription();
     if (!sub) return { label: 'Never asked', tone: 'muted' };
     if (sub.status === 'pending') return { label: 'Awaiting opt-in confirmation', tone: 'muted' };

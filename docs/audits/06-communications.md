@@ -192,6 +192,8 @@ Spam; picture parts without a file name; the format of pictures in outgoing inbo
 
 ### A06-9 The footer link may put an address on SendGrid's own unsubscribe list, which is wider than one campaign
 
+> Repaired after this audit (2026-12-24, branch `feat/organization-wide-unsubscribe`). See `16-verified-findings.md`.
+
 - **Severity:** P2. **Status:** suspected. Unproven link: how SendGrid applies its list; nothing was tested against it. Not known before.
 - **Where:** `BE/lib/mail/newsletter-mail.service.ts:234-240`; `docs/deliverability-w1-list-unsubscribe.md`.
 - **What happens:** Newsletters use SendGrid's subscription tracking for the footer link. As SendGrid documents it, a click there adds

@@ -180,6 +180,9 @@ export class CompanionResultsService extends CanvassingService {
     const acks: CompanionOpAck[] = [];
     for (const op of ops) {
       try {
+        const mayAskToConfirm =
+          op.type === 'survey' &&
+          (await this.sideEffects.mayAskToConfirm({ tenant_id, turf_id, survey: op.payload, op_id: op.op_id }));
         const ack = await this.knocks.transaction().execute(async (trx) => {
           // Idempotency ledger: a conflict means this op already applied.
           const claimed = await trx
@@ -201,6 +204,7 @@ export class CompanionResultsService extends CanvassingService {
             actor: assignment.created_by,
             canvasser_name: canvasserName,
             volunteer_person_id: assignment.volunteer_person_id != null ? String(assignment.volunteer_person_id) : null,
+            may_ask_to_confirm: mayAskToConfirm,
           });
           await this.rememberOpResult(trx, tenant_id, op.op_id, ack);
           return ack;
@@ -288,6 +292,7 @@ export class CompanionResultsService extends CanvassingService {
       actor: string;
       canvasser_name: string;
       volunteer_person_id: string | null;
+      may_ask_to_confirm: boolean;
     },
   ): Promise<CompanionOpAck> {
     const { op, tenant_id, turf_id, turf_mode, actor, canvasser_name, volunteer_person_id } = input;
@@ -378,6 +383,7 @@ export class CompanionResultsService extends CanvassingService {
           survey: p,
           op_id: op.op_id,
           recorded_at: knockedAt,
+          may_ask_to_confirm: input.may_ask_to_confirm,
         });
         // The history adds the note and issues when it is read, by this id, for those who may see them.
         const logged = { outcome: 'conversation', response: p.support ?? null, op_id: op.op_id };

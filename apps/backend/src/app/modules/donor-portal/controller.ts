@@ -9,6 +9,7 @@ import { DonationsService } from '../donations/services/donations.service';
 import { HouseholdsService } from '../households/services/households.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledge-change-mail';
+import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { PortalLinksRepo, type MintedPortalLink, type ResolvedPortalLink } from './repositories/portal-links.repo';
 import { publicOrgName } from '../../lib/public-tenant';
@@ -82,6 +83,7 @@ function assertAmountCanChange(status: string): void {
 export class DonorPortalController {
   private readonly linksRepo = new PortalLinksRepo();
   private readonly repo = new DonorPortalRepo();
+  private readonly optOuts = new EmailOptOutsRepo();
   private readonly donations = new DonationsService();
 
   public resolveToken(token: string): Promise<ResolvedPortalLink | null> {
@@ -154,6 +156,8 @@ export class DonorPortalController {
     const suppressed = person.email
       ? await this.repo.findEmailSuppression(tenant_id, String(person.email).trim().toLowerCase())
       : undefined;
+    // Overrides every campaign's own status, as it does when an email is sent.
+    const optedOut = await this.optOuts.findActive({ tenant_id, person_id, email: person.email });
 
     const yardSign =
       householdId && householdId !== placeholderId
@@ -198,7 +202,7 @@ export class DonorPortalController {
       subscriptions: subscriptions.map((s) => ({
         campaign_id: String(s.campaign_id),
         campaign_name: String(s.campaign_name),
-        status: String(s.status),
+        status: optedOut ? 'unsubscribed' : String(s.status),
       })),
       email_suppressed: !!suppressed,
       volunteer_interest: person.volunteer_status != null,
@@ -654,6 +658,10 @@ export class DonorPortalController {
 
   // ── Email preferences ───────────────────────────────────────────────────────
 
+  /**
+   * The donor turns one newsletter on or off. Turning one on is their own action, so it also ends an
+   * unsubscribe from all email; the other newsletters then stay off. Turning one off changes that one only.
+   */
   public async setSubscription(
     link: ResolvedPortalLink,
     campaignId: string,
@@ -666,6 +674,13 @@ export class DonorPortalController {
     if (!existing) return null;
 
     await this.repo.transaction().execute(async (trx) => {
+      if (status === 'subscribed') {
+        const person = await this.repo.findPersonEmail(link.tenant_id, link.person_id, trx);
+        await this.optOuts.end(
+          { tenant_id: link.tenant_id, person_id: link.person_id, email: person?.email ?? '' },
+          trx,
+        );
+      }
       const changedRows =
         status === 'unsubscribed'
           ? await this.repo.markSubscriptionUnsubscribed(subscription, trx)

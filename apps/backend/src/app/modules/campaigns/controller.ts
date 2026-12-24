@@ -20,7 +20,7 @@ import {
   isPrivilegedRole,
 } from '../../../../../../libs/common/src';
 
-import { BadRequestError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
 import { loadBoundarySets } from '../../lib/gis/boundary-store';
@@ -38,6 +38,7 @@ import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.re
 import { personActivityLabel } from '../../lib/person-activity-label';
 import { CampaignSubscriptionsRepo } from './repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from './repositories/campaigns.repo';
+import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 
 /**
@@ -95,6 +96,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
   private readonly profilesRepo = new UserProfiles();
   private readonly factsRepo = new CampaignPersonFactsRepo();
   private readonly subsRepo = new CampaignSubscriptionsRepo();
+  private readonly optOuts = new EmailOptOutsRepo();
   private readonly areasRepo = new CampaignAreasRepo();
 
   constructor() {
@@ -568,8 +570,11 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
   /**
    * Staff subscribe/unsubscribe for one campaign (§15). Manual consent — forms
-   * and SendGrid events write through their own paths. Fires the same
+   * and unsubscribe links write through their own paths. Fires the same
    * new_subscriber / new_unsubscriber automations the legacy tags used to.
+   *
+   * Changes this one campaign only. A person who unsubscribed from all email of the
+   * organization cannot be subscribed here: only they can undo that themselves.
    */
   public async setSubscription(input: SetCampaignSubscriptionType, auth: IAuthKeyPayload) {
     await this.getRepo().assertWritable({ tenant_id: auth.tenant_id, campaign_id: input.campaign_id });
@@ -590,6 +595,11 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       user_id: auth.user_id,
     } as const;
     const result = await this.subsRepo.transaction().execute(async (trx) => {
+      if (input.status !== 'unsubscribed' && (await this.optOuts.findActive(subscription, trx))) {
+        throw new PreconditionFailedError(
+          'This person unsubscribed from all your emails, so you cannot subscribe them. They can subscribe again themselves: ask them to fill in one of your signup forms and open the link in the email they get.',
+        );
+      }
       const changed = await this.subsRepo.setStatus({ ...subscription, only_if_changed: true }, trx);
       // The person had this status already: the row records that staff confirmed it, and nothing starts.
       if (!changed) return this.subsRepo.setStatus(subscription, trx);
@@ -637,7 +647,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
   /**
    * The person page's consent panel: per-campaign subscription rows plus the
-   * global layers (address suppressions + DNC) needed to derive sendability.
+   * global layers (unsubscribed from everything, address suppressions, DNC) needed to derive sendability.
    */
   public async getPersonSubscriptions(personId: string, auth: IAuthKeyPayload) {
     const person = await this.subsRepo.findPersonContactFlags({ tenant_id: auth.tenant_id, person_id: personId });
@@ -650,8 +660,15 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     const suppressions = person.email
       ? await this.subsRepo.getSuppressions({ tenant_id: auth.tenant_id, email: person.email })
       : [];
+    const optOut = await this.optOuts.findActive({
+      tenant_id: auth.tenant_id,
+      person_id: personId,
+      email: person.email,
+    });
     return {
       email: person.email,
+      /** When the person unsubscribed from all email of the organization; null when they did not. */
+      opted_out_at: optOut?.opted_out_at ?? null,
       do_not_contact: person.do_not_contact,
       do_not_contact_channels: person.do_not_contact_channels,
       subscriptions,

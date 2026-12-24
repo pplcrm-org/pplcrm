@@ -27,7 +27,7 @@ export const COMPARISONS: readonly Comparison[] = [
     source: 'https://mailchimp.com/help/about-your-contacts/',
     alternative:
       'Mailchimp counts subscribed, unsubscribed and non-subscribed contacts towards monthly marketing contact limits. Archived and cleaned contacts are excluded. Legacy plans may differ.',
-    crm: 'We count contacts with a primary email address, excluding suppressed addresses and anyone marked “Do not contact”. Even people who haven’t opted in can count.',
+    crm: 'We count contacts with a primary email address, excluding suppressed addresses, people who unsubscribed from all your emails and anyone marked “Do not contact”. Even people who haven’t opted in can count.',
     path: '/pricing',
     link: 'Calculate your plan',
   },

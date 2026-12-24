@@ -2,13 +2,15 @@ import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 /**
  * Per-campaign email consent (§15). One row per (campaign, person); no row means
- * "never asked" (not sendable). Address health (bounces/spam) lives in
- * email_suppressions; the person-level DNC flag lives on persons — sendability
- * is the AND of all three, computed where recipients are selected.
+ * "never asked" (not sendable). An unsubscribe from all email of the organization
+ * lives in email_opt_outs (see EmailOptOutsRepo) and overrides every row here; address
+ * health (bounces/spam) lives in email_suppressions; the person-level DNC flag lives on
+ * persons — sendability is the AND of all four, computed where recipients are selected.
  */
 export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscriptions'> {
   constructor() {
@@ -19,9 +21,9 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
    * Write one person's consent for one campaign. Returns the stored row.
    *
    * With `recorded_at`, the consent was given earlier than now (at a door, on a phone without signal).
-   * It is then dated to that moment, and it changes nothing when the person is subscribed already or
-   * has unsubscribed at that moment or later. Nothing is returned in that case, so a returned row means
-   * that the person was not subscribed before and is now.
+   * It is then dated to that moment, and it changes nothing when the person is subscribed already or has
+   * unsubscribed. Nothing is returned in that case, so a returned row means that the person was not
+   * subscribed before and is now.
    *
    * With `only_if_changed`, a row that has this status already is left as it is and nothing is returned.
    */
@@ -77,71 +79,10 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
           return input.only_if_changed ? update.where('campaign_subscriptions.status', '!=', input.status) : update;
         }
         // In the statement itself, so that an unsubscribe at the same moment cannot slip past it.
-        return update.where((eb) =>
-          eb.or([
-            eb('campaign_subscriptions.status', 'not in', ['subscribed', 'unsubscribed']),
-            eb.and([
-              eb('campaign_subscriptions.status', '=', 'unsubscribed'),
-              eb(
-                eb.fn.coalesce('campaign_subscriptions.unsubscribed_at', 'campaign_subscriptions.updated_at'),
-                '<',
-                recordedAt,
-              ),
-            ]),
-          ]),
-        );
+        return update.where('campaign_subscriptions.status', 'not in', ['subscribed', 'unsubscribed']);
       })
       .returningAll()
       .executeTakeFirst();
-  }
-
-  /** Confirm a double opt-in: every pending row for this person becomes subscribed. */
-  public async confirmPending(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
-    const now = new Date();
-    return this.getUpdate(trx)
-      .set({ status: 'subscribed', consent_at: now, updated_at: now })
-      .where('tenant_id', '=', input.tenant_id)
-      .where('person_id', '=', input.person_id)
-      .where('status', '=', 'pending')
-      .execute();
-  }
-
-  /**
-   * SendGrid unsubscribe: scoped to the campaign whose newsletter carried the link. Returns the ids of
-   * the people whose consent changed.
-   *
-   * Newsletters go to `persons.email`, while the `email` on a consent row is the address as it was
-   * when consent was recorded. The event is therefore matched on either one, ignoring case; matching
-   * only the recorded address missed anyone whose address had been edited since.
-   */
-  public async unsubscribeByEmail(
-    input: { tenant_id: string; campaign_id: string; email: string },
-    trx?: Transaction<Models>,
-  ): Promise<string[]> {
-    const now = new Date();
-    const address = input.email.trim().toLowerCase();
-    const changed = await this.getUpdate(trx)
-      .set({ status: 'unsubscribed', unsubscribed_at: now, updated_at: now })
-      .where('tenant_id', '=', input.tenant_id)
-      .where('campaign_id', '=', input.campaign_id)
-      .where((eb) =>
-        eb.or([
-          eb('email', '=', address),
-          eb(
-            'person_id',
-            'in',
-            eb
-              .selectFrom('persons')
-              .select('persons.id')
-              .where('persons.tenant_id', '=', input.tenant_id)
-              .where('persons.email', '=', address),
-          ),
-        ]),
-      )
-      .where('status', '!=', 'unsubscribed')
-      .returning('person_id')
-      .execute();
-    return [...new Set(changed.map((row) => String(row.person_id)))];
   }
 
   /** One person's consent rows across campaigns, with campaign labels (person page panel). */
@@ -205,7 +146,8 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
 
   /**
    * Copy every `subscribed` row from one campaign to another as `copied` consent, keeping the
-   * original consent time. A person the target campaign already has a row for is left as is.
+   * original consent time. A person the target campaign already has a row for is left as is, and one who
+   * unsubscribed from all email of the organization is skipped.
    * Returns the number of rows inserted.
    */
   public async copySubscribed(
@@ -216,12 +158,14 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
             INSERT INTO campaign_subscriptions
               (tenant_id, campaign_id, person_id, createdby_id, updatedby_id,
                email, status, consent_source, consent_at)
-            SELECT tenant_id, ${input.target_campaign_id}, person_id, ${input.user_id}, ${input.user_id},
-                   email, 'subscribed', 'copied', consent_at
-            FROM campaign_subscriptions
-            WHERE tenant_id = ${input.tenant_id}
-              AND campaign_id = ${input.source_campaign_id}
-              AND status = 'subscribed'
+            SELECT cs.tenant_id, ${input.target_campaign_id}, cs.person_id, ${input.user_id}, ${input.user_id},
+                   cs.email, 'subscribed', 'copied', cs.consent_at
+            FROM campaign_subscriptions cs
+            JOIN persons ON persons.id = cs.person_id AND persons.tenant_id = cs.tenant_id
+            WHERE cs.tenant_id = ${input.tenant_id}
+              AND cs.campaign_id = ${input.source_campaign_id}
+              AND cs.status = 'subscribed'
+              AND ${personNotOptedOut()}
             ON CONFLICT (tenant_id, campaign_id, person_id) DO NOTHING
             RETURNING id
           `.execute(trx);

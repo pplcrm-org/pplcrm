@@ -11,7 +11,7 @@ export const PRIVACY_DOC: LegalDoc = {
   title: 'Privacy policy',
   intro:
     'What we collect, why, where it lives, and the things we will never do with it. Written to be read, not skimmed past.',
-  updated: 'December 23, 2026',
+  updated: 'December 24, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -187,7 +187,7 @@ export const PRIVACY_DOC: LegalDoc = {
         '**Sessions** expire after 24 hours, or 30 days if you chose “remember me”. Volunteer device sessions expire after 30 days.',
         '**Turf copies on volunteers’ phones.** While a volunteer canvasses or delivers, their phone’s browser stores one copy of the open turf, with names, addresses and door history, so the app works with no signal. The app deletes it when the shift ends or access is refused. It does not open a copy that is 24 hours old, and deletes it then or the next time the app is opened. Results that have not been sent stay on the phone until they are sent or the volunteer discards them.',
         '**Donor giving-page links** expire 365 days after they are sent and are stored hashed. An organization can revoke a donor’s links at any time; expired and revoked link records are purged 90 days later.',
-        '**Suppression records** (unsubscribes, bounces, complaints) are kept while a workspace is active, because keeping them is what honors the opt-out.',
+        '**Suppression records** (unsubscribes, bounces, complaints) are kept while a workspace is active, because keeping them is what honors the opt-out. This includes the email address of a person who unsubscribed, also after their contact record is deleted, so that they are not emailed again if the organization imports them later.',
         '**Billing records** are kept as long as tax and accounting law requires.',
       ],
     },
@@ -237,7 +237,7 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'If a constituency office, campaign, non-profit or church that uses pplCRM holds your information, that organization decides why and how it is used, and your request is theirs to answer: contact them directly to access, correct or delete your record, or to opt out of contact. Every newsletter sent through pplCRM carries the sender’s name, postal address and a working unsubscribe link, and unsubscribes are honored automatically across all future sends. If you contact us instead, we will forward your request to the organization and help them fulfill it.',
+      text: 'If a constituency office, campaign, non-profit or church that uses pplCRM holds your information, that organization decides why and how it is used, and your request is theirs to answer: contact them directly to access, correct or delete your record, or to opt out of contact. Every newsletter sent through pplCRM carries the sender’s name, postal address and a working unsubscribe link. Using it stops all newsletters and automated emails of that organization, and only you can subscribe again. If you contact us instead, we will forward your request to the organization and help them fulfill it.',
     },
     {
       kind: 'h2',

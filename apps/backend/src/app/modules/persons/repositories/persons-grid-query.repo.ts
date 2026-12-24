@@ -18,6 +18,7 @@ import {
   seatStatusSelect,
   referencesElectoralAreas,
 } from '../../households/electoral-areas';
+import { PERSON_OPTED_OUT_SQL } from '../../../lib/email-opt-outs.repo';
 import {
   PERSON_STATS_RULE_FIELDS,
   personStatsLateral,
@@ -93,6 +94,13 @@ export const PERSON_ADDRESS_SQL = `concat_ws(', ',
   ), ''),
   nullif(btrim(households.city), ''))`;
 
+/**
+ * The subscription status in the query's campaign. A person who unsubscribed from all email of the
+ * organization is 'unsubscribed' in every campaign, also in one that has no row for them. NULL means
+ * that the campaign never had their consent.
+ */
+const PERSON_SUBSCRIPTION_STATUS_SQL = `CASE WHEN ${PERSON_OPTED_OUT_SQL} THEN 'unsubscribed' ELSE csub.status END`;
+
 /** Grid column → the database column its filter compares. */
 const PERSON_TEXT_FILTER_COLUMNS: Readonly<Record<string, string>> = {
   first_name: 'persons.first_name',
@@ -165,8 +173,6 @@ function idsOnlySortRef(resolved: string, areaSetFields: ReadonlySet<string>): s
       return 'cpf.support_level';
     case 'voting_status':
       return 'cpf.voting_status';
-    case 'subscription_status':
-      return 'csub.status';
     case 'electoral_area':
       return 'hd_areas.electoral_area';
     case 'any_electoral_area':
@@ -410,7 +416,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         deceased: { col: '(persons.deceased_at IS NOT NULL)::text', isCast: true },
         // Campaign-scoped facts — resolved against options.campaignId above, so
         // a rule on these means "in the context this query is running in".
-        subscription_status: { col: 'csub.status' },
+        subscription_status: { col: PERSON_SUBSCRIPTION_STATUS_SQL, isCast: true },
         support_level: { col: 'cpf.support_level' },
         voting_status: { col: 'cpf.voting_status' },
         // Booleans have to go through a text cast for the ILIKE-based operators;
@@ -482,6 +488,12 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
           sortTerms.push({ ref, groupBy, dir: term.sort });
           continue;
         }
+        if (resolved === 'subscription_status') {
+          // Reads csub.status, and otherwise only columns of `persons`.
+          const ref = sql.raw(PERSON_SUBSCRIPTION_STATUS_SQL);
+          sortTerms.push({ ref, groupBy: ['csub.status'], dir: term.sort });
+          continue;
+        }
         const ref = idsOnlySortRef(resolved, areaSetFields);
         if (ref != null) sortTerms.push({ ref, groupBy: [ref], dir: term.sort });
       }
@@ -535,7 +547,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'persons.do_not_contact',
         'persons.deceased_at',
         'persons.senior',
-        'csub.status as subscription_status',
+        sql.raw<string | null>(PERSON_SUBSCRIPTION_STATUS_SQL).as('subscription_status'),
         // Selected as well as filtered on, because the list builder's live preview evaluates the
         // same rules client-side against these rows (see the pplcrm-lists skill).
         'hd_areas.electoral_area',
