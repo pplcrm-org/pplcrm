@@ -44,3 +44,11 @@ export class OutsideServiceError extends Error {
     this.name = 'OutsideServiceError';
   }
 }
+
+/**
+ * Whether a job stopped because an outside service failed for now. The mail service also runs inside
+ * requests, so it throws an error with a safe message and puts the `OutsideServiceError` in its `cause`.
+ */
+export function isOutsideServiceFailure(err: unknown): boolean {
+  return err instanceof OutsideServiceError || (err instanceof Error && err.cause instanceof OutsideServiceError);
+}

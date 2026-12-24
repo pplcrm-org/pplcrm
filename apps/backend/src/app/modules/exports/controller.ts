@@ -107,26 +107,22 @@ export class ExportsController {
     const fileName = input.fileName?.trim() || `${entityKey}-export-${ts}.csv`;
     const columns = Array.isArray(input.columns) && input.columns.length ? input.columns : null;
 
-    const exportRecord = await this.repo.create({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entity: entityKey,
-      file_name: fileName,
-      columns,
+    const owner = { tenant_id: auth.tenant_id, user_id: auth.user_id, entity: entityKey, file_name: fileName, columns };
+    const exportRecord = await this.repo.db.transaction().execute(async (trx) => {
+      const record = await this.repo.create(owner, trx);
+      await this.repo.enqueueExportCsvJob(
+        {
+          ...owner,
+          export_id: String(record.id),
+          table,
+          options: input.options ?? {},
+          selected_ids: input.selectedIds ?? null,
+        },
+        trx,
+      );
+      return record;
     });
-
     const exportId = String(exportRecord.id);
-
-    await this.repo.enqueueExportCsvJob({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      export_id: exportId,
-      entity: entityKey,
-      table,
-      options: input.options ?? {},
-      columns,
-      file_name: fileName,
-    });
 
     return {
       id: exportId,

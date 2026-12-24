@@ -16,7 +16,11 @@ import { logger } from '../../logger';
  * schema change. An event is stale when a row with `status = 'processed'`, a type in the same
  * family, and the same `data.object.id` exists with a strictly greater `created`.
  *
- * This intentionally covers only events about the same Stripe object. It does NOT order across
+ * One family names its object differently: a `refund.failed` event is about the refund and holds the
+ * charge's id in `data.object.charge`. It makes an older `charge.refunded` for that charge out of
+ * date, because handling the failure stored the charge's refund total as Stripe gave it then.
+ *
+ * Otherwise this covers only events about the same Stripe object. It does NOT order across
  * object types (e.g. an `invoice.payment_failed` vs a `customer.subscription.updated` for the
  * same subscription) — those carry different object ids and different state, and cross-type
  * ordering has no correct answer from `created` alone.
@@ -28,16 +32,20 @@ const INVOICE_OUTCOME_TYPES = ['invoice.paid', 'invoice.payment_succeeded', 'inv
 const DISPUTE_TYPES = ['charge.dispute.created', 'charge.dispute.closed'];
 /** Events that mark a gift disputed. Out of date once a newer one of DISPUTE_TYPES was processed. */
 const DISPUTE_OPENED_TYPES = ['charge.dispute.created', 'charge.dispute.funds_withdrawn'];
+const REFUND_FAILED_TYPE = 'refund.failed';
 const SUBSCRIPTION_TYPE_PREFIX = 'customer.subscription.';
+
+type Superseding = { prefix: string } | { types: string[] } | { typeNamingCharge: string };
 
 /**
  * Which event types can supersede the given one, or null when the event must always be applied.
  * `invoice.payment_succeeded` is deliberately absent: it records money and must never be skipped.
  */
-function supersedingTypes(eventType: string): { prefix: string } | { types: string[] } | null {
+function supersedingTypes(eventType: string): Superseding | null {
   if (eventType.startsWith(SUBSCRIPTION_TYPE_PREFIX)) return { prefix: SUBSCRIPTION_TYPE_PREFIX };
   if (eventType === 'invoice.payment_failed') return { types: INVOICE_OUTCOME_TYPES };
   if (DISPUTE_OPENED_TYPES.includes(eventType)) return { types: DISPUTE_TYPES };
+  if (eventType === 'charge.refunded') return { typeNamingCharge: REFUND_FAILED_TYPE };
   return null;
 }
 
@@ -69,13 +77,16 @@ export async function isStaleStripeEvent(
     .selectFrom('webhook_events')
     .select('id')
     .where('status', '=', 'processed')
-    .where(sql<boolean>`payload -> 'data' -> 'object' ->> 'id' = ${opts.objectId}`)
+    .where(
+      'typeNamingCharge' in superseding
+        ? sql<boolean>`payload -> 'data' -> 'object' ->> 'charge' = ${opts.objectId}`
+        : sql<boolean>`payload -> 'data' -> 'object' ->> 'id' = ${opts.objectId}`,
+    )
     .where(sql<boolean>`(payload ->> 'created')::bigint > ${opts.createdUnix}`)
     .limit(1);
-  query =
-    'prefix' in superseding
-      ? query.where('type', 'like', `${superseding.prefix}%`)
-      : query.where('type', 'in', superseding.types);
+  if ('prefix' in superseding) query = query.where('type', 'like', `${superseding.prefix}%`);
+  else if ('types' in superseding) query = query.where('type', 'in', superseding.types);
+  else query = query.where('type', '=', superseding.typeNamingCharge);
   if (opts.tenantId !== null) {
     query = query.where('tenant_id', '=', opts.tenantId);
   }

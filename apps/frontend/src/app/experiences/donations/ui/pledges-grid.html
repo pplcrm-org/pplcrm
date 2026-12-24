@@ -18,15 +18,15 @@
   @if (!loadFailed()) {
   <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Active Pledges</div>
+      <div class="stat-title text-xs">Active pledges</div>
       <div class="stat-value text-2xl text-success tabular-nums">{{ activePledgeCount() }}</div>
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Monthly Committed</div>
-      <div class="stat-value text-2xl text-primary tabular-nums">{{ formatUnits(totalMonthlyCommitted()) }}</div>
+      <div class="stat-title text-xs">Monthly committed</div>
+      <div class="stat-value text-2xl text-primary tabular-nums">{{ totalMonthlyCommitted() }}</div>
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Total Pledges</div>
+      <div class="stat-title text-xs">Total pledges</div>
       <div class="stat-value text-2xl tabular-nums">{{ pledges().length }}</div>
     </div>
   </div>
@@ -50,7 +50,7 @@
       <th>Monthly</th>
       <th>Status</th>
       <th>Started</th>
-      <th>Next Billing</th>
+      <th>Next billing</th>
       <th>Region</th>
       <th class="text-right">Actions</th>
     </ng-container>
@@ -67,14 +67,14 @@
         }
         <div class="text-base-content/50">{{ pledge.person_email }}</div>
       </td>
-      <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount) }}/mo</td>
+      <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount, pledge.currency) }}/mo</td>
       <td>
         <span class="badge badge-sm font-semibold {{ statusBadgeClass(pledge.status) }}">
           {{ pledge.status | titlecase }}
         </span>
       </td>
       <td class="text-base-content/70">{{ formatDate(pledge.started_at) }}</td>
-      <td class="text-base-content/70">{{ formatDate(pledge.next_billing_date) }}</td>
+      <td class="text-base-content/70">{{ formatDay(pledge.next_billing_date) }}</td>
       <td class="text-base-content/60">
         @if (pledge.state || pledge.country) { {{ pledge.state }}{{ pledge.state && pledge.country ? ', ' : '' }}{{
         countryLabel(pledge.country) }} } @else { — }

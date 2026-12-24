@@ -8,3 +8,8 @@
 export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
+
+/** What a person typed, as a pattern: `*` stands for any text, and every other character for itself. */
+export function typedPattern(typed: string): string {
+  return escapeLike(typed).replace(/\*/g, '%');
+}

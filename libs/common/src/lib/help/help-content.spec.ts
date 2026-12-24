@@ -36,6 +36,7 @@ const KNOWN_APP_ROUTES = new Set([
   '/donations/pledges',
   '/donations/receipts',
   '/forms',
+  '/events',
   '/tasks',
   '/tasks/board',
   '/board',
@@ -195,5 +196,12 @@ describe('relatedArticles hand-picked ordering', () => {
     // every top-up entry comes from the article's own category, deduped
     expect(toppedUp.every((a) => a.category === withRelated.category)).toBe(true);
     expect(new Set(generous.map((a) => a.id)).size).toBe(generous.length);
+  });
+});
+
+// money2-11: official tax receipts come from the year-end run or the gift's page, never by themselves.
+describe('official tax receipts in the articles', () => {
+  it('are never described as automatic', () => {
+    expect(HELP_ARTICLES.filter((a) => JSON.stringify(a).includes('auto-issue')).map((a) => a.id)).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import {
+  formatMoney,
   isWithinOnlineDonationLimits,
   onlineDonationAmountMessage,
   onlineDonationLimitsLabel,
@@ -12,7 +13,13 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { StatusBadge, PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 
-import { DonorPortalApiService, DonorPortalPledge, DonorPortalPledgeStatus, isDeadLinkError } from './donor-portal-api';
+import {
+  DonorPortalApiService,
+  DonorPortalPledge,
+  DonorPortalPledgeStatus,
+  donorErrorMessage,
+  isDeadLinkError,
+} from './donor-portal-api';
 
 /**
  * One monthly pledge on the donor portal: amount, status, and the donor's own controls — update
@@ -85,7 +92,7 @@ export class DonorPledgeCard {
   protected readonly busy = signal(false);
   protected readonly status = computed(() => this.statusOverride() ?? this.pledge().status);
   protected readonly amountCents = computed(() => this.amountOverride() ?? this.pledge().monthly_amount_cents);
-  protected readonly amountLabel = computed(() => `$${(this.amountCents() / 100).toFixed(2)}`);
+  protected readonly amountLabel = computed(() => this.money(this.amountCents()));
 
   protected readonly badge = computed((): { label: string; type: PcStatusType } => {
     switch (this.status()) {
@@ -144,7 +151,7 @@ export class DonorPledgeCard {
     try {
       const res = await this.api.setPledgeAmount(this.token(), this.pledge().id, cents);
       this.amountOverride.set(res.monthly_amount_cents);
-      this.alerts.showSuccess(`Your monthly gift is now $${(res.monthly_amount_cents / 100).toFixed(2)}.`);
+      this.alerts.showSuccess(`Your monthly gift is now ${this.money(res.monthly_amount_cents)}.`);
     } catch (err) {
       this.fail(err, 'We could not change the amount. Try again.');
     } finally {
@@ -172,11 +179,16 @@ export class DonorPledgeCard {
     }
   }
 
-  private fail(err: unknown, message: string): void {
+  /** In the currency the gift is charged in. */
+  private money(cents: number): string {
+    return formatMoney(cents, toWorkspaceCurrency(this.pledge().currency));
+  }
+
+  private fail(err: unknown, fallback: string): void {
     if (isDeadLinkError(err)) {
       this.linkDead.emit();
       return;
     }
-    this.alerts.showError(message);
+    this.alerts.showError(donorErrorMessage(err, fallback));
   }
 }

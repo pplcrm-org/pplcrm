@@ -43,6 +43,7 @@ describe('Navbar unread-count poll', () => {
         {
           provide: SearchService,
           useValue: {
+            typedText: signal(''),
             clearSearch: vi.fn(),
             doSearchImmediate: vi.fn(),
             doSearch: vi.fn(),

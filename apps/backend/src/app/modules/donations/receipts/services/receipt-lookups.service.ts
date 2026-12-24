@@ -88,6 +88,24 @@ export class ReceiptLookupsService extends ReceiptsService {
   }
 
   /**
+   * Donor identity + mailing address for a receipt that covers several gifts. The household comes
+   * first here, so correcting it corrects a reissued receipt. When it has no address, the newest of
+   * `gifts` that has one supplies it: a gift never fills in the household of an existing contact.
+   */
+  public async resolveDonorForGifts(
+    tenantId: string,
+    personId: string | null,
+    gifts: () => Promise<Selectable<Models['donations']>[]>,
+  ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
+    const fromHousehold = await this.resolveDonor(tenantId, personId);
+    if (fromHousehold.hasAddress) return fromHousehold;
+    const newestAddressed = (await gifts())
+      .filter((gift) => gift.street && gift.city)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+    return newestAddressed ? this.resolveDonor(tenantId, personId, newestAddressed) : fromHousehold;
+  }
+
+  /**
    * The issuer details frozen onto the receipt row (and printed), taken at issue time.
    *
    * Every value comes from the workspace `receipts.*` settings except the electoral district, which
@@ -134,6 +152,35 @@ export class ReceiptLookupsService extends ReceiptsService {
     if (!campaign) return NO_CAMPAIGN;
     const seat = campaign.seat_name?.trim();
     return { isElection: campaign.kind === 'election', electoralDistrict: seat ? seat : null };
+  }
+
+  /**
+   * Campaign facts for a SET of covered gifts — the cumulative counterpart of
+   * {@link loadCampaignFacts}.
+   *
+   * `isElection` is true when ANY covered gift belongs to an election-kind campaign: one candidate
+   * gift on the document makes the regime's candidate rules apply to the whole document. Under a
+   * regime whose candidate receipts are issued externally, a first issue never has one here (the
+   * gather query excluded those gifts), and a reissue that has one is refused by `assertIssuable`.
+   *
+   * `electoralDistrict` is the covered election campaigns' seat only when they all agree on ONE
+   * name — two different seats cannot both be printed on a single receipt, so disagreement falls
+   * back to the workspace setting via `resolvedIssuerValue`, and to the missing-fields guard when
+   * that setting is blank, keeping the guard and the printed receipt in agreement. A campaign row
+   * that no longer exists contributes nothing, matching loadCampaignFacts' fallback.
+   */
+  public async cumulativeCampaignFacts(
+    tenantId: string,
+    donations: Selectable<Models['donations']>[],
+    trx?: Transaction<Models>,
+  ): Promise<ReceiptCampaignFacts> {
+    const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id): id is string => id != null))];
+    if (campaignIds.length === 0) return NO_CAMPAIGN;
+    const campaigns = await this.relatedRepo.listCampaignKindsAndSeats(tenantId, campaignIds, trx);
+    const election = campaigns.filter((c) => c.kind === 'election');
+    if (election.length === 0) return NO_CAMPAIGN;
+    const seats = new Set(election.map((c) => c.seat_name?.trim()).filter((s): s is string => Boolean(s)));
+    return { isElection: true, electoralDistrict: seats.size === 1 ? ([...seats][0] ?? null) : null };
   }
 
   /**

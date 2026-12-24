@@ -88,12 +88,14 @@ export const TasksRouter = router({
       }),
     )
     .mutation(({ input, ctx }) =>
-      new TaskCommentsController().add({
+      new TaskCommentsController().addComment({
         tenant_id: ctx.auth.tenant_id,
         task_id: input.task_id,
         author_id: ctx.auth.user_id,
         comment: input.comment,
-      } as any),
+        createdby_id: ctx.auth.user_id,
+        updatedby_id: ctx.auth.user_id,
+      }),
     ),
   getAttachments: authProcedure
     .input(idSchema)
@@ -111,7 +113,7 @@ export const TasksRouter = router({
       }),
     )
     .mutation(({ input, ctx }) =>
-      (new TaskAttachmentsController() as any).add({
+      new TaskAttachmentsController().add({
         tenant_id: ctx.auth.tenant_id,
         task_id: input.task_id,
         filename: input.filename,
@@ -142,7 +144,7 @@ export const TasksRouter = router({
         status: 'todo',
         createdby_id: ctx.auth.user_id,
         updatedby_id: ctx.auth.user_id,
-      } as OperationDataType<'task_subtasks', 'insert'>),
+      }),
     ),
   updateSubtask: authProcedure
     .input(

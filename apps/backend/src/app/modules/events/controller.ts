@@ -1,16 +1,23 @@
 import { TRPCError } from '@trpc/server';
 import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
+import { slugAfterRename } from '@common';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { BaseController } from '../../lib/base.controller';
-import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
+import {
+  checkSignupLimit,
+  parsePublicSubmission,
+  PublicPageClosedError,
+  requireSubmissionEmail,
+} from '../../lib/public-submission';
+import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
-import { publicOrgName } from '../../lib/public-tenant';
+import { publicOrgName, publicWorkspaceCurrency, publicWorkspaceTimeZone } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
-import { REMINDER_LEAD_MS, rescheduleReminders } from '../../lib/jobs/reminder-jobs';
+import { REMINDER_LEAD_MS, rescheduleReminders, wasReminded } from '../../lib/jobs/reminder-jobs';
 import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
 import { RegistrationJobsRepo } from './repositories/registration-jobs.repo';
 import { PublicRsvpRepo } from './repositories/public-rsvp.repo';
@@ -106,7 +113,9 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   /**
    * Everything the public /e/:slug SPA page renders, in one payload: the event, its ticket types,
-   * live capacity, and the org name. Unpublished/unknown slugs throw NOT_FOUND.
+   * live capacity, the org name, the currency the ticket prices are in, and the
+   * time zone the event's times are in. Unpublished/unknown slugs throw NOT_FOUND.
+   * An event of an archived campaign answers `closed`, with only its name and the org name.
    */
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventBySlug(tenantId, slug);
@@ -114,9 +123,15 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
     }
 
+    if (await this.isCampaignArchived(event)) {
+      return { status: 'closed' as const, orgName: await publicOrgName(tenantId), name: String(event.name) };
+    }
+
     const eventId = String(event.id);
-    const [orgName, tickets, regCount] = await Promise.all([
+    const [orgName, currency, timeZone, tickets, regCount] = await Promise.all([
       publicOrgName(tenantId),
+      publicWorkspaceCurrency(tenantId),
+      publicWorkspaceTimeZone(tenantId),
       this.getTicketTypesByEventId(eventId, tenantId),
       this.getRegistrationCountForEvent(eventId, tenantId),
     ]);
@@ -134,6 +149,8 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
     return {
       orgName,
+      currency,
+      timeZone,
       event: {
         name: String(event.name),
         description: event.description ?? null,
@@ -155,6 +172,27 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       isFull,
       remaining,
     };
+  }
+
+  /** Whether an event takes no registrations because its campaign is archived. In `trx` the answer holds until it ends. */
+  private isCampaignArchived(
+    event: { tenant_id: string; campaign_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    return this.campaignsRepo.isArchived(
+      { tenant_id: String(event.tenant_id), campaign_id: String(event.campaign_id) },
+      trx,
+    );
+  }
+
+  /** Refuses a public registration for an event of an archived campaign. */
+  private async assertRegistrationOpen(
+    event: { tenant_id: string; campaign_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    if (await this.isCampaignArchived(event, trx)) {
+      throw new PublicPageClosedError('Registration is closed', 'Your registration was not saved.');
+    }
   }
 
   public async getRegistrationCountForEvent(eventId: string, tenantId: string): Promise<number> {
@@ -271,7 +309,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       description: payload.description ?? null,
       price_cents: payload.price_cents ?? 0,
       capacity: payload.capacity ?? null,
-      sort_order: payload.sort_order ?? 0,
+      sort_order: payload.sort_order,
       user_id: auth.user_id,
     });
   }
@@ -581,6 +619,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       const ticketBefore = before.ticket_type_id == null ? null : String(before.ticket_type_id);
       const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
       const comingBack = before.status === 'cancelled' && status !== 'cancelled';
+      const returning = before.status !== 'registered' && status === 'registered';
       const seat = { tenant_id: auth.tenant_id, event_id: event.id };
       if (comingBack && !opts.over_capacity) {
         await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
@@ -592,7 +631,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         {
           tenant_id: auth.tenant_id,
           id,
-          row: { ...(comingBack && status === 'registered' ? { checked_in_at: null } : {}), ...payload },
+          row: { ...(returning ? { checked_in_at: null } : {}), ...payload },
           user_id: auth.user_id,
         },
         trx,
@@ -601,9 +640,16 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       const target = { ...seat, person_id: String(before.person_id), registration_id: String(id) };
       if (payload.status && payload.status !== 'registered') {
         await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-      } else if (comingBack) {
+      } else if (returning) {
         await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-        await this.queueReminder(trx, event, target);
+        // Undoing a wrong 'attended' or 'no_show': the reminder may have gone out before it.
+        const reminded = await wasReminded(trx, {
+          tenant_id: auth.tenant_id,
+          type: 'send-event-reminder',
+          target_id: target.registration_id,
+          start_time: new Date(event.start_time),
+        });
+        if (comingBack || !reminded) await this.queueReminder(trx, event, target);
       }
       return result;
     });
@@ -672,6 +718,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     if (!event) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
     }
+    await this.assertRegistrationOpen(event);
     if (!opts?.skipIpRateLimit) await checkSignupLimit('event-rsvp', tenantId, clientIp);
 
     // Honeypot
@@ -685,14 +732,14 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event has ended and registration is closed.' });
     }
 
-    const firstName = payload['first_name']?.trim() || null;
-    const lastName = payload['last_name']?.trim() || null;
-    const mobile = payload['mobile']?.trim() || null;
-    const notes = payload['notes']?.trim() || null;
+    const answers = readPublicEventAnswers(payload, event.fields);
+    const { firstName, lastName, mobile, notes, address } = answers;
 
     await this.getRepo()
       .transaction()
       .execute(async (trx: Transaction<Models>) => {
+        // Asked again, because the campaign may have been archived since the event was loaded.
+        await this.assertRegistrationOpen(event, trx);
         const tenantRow = await this.rsvpRepo.findTenantSignupDefaults(trx, tenantId);
 
         const householdId = tenantRow?.placeholder_household_id;
@@ -718,6 +765,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           const updateRow: any = { updatedby_id: creatorId, updated_at: sql`now()` };
           if (!existing.first_name && firstName) updateRow.first_name = firstName;
           if (!existing.last_name && lastName) updateRow.last_name = lastName;
+          Object.assign(updateRow, slugAfterRename(updateRow, existing));
           if (!existing.mobile && mobile) updateRow.mobile = mobile;
           // Notes stay on the registration: anyone can type this person's address, so a visitor must
           // not be able to write in their record.
@@ -726,9 +774,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           }
         } else {
           // `persons.campaign_id` is NOT NULL, so a campaign must be resolved before insert
-          // (there is no "campaign-less" person). `persons` also has no address columns
-          // (street1/city/state/zip/country live on `households`, not `persons`), so those
-          // RSVP fields are intentionally not persisted here.
+          // (there is no "campaign-less" person).
           const campaignRow = await this.rsvpRepo.findOldestCampaignId(trx, tenantId);
 
           if (!campaignRow) {
@@ -751,6 +797,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
           const insertRes = await this.rsvpRepo.insertPerson(trx, insertRow);
           personId = String(insertRes.id);
+          if (address) {
+            const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
+            await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
+          }
 
           try {
             await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'event_registration' }, trx);
@@ -765,7 +815,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           person_id: personId,
           ticket_type_id: null,
           status: 'registered',
-          notes,
+          notes: existing ? notesWithAddress(answers) : notes,
           user_id: String(creatorId),
           already_registered_message: 'You are already registered for this event.',
         });

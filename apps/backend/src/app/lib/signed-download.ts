@@ -1,6 +1,6 @@
-import { createSigner, createVerifier } from 'fast-jwt';
+import { createSigner, createVerifier, TokenError } from 'fast-jwt';
 import { env } from '../../env';
-import { UnauthorizedError } from '../errors/app-errors';
+import { BadRequestError, UnauthorizedError } from '../errors/app-errors';
 
 const DOWNLOAD_SCOPE = 'file-download';
 const EMAIL_ATTACHMENT_SCOPE = 'email-attachment';
@@ -54,14 +54,20 @@ export function signUploadHandle(storageKey: string, tenantId: string): string {
 
 /**
  * Verify an upload handle and return the storage key it was minted for. Throws
- * UnauthorizedError unless the handle is intact, unexpired, and bound to this tenant.
+ * BadRequestError unless the handle is intact, unexpired, and bound to this tenant. Never
+ * UnauthorizedError: the caller is signed in, and the app signs a person out on that error.
  */
 export function verifyUploadHandle(handle: string, tenantId: string): string {
   let payload: unknown;
   try {
     payload = verifier(handle);
   } catch (err) {
-    throw new UnauthorizedError('Unauthorized: Invalid or expired upload handle', undefined, { cause: err });
+    const expired = err instanceof TokenError && err.code === TokenError.codes.expired;
+    throw new BadRequestError(
+      expired ? 'The upload has expired. Upload the file again.' : 'Invalid upload handle. Upload the file again.',
+      undefined,
+      { cause: err },
+    );
   }
   const parsed = payload as Partial<SignedUploadPayload> | null;
   if (
@@ -70,7 +76,7 @@ export function verifyUploadHandle(handle: string, tenantId: string): string {
     !parsed.storage_key ||
     String(parsed.tenant_id) !== String(tenantId)
   ) {
-    throw new UnauthorizedError('Unauthorized: Invalid upload handle');
+    throw new BadRequestError('Invalid upload handle. Upload the file again.');
   }
   return String(parsed.storage_key);
 }

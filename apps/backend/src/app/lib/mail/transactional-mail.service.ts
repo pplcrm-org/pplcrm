@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import type { Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
@@ -6,11 +7,37 @@ import { logger } from '../../logger';
 import { BaseRepository } from '../base.repo';
 import { escapeHtml, type TrustedHtml } from '../html-escape';
 import { ACCOUNT_MAIL_PRIORITY } from '../jobs/job-claim';
+import { OutsideServiceError } from '../jobs/job-errors';
 import { LOGO_CID, LOGO_PNG_BASE64 } from './logo-asset';
 import { assertTenantMaySendTransactional, type MailAudience } from './transactional-send-guard';
 
 /** Deadline for the Postmark HTTP call — a hung provider connection must not stall a worker slot. */
 const POSTMARK_TIMEOUT_MS = 15_000;
+
+/** Postmark asks us to slow down. Like a 5xx answer, it may pass. */
+const TOO_MANY_REQUESTS = 429;
+const FIRST_SERVER_ERROR = 500;
+
+/** A failing provider is reported at most once in this time, not once per message. */
+const OUTAGE_REPORT_INTERVAL_MS = 60 * 60 * 1000;
+let outageReportedAt = 0;
+
+/**
+ * Postmark failed in a way that may pass: no answer, or one that says so. A job that gets this is
+ * retried for hours (worker.ts). Account mail keeps the worker's short retries, because its links and
+ * codes expire soon and the watchdog's own alert must not wait.
+ */
+function mailOutage(detail: string, audience: MailAudience): Error {
+  const now = Date.now();
+  if (now - outageReportedAt >= OUTAGE_REPORT_INTERVAL_MS) {
+    outageReportedAt = now;
+    logger.error({ detail }, 'Postmark is not accepting mail');
+    Sentry.captureMessage('Postmark is not accepting mail', { level: 'error', extra: { detail } });
+  }
+  return audience === 'account' ? new Error(detail) : new OutsideServiceError(detail);
+}
+
+const SEND_FAILED_MESSAGE = 'Failed to send transactional email';
 
 export interface MailAttachment {
   name: string;
@@ -42,6 +69,11 @@ export interface SendMailOptions {
    * refused by the hourly cap or a sending pause is tried again until this time.
    */
   retryBlockedUntil?: Date;
+  /**
+   * Queued mail only. As `retryBlockedUntil`, but only for the hourly cap: a message refused by a
+   * sending pause is dropped, like the rest of the workspace's supporter mail.
+   */
+  retryCappedUntil?: Date;
   /** Extra attachments (sendMail only — enqueueMail payloads must stay small). */
   attachments?: MailAttachment[];
   /** Adds a "choose what you're notified about" footer link to /settings/notifications.
@@ -245,8 +277,10 @@ export class TransactionalEmailService {
       return;
     }
 
+    let response: Response;
+    let refusal = '';
     try {
-      const response = await fetch('https://api.postmarkapp.com/email', {
+      response = await fetch('https://api.postmarkapp.com/email', {
         method: 'POST',
         signal: AbortSignal.timeout(POSTMARK_TIMEOUT_MS),
         headers: {
@@ -283,13 +317,17 @@ export class TransactionalEmailService {
         }),
       });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Postmark API responded with status ${response.status}: ${errorText}`);
-      }
+      if (!response.ok) refusal = await response.text();
     } catch (error) {
-      throw new InternalError('Failed to send transactional email', undefined, { cause: error });
+      const cause = mailOutage(error instanceof Error ? error.message : String(error), audience);
+      throw new InternalError(SEND_FAILED_MESSAGE, undefined, { cause });
     }
+
+    if (response.ok) return;
+    const detail = `Postmark API responded with status ${response.status}: ${refusal}`;
+    const mayPass = response.status >= FIRST_SERVER_ERROR || response.status === TOO_MANY_REQUESTS;
+    const cause = mayPass ? mailOutage(detail, audience) : new Error(detail);
+    throw new InternalError(SEND_FAILED_MESSAGE, undefined, { cause });
   }
 
   /**
@@ -330,6 +368,7 @@ export class TransactionalEmailService {
           audience,
           notificationSettingsLink: options.notificationSettingsLink ?? null,
           retry_blocked_until: options.retryBlockedUntil?.toISOString() ?? null,
+          retry_capped_until: options.retryCappedUntil?.toISOString() ?? null,
         }),
         run_at: new Date(),
         max_attempts: 5,

@@ -20,6 +20,10 @@ const REFRESH_RATE_LIMIT = 3;
 const REFRESH_RATE_WINDOW_MS = 5 * 60 * 1000;
 
 const MS_PER_HOUR = 1000 * 60 * 60;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+
+/** How far back the "New contacts" chart reaches. */
+const GROWTH_WINDOW_DAYS = 30;
 
 interface BreachedEmail {
   id: string;
@@ -167,6 +171,25 @@ export class DashboardController {
     return { users, userMap };
   }
 
+  /**
+   * New contacts per UTC date, oldest first, one entry for every date from 30 days ago to today: the
+   * chart spaces its points evenly, so a missing date would misplace the rest. That is 31 dates, the
+   * first one partial. Empty when nobody was added, which is what makes the page say so.
+   */
+  private async contactsGrowth(tenant_id: string): Promise<{ date: string; count: number }[]> {
+    const now = Date.now();
+    const rows = await this.dashboardRepo.countNewContactsByDay(
+      tenant_id,
+      new Date(now - GROWTH_WINDOW_DAYS * MS_PER_DAY),
+    );
+    if (rows.length === 0) return [];
+    const counts = new Map(rows.map((r) => [r.day, Number(r.count)]));
+    return Array.from({ length: GROWTH_WINDOW_DAYS + 1 }, (_, i) => {
+      const date = new Date(now - (GROWTH_WINDOW_DAYS - i) * MS_PER_DAY).toISOString().slice(0, 10);
+      return { date, count: counts.get(date) ?? 0 };
+    });
+  }
+
   public async getStats(auth: IAuthKeyPayload) {
     const tenant_id = auth.tenant_id;
     const sla = await this.loadSla(tenant_id);
@@ -233,12 +256,8 @@ export class DashboardController {
       else taskBreachByUser.set(b.assigned_to, (taskBreachByUser.get(b.assigned_to) ?? 0) + 1);
     }
 
-    // 5. Contacts Growth (Last 30 days) — already bounded, unchanged.
-    const growthRows = await this.dashboardRepo.countNewContactsByDay(tenant_id);
-    const contactsGrowth = growthRows.map((r) => ({
-      date: r.day ? (new Date(r.day).toISOString().split('T')[0] ?? '') : '',
-      count: Number(r.count || 0),
-    }));
+    // 5. Contacts Growth (Last 30 days) — already bounded.
+    const contactsGrowth = await this.contactsGrowth(tenant_id);
 
     // 5.2 Latest unsent (draft) newsletter → "ready to send" next-action card + briefing clause.
     const draftRow = await this.dashboardRepo.findLatestDraftNewsletter(tenant_id, campaignPin);
@@ -261,9 +280,9 @@ export class DashboardController {
     // frontend with the sidebar's own gating), but the counts are computed unconditionally —
     // a workspace with no knocks pays for an index scan over zero rows.
     //
-    // 'cleared' rows are excluded everywhere: they are the append-only "outcome toggled off"
-    // markers, not visits, and counting them made the dashboard disagree with the canvassing
-    // page (and let an undo tap read as "knocking now") (REVIEW7 A4). Conversations count
+    // 'cleared' rows are the append-only "outcome toggled off" markers, not visits, so neither they
+    // nor the results they undid count as doors or conversations; counting them made the dashboard
+    // disagree with the canvassing page (REVIEW7 A4). Conversations count
     // DISTINCT households for the same reason — the canvassing page reasons per door, not per
     // knock row. The turfs join carries the campaign pin: a campaign-pinned Editor sees their
     // campaign's numbers, matching what the canvassing page will show on click-through
@@ -298,6 +317,9 @@ export class DashboardController {
     const donations = {
       thisMonthCents: ledger.thisMonthCents,
       thisMonthCount: ledger.thisMonthCount,
+      thisMonthByCurrency: ledger.byCurrency
+        .filter((row) => row.thisMonthCount > 0)
+        .map((row) => ({ currency: row.currency, cents: row.thisMonthCents })),
     };
 
     // The snapshot half. A workspace that has never had one computed gets a coalesced bootstrap

@@ -54,6 +54,20 @@ function parseStoredSummary(value: unknown): EmailVerificationSummary | null {
   };
 }
 
+/** What earlier runs of this import stored in `data_imports.email_verification`. */
+async function readStoredSummary(
+  db: Kysely<Models>,
+  payload: { tenant_id: string; import_id: string },
+): Promise<unknown> {
+  const row = await db
+    .selectFrom('data_imports')
+    .select('email_verification')
+    .where('id', '=', payload.import_id)
+    .where('tenant_id', '=', payload.tenant_id)
+    .executeTakeFirst();
+  return row?.email_verification;
+}
+
 /**
  * Fold one segment's verification summary into what earlier segments already stored. A large
  * import runs as a chain of continuation jobs and each run verifies only the emails IT fed, so
@@ -111,18 +125,36 @@ function uniqueEmailsFromRows(rows: ImportRowEmails[]): string[] {
  * `invalid` row in email_suppressions excludes them from every send (the sendability and automation
  * consent checks are reason-agnostic existence checks).
  *
- * Returns the summary, or null if verification failed — callers treat null as "import completed,
+ * `verified_through_row` is how many of the import's rows are checked once this call succeeds. It is
+ * stored in the same update as the summary, and left alone when the check fails, so the next run of
+ * the import checks those rows again.
+ *
+ * Returns the whole import's summary so far, or null if there is none or verification failed — callers treat null as "import completed,
  * no verification numbers". Verification must never fail the import (fail-open).
  */
 export async function runImportEmailVerification(
   db: Kysely<Models>,
-  payload: { tenant_id: string; import_id: string; user_id: string },
+  payload: { tenant_id: string; import_id: string; user_id: string; verified_through_row?: number },
   rows: ImportRowEmails[],
   verifier: EmailVerifierService = new EmailVerifierService(),
 ): Promise<EmailVerificationSummary | null> {
   try {
     const emails = uniqueEmailsFromRows(rows);
-    if (emails.length === 0) return null;
+    const verifiedOffset =
+      payload.verified_through_row === undefined ? {} : { verified_row_offset: payload.verified_through_row };
+    if (emails.length === 0) {
+      if (payload.verified_through_row !== undefined) {
+        await db
+          .updateTable('data_imports')
+          .set(verifiedOffset)
+          .where('id', '=', payload.import_id)
+          .where('tenant_id', '=', payload.tenant_id)
+          .execute();
+      }
+      // Earlier runs of a large import may have checked thousands of addresses. The completion email is
+      // built from this value, so hand back what they stored (null when there is nothing).
+      return parseStoredSummary(await readStoredSummary(db, payload));
+    }
 
     // 1. Addresses this tenant already suppresses (any reason — the checks are reason-agnostic).
     const alreadySuppressed = new Set<string>();
@@ -164,19 +196,11 @@ export async function runImportEmailVerification(
     // 5. Persist the summary for the completion email and the History page — MERGED into what
     // earlier segments of a continued/resumed import already stored, so a multi-segment run
     // (normal at the 100,000-row cap) reports the whole file, not just the last segment.
-    // A crash between a segment's verification and its cursor write can re-verify that
-    // segment's tail and count those emails twice — accepted: the summary is informative,
-    // and suppression inserts stay idempotent.
-    const storedRow = await db
-      .selectFrom('data_imports')
-      .select('email_verification')
-      .where('id', '=', payload.import_id)
-      .where('tenant_id', '=', payload.tenant_id)
-      .executeTakeFirst();
-    const merged = mergeEmailVerificationSummaries(parseStoredSummary(storedRow?.email_verification), full);
+    // The verified offset moves in the same update, so a crash cannot count a segment twice.
+    const merged = mergeEmailVerificationSummaries(parseStoredSummary(await readStoredSummary(db, payload)), full);
     await db
       .updateTable('data_imports')
-      .set({ email_verification: JSON.stringify(merged) })
+      .set({ email_verification: JSON.stringify(merged), ...verifiedOffset })
       .where('id', '=', payload.import_id)
       .where('tenant_id', '=', payload.tenant_id)
       .execute();

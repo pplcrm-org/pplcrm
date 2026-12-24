@@ -1,5 +1,5 @@
 import { BaseRepository } from '../../../lib/base.repo';
-import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
 
 export class MapPersonsTagRepo extends BaseRepository<'map_peoples_tags'> {
@@ -15,6 +15,16 @@ export class MapPersonsTagRepo extends BaseRepository<'map_peoples_tags'> {
       .where('tenant_id', '=', input.tenant_id)
       .executeTakeFirst();
     return !!payload;
+  }
+
+  /** Give a person a tag. Returns the new row, or undefined when the person already has the tag. */
+  public addIfMissing(row: OperationDataType<'map_peoples_tags', 'insert'>) {
+    return this.db
+      .insertInto('map_peoples_tags')
+      .values(row)
+      .onConflict((oc) => oc.columns(['tenant_id', 'person_id', 'tag_id']).doNothing())
+      .returningAll()
+      .executeTakeFirst();
   }
 
   public async deleteMapping(

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ExportsController } from './controller';
+import { ExportsRepo } from './repositories/exports.repo';
 import { BaseRepository } from '../../lib/base.repo';
 
 vi.mock('../../lib/storage.service', () => ({
@@ -109,6 +110,39 @@ describe('ExportsController & Recovery', () => {
     for (const table of ['data_exports', 'background_jobs']) {
       expect(await db.selectFrom(table).select('id').where('tenant_id', '=', tenantId).execute()).toEqual([]);
     }
+  });
+
+  // D4:13. The row and its job were stored one after the other, so a failure between them left an export
+  // that stays "pending" and takes one of the few places in the queue.
+  it('stores no export when its job cannot be queued', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
+    const refuse = `refuse_export_job_${tenantId}`;
+    const failing = vi.spyOn(ExportsRepo.prototype, 'enqueueExportCsvJob').mockRejectedValueOnce(new Error(refuse));
+    await expect(controller.queueExport({ entity: 'persons', options: {} }, auth)).rejects.toThrow(refuse);
+    failing.mockRestore();
+
+    const exportsOf = () => db.selectFrom('data_exports').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(await exportsOf()).toEqual([]);
+
+    const { id } = await controller.queueExport({ entity: 'persons', options: {} }, auth);
+    const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+    expect((await exportsOf()).map((row: { id: unknown }) => String(row.id))).toEqual([id]);
+    expect(jobs.map((job: any) => job.payload.export_id)).toEqual([id]);
+  });
+
+  // F4:GRID-2. Without these the job cannot tell a selection from an export of everything.
+  it('passes the ticked rows on to the job', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
+    await controller.queueExport({ entity: 'persons', options: {}, selectedIds: ['7', '3'] }, auth);
+    const job = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+    expect(job[0].payload.selected_ids).toEqual(['7', '3']);
+  });
+
+  it('still refuses a member who ticks rows of the workspace user list', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User', role: 'user' } as any;
+    await expect(
+      controller.queueExport({ entity: 'users', options: {}, selectedIds: [userId] }, auth),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   describe('who may export the workspace user list and activity log', () => {

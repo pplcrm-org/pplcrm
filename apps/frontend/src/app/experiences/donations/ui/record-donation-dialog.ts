@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import {
   CONFIRM_DONATION_ABOVE_CENTS,
   DONATION_METHODS,
@@ -183,6 +184,7 @@ export class RecordDonationDialog {
   }
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly searchGuard = createRequestGuard();
 
   protected readonly donorInvalid = () => this.touchedDonor() && !this.selectedDonor();
   protected readonly amountInvalid = () => this.amountForm().invalid() && this.amountForm().touched();
@@ -219,18 +221,26 @@ export class RecordDonationDialog {
 
   protected onDonorSearchChange(value: string): void {
     this.donorSearch.set(value);
-    if (this.searchTimer) clearTimeout(this.searchTimer);
+    const isCurrent = this.stopSearch();
     if (!value.trim()) {
       this.donorResults.set([]);
       return;
     }
     this.isSearching.set(true);
-    this.searchTimer = setTimeout(() => void this.executeSearch(value), 250);
+    this.searchTimer = setTimeout(() => void this.executeSearch(value, isCurrent), 250);
   }
 
-  private async executeSearch(value: string): Promise<void> {
+  /** A search for the earlier text must not fill the list any more. Returns the check for a new one. */
+  private stopSearch(): () => boolean {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.isSearching.set(false);
+    return this.searchGuard.begin();
+  }
+
+  private async executeSearch(value: string, isCurrent: () => boolean): Promise<void> {
     try {
       const result = await this.personsSvc.getAllWithAddress({ searchStr: value, startRow: 0, endRow: 10 });
+      if (!isCurrent()) return;
       const rows = (result as { rows?: unknown[] })?.rows ?? [];
       this.donorResults.set(
         rows.map((raw) => {
@@ -251,9 +261,9 @@ export class RecordDonationDialog {
         }),
       );
     } catch {
-      this.donorResults.set([]);
+      if (isCurrent()) this.donorResults.set([]);
     } finally {
-      this.isSearching.set(false);
+      if (isCurrent()) this.isSearching.set(false);
     }
   }
 
@@ -261,6 +271,7 @@ export class RecordDonationDialog {
     // The address belongs to the donor it was filled in for, never to the next one chosen.
     if (this.selectedDonor() && this.selectedDonor()?.id !== p.id) this.resetAddress();
     this.selectedDonor.set(p);
+    this.stopSearch();
     this.donorSearch.set('');
     this.donorResults.set([]);
     // Prefill the mailing address from the donor's household. When the household has one, it
@@ -360,6 +371,7 @@ export class RecordDonationDialog {
   }
 
   private resetForm(): void {
+    this.stopSearch();
     this.donorSearch.set('');
     this.donorResults.set([]);
     this.selectedDonor.set(null);

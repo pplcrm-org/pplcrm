@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 
+import { CanvassHeldResults } from './canvass-held-results';
 import { CanvassStore } from './canvass-store';
 
 const CLOCK_TICK_MS = 30_000;
@@ -16,6 +17,7 @@ const CLOCK_TICK_MS = 30_000;
 @Component({
   selector: 'pc-canvass-me',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CanvassHeldResults],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
@@ -101,32 +103,7 @@ const CLOCK_TICK_MS = 30_000;
         }
 
         @if (store.blocked().length > 0) {
-          <div class="rounded-lg border border-error/40 bg-error/5 p-3">
-            <p class="text-xs font-medium text-error">
-              {{ store.blocked().length }} {{ store.blocked().length === 1 ? 'result is' : 'results are' }} still on
-              this phone. Review {{ store.blocked().length === 1 ? 'it' : 'them' }} before you end your shift.
-            </p>
-            <ul class="mt-2 flex flex-col gap-2">
-              @for (held of store.blocked(); track held.entry.op.op_id) {
-                <li class="flex flex-col gap-1 border-t border-base-300 pt-2 first:border-0 first:pt-0">
-                  <span class="text-xs font-medium">{{ held.entry.label }}</span>
-                  <span class="text-xs text-base-content/70">{{ held.reason }}</span>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs self-start"
-                    (click)="store.discardBlocked(held.entry.op.op_id)"
-                  >
-                    Discard this one
-                  </button>
-                </li>
-              }
-            </ul>
-            @if (retryableCount() > 0) {
-              <button type="button" class="btn btn-outline btn-error btn-sm mt-3 w-full" (click)="retryBlocked()">
-                Try {{ retryableCount() === 1 ? 'it' : 'them' }} again ({{ retryableCount() }})
-              </button>
-            }
-          </div>
+          <pc-canvass-held-results [heading]="heldHeading()"></pc-canvass-held-results>
         }
 
         <label class="flex min-h-11 items-center justify-between gap-3">
@@ -198,8 +175,11 @@ export class CanvassMe {
       { label: 'Contact rate', value: `${s.contact_rate}%` },
     ];
   });
-  /** Held results that a re-send could still fix; the rest can only be read and discarded. */
-  protected readonly retryableCount = computed(() => this.store.blocked().filter((b) => b.retryable).length);
+  protected readonly heldHeading = computed(() => {
+    const held = this.store.blocked().length;
+    const [results, them] = held === 1 ? ['result is', 'it'] : ['results are', 'them'];
+    return `${held} ${results} still on this phone. Review ${them} before you end your shift.`;
+  });
 
   /**
    * Several volunteers can walk one turf, and the turf payload carries all of their
@@ -297,10 +277,6 @@ export class CanvassMe {
       return `${what} ${count}, and this phone can't store ${them}. You will lose ${them} if you end your shift now.`;
     }
     return `${what} ${count}. ${unsynced === 1 ? 'It stays' : 'They stay'} on this phone. To send ${them}, sign in here again.`;
-  }
-
-  protected retryBlocked(): void {
-    void this.store.retryBlocked();
   }
 
   protected onWorkOffline(event: Event): void {

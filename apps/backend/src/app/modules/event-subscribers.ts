@@ -1,3 +1,6 @@
+import type { Transaction } from 'kysely';
+
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import type { DomainEvent, DomainEventDb } from '../lib/domain-events';
 import { onDomainEvent } from '../lib/domain-events';
 
@@ -27,13 +30,15 @@ async function triggerWorkflow(
   triggerType: string,
   triggerEventId: string | null,
   db?: DomainEventDb,
+  /** See WorkflowsController.enrollPerson. */
+  triggerKey?: string,
 ): Promise<void> {
   const { WorkflowsController } = await import('./workflows/controller');
   const workflows = new WorkflowsController();
-  // The transaction is passed only when there is one, so the call reads as it did at the call site.
-  await (db
-    ? workflows.triggerWorkflow(event.tenantId, event.personId, triggerType, triggerEventId, db)
-    : workflows.triggerWorkflow(event.tenantId, event.personId, triggerType, triggerEventId));
+  // The transaction and the key are passed only when there is one, so the call reads as it did at the
+  // call site.
+  const source: [db?: DomainEventDb, triggerKey?: string] = triggerKey ? [db, triggerKey] : db ? [db] : [];
+  await workflows.triggerWorkflow(event.tenantId, event.personId, triggerType, triggerEventId, ...source);
 }
 
 function installWorkflowSubscribers(): void {
@@ -48,7 +53,13 @@ function installWorkflowSubscribers(): void {
   onDomainEvent('people.tag_added', async (event, db) => {
     const { WorkflowsController } = await import('./workflows/controller');
     await new WorkflowsController().queueTagAddedTriggers(
-      { tenantId: event.tenantId, tagId: event.tagId, tagName: event.tagName, personIds: event.personIds },
+      {
+        tenantId: event.tenantId,
+        tagId: event.tagId,
+        tagName: event.tagName,
+        personIds: event.personIds,
+        byWorkflowId: event.byWorkflowId,
+      },
       db ?? (await defaultDb()),
     );
   });
@@ -65,17 +76,46 @@ function installWorkflowSubscribers(): void {
     triggerWorkflow(event, 'volunteer_shift_status', event.status, db),
   );
   onDomainEvent('event.registered', (event, db) => triggerWorkflow(event, 'event_registered', event.eventId, db));
-  onDomainEvent('donation.first_gift_recorded', (event, db) => triggerWorkflow(event, 'donation_recorded', null, db));
+  onDomainEvent('donation.first_gift_recorded', (event, db) =>
+    triggerWorkflow(event, 'donation_recorded', null, db, event.triggerKey),
+  );
   onDomainEvent('payment.event', (event, db) => triggerWorkflow(event, 'payment_event', event.stripeEventType, db));
   onDomainEvent('web_form.submitted', (event, db) => triggerWorkflow(event, 'web_form_submitted', event.formId, db));
   onDomainEvent('sign.delivered', (event, db) => triggerWorkflow(event, 'sign_delivered', null, db));
 }
 
+function isTransaction(db: DomainEventDb | undefined): db is Transaction<Models> {
+  return db?.isTransaction === true;
+}
+
+/** Put a new person in the household of the address they gave. */
+function installHouseholdSubscribers(): void {
+  onDomainEvent('person.address_submitted', async (event, db) => {
+    if (!isTransaction(db)) throw new Error('person.address_submitted must be announced inside a transaction.');
+    const { findOrCreateSubmittedAddressHousehold, readSubmittedAddress } =
+      await import('./households/submitted-address');
+    const address = readSubmittedAddress(event.address);
+    if (!address) return;
+    const household_id = await findOrCreateSubmittedAddressHousehold(db, {
+      tenant_id: event.tenantId,
+      campaign_id: event.campaignId,
+      user_id: event.userId,
+      address,
+    });
+    await db
+      .updateTable('persons')
+      .set({ household_id })
+      .where('tenant_id', '=', event.tenantId)
+      .where('id', '=', event.personId)
+      .execute();
+  });
+}
+
 /**
  * Zapier hears about every created person and every added tag that is announced, wherever it came
- * from: the CRM and the API, and since 2026-12-19 also a public form, an event registration and a
- * volunteer signup (those used to notify automations only). Bulk imports announce no event here,
- * so an imported person still does not notify Zapier.
+ * from: the CRM and the API, a public form, an event registration, a volunteer signup, a door, a
+ * volunteer link and the "Add tag" step of an automation. Bulk imports announce no event here, so an
+ * imported person does not notify Zapier.
  *
  * The public pages announce inside their transaction and without the stored row, so the row is
  * read here through that same transaction, and the Zapier job is queued in it: a submission that
@@ -161,6 +201,7 @@ function installZapierSubscribers(): void {
 export function installDomainEventSubscribers(): void {
   if (installed) return;
   installed = true;
+  installHouseholdSubscribers();
   installWorkflowSubscribers();
   installZapierSubscribers();
 }

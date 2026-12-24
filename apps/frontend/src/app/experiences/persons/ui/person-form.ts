@@ -1,14 +1,30 @@
-import { Component, ElementRef, OnInit, computed, inject, input, resource, signal, linkedSignal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
 import type { SupportLevel, VotingStatus, VolunteerStatus, StaffStatus } from '../../../../../../../libs/common/src';
+import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { Tags } from '@experiences/tags/ui/tags';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
@@ -36,6 +52,24 @@ import { CampaignsService } from '../../campaigns/services/campaigns-service';
 /** The household is null here after "Remove address", until the record is loaded again. */
 type LoadedPerson = Omit<Selectable<Persons>, 'household_id'> & { household_id: string | null };
 
+const EMPTY_FORM = {
+  first_name: '',
+  middle_names: '',
+  last_name: '',
+  email: '',
+  email2: '',
+  home_phone: '',
+  mobile: '',
+  notes: '',
+  company_id: '',
+  preferred_contact: '',
+  linkedin: '',
+  twitter: '',
+  facebook: '',
+  instagram: '',
+  assigned_to: '',
+};
+
 @Component({
   selector: 'pc-person-form',
   imports: [
@@ -60,6 +94,7 @@ export class PersonForm implements OnInit {
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly recordLists = inject(RecordListsService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly router = inject(Router);
   private readonly volunteerSvc = inject(VolunteerService);
@@ -69,6 +104,7 @@ export class PersonForm implements OnInit {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   private _loading = createLoadingGate();
+  private readonly requestGuard = createRequestGuard(inject(DestroyRef));
   private usersById = new Map<string, IAuthUser>();
 
   protected readonly householdResource = resource({
@@ -160,34 +196,36 @@ export class PersonForm implements OnInit {
     computation: () => null as string | null,
   });
   protected readonly person = signal<LoadedPerson | null>(null);
+  /**
+   * The stored person this form shows, and the only one it may change. The router keeps the form when
+   * the address changes to another person, so the address can already name someone who has not loaded.
+   */
+  private readonly recordId = computed(() => {
+    const id = this.person()?.id;
+    return id == null ? null : String(id);
+  });
+  protected readonly loadFailed = signal(false);
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly companies = signal<any[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
   protected readonly volunteerHistory = signal<any[]>([]);
 
-  protected readonly payload = signal({
-    first_name: '',
-    middle_names: '',
-    last_name: '',
-    email: '',
-    email2: '',
-    home_phone: '',
-    mobile: '',
-    notes: '',
-    company_id: '',
-    preferred_contact: '',
-    linkedin: '',
-    twitter: '',
-    facebook: '',
-    instagram: '',
-    assigned_to: '',
-  });
+  protected readonly payload = signal({ ...EMPTY_FORM });
 
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, UpdatePersonsObj);
   });
 
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+
+  /** A person with none of these cannot be recognised in a list or contacted. */
+  private readonly hasIdentity = computed(() => {
+    const p = this.payload();
+    return [p.first_name, p.last_name, p.email, p.email2, p.mobile, p.home_phone].some((value) => !!value?.trim());
+  });
+  private readonly identityRequested = signal(false);
+  /** True once someone tried to create a person with no name, email or phone, until they add one. */
+  protected readonly identityMissing = computed(() => this.identityRequested() && !this.hasIdentity());
 
   protected id = input<string>();
   protected tags = signal<string[]>([]);
@@ -234,6 +272,8 @@ export class PersonForm implements OnInit {
 
   public mode = input<'new' | 'edit'>('edit');
   protected readonly isNewMode = computed(() => this.mode() === 'new' || !this.id());
+  /** The address names a person who is not in the form yet. */
+  protected readonly waitingForRecord = computed(() => !!this.id() && !this.person());
 
   protected readonly formName = computed(() => {
     const v = this.payload();
@@ -246,7 +286,7 @@ export class PersonForm implements OnInit {
     if (id) {
       return [people, { label: this.formName() || 'Person', route: ['/people', String(id)] }, { label: 'Edit' }];
     }
-    return [people, { label: 'New person' }];
+    return [people, { label: this.isNewMode() ? 'New person' : 'Edit person' }];
   });
 
   protected readonly formInitials = computed(() => {
@@ -259,7 +299,7 @@ export class PersonForm implements OnInit {
       .toUpperCase();
   });
 
-  protected readonly buttonsToShow = computed<'two' | 'three'>(() => (this.person()?.id ? 'two' : 'three'));
+  protected readonly buttonsToShow = computed<'two' | 'three'>(() => (this.isNewMode() ? 'three' : 'two'));
 
   constructor() {
     // Load users once for display names
@@ -270,16 +310,30 @@ export class PersonForm implements OnInit {
         this.usersById = new Map(u.map((x) => [x.id, x]));
       })
       .catch(() => void 0);
+
+    effect(() => {
+      this.id();
+      void untracked(() => this.loadOnInit());
+    });
   }
 
   public ngOnInit(): void {
-    void this.loadOnInit();
+    void this.loadCompanies();
+    void this.loadSuggestionNames();
   }
 
-  private async loadOnInit(): Promise<void> {
-    await this.loadPerson();
-    await this.loadCompanies();
-    void this.loadSuggestionNames();
+  /** Runs for the first person and again for every other person the address changes to. */
+  protected async loadOnInit(): Promise<void> {
+    const isCurrent = this.requestGuard.begin();
+    this.person.set(null);
+    this.loadFailed.set(false);
+    this.volunteerStats.set(null);
+    this.volunteerHistory.set([]);
+    this.closeAssignDrawer();
+    this.emptyForm();
+
+    const id = this.id();
+    if (id) await this.loadPerson(id, isCurrent);
     if (this.isNewMode()) {
       const state = window.history.state;
       if (state && state.cloneData) {
@@ -308,6 +362,23 @@ export class PersonForm implements OnInit {
     }
   }
 
+  /** An empty form with nothing left to save, for a person who still has to load or for the next new one. */
+  private emptyForm(): void {
+    this.payload.set({ ...EMPTY_FORM });
+    this.pendingHouseholdId.set(null);
+    this.tags.set([]);
+    this.issues.set([]);
+    this.draftSupport.set('');
+    this.draftVoting.set('');
+    this.draftSubscribe.set(false);
+    this.draftDnc.set(false);
+    this.draftVolunteer.set('');
+    this.draftStaff.set('');
+    this.identityRequested.set(false);
+    this.emailError.set(null);
+    this.form().reset();
+  }
+
   private async loadSuggestionNames() {
     try {
       this.allTagNames.set(await this.tagOptionsSvc.getTagNames('tag'));
@@ -327,10 +398,10 @@ export class PersonForm implements OnInit {
   }
 
   protected async deletePerson() {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     const confirmed = await this.confirmDlg.confirm({
-      title: 'Delete Person',
+      title: 'Delete person',
       message: 'Are you sure you want to delete this person? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -339,9 +410,9 @@ export class PersonForm implements OnInit {
     const end = this._loading.begin();
     try {
       await this.personsSvc.delete(id);
-      this.personsSvc.triggerRefresh();
+      this.recordLists.reload('persons');
       this.alertSvc.showSuccess('Person deleted');
-      await this.router.navigate(['/people']);
+      if (this.recordId() === id) await this.router.navigate(['/people']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -365,8 +436,13 @@ export class PersonForm implements OnInit {
     );
   }
 
-  public async save(done?: () => void, stayPut = false): Promise<boolean> {
+  public async save(done?: () => unknown, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
+    // Every field is sent, so saving a form that was never filled in would erase the record.
+    if (this.waitingForRecord()) {
+      this.alertSvc.showError('This person has not loaded, so nothing was saved. Reload the page and try again.');
+      return false;
+    }
     this.form().markAsTouched();
     if (this.form().invalid()) {
       // §4: Save never disables — instead of blocking, surface the errors and
@@ -377,6 +453,12 @@ export class PersonForm implements OnInit {
       });
       return false;
     }
+    if (!this.id() && !this.hasIdentity()) {
+      this.identityRequested.set(true);
+      this.host.nativeElement.querySelector<HTMLElement>('pc-input input')?.focus();
+      return false;
+    }
+    this.identityRequested.set(false);
     const raw = this.payload();
     const data = {
       ...raw,
@@ -395,15 +477,16 @@ export class PersonForm implements OnInit {
   }
 
   protected async assignToHousehold(household_id: string) {
-    const id = this.id();
     // NEW PERSON: just store the pending selection; it will be sent on save
-    if (!id) {
+    if (!this.id()) {
       this.pendingHouseholdId.set(household_id);
       this.alertSvc.showSuccess('Household selected. It will be saved when you add the person');
       this.closeAssignDrawer();
       return;
     }
 
+    const id = this.recordId();
+    if (!id) return;
     const currentHousehold = this.householdId();
 
     // Everyone-in-the-household is only meaningful for a real household. The placeholder
@@ -447,10 +530,12 @@ export class PersonForm implements OnInit {
         await this.personsSvc.update(id, { household_id } as UpdatePersonsType);
       }
 
-      // update local state for current person and UI
-      this.person.update((p) => (p ? { ...p, household_id } : p));
-
+      this.recordLists.reload('persons');
       this.alertSvc.showSuccess('Assigned to selected household');
+
+      // update local state for current person and UI
+      if (this.recordId() !== id) return;
+      this.person.update((p) => (p ? { ...p, household_id } : p));
       this.closeAssignDrawer();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not assign the household. Please try again.'));
@@ -511,17 +596,17 @@ export class PersonForm implements OnInit {
   }
 
   protected async removeAddress() {
-    const id = this.id();
     // New person: just clear the pending household — no API call needed yet
-    if (!id) {
+    if (!this.id()) {
       this.pendingHouseholdId.set(null);
       return;
     }
 
-    if (!this.person()) return;
+    const id = this.recordId();
+    if (!id) return;
 
     const confirmed = await this.confirmDlg.confirm({
-      title: 'Remove Address',
+      title: 'Remove address',
       message: 'This will move the person to a new blank household (clearing address). Continue?',
       variant: 'danger',
       confirmText: 'Remove',
@@ -532,7 +617,8 @@ export class PersonForm implements OnInit {
     const end = this._loading.begin();
     try {
       await this.personsSvc.removeHousehold(id);
-      this.person.update((p) => (p ? { ...p, household_id: null } : p));
+      this.recordLists.reload('persons');
+      if (this.recordId() === id) this.person.update((p) => (p ? { ...p, household_id: null } : p));
       this.alertSvc.showInfo('The person has been removed from the household. You may select a different household');
     } catch (err) {
       this.alertSvc.showError(
@@ -544,30 +630,34 @@ export class PersonForm implements OnInit {
   }
 
   protected async tagAdded(tag: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.personsSvc.attachTag(id, tag, 'tag');
+      this.personsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('tag');
     } catch (err) {
       console.error('Failed to attach tag:', err);
       // The chip is rendered optimistically, so a failed save left a tag on screen that was
       // never stored. Take it back off and say why, as the remove path already does.
-      this.tags.update((curr) => curr.filter((t) => t !== tag));
+      if (this.recordId() === id) this.tags.update((curr) => curr.filter((t) => t !== tag));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not add the tag "${tag}". Please try again.`));
     }
   }
 
   protected async tagRemoved(tag: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
 
-    const restoreTag = () => this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
+    const restoreTag = () => {
+      if (this.recordId() === id) this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
+    };
 
     try {
       // Volunteer/staff are first-class person status now (§15), no longer tags —
       // tag removal is the plain path with no team cascade.
       await this.personsSvc.detachTag(id, tag, 'tag');
+      this.personsSvc.triggerRefresh();
       await this.updateTags();
       await this.tagOptionsSvc.invalidate('tag');
     } catch (err) {
@@ -578,26 +668,30 @@ export class PersonForm implements OnInit {
   }
 
   protected async issueAdded(issue: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.personsSvc.attachTag(id, issue, 'issue');
+      this.personsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('issue');
     } catch (err) {
       console.error('Failed to attach issue:', err);
-      this.issues.update((curr) => curr.filter((i) => i !== issue));
+      if (this.recordId() === id) this.issues.update((curr) => curr.filter((i) => i !== issue));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not add the issue "${issue}". Please try again.`));
     }
   }
 
   protected async issueRemoved(issue: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
 
-    const restoreIssue = () => this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
+    const restoreIssue = () => {
+      if (this.recordId() === id) this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
+    };
 
     try {
       await this.personsSvc.detachTag(id, issue, 'issue');
+      this.personsSvc.triggerRefresh();
       await this.updateTags();
       await this.tagOptionsSvc.invalidate('issue');
     } catch (err) {
@@ -607,7 +701,7 @@ export class PersonForm implements OnInit {
     }
   }
 
-  private async add(data: UpdatePersonsType, done?: () => void, stayPut = false): Promise<boolean> {
+  private async add(data: UpdatePersonsType, done?: () => unknown, stayPut = false): Promise<boolean> {
     // Include any household selected via the drawer before saving
     const pendingHousehold = this.pendingHouseholdId();
     if (pendingHousehold) {
@@ -627,9 +721,11 @@ export class PersonForm implements OnInit {
       data = { ...data, staff_status: this.draftStaff() } as UpdatePersonsType;
     }
 
-    // Snapshot the campaign-scoped standing NOW, before the success handler resets
-    // the draft signals — it is applied after the person id exists.
+    // Snapshot the tags, issues and campaign-scoped standing NOW, before the success handler
+    // resets their signals — they are applied after the person id exists.
     const standing = {
+      tags: this.tags(),
+      issues: this.issues(),
       support: this.draftSupport(),
       voting: this.draftVoting(),
       subscribe: this.draftSubscribe(),
@@ -642,22 +738,13 @@ export class PersonForm implements OnInit {
     try {
       const created: unknown = await this.personsSvc.add(data, { context: { skipErrorHandler: true } });
       this.alertSvc.showSuccess(`Added ${this.formName() || 'person'}.`);
-      this.personsSvc.triggerRefresh();
+      this.recordLists.reload('persons');
       void this.applyStanding(created, standing);
-      // `stayPut` is the leave guard saving on its way out: the person is stored, so clear the
-      // drafts exactly as the Save button does — it just doesn't hand control back to a done().
+      // `stayPut` is the leave guard saving on its way out: the person is stored, so empty the form
+      // exactly as the Save button does — it just doesn't hand control back to a done().
       if (done || stayPut) {
         done?.();
-        this.pendingHouseholdId.set(null);
-        this.tags.set([]);
-        this.issues.set([]);
-        this.draftSupport.set('');
-        this.draftVoting.set('');
-        this.draftSubscribe.set(false);
-        this.draftDnc.set(false);
-        this.draftVolunteer.set('');
-        this.draftStaff.set('');
-        this.form().reset();
+        this.emptyForm();
       }
       return true;
     } catch (err: unknown) {
@@ -674,16 +761,29 @@ export class PersonForm implements OnInit {
   }
 
   /**
-   * Apply the standing captured on the add form once the person exists (§15).
+   * Apply the tags, issues and standing captured on the add form once the person exists (§15).
    * Campaign-scoped writes are keyed to the active context; a failure here does
    * not undo the person — it was already saved — so we surface a soft error.
    */
   private async applyStanding(
     created: unknown,
-    standing: { support: SupportLevel | ''; voting: VotingStatus | ''; subscribe: boolean; email: string },
+    standing: {
+      tags: string[];
+      issues: string[];
+      support: SupportLevel | '';
+      voting: VotingStatus | '';
+      subscribe: boolean;
+      email: string;
+    },
   ): Promise<void> {
     const personId = isRecord(created) && created['id'] != null ? String(created['id']) : null;
     if (!personId) return;
+
+    if (standing.tags.length > 0 || standing.issues.length > 0) {
+      const failed = await attachToNewRecord(this.personsSvc, this.tagOptionsSvc, personId, standing);
+      if (failed) this.alertSvc.showError(`The person was added, but these could not be saved: ${failed}.`);
+      this.personsSvc.triggerRefresh();
+    }
 
     const wantsFact = !!standing.support || !!standing.voting;
     const wantsSubscription = standing.subscribe && !!standing.email.trim();
@@ -705,6 +805,7 @@ export class PersonForm implements OnInit {
       if (wantsSubscription) {
         await this.campaignsSvc.setSubscription({ campaign_id, person_id: personId, status: 'subscribed' });
       }
+      this.personsSvc.triggerRefresh();
     } catch (err) {
       this.alertSvc.showError(
         getUserErrorMessage(err, 'The person was added, but their campaign standing could not be saved.'),
@@ -764,18 +865,27 @@ export class PersonForm implements OnInit {
     return formatted || 'No Address Assigned';
   }
 
-  private async loadPerson() {
-    const id = this.id();
-    if (!id) return;
-
+  private async loadPerson(id: string, isCurrent: () => boolean): Promise<void> {
     const end = this._loading.begin();
     try {
-      this.person.set((await this.personsSvc.getById(id)) as Selectable<Persons>);
+      const person = (await this.personsSvc.getById(id)) as Selectable<Persons> | null | undefined;
+      if (!isCurrent()) return;
+      if (!person) throw new Error('The server sent no person');
+      this.person.set(person);
 
-      await this.updateTags();
-      await this.loadVolunteerInfo();
-
+      // Before the tags: a failed tag request must not leave the form blank.
       this.refreshForm();
+      try {
+        await this.updateTags();
+      } catch (err) {
+        if (!isCurrent()) return;
+        this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
+      }
+      if (isCurrent()) await this.loadVolunteerInfo(id);
+    } catch (err) {
+      if (!isCurrent()) return;
+      this.loadFailed.set(true);
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
     } finally {
       end();
     }
@@ -842,8 +952,8 @@ export class PersonForm implements OnInit {
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
   }
 
-  private async update(data: Partial<UpdatePersonsType>, done?: () => void): Promise<boolean> {
-    const id = this.id();
+  private async update(data: Partial<UpdatePersonsType>, done?: () => unknown): Promise<boolean> {
+    const id = this.recordId();
     if (!id) return false;
 
     const changed = this.changedFieldLabels();
@@ -857,12 +967,14 @@ export class PersonForm implements OnInit {
       // Name the fields that changed (§4), e.g. "Saved Amira Hassan — email and mobile phone updated".
       const detail = changed.length ? `: ${this.joinWithAnd(changed)} updated` : '';
       this.alertSvc.showSuccess(`Saved ${savedName}${detail}.`);
+      this.recordLists.reload('persons');
+      // The form can show another person by now: it stays open, with what was typed for them.
+      if (this.recordId() !== id) return true;
       this.form().reset();
-      this.personsSvc.triggerRefresh();
       done?.();
       return true;
     } catch (err: unknown) {
-      if (this.isDuplicateEmailError(err)) {
+      if (this.recordId() === id && this.isDuplicateEmailError(err)) {
         this.emailError.set('This email address is already used by another person.');
       } else {
         this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the person. Please try again.'));
@@ -875,24 +987,24 @@ export class PersonForm implements OnInit {
   }
 
   private async updateTags() {
-    if (!this.person()) return;
+    const id = this.recordId();
+    if (!id) return;
 
-    const id = this.id();
-    const tags = id ? await this.personsSvc.getTags(id, 'tag') : [];
+    const tags = await this.personsSvc.getTags(id, 'tag');
+    if (this.recordId() !== id) return;
     this.tags.set(tags);
 
-    const issues = id ? await this.personsSvc.getTags(id, 'issue') : [];
-    this.issues.set(issues);
+    const issues = await this.personsSvc.getTags(id, 'issue');
+    if (this.recordId() === id) this.issues.set(issues);
   }
 
-  private async loadVolunteerInfo() {
-    const id = this.id();
-    if (!id) return;
+  private async loadVolunteerInfo(id: string) {
     try {
       const stats = await this.volunteerSvc.getVolunteerStats(id);
+      if (this.recordId() !== id) return;
       this.volunteerStats.set(stats);
       const history = await this.volunteerSvc.getHistoryForPerson(id);
-      this.volunteerHistory.set(history || []);
+      if (this.recordId() === id) this.volunteerHistory.set(history || []);
     } catch (err) {
       console.error('Failed to load volunteer info', err);
     }

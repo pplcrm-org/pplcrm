@@ -1,4 +1,16 @@
-import { Component, computed, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import {
+  ElementRef,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  OnInit,
+  signal,
+  untracked,
+} from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -11,8 +23,10 @@ import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AddTeamObj, AddTeamType, IAuthUser, UpdateTeamType } from '../../../../../../../libs/common/src';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 import { UserService } from '../../../services/user.service';
@@ -38,9 +52,20 @@ interface TeamListOption {
 import { DatePipe } from '@angular/common';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
+/** How many volunteers one request returns: the first list, and each search. */
+const VOLUNTEER_PAGE_SIZE = 500;
+/** How long typing must stop before the server is searched. */
+const SEARCH_PAUSE_MS = 250;
+/** 'former' is left out: someone who quit shouldn't be re-added silently. */
+const ADDABLE_VOLUNTEERS = {
+  limit: VOLUNTEER_PAGE_SIZE,
+  volunteerStatus: ['prospective', 'active', 'inactive'],
+};
+
 @Component({
   selector: 'pc-team-form',
   imports: [
+    SentenceLabelPipe,
     EmptyState,
     EntityPicker,
     FormField,
@@ -90,6 +115,7 @@ export class TeamFormComponent implements OnInit {
     list_ids: [] as string[],
   });
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddTeamObj);
   });
@@ -99,6 +125,14 @@ export class TeamFormComponent implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected signalPeople = signal<PersonOption[]>([]);
+  protected readonly volunteerPageSize = VOLUNTEER_PAGE_SIZE;
+  /** How many volunteers can be added to a team; null until the first list has arrived. */
+  protected readonly volunteerTotal = signal<number | null>(null);
+  protected readonly searchingVolunteers = signal(false);
+  /** Who the server found for the search now in the picker. */
+  protected readonly foundVolunteerIds = signal<string[]>([]);
+  private readonly searchGuard = createRequestGuard();
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
   /** Members of the team a clone started from — `detail` stays null on the new-team route, so
    *  they need their own signal to reach the options merge below (REVIEW6 T2-13). */
   private readonly cloneSourceMembers = signal<NonNullable<TeamDetail['volunteers']>>([]);
@@ -167,6 +201,7 @@ export class TeamFormComponent implements OnInit {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
     effect(() => {
       const options = this.people();
       if (options.length === 0) return;
@@ -247,6 +282,49 @@ export class TeamFormComponent implements OnInit {
     this.form.volunteer_ids().markAsDirty();
   }
 
+  /** With more volunteers than the first list holds, look the rest up on the server as the user types. */
+  protected onVolunteerSearch(term: string): void {
+    clearTimeout(this.searchTimer);
+    const isCurrent = this.searchGuard.begin();
+    this.foundVolunteerIds.set([]);
+    const total = this.volunteerTotal();
+    const text = term.trim().replace(/\s+/g, ' ');
+    if (!text || (total !== null && total <= VOLUNTEER_PAGE_SIZE)) {
+      this.searchingVolunteers.set(false);
+      return;
+    }
+    this.searchingVolunteers.set(true);
+    this.searchTimer = setTimeout(() => void this.searchVolunteers(text, isCurrent), SEARCH_PAUSE_MS);
+  }
+
+  private async searchVolunteers(text: string, isCurrent: () => boolean): Promise<void> {
+    try {
+      const res = await this.persons.getAll({
+        ...ADDABLE_VOLUNTEERS,
+        // Text with a space is most likely a full name, so it is compared with names only.
+        ...(text.includes(' ') ? { filterModel: { name: { op: 'contains', value: text } } } : { searchStr: text }),
+      });
+      if (!isCurrent()) return;
+      const people = (res?.rows ?? []).map(toPersonOption);
+      this.addPeople(people);
+      this.foundVolunteerIds.set(people.map((person) => person.id));
+    } catch (err) {
+      if (!isCurrent()) return;
+      console.error('Failed to search volunteers', err);
+      this.alerts.showError('Could not search your volunteers. Please try again.');
+    } finally {
+      if (isCurrent()) this.searchingVolunteers.set(false);
+    }
+  }
+
+  /** Add to the known options, never replace them: anyone missing from them is taken off the team. */
+  private addPeople(people: PersonOption[]): void {
+    this.signalPeople.update((current) => {
+      const known = new Set(current.map((person) => person.id));
+      return [...current, ...people.filter((person) => !known.has(person.id))];
+    });
+  }
+
   protected onListsChange(ids: string[]) {
     this.payload.update((p) => ({ ...p, list_ids: ids }));
     this.form.list_ids().markAsDirty();
@@ -261,7 +339,7 @@ export class TeamFormComponent implements OnInit {
   protected async deleteTeam() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Team',
+      title: 'Delete team',
       message: 'Are you sure you want to delete this team? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -270,6 +348,7 @@ export class TeamFormComponent implements OnInit {
     this.saving.set(true);
     try {
       await this.teams.delete(this.id()!);
+      this.form().reset(); // there is no team left to save, so leaving must not ask
       this.teams.triggerRefresh();
       this.alerts.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
@@ -304,6 +383,7 @@ export class TeamFormComponent implements OnInit {
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 
@@ -324,6 +404,7 @@ export class TeamFormComponent implements OnInit {
           list_ids: raw.list_ids ?? [],
         };
         result = await this.teams.add(payload);
+        this.form().reset(); // saved, so leaving must not ask
         this.teams.triggerRefresh();
         if (typeof done === 'function') {
           done();
@@ -379,18 +460,12 @@ export class TeamFormComponent implements OnInit {
 
   private async loadPeople() {
     try {
-      // Volunteers are first-class person status now (§15); 'former' is excluded
-      // from the eligible-to-add list — someone who quit shouldn't be re-added silently.
-      const res = await this.persons.getAll({ limit: 500, volunteerStatus: ['prospective', 'active', 'inactive'] });
-      const items = (res?.rows ?? []).map((person: any) => ({
-        id: String(person.id ?? ''),
-        label: `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim() || person.email || 'Unknown',
-        email: person.email ?? null,
-      }));
-      this.signalPeople.set(items);
+      const res = await this.persons.getAll(ADDABLE_VOLUNTEERS);
+      const people = (res?.rows ?? []).map(toPersonOption);
+      this.addPeople(people);
+      this.volunteerTotal.set(Number(res?.count ?? people.length));
     } catch (err) {
       console.error('Failed to load volunteers list', err);
-      this.signalPeople.set([]);
     }
   }
 
@@ -464,11 +539,11 @@ export class TeamFormComponent implements OnInit {
     const p = String(priority || '').toLowerCase();
     switch (p) {
       case 'urgent':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'high':
-        return 'badge-warning text-warning-content';
+        return 'badge-warning';
       case 'medium':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       default:
         return 'badge-ghost';
     }
@@ -478,13 +553,13 @@ export class TeamFormComponent implements OnInit {
     const s = String(status || '').toLowerCase();
     switch (s) {
       case 'done':
-        return 'badge-success text-success-content';
+        return 'badge-success';
       case 'in_progress':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       case 'waiting':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'archived':
-        return 'badge-neutral text-neutral-content';
+        return 'badge-neutral';
       default:
         return 'badge-ghost';
     }
@@ -493,6 +568,14 @@ export class TeamFormComponent implements OnInit {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function toPersonOption(person: any): PersonOption {
+  return {
+    id: String(person.id ?? ''),
+    label: `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim() || person.email || 'Unknown',
+    email: person.email ?? null,
+  };
 }
 
 /** The lists endpoint returns count-augmented rows behind an index signature, so narrow rather than cast. */

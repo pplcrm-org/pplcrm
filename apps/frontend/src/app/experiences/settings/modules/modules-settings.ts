@@ -13,6 +13,7 @@ import {
 } from '@common';
 
 import { APP_VERSION } from '../../../app-version';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
 
 /** What each optional module is, in one line, for the toggle row. */
@@ -123,8 +124,8 @@ export class ModulesSettings {
     try {
       await this.orgMode.save(next);
       this.alerts.showSuccess(success);
-    } catch {
-      this.alerts.showError("That didn't save. Please try again.");
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, "That didn't save. Please try again."));
     } finally {
       this.saving.set(false);
     }

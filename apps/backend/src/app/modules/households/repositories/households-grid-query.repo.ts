@@ -59,6 +59,7 @@ const SORTABLE_HOUSEHOLD_COLUMNS: readonly string[] = [
   'address_fp_street',
   'address_fp_full',
   'geocoding_status',
+  'do_not_contact',
   'tenant_id',
   'updatedby_id',
   'created_at',
@@ -337,6 +338,12 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
       }
 
       // Apply advanced query builder filters if present
+      const tagLookup = {
+        mapTable: 'map_households_tags',
+        ownerColumn: 'household_id',
+        recordRef: 'households.id',
+        tenantId,
+      } as const;
       const columnMapping = {
         household: { col: HOUSEHOLD_ADDRESS_SQL, isCast: true },
         city: { col: 'households.city' },
@@ -347,9 +354,9 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         zip: { col: 'households.zip' },
         country: { col: 'households.country' },
         home_phone: { col: 'households.home_phone' },
-        tag: { col: 'tags.name' },
-        tags: { col: 'tags.name' },
-        issues: { col: 'tags.name' },
+        tag: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        tags: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        issues: { tagLookup: { ...tagLookup, type: 'issue' as const } },
         // Electoral geography (§8 rule builder). Two fields, because they answer two different
         // questions and one cannot do both:
         //  - `electoral_area` is the household's area in the campaign's own seat set, a single
@@ -445,6 +452,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         'hd_areas.electoral_area',
         'hd_areas.any_electoral_area',
         'households.geocoding_status',
+        'households.do_not_contact',
         'households.updated_at',
       ])
       // Selected for the same preview-parity reason as the electoral columns above.
@@ -452,7 +460,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
       // One more column per boundary map, so a workspace holding both a riding map and a ward map
       // gets a column for each instead of the two names joined into one string.
       .select(areaSetOuterSelects(areaSetColumns))
-      .select(seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt))
+      .select(seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons))
       .select((eb) => [
         eb
           .selectFrom('persons')
@@ -508,6 +516,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         ...areaSetRefs(areaSetColumns),
         ...(dataIncludesStats ? ['hstats.last_knock_days'] : []),
         'households.geocoding_status',
+        'households.do_not_contact',
         'households.created_at',
         'households.updated_at',
         'households.campaign_id',

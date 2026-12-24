@@ -1,8 +1,9 @@
-import { RESERVED_SUBDOMAINS } from '@common';
+import { RESERVED_SUBDOMAINS, toWorkspaceCurrency, type WorkspaceCurrency } from '@common';
 import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
+import { loadTenantTimeZone } from './local-time';
 import { bindRequestTenant, runAcrossTenants } from './tenant-context';
 import { env } from '../../env';
 
@@ -77,6 +78,22 @@ export async function publicOrgName(tenantId: string, db: Kysely<Models> = BaseR
   const tenant = await db.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirst();
   const name = tenant?.name;
   return typeof name === 'string' && name.trim() ? name.trim() : 'Our organization';
+}
+
+/** The currency a workspace's prices are in, for public pages: they have no session to read settings with. */
+export async function publicWorkspaceCurrency(tenantId: string): Promise<WorkspaceCurrency> {
+  const row = await BaseRepository.dbInstance
+    .selectFrom('settings')
+    .select('value')
+    .where('tenant_id', '=', tenantId)
+    .where('key', '=', 'organization.currency')
+    .executeTakeFirst();
+  return toWorkspaceCurrency(row?.value);
+}
+
+/** The zone a workspace's event times are in, for public pages. The emails about an event print the same one. */
+export function publicWorkspaceTimeZone(tenantId: string): Promise<string> {
+  return loadTenantTimeZone(BaseRepository.dbInstance, tenantId);
 }
 
 /**

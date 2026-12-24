@@ -83,6 +83,7 @@ import { HouseholdsService } from '../services/households-service';
   providers: [
     { provide: AbstractAPIService, useExisting: HouseholdsService },
     provideDataGridConfig({
+      recordKind: 'households',
       messages: {
         entityNoun: 'household',
         entityNounPlural: 'households',
@@ -228,6 +229,15 @@ export class HouseholdsGrid implements OnInit {
       hide: true,
       minWidth: 150,
       valueFormatter: (params: CellParams) => seatStatusShortLabelFor(params.value as string | null | undefined),
+    },
+    {
+      // The household's own mark, set at the door. Each person has one too, on the People list.
+      field: 'do_not_contact',
+      headerName: 'Do not contact',
+      editable: false,
+      hide: true,
+      minWidth: 150,
+      valueFormatter: (params: CellParams) => (params.value === true ? 'Yes' : ''),
     },
     {
       field: 'updated_at',
@@ -501,77 +511,65 @@ export class HouseholdsGrid implements OnInit {
       return 'cancelled';
     }
 
-    // Collect IDs for households that have people
-    const populated = selected.filter((r) => Number(r.persons_count ?? 0) > 0);
     const householdIds = selected.map((r) => r.id);
 
-    if (populated.length > 0) {
-      // Fetch person IDs for all households-with-people so we can act on them
-      const personIdArrays = await Promise.all(
-        populated.map(async (h) => {
-          try {
-            const people = (await this.personsSvc.getByHouseholdId(h.id, { columns: ['id'] })) as Array<{ id: string }>;
-            return people.map((p) => p.id);
-          } catch {
-            return [];
-          }
-        }),
-      );
-      const personIds = personIdArrays.flat();
-      const peopleCount = personIds.length;
-
-      // Show the 3-option dialog and wait for user's choice
-      const choice = await this.dialogSvc.choose<'delete-people' | 'keep-people'>({
-        title: 'Households have people',
-        message: `${populated.length} household(s) being deleted contain ${peopleCount} person(s).\nWhat would you like to do with those people?`,
-        variant: 'warning',
-        choices: [
-          { label: 'Delete people too', value: 'delete-people', variant: 'danger' },
-          { label: 'Keep people, just remove their address', value: 'keep-people', variant: 'warning' },
-        ],
-        cancelText: 'Cancel',
-      });
-
-      if (!choice) return 'cancelled'; // The same households stay selected
-
-      if (choice === 'keep-people') {
-        // Detach each person from their household (moves to blank household)
-        await Promise.all(
-          personIds.map((pid) =>
-            this.personsSvc.removeHousehold(pid).catch(() => {
-              // best-effort; continue
-            }),
-          ),
-        );
-      } else if (choice === 'delete-people') {
-        // Delete all people in those households first
-        if (personIds.length) {
-          try {
-            await this.personsSvc.deleteMany(personIds);
-          } catch (err) {
-            // Over MAX_BULK_IDS people go in several calls, so some may already be deleted.
-            this.alertSvc.showError(
-              err instanceof PartialBulkError
-                ? `${err.completed} of the ${peopleCount} people were already deleted. The rest could not be deleted, so no households were deleted.`
-                : 'Failed to delete people. Aborting household deletion.',
-            );
-            return true;
-          }
-        }
-      }
-
-      // Now delete the households themselves
-      try {
-        await this.householdsService.deleteMany(householdIds);
-        this.alertSvc.showSuccess('Households deleted.');
-      } catch {
-        this.alertSvc.showError('Failed to delete one or more households.');
-      }
-      return true;
-    } else {
-      // No people attached — delegate to the standard flow
-      return false;
+    // Asked of the server, not read from the rows: a household ticked on another page reaches this
+    // method as an id only, and a row on screen can be older than the last person who moved in.
+    let people: { id: string; household_id: string }[];
+    const end = this.grid()?._loading.begin();
+    try {
+      people = await this.personsSvc.getIdsInHouseholds(householdIds);
+    } catch {
+      this.alertSvc.showError('Could not check who lives in these households, so nothing was deleted. Try again.');
+      return 'cancelled';
+    } finally {
+      end?.();
     }
+
+    // Nobody lives there: the standard flow asks its own question.
+    if (people.length === 0) return false;
+
+    const personIds = people.map((p) => p.id);
+    const peopleCount = personIds.length;
+    const populatedCount = new Set(people.map((p) => p.household_id)).size;
+
+    // Show the 3-option dialog and wait for user's choice
+    const choice = await this.dialogSvc.choose<'delete-people' | 'keep-people'>({
+      title: 'Households have people',
+      message: `${populatedCount} household(s) being deleted contain ${peopleCount} person(s).\nWhat would you like to do with those people?`,
+      variant: 'warning',
+      choices: [
+        { label: 'Delete people too', value: 'delete-people', variant: 'danger' },
+        { label: 'Keep people, just remove their address', value: 'keep-people', variant: 'warning' },
+      ],
+      cancelText: 'Cancel',
+    });
+
+    if (!choice) return 'cancelled'; // The same households stay selected
+
+    if (choice === 'delete-people') {
+      try {
+        await this.personsSvc.deleteMany(personIds);
+      } catch (err) {
+        // Over MAX_BULK_IDS people go in several calls, so some may already be deleted.
+        this.alertSvc.showError(
+          err instanceof PartialBulkError
+            ? `${err.completed} of the ${peopleCount} people were already deleted. The rest could not be deleted, so no households were deleted.`
+            : 'Failed to delete people. Aborting household deletion.',
+        );
+        return true;
+      }
+    }
+
+    // Deleting a household moves whoever still lives there to the "no address" household, in the
+    // same transaction, so "Keep people" needs no call of its own.
+    try {
+      await this.householdsService.deleteMany(householdIds);
+      this.alertSvc.showSuccess('Households deleted.');
+    } catch {
+      this.alertSvc.showError('Failed to delete one or more households.');
+    }
+    return true;
   }
 
   // The CSV import wizard (spec §17) replaced the old in-grid import modal —

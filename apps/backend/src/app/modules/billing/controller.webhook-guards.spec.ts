@@ -41,6 +41,7 @@ vi.mock('stripe', () => ({
 
 import { BillingController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 
 /**
  * `processWebhookEvent` opens its own connections through the module-level repos, so a test
@@ -316,5 +317,89 @@ describe('BillingController.processWebhookEvent — stray-subscription guard on 
     const tenant = await readTenant(tenantId);
     expect(tenant.stripe_subscription_id).toBe(firstSubscriptionId);
     expect(tenant.subscription_plan).toBe('grassroots');
+  });
+});
+
+/**
+ * money2-2: `tenants.admin_id` is the person who signed up. Billing emails must reach somebody who
+ * still has access, so they go to the oldest live owner instead.
+ */
+describe('BillingController.processWebhookEvent — who receives the billing emails', () => {
+  const controller = new BillingController();
+  let seeded: SeededTenant;
+  let sendMail: ReturnType<typeof vi.spyOn>;
+  let formerId: string;
+
+  async function addOwner(id: string, overrides: Record<string, unknown> = {}): Promise<void> {
+    await db
+      .insertInto('authusers')
+      .values({
+        id,
+        tenant_id: seeded.tenantId,
+        email: `billing-${id}@example.com`,
+        password: 'password',
+        first_name: 'Owner',
+        last_name: 'Person',
+        role: 'owner',
+        verified: true,
+        createdby_id: id,
+        updatedby_id: id,
+        ...overrides,
+      })
+      .execute();
+  }
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined as never);
+    seeded = await seedTenant();
+    formerId = `${seeded.tenantId}1`;
+    await addOwner(formerId);
+    await addOwner(`${seeded.tenantId}2`, { email: `live-${seeded.tenantId}@example.com` });
+    await db.updateTable('tenants').set({ admin_id: formerId }).where('id', '=', seeded.tenantId).execute();
+  });
+
+  afterEach(async () => {
+    const { tenantId } = seeded;
+    await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
+    for (const table of ['background_jobs', 'settings', 'authusers']) {
+      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+    }
+    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+  });
+
+  const invoiceEvent = (type: string): any => ({
+    id: `evt_${type}_${seeded.tenantId}`,
+    type,
+    created: 1_700_000_000,
+    data: { object: { customer: seeded.customerId, amount_due: 2900, amount_paid: 2900, lines: { data: [] } } },
+  });
+  const events: [string, () => any][] = [
+    ['a failed payment', () => invoiceEvent('invoice.payment_failed')],
+    ['a paid invoice', () => invoiceEvent('invoice.paid')],
+    ['a move to Free', () => deletedEvent(seeded.subscriptionId, seeded.customerId)],
+  ];
+  const recipients = (): string[] => sendMail.mock.calls.map(([mail]: unknown[]) => (mail as { to: string }).to);
+
+  it.each(events)('tells the live owner about %s when the sign-up account was deleted', async (_name, event) => {
+    await db
+      .updateTable('authusers')
+      .set({ deleted_at: new Date(), email: `deleted-${formerId}@deleted.invalid` })
+      .where('id', '=', formerId)
+      .execute();
+    await controller.processWebhookEvent(event());
+    expect(recipients()).toEqual([`live-${seeded.tenantId}@example.com`]);
+  });
+
+  it.each(events)('tells the live owner about %s when the sign-up account was deactivated', async (_name, event) => {
+    await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', '=', formerId).execute();
+    await controller.processWebhookEvent(event());
+    expect(recipients()).toEqual([`live-${seeded.tenantId}@example.com`]);
+  });
+
+  it('still tells a live owner when the workspace stores no sign-up account', async () => {
+    await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', seeded.tenantId).execute();
+    await controller.processWebhookEvent(deletedEvent(seeded.subscriptionId, seeded.customerId));
+    expect(recipients()).toEqual([`billing-${formerId}@example.com`]);
   });
 });

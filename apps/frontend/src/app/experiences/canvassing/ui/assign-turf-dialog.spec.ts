@@ -106,4 +106,56 @@ describe('AssignTurfDialog — what it says about personal links', () => {
       'Added 1 of 2 volunteers. We couldn’t confirm that we added Ann. Check the roster before trying again.',
     );
   });
+
+  // F2:OPS-14: everyone waiting to be added was cleared, also the people chosen during the request.
+  it('keeps a person, and a search, entered while the earlier people are being added', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    assign.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const c = fixture.componentInstance as any;
+    c.query.set('Ann');
+    c.stage(ANN);
+    const running = c.save();
+    c.stage(BO);
+    c.query.set('Cy');
+    finish({ token: 'tok-p1', sent: { email: true, sms: false } });
+    await running;
+    fixture.detectChanges();
+    expect(c.staged()).toEqual([BO]);
+    expect(c.query()).toBe('Cy');
+    expect(text()).toContain('Add 1 canvasser');
+  });
+
+  it('clears the search once the people it found are added', async () => {
+    const c = fixture.componentInstance as any;
+    c.query.set('Ann');
+    await add(ANN);
+    expect(c.staged()).toEqual([]);
+    expect(c.query()).toBe('');
+  });
+
+  // P1:FE-6
+  it('ignores the answer to an earlier search that arrives last', async () => {
+    const SEARCH_PAUSE_MS = 300;
+    let answerFirst: (result: { rows: unknown[] }) => void = () => undefined;
+    const getAllWithAddress = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValue({ rows: [{ id: 'p2', first_name: 'Bo' }] });
+    Object.assign(TestBed.inject(PersonsService), { getAllWithAddress });
+    const c = fixture.componentInstance as any;
+    const names = (): string[] => c.options().map((o: { name: string }) => o.name);
+    vi.useFakeTimers();
+    try {
+      c.onQuery('an');
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      c.onQuery('bo');
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(names()).toEqual(['Bo']);
+      answerFirst({ rows: [{ id: 'p1', first_name: 'Ann' }] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names()).toEqual(['Bo']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

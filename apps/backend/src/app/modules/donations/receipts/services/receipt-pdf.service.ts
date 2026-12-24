@@ -11,6 +11,18 @@ import { ReceiptsService, type ReceiptsDeps } from './receipt-service.base';
 import type { ReceiptSettingsService } from './receipt-settings.service';
 import type { ReceiptLookupsService } from './receipt-lookups.service';
 
+/** The donor's address as every donation document prints it. */
+export function donorAddressLines(receipt: ReceiptRow): string[] {
+  return [
+    [receipt.donor_address_line1, receipt.donor_address_line2].filter(Boolean).join(', '),
+    [receipt.donor_city, receipt.donor_province, receipt.donor_postal_code].filter(Boolean).join(', '),
+    // Stored country may be a printed name, free text, or (for rows saved since the "Record
+    // donation" dialog switched to ISO codes) a code like 'CA' — render the printed name when
+    // recognized; anything else prints exactly as stored.
+    countryDisplayName(receipt.donor_country),
+  ].filter((line) => line.trim().length > 0);
+}
+
 export class ReceiptPdfService extends ReceiptsService {
   constructor(
     deps: ReceiptsDeps,
@@ -23,17 +35,6 @@ export class ReceiptPdfService extends ReceiptsService {
   private async workspaceCurrency(tenantId: string): Promise<string> {
     const row = await this.settingsRepo.getByKey({ tenant_id: tenantId, key: 'organization.currency' });
     return toWorkspaceCurrency(typeof row?.value === 'string' ? row.value : undefined);
-  }
-
-  private donorAddressLines(receipt: ReceiptRow): string[] {
-    return [
-      [receipt.donor_address_line1, receipt.donor_address_line2].filter(Boolean).join(', '),
-      [receipt.donor_city, receipt.donor_province, receipt.donor_postal_code].filter(Boolean).join(', '),
-      // Stored country may be a printed name, free text, or (for rows saved since the "Record
-      // donation" dialog switched to ISO codes) a code like 'CA' — render the printed name when
-      // recognized; anything else prints exactly as stored.
-      countryDisplayName(receipt.donor_country),
-    ].filter((line) => line.trim().length > 0);
   }
 
   // ── Queries ─────────────────────────────────────────────────────────────────
@@ -97,13 +98,15 @@ export class ReceiptPdfService extends ReceiptsService {
       ? dateColumnString(new Date(giftDateColumn))
       : torontoDateString(new Date(receipt.issued_at));
     const settings = await this.settings.loadSettings(tenantId);
+    const spec = settings.regime ? RECEIPT_REGIMES[settings.regime] : null;
+    const campaign = await this.lookups.loadCampaignFacts(tenantId, receipt.campaign_id);
 
     return buildAcknowledgementPdf({
       number: receipt.receipt_number ?? String(receipt.id),
       orgName: issuer.org_legal_name ?? '',
       orgAddress: issuer.org_address,
       donorName: receipt.donor_name,
-      donorAddressLines: this.donorAddressLines(receipt),
+      donorAddressLines: donorAddressLines(receipt),
       giftDate,
       issuedAt: new Date(receipt.issued_at),
       amountCents: receipt.amount_cents,
@@ -111,7 +114,9 @@ export class ReceiptPdfService extends ReceiptsService {
       currency: receipt.currency,
       // Read live rather than frozen: a workspace that configures receipting in March should stop
       // promising tax receipts on gifts it will never receipt, and start promising on ones it will.
-      taxReceiptExpected: Boolean(settings.regime && RECEIPT_REGIMES[settings.regime].issuance === 'internal'),
+      // Under Ontario's regime the electoral authority receipts gifts to a candidate's campaign.
+      taxReceiptExpected:
+        spec?.issuance === 'internal' && !(campaign.isElection && spec.candidateIssuance === 'external'),
       cancelled:
         receipt.status === 'cancelled' && receipt.cancelled_at
           ? { reason: receipt.cancelled_reason ?? '', at: new Date(receipt.cancelled_at) }
@@ -153,7 +158,7 @@ export class ReceiptPdfService extends ReceiptsService {
       eligibleCents: receipt.eligible_cents,
       advantageDescription: receipt.advantage_description,
       donorName: receipt.donor_name,
-      donorAddressLines: this.donorAddressLines(receipt),
+      donorAddressLines: donorAddressLines(receipt),
       issuer,
       replacesReceiptNumber: replaces?.receipt_number ?? null,
       cancelled:

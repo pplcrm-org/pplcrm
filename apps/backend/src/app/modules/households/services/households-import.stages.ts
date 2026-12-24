@@ -1,5 +1,6 @@
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
+import { fileRowOf } from '../../../lib/import-rows';
 import { readImportedAreas } from '../electoral-areas';
 import type { HouseholdRepo } from '../repositories/households.repo';
 
@@ -39,7 +40,7 @@ export type Entry = {
   areas: Record<string, string>;
   fp_street: string | null;
   fp_full: string | null;
-  /** 1-based position of this row in the uploaded file. */
+  /** 1-based data row of the uploaded file. */
   rowNumber: number;
 };
 
@@ -97,7 +98,7 @@ export function classifyChunkRows(
   const { results } = run;
   const entries: Entry[] = [];
   for (const [chunkIdx, raw] of chunk.entries()) {
-    const rowNumber = chunkStartRow + chunkIdx + 1;
+    const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
     const areas = readImportedAreas(raw);
     const sanitized = {
       street_num: trim(raw['street_num']),

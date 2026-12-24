@@ -47,6 +47,7 @@ export class EmailComments {
   public readonly users = signal<IAuthUser[]>([]);
 
   public email = input<EmailType | null>(null);
+  private readonly emailId = computed(() => this.email()?.id);
   public mc = new MentionController(() => this.users());
 
   // in your component class
@@ -64,6 +65,13 @@ export class EmailComments {
       .getUsers()
       .then((u) => this.users.set(u))
       .catch((e) => console.error('Failed to load users:', e));
+
+    // The panel stays open when another email is opened: text typed for one must not be added to the
+    // next. It follows the id, because the email object is also replaced when it is marked read.
+    effect(() => {
+      this.emailId();
+      this.clearComposer();
+    });
 
     // Ensure header/comments are fetched once. Only fetch when value is truly undefined.
     effect(() => {
@@ -89,14 +97,24 @@ export class EmailComments {
     if (!em?.id || !text || !author || this.saving()) return;
 
     this.saving.set(true);
+    // Emptied now and not after the save, so that text typed meanwhile is the next comment.
+    this.clearComposer();
     try {
       await this.store.addComment(em.id, author, text);
-      this.newComment.set('');
     } catch (e) {
       console.error('Could not add comment:', e);
+      // The user may have opened another email meanwhile; this comment does not belong there.
+      if (this.emailId() === em.id) {
+        this.newComment.update((typed) => (typed.trim() ? `${text}\n${typed}` : text));
+      }
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private clearComposer(): void {
+    this.newComment.set('');
+    this.mc.updateFromInput('', 0);
   }
 
   public canDelete(comment: Partial<EmailCommentType>): boolean {

@@ -87,6 +87,15 @@ describe('EmailsService', () => {
     };
   });
 
+  // REVIEW12, F3:INB-2: the server moves an email to Trash unless it is told to delete it for good.
+  it('tells the server to delete for good only when asked to', async () => {
+    mockApi.emails.delete.mutate.mockResolvedValue(true);
+    await service.delete('1', false);
+    expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith('1', expect.anything());
+    await service.delete('1', true);
+    expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith({ id: '1', permanent: true }, expect.anything());
+  });
+
   describe('Initialization', () => {
     it('should be created', () => {
       expect(service).toBeTruthy();
@@ -238,24 +247,24 @@ describe('EmailsService', () => {
   describe('Sync Operations', () => {
     it('should trigger email sync when MS is connected', async () => {
       mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: true });
-      mockApi.msSync.syncNow.mutate.mockResolvedValue({ inserted: 5 });
+      mockApi.msSync.syncNow.mutate.mockResolvedValue({ inserted: 0, queued: true });
       mockApi.googleSync.getConnectionStatus.query.mockResolvedValue({ connected: false });
 
       const result = await service.syncEmails();
 
       expect(mockApi.msSync.syncNow.mutate).toHaveBeenCalled();
-      expect(result).toEqual({ inserted: 5, failedProviders: [], needsReconnect: false });
+      expect(result).toEqual({ failedProviders: [], needsReconnect: false });
     });
 
     it('should trigger email sync when Google is connected', async () => {
       mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: false });
       mockApi.googleSync.getConnectionStatus.query.mockResolvedValue({ connected: true });
-      mockApi.googleSync.syncNow.mutate.mockResolvedValue({ inserted: 3 });
+      mockApi.googleSync.syncNow.mutate.mockResolvedValue({ inserted: 0, queued: true });
 
       const result = await service.syncEmails();
 
       expect(mockApi.googleSync.syncNow.mutate).toHaveBeenCalled();
-      expect(result).toEqual({ inserted: 3, failedProviders: [], needsReconnect: false });
+      expect(result).toEqual({ failedProviders: [], needsReconnect: false });
     });
 
     it('reports a connected provider whose sync failed instead of returning a success shape', async () => {
@@ -264,11 +273,11 @@ describe('EmailsService', () => {
       mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: true });
       mockApi.msSync.syncNow.mutate.mockRejectedValue(new Error('boom'));
       mockApi.googleSync.getConnectionStatus.query.mockResolvedValue({ connected: true });
-      mockApi.googleSync.syncNow.mutate.mockResolvedValue({ inserted: 2 });
+      mockApi.googleSync.syncNow.mutate.mockResolvedValue({ inserted: 0, queued: true });
 
       const result = await service.syncEmails();
 
-      expect(result).toEqual({ inserted: 2, failedProviders: ['Microsoft'], needsReconnect: false });
+      expect(result).toEqual({ failedProviders: ['Microsoft'], needsReconnect: false });
     });
 
     it('flags needsReconnect when a provider fails with the backend`s 412 precondition error', async () => {
@@ -281,7 +290,7 @@ describe('EmailsService', () => {
 
       const result = await service.syncEmails();
 
-      expect(result).toEqual({ inserted: 0, failedProviders: ['Google'], needsReconnect: true });
+      expect(result).toEqual({ failedProviders: ['Google'], needsReconnect: true });
     });
 
     it('still throws when no provider is connected at all', async () => {
@@ -304,6 +313,31 @@ describe('EmailsService', () => {
 
       mockApi.googleSync.getConnectionStatus.query.mockRejectedValue(new Error('down'));
       expect(await service.getDisconnectedMailboxes('7')).toEqual([]);
+    });
+
+    // inbox-edge-4
+    it('reads the sync state of each connected mailbox without a global error message', async () => {
+      mockApi.googleSync.getConnectionStatus.query.mockResolvedValue({
+        connected: true,
+        syncing: false,
+        lastSyncError: 'Google refused',
+        needsReconnect: false,
+      });
+      mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: false, syncing: false });
+
+      expect(await service.getMailboxSyncStates()).toEqual([
+        { provider: 'Google', syncing: false, failed: true, needsReconnect: false },
+      ]);
+      expect(mockApi.googleSync.getConnectionStatus.query).toHaveBeenCalledWith(
+        { campaignId: 'camp-1' },
+        { context: { skipErrorHandler: true } },
+      );
+    });
+
+    it('gives no sync state at all when one mailbox cannot be read', async () => {
+      mockApi.googleSync.getConnectionStatus.query.mockRejectedValue(new Error('down'));
+      mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: true, syncing: false });
+      expect(await service.getMailboxSyncStates()).toBeNull();
     });
 
     it('should query connection status', async () => {
@@ -448,6 +482,82 @@ describe('EmailsService.sendEmail', () => {
     await service.sendEmail(base);
     expect(sent?.has('inReplyToEmailId')).toBe(false);
     expect(sent?.has('replyAll')).toBe(false);
+  });
+});
+
+// inbox-edge-6: a draft with pasted pictures is over the tRPC body limit, so it goes to a REST route.
+describe('EmailsService.saveDraft', () => {
+  let service: EmailsService;
+  let token: string | null;
+  let renew: ReturnType<typeof vi.fn>;
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  const draft = { to: ['ada@example.org'], cc: [], bcc: [], subject: 'Hi', html: '<p>x</p>', answering: null };
+  const saved = () => Response.json({ status: 'success', data: { id: '12' } });
+  const formOf = (call: number) => (fetchSpy.mock.calls[call]?.[1] as RequestInit).body as FormData;
+
+  beforeEach(() => {
+    token = 'old';
+    renew = vi.fn(async () => {
+      token = 'new';
+    });
+    service = Object.create(EmailsService.prototype) as EmailsService;
+    (service as any).campaignContext = {
+      ensureLoaded: vi.fn().mockResolvedValue(undefined),
+      activeCampaignId: () => 'camp-1',
+    };
+    (service as any).tokenService = { getAuthToken: () => token };
+    (service as any).api = { emails: { getFolders: { query: renew } } };
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(saved()));
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('posts the draft to its own route and returns its id', async () => {
+    const link = { emailId: '42', kind: 'reply' as const };
+    await expect(service.saveDraft({ ...draft, id: '12', answering: link })).resolves.toEqual({ id: '12' });
+
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toMatch(/\/api\/emails\/drafts$/);
+    expect(Object.fromEntries(formOf(0).entries())).toEqual({
+      campaignId: 'camp-1',
+      id: '12',
+      to: '["ada@example.org"]',
+      cc: '[]',
+      bcc: '[]',
+      subject: 'Hi',
+      html: '<p>x</p>',
+      answering: JSON.stringify(link),
+    });
+  });
+
+  it('leaves the id out of a new draft, and clears the answered email with null', async () => {
+    await service.saveDraft(draft);
+    expect(formOf(0).has('id')).toBe(false);
+    expect(formOf(0).get('answering')).toBe('null');
+  });
+
+  it('renews the sign-in once when the server refuses the token', async () => {
+    token = null;
+    fetchSpy.mockImplementationOnce(() => Promise.resolve(Response.json({ error: 'Unauthorized' }, { status: 401 })));
+    await expect(service.saveDraft(draft)).resolves.toEqual({ id: '12' });
+    expect(renew).toHaveBeenCalledTimes(1);
+    expect((fetchSpy.mock.calls[1]?.[1] as RequestInit).headers).toEqual({ Authorization: 'Bearer new' });
+  });
+
+  it.each([
+    ['a refusal by the route', { status: 'error', code: 'X', message: 'The message is over the 10 MB limit.' }, 413],
+    ['a failed check', { status: 'fail', data: { code: 'X', message: 'The message is over the 10 MB limit.' } }, 400],
+    ['a plain error body', { error: 'The message is over the 10 MB limit.' }, 403],
+  ])('rejects with the server text for %s', async (_what, body, status) => {
+    fetchSpy.mockImplementation(() => Promise.resolve(Response.json(body, { status })));
+    const error: unknown = await service.saveDraft(draft).catch((e: unknown) => e);
+    // A plain Error: getUserErrorMessage shows the text of no other kind.
+    expect((error as Error).constructor).toBe(Error);
+    expect((error as Error).message).toBe('The message is over the 10 MB limit.');
+  });
+
+  it.each([413, 502])('says that the draft was not saved when a proxy answers %i', async (status) => {
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response('<html></html>', { status })));
+    await expect(service.saveDraft(draft)).rejects.toThrow(/^The draft was not saved/);
   });
 });
 

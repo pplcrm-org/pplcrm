@@ -6,6 +6,7 @@ import type { IAuthKeyPayload } from '@common';
 import { env } from '../../../env';
 import { ForbiddenError, TooManyRequestsError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
+import { CanvassingController } from '../canvassing/controller';
 import { generateTurfToken } from '../canvassing/repositories/turf-assignments.repo';
 import { CompanionAccessController } from './controller';
 
@@ -768,6 +769,150 @@ describe('CompanionAccessController', () => {
     expect(stillOne).toHaveLength(1);
   });
 
+  // field-7: a scan used to report success and leave the expired assignment in place.
+  it('gives a volunteer whose assignment expired a new one when they open the turf’s join code', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
+    const confirm = await controller.verifyConfirm('turf', s.token, verifyCode, null);
+    const volunteers = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+    const active = () =>
+      db
+        .selectFrom('turf_assignments')
+        .select(['id', 'expires_at'])
+        .where('tenant_id', '=', s.tenantId)
+        .where('turf_id', '=', s.turfId)
+        .where('volunteer_person_id', '=', s.personId)
+        .where('status', '=', 'active')
+        .execute();
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    const [old] = await active();
+
+    const code = await makeJoinCode({ turf_id: s.turfId });
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBe(s.turfId);
+
+    const now = await active();
+    expect(now).toHaveLength(1);
+    expect(now[0]?.id).not.toBe(old?.id);
+    expect(new Date(now[0]?.expires_at ?? 0).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  // field2-3: a turf filled by its QR code used to stay a draft, which reads as "Needs canvassers".
+  describe('the status of a turf filled by its join code', () => {
+    const setStatus = (status: 'draft' | 'retired') =>
+      db.updateTable('turfs').set({ status }).where('tenant_id', '=', s.tenantId).where('id', '=', s.turfId).execute();
+    const storedStatus = async () => {
+      const row = await db
+        .selectFrom('turfs')
+        .select('status')
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', s.turfId)
+        .executeTakeFirstOrThrow();
+      return row.status;
+    };
+    const shownStatus = async () =>
+      (await new CanvassingController().getTurfs(adminAuth)).find((t) => t.id === s.turfId)?.status;
+
+    /** Verify the seeded volunteer through their own link and approve them. */
+    async function approvedSession(): Promise<string> {
+      await controller.verifyStart('turf', s.token, 'email');
+      const code = await lastCodeFromOutbox(db, s.tenantId);
+      const confirm = await controller.verifyConfirm('turf', s.token, code, null);
+      const volunteers = await controller.getAllVolunteers(s.tenantId);
+      await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+      return confirm.sessionToken;
+    }
+
+    const removeAssignments = () => db.deleteFrom('turf_assignments').where('tenant_id', '=', s.tenantId).execute();
+
+    it('becomes active when a volunteer who scanned the code is approved', async () => {
+      await removeAssignments();
+      await setStatus('draft');
+      await givePlaceholderHousehold();
+      const code = await makeJoinCode({ turf_id: s.turfId });
+      const started = await controller.joinStart(
+        { code, first_name: 'Priya', email: `priya-${rand()}@example.com` },
+        '203.0.113.21',
+      );
+      await controller.verifyConfirm('join', started.claim, await lastCodeFromOutbox(db, s.tenantId), null);
+      expect(await storedStatus()).toBe('draft');
+
+      const volunteers = await controller.getAllVolunteers(s.tenantId);
+      await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+
+      expect(await storedStatus()).toBe('active');
+      expect(await shownStatus()).toBe('assigned');
+    });
+
+    it('becomes active when an approved volunteer opens the code, and is corrected if they were already on it', async () => {
+      const session = await approvedSession();
+      const code = await makeJoinCode({ turf_id: s.turfId });
+
+      await removeAssignments();
+      await setStatus('draft');
+      expect((await controller.attachJoinCode(code, session)).turf_id).toBe(s.turfId);
+      expect(await storedStatus()).toBe('active');
+      expect(await shownStatus()).toBe('assigned');
+
+      // Already placed, but the turf was left a draft: the next scan repairs it.
+      await setStatus('draft');
+      expect((await controller.attachJoinCode(code, session)).turf_id).toBe(s.turfId);
+      expect(await storedStatus()).toBe('active');
+    });
+
+    it('leaves a retired turf retired', async () => {
+      const session = await approvedSession();
+      const code = await makeJoinCode({ turf_id: s.turfId });
+      await setStatus('retired');
+      expect((await controller.attachJoinCode(code, session)).turf_id).toBeNull();
+      expect(await storedStatus()).toBe('retired');
+    });
+  });
+
+  // Operator decision, 2026-12-22: no turf by join code once the campaign is over.
+  it('places nobody from a join code after the campaign’s last day', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
+    const confirm = await controller.verifyConfirm('turf', s.token, verifyCode, null);
+    const volunteers = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+    const code = await makeJoinCode({ turf_id: s.turfId });
+    await db
+      .updateTable('campaigns')
+      .set({ enddate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    const working = () =>
+      db
+        .selectFrom('turf_assignments')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .where('volunteer_person_id', '=', s.personId)
+        .where('status', '=', 'active')
+        .where('expires_at', '>', new Date())
+        .execute();
+
+    // A link the organizer made that still works goes on working.
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBe(s.turfId);
+
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBeNull();
+    expect(await working()).toEqual([]);
+  });
+
   it('refuses join-code attach without an approved session, and answers an unscoped code with no turf', async () => {
     const scoped = await makeJoinCode({ turf_id: s.turfId });
 
@@ -1099,5 +1244,45 @@ describe('CompanionAccessController', () => {
       .where('tenant_id', '=', s.tenantId)
       .execute();
     expect((await controller.getOrganizerPage(token)).state).toBe('dead');
+  });
+
+  // field2-8: both links used to keep working for an account that had lost the right to approve.
+  describe.each([
+    { change: 'deactivated', set: { deactivated_at: new Date() } },
+    { change: 'deleted', set: { deleted_at: new Date() } },
+    { change: 'made a regular user', set: { role: 'user' } },
+  ])('once the admin is $change', ({ set }) => {
+    const loseAccess = () =>
+      db.updateTable('authusers').set(set).where('tenant_id', '=', s.tenantId).where('id', '=', s.adminId).execute();
+    const volunteerStatuses = async () => (await controller.getAllVolunteers(s.tenantId)).map((v) => v.status);
+
+    it('their approval link is dead and approves nobody', async () => {
+      await optInviterIntoSms();
+      const token = await approvalTokenFromSms();
+      expect((await controller.getApprovalRequest(token)).state).toBe('pending');
+
+      await loseAccess();
+
+      expect(await controller.getApprovalRequest(token)).toEqual({ state: 'dead' });
+      expect(await controller.actOnApprovalRequest(token, 'approve')).toEqual({ state: 'dead' });
+      expect(await volunteerStatuses()).toEqual(['verified']);
+    });
+
+    it('their organizer page is dead and approves nobody', async () => {
+      await givePlaceholderHousehold();
+      const created = await controller.createJoinCode(adminAuth, {});
+      const token = await organizerLinkFor(created.id);
+      // Its own address: the limit on codes per contact is counted across tests.
+      await scanAndVerify(created.code, `priya-${rand()}@example.com`);
+      const volunteer_id = String((await controller.getOrganizerPage(token)).pending?.[0]?.volunteer_id);
+
+      await loseAccess();
+
+      expect(await controller.getOrganizerPage(token)).toEqual({ state: 'dead' });
+      expect(await controller.decideOnOrganizerPage(token, { volunteer_id, decision: 'approve' })).toEqual({
+        state: 'dead',
+      });
+      expect(await volunteerStatuses()).toEqual(['verified']);
+    });
   });
 });

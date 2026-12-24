@@ -1,4 +1,4 @@
-import type { CompanionOpType, KnockResponse } from '@common/companion';
+import type { CompanionHousehold, CompanionOpType, KnockResponse } from '@common/companion';
 
 import type { LocalOp } from './canvass-derive';
 
@@ -31,14 +31,23 @@ export interface QueuedOp extends LocalOp {
    */
   turf_id?: string;
   /**
-   * Who recorded it: the name results save under, and the device session (a fingerprint).
+   * Who recorded it: the name results save under, the volunteer's id, and the device session (a
+   * fingerprint). The id decides; the name can be corrected by staff, and two volunteers can share it.
    *
    * Unsent results outlive the shift, so the next person to sign in on a shared phone can find
    * somebody else's. Sending those would save them under the wrong name, and listing them would
    * show residents from a turf that person may not be on. Absent on entries from older builds.
    */
   by?: string;
+  volunteer_id?: string;
   session?: string;
+  /**
+   * When the answers of a survey were last changed (ms), while its screen is still open. Stored so that a
+   * page reload does not end the survey: see `CanvassStore.resumeSurveyDraft`. Absent once it is closed.
+   */
+  editing_at?: number;
+  /** How many times in a row the server took the request but left this result without an answer. */
+  unanswered?: number;
 }
 
 /**
@@ -75,16 +84,24 @@ export interface SurveyDraft {
   /** "…and I gave them one just now" — only sent alongside wants_yard_sign. */
   yard_sign_delivered: boolean;
   set_dnc: boolean;
-  senior: boolean;
+  /** Only when the volunteer changed it. Absent means that nobody was asked. */
+  senior?: boolean;
   contact_phone: string | null;
   contact_email: string | null;
   subscribe: boolean;
   notes: string | null;
 }
 
+/** A survey that a page reload interrupted, and the door as it was before that survey. */
+export interface InterruptedSurvey {
+  op_id: string;
+  draft: SurveyDraft;
+  before: CompanionHousehold | null;
+}
+
 export interface LastAction {
   op_id: string;
-  type: CompanionOpType['type'];
+  op: CompanionOpType;
   household_id: string;
 }
 

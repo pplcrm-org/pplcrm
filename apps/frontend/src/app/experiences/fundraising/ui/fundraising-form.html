@@ -10,23 +10,33 @@
     <pc-form-actions
       [isLoading]="saving()"
       [signalForm]="form"
-      (btn1Clicked)="save($event)"
+      [disabled]="pageState() !== 'loaded'"
+      [dirtyFieldCount]="unsavedChanges.dirtyCount()"
+      (btn1Clicked)="save()"
       [buttonsToShow]="'two'"
       [btn1Text]="isNew() ? 'Create Donation Page' : 'Save Donation Page'"
-      [showDelete]="!isNew()"
-      [deleteText]="'Delete Donation Page'"
+      [showDelete]="!isNew() && pageState() === 'loaded'"
+      [deleteText]="'Delete donation page'"
       (deleteClicked)="deleteForm()"
     ></pc-form-actions>
   </header>
 
   <!-- Main Content -->
   <main class="flex-1 overflow-y-auto px-6 pb-10 pt-6">
-    @if (!isInitialized()) {
+    @if (pageState() === 'loading') {
     <div class="mx-auto max-w-4xl space-y-4">
       <div class="skeleton h-8 w-1/3"></div>
       <div class="skeleton h-12 w-full"></div>
       <div class="skeleton h-12 w-full"></div>
       <div class="skeleton h-24 w-full"></div>
+    </div>
+    } @else if (pageState() === 'failed') {
+    <div class="mx-auto max-w-5xl">
+      <div class="alert alert-error shadow-sm" role="alert">
+        <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+        <span>{{ pageError() }}</span>
+        <button type="button" class="btn btn-sm" (click)="loadPageDetails()">Try again</button>
+      </div>
     </div>
     } @else { @if (!stripeConnected()) {
     <div class="mx-auto max-w-5xl mb-6">
@@ -69,10 +79,10 @@
         <!-- Left Column: Page Configuration -->
         <div class="space-y-6 md:col-span-7">
           <form (submit)="save($event)">
-            <pc-card title="Page Settings">
+            <pc-card title="Page settings">
               <!-- Donation Type -->
               <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Donation Type</label>
+                <label class="label text-xs font-semibold py-1">Donation type</label>
                 @if (isNew()) {
                 <div class="flex gap-6">
                   <label class="flex items-center gap-2.5 cursor-pointer">
@@ -146,7 +156,7 @@
               <!-- Redirect URL -->
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1 flex items-center justify-between">
-                  <span>Redirect URL (After Submit)</span>
+                  <span>Redirect URL (After Payment)</span>
                   <span class="text-[10px] text-base-content/50 font-normal">Optional</span>
                 </label>
                 <input
@@ -157,7 +167,7 @@
                   [class.input-error]="form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())"
                 />
                 <p class="mt-1 text-[11px] text-base-content/50">
-                  If blank, users will see the pplCRM default success page.
+                  Donors go here after they pay. If blank, they see a standard thank-you page.
                 </p>
               </div>
 
@@ -165,6 +175,9 @@
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1">Status</label>
                 <select [formField]="form.status" class="select select-bordered w-full">
+                  @if (loadedAsDraft()) {
+                  <option value="draft">Draft</option>
+                  }
                   <option value="active">Active</option>
                   <option value="archived">Archived</option>
                 </select>
@@ -176,7 +189,7 @@
               <div class="form-control">
                 <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
                   <div class="flex-1 min-w-0">
-                    <span class="label-text font-bold text-sm whitespace-normal">Send Submission Confirmation</span>
+                    <span class="label-text font-bold text-sm whitespace-normal">Send submission confirmation</span>
                     <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                       Send a thank-you confirmation email to donors when they complete their donation.
                     </p>
@@ -195,7 +208,7 @@
               <div class="form-control">
                 <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
                   <div class="flex-1 min-w-0">
-                    <span class="label-text font-bold text-sm whitespace-normal">Send New Donor Notification</span>
+                    <span class="label-text font-bold text-sm whitespace-normal">Send new donor notification</span>
                     <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                       Send email alert notifications to organization admins when a new donation is received.
                     </p>
@@ -208,7 +221,7 @@
 
               <!-- Form Fields (donation forms have fixed required fields) -->
               <div class="form-control">
-                <h2 class="text-base font-semibold uppercase tracking-wide text-base-content/60 mb-3">Form Fields</h2>
+                <h2 class="text-base font-semibold uppercase tracking-wide text-base-content/60 mb-3">Form fields</h2>
                 <div
                   class="space-y-2 bg-base-200/30 rounded-xl p-4 border border-base-200 text-xs text-base-content/70"
                 >
@@ -219,7 +232,7 @@
                   <ul class="list-disc list-inside space-y-1 pl-1 font-semibold text-base-content/85">
                     <li>{{ isRecurring() ? monthlyAmountLabel() : amountLabel() }}, {{ limitsLabel() }}</li>
                     <li>First Name & Last Name</li>
-                    <li>Email Address</li>
+                    <li>Email address</li>
                     <li>Street Address, City, State / Province, Zip / Postal Code, Country</li>
                   </ul>
                 </div>
@@ -228,13 +241,22 @@
               <div class="divider my-1"></div>
 
               <h2 class="text-base font-semibold uppercase tracking-wide text-base-content/60">
-                Target Audience Actions
+                Target audience actions
               </h2>
 
               <!-- Lists mapping -->
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1">Add donors to Lists</label>
-                @if (!availableLists().length) {
+                @if (listsState() === 'loading') {
+                <p class="text-xs text-base-content/50">Loading your lists…</p>
+                } @else if (listsState() === 'failed') {
+                <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/70" role="alert">
+                  <span>Your lists could not be loaded. Saving keeps the lists this page already has.</span>
+                  <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="loadLists()">
+                    Try again
+                  </button>
+                </div>
+                } @else if (!availableLists().length) {
                 <p class="text-xs text-base-content/50">No lists created yet. Donors can still be tagged below.</p>
                 } @else {
                 <select class="select select-bordered select-sm w-full" (change)="handleListSelect($event)">
@@ -266,9 +288,8 @@
                 </div>
                 <p class="mt-1 text-[11px] text-base-content/50">
                   A system tag <code class="badge badge-sm badge-neutral">Source: [Page Name]</code> will be applied
-                  automatically. The system tag
-                  <code class="badge badge-sm badge-success text-success-content">Donor</code> will also be applied to
-                  all submissions.
+                  automatically. The system tag <code class="badge badge-sm badge-success">Donor</code> will also be
+                  applied to all submissions.
                 </p>
               </div>
             </pc-card>
@@ -278,7 +299,7 @@
         <!-- Right Column: Preview & Snippet -->
         <div class="space-y-6 md:col-span-5">
           <!-- Live Form Preview -->
-          <pc-card title="Live Form Preview" subtitle="Real-time preview of the donation page layout." icon="eye">
+          <pc-card title="Live form preview" subtitle="Real-time preview of the donation page layout." icon="eye">
             <div class="rounded-2xl border border-base-200 bg-base-200/30 p-6 mt-1 relative">
               <div class="text-center mb-6">
                 <h4
@@ -356,7 +377,7 @@
           <div class="card bg-base-200 border border-base-300 text-center">
             <div class="card-body items-center py-12">
               <pc-icon name="currency-dollar" [size]="12" class="text-base-content/40 mb-3"></pc-icon>
-              <h3 class="font-bold text-lg">Snippet Generator</h3>
+              <h3 class="font-bold text-lg">Snippet generator</h3>
               <p class="text-sm text-base-content/60 max-w-sm mt-1">
                 Once you save the page, we will generate the copy-paste HTML snippet you can embed on your website.
               </p>

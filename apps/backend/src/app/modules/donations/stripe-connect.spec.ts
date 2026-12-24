@@ -139,7 +139,8 @@ describe('stripe-connect (Connect account management)', () => {
         requirement_collection: 'stripe',
         stripe_dashboard: { type: 'express' },
       },
-      capabilities: { card_payments: { requested: true } },
+      // Stripe refuses card_payments without transfers, also when only direct charges are made.
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
       metadata: { tenantId },
     });
     expect(stripeMocks.accountLinksCreate).toHaveBeenCalledWith({

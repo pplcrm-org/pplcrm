@@ -187,7 +187,7 @@
                   [formField]="section.form[field.controlName]"
                 />
                 <span class="text-xs font-normal text-base-content/70">
-                  {{ field.config.placeholder ?? 'Enabled' }}
+                  {{ field.config.placeholder ?? (section.form[field.controlName]().value() ? 'On' : 'Off') }}
                 </span>
               </label>
               } @case ('select') {

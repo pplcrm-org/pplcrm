@@ -34,7 +34,7 @@
         <!-- [selected] on each option, not just [value] on the select: the options render after
              the select's value property is set, which silently reset the browser's selection to
              the first option on every load. -->
-        <option value="" [selected]="!activeFact()?.support_level" i18n>Unknown (never asked)</option>
+        <option value="" [selected]="!activeFact()?.support_level" i18n>Never asked</option>
         @for (level of supportLevels; track level) {
         <option [value]="level" [selected]="level === activeFact()?.support_level">{{ supportLabels[level] }}</option>
         }

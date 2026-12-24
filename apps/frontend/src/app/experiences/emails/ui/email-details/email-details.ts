@@ -26,14 +26,16 @@ export class EmailDetails {
 
   protected showNoEmailMsg = this.noEmailMsgDelay.visible;
 
-  /** Honest SLA pill (§5): computed from the received time + workspace SLA config. */
+  /** Honest SLA pill (§5): computed from the received time, any reply and the workspace SLA config. */
   protected readonly slaPill = computed(() => {
     const e = this.email();
     if (!e) return null;
     this.settingsSvc.snapshotSignal(); // react to settings loading in
     return computeEmailSla({
+      folderId: e.folder_id,
       status: e.status,
       receivedAt: e.date_sent ? new Date(e.date_sent) : null,
+      repliedAt: e.replied_at,
       emailsHours: Number(this.settingsSvc.getValue('sla.emails_hours', 24)),
       workingDays: this.settingsSvc.getValue<string>('sla.working_days', '1,2,3,4,5'),
       workingHoursStart: this.settingsSvc.getValue<string>('sla.working_hours_start', '09:00'),

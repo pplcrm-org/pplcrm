@@ -76,6 +76,7 @@ export class InviteUserDialog {
     required(p.last_name);
   });
 
+  protected readonly hasSeatLimit = computed(() => Number.isFinite(this.seatUsage()?.seatLimit));
   protected readonly seatsRemaining = computed(() => {
     const usage = this.seatUsage();
     return usage ? Math.max(0, usage.seatLimit - usage.seatsUsed) : null;

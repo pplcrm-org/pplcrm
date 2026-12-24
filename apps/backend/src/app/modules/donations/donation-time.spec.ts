@@ -4,6 +4,7 @@ import { torontoDateString } from '../../lib/pdf/pdf-common';
 import {
   DONATION_TIME_ZONE,
   monthlyPaymentsThrough,
+  nextMonthlyPayment,
   torontoDateRange,
   torontoMonthStart,
   torontoYear,
@@ -23,6 +24,33 @@ const oneMsBefore = (date: Date): Date => new Date(date.getTime() - 1);
 describe.each(PROCESS_ZONES)('donation-time — process TZ=%s', (processZone) => {
   beforeAll(() => {
     process.env['TZ'] = processZone;
+  });
+
+  // S2:MONEY-5. `stored` is the day of the next payment, `paid` the last payment received.
+  it.each([
+    ['the stored day', '2026-11-05', '2026-10-05', '2026-11-05'],
+    ['the stored day, without a payment yet', '2026-11-05', null, '2026-11-05'],
+    ['a month after a payment on the stored day', '2026-10-05', '2026-10-05', '2026-11-05'],
+    ['a month after the last payment, without a stored day', null, '2026-10-15', '2026-11-15'],
+    ['the last day of a shorter month', null, '2026-10-31', '2026-11-30'],
+    ['now, when the stored day is past and unpaid', '2026-10-20', '2026-09-20', '2026-10-31'],
+    ['now, when nothing is known', null, null, '2026-10-31'],
+  ])('takes the next monthly payment on %s', (_rule, stored, paid, expected) => {
+    // A `date` column is read as midnight in the zone of the process.
+    const [year = 0, month = 0, day = 0] = (stored ?? '').split('-').map(Number);
+    const next = nextMonthlyPayment(
+      {
+        nextBillingDate: stored === null ? null : new Date(year, month - 1, day),
+        lastPaidAt: paid === null ? null : new Date(`${paid}T16:00:00Z`),
+      },
+      new Date('2026-10-31T17:00:00Z'),
+    );
+    expect(torontoDateString(next)).toBe(expected);
+  });
+
+  it('crosses the end of the year after a December payment', () => {
+    const lastPaidAt = new Date('2026-12-31T17:00:00Z');
+    expect(torontoDateString(nextMonthlyPayment({ nextBillingDate: null, lastPaidAt }, lastPaidAt))).toBe('2027-01-31');
   });
 
   it.each([

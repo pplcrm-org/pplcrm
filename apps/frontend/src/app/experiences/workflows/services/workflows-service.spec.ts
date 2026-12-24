@@ -20,6 +20,7 @@ describe('WorkflowsService', () => {
         setStatus: { mutate: vi.fn() },
         getRuns: { query: vi.fn() },
         getEnrollments: { query: vi.fn() },
+        getEnrollmentCounts: { query: vi.fn() },
         enrollPerson: { mutate: vi.fn() },
         cancelEnrollment: { mutate: vi.fn() },
         update: { mutate: vi.fn() },
@@ -180,6 +181,13 @@ describe('WorkflowsService', () => {
 
     expect(mockApi.workflows.getEnrollments.query).toHaveBeenCalledWith({ workflowId: '1', options: { limit: 10 } });
     expect(result).toEqual(enrollments);
+  });
+
+  it('should get the enrollment totals of a workflow', async () => {
+    mockApi.workflows.getEnrollmentCounts.query.mockResolvedValue({ total: 120, active: 80 });
+
+    expect(await service.getEnrollmentCounts('1')).toEqual({ total: 120, active: 80 });
+    expect(mockApi.workflows.getEnrollmentCounts.query).toHaveBeenCalledWith('1');
   });
 
   it('should enroll a person in a workflow', async () => {

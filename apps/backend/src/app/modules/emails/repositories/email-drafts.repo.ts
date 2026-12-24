@@ -64,9 +64,10 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
     return Number(res.numDeletedRows ?? 0) > 0;
   }
 
+  /** One page of the Drafts folder. Without the text: a draft can be megabytes, and the list does not show it. */
   public listByUser(tenant_id: string, campaign_id: string, user_id: string, limit?: number, offset?: number) {
     let q = this.getSelect()
-      .selectAll()
+      .select(['id', 'to_list', 'subject', 'updated_at'])
       .where('tenant_id', '=', tenant_id)
       .where('campaign_id', '=', campaign_id)
       .where('user_id', '=', user_id)

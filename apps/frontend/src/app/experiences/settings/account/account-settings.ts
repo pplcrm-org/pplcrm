@@ -55,7 +55,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
 
   protected async pauseAccount() {
     const confirmed = await this.dialog.confirm({
-      title: 'Pause Account',
+      title: 'Pause account',
       message:
         'Are you sure you want to pause your account? Your data will be preserved and billing paused, but all users will lose access until the account is reactivated.',
       variant: 'warning',
@@ -79,7 +79,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
 
   protected async resumeAccount() {
     const confirmed = await this.dialog.confirm({
-      title: 'Reactivate Account',
+      title: 'Reactivate account',
       message: 'Reactivate your account? All users will regain access immediately.',
       variant: 'success',
       confirmText: 'Reactivate',
@@ -160,10 +160,10 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
 
   protected async cancelDeletion() {
     const confirmed = await this.dialog.confirm({
-      title: 'Cancel Account Deletion',
+      title: 'Cancel account deletion',
       message: 'Cancel the scheduled deletion? Your account and all data will remain intact.',
       variant: 'info',
-      confirmText: 'Cancel Deletion',
+      confirmText: 'Cancel deletion',
       cancelText: 'Go Back',
     });
     if (!confirmed) return;

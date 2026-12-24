@@ -41,11 +41,19 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
-        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused). A bank sometimes asks about a payment before taking any money back. The gift and its receipt stay as they are unless that becomes a chargeback.',
+        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused). A gift you already refunded in full stays **refunded**, even if the donor’s bank opens a chargeback afterwards. A bank sometimes asks about a payment before taking any money back. The gift and its receipt stay as they are unless that becomes a chargeback.',
+      },
+      {
+        kind: 'p',
+        text: 'A chargeback can cover only part of a gift. The whole gift shows as **disputed** and does not count until the bank decides. If you lose, only the disputed part is subtracted: the gift counts again for the **amount kept**, and its receipt is marked **Reissue required**. If the bank rejects a refund, Stripe returns the money to your organization and the gift counts again. A receipt that was cancelled because of that refund stays cancelled.',
+      },
+      {
+        kind: 'p',
+        text: 'A donor can finish paying after their person record was merged or deleted. The gift is still recorded, with the name and email the donor typed on the payment page, but it is not linked to a person and no receipt is sent for it.',
       },
       {
         kind: 'p',
@@ -94,7 +102,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'donor-portal', text: 'The giving portal: donors help themselves' },
       {
         kind: 'p',
-        text: 'Every donor can be given a personal giving page. On it they see their own giving history and nothing else: their gifts, their receipt PDFs, the monthly pledge behind their card, their mailing address, and their newsletter preferences. From that one page a donor can download any receipt, update the card behind a monthly gift, change its amount, cancel it, fix their mailing address, unsubscribe or resubscribe, raise a hand to volunteer, or ask for a yard sign.',
+        text: 'Every donor can be given a personal giving page. On it they see their own giving history and nothing else: their gifts, their receipt PDFs, the monthly pledge behind their card, their mailing address, and their newsletter preferences. From that one page a donor can download any receipt, update the card behind a monthly gift, change its amount, cancel it, fix their mailing address, unsubscribe or resubscribe, raise a hand to volunteer, or ask for a yard sign. A donor who resubscribes there starts your **New subscriber** automations, as when you subscribe them yourself.',
       },
       {
         kind: 'p',
@@ -116,7 +124,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Addresses feed tax receipts',
-        text: 'The year-end run can only issue an official tax receipt to a donor with a mailing address on file. The portal asks donors to keep their own address current, which quietly turns year-end summaries into real tax receipts without any data entry on your side.',
+        text: 'The year-end run can only issue an official tax receipt to a donor whose mailing address is on file or was given with a gift that year. The portal asks donors to keep their own address current, which quietly turns year-end summaries into real tax receipts without any data entry on your side.',
       },
       { kind: 'h2', id: 'pages', text: 'Fundraising pages: money online' },
       {
@@ -136,14 +144,18 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           },
         ],
       },
+      {
+        kind: 'p',
+        text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect URL**, or to a standard thank-you page if you left it blank.',
+      },
       { kind: 'h2', id: 'online-limits', text: 'Limits on online gifts' },
       {
         kind: 'list',
         items: [
           'An online gift, one-time or monthly, must be between **5.00 and 10,000.00** in your workspace’s currency. The same limits apply when a donor changes a monthly amount on their giving page. Gifts you enter with **Record donation** are not held to these limits.',
           'Your donation pages together can start at most **30 payments per hour**. After that, a donor is told that nothing was charged and to try again later.',
-          'Your own contribution limit and residency rules still apply, so a gift inside these limits can still be refused. Each campaign has its own contribution limit, and only gifts to that campaign count toward it. Until you set one under [Workspace → Donations](/workspace/donations), the limit is **2,400 a year** per person for each campaign.',
-          'A monthly gift is checked against your contribution limit by adding up the payments left in the limit period, or in the calendar year if you have not set a period. With a yearly limit, twelve payments must fit it too, because the gift continues into the next year. A donor who raises a monthly gift on their giving page is checked the same way, using the new amount from the next payment on.',
+          'Your own contribution limit and residency rules still apply, so a gift inside these limits can still be refused. Each campaign has its own contribution limit, and only gifts to that campaign count toward it. Payments still to come on the donor’s monthly gifts count too, so a new gift is refused when it would pass the limit together with them. A payment that Stripe has already taken is always recorded. The **Donations** tab of a person shows how much they may still give to the campaign you have selected, and what is still to come on their monthly gifts. Until you set one under [Workspace → Donations](/workspace/donations), the limit is **2,400 a year** per person for each campaign.',
+          'A monthly gift is checked against your contribution limit by adding up the payments left in the limit period, or in the calendar year if you have not set a period. With a yearly limit, twelve payments of all the donor’s monthly gifts together must fit it too, because the gifts continue into the next year. A donor who raises a monthly gift on their giving page is checked the same way, using the new amount from the next payment on in place of the old one. Cancelled monthly gifts are not counted.',
         ],
       },
       { kind: 'h2', id: 'security-check', text: 'The security check on donation pages' },
@@ -222,15 +234,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'statements', text: 'The year-end run' },
       {
         kind: 'p',
-        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead.',
+        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead. Both documents print the address on the donor’s household. When the household has none, they print the one given with the newest gift.',
       },
       {
         kind: 'p',
-        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed.',
+        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed. **Record every gift from the year before you run it**, including cheques that arrived late: a rerun skips a donor who already has a document, even if you have added a gift for them since. When you merge two donors, a giving summary that does not list both donors’ gifts is cancelled. Rerun the year to write one summary for the merged donor. Official tax receipts are not cancelled by a merge. A donor who already has an official tax receipt for the year is still skipped.',
       },
       {
         kind: 'p',
-        text: 'If a donor’s email address is refused, the run continues with everyone else. The document is marked **Email failed**, and the **Failed** column of the run counts it. Turn on **Needs attention only** to list these documents, then download the PDF and send it yourself. If the mail service is briefly unavailable, the run waits and tries again on its own for several hours.',
+        text: 'If a donor’s email address is refused, the run continues with everyone else. The document is marked **Email failed**, and the **Failed** column of the run counts it. Turn on **Needs attention only** to list these documents, then download the PDF and send it yourself. If the mail service is briefly unavailable, the run waits and tries again on its own for several hours. A receipt is also marked **Email failed**, with the reason, when it was not sent because your workspace’s sending is paused or demo data is still loaded.',
       },
       { kind: 'h2', id: 'issuing', text: 'Issuing a tax receipt on request' },
       {
@@ -239,11 +251,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'After a **partial refund**, the cancelled receipt is marked **Reissue required**. Press **Reissue** on the gift or on the [Receipts & statements](/donations/receipts) tab. The new receipt takes the next number, states the amount kept, and names the receipt it replaces. If the gift was on a year-end giving summary, that summary is cancelled too. Run year-end again to create a new one. The same rules decide who may issue receipts, so a gift receipted by an electoral authority is not reissued here.',
+        text: 'After a **partial refund**, the cancelled receipt is marked **Reissue required**. Press **Reissue** on the gift or on the [Receipts & statements](/donations/receipts) tab. The new receipt takes the next number, states the amount kept, and names the receipt it replaces. The mark goes away when every gift on the receipt has been refunded in full, because nothing is left to reissue. If the gift was on a year-end giving summary, that summary is cancelled too. Run year-end again to create a new one. The same rules decide who may issue receipts, so a gift receipted by an electoral authority is not reissued here.',
       },
       {
         kind: 'p',
         text: 'A tax receipt needs the donor’s **mailing address** — online checkout collects it, and the Record donation dialog requires it. An older gift recorded without one shows “needs donor address”: add an address to the donor’s household, then issue. The immediate donation receipt is unaffected; it needs no address.',
+      },
+      {
+        kind: 'p',
+        text: 'Receipts can print names and addresses in the Latin, Greek and Cyrillic alphabets. If a name uses other characters, such as Arabic or Chinese, the PDF is marked as failed and says which characters it could not print. Enter that name in Latin letters, then press **Replace** on the tax receipt.',
       },
       {
         kind: 'p',
@@ -263,7 +279,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'demo-receipts', text: 'The sample receipts in a new workspace' },
       {
         kind: 'p',
-        text: 'A workspace that starts with sample donations also starts with a donation receipt for each of them, so the ledger reads the way the real thing behaves. A charity or church workspace adds a few sample official tax receipts on top, configured under the sample organization’s name and registration number. All of it is cleared when you remove the demo data — your own details replace them, and nothing real is ever issued under the sample ones. See [Demo mode and sample data](/help/demo-mode).',
+        text: 'A workspace that starts with sample donations also starts with a donation receipt for each of them, so the ledger reads the way the real thing behaves. A charity or church workspace adds a few sample official tax receipts on top, configured under the sample organization’s name and registration number. All of it is cleared when you remove the demo data, together with any receipt or statement you issued for a sample gift. Receipt settings you entered yourself are kept; sample details you left unchanged are removed. Your own receipts are then numbered from 1. If you issued a receipt for a real gift during the demo, it keeps its number and the next one follows it. See [Demo mode and sample data](/help/demo-mode).',
       },
     ],
   },
@@ -277,7 +293,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers.',
+        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers. [Events & shifts](/events) lists everything you have created: the next one is first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
@@ -295,12 +311,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Add ticket tiers and set their order',
             detail:
-              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page.',
+              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). A new ticket type goes to the end of the list. Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page.',
           },
           {
             title: 'Set a capacity if seats are limited',
             detail:
-              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
           },
           {
             title: 'Review turnout',
@@ -318,6 +334,24 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
+      },
+      {
+        kind: 'p',
+        text: 'Someone who signs up on the public page and has no volunteer status yet gets the status **Prospective**, so they appear in the **All Volunteers** list. To add a volunteer to a shift yourself, search by name on the shift’s edit page. The search finds people whose volunteer status is Prospective, Active or Inactive. If someone is missing, set their volunteer status on their profile first.',
+      },
+      { kind: 'h2', id: 'sign-up-details', text: 'Sign-up details and times' },
+      {
+        kind: 'p',
+        text: 'For both events and shifts, you choose which fields the sign-up page shows and which are required. A sign-up without a required answer is refused. If you ask for an address, a new person is placed in the household at that address. If they leave out the street, they get a household of their own. For a person you already have, the address does not change their record: it is added to the notes of their registration or shift, where your team can read it.',
+      },
+      {
+        kind: 'p',
+        text: 'Event and shift times are always in your workspace’s time zone, wherever you or your visitors are. This applies when you type a start and end, in the lists, on the public pages and in the emails, and the time zone is named beside the times. An administrator can change it under **Settings → Organization**. Events and shifts that are already saved keep their real start and end when it changes, so the clock times shown for them change: check them afterwards. Sign-up closes when the event ends. Event registration also closes while the event’s campaign is archived.',
+      },
+      { kind: 'h2', id: 'sign-up-emails', text: 'Confirmation and reminder emails' },
+      {
+        kind: 'p',
+        text: 'Each event and shift has its own settings for a confirmation email and a reminder email. The reminder goes out 24 hours before the start. pplCRM limits how many of these emails a workspace sends in an hour, so for a large event some people get theirs later. Reminders are not sent once the event or shift has started.',
       },
       {
         kind: 'callout',
@@ -372,7 +406,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Publish when it’s ready',
             detail:
-              'Publish activates the public link and the form starts accepting responses. Unpublish pauses it; the link keeps working again the moment you republish.',
+              'Publish activates the public link and the form starts accepting responses. Your last edits are saved first; if one cannot be saved, a message says so and the form is not published. Unpublish pauses it; the link keeps working again the moment you republish.',
           },
         ],
       },
@@ -391,17 +425,21 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'responses', text: 'How form responses update contacts' },
       {
         kind: 'p',
-        text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**, so your segmentation stays effortless. Export the responses to CSV anytime.',
+        text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**, so your segmentation stays effortless. When someone ticks several options, the response shows them together, separated by commas. Export the responses to CSV anytime.',
       },
       {
         kind: 'p',
-        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved.',
+        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved. Choose **Edit the confirmation email** to write its subject and body; `[First name]` becomes the person’s first name.',
+      },
+      {
+        kind: 'p',
+        text: 'If **Notify the team** is on, each response is emailed to one person: the workspace owner, or an admin if there is no active owner.',
       },
       {
         kind: 'callout',
         tone: 'info',
         title: 'Which fields can change on an existing contact',
-        text: 'A form is public, so anybody can submit one. When the email matches a person already in your workspace, the response is **linked** to them rather than allowed to rewrite them: it can fill a first name, last name or mobile that is currently blank, and nothing else. It never overwrites a value you already have, never changes their household or address, and never edits their notes. The full answers — address and message included — are kept on the response itself, where you can read them and apply anything worth keeping by hand. A brand-new person is created in full, address and all.',
+        text: 'A form is public, so anybody can submit one. When the email matches a person already in your workspace, the response is **linked** to them rather than allowed to rewrite them: it can fill a first name, last name or mobile that is currently blank, and nothing else. It never overwrites a value you already have, never changes their household or address, and never edits their notes. The full answers — address and message included — are kept on the response itself, where you can read them and apply anything worth keeping by hand. A brand-new person is created in full, address and all. With a street address they join the household you already have there, or a new one. With only a town or a postal code they get a household of their own.',
       },
       {
         kind: 'callout',
@@ -414,7 +452,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Copy the public link or open the standalone page from the link row.',
-          'Use the `</>` embed to drop the form into any site: an auto-updating iframe, or a raw HTML form that reflects your currently enabled fields.',
+          'Use the `</>` embed to drop the form into any site: an auto-updating iframe, or a raw HTML form that reflects your currently enabled fields. In the HTML form, a list of choices starts at “Choose one”. If yours starts at the first answer instead, copy the HTML again, because people who skip the question are saved with that answer.',
           'Under **After submit**, choose whether to send a confirmation to the person who filled out the form and whether to notify your team.',
         ],
       },
@@ -437,8 +475,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           '`POST /api/forms/submit/<slug>` — submit a form response. Keyless from a browser (with `?t=<workspace>`); keyed from a server.',
           '`POST /api/event-pages/rsvp/<slug>` — RSVP to an event page, using the same field names as the public page.',
-          '`POST /api/events/signup/<slug>` — sign a volunteer up for a shift, using the same field names as the public page.',
-          '`POST /api/zapier/persons/upsert` — create a person, or update the person with that email. `email` is required; names, phones, social links and notes are optional.',
+          '`POST /api/events/signup/<slug>` — sign a volunteer up for a shift, using the same field names as the public page. For both events and shifts, a request without a required field is refused.',
+          '`POST /api/zapier/persons/upsert` — create a person, or update the person with that email. `email` is required; names, phones, social links and notes are optional. It returns the person with the same fields as a search.',
           '`POST /api/zapier/persons/tag` and `POST /api/zapier/persons/untag` — add or remove a tag, identifying the person by `email` and the tag by `tag_name`.',
           '`GET /api/zapier/persons/search?email=<address>` — find people by exact email match. Returns a list; an empty list means no match.',
           '`GET /api/zapier/persons/recent` — the ten most recently added people.',
@@ -447,7 +485,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. A workspace can have up to **100** webhooks. If a webhook does not accept an event, pplCRM tries again for about eight hours. A webhook that answers `410 Gone`, or that keeps failing for several days, is removed. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
+        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. `person_created` is also sent for people a volunteer adds at the door and people who join through a volunteer link, but not for imported people. `person_tag_added` is also sent when an automation adds a tag the person did not have, and for the tag **Added at door** that people added at the door get. `person_updated` is sent only when a save changed something. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. A workspace can have up to **100** webhooks. If a webhook does not accept an event, pplCRM tries again for about eight hours. A webhook that answers `410 Gone`, or that keeps failing for several days, is removed. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
       },
       {
         kind: 'callout',
@@ -459,7 +497,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Archive, don’t delete',
-        text: 'A form with responses can be archived. Its public link shows a friendly closed notice and every record keeps pointing at it. Restore brings it back as a draft. Only an untouched draft with zero responses can be deleted outright.',
+        text: 'A form with responses can be archived. Its public link shows a friendly closed notice and every record keeps pointing at it. The same notice appears while the form’s campaign is archived. See [Campaigns and contexts](/help/campaigns-contexts). Restore brings it back as a draft. Only an untouched draft with zero responses can be deleted outright.',
       },
       {
         kind: 'callout',
@@ -471,7 +509,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Double opt-in and your forms',
-        text: 'If your workspace enables double opt-in (**Workspace → Communications**), new subscribers confirm by email before receiving newsletters: better list quality and compliance in one setting.',
+        text: 'If your workspace enables double opt-in (**Workspace → Communications**), new subscribers confirm by email before receiving newsletters: better list quality and compliance in one setting. This includes people who are already in your contacts. The link works for 7 days; a person who has not confirmed can submit the form again to get a new one, up to three times a day.',
       },
       {
         kind: 'callout',
@@ -513,7 +551,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried.',
+        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried. It leaves out retired turfs.',
       },
       { kind: 'h2', id: 'cut', text: 'Cut new turfs' },
       {
@@ -537,7 +575,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Confirm',
             detail:
-              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Doors already in a turf for the same campaign and the same kind of outing are left out, and the preview says how many. To cut those doors again, retire the turf they are in first. Review the route for physical obstacles before assigning it.',
+              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Doors already in a turf for the same campaign and the same kind of outing are left out, and the preview says how many. To cut those doors again, retire the turf they are in first. Households marked **Do not contact** are never cut into a turf. Review the route for physical obstacles before assigning it.',
           },
         ],
       },
@@ -562,7 +600,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests near the outing’s stops, removes withdrawn requests and keeps completed stops.',
+          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests near the outing’s stops and at stops still to be delivered, removes withdrawn requests and keeps completed stops.',
           'Declining a request removes that stop from the volunteer’s list. Retiring the outing returns outstanding requests to the pool.',
           'On the phone, tap **Navigate**, **Delivered** or **Couldn’t deliver**. Staff can see the reason for a missed delivery. One tap records both items at a combined sign and flyer stop. Drivers can record results offline.',
         ],
@@ -572,7 +610,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Needs canvassers**: cut and ready to walk, but nobody is on it yet.',
-          '**Links sent**: its canvassers have their personal Companion links. No knocks logged yet.',
+          '**Links sent**: its canvassers have their personal Companion links or joined with its code. No knocks logged yet.',
           '**Knocking now**: a knock was logged on this turf in the last few hours.',
           '**Every door knocked**: every door in the turf has been tried at least once.',
           '**Retired**: closed to new knocks. Everything it collected stays in the field report.',
@@ -591,13 +629,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'open-turf', text: 'Open a turf' },
       {
         kind: 'p',
-        text: 'Open a turf by clicking its name or map pin. The dashed outline marks the boundary. Green pins show conversations, amber pins show visits with no answer and grey pins show unvisited doors.',
+        text: 'Open a turf by clicking its name or map pin. The dashed outline marks the boundary. Green pins show conversations, blue pins show visits with no answer and amber pins show doors still to walk. On a delivery outing, blue pins and the word **Visited** mean the volunteer was at the door without having a conversation.',
       },
       {
         kind: 'list',
         items: [
           '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter by conversation, no answer or unvisited doors.',
-          '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record.',
+          '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record. When a volunteer writes a note or ticks issues in a survey, they appear under the door here, and in the activity of the person and the household.',
           '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf.',
         ],
       },
@@ -608,11 +646,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'assign', text: 'Assign volunteers to a turf' },
       {
         kind: 'p',
-        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
+        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. A link works for 30 days, or until the end of the campaign’s last day if that comes first. After that, add the person again to send a new one. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
       },
       {
         kind: 'p',
-        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” in Settings → Companion Apps. You can also override it for one person from the Volunteer access page.',
+        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” in Settings → Companion Apps. You can also override it for one person from the Volunteer access page. After the campaign’s last day, volunteers can no longer pick a turf or join one with a code. You can still add them yourself.',
       },
       {
         kind: 'callout',
@@ -623,7 +661,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
         kind: 'p',
-        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded. A message then shows how many doors were added, removed and left out.',
+        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded, while the turf’s progress counts only the doors it has now. A message then shows how many doors were added, removed and left out. A retired turf can’t be refreshed.',
       },
       {
         kind: 'p',
@@ -690,7 +728,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
+        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. It also stops working if your account is deactivated or you are no longer an administrator. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
@@ -755,11 +793,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Because several people can walk one turf at once, the door list re-checks itself about once a minute and says how fresh it is (“Updated just now”). Tap that line to update immediately. It means a door someone else just knocked shows up as knocked instead of being knocked twice — and anything the volunteer recorded but hasn’t synced yet is kept, not overwritten.',
+        text: 'Because several people can walk one turf at once, the door list re-checks itself about once a minute and says how fresh it is (“Updated just now”). Tap that line to update immediately. It means a door someone else just knocked shows up as knocked instead of being knocked twice — and anything the volunteer recorded but hasn’t synced yet is kept, not overwritten. If someone else recorded a later result at the same door, the list shows the later one.',
       },
       {
         kind: 'p',
-        text: 'Open your turf while you’re online. You can reopen it offline for up to 24 hours after the last sync, even if you reload the page. The map needs a connection. Use one browser tab at a time because opening a second tab takes over the session.',
+        text: 'Open your turf while you’re online. You can reopen it offline for up to 24 hours after the last sync, even if you reload the page. If the page reloads during a survey, open the same survey again within 10 minutes to continue it. After that, it is sent with the answers you had given. The map needs a connection. Use one browser tab at a time because opening a second tab takes over the session.',
       },
       {
         kind: 'p',
@@ -767,23 +805,35 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
+        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who joined with a QR code signs in by scanning it again or entering its code. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
       },
       {
         kind: 'p',
-        text: 'A red bar shows how many results haven’t reached the CRM. Open **Me** to see the names and reasons. For example, an address may have been removed while you were offline, your assignment may have changed or the turf may have been retired. Other turfs still sync.',
+        text: 'A red bar shows how many results haven’t reached the CRM. Open **Me** to see the names and reasons. For example, an address may have been removed while you were offline, your assignment may have changed or the turf may have been retired. If pplCRM had a problem of its own while saving a result, your phone sends it again by itself and lists it here only after several failed attempts. Other turfs still sync. If your turf has closed, the names and reasons are on the screen that says so and on the screen for choosing another turf.',
       },
       {
         kind: 'p',
-        text: 'After staff refresh the door list or restore your assignment, tap **Try again** to resend eligible results. **Discard this one** deletes the local copy. Only discard a result you no longer need.',
+        text: 'After staff refresh the door list or restore your assignment, tap **Try again** to resend eligible results. If a person you added at a door was refused, their survey is sent together with them. **Discard this one** deletes the local copy. Only discard a result you no longer need.',
       },
       {
         kind: 'p',
-        text: 'A support level applies to the turf’s [campaign](/workspace/campaigns). **Wants a yard sign** adds a request to the [Requests tab](/deliveries). **Wants to volunteer** sets the person’s volunteer status to Prospective. **65 or older** records an age band you can use in lists. New contact details fill blank fields. **Do not contact** takes effect immediately across all campaigns.',
+        text: 'A support level applies to the turf’s [campaign](/workspace/campaigns). **Wants a yard sign** adds a request to the [Requests tab](/deliveries). **Wants to volunteer** sets the person’s volunteer status to Prospective. **65 or older** records an age band you can use in lists; it is saved only when you change it, so leave it alone if you didn’t ask. New contact details fill blank fields.',
       },
       {
         kind: 'p',
-        text: 'A canvasser carrying signs can also **deliver one at the door**. When a household has asked for a sign, the door screen says so and offers **I delivered the sign**; tapping it records the same “delivered” status a delivery outing would record, so the request stops showing as owed everywhere — including on a delivery outing that was carrying it, where the door shows as already served. **Undo** on the same card puts the sign back on the list.',
+        text: '**Subscribe to updates** needs an email address, because updates go out by email. Type one, or use the one on file. The subscription is dated to the moment you recorded it. If the person unsubscribed after that, they stay unsubscribed. A new subscription starts the automations that wait for one.',
+      },
+      {
+        kind: 'p',
+        text: '**Do not contact** takes effect across all campaigns as soon as the result reaches the CRM. On a person’s survey it covers that person. On **This household** it covers the address and everyone who lives there: new turfs and delivery outings leave the address out, and it turns red on your phone. Staff see the mark, your name and the date on the [household page](/help/households), where they can remove it.',
+      },
+      {
+        kind: 'p',
+        text: 'When you open a survey again, it shows the earlier answers. Saving it with only a new note does not apply the other answers a second time, so a change that staff made since then stays. To record an answer again, untick it, press **Done**, then open the survey and tick it once more.',
+      },
+      {
+        kind: 'p',
+        text: 'A canvasser carrying signs can also **deliver one at the door**. When a household has asked for a sign, the door screen says so and offers **I delivered the sign**; tapping it records the same “delivered” status a delivery outing would record, so the request stops showing as owed everywhere — including on a delivery outing that was carrying it, where the door shows as already served. **Undo** on the same card puts the sign back on the list. **Undo** is only for a sign you delivered yourself: one that staff or another volunteer recorded stays delivered, and staff can change it under **Requests**.',
       },
       {
         kind: 'p',
@@ -799,7 +849,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**Survey settings** (top of the Canvassing page) controls what canvassers see: the top-issues chips they can tag and the door script that opens every survey, both scoped to the campaign the turf was cut for. The same dialog holds **Live location detail** — whether the Live tab shows street-level dots and paths, or only who is on which turf.',
+        text: '**Survey settings** (top of the Canvassing page) controls what canvassers see: the top-issues chips they can tag and the door script that opens every survey, both scoped to the campaign the turf was cut for. The dialog shows the settings of the campaign you are working in. The same dialog holds **Live location detail** — whether the Live tab shows street-level dots and paths, or only who is on which turf.',
       },
       { kind: 'h2', id: 'live', text: 'Track active shifts on the Live tab' },
       {
@@ -813,7 +863,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. A closed shift shows an end time and totals, never a position.',
+          '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. Results recorded without signal are credited to the shift once the phone sends them. A closed shift shows an end time and totals, never a position.',
           '**Coordinates are deleted every night.** Only the day’s totals survive: when the shift ran, doors knocked, distance walked.',
           '**The volunteer always knows.** The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
           '**Canvassers never see each other’s positions.** The Live tab, and the matching blocks on the person record and the turf page, are visible to admins and owners only.',
@@ -827,7 +877,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
+        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits and leaves out results a volunteer undid. A sign or flyer delivery counts as a door and is listed under **Deliveries**. It is not counted as **No answer**, and the contact rate leaves it out. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',
@@ -842,7 +892,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Zoomed out, or any view holding more than 2,000 doors** — each turf is shaded by how much of it has been knocked: grey for not started, amber for under half, blue for half or more, green for 90% or more. Those percentages count **every** door in the turf, not just the ones on screen, and they count every door that was knocked at all — a door where nobody came was still walked. So the shading is exact, not a sample.',
-          '**Zoomed in past that** — the individual doors come back, one dot each: green where a volunteer had a conversation, amber where they knocked and got no answer, grey where no one has been yet.',
+          '**Zoomed in past that** — the individual doors come back, one dot each: green where a volunteer had a conversation, blue where they visited without a conversation or made a delivery, amber where no one has been yet.',
         ],
       },
       {
@@ -872,7 +922,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'requests', text: 'Review delivery requests' },
       {
         kind: 'p',
-        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: daily limit**, or **Address problem**), and a request must be approved and located before it can go out. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
+        text: 'The tab shows the requests of the campaign you are working in, and **Cut into outings** uses the same ones. Administrators and owners see another campaign’s requests by selecting that campaign under [Workspace → Campaigns](/workspace/campaigns).',
+      },
+      {
+        kind: 'p',
+        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: daily limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
       },
       {
         kind: 'p',
@@ -905,13 +959,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Volunteers deliver from their phone',
             detail:
-              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
+              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. After **Delivered**, open the door and press **Undo** to take it back. **Undo** is offered to the volunteer who made the delivery; what staff or another volunteer recorded stays delivered, and staff can change it on the **Requests** tab. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
           },
         ],
       },
       {
         kind: 'p',
-        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
+        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors, adds a second request to a door the outing is still delivering to, and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list, unless the outing carries another request for the same house. Once a campaign is archived, its requests can still be declined, but not reopened, approved or marked as delivered. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
       },
       {
         kind: 'p',

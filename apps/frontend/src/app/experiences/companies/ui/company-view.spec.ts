@@ -47,6 +47,7 @@ describe('CompanyView', () => {
 
     mockPersonsSvc = {
       countByCompanyId: vi.fn().mockResolvedValue(4),
+      triggerRefresh: vi.fn(),
     };
 
     mockAlertSvc = {
@@ -106,7 +107,8 @@ describe('CompanyView', () => {
     fixture.detectChanges();
 
     expect(component).toBeTruthy();
-    expect(mockCompaniesSvc.getById).toHaveBeenCalledWith('1');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockCompaniesSvc.getById).toHaveBeenCalledWith('1', { skipErrorHandler: true });
     expect(mockPersonsSvc.countByCompanyId).toHaveBeenCalledWith('1');
 
     expect(component['company']()).toEqual(mockCompanyData);
@@ -208,6 +210,7 @@ describe('CompanyView', () => {
 
       expect(mockCompaniesSvc.delete).toHaveBeenCalledWith('1');
       expect(mockCompaniesSvc.triggerRefresh).toHaveBeenCalled();
+      expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalled(); // People shows the company
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Company deleted');
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/companies']);
     });

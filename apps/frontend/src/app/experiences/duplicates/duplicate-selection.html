@@ -1,24 +1,26 @@
 <div class="p-6 max-w-7xl mx-auto">
   <div class="max-w-4xl mx-auto">
-    <div class="text-center mb-10 mt-6">
-      <h1 class="text-3xl font-bold tracking-tight text-base-content mb-2 flex items-center justify-center gap-2">
-        <pc-icon name="document-duplicate" class="text-primary" [size]="8"></pc-icon>
-        Manage Duplicates
-      </h1>
-      <p class="text-base text-base-content/60 max-w-xl mx-auto">
+    <div class="mb-6">
+      <h1 class="mb-1 text-xl font-bold text-base-content">Find duplicates</h1>
+      <p class="text-[13px] text-base-content/65">
         Select which records you want to scan for potential duplicates and merge to clean up your database.
       </p>
     </div>
 
-    <div class="grid gap-6">
+    @if (status() === 'failed') {
+    <div class="pc-panel mb-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">We couldn’t check how many duplicates are waiting.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
+    </div>
+    }
+
+    <div class="grid gap-4">
       <a
         routerLink="people"
-        class="card bg-base-100 border border-base-300 shadow hover:shadow-md hover:border-primary/50 transition-all duration-300 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
+        class="card pc-panel hover:border-primary/50 transition-colors duration-150 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
       >
         <div class="flex items-center gap-5 flex-1">
-          <div
-            class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0 transition-transform duration-300 group-hover:scale-110"
-          >
+          <div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
             <pc-icon name="identification" [size]="6"></pc-icon>
           </div>
           <div class="flex-1">
@@ -28,7 +30,7 @@
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().people > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().people }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>
@@ -44,24 +46,20 @@
 
       <a
         routerLink="households"
-        class="card bg-base-100 border border-base-300 shadow hover:shadow-md hover:border-primary/50 transition-all duration-300 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
+        class="card pc-panel hover:border-primary/50 transition-colors duration-150 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
       >
         <div class="flex items-center gap-5 flex-1">
-          <div
-            class="w-12 h-12 rounded-full bg-secondary/10 flex items-center justify-center text-secondary flex-shrink-0 transition-transform duration-300 group-hover:scale-110"
-          >
+          <div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
             <pc-icon name="house-modern" [size]="6"></pc-icon>
           </div>
           <div class="flex-1">
             <div class="flex items-center gap-3 mb-1">
-              <h3 class="font-bold text-lg text-base-content group-hover:text-secondary transition-colors">
-                Households
-              </h3>
+              <h3 class="font-bold text-lg text-base-content group-hover:text-primary transition-colors">Households</h3>
               @if (isLoading()) {
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().households > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().households }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>
@@ -70,29 +68,27 @@
             </p>
           </div>
         </div>
-        <div class="text-base-content/30 group-hover:text-secondary transition-colors pr-2">
+        <div class="text-base-content/30 group-hover:text-primary transition-colors pr-2">
           <pc-icon name="chevron-right" [size]="5"></pc-icon>
         </div>
       </a>
 
       <a
         routerLink="companies"
-        class="card bg-base-100 border border-base-300 shadow hover:shadow-md hover:border-primary/50 transition-all duration-300 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
+        class="card pc-panel hover:border-primary/50 transition-colors duration-150 cursor-pointer group p-5 flex flex-row items-center justify-between gap-6 no-underline"
       >
         <div class="flex items-center gap-5 flex-1">
-          <div
-            class="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center text-accent flex-shrink-0 transition-transform duration-300 group-hover:scale-110"
-          >
+          <div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
             <pc-icon name="briefcase" [size]="6"></pc-icon>
           </div>
           <div class="flex-1">
             <div class="flex items-center gap-3 mb-1">
-              <h3 class="font-bold text-lg text-base-content group-hover:text-accent transition-colors">Companies</h3>
+              <h3 class="font-bold text-lg text-base-content group-hover:text-primary transition-colors">Companies</h3>
               @if (isLoading()) {
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().companies > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().companies }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>
@@ -101,7 +97,7 @@
             </p>
           </div>
         </div>
-        <div class="text-base-content/30 group-hover:text-accent transition-colors pr-2">
+        <div class="text-base-content/30 group-hover:text-primary transition-colors pr-2">
           <pc-icon name="chevron-right" [size]="5"></pc-icon>
         </div>
       </a>

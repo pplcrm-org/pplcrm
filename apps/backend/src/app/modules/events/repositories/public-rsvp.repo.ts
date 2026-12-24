@@ -27,10 +27,12 @@ export class PublicRsvpRepo extends BaseRepository<'persons'> {
   public async findPersonByEmail(
     trx: Transaction<Models>,
     input: { tenant_id: string; lowercase_email: string },
-  ): Promise<Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile'> | undefined> {
+  ): Promise<
+    Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile' | 'public_id'> | undefined
+  > {
     return trx
       .selectFrom('persons')
-      .select(['id', 'first_name', 'last_name', 'mobile'])
+      .select(['id', 'first_name', 'last_name', 'mobile', 'public_id'])
       .where('tenant_id', '=', input.tenant_id)
       .where('email', '=', input.lowercase_email)
       .executeTakeFirst();

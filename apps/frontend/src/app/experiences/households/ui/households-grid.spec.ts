@@ -82,9 +82,12 @@ describe('HouseholdsGrid', () => {
 
   beforeEach(async () => {
     mockPersonsSvc = {
-      getByHouseholdId: vi.fn().mockResolvedValue([{ id: 'person1' }, { id: 'person2' }]),
-      removeHousehold: vi.fn().mockResolvedValue(true),
+      getIdsInHouseholds: vi.fn().mockResolvedValue([
+        { id: 'person1', household_id: '4081' },
+        { id: 'person2', household_id: '4081' },
+      ]),
       deleteMany: vi.fn().mockResolvedValue(true),
+      triggerRefresh: vi.fn(),
       // pc-grain-tabs calls count() on all three grain services
       count: vi.fn().mockResolvedValue(0),
     };
@@ -114,11 +117,18 @@ describe('HouseholdsGrid', () => {
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },
         {
           provide: CompaniesService,
-          useValue: { count: () => Promise.resolve(0), countWithCompany: () => Promise.resolve(0) },
+          useValue: {
+            count: () => Promise.resolve(0),
+            countWithCompany: () => Promise.resolve(0),
+            triggerRefresh: vi.fn(),
+          },
         },
         {
           provide: DATA_GRID_CONFIG,
-          useValue: { messages: { loadFailed: 'Failed to load', noDeletePermission: 'No permission' } },
+          useValue: {
+            recordKind: 'households',
+            messages: { loadFailed: 'Failed to load', noDeletePermission: 'No permission' },
+          },
         },
         { provide: AbstractAPIService, useValue: mockHouseholdsSvc },
         { provide: TagOptionsService, useValue: mockTagOptionsSvc },
@@ -273,6 +283,7 @@ describe('HouseholdsGrid', () => {
   });
 
   it('should return false (fallback to default) when selected households have no people', async () => {
+    mockPersonsSvc.getIdsInHouseholds.mockResolvedValue([]);
     const selected = [{ id: '4080', persons_count: 0, is_placeholder: false }];
     const result = await component['confirmDelete'](selected);
     expect(result).toBe(false);
@@ -296,20 +307,19 @@ describe('HouseholdsGrid', () => {
     const result = await component['confirmDelete'](selected);
 
     expect(result).toBe('cancelled');
-    expect(mockPersonsSvc.getByHouseholdId).toHaveBeenCalledWith('4081', { columns: ['id'] });
+    expect(mockPersonsSvc.getIdsInHouseholds).toHaveBeenCalledWith(['4081']);
     expect(mockDialogSvc.choose).toHaveBeenCalled();
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
   });
 
-  it('should detach people and delete households when user chooses keep-people', async () => {
+  it('deletes only the households when user chooses keep-people: the server moves the people out', async () => {
     const selected = [{ id: '4081', persons_count: 2, is_placeholder: false }];
     mockDialogSvc.choose.mockResolvedValue('keep-people');
 
     const result = await component['confirmDelete'](selected);
 
     expect(result).toBe(true);
-    expect(mockPersonsSvc.removeHousehold).toHaveBeenCalledWith('person1');
-    expect(mockPersonsSvc.removeHousehold).toHaveBeenCalledWith('person2');
+    expect(mockPersonsSvc.deleteMany).not.toHaveBeenCalled();
     expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['4081']);
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted.');
   });
@@ -386,5 +396,107 @@ describe('HouseholdsGrid', () => {
     // With a regular household, editing should be enabled
     const regularCfg = grid!.editableCfg({ is_placeholder: false }, cityCol);
     expect(regularCfg.isEditable()).toBe(true);
+  });
+
+  // F4:GRID-3. Rows selected on a page that is no longer on screen reach the delete as ids only.
+  describe('deleting households selected on several pages', () => {
+    /** 30 households on two pages; every one has two people. */
+    const all = Array.from({ length: 30 }, (_, i) => ({ id: `h${i + 1}`, persons_count: 2, is_placeholder: false }));
+
+    async function settle(): Promise<void> {
+      for (let i = 0; i < 4; i++) {
+        fixture.detectChanges();
+        for (let j = 0; j < 4; j++) await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    async function open() {
+      localStorage.clear();
+      mockHouseholdsSvc.getAll.mockImplementation((o: { startRow?: number; endRow?: number }) =>
+        Promise.resolve({ rows: all.slice(o.startRow ?? 0, o.endRow ?? all.length), count: all.length }),
+      );
+      mockPersonsSvc.getIdsInHouseholds.mockImplementation((ids: string[]) =>
+        Promise.resolve(
+          ids.flatMap((id) => [
+            { id: `${id}-a`, household_id: id },
+            { id: `${id}-b`, household_id: id },
+          ]),
+        ),
+      );
+      mockDialogSvc.choose.mockResolvedValue('delete-people');
+      mockDialogSvc.confirm = vi.fn().mockResolvedValue(true);
+      await settleColumns(fixture);
+      await settle();
+      const grid = component['grid']();
+      if (!grid) throw new Error('the grid was not created');
+      const tick = async () => {
+        fixture.nativeElement.querySelector('tbody input[type=checkbox]').click();
+        await settle();
+      };
+      return { grid, tick };
+    }
+
+    it('counts and deletes the people of a household on the page on screen', async () => {
+      const { grid, tick } = await open();
+      await tick();
+      grid.doConfirmDelete();
+      await settle();
+      expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['h1-a', 'h1-b']);
+    });
+
+    // S7:UI-4: the People page stays in memory and shows these people and their address.
+    it.each(['keep-people', 'delete-people'])('reloads the People page after "%s"', async (choice) => {
+      const { grid, tick } = await open();
+      mockDialogSvc.choose.mockResolvedValue(choice);
+      await tick();
+      mockPersonsSvc.triggerRefresh.mockClear();
+      grid.doConfirmDelete();
+      await settle();
+      expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['h1']);
+      expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('covers the people of every selected household, whichever page it was ticked on', async () => {
+      const { grid, tick } = await open();
+      await tick();
+      await grid.nextPage();
+      await settle();
+      await tick();
+      grid.doConfirmDelete();
+      await settle();
+      expect(mockDialogSvc.choose.mock.calls[0]?.[0].message).toContain(
+        '2 household(s) being deleted contain 4 person(s).',
+      );
+      expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['h1-a', 'h1-b', 'h26-a', 'h26-b']);
+      expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['h1', 'h26']);
+    });
+
+    it('asks about the people when every selected household is on another page', async () => {
+      const { grid, tick } = await open();
+      await tick();
+      await grid.nextPage();
+      await settle();
+      grid.doConfirmDelete();
+      await settle();
+      expect(mockDialogSvc.choose).toHaveBeenCalledTimes(1);
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+    });
+  });
+
+  it('asks about people who joined the household after the list was loaded', async () => {
+    mockDialogSvc.choose.mockResolvedValue(null);
+    expect(await component['confirmDelete']([{ id: '4081', persons_count: 0 }])).toBe('cancelled');
+    expect(mockDialogSvc.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes nothing, and says so, when the people of the households cannot be read', async () => {
+    mockPersonsSvc.getIdsInHouseholds.mockRejectedValueOnce(new Error('offline'));
+    const result = await component['confirmDelete']([{ id: '4081', persons_count: 2 }]);
+    expect(result).toBe('cancelled');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'Could not check who lives in these households, so nothing was deleted. Try again.',
+    );
+    expect(mockDialogSvc.choose).not.toHaveBeenCalled();
+    expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
   });
 });

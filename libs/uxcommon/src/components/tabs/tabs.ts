@@ -153,7 +153,7 @@ export class TabBar {
   host: { class: 'flex flex-grow flex-col gap-6' },
   template: `
     <pc-tab-bar [tabs]="tabs()" [(activeTab)]="activeTab" [variant]="variant()" />
-    <div class="card rounded-2xl border border-base-200 bg-base-100 p-6 shadow-sm">
+    <div class="card pc-panel p-6">
       <ng-content></ng-content>
     </div>
   `,

@@ -85,7 +85,7 @@
   <div class="flex-none max-sm:mx-auto max-sm:w-64" [class.hidden]="!!item.hidden || !!item.hiddenByFavourite">
     @if (item['type'] === 'subheading' || item['type'] === 'bookmark') {
     <div
-      class="text-base-content/45 font-medium flex items-center justify-between pl-2 uppercase text-[10.5px] tracking-[0.09em] max-sm:mt-6 max-sm:mb-1 max-sm:text-xs"
+      class="text-base-content/68 font-medium flex items-center justify-between pl-2 uppercase text-[10.5px] tracking-[0.09em] max-sm:mt-6 max-sm:mb-1 max-sm:text-xs"
       [class.hover:cursor-pointer]="!isEffectivelyNarrow() && !isMobileOpen()"
       (click)="!isEffectivelyNarrow() && !isMobileOpen() && toggleCollapse(item.name)"
     >

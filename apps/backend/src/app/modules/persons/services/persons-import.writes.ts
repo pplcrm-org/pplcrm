@@ -1,7 +1,9 @@
 import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
 
+import { slugAfterRename } from '@common';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { isBlankAddress } from '../../../lib/address-normalize';
 import { ensureImportedBoundarySets, writeImportedAreas } from '../../households/electoral-areas';
 import { SKIP_REASONS_CAP } from './persons-import.stages';
 import type {
@@ -42,7 +44,11 @@ export async function resolveBlankHousehold(
   // 2a. Resolve blank household once for the whole chunk. Also covers rows that look
   // addressed but fingerprint to nothing (e.g. an address column holding only
   // punctuation): they get no household of their own either, so they need the blank one.
-  if (validEntries.some((e) => e.isBlankAddress || !e.fp_full)) {
+  if (validEntries.some((e) => !e.householdKey)) {
+    if (localBlankHouseholdId) {
+      const existing = await stillExisting(trx, 'households', tenant_id, [localBlankHouseholdId]);
+      if (!existing.has(localBlankHouseholdId)) localBlankHouseholdId = null;
+    }
     if (!localBlankHouseholdId) {
       const existingBlank = await households.getBlankHousehold({ tenant_id }, trx);
       if (existingBlank?.id) {
@@ -76,10 +82,8 @@ export async function findExistingHouseholdsByAddress(
 ): Promise<Map<string, string>> {
   const { tenant_id } = ctx;
   // 2b. Batch-resolve addressed households with a single IN query
-  const fpCache = new Map<string, string>(); // fp_full -> household_id
-  const uniqueFps = [
-    ...new Set(validEntries.filter((e) => !e.isBlankAddress && e.fp_full).map((e) => e.fp_full as string)),
-  ];
+  const householdIdByKey = new Map<string, string>(); // ValidEntry.householdKey -> household_id
+  const uniqueFps = [...new Set(validEntries.map((e) => e.fp_full).filter((fp): fp is string => fp !== null))];
   if (uniqueFps.length > 0) {
     const existingHouseholds = await trx
       .selectFrom('households')
@@ -88,29 +92,28 @@ export async function findExistingHouseholdsByAddress(
       .where('address_fp_full', 'in', uniqueFps)
       .execute();
     for (const h of existingHouseholds) {
-      if (h.address_fp_full) fpCache.set(h.address_fp_full, String(h.id));
+      if (h.address_fp_full) householdIdByKey.set(h.address_fp_full, String(h.id));
     }
   }
-  return fpCache;
+  return householdIdByKey;
 }
 
 /**
- * Step 2c. Creates a household for each address of the chunk that `fpCache` does not hold yet.
- * Mutates `fpCache` (adds each new household) and the tally (counts it).
+ * Step 2c. Creates a household for each address of the chunk that `householdIdByKey` does not hold yet.
+ * Mutates `householdIdByKey` (adds each new household) and the tally (counts it).
  */
 export async function createMissingHouseholds(
   trx: Transaction<Models>,
   ctx: PersonsImportContext,
   validEntries: ValidEntry[],
-  fpCache: Map<string, string>,
+  householdIdByKey: Map<string, string>,
   tally: ChunkTally,
 ): Promise<void> {
   const { households, tenant_id, campaign_id, user_id, import_id } = ctx;
   // 2c. Create only missing households (deduplicated within this chunk)
   for (const entry of validEntries) {
-    if (entry.isBlankAddress || !entry.fp_full) continue;
-    if (fpCache.has(entry.fp_full)) continue;
-    const { sanitized, fp_street, fp_full } = entry;
+    const { sanitized, householdKey, fp_street, fp_full } = entry;
+    if (!householdKey || householdIdByKey.has(householdKey)) continue;
     const hhRow = {
       tenant_id,
       campaign_id,
@@ -131,7 +134,7 @@ export async function createMissingHouseholds(
       file_id: import_id,
     } as OperationDataType<'households', 'insert'>;
     const household = await households.add({ row: hhRow }, trx);
-    fpCache.set(fp_full, String(household?.id));
+    householdIdByKey.set(householdKey, String(household?.id));
     tally.householdsCreatedDelta += 1;
   }
 }
@@ -141,7 +144,7 @@ export async function writeElectoralAreas(
   trx: Transaction<Models>,
   ctx: PersonsImportContext,
   validEntries: ValidEntry[],
-  fpCache: Map<string, string>,
+  householdIdByKey: Map<string, string>,
 ): Promise<void> {
   const { tenant_id, user_id, importJurisdiction } = ctx;
   // 2c bis. Electoral areas the file named. This is the cheapest way a workspace gets real
@@ -168,9 +171,9 @@ export async function writeElectoralAreas(
   // ("ON CONFLICT DO UPDATE command cannot affect row a second time").
   const areasByHousehold = new Map<string, Record<string, string>>();
   for (const entry of validEntries) {
-    if (entry.isBlankAddress || !entry.fp_full) continue;
+    if (!entry.householdKey) continue;
     if (Object.keys(entry.areas).length === 0) continue;
-    const householdId = fpCache.get(entry.fp_full);
+    const householdId = householdIdByKey.get(entry.householdKey);
     if (!householdId) continue;
     areasByHousehold.set(householdId, { ...(areasByHousehold.get(householdId) ?? {}), ...entry.areas });
   }
@@ -183,8 +186,44 @@ export async function writeElectoralAreas(
 }
 
 /**
+ * The rows whose company is going to be stored: every new person, and for each matched person who has
+ * no company the first row that names one. No company is made for the other rows, because nobody
+ * would belong to it.
+ */
+export function rowsThatUseTheirCompany(attemptEntries: ValidEntry[], mergeEntries: MergeEntry[]): ValidEntry[] {
+  const firstByPerson = new Map<string, ValidEntry>();
+  for (const { entry, personId, companyId } of mergeEntries) {
+    if (companyId === null && entry.sanitized.company && !firstByPerson.has(personId)) {
+      firstByPerson.set(personId, entry);
+    }
+  }
+  return [...attemptEntries, ...firstByPerson.values()];
+}
+
+/**
+ * Which of these ids, remembered from an earlier chunk, still exist. Staff can delete or merge a
+ * record between two chunks, and a row that names a missing one would make the whole chunk fail. The
+ * rows found stay locked against deletion until this chunk commits.
+ */
+export async function stillExisting(
+  trx: Transaction<Models>,
+  table: 'companies' | 'households' | 'lists',
+  tenant_id: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const found = await sql<{ id: string }>`
+    SELECT id FROM ${sql.table(table)}
+    WHERE tenant_id = ${tenant_id} AND id IN (${sql.join(ids)})
+    ORDER BY id
+    FOR KEY SHARE`.execute(trx);
+  return new Set(found.rows.map((row) => String(row.id)));
+}
+
+/**
  * Step 2c'. Finds or creates the companies this chunk names. Returns a copy of `companyIdByName`
- * with this chunk's companies added; the map passed in is not changed.
+ * with this chunk's companies added and the ones that are gone replaced; the map passed in is not
+ * changed.
  */
 export async function resolveCompanies(
   trx: Transaction<Models>,
@@ -202,9 +241,15 @@ export async function resolveCompanies(
   const chunkCompanyNames = new Map<string, string>(); // lower(name) -> original casing
   for (const entry of validEntries) {
     const name = entry.sanitized.company;
-    if (name && !localCompanyIdByName.has(name.toLowerCase())) {
-      if (!chunkCompanyNames.has(name.toLowerCase())) chunkCompanyNames.set(name.toLowerCase(), name);
-    }
+    if (name && !chunkCompanyNames.has(name.toLowerCase())) chunkCompanyNames.set(name.toLowerCase(), name);
+  }
+  const remembered = [...chunkCompanyNames.keys()].flatMap((name) => localCompanyIdByName.get(name) ?? []);
+  const existing = await stillExisting(trx, 'companies', tenant_id, remembered);
+  for (const lowerName of [...chunkCompanyNames.keys()]) {
+    const id = localCompanyIdByName.get(lowerName);
+    if (id === undefined) continue;
+    if (existing.has(id)) chunkCompanyNames.delete(lowerName);
+    else localCompanyIdByName.delete(lowerName);
   }
   if (chunkCompanyNames.size > 0) {
     const existingCompanies = await trx
@@ -212,6 +257,7 @@ export async function resolveCompanies(
       .select(['id', 'name'])
       .where('tenant_id', '=', tenant_id)
       .where(sql`lower(name)`, 'in', [...chunkCompanyNames.keys()])
+      .forKeyShare()
       .execute();
     for (const c of existingCompanies) {
       localCompanyIdByName.set(c.name.toLowerCase(), String(c.id));
@@ -260,16 +306,16 @@ export async function splitByExistingEmail(
   //    is cleared first so it can't collide with the unique
   //    (tenant_id, email) index — the row becomes a
   //    name-only duplicate for the Duplicates page to reconcile.
-  const mergeEntries: Array<{ entry: (typeof validEntries)[number]; personId: string }> = [];
+  const mergeEntries: MergeEntry[] = [];
   const insertEntries: typeof validEntries = [];
   const candidateEmails = [
     ...new Set(validEntries.map((e) => e.sanitized.email).filter((email): email is string => !!email)),
   ];
-  const existingByEmail = new Map<string, { id: string }>();
+  const existingByEmail = new Map<string, Omit<MergeEntry, 'entry'>>();
   if (candidateEmails.length > 0) {
     const existing = await trx
       .selectFrom('persons')
-      .select(['id', 'email'])
+      .select(['id', 'email', 'household_id', 'company_id'])
       .where('tenant_id', '=', tenant_id)
       .where(
         'email',
@@ -278,7 +324,12 @@ export async function splitByExistingEmail(
       )
       .execute();
     for (const p of existing) {
-      if (p.email) existingByEmail.set(p.email.toLowerCase(), { id: String(p.id) });
+      if (!p.email) continue;
+      existingByEmail.set(p.email.toLowerCase(), {
+        personId: String(p.id),
+        householdId: String(p.household_id),
+        companyId: p.company_id == null ? null : String(p.company_id),
+      });
     }
   }
 
@@ -289,7 +340,7 @@ export async function splitByExistingEmail(
       continue;
     }
     if (duplicateDecision === 'merge') {
-      mergeEntries.push({ entry, personId: match.id });
+      mergeEntries.push({ entry, ...match });
     } else if (duplicateDecision === 'import_new') {
       // Keep the row, but the email must go so the insert doesn't
       // collide with the existing person's email.
@@ -308,33 +359,70 @@ export async function splitByExistingEmail(
   return { mergeEntries, insertEntries };
 }
 
+/**
+ * Step 2e. The matched persons who have no address on file while their row names one, each with
+ * the first such row. "No address" means living in the workspace's placeholder household or in one
+ * with every address box blank, the same rule as merging two people (persons-merge.repo.ts). A
+ * household's phone number is not read, because it is not an address.
+ */
+export async function findMergesThatAddAnAddress(
+  trx: Transaction<Models>,
+  ctx: PersonsImportContext,
+  mergeEntries: MergeEntry[],
+): Promise<Map<string, MergeEntry>> {
+  const { tenant_id } = ctx;
+  const addressed = mergeEntries.filter(({ entry }) => entry.householdKey !== null);
+  const moves = new Map<string, MergeEntry>(); // person_id -> the row whose address they get
+  if (addressed.length === 0) return moves;
+  const tenant = await trx
+    .selectFrom('tenants')
+    .select('placeholder_household_id')
+    .where('id', '=', tenant_id)
+    .executeTakeFirst();
+  const current = await trx
+    .selectFrom('households')
+    .select(['id', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
+    .where('tenant_id', '=', tenant_id)
+    .where('id', 'in', [...new Set(addressed.map((m) => m.householdId))])
+    .execute();
+  // The household form can save a box left empty as '', which is as blank as NULL.
+  const blankIds = new Set(
+    current
+      .filter((h) => String(h.id) === String(tenant?.placeholder_household_id) || isBlankAddress(h))
+      .map((h) => String(h.id)),
+  );
+  for (const merge of addressed) {
+    if (blankIds.has(merge.householdId) && !moves.has(merge.personId)) moves.set(merge.personId, merge);
+  }
+  return moves;
+}
+
 /** Step 3. Inserts the chunk's new persons in one statement and returns the rows the insert created. */
 export async function insertPersons(
   trx: Transaction<Models>,
   ctx: PersonsImportContext,
   attemptEntries: ValidEntry[],
   localBlankHouseholdId: string | null,
-  fpCache: ReadonlyMap<string, string>,
+  householdIdByKey: ReadonlyMap<string, string>,
   companyIdFor: (entry: ValidEntry) => string | null,
 ): Promise<InsertedPerson[]> {
   const { tenant_id, campaign_id, user_id, import_id } = ctx;
   // 3. Batch insert all persons in one statement
   const personRows = attemptEntries.map((entry) => {
-    const { sanitized, isBlankAddress, fp_full } = entry;
+    const { sanitized, householdKey } = entry;
     return {
       tenant_id,
       campaign_id,
       createdby_id: user_id,
       updatedby_id: user_id,
-      household_id:
-        (isBlankAddress || !fp_full ? localBlankHouseholdId : (fpCache.get(fp_full) ?? localBlankHouseholdId)) ?? '',
+      household_id: (householdKey ? householdIdByKey.get(householdKey) : undefined) ?? localBlankHouseholdId ?? '',
       first_name: sanitized.first_name ?? null,
       middle_names: sanitized.middle_names ?? null,
       last_name: sanitized.last_name ?? null,
       email: sanitized.email ?? null,
       email2: sanitized.email2 ?? null,
       mobile: sanitized.mobile ?? null,
-      home_phone: null,
+      home_phone: sanitized.home_phone || null,
       company_id: companyIdFor(entry),
       file_id: import_id,
       notes: sanitized.notes ?? null,
@@ -351,34 +439,78 @@ export async function insertPersons(
   return insertedPersons;
 }
 
-/** Step 3b. Fills the blank fields of each matched person from its row. Returns the ids of the persons merged into. */
+/** The person columns a merge may fill from the file. */
+type MergeableTextColumn = 'first_name' | 'middle_names' | 'last_name' | 'email2' | 'mobile' | 'home_phone' | 'notes';
+
+/**
+ * The stored value of `column`, or `value` when nothing but spaces is stored. The person form saves
+ * a box left empty as '', so NULL alone does not mean blank. A stored value is never changed, not
+ * even trimmed, and an empty cell never replaces anything.
+ */
+function fillIfBlank(column: MergeableTextColumn, value: string | undefined) {
+  const stored = sql.ref(`persons.${column}`);
+  return sql<
+    string | null
+  >`CASE WHEN btrim(COALESCE(${stored}, '')) = '' THEN COALESCE(NULLIF(${value ?? null}::text, ''), ${stored}) ELSE ${stored} END`;
+}
+
+/**
+ * Step 3b. Fills the blank fields of each matched person from its row, and moves those in `moves`
+ * into the household of their row. Returns the ids of the persons merged into.
+ */
 export async function fillBlankFieldsOfMatchedPersons(
   trx: Transaction<Models>,
   ctx: PersonsImportContext,
   mergeEntries: MergeEntry[],
   companyIdFor: (entry: ValidEntry) => string | null,
+  moves: ReadonlyMap<string, MergeEntry>,
+  householdIdByKey: ReadonlyMap<string, string>,
 ): Promise<string[]> {
   const { tenant_id, user_id } = ctx;
   // 3b. Merge decision: fill only the existing person's blank fields — never overwrite.
   const mergedPersonIds: string[] = [];
   for (const { entry, personId } of mergeEntries) {
-    await trx
+    const person = await trx
       .updateTable('persons')
       .set({
-        first_name: sql`COALESCE(persons.first_name, ${entry.sanitized.first_name ?? null})`,
-        middle_names: sql`COALESCE(persons.middle_names, ${entry.sanitized.middle_names ?? null})`,
-        last_name: sql`COALESCE(persons.last_name, ${entry.sanitized.last_name ?? null})`,
-        email2: sql`COALESCE(persons.email2, ${entry.sanitized.email2 ?? null})`,
-        mobile: sql`COALESCE(persons.mobile, ${entry.sanitized.mobile ?? null})`,
+        first_name: fillIfBlank('first_name', entry.sanitized.first_name),
+        middle_names: fillIfBlank('middle_names', entry.sanitized.middle_names),
+        last_name: fillIfBlank('last_name', entry.sanitized.last_name),
+        email2: fillIfBlank('email2', entry.sanitized.email2),
+        mobile: fillIfBlank('mobile', entry.sanitized.mobile),
+        home_phone: fillIfBlank('home_phone', entry.sanitized.home_phone),
         company_id: sql`COALESCE(persons.company_id, ${companyIdFor(entry)})`,
-        notes: sql`COALESCE(persons.notes, ${entry.sanitized.notes ?? null})`,
+        notes: fillIfBlank('notes', entry.sanitized.notes),
         updated_at: sql`now()`,
         updatedby_id: user_id,
       })
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', personId)
-      .execute();
+      .returning(['first_name', 'last_name', 'public_id', 'slug'])
+      .executeTakeFirst();
+    // A name that was blank until now also goes into the person's web address.
+    const { slug } = person ? slugAfterRename(person, person) : {};
+    if (slug && slug !== person?.slug) {
+      await trx
+        .updateTable('persons')
+        .set({ slug })
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', personId)
+        .execute();
+    }
     mergedPersonIds.push(personId);
+  }
+  for (const [personId, { entry, householdId }] of moves) {
+    const newHouseholdId = entry.householdKey ? householdIdByKey.get(entry.householdKey) : undefined;
+    if (!newHouseholdId) continue;
+    await trx
+      .updateTable('persons')
+      .set({ household_id: newHouseholdId })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', personId)
+      // Only out of the household without an address found above, never out of a real one.
+      .where('household_id', '=', householdId)
+      .execute();
   }
   return mergedPersonIds;
 }

@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { SettingsService } from './services/settings-service';
+import { SETTINGS_SECTIONS } from './settings.config';
 import { SettingsPage } from './settings-page';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
@@ -46,6 +47,9 @@ describe('SettingsPage', () => {
       snapshot: vi.fn(() => snapshotSignalValue()),
       pending: vi.fn(() => false),
     };
+
+    // Opening the page reads the settings again; which of the two it calls is not what is tested here.
+    mockSettingsSvc.refresh = mockSettingsSvc.load;
 
     mockAlertSvc = {
       showSuccess: vi.fn(),
@@ -260,6 +264,48 @@ describe('SettingsPage', () => {
     expect(snapshotSignalValue()['organization.name']).toBe('Acme Corp V2');
   });
 
+  // F1:ADM-9
+  it('keeps text typed while the section is saving, and saves it next', async () => {
+    const orgSection = component['sectionStates'].find((s) => s.config.id === 'organization');
+    if (!orgSection) throw new Error('No organization section.');
+    const type = (id: string, value: string) => {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector(id);
+      expect(input.disabled).toBe(false);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const store = mockSettingsSvc.upsert.getMockImplementation();
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    mockSettingsSvc.upsert.mockImplementationOnce(async (entries: unknown) => {
+      const stored = await store(entries);
+      await held;
+      return stored;
+    });
+    type('#organization_name', 'New name');
+    const saving = component['saveSection'](orgSection);
+    type('#organization_name', 'Newer name');
+    type('#organization_phone', '(555) 000-1111');
+    await component['saveSection'](orgSection); // Enter in a field while the save is running
+    expect(mockSettingsSvc.upsert).toHaveBeenCalledTimes(1);
+    answer();
+    await saving;
+    fixture.detectChanges();
+
+    expect(snapshotSignalValue()['organization.name']).toBe('New name');
+    expect(orgSection.payload()['organization_name']).toBe('Newer name');
+    expect(orgSection.payload()['organization_phone']).toBe('(555) 000-1111');
+    expect(component['isSectionDirty'](orgSection)).toBe(true);
+
+    await component['saveSection'](orgSection);
+    expect(mockSettingsSvc.upsert).toHaveBeenLastCalledWith([
+      { key: 'organization.name', value: 'Newer name' },
+      { key: 'organization.phone', value: '(555) 000-1111' },
+    ]);
+    expect(component['isSectionDirty'](orgSection)).toBe(false);
+  });
+
   describe('turning off the MFA requirement', () => {
     const MFA_KEY = 'access.mfa_required';
     const PROOF = { method: 'password' as const, password: 'a password' };
@@ -389,23 +435,104 @@ describe('SettingsPage', () => {
 
     // The send guard refuses this combination; the page has to say so at the point of choice.
     it('flags a missing reply-to only while the platform address is selected', async () => {
-      await withSnapshot({ 'communications.platform_from_email': 'riverside@send.pplcrm.com' });
-      const comms = component['sectionStates'].find((s: any) => s.config.id === 'communications');
-
-      comms.payload.set({ 'communications.default_from_email': 'riverside@send.pplcrm.com' });
-      expect(component['usingPlatformFrom']()).toBe(true);
-      expect(component['platformFromNeedsReplyTo']()).toBe(true);
-
-      comms.payload.set({
-        'communications.default_from_email': 'riverside@send.pplcrm.com',
-        'communications.reply_to': 'office@riverside.example',
+      const platform = 'riverside@send.pplcrm.com';
+      const warning = "Newsletters won't send until";
+      const pageText = () => String(fixture.nativeElement.textContent).replace(/\s+/g, ' ');
+      fixture.componentRef.setInput('section', 'communications');
+      await withSnapshot({
+        'communications.platform_from_email': platform,
+        'communications.verified_emails': ['news@vote-jane.org', 'office@x.org'],
+        'communications.verified_domains': [{ domain: 'vote-jane.org', status: 'verified' }],
+        'communications.default_from_email': platform,
       });
-      expect(component['platformFromNeedsReplyTo']()).toBe(false);
+      const comms: any = component['sectionStates'].find((s: any) => s.config.id === 'communications');
+      const choose = (control: string, value: string) => {
+        comms.form[control]().value.set(value);
+        comms.form[control]().markAsDirty();
+        fixture.detectChanges();
+      };
+      fixture.detectChanges();
+      expect(pageText()).toContain(warning);
+
+      choose('communications_reply_to', 'office@x.org');
+      expect(pageText()).not.toContain(warning);
+      expect(pageText()).toContain('Replies go to office@x.org');
 
       // Sending from your own domain carries its own identity, so no reply-to is required.
-      comms.payload.set({ 'communications.default_from_email': 'news@vote-jane.org' });
-      expect(component['usingPlatformFrom']()).toBe(false);
-      expect(component['platformFromNeedsReplyTo']()).toBe(false);
+      choose('communications_reply_to', '');
+      expect(pageText()).toContain(warning);
+      choose('communications_default_from_email', 'news@vote-jane.org');
+      expect(pageText()).not.toContain(warning);
+    });
+
+    // frontend-a-2: the picker offered the pplCRM address but the validator refused it, which
+    // disabled Save for the whole section.
+    it('can save a reply-to while the pplCRM address is the From address', async () => {
+      const platform = 'riverside@send.pplcrm.com';
+      fixture.componentRef.setInput('section', 'communications');
+      await withSnapshot({
+        'communications.platform_from_email': platform,
+        'communications.verified_emails': ['office@x.org'],
+        'communications.default_from_email': platform,
+      });
+      const comms: any = component['sectionStates'].find((s: any) => s.config.id === 'communications');
+      const fromControl = comms.form.communications_default_from_email;
+      const replyControl = comms.form.communications_reply_to;
+      expect(fromControl().value()).toBe(platform);
+
+      replyControl().value.set('office@x.org');
+      replyControl().markAsDirty();
+      fixture.detectChanges();
+
+      expect(fromControl().invalid()).toBe(false);
+      const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+      const save = buttons.find((b) => b.textContent?.includes('Save settings'));
+      expect(save?.disabled).toBe(false);
+      save?.click();
+      await fixture.whenStable();
+      expect(mockSettingsSvc.upsert).toHaveBeenCalledExactlyOnceWith([
+        { key: 'communications.reply_to', value: 'office@x.org' },
+      ]);
+
+      // The server refuses the pplCRM address as a reply-to, so the page must too.
+      replyControl().value.set(platform);
+      expect(replyControl().invalid()).toBe(true);
+    });
+
+    // frontend-a-7: on a browser reload the stored values arrive before the picker options were
+    // built, so both pickers showed "not set".
+    it('shows the stored From and Reply-to addresses after a cold load', async () => {
+      const stored = {
+        'communications.verified_emails': ['news@vote-jane.org', 'office@x.org'],
+        'communications.verified_domains': [{ domain: 'vote-jane.org', status: 'verified' }],
+        'communications.default_from_email': 'news@vote-jane.org',
+        'communications.reply_to': 'office@x.org',
+      };
+      // The section list is shared by every instance of the page. A browser reload starts it empty.
+      for (const field of SETTINGS_SECTIONS.find((s) => s.id === 'communications')?.fields ?? []) {
+        if (field.type === 'select') field.options = [];
+      }
+      snapshotSignalValue.set({});
+      mockSettingsSvc.load.mockImplementation(async () => {
+        await Promise.resolve();
+        snapshotSignalValue.set(stored);
+        return stored;
+      });
+      const cold = TestBed.createComponent(SettingsPage);
+      cold.componentRef.setInput('section', 'communications');
+      cold.detectChanges();
+      await vi.waitFor(() => expect(cold.componentInstance['hasLoaded']()).toBe(true));
+      cold.detectChanges();
+
+      const comms: any = cold.componentInstance['sectionStates'].find((s: any) => s.config.id === 'communications');
+      expect(comms.payload().communications_default_from_email).toBe('news@vote-jane.org');
+      expect(comms.payload().communications_reply_to).toBe('office@x.org');
+      expect(comms.form().dirty()).toBe(false);
+      const page: HTMLElement = cold.nativeElement;
+      expect(page.querySelector<HTMLSelectElement>('#communications_default_from_email')?.value).toBe(
+        'news@vote-jane.org',
+      );
+      expect(page.querySelector<HTMLSelectElement>('#communications_reply_to')?.value).toBe('office@x.org');
     });
   });
 });

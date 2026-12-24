@@ -19,6 +19,9 @@ const EMPTY_STATE: TourState = { lastStep: 0, startedAt: null, completedAt: null
  * rather than taking over. The CRM is a desktop product; the mobile surfaces are the companions. */
 const MIN_TOUR_WIDTH = 640;
 
+/** The only page the tour starts on by itself; its first stop is there. */
+const AUTO_START_PATH = '/dashboard';
+
 /**
  * Runs the product tour.
  *
@@ -38,6 +41,8 @@ export class TourService extends TRPCService<any> {
   private readonly _index = signal(0);
   private readonly _active = signal(false);
   private readonly _loaded = signal(false);
+  /** An automatic start is being decided; the shell can ask again before that is done. */
+  private autoStarting = false;
 
   public readonly active = this._active.asReadonly();
   public readonly index = this._index.asReadonly();
@@ -77,8 +82,9 @@ export class TourService extends TRPCService<any> {
   public readonly canRunHere = computed(() => typeof window !== 'undefined' && window.innerWidth >= MIN_TOUR_WIDTH);
 
   /**
-   * Auto-start exactly once: first time a demo-mode user reaches the shell and the tour has never
-   * been offered. Never on a later sign-in, never after a skip.
+   * Auto-start exactly once: first time a demo-mode user is on the dashboard and the tour has never
+   * been offered. Never on a later sign-in, never after a skip. On any other page this does nothing,
+   * so a user who opened a link stays there; the shell calls it again after each page change.
    *
    * Still gated on demo mode, deliberately. Modes that skip the demo dataset (see
    * ORG_MODE_SEEDS_DEMO) get no tour, which is correct: every stop's copy describes seeded
@@ -87,14 +93,18 @@ export class TourService extends TRPCService<any> {
    * wizard and the dashboard checklist instead. A mode-neutral tour is its own piece of work.
    */
   public async maybeAutoStart(): Promise<void> {
-    // The dashboard fires this without awaiting it. If the user has already moved to another page
-    // by the time the tour state has loaded, starting now would navigate them back to the first
-    // stop. Leave the tour unoffered instead; it auto-starts on their next dashboard visit.
-    const triggeredOn = this.currentPath();
-    await this.load();
-    if (!this.isDemo() || this.hasBeenOffered() || !this.canRunHere()) return;
-    if (this.currentPath() !== triggeredOn) return;
-    await this.start();
+    if (this.autoStarting || this.currentPath() !== AUTO_START_PATH) return;
+    this.autoStarting = true;
+    try {
+      await this.load();
+      if (this._active() || !this.isDemo() || this.hasBeenOffered() || !this.canRunHere()) return;
+      // The shell fires this without awaiting it. If the user moved to another page while the state
+      // loaded, starting now would navigate them back. Leave the tour unoffered instead.
+      if (this.currentPath() !== AUTO_START_PATH) return;
+      await this.start();
+    } finally {
+      this.autoStarting = false;
+    }
   }
 
   public async load(): Promise<void> {

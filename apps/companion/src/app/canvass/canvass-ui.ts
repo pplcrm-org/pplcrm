@@ -1,8 +1,15 @@
-import type { CompanionLastKnock, CompanionPersonResult, KnockResponse, SupportLevel } from '@common/companion';
+import type {
+  CompanionHousehold,
+  CompanionLastKnock,
+  CompanionPersonResult,
+  KnockResponse,
+  SupportLevel,
+  TurfMode,
+} from '@common/companion';
 import { KNOCK_RESPONSE_LABELS, SUPPORT_LEVEL_LABELS } from '@common/companion';
 import type { PcIconNameType } from '@icons/icons.index';
 
-import type { DoorStance, DoorStatus, StreetSide } from './canvass-derive';
+import { doorStatus, doorStatusLabel, type DoorStance, type DoorStatus, type StreetSide } from './canvass-derive';
 
 /** Small presentational helpers shared by the canvass views. No state. */
 
@@ -31,6 +38,25 @@ export function statusBadgeClass(status: DoorStatus): string {
       return _exhaustive;
     }
   }
+}
+
+/** A door row's status chip: its delivery state on a delivery outing, its knock status otherwise. */
+export function doorChipClass(h: CompanionHousehold, mode: TurfMode): string {
+  if (mode === 'delivery') {
+    if (h.delivery_status === 'delivered') return 'badge badge-success';
+    if (h.delivery_status === 'undeliverable') return 'badge badge-warning';
+    return h.dnc ? statusBadgeClass('dnc') : 'badge badge-ghost';
+  }
+  return statusBadgeClass(doorStatus(h));
+}
+
+export function doorChipLabel(h: CompanionHousehold, mode: TurfMode): string {
+  if (mode === 'delivery') {
+    if (h.delivery_status === 'delivered') return 'Delivered';
+    if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
+    return h.dnc ? doorStatusLabel('dnc') : 'Waiting';
+  }
+  return doorStatusLabel(doorStatus(h));
 }
 
 /**

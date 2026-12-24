@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
+import { EmailsController } from '../emails/controller';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
 import { MAX_SAVE_TRIES, MailboxSyncRun } from '../emails/services/sync-retry-list';
 import { GoogleSyncService } from './google-sync.service';
@@ -537,6 +538,33 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect((await storedBody('LATIN1'))?.body_text).toBe('Café crème');
   });
 
+  // inbox-edge-2: a reply goes to the stored Reply-To, so the sync has to store it.
+  it('stores the Reply-To header, and nothing when the message has none', async () => {
+    const replyTo = '"Voter, Ann" <voter@example.com>, team@example.com';
+    stubLabels({ INBOX: ['WITH_REPLY_TO', 'WITHOUT'] }, (id) => {
+      const message = textMessage(id, ['INBOX'], Buffer.from('hi'));
+      if (id === 'WITH_REPLY_TO') message.payload.headers.push({ name: 'Reply-To', value: replyTo });
+      return message;
+    });
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    const headersOf = async (id: string) =>
+      (
+        await db
+          .selectFrom('emails')
+          .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
+          .select('email_headers.headers_json as headers_json')
+          .where('emails.tenant_id', '=', tenantId)
+          .where('emails.provider_message_id', '=', `google:${id}`)
+          .executeTakeFirstOrThrow()
+      ).headers_json;
+    expect(await headersOf('WITH_REPLY_TO')).toEqual({
+      internetMessageId: '<WITH_REPLY_TO@example.com>',
+      'reply-to': replyTo,
+    });
+    expect(await headersOf('WITHOUT')).toEqual({ internetMessageId: '<WITHOUT@example.com>' });
+  });
+
   it('files a message by its labels, so one sent to yourself is not moved to Sent', async () => {
     stubLabels({ INBOX: ['SELF'], SENT: ['SELF'] }, (id) => textMessage(id, ['INBOX', 'SENT'], Buffer.from('hi')));
     await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
@@ -562,6 +590,24 @@ describe('GoogleSyncService initial window (integration)', () => {
       .executeTakeFirstOrThrow();
     expect(String(row.folder_id)).toBe(TRASH);
     expect(row.detached_at).toBeNull();
+  });
+
+  // REVIEW12, S4:INBOX-1: "Re-sync recent mail" lists the last 48 hours again, deleted messages included.
+  it('does not bring back a message staff deleted for good when recent mail is re-synced', async () => {
+    const run = async (position: string) =>
+      new GoogleSyncService(db, (await makeOAuthStub(position)) as any).syncTenant(tenantId, campaignId, userId);
+    stubLabels({ INBOX: ['GONE', 'KEPT'] }, (id) => textMessage(id, ['INBOX'], Buffer.from('hi')));
+    await run(NEEDS_FULL_SYNC);
+    const emailId = String((await rowFor('GONE'))?.id);
+    const controller = new EmailsController();
+    await controller.deleteMany(tenantId, [emailId]);
+    await controller.deleteMany(tenantId, [emailId], undefined, undefined, { permanent: true });
+    expect(await survives('GONE')).toBe(false);
+
+    await run(NEEDS_FULL_SYNC);
+
+    expect(await survives('GONE')).toBe(false);
+    expect(await survives('KEPT')).toBe(true);
   });
 
   // A run takes minutes; the connection can change under it. It used to write its own positions

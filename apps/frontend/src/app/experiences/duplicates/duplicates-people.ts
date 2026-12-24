@@ -13,6 +13,22 @@ interface PersonDuplicateItem {
   last_name: string | null;
   email: string | null;
   mobile: string | null;
+  middle_names?: string | null;
+  email2?: string | null;
+  home_phone?: string | null;
+  notes?: string | null;
+  company_name?: string | null;
+  linkedin?: string | null;
+  twitter?: string | null;
+  facebook?: string | null;
+  instagram?: string | null;
+  volunteer_status?: string | null;
+  staff_status?: string | null;
+  deceased_at?: string | Date | null;
+  senior?: boolean | null;
+  assigned_to?: string | null;
+  preferred_contact?: string | null;
+  household_id?: string | null;
   /**
    * Every electoral boundary the person's household falls inside, joined into one string by the
    * backend. It replaces the old single `ward` text column, because an address is normally inside a
@@ -25,12 +41,67 @@ interface PersonDuplicateItem {
   created_at: string | Date;
 }
 
+interface ComparedField {
+  key: keyof PersonDuplicateItem;
+  label: string;
+  /** Whether two different texts are the same value. Default: only when equal, spaces around them aside. */
+  same?: (a: string, b: string) => boolean;
+  /** Name the field only, without its value: a long text, or a value the page has no words for. */
+  nameOnly?: boolean;
+}
+
+/**
+ * The fields of which the merge keeps one value: that of the kept record, or the other one's where
+ * that is blank. The same fields as `MERGE_FILLED_FIELDS` in the backend's persons-merge.repo.ts.
+ */
+const MERGED_FIELDS: readonly ComparedField[] = [
+  { key: 'first_name', label: 'first name' },
+  { key: 'middle_names', label: 'middle name' },
+  { key: 'last_name', label: 'last name' },
+  { key: 'email', label: 'email', same: sameEmail },
+  { key: 'email2', label: 'secondary email', same: sameEmail },
+  { key: 'mobile', label: 'mobile', same: samePhone },
+  { key: 'home_phone', label: 'home phone', same: samePhone },
+  { key: 'company_name', label: 'company' },
+  { key: 'volunteer_status', label: 'volunteer status' },
+  { key: 'staff_status', label: 'staff status' },
+  { key: 'deceased_at', label: 'deceased date', nameOnly: true },
+  { key: 'senior', label: 'age band', nameOnly: true },
+  { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'twitter', label: 'X' },
+  { key: 'facebook', label: 'Facebook' },
+  { key: 'instagram', label: 'Instagram' },
+  { key: 'assigned_to', label: 'contact owner', nameOnly: true },
+  { key: 'preferred_contact', label: 'preferred contact', nameOnly: true },
+  { key: 'notes', label: 'notes', nameOnly: true },
+];
+
+function sameEmail(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** Compare on digits alone so "555-0100" and "5550100" are not reported as a lost value. */
+function samePhone(a: string, b: string): boolean {
+  return a.replace(/\D/g, '') === b.replace(/\D/g, '');
+}
+
+/** The value as the merge sees it: a text of spaces counts as blank. */
+function valueOf(item: PersonDuplicateItem, key: keyof PersonDuplicateItem): string {
+  return String(item[key] ?? '').trim();
+}
+
+function joinWithAnd(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 @Component({
   selector: 'pc-people-duplicates',
   imports: [DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe, RouterLink],
   templateUrl: './duplicates-people.html',
 })
 export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem> implements OnInit {
+  protected readonly recordKind = 'persons';
   private personsSvc = inject(PersonsService);
 
   ngOnInit() {
@@ -91,11 +162,10 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
   }
 
   /** Spec §9.3 result-preview line: "One record: Mia Osei · email filled in from the duplicate ·
-   * tags donor + volunteer". Mirrors the field list `PersonsRepo.mergePersons` actually fills
-   * (email/mobile/home_phone/notes/company_id/...) so the preview never promises more than the
-   * merge does. A field the kept record already has is NOT overwritten and the duplicate row is
-   * deleted, so a differing value is lost — the line names it instead of claiming agreement
-   * (REVIEW5 Tier 2 item 24). */
+   * tags donor + volunteer". Covers every field the merge fills in ({@link MERGED_FIELDS}), so the
+   * preview never promises more than the merge does. A field the kept record already has is NOT
+   * overwritten and the duplicate row is deleted, so a differing value is lost — the line names it
+   * instead of claiming agreement (REVIEW5 Tier 2 item 24). */
   protected resultPreview(group: DuplicateGroup<PersonDuplicateItem>): string {
     const target = group.items.find((i) => i.id === group.selectedTargetId);
     const source = group.items.find((i) => i.id === group.selectedSourceId);
@@ -105,36 +175,28 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
     const filled: string[] = [];
     const discarded: string[] = [];
 
-    if (!target.email && source.email) filled.push('email');
-    else if (target.email && source.email && !this.sameEmail(target.email, source.email)) {
-      discarded.push(`email ${source.email}`);
+    for (const { key, label, same, nameOnly } of MERGED_FIELDS) {
+      const kept = valueOf(target, key);
+      const removed = valueOf(source, key);
+      if (!removed) continue;
+      if (!kept) filled.push(label);
+      else if (kept !== removed && !same?.(kept, removed)) discarded.push(nameOnly ? label : `${label} ${removed}`);
     }
-
-    if (!target.mobile && source.mobile) filled.push('mobile');
-    else if (target.mobile && source.mobile && !this.samePhone(target.mobile, source.mobile)) {
-      discarded.push(`mobile ${source.mobile}`);
-    }
+    // Only the server knows which household stands for "no address", so this covers both cases.
+    const addressesDiffer = valueOf(target, 'household_id') !== valueOf(source, 'household_id');
 
     const mergedTags = Array.from(new Set([...(target.tags ?? []), ...(source.tags ?? [])]));
 
     const parts = [`One record: ${name}`];
-    if (filled.length) parts.push(`${filled.join(' and ')} filled in from the duplicate`);
+    if (filled.length) parts.push(`${joinWithAnd(filled)} filled in from the duplicate`);
     if (mergedTags.length) parts.push(`tags ${mergedTags.join(' + ')}`);
+    if (addressesDiffer) parts.push('the address of the kept record stays, or the duplicate’s is used if it has none');
     if (discarded.length) {
-      parts.push(`the duplicate's ${discarded.join(' and ')} will be deleted, not kept`);
-    } else if (!filled.length) {
+      parts.push(`the duplicate's ${joinWithAnd(discarded)} will be deleted, not kept`);
+    } else if (!filled.length && !addressesDiffer) {
       parts.push('both records already agreed');
     }
     if (!discarded.length) parts.push('nothing overwritten');
     return parts.join(' · ');
-  }
-
-  private sameEmail(a: string, b: string): boolean {
-    return a.trim().toLowerCase() === b.trim().toLowerCase();
-  }
-
-  /** Compare on digits alone so "555-0100" and "5550100" are not reported as a lost value. */
-  private samePhone(a: string, b: string): boolean {
-    return a.replace(/\D/g, '') === b.replace(/\D/g, '');
   }
 }

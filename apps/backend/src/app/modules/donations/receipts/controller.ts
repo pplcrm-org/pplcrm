@@ -7,7 +7,7 @@ import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { DonationRelatedRepo } from '../repositories/donation-related.repo';
 import { DonationsRepo } from '../repositories/donations.repo';
 import { ReceiptsRepo, type ReceiptRow } from '../repositories/receipts.repo';
-import { ReceiptCancellationService } from './services/receipt-cancellation.service';
+import { ReceiptCancellationService, type KeptAmountChange } from './services/receipt-cancellation.service';
 import { ReceiptIssuanceService } from './services/receipt-issuance.service';
 import { ReceiptLookupsService } from './services/receipt-lookups.service';
 import { ReceiptPdfService } from './services/receipt-pdf.service';
@@ -120,8 +120,9 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     tenantId: string,
     userId: string,
     donationId: string,
+    change?: KeptAmountChange,
   ): Promise<void> {
-    return this.cancellation.cancelReceiptsForPartialRefund(trx, tenantId, userId, donationId);
+    return this.cancellation.cancelReceiptsForPartialRefund(trx, tenantId, userId, donationId, change);
   }
 
   public cancelReceiptsForReversedDonation(

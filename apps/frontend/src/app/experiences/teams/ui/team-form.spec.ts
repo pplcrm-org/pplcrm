@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
-import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { TeamsService } from '../services/teams-service';
@@ -165,6 +165,111 @@ describe('TeamFormComponent', () => {
     expect(component['captainMissingFromTeam']()).toBeNull();
   });
 
+  // Sweep frontend2-8: only the 500 oldest volunteers could be found, so nobody newer could be added.
+  describe('when the workspace has more volunteers than the first request returns', () => {
+    const NEW_VOLUNTEER = { id: '900', first_name: 'Noor', last_name: 'Newcomer', email: 'noor@example.com' };
+    const OTHER = { id: '901', first_name: 'Omar', last_name: 'Other', email: 'omar@example.com' };
+    const SEARCH_PAUSE_MS = 250;
+
+    beforeEach(async () => {
+      const firstPage = await mockPersonsSvc.getAll();
+      mockPersonsSvc.getAll.mockReset().mockImplementation((options: any) => {
+        const term = options?.searchStr ?? options?.filterModel?.name?.value;
+        if (!term) return Promise.resolve({ ...firstPage, count: 800 });
+        const rows = [NEW_VOLUNTEER, OTHER].filter((p) => `${p.first_name} ${p.last_name}`.includes(term));
+        return Promise.resolve({ rows, count: rows.length });
+      });
+      mockTeamsSvc.add.mockResolvedValue({ id: 'new-team-id' });
+      await createComponent();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const picker = (): HTMLElement => fixture.nativeElement.querySelector('pc-entity-picker');
+    const type = (term: string) => {
+      const box = picker().querySelector('input[type="search"]') as HTMLInputElement;
+      box.value = term;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const search = async (term: string) => {
+      type(term);
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      fixture.detectChanges();
+    };
+    const tick = (label: string) => {
+      const row = [...picker().querySelectorAll('.pc-picker-row')].find((r) => r.textContent?.includes(label));
+      (row?.querySelector('input') as HTMLInputElement).click();
+      fixture.detectChanges();
+    };
+
+    it('finds and adds someone the first request did not return, and keeps them through another search', async () => {
+      await search('Newcomer');
+      expect(mockPersonsSvc.getAll).toHaveBeenLastCalledWith({
+        limit: 500,
+        volunteerStatus: ['prospective', 'active', 'inactive'],
+        searchStr: 'Newcomer',
+      });
+      tick('Noor Newcomer');
+
+      await search('Other');
+      component['payload'].update((p) => ({ ...p, name: 'Evening crew' }));
+      await component['save'](undefined, true);
+
+      expect(mockTeamsSvc.add).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Evening crew', volunteer_ids: ['900'] }),
+      );
+    });
+
+    it('searches a full name as one name, which no single stored column holds', async () => {
+      await search('Noor  Newcomer');
+      expect(mockPersonsSvc.getAll).toHaveBeenLastCalledWith(
+        expect.objectContaining({ filterModel: { name: { op: 'contains', value: 'Noor Newcomer' } } }),
+      );
+      expect(picker().textContent).toContain('noor@example.com');
+    });
+
+    it('sends one request once typing pauses, and says it is searching until then', async () => {
+      mockPersonsSvc.getAll.mockClear();
+      type('New');
+      type('Newc');
+      type('Newco');
+      expect(picker().textContent).toContain('Searching…');
+      expect(picker().textContent).not.toContain('No volunteers match');
+
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(mockPersonsSvc.getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('says that the list is not complete, and offers the person as captain once found', async () => {
+      expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('first 500 of 800 volunteers');
+
+      await search('Newcomer');
+      expect(fixture.nativeElement.querySelector('#team-captain, pc-select').textContent).toContain('Noor Newcomer');
+    });
+  });
+
+  it('should not search the server when every volunteer is already listed', async () => {
+    await createComponent();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    mockPersonsSvc.getAll.mockClear();
+
+    vi.useFakeTimers();
+    component['onVolunteerSearch']('Newcomer');
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+
+    expect(mockPersonsSvc.getAll).not.toHaveBeenCalled();
+  });
+
   it('should initialize empty form in new mode', async () => {
     mockActivatedRoute.snapshot.data.mode = 'new';
 
@@ -323,5 +428,86 @@ describe('TeamFormComponent', () => {
     // The effect should trigger and update the payload to clean invalid choices
     expect(component['payload']().team_captain_id).toBe('');
     expect(component['payload']().volunteer_ids).toEqual(['2']);
+  });
+
+  describe('links and leaving', () => {
+    async function openTeam(): Promise<void> {
+      mockTeamsSvc.getById.mockResolvedValue({ id: '123', name: 'North', description: '', volunteers: [] });
+      mockTeamsSvc.delete.mockResolvedValue(true);
+      await TestBed.configureTestingModule({
+        imports: [TeamFormComponent],
+        providers: [
+          provideRouter([]),
+          { provide: TeamsService, useValue: mockTeamsSvc },
+          { provide: PersonsService, useValue: mockPersonsSvc },
+          { provide: AlertService, useValue: mockAlertSvc },
+          { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        ],
+      }).compileComponents();
+      fixture = TestBed.createComponent(TeamFormComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('id', '123');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    /** Runs the route's leave check during `navigate`, as the router does, and counts its questions. */
+    function countLeaveQuestions(): ReturnType<typeof vi.fn> {
+      const choose = vi.fn().mockResolvedValue('discard');
+      mockConfirmDialogSvc.choose = choose;
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(() => component.canDeactivate());
+      return choose;
+    }
+
+    // F1:ADM-6
+    it('"Add task" opens the task form with this team', async () => {
+      await openTeam();
+      const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a[href*="/tasks/add"]'));
+      // One link in the card's header and one in its empty state.
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/tasks/add?team_id=123',
+        '/tasks/add?team_id=123',
+      ]);
+    });
+
+    // F1:ADM-12
+    it('asks nothing about unsaved edits of a team that was just deleted', async () => {
+      await openTeam();
+      const choose = countLeaveQuestions();
+      component['form'].name().value.set('North 2');
+      component['form'].name().markAsDirty();
+      await component['deleteTeam']();
+      expect(mockTeamsSvc.delete).toHaveBeenCalledTimes(1);
+      expect(choose).not.toHaveBeenCalled();
+    });
+
+    it('control: still asks about unsaved edits when the delete was refused', async () => {
+      await openTeam();
+      const choose = countLeaveQuestions();
+      mockTeamsSvc.delete.mockRejectedValue(new Error('refused'));
+      component['form'].name().value.set('North 2');
+      component['form'].name().markAsDirty();
+      await component['deleteTeam']();
+      await component.canDeactivate();
+      expect(choose).toHaveBeenCalledTimes(1);
+    });
+
+    // Same mistake as F1:ADM-12: the Enter key saves without the header's own way out.
+    it('asks nothing after a new team was created with the Enter key', async () => {
+      mockTeamsSvc.add.mockResolvedValue({ id: '9', name: 'South' });
+      await createComponent();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const choose = vi.fn().mockResolvedValue('save');
+      mockConfirmDialogSvc.choose = choose;
+      mockRouter.navigate.mockImplementation(() => component.canDeactivate());
+      component['form'].name().value.set('South');
+      component['form'].name().markAsDirty();
+      await component['save'](new Event('submit', { cancelable: true }));
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/teams']);
+      expect(choose).not.toHaveBeenCalled();
+      expect(mockTeamsSvc.add).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -310,14 +310,15 @@ export class BoundariesMapViewComponent {
         code: this.areaPayload().code.trim() || null,
         geometry,
       });
-      this.pendingPath.set(null);
-      this.features.update((features) => [...features, created]);
+      // Another map can be open by now, with a shape of its own being traced.
+      if (this.pendingPath() === path) this.pendingPath.set(null);
+      this.state.addSavedFeature(setId, created);
       this.state.bumpSetFeatureCount(setId, 1);
       this.alerts.showSuccess(`${created.name} saved.`);
       // The fit numbers now describe the map as it was before this area existed. Re-counting them
       // scans every located household against every area, so it waits to be asked; see
       // `validationStale`.
-      this.state.validationStale.set(true);
+      this.state.markValidationStale(setId);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not save that area.'));
     } finally {
@@ -414,10 +415,10 @@ export class BoundariesMapViewComponent {
     try {
       await this.boundaries.deleteFeature(feature.id);
       this.features.update((features) => features.filter((existing) => existing.id !== feature.id));
-      this.selectedFeatureId.set(null);
+      if (this.selectedFeatureId() === feature.id) this.selectedFeatureId.set(null);
       this.state.bumpSetFeatureCount(setId, -1);
       this.alerts.showSuccess(`${feature.name} deleted.`);
-      this.state.validationStale.set(true);
+      this.state.markValidationStale(setId);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not delete that area.'));
     }

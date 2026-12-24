@@ -73,11 +73,15 @@ export const AiPreflightVerdictObj = z.object({
 });
 export type AiPreflightVerdict = z.infer<typeof AiPreflightVerdictObj>;
 
-/** Input to the preflight check — raw composer content (no newsletter row needs to exist yet). */
+/**
+ * Input to the preflight check — raw composer content (no newsletter row needs to exist yet). Like
+ * AddMarketingEmailObj it sets no lengths, so everything that can be saved can be checked; the server
+ * limits the size of a request.
+ */
 export const RunPreflightObj = z.object({
-  subject: z.string().max(500),
-  html: z.string().max(500_000),
-  plainText: z.string().max(200_000).optional(),
+  subject: z.string(),
+  html: z.string(),
+  plainText: z.string().optional(),
 });
 export type RunPreflightType = z.infer<typeof RunPreflightObj>;
 

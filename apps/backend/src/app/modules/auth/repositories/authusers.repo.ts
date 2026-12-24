@@ -274,6 +274,108 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
       .executeTakeFirst() as unknown as UpdateResult;
   }
 
+  /**
+   * Locks the user's row and returns whether the user may still have a session. A deactivation, a
+   * deletion or a password reset changes this row, so it either finished before, and is seen here, or
+   * waits until `trx` ends and then also deletes the session written in it.
+   *
+   * Lock order, everywhere: the user's row first, the user's sessions after it.
+   */
+  public async lockForNewSession(
+    input: { user_id: string; tenant_id: string },
+    trx: Transaction<Models>,
+  ): Promise<boolean> {
+    const row = await trx
+      .selectFrom('authusers')
+      .select(['deactivated_at', 'deleted_at'])
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
+      // Shared, so that two tabs of one user can renew at the same moment.
+      .forShare()
+      .executeTakeFirst();
+    return row != null && row.deactivated_at == null && row.deleted_at == null;
+  }
+
+  /**
+   * Call this first in a transaction that ends some sessions of a user without changing the user's row. A
+   * renewal then either finished before, and its new session is seen, or comes after, and finds its old
+   * session gone.
+   */
+  public async lockForEndingSessions(
+    input: { user_id: string; tenant_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .selectFrom('authusers')
+      .select('id')
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
+      .forNoKeyUpdate()
+      .execute();
+  }
+
+  /**
+   * Counts one wrong sign-in code and, at the limit, cancels the code. One statement, so attempts at the
+   * same moment are all counted. `code_hash` is the stored code that the attempt was compared with.
+   * Returns whether this attempt cancelled the code.
+   */
+  public async countWrongTwoFactorCode(input: {
+    user_id: string;
+    tenant_id: string;
+    code_hash: string;
+    limit: number;
+  }): Promise<boolean> {
+    const atLimit = sql<boolean>`COALESCE(two_factor_attempts, 0) + 1 >= ${input.limit}`;
+    const row = await this.getUpdate()
+      .set({
+        two_factor_code: sql`CASE WHEN ${atLimit} THEN NULL ELSE two_factor_code END`,
+        two_factor_expires_at: sql`CASE WHEN ${atLimit} THEN NULL ELSE two_factor_expires_at END`,
+        two_factor_attempts: sql`CASE WHEN ${atLimit} THEN 0 ELSE COALESCE(two_factor_attempts, 0) + 1 END`,
+      })
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('two_factor_code', '=', input.code_hash)
+      .returning('two_factor_code')
+      .executeTakeFirst();
+    return row != null && row.two_factor_code == null;
+  }
+
+  /**
+   * Uses up a sign-in code. Returns false when it is no longer the stored one: another request used it,
+   * or wrong attempts cancelled it, after the caller read it.
+   */
+  public async consumeTwoFactorCode(input: {
+    user_id: string;
+    tenant_id: string;
+    code_hash: string;
+  }): Promise<boolean> {
+    const result = await this.getUpdate()
+      .set({ two_factor_code: null, two_factor_expires_at: null, two_factor_attempts: 0 })
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('two_factor_code', '=', input.code_hash)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
+  /**
+   * Cancels the scheduled deletion of an account. Returns false when the account has already been
+   * erased: the daily job locks the row while it does that, so this write either comes first and keeps
+   * the account, or finds it erased. Do not say that the account was restored on false.
+   */
+  public async cancelScheduledDeletion(
+    input: { user_id: string; tenant_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    const result = await this.getUpdate(trx)
+      .set({ deletion_scheduled_at: null })
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
   public verifyEmailByCode(code: string, trx?: Transaction<Models>) {
     return this.getUpdate(trx)
       .set({

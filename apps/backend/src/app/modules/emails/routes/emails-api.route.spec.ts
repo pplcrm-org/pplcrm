@@ -354,6 +354,63 @@ describe('buildRawMime (header safety)', () => {
   });
 });
 
+// inbox-edge-7: header text that is not ASCII has to be encoded, or mail programs may garble it.
+describe('buildRawMime (accented names)', () => {
+  const build = (fromName: string, filename: string): string[] =>
+    buildRawMime({
+      fromName,
+      fromEmail: 'jose@example.com',
+      to: ['voter@example.com'],
+      cc: [],
+      bcc: [],
+      subject: 'Hello',
+      html: '<p>hi</p>',
+      attachments: [{ filename, content: Buffer.from('x'), contentType: 'application/pdf' }],
+    })
+      .toString('utf-8')
+      .split('\r\n');
+  const isAscii = (line: string) => /^[\x20-\x7e]*$/.test(line);
+  /** The encoded words of the From header, which may continue on folded lines. */
+  const fromWords = (lines: string[]): string[] => {
+    const at = lines.findIndex((l) => l.startsWith('From: '));
+    const folded = lines.slice(at + 1).findIndex((l) => !l.startsWith(' '));
+    const header = lines.slice(at, at + 1 + folded).join('');
+    expect(header).toMatch(/^From: =\?UTF-8\?B\?.* <jose@example\.com>$/); // unquoted: a quoted word is not decoded
+    return header.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? [];
+  };
+  const decode = (words: string[]) => words.map((w) => Buffer.from(w.slice(10, -2), 'base64').toString('utf-8'));
+
+  it('encodes the sender name and the filename', () => {
+    const lines = build('José Núñez', 'résumé (final).pdf');
+    expect(lines.filter((l) => !isAscii(l))).toEqual([]);
+    expect(decode(fromWords(lines))).toEqual(['José Núñez']);
+    const disposition = lines.find((l) => l.startsWith('Content-Disposition:')) ?? '';
+    const encoded = /filename\*=UTF-8''([^;]+)$/.exec(disposition)?.[1] ?? '';
+    expect(decodeURIComponent(encoded)).toBe('résumé (final).pdf');
+    expect(encoded).not.toMatch(/['()*]/);
+  });
+
+  it('splits a long name into words of at most 75 characters, never inside a character', () => {
+    const name = 'Zoé 🙂 '.repeat(20).trim();
+    const words = fromWords(build(name, 'a.pdf'));
+    expect(words.length).toBeGreaterThan(1);
+    for (const word of words) expect(word.length).toBeLessThanOrEqual(75);
+    expect(decode(words).join('')).toBe(name);
+  });
+
+  it('adds no header line for a filename with a line break', () => {
+    const lines = build('Amira', 'a.pdf"\r\nX-Evil: 1');
+    expect(lines.some((l) => l.startsWith('X-Evil'))).toBe(false);
+  });
+
+  it('leaves plain names as they were, escaping quotes and backslashes', () => {
+    const lines = build('A "B" \\ C', 'plan.pdf');
+    expect(lines).toContain('From: "A \\"B\\" \\\\ C" <jose@example.com>');
+    expect(lines).toContain('Content-Type: application/pdf; name="plan.pdf"');
+    expect(lines).toContain('Content-Disposition: attachment; filename="plan.pdf"');
+  });
+});
+
 describe('newMessageId', () => {
   it('uses the sender domain when it is a plain hostname', () => {
     expect(newMessageId('amira@Example.org')).toMatch(/^<[0-9a-f-]{36}@example\.org>$/);

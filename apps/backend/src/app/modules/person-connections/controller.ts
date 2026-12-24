@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { BaseController } from '../../lib/base.controller';
-import { PersonConnectionsRepo } from './repositories/person-connections.repo';
+import { PersonConnectionsRepo, type ConnectionEndpoints } from './repositories/person-connections.repo';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { AddConnectionType } from '../../../../../../libs/common/src';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -48,18 +48,7 @@ export class PersonConnectionsController extends BaseController<'person_connecti
 
     const result = await this.add(row);
 
-    try {
-      await this.getRepo().logConnectionActivity({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'assign',
-        person_id,
-        relation_type: data.relation_type,
-        to_person_id: data.to_person_id,
-      });
-    } catch (e) {
-      logger.error({ err: e }, 'Failed to log connection activity');
-    }
+    await this.logConnectionActivity('assign', { ...data, from_person_id: person_id }, auth);
 
     return result;
   }
@@ -73,19 +62,40 @@ export class PersonConnectionsController extends BaseController<'person_connecti
 
     await this.delete(auth.tenant_id, id, auth.user_id);
 
-    try {
-      await this.getRepo().logConnectionActivity({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'unassign',
-        person_id: String(connection.from_person_id),
-        relation_type: connection.relation_type,
-        to_person_id: connection.to_person_id,
-      });
-    } catch (e) {
-      logger.error({ err: e }, 'Failed to log connection removal activity');
-    }
+    await this.logConnectionActivity('unassign', connection, auth);
 
     return { success: true };
+  }
+
+  /**
+   * Write that a connection was added to (`assign`) or removed from (`unassign`) a person to that
+   * person's activity log. A failure is logged and not thrown: the connection is saved already.
+   */
+  private async logConnectionActivity(
+    activity: 'assign' | 'unassign',
+    connection: ConnectionEndpoints,
+    auth: IAuthKeyPayload,
+  ): Promise<void> {
+    const person_id = String(connection.from_person_id);
+    const to_person_id = String(connection.to_person_id);
+    try {
+      const names = await this.getRepo().findPersonNames({ tenant_id: auth.tenant_id, ids: [person_id, to_person_id] });
+      await this.userActivity.log({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity,
+        entity: 'persons',
+        entity_id: person_id,
+        quantity: 1,
+        metadata: {
+          entity_label: names.get(person_id) ?? null,
+          relation_type: connection.relation_type,
+          to_person_id,
+          to_person_name: names.get(to_person_id) ?? null,
+        },
+      });
+    } catch (e) {
+      logger.error({ err: e, activity }, 'Failed to log connection activity');
+    }
   }
 }

@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import type { DonationAddressType, WorkspaceCurrency } from '@common';
 import { BadRequestError, ForbiddenError, PreconditionFailedError } from '../../errors/app-errors';
 import { assertMockModeAllowed, getStripe, isMockMode } from '../../lib/stripe-platform-client';
-import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
 import { getCachedConnectState, getConnectedAccountId } from './stripe-connect';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -22,6 +22,7 @@ import {
   type DonationEligibility,
   type EligibilityOptions,
   type RecurringCheckoutResult,
+  type PaymentPageDonor,
   type ReversedStatus,
 } from './services/donations.service';
 
@@ -310,7 +311,12 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   // ── Pledges ─────────────────────────────────────────────────────────────────
 
   public async getTenantPledgesList(tenantId: string) {
-    return this.pledgesRepo.getAllForTenant(tenantId);
+    const pledges = await this.pledgesRepo.getAllForTenant(tenantId);
+    // Sent as "YYYY-MM-DD": as an instant, the day before would show in every time zone west of UTC.
+    return pledges.map((pledge) => ({
+      ...pledge,
+      next_billing_date: pledge.next_billing_date ? dateColumnString(pledge.next_billing_date) : null,
+    }));
   }
 
   public async getPersonPledges(tenantId: string, personId: string) {
@@ -409,19 +415,25 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   }
 
   /**
-   * Get donation stats for a person relative to the limit window of the caller's campaign (or the office).
+   * What a person has given to one campaign, what is still to come on their monthly gifts, and what that
+   * campaign's limit still leaves: the largest one-time gift that `checkEligibility` accepts. Without a
+   * campaign: the caller's own, or the office. An archived campaign takes no gifts, but can be looked at.
    */
-  public async getDonationStats(tenantId: string, personId: string) {
-    const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: tenantId });
-    const { limitCents, cumulative, periodName } = await this.service.resolveLimitWindow(
+  public async getDonationStats(tenantId: string, personId: string, requestedCampaignId?: string) {
+    const campaignId = await this.campaignsRepo.resolveForRead({
+      tenant_id: tenantId,
+      campaign_id: requestedCampaignId,
+    });
+    const { limitCents, cumulative, scheduled, periodName } = await this.service.resolveLimitWindow(
       tenantId,
       personId,
       campaignId,
     );
     return {
       cumulativeAmount: cumulative / 100,
+      scheduledAmount: scheduled / 100,
       limitAmount: limitCents / 100,
-      remainingAmount: Math.max(0, limitCents / 100 - cumulative / 100),
+      remainingAmount: Math.max(0, limitCents - cumulative - scheduled) / 100,
       periodName,
     };
   }
@@ -514,7 +526,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Session has not been paid.' });
     }
 
-    const personId = String(session.metadata?.['personId']);
+    const personId = await this.service.resolvePaidDonor(tenantId, String(session.metadata?.['personId']));
     const amountCents = Number(session.metadata?.['amount']);
     const province = String(session.metadata?.['residencyProvince'] || '');
     const country = String(session.metadata?.['residencyCountry'] || '');
@@ -535,6 +547,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       undefined,
       session.currency,
       session.metadata?.['campaignId'],
+      session.customer_details ?? undefined,
+      session.metadata?.['formMailJobId'],
     );
     return { success: true, donation: record };
   }
@@ -547,6 +561,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     sessionId: string,
     province: string,
     country: string,
+    /** The emails of the public form that took the payment, which waited for it. */
+    formMailJobId?: string,
   ) {
     // First, before any read or write: outside local Mock Mode this path must do nothing at all.
     assertMockPaymentAllowed(amountCents);
@@ -565,6 +581,16 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       province,
       country,
       userId,
+      undefined,
+      'card',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      formMailJobId,
     );
     return { success: true, donation: record };
   }
@@ -667,7 +693,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
    */
   public recordSuccessfulDonation(
     tenantId: string,
-    personId: string,
+    /** Null only for a payment whose donor's record is gone. */
+    personId: string | null,
     amountCents: number,
     sessionId: string | null,
     province: string,
@@ -694,6 +721,10 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     chargedCurrency?: string | null,
     /** The campaign whose donation form took the payment, read back from Stripe. */
     paidCampaignId?: string | null,
+    /** Names the donor when `personId` is null. */
+    paymentPageDonor?: PaymentPageDonor,
+    /** The emails of the donation form that took the payment, which waited for it. */
+    formMailJobId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     return this.service.recordSuccessfulDonation(
       tenantId,
@@ -711,6 +742,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       receivedAt,
       chargedCurrency,
       paidCampaignId,
+      paymentPageDonor,
+      formMailJobId,
     );
   }
 

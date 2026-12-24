@@ -14,7 +14,22 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 // repos import nothing above the base layer, so this direction stays cycle-free.
 import { TurfAssignmentsRepo } from '../../canvassing/repositories/turf-assignments.repo';
 import { DeliveryRelatedRecordsRepo } from '../repositories/delivery-related-records.repo';
-import { DeliveryRequestsRepo } from '../repositories/delivery-requests.repo';
+import { DeliveryRequestsRepo, type DeliveredRequest, type Handover } from '../repositories/delivery-requests.repo';
+
+/** A volunteer's undo of a delivery at one door. */
+export interface DeliveryUndo {
+  household_id: string;
+  /** The volunteer who undoes it. Null when the link names nobody, who then has nothing to undo. */
+  volunteer_person_id: string | null;
+  via: string;
+  undone_at: Date;
+}
+
+/**
+ * What an undo did. Only 'undone' changed anything. 'not_theirs': staff or a colleague made the
+ * delivery. 'requested_again': the household has an open request of the same kind.
+ */
+export type DeliveryUndoOutcome = 'undone' | 'nothing_to_undo' | 'not_theirs' | 'requested_again';
 
 /**
  * The repositories the service works through. `DeliveriesController` passes the instances it
@@ -71,6 +86,14 @@ export class DeliveryRequestsService {
     return this.requestsRepo.claimForTurf(trx, input);
   }
 
+  /** The households an outing still has something to deliver to. */
+  public findHouseholdsWithOpenCarried(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string },
+  ): Promise<Set<string>> {
+    return this.requestsRepo.findHouseholdsWithOpenCarried(trx, input);
+  }
+
   /** Retiring a delivery turf: its undelivered requests fall back into the pool. */
   public releaseTurfPointers(
     input: { tenant_id: string; turf_id: string; user_id: string },
@@ -82,7 +105,8 @@ export class DeliveryRequestsService {
   /**
    * Per-door delivery state for one outing's payload: what this turf carries at each
    * household. 'pending' wins over 'undeliverable' (a clean open request means the door
-   * is still worth a stop), and 'delivered' only when nothing is open.
+   * is still worth a stop), and 'delivered' only when nothing is open. A declined request
+   * is owed to nobody and gives no state.
    */
   public async turfDeliveryStates(
     tenant_id: string,
@@ -91,6 +115,7 @@ export class DeliveryRequestsService {
     const rows = await this.requestsRepo.findStatesCarriedByTurf(tenant_id, turf_id);
     const out = new Map<string, 'pending' | 'delivered' | 'undeliverable'>();
     for (const r of rows) {
+      if (r.status === 'declined') continue;
       const hid = String(r.household_id);
       const open = r.status === 'new' || r.status === 'approved';
       const state: 'pending' | 'delivered' | 'undeliverable' = open
@@ -118,7 +143,7 @@ export class DeliveryRequestsService {
   public async deliverTurfCarriedRequests(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { turf_id: string; household_id: string; via: string },
+    input: { turf_id: string; household_id: string; via: string; handover: Handover },
   ): Promise<'delivered' | 'already_delivered' | 'none'> {
     const rows = await this.requestsRepo.findCarriedAtHousehold(trx, {
       tenant_id: auth.tenant_id,
@@ -129,7 +154,12 @@ export class DeliveryRequestsService {
     if (open.length === 0) return rows.some((r) => r.status === 'delivered') ? 'already_delivered' : 'none';
 
     const ids = open.map((r) => String(r.id));
-    await this.requestsRepo.markManyDelivered(trx, { tenant_id: auth.tenant_id, ids, user_id: auth.user_id });
+    await this.requestsRepo.markManyDelivered(trx, {
+      tenant_id: auth.tenant_id,
+      ids,
+      user_id: auth.user_id,
+      handover: input.handover,
+    });
     // The sign automation is about signs; a flyer drop must not fire it.
     const signIds = open.filter((r) => r.purpose === 'yard_sign').map((r) => String(r.id));
     await this.triggerSignDeliveredWorkflows(trx, auth.tenant_id, signIds);
@@ -137,22 +167,61 @@ export class DeliveryRequestsService {
     return 'delivered';
   }
 
-  /** Undo of the tap above: this outing's delivered requests at the door go back to owed. */
+  /** Undo of the tap above: what this volunteer delivered at the door for this outing goes back to owed. */
   public async undoTurfCarriedDelivery(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { turf_id: string; household_id: string; via: string },
-  ): Promise<boolean> {
-    const rows = await this.requestsRepo.findDeliveredCarriedAtHousehold(trx, {
+    input: DeliveryUndo & { turf_id: string },
+  ): Promise<DeliveryUndoOutcome> {
+    const delivered = await this.requestsRepo.findDeliveredCarriedAtHousehold(trx, {
       tenant_id: auth.tenant_id,
       turf_id: input.turf_id,
       household_id: input.household_id,
     });
-    if (rows.length === 0) return false;
-    const ids = rows.map((r) => String(r.id));
+    return this.takeBackDeliveries(trx, auth, delivered, input);
+  }
+
+  /** The households at which this volunteer delivered something for this outing. */
+  public householdsDeliveredBy(input: { tenant_id: string; turf_id: string; person_id: string }): Promise<Set<string>> {
+    return this.requestsRepo.findHouseholdsDeliveredBy(input);
+  }
+
+  /**
+   * Set back to approved the requests that this volunteer delivered. Three deliveries stay:
+   *
+   * - one that staff or a colleague recorded. A delivery without a recorded person counts as theirs;
+   * - one made after `undone_at`: the undo was recorded without signal and is about an earlier tap;
+   * - one whose household has an open request of the same kind. It can have only one, and that one
+   *   already says that the item is owed.
+   */
+  private async takeBackDeliveries(
+    trx: Transaction<Models>,
+    auth: IAuthKeyPayload,
+    delivered: DeliveredRequest[],
+    input: DeliveryUndo,
+  ): Promise<DeliveryUndoOutcome> {
+    const mine = delivered.filter(
+      (r) => r.delivered_by_person_id != null && String(r.delivered_by_person_id) === input.volunteer_person_id,
+    );
+    const before = mine.filter((r) => r.delivered_at <= input.undone_at);
+    if (before.length === 0) return delivered.length > mine.length ? 'not_theirs' : 'nothing_to_undo';
+
+    const taken = await this.requestsRepo.findOpenPurposes(trx, {
+      tenant_id: auth.tenant_id,
+      household_id: input.household_id,
+    });
+    const ids: string[] = [];
+    for (const request of before) {
+      const purpose = String(request.purpose);
+      if (taken.has(purpose)) continue;
+      taken.add(purpose);
+      ids.push(String(request.id));
+    }
+    if (ids.length === 0) return 'requested_again';
+
     await this.requestsRepo.markManyApproved(trx, { tenant_id: auth.tenant_id, ids, user_id: auth.user_id });
     await this.logRequestStanding(trx, auth, ids, 'undelivered', input.via);
-    return true;
+    return 'undone';
   }
 
   /**
@@ -201,13 +270,18 @@ export class DeliveryRequestsService {
   public async deliverHouseholdSign(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { household_id: string; campaign_id: string; person_id: string | null; via: string },
+    input: { household_id: string; campaign_id: string; person_id: string | null; via: string; handover: Handover },
   ): Promise<'delivered' | 'already_delivered' | 'other_campaign'> {
     const resolution = await this.resolveSignRequestForDelivery(trx, auth, input);
     if (resolution.outcome !== 'ok') return resolution.outcome;
     const requestId = resolution.requestId;
 
-    await this.requestsRepo.markOneDelivered(trx, { tenant_id: auth.tenant_id, id: requestId, user_id: auth.user_id });
+    await this.requestsRepo.markOneDelivered(trx, {
+      tenant_id: auth.tenant_id,
+      id: requestId,
+      user_id: auth.user_id,
+      handover: input.handover,
+    });
     // resolveSignRequestForDelivery already returned 'already_delivered' for a re-delivery,
     // so reaching here is a genuine transition.
     await this.triggerSignDeliveredWorkflows(trx, auth.tenant_id, [requestId]);
@@ -215,30 +289,33 @@ export class DeliveryRequestsService {
     return 'delivered';
   }
 
+  /** Whether this household got a yard sign of this campaign after `since`. */
+  public hasSignDeliveredAfter(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string; campaign_id: string; since: Date },
+  ): Promise<boolean> {
+    return this.requestsRepo.hasSignDeliveredAfter(trx, input);
+  }
+
   /**
-   * The canvasser undid it — they hadn't handed the sign over after all.
+   * The canvasser undid it — they hadn't handed the sign over after all. Only the delivery made last
+   * counts, and only if it is theirs (see `takeBackDeliveries`).
    *
    * The request returns to the pool as `approved` (somebody did ask for a sign, so it is
-   * still owed). A delivery-turf pointer, when one exists, is untouched: whether the door
-   * reads "out with the outing" or "ready" follows the pointer, which the turf's retire
-   * hook governs.
+   * still owed). It stays with its delivery turf while that turf is in use and still has the
+   * door; otherwise the pointer is cleared and the request is ready to be cut again.
    */
   public async undoHouseholdSignDelivery(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { household_id: string; campaign_id: string; via: string },
-  ): Promise<boolean> {
+    input: DeliveryUndo & { campaign_id: string },
+  ): Promise<DeliveryUndoOutcome> {
     const request = await this.requestsRepo.findLatestDeliveredSignRequest(trx, {
       tenant_id: auth.tenant_id,
       household_id: input.household_id,
       campaign_id: input.campaign_id,
     });
-    if (!request) return false;
-    const requestId = String(request.id);
-
-    await this.requestsRepo.markOneApproved(trx, { tenant_id: auth.tenant_id, id: requestId, user_id: auth.user_id });
-    await this.logRequestStanding(trx, auth, [requestId], 'undelivered', input.via);
-    return true;
+    return this.takeBackDeliveries(trx, auth, request ? [request] : [], input);
   }
 
   /** The request a doorstep delivery should be written against, creating one if needed. */
@@ -317,7 +394,8 @@ export class DeliveryRequestsService {
   }
 
   /**
-   * Fire the `sign_delivered` automation trigger for requests that just reached 'delivered'.
+   * Fire the `sign_delivered` automation trigger for requests that just reached 'delivered'. The
+   * automation is about signs, so a flyer among them fires nothing.
    * Enrollment is person-based, so a request without a requester (`person_id` null — e.g. a
    * canvasser planting a sign nobody asked for) enrolls nobody. Runs on the caller's
    * transaction; a workflow failure is logged and never rolls the delivery back.
@@ -329,7 +407,7 @@ export class DeliveryRequestsService {
   ): Promise<void> {
     if (requestIds.length === 0) return;
     try {
-      const rows = await this.requestsRepo.findRequesters(trx, tenantId, requestIds);
+      const rows = await this.requestsRepo.findSignRequesters(trx, tenantId, requestIds);
       for (const row of rows) {
         if (row.person_id == null) continue;
         await emitDomainEvent({ type: 'sign.delivered', tenantId, personId: String(row.person_id) }, trx);
@@ -340,7 +418,7 @@ export class DeliveryRequestsService {
   }
 
   /**
-   * Yard-sign standing changes surface on the household's (and requester's) activity feed —
+   * Request standing changes surface on the household's (and requester's) activity feed —
    * the sign lives at the door, so that's where its history belongs (honest attribution, §22.7).
    * Route-level history is logged separately by applyStopTransition/logRouteActivity.
    */
@@ -352,20 +430,21 @@ export class DeliveryRequestsService {
     /** Who did it, when it wasn't staff in the CRM — e.g. "via Canvass Companion (Mai N.)". */
     via = 'staff',
   ): Promise<void> {
-    const labels: Record<string, string> = {
-      recorded: 'Yard sign request recorded',
-      new: 'Yard sign request reopened',
-      approved: 'Yard sign request approved',
-      declined: 'Yard sign request declined',
-      delivered: 'Yard sign marked delivered',
+    const changes: Record<typeof status, string> = {
+      recorded: 'request recorded',
+      new: 'request reopened',
+      approved: 'request approved',
+      declined: 'request declined',
+      delivered: 'marked delivered',
       // The request lands back on 'approved', but "approved" would describe an office
       // decision rather than what happened, which was somebody taking a delivery back.
-      undelivered: 'Yard sign delivery undone',
+      undelivered: 'delivery undone',
     };
-    const message = labels[status] ?? `Yard sign request ${status}`;
     try {
       const rows = await this.requestsRepo.findActivityTargets(auth.tenant_id, requestIds, trx);
       for (const r of rows) {
+        // One call can hold both kinds.
+        const message = `${r.purpose === 'flyer' ? 'Flyer' : 'Yard sign'} ${changes[status]}`;
         const targets: Array<{ entity: string; entity_id: string }> = [
           { entity: 'households', entity_id: String(r.household_id) },
         ];
@@ -380,7 +459,9 @@ export class DeliveryRequestsService {
               entity_id: target.entity_id,
               quantity: 1,
               metadata: {
+                // The name predates flyers; `purpose` says which kind this is.
                 action: 'yard_sign_status',
+                purpose: r.purpose,
                 message,
                 entity_label: message,
                 request_id: String(r.id),

@@ -7,6 +7,7 @@ import { By } from '@angular/platform-browser';
 import { DONATION_FILTER_FIELDS, DONATION_RECEIPT_STATES, gridFilterFieldNames } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
@@ -59,7 +60,19 @@ describe('DonationsGridComponent', () => {
     lastMonthCents: 10000,
     acknowledgedThisMonth: 1,
     activePledgeCount: 2,
+    byCurrency: [currencyTotals('CAD')],
   };
+
+  function currencyTotals(currency: string) {
+    return {
+      currency,
+      totalCents: 15000,
+      totalCount: 2,
+      thisMonthCents: 5000,
+      thisMonthCount: 1,
+      lastMonthCents: 10000,
+    };
+  }
 
   function findCol(field: string): ColumnDef {
     const col = (component as any).col.find((c: ColumnDef) => c.field === field);
@@ -117,10 +130,10 @@ describe('DonationsGridComponent', () => {
     await flushGrid(fixture);
 
     expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledWith('all');
-    expect(component['totalRaised']()).toBe(150);
+    expect(component['totalRaised']()).toBe('CA$150.00');
     expect(component['totalGiftCount']()).toBe(2);
-    expect(component['thisMonthTotal']()).toBe(50);
-    expect(component['averageGift']()).toBe(50);
+    expect(component['thisMonthTotal']()).toBe('CA$50.00');
+    expect(component['averageGift']()).toBe('CA$50.00');
     expect(component['monthlyDonorCount']()).toBe(2);
     expect(component['acknowledgedThisMonth']()).toBe(1);
     // 50 this month vs 100 last month.
@@ -244,6 +257,40 @@ describe('DonationsGridComponent', () => {
 
     const whole = String(col.cellRenderer?.({ data: { refunded_amount: 0 }, value: 5000, colDef: col }));
     expect(whole).toBe('CA$50.00');
+  });
+
+  // money2-6: a gift keeps the currency it was charged in when the workspace setting changes.
+  describe('when the workspace currency has changed since', () => {
+    beforeEach(() => TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'USD' }));
+
+    it('shows each gift in its own currency', () => {
+      const col = findCol('amount');
+      const cell = col.cellRenderer?.({ data: { currency: 'CAD', refunded_amount: 1000 }, value: 4000, colDef: col });
+      expect(String(cell)).toContain('CA$40.00');
+      expect(String(cell)).toContain('CA$10.00 refunded');
+    });
+
+    it('adds up each currency by itself', async () => {
+      mockDonationsSvc.getLedgerSummary.mockResolvedValue({
+        ...summary,
+        totalCount: 3,
+        thisMonthCount: 2,
+        byCurrency: [
+          currencyTotals('CAD'),
+          { ...currencyTotals('USD'), totalCents: 700, totalCount: 1, thisMonthCents: 700, lastMonthCents: 0 },
+        ],
+      });
+      await flushGrid(fixture);
+
+      expect(component['totalRaised']()).toBe('CA$150.00 + $7.00');
+      expect(component['thisMonthTotal']()).toBe('CA$50.00 + $7.00');
+      expect(component['averageGift']()).toBe('CA$50.00 · $7.00');
+      expect(component['monthOverMonthDelta']()).toBeNull();
+      expect(component['headerSentence']()).toBe('CA$150.00 + $7.00 raised in total across 3 gifts');
+      const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+      expect(text).toContain('Gifts in more than one currency');
+      expect(text).not.toContain('No prior month to compare');
+    });
   });
 
   it('marks pledge installments with a Monthly badge in the method cell', () => {

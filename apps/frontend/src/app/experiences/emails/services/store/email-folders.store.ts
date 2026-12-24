@@ -1,6 +1,7 @@
 import { DOCUMENT, computed, inject, signal, Service } from '@angular/core';
 import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { EmailsService } from '../emails-service';
@@ -47,10 +48,17 @@ export class EmailFoldersStore {
 
   public readonly allFolders = computed(() => this.emailFolders());
 
+  /** The campaign the folder counts are for; see {@link assignedOpenCount}. */
+  private readonly countedForCampaign = signal<string | null>(null);
+  /** Drops folder counts that arrive after a newer request, for instance one for another campaign. */
+  private readonly folderCountsGuard = createRequestGuard();
+
   /** Live "Mine" triage count — open conversations assigned to the current user. Null until
-   *  counts have loaded; recomputes on every refreshFolderCounts (assign/close/delete), which
-   *  is what keeps the sidebar Inbox badge in step with reassignments. */
+   *  counts have loaded for the selected campaign; recomputes on every refreshFolderCounts
+   *  (assign/close/delete), which is what keeps the sidebar Inbox badge in step with
+   *  reassignments. */
   public readonly assignedOpenCount = computed<number | null>(() => {
+    if (this.countedForCampaign() !== this.campaignContext.activeCampaignId()) return null;
     const mine = this.emailFolders().find((f) => f.id === SPECIAL_FOLDERS.ASSIGNED_TO_ME);
     return mine?.email_count ?? null;
   });
@@ -69,8 +77,13 @@ export class EmailFoldersStore {
   }
 
   public async loadAllFoldersWithCounts(): Promise<(EmailFolderType & { email_count: number })[]> {
+    const isCurrent = this.folderCountsGuard.begin();
+    await this.campaignContext.ensureLoaded();
+    const campaignId = this.campaignContext.activeCampaignId();
     const folders = (await this.svc.getFoldersWithCounts()) as (EmailFolderType & { email_count: number })[];
+    if (!isCurrent()) return folders;
     this.emailFolders.set(folders);
+    this.countedForCampaign.set(campaignId);
 
     // Auto-select default folder if none chosen yet
     if (!this.currentSelectedFolderId() && folders.length > 0) {
@@ -101,6 +114,13 @@ export class EmailFoldersStore {
    */
   private listRequestSeq = 0;
 
+  /** The number of the newest list request while it is running, otherwise null. */
+  private runningReload: number | null = null;
+  /** The user reached the end of the list during a reload: load the next page when it has ended. */
+  private nextPageWanted = false;
+  /** The order each folder's loaded rows are in; not {@link sortOrder} after a reload that failed. */
+  private readonly loadedOrder = new Map<string, EmailSortOrder>();
+
   /** The campaign whose mail is in the stores; see {@link enterInbox}. */
   private loadedForCampaign: string | null | undefined = undefined;
 
@@ -127,20 +147,30 @@ export class EmailFoldersStore {
   public async loadNextPage(): Promise<void> {
     const folderId = this.currentSelectedFolderId();
     if (!folderId || this.loadingMoreInFlight || !this.hasMore()) return;
+    // The reload decides which rows, and in which order, the next page comes after.
+    if (this.runningReload !== null) {
+      this.nextPageWanted = true;
+      return;
+    }
 
     this.loadingMoreInFlight = true;
     const seq = this.listRequestSeq;
     const end = this._loadingMore.begin();
     try {
-      // Offset = rows already loaded for this folder, so pages append seamlessly.
-      const currentIds = this.state.emailIdsByFolderId()[folderId] ?? [];
-      const offset = currentIds.length;
+      // A page in the chosen order does not follow rows that are still in the other one.
+      if ((this.loadedOrder.get(folderId) ?? this.sortOrder()) !== this.sortOrder()) {
+        await this.loadEmailsForFolder(folderId);
+        return;
+      }
+      // Offset = the loaded rows the server still lists in this folder, so the page follows them.
+      const offset = this.state.countStillListed(folderId);
+      const requestedAt = this.state.listRequestTime();
       const raw = await this.svc.getEmails(folderId, NEXT_PAGE_SIZE, offset, this.sortOrder());
       const emailsFromServer: ServerEmail[] = raw.map(normalizeServerEmailRow);
 
       // Ignore late results if the user switched folders, or the list was reloaded, meanwhile.
       if (folderId === this.currentSelectedFolderId() && seq === this.listRequestSeq) {
-        this.state.setEmailsForFolder(folderId, emailsFromServer, true);
+        this.state.setEmailsForFolder(folderId, emailsFromServer, true, requestedAt);
         if (emailsFromServer.length < NEXT_PAGE_SIZE) {
           // End of the folder — go quiet: no spinner, no banner, scrolling just stops loading.
           this.hasMore.set(false);
@@ -177,11 +207,11 @@ export class EmailFoldersStore {
     }
     this.loadedForCampaign = campaignId;
 
-    // With no folder open yet, loading the folders opens the default one, which loads its list.
     const folderId = this.currentSelectedFolderId();
     this.startAutoRefresh();
     await this.loadAllFoldersWithCounts();
-    if (folderId) await this.loadEmailsForFolder(folderId);
+    // A folder that was opened meanwhile, by the user or as the default one, loads its own list.
+    if (folderId && folderId === this.currentSelectedFolderId()) await this.loadEmailsForFolder(folderId);
   }
 
   /**
@@ -238,10 +268,13 @@ export class EmailFoldersStore {
 
   private async loadRows(folderId: string, count: number): Promise<void> {
     const seq = ++this.listRequestSeq;
+    this.runningReload = seq;
     const end = this._loading.begin();
     if (folderId === this.currentSelectedFolderId()) this.hasMore.set(true);
+    let loaded = false;
     try {
       const sort = this.sortOrder();
+      const requestedAt = this.state.listRequestTime();
       const rows: ServerEmail[] = [];
       // The server returns at most MAX_PAGE_SIZE rows a request.
       while (rows.length < count) {
@@ -252,12 +285,21 @@ export class EmailFoldersStore {
         if (raw.length < limit) break;
       }
 
-      this.state.setEmailsForFolder(folderId, rows, false);
+      this.state.setEmailsForFolder(folderId, rows, false, requestedAt);
+      this.loadedOrder.set(folderId, sort);
       if (folderId === this.currentSelectedFolderId()) {
         this.hasMore.set(rows.length >= count);
       }
+      loaded = true;
     } finally {
       end();
+      if (this.runningReload === seq) {
+        this.runningReload = null;
+        const wanted = this.nextPageWanted;
+        this.nextPageWanted = false;
+        // After a failed reload the rows may be in the previous order, which a new page does not follow.
+        if (wanted && loaded) void this.loadNextPage();
+      }
     }
   }
 
@@ -269,6 +311,7 @@ export class EmailFoldersStore {
     const id = folder ? String(folder.id) : null;
     this.currentSelectedFolderId.set(id);
     this.state.activeFolderId.set(id);
+    this.nextPageWanted = false;
     if (id) void this.loadEmailsForFolder(id);
   }
 }

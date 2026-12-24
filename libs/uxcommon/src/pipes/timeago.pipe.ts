@@ -9,6 +9,8 @@ export interface TimeAgoOptions {
   [key: string]: any;
 }
 
+const DAYS_PER_YEAR = 365;
+
 @Pipe({
   name: 'timeAgo', // Matched to your template casing
   pure: false, // Must be false to update the UI over time
@@ -90,9 +92,10 @@ export class TimeAgoPipe implements PipeTransform, OnDestroy {
 
     const months = Math.floor(days / 30);
     if (months === 1) return `a month${suffix}`;
-    if (months < 12) return `${months} months${suffix}`;
+    // Twelve months of 30 days are 360 days, so the days decide when a year has passed.
+    if (days < DAYS_PER_YEAR) return `${months} months${suffix}`;
 
-    const years = Math.floor(days / 365);
+    const years = Math.floor(days / DAYS_PER_YEAR);
     if (years === 1) return `a year${suffix}`;
     return `${years} years${suffix}`;
   }

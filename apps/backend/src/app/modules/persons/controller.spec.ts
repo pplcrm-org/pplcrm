@@ -172,6 +172,19 @@ describe('PersonsController', () => {
     expect(row).toBeDefined();
   });
 
+  // C6:CORE-3: the list showed the household's number, and the person page saves the person's own.
+  it("lists and sorts by the person's own home phone", async () => {
+    await db.updateTable('households').set({ home_phone: '555-0000' }).where('id', '=', householdId).execute();
+    const second = await createPerson(db, tenantId, campaignId, householdId, userId, { home_phone: '555-0102' });
+    const first = await createPerson(db, tenantId, campaignId, householdId, userId, { home_phone: '555-0101' });
+
+    const { rows } = await controller.getAllWithAddress(auth, { sortModel: [{ colId: 'home_phone', sort: 'asc' }] });
+    expect(rows.map((row) => [String(row['id']), row['home_phone']])).toEqual([
+      [first, '555-0101'],
+      [second, '555-0102'],
+    ]);
+  });
+
   it('should return persons for a given household id', async () => {
     const personId = await createPerson(db, tenantId, campaignId, householdId, userId);
     const otherHousehold = await createHousehold(db, tenantId, campaignId, userId);

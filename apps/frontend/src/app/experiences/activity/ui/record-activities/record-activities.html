@@ -4,6 +4,11 @@
     <div class="flex items-center justify-center py-6">
       <span class="loading loading-spinner loading-sm text-base-content/40" aria-label="Loading activities"></span>
     </div>
+    } @else if (loadFailed() && activities().length === 0) {
+    <div class="flex flex-col items-center justify-center py-6 gap-2 text-base-content/60">
+      <span class="text-xs">The activity could not be loaded.</span>
+      <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="loadActivities()">Try again</button>
+    </div>
     } @else if (activities().length === 0) {
     <div class="flex flex-col items-center justify-center py-6 gap-1 text-base-content/40">
       <pc-icon name="information-circle" [size]="5"></pc-icon>
@@ -27,6 +32,12 @@
             <span class="font-semibold text-base-content">{{ act.first_name }} {{ act.last_name }}</span>
             {{ getActivityLabel(act) }}
           </p>
+          <!-- What the volunteer wrote down on the doorstep, read from the survey itself. -->
+          @if (act.door_survey; as survey) { @if (survey.note) {
+          <p class="mt-1 whitespace-pre-line break-words text-xs text-base-content/80">“{{ survey.note }}”</p>
+          } @if (survey.issues.length > 0) {
+          <p class="mt-0.5 text-xs text-base-content/60">Issues: {{ survey.issues.join(', ') }}</p>
+          } }
           <time class="text-[10px] text-base-content/40 mt-0.5 block" [title]="act.created_at | date: 'medium'"
             >{{ act.created_at | date: 'short' }}</time
           >
@@ -43,7 +54,7 @@
         } @else {
         <pc-icon name="arrow-path" [size]="3"></pc-icon>
         }
-        <span>Load More</span>
+        <span>Load more</span>
       </button>
     </div>
     } }

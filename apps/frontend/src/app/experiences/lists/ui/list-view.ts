@@ -1,8 +1,8 @@
 import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
-import { buildDeleteConfirmMessage } from '@experiences/lists/services/list-consumers';
-import { ListsType } from '../../../../../../../libs/common/src';
+import { buildDeleteConfirmMessage, deletionRefusal } from '@experiences/lists/services/list-consumers';
+import { ListsType, hasUnfinishedRule } from '../../../../../../../libs/common/src';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -21,6 +21,9 @@ import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 const QUICK_POLL_MS = 1500;
 const QUICK_POLL_LIMIT = 40;
 const SLOW_POLL_MS = 10_000;
+
+/** For the calls whose failure this page shows itself. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-list-view',
@@ -55,6 +58,12 @@ export class ListView implements OnDestroy {
   /** Built-in lists (§8) — product-owned, so undeletable and unrenameable. */
   protected readonly isSystem = computed(() => this.listData()?.system_key != null);
 
+  /** Stored before such rules were refused. A static list keeps its saved members, whatever its rules. */
+  protected readonly hasUnfinishedRule = computed(() => {
+    const list = this.listData();
+    return list?.is_dynamic === true && hasUnfinishedRule(list.definition);
+  });
+
   constructor() {
     effect(() => {
       const currentId = this.id();
@@ -79,22 +88,22 @@ export class ListView implements OnDestroy {
     try {
       this.loading.set(true);
 
-      const list = (await this.lists.getById(id)) as ListsType;
+      const list = (await this.lists.getById(id, QUIET)) as ListsType;
       if (!isCurrent()) return; // the user has moved to another list
       this.listData.set(list);
       this.object.set(list.object as 'people' | 'households');
 
       // Fetch list membership count efficiently
-      const count = await this.lists.getMemberCount(id);
+      const count = await this.lists.getMemberCount(id, QUIET);
       if (!isCurrent()) return;
       this.memberCount.set(count);
 
       // Fetch campaign stats and history
-      const statsData = await this.lists.getListStats(id);
+      const statsData = await this.lists.getListStats(id, QUIET);
       if (!isCurrent()) return;
       this.stats.set(statsData);
-    } catch (_e) {
-      if (isCurrent()) this.alerts.showError('Failed to load list details');
+    } catch (e) {
+      if (isCurrent()) this.alerts.showError(getUserErrorMessage(e, 'Failed to load list details'));
     } finally {
       if (isCurrent()) this.loading.set(false);
     }
@@ -106,7 +115,7 @@ export class ListView implements OnDestroy {
   protected async refreshList() {
     try {
       this.refreshing.set(true);
-      await this.lists.refreshList(this.id());
+      await this.lists.refreshList(this.id(), QUIET);
       this.alerts.showSuccess('Refresh job scheduled in background');
       this.pollRefreshStatus();
     } catch (e) {
@@ -176,6 +185,11 @@ export class ListView implements OnDestroy {
     } catch {
       // Fall back to the generic body if consumers can't be loaded.
     }
+    const refusal = deletionRefusal(consumers);
+    if (refusal !== null) {
+      this.alerts.showError(refusal);
+      return;
+    }
     const listName = this.listData()?.name ?? '';
     const confirmed = await this.dialogs.confirm({
       title: 'Delete list',
@@ -193,16 +207,7 @@ export class ListView implements OnDestroy {
       this.alerts.showSuccess('List deleted');
       await this.router.navigate(['/lists']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete list';
-      this.alerts.showError(message);
+      this.alerts.showError(getUserErrorMessage(err, 'Unable to delete list'));
     } finally {
       this.loading.set(false);
     }
@@ -219,8 +224,4 @@ export class ListView implements OnDestroy {
     if (value == null) return '—';
     return `${value.toFixed(1)}%`;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

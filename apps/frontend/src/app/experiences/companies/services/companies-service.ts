@@ -37,8 +37,8 @@ export class CompaniesService extends AbstractAPIService<'companies', any> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getById(id: string): Promise<any> {
-    return this.api.companies.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }): Promise<any> {
+    return context ? this.api.companies.getById.query(id, { context }) : this.api.companies.getById.query(id);
   }
 
   /** Tenant-scoped slug resolution for /companies/:slug URLs (spec §1). */

@@ -1,5 +1,10 @@
 <div class="flex min-h-full flex-col bg-base-100">
-  @if (!isNew()) {
+  @if (loadState() === 'error') {
+  <div class="pc-panel mx-5 my-8 flex flex-wrap items-center justify-between gap-3 p-4 sm:mx-10" role="alert">
+    <p class="text-sm">This list could not be loaded.</p>
+    <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadList()">Try again</button>
+  </div>
+  } @else if (!isNew()) {
   <!-- Simple Edit Form -->
   <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" (submit)="save($event)">
     <div class="flex items-center justify-between border-b border-base-200 pb-4 mb-6">
@@ -17,15 +22,15 @@
         [isLoading]="isLoading() || saving()"
         [signalForm]="form"
         (btn1Clicked)="save($event)"
-        [btn1Text]="'Save List'"
+        [btn1Text]="'Save list'"
         [showDelete]="!isSystem()"
-        [deleteText]="'Delete List'"
+        [deleteText]="'Delete list'"
         (deleteClicked)="deleteList()"
         buttonsToShow="two"
       ></pc-form-actions>
     </div>
 
-    <section class="grid gap-6 rounded border border-base-300 bg-base-100 p-6 shadow-sm">
+    <section class="pc-panel grid gap-6 p-6">
       <div class="space-y-2">
         <label class="text-sm font-medium text-base-content/80" for="list-name">List name</label>
         <!-- Built-in lists (§8) are found by name; renaming one would break that
@@ -167,7 +172,7 @@
         <div class="flex items-center gap-4">
           <pc-icon name="users" [size]="10"></pc-icon>
           <div>
-            <div class="font-semibold">People List</div>
+            <div class="font-semibold">People list</div>
             <div class="text-sm text-base-content/70">Individuals with contact and tag data.</div>
           </div>
         </div>
@@ -182,7 +187,7 @@
         <div class="flex items-center gap-4">
           <pc-icon name="house-modern" [size]="10"></pc-icon>
           <div>
-            <div class="font-semibold">Household List</div>
+            <div class="font-semibold">Household list</div>
             <div class="text-sm text-base-content/70">Households grouped by address.</div>
           </div>
         </div>
@@ -241,7 +246,7 @@
           [tagSvc]="tagSvc"
           [summaryMatches]="matchCount()"
           [summaryCounting]="counting()"
-          [summaryError]="rulesError()"
+          [summaryError]="countProblem()"
           (changed)="onRulesChanged()"
         ></pc-query-builder>
         <div class="text-xs text-base-content/70">
@@ -297,7 +302,7 @@
       <!-- Live preview headline + verbatim mode note -->
       <div class="rounded-lg border border-base-300 bg-base-200/50 p-4">
         <div class="flex items-center gap-2 text-base font-semibold tabular-nums">
-          @if (counting()) {
+          @if (counting() && !rulesError()) {
           <span class="loading loading-spinner loading-sm text-primary"></span>
           }
           <span>{{ matchSentence() }}</span>
@@ -305,6 +310,8 @@
         <p class="mt-1 text-sm text-base-content/70">{{ modeNote() }}</p>
       </div>
 
+      <!-- A rule without a value is skipped by the server, so the grid would show too many. -->
+      @if (!rulesError()) {
       <div class="h-96 border border-base-300 rounded">
         @if (listType() === 'people') {
         <pc-people-filter-grid
@@ -324,6 +331,7 @@
         />
         }
       </div>
+      }
       <div class="flex items-center justify-between">
         <button type="button" class="btn" (click)="back()">Back</button>
         <pc-form-actions

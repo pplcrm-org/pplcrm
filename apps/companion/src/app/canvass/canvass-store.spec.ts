@@ -329,6 +329,98 @@ describe('CanvassStore', () => {
       expect(postedOps(fetchMock, 0)[0]?.payload['delivered']).toBe(false);
     });
 
+    // S6:FIELD-6. Owner decision, 2026-12-23: an undo takes back only what that volunteer delivered.
+    describe('a delivery that somebody else recorded', () => {
+      const show = (over: Partial<CompanionHousehold>) =>
+        store.payload.set({
+          ...turfPayload(),
+          households: [door({ id: '10', walk_order: 1, address: '218 Alder St', ...over })],
+        });
+
+      it('cannot be undone on a delivery outing', () => {
+        show({ delivery_status: 'delivered', delivered_by_you: false });
+        expect(store.deliverDoor('10', false)).toBe(false);
+        expect(store.queue()).toHaveLength(0);
+        expect(store.householdById('10')?.delivery_status).toBe('delivered');
+      });
+
+      it('cannot be undone for a sign on a canvassing turf', () => {
+        show({ yard_sign: { status: 'delivered', requested_at: null, delivered_by_you: false } });
+        expect(store.yardSign('10', false)).toBe(false);
+        expect(store.queue()).toHaveLength(0);
+      });
+
+      it('control: this volunteer can undo a delivery right after making it, and make it again', () => {
+        show({ delivery_status: 'pending', delivered_by_you: false });
+        for (const delivered of [true, false, true]) {
+          expect(store.deliverDoor('10', delivered)).toBe(true);
+          expect(store.householdById('10')).toMatchObject({
+            delivery_status: delivered ? 'delivered' : 'pending',
+            delivered_by_you: delivered,
+          });
+        }
+      });
+
+      it('control: undoing the flyer leaves the sign that staff delivered', () => {
+        show({
+          delivery_status: 'delivered',
+          delivered_by_you: true,
+          yard_sign: { status: 'delivered', requested_at: null, delivered_by_you: false },
+        });
+        expect(store.deliverDoor('10', false)).toBe(true);
+        expect(store.householdById('10')?.delivery_status).toBe('pending');
+        expect(store.householdById('10')?.yard_sign?.status).toBe('delivered');
+      });
+
+      it('an undo that waited does not hide it once the phone has heard of it', () => {
+        show({ delivery_status: 'delivered', delivered_by_you: true });
+        store.setWorkOffline(true);
+        expect(store.deliverDoor('10', false)).toBe(true);
+        show({ delivery_status: 'delivered', delivered_by_you: false });
+        expect(store.householdById('10')?.delivery_status).toBe('delivered');
+      });
+
+      it('shows the delivery again when the server says that the undo changed nothing', async () => {
+        show({ delivery_status: 'delivered', delivered_by_you: true });
+        fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+          const { ops } = JSON.parse(String(init?.body)) as { ops: { op_id: string }[] };
+          const acks = ops.map(({ op_id }) => ({ op_id, status: 'applied', warning: 'Somebody else recorded this.' }));
+          return Promise.resolve(jsonResponse({ acks }));
+        });
+        expect(store.deliverDoor('10', false)).toBe(true);
+        expect(store.householdById('10')?.delivery_status).toBe('pending');
+        await flushMicrotasks();
+        expect(store.queue()).toHaveLength(0);
+        expect(store.householdById('10')?.delivery_status).toBe('delivered');
+      });
+
+      it('offers no second undo once the server has refused the first one', async () => {
+        show({ delivery_status: 'delivered', delivered_by_you: true });
+        const theirs = {
+          ...turfPayload(),
+          households: [
+            door({
+              id: '10',
+              walk_order: 1,
+              address: '218 Alder St',
+              delivery_status: 'delivered',
+              delivered_by_you: false,
+            }),
+          ],
+        };
+        fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+          if (!init?.body) return Promise.resolve(jsonResponse(theirs));
+          const { ops } = JSON.parse(String(init.body)) as { ops: { op_id: string }[] };
+          const acks = ops.map(({ op_id }) => ({ op_id, status: 'applied', warning: 'Somebody else recorded this.' }));
+          return Promise.resolve(jsonResponse({ acks }));
+        });
+        expect(store.deliverDoor('10', false)).toBe(true);
+        await flushMicrotasks();
+        expect(store.householdById('10')).toMatchObject({ delivery_status: 'delivered', delivered_by_you: false });
+        expect(store.deliverDoor('10', false)).toBe(false);
+      });
+    });
+
     it('delivery taps: deliverDoor overlays the state and rides the yard_sign op; deliveryResult needs a reason', async () => {
       store.payload.set({
         ...turfPayload(),
@@ -1253,7 +1345,8 @@ describe('CanvassStore', () => {
       expect(ops[0]?.payload).toMatchObject({ household_id: '11', person_id: null, support: 'supporter' });
     });
 
-    it('quickSurvey pre-fills senior from the person instead of quietly un-ticking it', async () => {
+    // C1:FIELD-3: a one-tap answer is about support. It says nothing about age, so it sends nothing.
+    it('quickSurvey sends no answer about age, and keeps showing the one on file', async () => {
       const payload = turfPayload();
       const alice = payload.households[0]?.people[0];
       if (!alice) throw new Error('expected the seeded resident');
@@ -1264,7 +1357,9 @@ describe('CanvassStore', () => {
       store.quickSurvey('10', '1', 'supporter');
       await flushMicrotasks();
 
-      expect(postedOps(fetchMock, 0)[0]?.payload).toMatchObject({ person_id: '1', senior: true });
+      expect(postedOps(fetchMock, 0)[0]?.payload).toMatchObject({ person_id: '1', support: 'supporter' });
+      expect(postedOps(fetchMock, 0)[0]?.payload).not.toHaveProperty('senior');
+      expect(store.householdById('10')?.people[0]?.senior).toBe(true);
     });
   });
 });

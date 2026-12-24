@@ -9,7 +9,7 @@
       Newsletters
     </button>
     <p class="pc-eyebrow">{{ isEditing ? 'Edit draft' : 'Newsletter' }}</p>
-    <h1 class="text-[22px] font-bold text-base-content">
+    <h1 class="text-xl font-bold text-base-content">
       {{ isEditing ? editName() || 'Untitled newsletter' : 'New newsletter' }}
     </h1>
 
@@ -73,8 +73,11 @@
       @if (editLoading()) { <span class="loading loading-spinner loading-md text-primary"></span> }
     </div>
     } @else {
+    <!-- Locked while a send is written: a change made then would not be in the email. -->
     <form
       class="mx-auto hidden w-full flex-col gap-6 sm:flex"
+      [attr.inert]="sendWriting() ? '' : null"
+      [class.opacity-60]="sendWriting()"
       [class.max-w-3xl]="currentStepId() !== 'content'"
       [class.max-w-none]="currentStepId() === 'content'"
     >

@@ -43,6 +43,11 @@ export function fingerprintStreet(input: {
   return parts.join(' ');
 }
 
+/**
+ * The text two households must share to be the same address, or null when the address has no street.
+ * A town, a postal code or a unit number alone is the address of everyone there: matching on it put
+ * strangers in one household. Without a fingerprint a household is never matched to another one.
+ */
 export function fingerprintFull(input: {
   apt?: string | null;
   street_num?: string | null;
@@ -53,6 +58,7 @@ export function fingerprintFull(input: {
   zip?: string | null;
   country?: string | null;
 }): string | null {
+  if (!norm(input.street1) && !norm(input.street2)) return null;
   const parts = [
     norm(input.apt),
     norm(input.street_num),

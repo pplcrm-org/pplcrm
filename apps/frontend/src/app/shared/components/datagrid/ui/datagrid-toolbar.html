@@ -130,7 +130,7 @@
           [disabled]="grid.hasActiveAdvancedFilters()"
           (click)="onToggleFilters()"
         >
-          <pc-icon name="funnel" [size]="4"></pc-icon> Advanced Filter
+          <pc-icon name="funnel" [size]="4"></pc-icon> Advanced filter
         </button>
         @if (grid.showQueryBuilder()) {
         <button
@@ -405,7 +405,7 @@
     <!-- Filter funnel — tinted primary whenever any filter is applied (spec §5). -->
     <pc-grid-tool-btn
       icon="funnel"
-      tip="Advanced Filters"
+      tip="Advanced filters"
       [hidden]="!grid.allowFilter()"
       [active]="grid.anyFilterActive()"
       [enabled]="!grid.hasActiveAdvancedFilters()"

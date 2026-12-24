@@ -111,7 +111,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         defaultValue: DEFAULT_TIMEZONE,
         options: TIMEZONE_OPTIONS,
         helper:
-          'Decides what “9am” means for service levels, working hours, and dates shown across the app, and which day a door knock counts under in canvassing figures.',
+          'Decides what “9am” means for service levels, working hours, event times, and dates shown across the app, and which day a door knock counts under in canvassing figures.',
       },
       {
         key: 'organization.currency',
@@ -119,7 +119,8 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         type: 'select',
         defaultValue: DEFAULT_CURRENCY,
         options: CURRENCY_OPTIONS,
-        helper: 'Used for donations, pledges, and event pricing — both what donors are charged and what you see.',
+        helper:
+          'Used for donations, pledges, and event pricing — both what donors are charged and what you see. You can change it only while the workspace has no gifts or monthly gifts in the current currency.',
       },
       {
         key: 'appearance.date_format',
@@ -159,19 +160,10 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   },
   {
     id: 'app',
-    title: 'Companion Apps',
-    description: 'How the volunteer-facing apps and shared links behave for your organization.',
+    title: 'Companion apps',
+    description: 'How the volunteer-facing apps behave for your organization.',
     icon: 'wrench-screwdriver',
     fields: [
-      {
-        key: 'app.volunteer_links_expire',
-        label: 'Volunteer route links expire after 30 days',
-        type: 'toggle',
-        defaultValue: true,
-        fullWidth: true,
-        helper:
-          'Links expire for security: if a route link is forwarded on or turns up on a lost phone months later, it no longer works, and volunteers aren’t confused by stale routes reappearing. Anyone opening a link still verifies a one-time code and needs your one-time approval, so turning expiry off is safe if your deliveries run longer than 30 days and you’re tired of re-sending links. Existing links follow whatever this is set to right now, and you can always revoke a single route’s link from its ⋯ menu.',
-      },
       {
         key: 'app.canvass_volunteer_roam',
         label: 'Which turfs a canvasser can see',

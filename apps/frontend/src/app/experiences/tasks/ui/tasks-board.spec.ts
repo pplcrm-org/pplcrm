@@ -84,6 +84,35 @@ describe('TasksBoard', () => {
     expect(component['countSentence']()).toContain('waiting for an owner');
   });
 
+  it('shows the waiting reason as text, without the HTML of the description', async () => {
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: [
+        {
+          ...baseRow,
+          status: 'waiting',
+          details: '<p>Waiting on the <strong>printer</strong> quote</p><p>More</p>',
+        },
+      ],
+      count: 1,
+    });
+    await runInit();
+    fixture.detectChanges();
+
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toContain('Waiting on the printer quote');
+    expect(text).not.toContain('<p>');
+  });
+
+  // P1:FE-7: the load is capped. Moved cards have a position, new ones have 0.
+  it('asks for the open tasks first, then the top of the columns, then the newest', async () => {
+    await runInit();
+    expect(mockTasksSvc.getAll.mock.calls[0][0].sortModel).toEqual([
+      { colId: 'open_first', sort: 'asc' },
+      { colId: 'position', sort: 'asc' },
+      { colId: 'created_at', sort: 'desc' },
+    ]);
+  });
+
   it('says so when the server holds more tasks than the capped load returned', async () => {
     mockTasksSvc.getAll.mockResolvedValue({ rows: [baseRow], count: 4200 });
     await runInit();
@@ -196,10 +225,14 @@ describe('TasksBoard', () => {
       'in_progress',
     );
 
-    expect(mockTasksSvc.reorder).toHaveBeenCalledWith([
-      { status: 'in_progress', ids: ['t1', 't2'] },
-      { status: 'todo', ids: ['t3'] },
-    ]);
+    // D4:1: the dragged card is named, so the server changes the status of that card only.
+    expect(mockTasksSvc.reorder).toHaveBeenCalledWith(
+      [
+        { status: 'in_progress', ids: ['t1', 't2'] },
+        { status: 'todo', ids: ['t3'] },
+      ],
+      't1',
+    );
     // t1 now lives in the In progress column.
     expect(component['tasks']().find((t) => t.id === 't1')?.status).toBe('in_progress');
     expect(component['cardsFor']('in_progress').map((t) => t.id)).toEqual(['t1', 't2']);
@@ -234,5 +267,11 @@ describe('TasksBoard', () => {
     );
 
     expect(mockTasksSvc.reorder).not.toHaveBeenCalled();
+  });
+
+  it('shows a due date as a short month and day', () => {
+    const label = component['dateLabel']('2026-12-25');
+    expect(label).toContain('25');
+    expect(label).not.toContain('2026-12');
   });
 });

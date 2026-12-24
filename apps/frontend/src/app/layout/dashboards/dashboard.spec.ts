@@ -1,10 +1,13 @@
-import { signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { provideRouter, Router, RouterModule } from '@angular/router';
+import { Icon } from '@icons/icon';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
 import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
+import { TourService } from '../tour/tour.service';
 import { Dashboard } from './dashboard';
 
 describe('Dashboard', () => {
@@ -58,5 +61,61 @@ describe('Dashboard', () => {
     mockSidebarSvc.isMobileOpen = () => true;
 
     expect(fixture.componentInstance.isMobileOpen()).toBe(true);
+  });
+});
+
+describe('Dashboard with its own template', () => {
+  let fixture: ComponentFixture<Dashboard>;
+  const maybeAutoStart = vi.fn();
+  const loadOptional = vi.fn();
+
+  beforeEach(async () => {
+    maybeAutoStart.mockReset().mockResolvedValue(undefined);
+    loadOptional.mockReset().mockResolvedValue(undefined);
+    await TestBed.configureTestingModule({
+      imports: [Dashboard],
+      providers: [
+        provideRouter(['dashboard', 'people'].map((path) => ({ path, children: [] }))),
+        { provide: AuthService, useValue: { getUserSignal: () => signal(null) } },
+        { provide: SidebarService, useValue: { isMobileOpen: () => false } },
+        { provide: TourService, useValue: { maybeAutoStart } },
+        { provide: SettingsService, useValue: { loadOptional } },
+      ],
+    })
+      // The child components are left as unknown elements; only the shell itself is under test.
+      .overrideComponent(Dashboard, { set: { imports: [RouterModule, Icon], schemas: [CUSTOM_ELEMENTS_SCHEMA] } })
+      .compileComponents();
+
+    fixture = TestBed.createComponent(Dashboard);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => fixture.nativeElement.remove());
+
+  // frontend2-9: with <base href="/"> the browser would load /#main-content and leave the page.
+  it('moves focus to the content, without leaving the page, when "Skip to main content" is used', () => {
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('a[href="#main-content"]');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('main-content');
+  });
+
+  // frontend2-3: without the settings, every page shows the default currency and date format.
+  it('loads the workspace settings once, whichever page opens first', async () => {
+    await TestBed.inject(Router).navigateByUrl('/people');
+    expect(loadOptional).toHaveBeenCalledOnce();
+  });
+
+  // tour-1: the tour waits for the dashboard, so the shell has to offer it after later page changes.
+  it('offers the tour again each time a page opens', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/people');
+    maybeAutoStart.mockClear();
+    await router.navigateByUrl('/dashboard');
+
+    expect(maybeAutoStart).toHaveBeenCalledOnce();
   });
 });

@@ -136,7 +136,10 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .$if(!!options.sortModel?.length, (qb) =>
         (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sort.colId, sort.sort), qb),
       )
-      .$if(!options.sortModel?.length, (qb) => qb.orderBy('volunteer_events.start_time', 'desc'))
+      // Nearest to today first: the next event when listing upcoming ones, the latest when listing past ones.
+      .$if(!options.sortModel?.length, (qb) =>
+        qb.orderBy('volunteer_events.start_time', input.options?.includeArchived === true ? 'desc' : 'asc'),
+      )
       .orderBy('volunteer_events.id')
       // Always paged. This was a `$if` on both paging fields being present, so a call with no
       // paging emitted no LIMIT clause and read every volunteer event in the workspace.
@@ -436,14 +439,19 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .executeTakeFirst();
   }
 
-  public async deleteShift(input: { tenant_id: string; id: string }, trx?: Transaction<Models>) {
+  /** Delete one shift. Returns the id of the event it belonged to, or null when there was no such shift. */
+  public async deleteShift(
+    input: { tenant_id: string; id: string },
+    trx?: Transaction<Models>,
+  ): Promise<string | null> {
     const db = trx || this.db;
     const res = await db
       .deleteFrom('volunteer_shifts')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .returning('event_id')
       .executeTakeFirst();
-    return Number(res.numDeletedRows || 0) > 0;
+    return res ? String(res.event_id) : null;
   }
 
   public async getHistoryForPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {

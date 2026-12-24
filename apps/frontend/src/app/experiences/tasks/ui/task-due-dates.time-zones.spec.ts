@@ -179,15 +179,15 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
   ])('the list labels a task due %s as "%s"', async (dateKey, label) => {
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored(dateKey))], count: 1 });
     const fixture = await render(TasksList);
-    const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('span'))
+    const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('span.tabular-nums'))
       .map((span) => String(span.textContent).trim())
-      .filter((text) => /^Due (?!Today$)/.test(text));
+      .filter((text) => text.startsWith('Due '));
     expect(labels).toEqual([label]);
   });
 
   it('the board shows the stored calendar date', async () => {
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
-    expect(textOf(await render(TasksBoard))).toContain('Due 2025-03-09');
+    expect(textOf(await render(TasksBoard))).toContain('Due Mar 9');
   });
 
   it.each([

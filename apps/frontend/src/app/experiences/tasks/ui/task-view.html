@@ -7,7 +7,7 @@
   [showActions]="false"
   [showDelete]="!!task()"
   deleteText="Delete task"
-  notFoundText="Task not found or failed to load."
+  notFoundTitle="We couldn't open this task"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -19,14 +19,11 @@
 >
   <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
     @if (task(); as t) {
-    <span class="badge badge-sm font-medium uppercase tracking-wider px-2 py-2" [class]="getStatusBadgeClass(t.status)">
+    <span class="badge badge-sm font-semibold" [class]="getStatusBadgeClass(t.status)">
       {{ statusLabel(t.status) }}
     </span>
     @if (t.priority) {
-    <span
-      class="badge badge-sm font-medium uppercase tracking-wider px-2 py-2"
-      [class]="getPriorityBadgeClass(t.priority)"
-    >
+    <span class="badge badge-sm font-semibold" [class]="getPriorityBadgeClass(t.priority)">
       {{ toTitleCase(t.priority) }}
     </span>
     } }
@@ -62,10 +59,8 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Left Column: Title, Description, Subtasks, Comments, Attachments -->
     <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Elegant Title & Description Card -->
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
-        <div class="h-2 bg-gradient-to-r from-primary via-secondary to-accent"></div>
-
+      <!-- Description -->
+      <div class="card pc-panel overflow-hidden">
         <div class="p-6">
           <!-- Inline Edit Description -->
           <div>
@@ -73,7 +68,7 @@
               <h3 class="pc-eyebrow">Description</h3>
               @if (!isEditingDetails()) {
               <button (click)="startEditingDetails()" class="btn btn-ghost btn-xs text-primary gap-1">
-                <pc-icon name="pencil-square" [size]="4"></pc-icon> Edit Description
+                <pc-icon name="pencil-square" [size]="4"></pc-icon> Edit description
               </button>
               }
             </div>
@@ -98,7 +93,7 @@
                   Cancel
                 </button>
                 <button (click)="saveDetails()" class="btn btn-sm btn-primary" [disabled]="isSavingDetails()">
-                  Save Description
+                  Save description
                 </button>
               </div>
             </div>
@@ -114,7 +109,7 @@
       </div>
 
       <!-- Subtasks Card -->
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
+      <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
           <h3 class="pc-eyebrow flex items-center gap-1.5">
             <pc-icon name="document-check" [size]="4" class="text-primary"></pc-icon>
@@ -179,7 +174,7 @@
               (keydown.enter)="addSubtask()"
             />
             <button class="btn btn-primary btn-sm" (click)="addSubtask()" [disabled]="!subtaskName() || isLoading()">
-              Add Subtask
+              Add subtask
             </button>
           </div>
         </div>
@@ -187,10 +182,10 @@
       </div>
 
       <!-- Comments / Collaboration Panel -->
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
+      <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
           <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="chat-bubble-bottom-center-text" [size]="4" class="text-secondary"></pc-icon>
+            <pc-icon name="chat-bubble-bottom-center-text" [size]="4" class="text-primary"></pc-icon>
             Discussion ({{ comments().length }})
           </h3>
           <button class="btn btn-ghost btn-xs text-base-content/60" (click)="showComments.set(!showComments())">
@@ -301,10 +296,10 @@
       </div>
 
       <!-- Attachments Card -->
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
+      <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
           <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="paper-clip" [size]="4" class="text-accent"></pc-icon>
+            <pc-icon name="paper-clip" [size]="4" class="text-primary"></pc-icon>
             Attachments ({{ attachments().length }})
           </h3>
           <button class="btn btn-ghost btn-xs text-base-content/60" (click)="showAttachments.set(!showAttachments())">
@@ -318,12 +313,12 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @for (a of attachments(); track a.id) {
             <div
-              class="p-3 border border-base-300 rounded-xl bg-base-50 hover:bg-base-200/30 transition-all flex items-center justify-between gap-3 shadow-sm hover:shadow-md"
+              class="p-3 border border-base-300 rounded-xl bg-base-50 hover:bg-base-200/30 transition-colors flex items-center justify-between gap-3"
             >
               <div class="min-w-0 flex-1">
                 <div class="font-medium text-xs truncate text-base-content">{{ a.filename }}</div>
                 <div class="text-[10px] text-base-content/50 mt-0.5 truncate">
-                  {{ a.content_type || 'Unknown Type' }} • {{ a.size_bytes || 0 | number }} bytes
+                  {{ a.content_type || 'Unknown type' }} • {{ a.size_bytes || 0 | number }} bytes
                 </div>
               </div>
               @if (a.url) {
@@ -331,7 +326,7 @@
                 class="btn btn-ghost btn-sm btn-circle text-primary hover:bg-primary/10"
                 [href]="a.url"
                 target="_blank"
-                title="Open Attachment"
+                title="Open attachment"
               >
                 <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
               </a>
@@ -344,25 +339,25 @@
             icon="paper-clip"
             [bordered]="false"
             title="No files attached to this task"
-            hint="Attach one below with a name and a URL."
+            hint="Add one below with a name and, if you have one, a link."
           />
           }
 
           <div class="flex flex-col sm:flex-row gap-2 mt-2 border-t border-base-200 pt-4">
             <input
               class="input input-bordered input-sm grow"
-              placeholder="File Name (e.g. report.pdf)"
+              placeholder="File name (e.g. report.pdf)"
               [value]="attName()"
               (input)="attName.set($any($event.target).value)"
             />
             <input
               class="input input-bordered input-sm grow"
-              placeholder="URL (e.g. https://...)"
+              placeholder="Link, optional (e.g. https://...)"
               [value]="attUrl()"
               (input)="attUrl.set($any($event.target).value)"
             />
             <button class="btn btn-primary btn-sm" (click)="addAttachment()" [disabled]="!attName() || isLoading()">
-              Attach File
+              Attach file
             </button>
           </div>
         </div>
@@ -373,17 +368,15 @@
     <!-- Right Column: Sidebar (Metadata dropdowns, Date, Assignee, Activity) -->
     <div class="lg:col-span-1 flex flex-col gap-6">
       <!-- Task Status & Detail Settings Card -->
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
+      <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50">
-          <h3 class="pc-eyebrow">Task Management</h3>
+          <h3 class="pc-eyebrow">Task management</h3>
         </div>
 
         <div class="p-6 flex flex-col gap-4">
           <!-- Status Dropdown Selector -->
           <div class="form-control w-full">
-            <label class="label pt-0"
-              ><span class="label-text text-xs font-semibold text-base-content/60">STATUS</span></label
-            >
+            <label class="label pt-0"><span class="label-text pc-eyebrow">Status</span></label>
             <select class="select select-bordered select-sm w-full font-medium" (change)="onStatusChange($event)">
               @for (s of statuses; track s) {
               <option [value]="s" [selected]="s === (t.status || 'todo')">{{ statusLabels[s] }}</option>
@@ -393,9 +386,7 @@
 
           <!-- Priority Dropdown Selector -->
           <div class="form-control w-full">
-            <label class="label"
-              ><span class="label-text text-xs font-semibold text-base-content/60">PRIORITY</span></label
-            >
+            <label class="label"><span class="label-text pc-eyebrow">Priority</span></label>
             <select class="select select-bordered select-sm w-full font-medium" (change)="onPriorityChange($event)">
               @for (p of priorities; track p) {
               <option [value]="p" [selected]="p === (t.priority || 'medium')">{{ toTitleCase(p) }}</option>
@@ -405,9 +396,7 @@
 
           <!-- Due Date Calendar Picker -->
           <div class="form-control w-full">
-            <label class="label pt-0"
-              ><span class="label-text text-xs font-semibold text-base-content/60">DUE DATE</span></label
-            >
+            <label class="label pt-0"><span class="label-text pc-eyebrow">Due date</span></label>
             @if (!isEditingDueDate()) {
             <button
               type="button"
@@ -416,8 +405,8 @@
               class="flex w-full items-center justify-between p-2.5 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors cursor-pointer text-sm font-medium text-base-content border border-base-300"
             >
               <span class="flex items-center gap-2">
-                <pc-icon name="clock" [size]="4" class="text-teal-500"></pc-icon>
-                <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate':'UTC') : 'No Due Date' }}</span>
+                <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
+                <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate':'UTC') : 'No due date' }}</span>
               </span>
               <pc-icon name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
             </button>
@@ -431,6 +420,9 @@
                 <calendar-month></calendar-month>
               </calendar-date>
               <div class="flex justify-end gap-1.5 mt-1">
+                @if (t.due_at) {
+                <button type="button" (click)="removeDueDate()" class="btn btn-xs btn-ghost">Remove due date</button>
+                }
                 <button (click)="isEditingDueDate.set(false)" class="btn btn-xs btn-ghost">Close</button>
               </div>
             </div>
@@ -439,9 +431,7 @@
 
           <!-- Assigned User Selector -->
           <div class="form-control w-full">
-            <label class="label"
-              ><span class="label-text text-xs font-semibold text-base-content/60">ASSIGNED TO</span></label
-            >
+            <label class="label"><span class="label-text pc-eyebrow">Assigned to</span></label>
             <div class="flex gap-2">
               <select class="select select-bordered select-sm grow font-medium" (change)="onAssignedChange($event)">
                 <option value="" [selected]="assignedTo() === ''">Unassigned</option>
@@ -457,11 +447,9 @@
 
           <!-- Associated Team Selector -->
           <div class="form-control w-full">
-            <label class="label"
-              ><span class="label-text text-xs font-semibold text-base-content/60">ASSOCIATED TEAM</span></label
-            >
+            <label class="label"><span class="label-text pc-eyebrow">Team</span></label>
             <select class="select select-bordered select-sm w-full font-medium" (change)="onTeamChange($event)">
-              <option value="" [selected]="teamId() === ''">No Team</option>
+              <option value="" [selected]="teamId() === ''">No team</option>
               @for (team of teamsList(); track team.id) {
               <option [value]="'' + team.id" [selected]="'' + team.id === teamId()">{{ team.name }}</option>
               }
@@ -472,17 +460,17 @@
           <div class="divider my-1"></div>
 
           <!-- System Information Metadata -->
-          <div class="text-[10px] text-base-content/50 flex flex-col gap-1.5 leading-snug">
+          <div class="text-[11px] text-base-content/60 flex flex-col gap-1.5 leading-snug">
             <div class="flex justify-between">
-              <span>Created By:</span>
+              <span>Created by</span>
               <span class="font-medium text-base-content/70">{{ userName(t.createdby_id) }}</span>
             </div>
             <div class="flex justify-between">
-              <span>Created On:</span>
+              <span>Created</span>
               <span class="font-medium text-base-content/70">{{ asDate(t.created_at) | date:'mediumDate' }}</span>
             </div>
             <div class="flex justify-between">
-              <span>Last Updated:</span>
+              <span>Updated</span>
               <span class="font-medium text-base-content/70">{{ asDate(t.updated_at) | date:'mediumDate' }}</span>
             </div>
           </div>
@@ -490,16 +478,16 @@
       </div>
 
       <!-- Task Audit Log Component -->
-      @if (id()) {
-      <div class="card bg-base-100 shadow-xl border border-base-300 overflow-hidden">
+      @if (recordId(); as taskId) {
+      <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50">
           <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="clock" [size]="4" class="text-info"></pc-icon>
-            Activity History
+            <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
+            Activity history
           </h3>
         </div>
         <div class="p-4 max-h-[350px] overflow-y-auto">
-          <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="id()"></pc-record-activities>
+          <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="taskId"></pc-record-activities>
         </div>
       </div>
       }

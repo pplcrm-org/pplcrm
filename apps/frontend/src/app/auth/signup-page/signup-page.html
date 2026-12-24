@@ -6,7 +6,7 @@
   <ul class="steps steps-horizontal w-full mb-3">
     @for (s of steps; track s; let idx = $index) {
     <li
-      class="step text-xs text-neutral-100"
+      class="step text-xs"
       [class.step-primary]="idx <= stepIndex()"
       [class.cursor-pointer]="canReachStep(s)"
       [attr.aria-current]="idx === stepIndex() ? 'step' : null"
@@ -24,8 +24,8 @@
     <!-- ============================ STEP 1 — YOUR ACCOUNT ============================ -->
     @if (step() === 1) {
     <div class="flex flex-col gap-1">
-      <span class="text-neutral-100 font-semibold">Your account</span>
-      <span class="label-text-alt text-neutral-100 opacity-70">You’ll be the first admin of this workspace.</span>
+      <span class="font-semibold">Your account</span>
+      <span class="label-text-alt text-base-content/70">You’ll be the first admin of this workspace.</span>
     </div>
 
     <label class="input w-full validator">
@@ -39,9 +39,7 @@
       />
     </label>
     @if (firstName.dirty() && firstName.invalid()) {
-    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
-      >First name is required</span
-    >
+    <span class="label-text-alt text-error -my-2 pb-2">First name is required</span>
     }
 
     <label class="input w-full validator">
@@ -54,9 +52,11 @@
         autocomplete="organization"
       />
     </label>
-    <span class="label-text-alt text-neutral-300">Joining an existing workspace? Ask an admin for an invitation.</span>
+    <span class="label-text-alt text-base-content/70"
+      >Joining an existing workspace? Ask an admin for an invitation.</span
+    >
     @if (organization.dirty() && organization.invalid()) {
-    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
+    <span class="label-text-alt text-error -my-2 pb-2"
       >Enter your organization’s name, or “Self” if you work alone.</span
     >
     }
@@ -105,21 +105,20 @@
 
     <button type="submit" class="btn btn-primary">Continue →</button>
 
-    <span class="label-text-alt -my-2 pb-2 text-center text-neutral-100 text-xs"
+    <span class="label-text-alt text-center text-xs text-base-content/70"
       >By creating your workspace, you agree to the
-      <a href="https://pplcrm.com/eula" target="_blank" rel="noopener" class="link hover:text-neutral-300">EULA</a>
+      <a href="https://pplcrm.com/eula" target="_blank" rel="noopener" class="link">EULA</a>
       and
-      <a href="https://pplcrm.com/privacy" target="_blank" rel="noopener" class="link hover:text-neutral-300"
-        >Privacy Policy</a
-      >. Your name and organization name can be changed later in Workspace settings.</span
+      <a href="https://pplcrm.com/privacy" target="_blank" rel="noopener" class="link">Privacy Policy</a>. Your name and
+      organization name can be changed later in Workspace settings.</span
     >
     }
 
     <!-- ========================= STEP 2 — WHAT YOU ORGANIZE ========================= -->
     @if (step() === 2) {
     <div class="flex flex-col gap-1">
-      <span class="text-neutral-100 font-semibold">What you organize</span>
-      <span class="label-text-alt text-neutral-100 opacity-70"
+      <span class="font-semibold">What you organize</span>
+      <span class="label-text-alt text-base-content/70"
         >This decides whether the app says riding or ward, which modules start in your sidebar, and which sample data
         your workspace opens with.</span
       >
@@ -138,21 +137,17 @@
         }
       </select>
     </label>
-    <!-- Inline errors on this card use the error hue mixed toward white: the auth card is pinned to one
-         dark glass look in both themes, where plain text-error is too dark to read. -->
     @if (submitAttempted() && !modeChosen()) {
-    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
-      >Please choose what kind of organization this is</span
-    >
+    <span class="label-text-alt text-error -my-2 pb-2">Please choose what kind of organization this is</span>
     } @else if (signUpData().mode; as chosenMode) {
-    <span class="label-text-alt text-neutral-100 -my-2 pb-2 opacity-70">{{ modeDescriptions[chosenMode] }}</span>
+    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ modeDescriptions[chosenMode] }}</span>
     }
 
     <!-- Electoral questions, and only for the kinds of organization that hold elections. A church
          or a non-profit is never asked any of this, because none of it means anything for them.
          Each question appears only once the answer above it has made it meaningful. -->
     @if (isElectoral()) {
-    <div class="divider my-0 text-neutral-100 text-xs opacity-70">The office you organize around</div>
+    <div class="divider my-0 text-base-content/70 text-xs">The office you organize around</div>
 
     <label class="select w-full">
       <pc-icon [size]="4" name="globe-americas" />
@@ -175,7 +170,7 @@
       </select>
     </label>
     } @if (spec(); as chosenSpec) {
-    <span class="label-text-alt text-neutral-100 -my-2 pb-2 opacity-70">{{ chosenSpec.description }}</span>
+    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ chosenSpec.description }}</span>
     }
     <!-- Only levels that are actually identified by a province or state ask for one. A federal
          riding is named nationally, so Canada federal never shows this. -->
@@ -211,7 +206,7 @@
       </select>
     </label>
     @if (atLargeIsLikely()) {
-    <span class="label-text-alt text-neutral-100 -my-2 pb-2 opacity-70"
+    <span class="label-text-alt text-base-content/70 -my-2 pb-2"
       >This state elects its single member of the US House statewide, so a House race here has no district.</span
     >
     } }
@@ -260,22 +255,16 @@
     </datalist>
     } }
 
-    <span class="label-text-alt text-neutral-100 opacity-70 text-xs">
+    <span class="label-text-alt text-base-content/70 text-xs">
       You can change this later in Workspace settings.
-      <a
-        href="https://pplcrm.com/docs/campaign-jurisdictions"
-        target="_blank"
-        rel="noopener"
-        class="link hover:text-neutral-300"
+      <a href="https://pplcrm.com/docs/campaign-jurisdictions" target="_blank" rel="noopener" class="link"
         >How the office you run for changes the wording</a
       >.
     </span>
 
     <div class="flex gap-2">
-      <button type="button" class="btn btn-ghost text-neutral-100 flex-none" (click)="back()">← Back</button>
-      <button type="button" class="btn btn-ghost text-neutral-100 grow" (click)="skipOrganizationStep()">
-        Skip for now
-      </button>
+      <button type="button" class="btn btn-ghost flex-none" (click)="back()">← Back</button>
+      <button type="button" class="btn btn-ghost grow" (click)="skipOrganizationStep()">Skip for now</button>
       <button type="submit" class="btn btn-primary grow">Continue →</button>
     </div>
     }
@@ -283,8 +272,8 @@
     <!-- ========================== STEP 3 — HOW TO REACH YOU ========================== -->
     @if (step() === 3) {
     <div class="flex flex-col gap-1">
-      <span class="text-neutral-100 font-semibold">How to reach you</span>
-      <span class="label-text-alt text-neutral-100 opacity-70"
+      <span class="font-semibold">How to reach you</span>
+      <span class="label-text-alt text-base-content/70"
         >Your address pre-fills the issuer details every donation receipt has to carry, and centres your map on the area
         you work in. The phone number and public email are what appears on the forms people fill in.</span
       >
@@ -352,10 +341,10 @@
       }}, and we have recorded that you asked for {{ chosenRegionLabel() }}. }
     </span>
     } @else {
-    <span class="label-text-alt text-neutral-100 -my-2 pb-2 opacity-70">{{ chosenRegionDescription() }}</span>
+    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ chosenRegionDescription() }}</span>
     }
 
-    <span class="label-text-alt text-neutral-100 opacity-70 text-xs"
+    <span class="label-text-alt text-base-content/70 text-xs"
       >You can change all of this later in Workspace settings.</span
     >
 
@@ -364,32 +353,22 @@
     }
 
     <div class="flex gap-2">
-      <button
-        type="button"
-        class="btn btn-ghost px-2 text-neutral-100 flex-none"
-        [disabled]="isLoading()"
-        (click)="back()"
-      >
+      <button type="button" class="btn btn-ghost px-2 flex-none" [disabled]="isLoading()" (click)="back()">
         ← Back
       </button>
-      <button
-        type="button"
-        class="btn btn-ghost px-2 text-neutral-100 grow"
-        [disabled]="isLoading()"
-        (click)="skipContactStep()"
-      >
+      <button type="button" class="btn btn-ghost px-2 grow" [disabled]="isLoading()" (click)="skipContactStep()">
         Skip for now
       </button>
       <button type="submit" class="btn btn-primary px-2 grow" [disabled]="isLoading()">
         @if (isLoading()) {
-        <span class="loading loading-spinner loading-md text-primary"></span>
+        <span class="loading loading-spinner loading-sm"></span>
         } @else { Create workspace }
       </button>
     </div>
     }
   </form>
 
-  <span class="label-text py-3 text-center text-neutral-100"
-    >Already have an account? <a routerLink="/signin" class="font-bold hover:underline">Sign In</a>.</span
-  >
+  <p class="pt-5 text-center">
+    Already have an account? <a routerLink="/signin" class="link link-primary link-hover font-semibold">Sign in</a>
+  </p>
 </pc-auth-layout>

@@ -1,13 +1,21 @@
 import type { AddListType, IAuthKeyPayload, getAllOptionsType } from '../../../../../../../libs/common/src';
-import { getAllOptions } from '../../../../../../../libs/common/src';
+import { getAllOptions, hasUnfinishedRule } from '../../../../../../../libs/common/src';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
-import { ConflictError, NotFoundError } from '../../../errors/app-errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { toTRPCError } from '../../../errors/to-trpc-errors';
 import { BaseController } from '../../../lib/base.controller';
 import type { QueryParams } from '../../../lib/base.repo';
+import { shortName } from '../../../lib/newsletter-audience';
 import { FULL_SCAN_BATCH_SIZE } from '../../../lib/paging';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
+import {
+  ISSUE_RULE_FIELDS,
+  TAG_RULE_FIELDS,
+  isJsonObject,
+  normalizeLabelName,
+  rewriteLabelRules,
+} from '../../../lib/tag-rules';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
@@ -46,6 +54,7 @@ export interface ListCurrentMembers {
 /** The subset of a list row this module reasons about (narrowed from the DB row). */
 interface ListShape {
   id: string;
+  name: string;
   object: 'people' | 'households';
   is_dynamic: boolean;
   definition: getAllOptionsType | null;
@@ -70,6 +79,7 @@ function toListShape(row: unknown): ListShape | null {
   const campaignId = row['campaign_id'];
   return {
     id: String(row['id']),
+    name: String(row['name'] ?? ''),
     object,
     is_dynamic: row['is_dynamic'] === true,
     definition: parsed.success ? (parsed.data ?? null) : null,
@@ -90,8 +100,41 @@ export function scopedDefinition(
   definition: getAllOptionsType,
   campaign_id: string | null | undefined,
 ): getAllOptionsType {
-  if (!campaign_id) return definition;
-  return { ...(definition ?? {}), campaignId: (definition ?? {})?.campaignId ?? String(campaign_id) };
+  const rules = withoutDuplicateTags(definition);
+  if (!campaign_id) return rules;
+  return { ...(rules ?? {}), campaignId: rules?.campaignId ?? String(campaign_id) };
+}
+
+/**
+ * Drops `tags` from a definition that has a rule tree. The New list page used to put the value of
+ * every "is" rule there, whatever its field, so "Volunteer status is Active" also required a tag
+ * named "active" and the list had no members. The tree already holds the real tag rules. A
+ * definition with `tags` and no rules keeps them.
+ */
+function withoutDuplicateTags(definition: getAllOptionsType): getAllOptionsType {
+  if (!definition?.tags) return definition;
+  // The same tree the grid queries read.
+  if (!hasRule(definition.advancedFilterModel || definition.filterModel?.['tags_expression'])) return definition;
+  const { tags: _tags, ...rest } = definition;
+  return rest;
+}
+
+/**
+ * A list's rules with every tag and issue name spelled as `tags.name` stores it. Somebody can type a
+ * name with capital letters or spaces around it. The rule ignores the capital letters, but a rule
+ * with a space at the end matches nobody.
+ */
+export function withStoredLabelNames<T extends object>(definition: T): T {
+  const copy = structuredClone(definition);
+  const fields = [...TAG_RULE_FIELDS, ...ISSUE_RULE_FIELDS];
+  if (isJsonObject(copy)) rewriteLabelRules(copy, fields, normalizeLabelName);
+  return copy;
+}
+
+/** Whether a rule group holds at least one rule, at any depth. */
+function hasRule(group: unknown): boolean {
+  if (!isRecord(group) || !Array.isArray(group['rules'])) return false;
+  return group['rules'].some((node: unknown) => isRecord(node) && (typeof node['field'] === 'string' || hasRule(node)));
 }
 
 /**
@@ -235,14 +278,22 @@ export class ListsService {
     }
   }
 
-  public async addList(payload: AddListType, auth: IAuthKeyPayload): Promise<CreatedList> {
+  /**
+   * `nameScope` is the campaign whose lists the new name must differ from, for a caller that looks up
+   * and creates lists of one campaign. Without it the name is compared as described below.
+   */
+  public async addList(
+    payload: AddListType,
+    auth: IAuthKeyPayload,
+    nameScope: string | null = null,
+  ): Promise<CreatedList> {
     // Enforce unique list names per tenant. This check is the friendly path; two concurrent
     // creates can both pass it, so uq_lists_tenant_campaign_name is the real guarantee and the
     // 23505 below turns the loser of that race into the same CONFLICT rather than a 500.
     // Someone limited to one campaign is checked against that campaign's lists only (§15): they
     // cannot see another campaign's list of the same name, and the index allows it.
-    const pin = pinnedCampaignId();
-    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, pin);
+    const nameCampaignId = pinnedCampaignId() ?? nameScope;
+    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, nameCampaignId);
     // Thrown as a TRPCError, as before the move: the newsletters and canvassing modules catch this
     // with `err instanceof TRPCError && err.code === 'CONFLICT'`.
     if (existing) throw toTRPCError(new ConflictError('A list with this name already exists.'));
@@ -252,7 +303,7 @@ export class ListsService {
       description: payload.description,
       object: payload.object,
       is_dynamic: payload.is_dynamic ?? false,
-      definition: payload.definition ?? null,
+      definition: payload.definition ? withStoredLabelNames(payload.definition) : null,
       tenant_id: auth.tenant_id,
       // The context this segment belongs to (§15); defaults to the office.
       campaign_id: await this.campaignsRepo.resolveForWrite({
@@ -308,7 +359,9 @@ export class ListsService {
           // Chunked inserts, not one multi-row INSERT: past ~13,100 members a single statement
           // exceeds Postgres's 65535-bind-parameter cap and the whole create fails.
           if (payload.object === 'people') {
-            const rows = memberIds.map((person_id) => ({
+            // Somebody may have been deleted since the scan.
+            const existingIds = await this.mapListsPersonsRepo.lockExistingPersonIds(trx, auth.tenant_id, memberIds);
+            const rows = existingIds.map((person_id) => ({
               tenant_id: auth.tenant_id,
               list_id: created.id,
               person_id,
@@ -325,7 +378,7 @@ export class ListsService {
             // inside the HTTP call. Enqueued in this transaction, so a rollback takes the jobs
             // with it and a commit can never lose them.
             const triggerJobs: OperationDataType<'background_jobs', 'insert'>[] = [];
-            for (let i = 0; i < memberIds.length; i += LIST_JOINED_TRIGGER_CHUNK_SIZE) {
+            for (let i = 0; i < existingIds.length; i += LIST_JOINED_TRIGGER_CHUNK_SIZE) {
               triggerJobs.push({
                 tenant_id: auth.tenant_id,
                 queue: 'default',
@@ -334,14 +387,19 @@ export class ListsService {
                   type: 'trigger_list_joined',
                   tenant_id: auth.tenant_id,
                   list_id: created.id,
-                  person_ids: memberIds.slice(i, i + LIST_JOINED_TRIGGER_CHUNK_SIZE),
+                  person_ids: existingIds.slice(i, i + LIST_JOINED_TRIGGER_CHUNK_SIZE),
                 }),
                 run_at: new Date(),
               });
             }
-            await this.relatedRepo.insertBackgroundJobs(trx, triggerJobs);
+            if (triggerJobs.length) await this.relatedRepo.insertBackgroundJobs(trx, triggerJobs);
           } else {
-            const rows = memberIds.map((household_id) => ({
+            const existingIds = await this.mapListsHouseholdsRepo.lockExistingHouseholdIds(
+              trx,
+              auth.tenant_id,
+              memberIds,
+            );
+            const rows = existingIds.map((household_id) => ({
               tenant_id: auth.tenant_id,
               list_id: created.id,
               household_id,
@@ -438,6 +496,15 @@ export class ListsService {
 
     // Smart list: re-run the definition against live data.
     if (list.is_dynamic && list.definition) {
+      if (hasUnfinishedRule(list.definition)) {
+        // Stored before such rules were refused. The query would skip the rule and return too many.
+        throw toTRPCError(
+          new BadRequestError(
+            `${shortName(list.name)} has a rule without a value. Make a new list with complete rules, and use that ` +
+              `one. This list can hold more ${list.object} than you meant.`,
+          ),
+        );
+      }
       const definition = scopedDefinition(list.definition, list.campaign_id);
       // Scanned, not paged. Turf cutting (§13), automations (§16) and CSV import (§17) all read
       // this as "the whole list"; a 5000-row slice would silently drop everyone past it. The

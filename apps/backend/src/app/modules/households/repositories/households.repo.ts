@@ -164,25 +164,18 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .executeTakeFirst();
   }
 
-  public async findByFingerprint(
-    input: { tenant_id: string; fp_street: string | null; fp_full?: string | null },
-    trx?: Transaction<Models>,
-  ) {
-    const sel = this.getSelect(trx).where('tenant_id', '=', input.tenant_id);
-
-    if (input.fp_full) {
-      const full = await sel.where('address_fp_full', '=', input.fp_full).selectAll().limit(1).executeTakeFirst();
-      if (full) return full;
-    }
-    if (input.fp_street) {
-      return await this.getSelect(trx)
+  /** The household at exactly this address, unit and city included. The street line alone is not a match. */
+  public async findByFingerprint(input: { tenant_id: string; fp_full: string }, trx?: Transaction<Models>) {
+    return (
+      this.getSelect(trx)
         .where('tenant_id', '=', input.tenant_id)
-        .where('address_fp_street', '=', input.fp_street)
+        .where('address_fp_full', '=', input.fp_full)
         .selectAll()
+        // The oldest when an address has two, so that everyone who gives it joins the same one.
+        .orderBy('id')
         .limit(1)
-        .executeTakeFirst();
-    }
-    return undefined;
+        .executeTakeFirst()
+    );
   }
 
   /**
@@ -566,6 +559,30 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .where('id', '=', id)
       .where('geocoding_status', '=', 'failed')
       .returning(['home_phone', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
+      .executeTakeFirst();
+  }
+
+  /**
+   * Remove the do-not-contact mark of one household, with its time and name. Returns the id, or nothing
+   * when the household carries no mark. The people who live there keep their own marks.
+   */
+  public async clearDoNotContact(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; user_id: string },
+  ): Promise<Pick<Selectable<Models['households']>, 'id'> | undefined> {
+    return trx
+      .updateTable('households')
+      .set({
+        do_not_contact: false,
+        do_not_contact_at: null,
+        do_not_contact_by: null,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where('do_not_contact', '=', true)
+      .returning('id')
       .executeTakeFirst();
   }
 

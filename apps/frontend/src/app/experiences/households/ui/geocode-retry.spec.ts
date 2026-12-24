@@ -73,4 +73,19 @@ describe('GeocodeRetry', () => {
     expect(alerts.showError).toHaveBeenCalledTimes(1);
     expect(button()?.disabled).toBe(false);
   });
+
+  // F5:REC-7, same fault: the page can move to the next household while the request runs.
+  it('does not hand the status of one household to the page of the next', async () => {
+    let answer: (result: GeocodeRetryResult) => void = () => undefined;
+    retryGeocoding.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const queued = vi.fn();
+    fixture.componentInstance.queued.subscribe(queued);
+    show('failed', 'user');
+    button()?.click();
+    fixture.componentRef.setInput('householdId', 'h2');
+    fixture.detectChanges();
+    answer({ geocoding_status: 'pending', geocoding_over_limit: false });
+    await fixture.whenStable();
+    expect(queued).not.toHaveBeenCalled();
+  });
 });

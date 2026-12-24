@@ -1,12 +1,14 @@
+import { LowerCasePipe } from '@angular/common';
 import { Component, effect, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 @Component({
   selector: 'pc-duplicate-page-shell',
-  imports: [RouterLink, Icon],
+  imports: [EmptyState, RouterLink, Icon, LowerCasePipe],
   templateUrl: './merge-summary.html',
 })
 export class DuplicatePageShellComponent {
@@ -18,6 +20,8 @@ export class DuplicatePageShellComponent {
   entityRoute = input.required<string>();
   isLoading = input.required<boolean>();
   isEmpty = input.required<boolean>();
+  /** The groups could not be read, so nothing can be said about how many are waiting. */
+  loadFailed = input<boolean>(false);
   currentPage = input.required<number>();
   totalPages = input.required<number>();
   totalGroups = input.required<number>();
@@ -27,6 +31,7 @@ export class DuplicatePageShellComponent {
 
   next = output<void>();
   prev = output<void>();
+  retry = output<void>();
 
   constructor() {
     // Navbar trail is the way back to the Duplicates hub — no in-body back link.
@@ -47,12 +52,12 @@ export class DuplicatePageShellComponent {
       <div class="card-body p-5">
         <h4 class="font-bold text-base-content mb-2 flex items-center gap-2">
           <pc-icon name="information-circle" class="text-warning" [size]="5"></pc-icon>
-          Merge Summary
+          Merge summary
         </h4>
 
         <div class="space-y-3 text-sm flex-1">
           @if (!hasSelections()) {
-            <div i18n class="text-base-content/50 py-4 italic text-center text-xs">
+            <div i18n class="text-base-content/65 py-4 text-center text-xs">
               Select which record to Keep and which to Merge.
             </div>
           } @else {
@@ -77,7 +82,7 @@ export class DuplicatePageShellComponent {
 
         <div class="card-actions mt-4 pt-3 border-t border-base-300">
           <button class="btn btn-primary btn-sm w-full gap-2" [disabled]="!hasSelections()" (click)="merge.emit()">
-            <pc-icon name="merge" [size]="4"></pc-icon> Merge Records
+            <pc-icon name="merge" [size]="4"></pc-icon> Merge records
           </button>
         </div>
       </div>

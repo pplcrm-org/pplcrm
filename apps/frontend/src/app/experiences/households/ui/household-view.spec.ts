@@ -1,8 +1,10 @@
+import { Location } from '@angular/common';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
 import { HouseholdView } from './household-view';
@@ -149,7 +151,8 @@ describe('HouseholdView', () => {
 
     expect(component).toBeTruthy();
     expect(component['id']()).toBe('123');
-    expect(mockHouseholdsSvc.getById).toHaveBeenCalledWith('123');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockHouseholdsSvc.getById).toHaveBeenCalledWith('123', { skipErrorHandler: true });
     expect(mockHouseholdsSvc.getPeopleCount).toHaveBeenCalledWith('123');
     expect(mockHouseholdsSvc.getLastCanvass).toHaveBeenCalledWith('123');
 
@@ -203,5 +206,168 @@ describe('HouseholdView', () => {
     fixture.detectChanges();
 
     expect(component['addressString']()).toBe('Apt 2B 10 Pine St, Seattle, WA, 98101, USA');
+  });
+
+  describe('when the record changes', () => {
+    const NEXT_ID = '999';
+    let dialogs: ConfirmDialogService;
+
+    beforeEach(async () => {
+      mockHouseholdsSvc.getById.mockImplementation((id: string) =>
+        Promise.resolve(id === NEXT_ID ? { ...mockHouseholdData, id, street1: 'Next Street' } : mockHouseholdData),
+      );
+      mockHouseholdsSvc.delete = vi.fn().mockResolvedValue(true);
+      mockHouseholdsSvc.triggerRefresh = vi.fn();
+      mockPersonsSvc.deleteMany = vi.fn().mockResolvedValue(true);
+      mockPersonsSvc.triggerRefresh = vi.fn();
+      dialogs = TestBed.inject(ConfirmDialogService);
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    });
+
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const moveOn = async () => {
+      fixture.componentRef.setInput('id', NEXT_ID);
+      await settle();
+    };
+    const heading = () => (fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim();
+
+    // F5:REC-1, F4:SHR-1
+    it('deletes the household the question was asked about, with its people', async () => {
+      mockPersonsSvc.getByHouseholdId.mockResolvedValue([{ id: 'p1' }]);
+      const deleting = component['deleteHousehold']();
+      await vi.waitFor(() => expect(dialogs.isOpenSignal()).toBe(true));
+      await moveOn();
+      // Item 305: the next household is on screen, so the question itself names this one.
+      expect(heading()).toContain('Next Street');
+      expect(dialogs.stateSignal()?.title).toBe('Delete “Apt Suite 100 1600 Amphitheatre Pkwy”?');
+      expect(dialogs.stateSignal()?.message).toContain('1 person lives in this household.');
+      dialogs.ok('delete-people');
+      await deleting;
+      expect(mockPersonsSvc.getByHouseholdId.mock.calls).toEqual([['123', { columns: ['id'] }]]);
+      expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['p1']);
+      expect(mockHouseholdsSvc.delete.mock.calls).toEqual([['123']]);
+      // S7:UI-4: the People page in memory shows these people and their address.
+      expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('control: deletes the next household once it is on screen', async () => {
+      await moveOn();
+      expect(heading()).toContain('Next Street');
+      const deleting = component['deleteHousehold']();
+      await vi.waitFor(() => expect(dialogs.isOpenSignal()).toBe(true));
+      dialogs.ok();
+      await deleting;
+      expect(mockHouseholdsSvc.delete.mock.calls).toEqual([[NEXT_ID]]);
+    });
+
+    // F5:REC-2
+    it('takes the previous household off the screen when the next one cannot be loaded', async () => {
+      mockHouseholdsSvc.getById.mockRejectedValueOnce(new Error('network'));
+      await moveOn();
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Amphitheatre');
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain("We couldn't open this record");
+      // Item 304: "No Address Assigned" is a statement about a household, and none is on screen.
+      expect(heading()).toBe('Household');
+      expect(component['crumbs']().at(-1)).toEqual({ label: 'Household' });
+      await component['deleteHousehold']();
+      expect(mockPersonsSvc.getByHouseholdId).not.toHaveBeenCalled();
+      expect(mockHouseholdsSvc.delete).not.toHaveBeenCalled();
+    });
+
+    // Items 304, 305
+    it('still says when a household on screen has no address, also in the delete question', async () => {
+      const noAddress = { id: NEXT_ID, country: null, notes: null };
+      mockHouseholdsSvc.getById.mockResolvedValue(noAddress);
+      await moveOn();
+      expect(heading()).toBe('No Address Assigned');
+      const deleting = component['deleteHousehold']();
+      await vi.waitFor(() => expect(dialogs.isOpenSignal()).toBe(true));
+      expect(dialogs.stateSignal()?.title).toBe('Delete the household without an address?');
+      dialogs.cancel();
+      await deleting;
+      expect(mockHouseholdsSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not keep the number of people of the previous household', async () => {
+      expect(component['peopleCount']()).toBe(3);
+      mockHouseholdsSvc.getPeopleCount.mockRejectedValueOnce(new Error('network'));
+      await moveOn();
+      expect(heading()).toContain('Next Street');
+      expect(component['subtitle']()).not.toContain('3 people');
+    });
+
+    // F5:REC-7
+    it('does not show a late answer about the area of the previous household', async () => {
+      let answer: (status: string) => void = () => undefined;
+      mockHouseholdsSvc.getSeatStatus = vi.fn((id: string) =>
+        id === NEXT_ID ? new Promise((resolve) => (answer = resolve)) : Promise.resolve('outside'),
+      );
+      await moveOn();
+      fixture.componentRef.setInput('id', '123');
+      await settle();
+      expect(component['seatStatus']()).toBe('outside');
+      answer('in');
+      await settle();
+      expect(component['seatStatus']()).toBe('outside');
+    });
+
+    // F5:REC-8, F5:REC-15
+    it.each(['loads', 'fails'])(
+      'changes no address and shows no message when the household %s after the page is left',
+      async (end) => {
+        let resolve: (row: unknown) => void = () => undefined;
+        let reject: (e: unknown) => void = () => undefined;
+        const slow = new Promise((res, rej) => {
+          resolve = res;
+          reject = rej;
+        });
+        mockHouseholdsSvc.getById.mockReturnValueOnce(slow);
+        fixture.componentRef.setInput('id', NEXT_ID);
+        fixture.detectChanges();
+        const replace = vi.spyOn(TestBed.inject(Location), 'replaceState');
+        fixture.destroy();
+        if (end === 'loads') resolve({ ...mockHouseholdData, slug: 'next-street' });
+        else reject(new Error('network'));
+        await slow.catch(() => undefined);
+        await Promise.resolve();
+        expect(replace).not.toHaveBeenCalled();
+        expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  // C1:FIELD-1
+  describe('a household marked do not contact at the door', () => {
+    const MARKED = {
+      ...mockHouseholdData,
+      do_not_contact: true,
+      do_not_contact_at: new Date(2026, 11, 3, 12),
+      do_not_contact_by: 'Sam Volunteer',
+    };
+    const text = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    it('says so until the mark is removed, and only for that household', async () => {
+      expect(text()).not.toContain('Do not contact this household');
+      mockHouseholdsSvc.getById.mockResolvedValue(MARKED);
+      await component['loadAllData']('123');
+      fixture.detectChanges();
+      expect(text()).toContain('Do not contact this household');
+      expect(text()).toContain('Sam Volunteer');
+
+      // The answer to a removal on a household the page has since left.
+      component['onDoNotContactCleared']('999');
+      fixture.detectChanges();
+      expect(text()).toContain('Do not contact this household');
+
+      component['onDoNotContactCleared']('123');
+      fixture.detectChanges();
+      expect(text()).not.toContain('Do not contact this household');
+    });
   });
 });

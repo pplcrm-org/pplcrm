@@ -15,12 +15,15 @@ import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
 import { extractBodyText, previewTextFrom, INLINE_BODY_MAX_BYTES } from './email-body-text';
 import { purgeUnreferencedFiles } from '../../../lib/file-references';
 import { cleanMessageId } from '../routes/reply-threading';
+import type { MailboxSyncRun } from './sync-retry-list';
 import { logger } from '../../../logger';
 import { getFreshInboxPurgeStatus, inboxPurgeStillDue } from '../../billing/inbox-purge';
 
 export interface IngestableEmail {
   id: string; // Remote provider's unique message ID
   internetMessageId?: string | null;
+  /** The Reply-To header, one or more addresses in one string. A reply in the CRM goes there. */
+  replyTo?: string | null;
   fromEmail: string | null;
   toEmail: string | null;
   subject: string | null;
@@ -81,6 +84,20 @@ interface DeferredAttachment {
   remote_ref: string | null;
 }
 
+/** Matches where a body shows the attachment with this Content-ID as an image. */
+function cidReference(cid: string): RegExp {
+  return new RegExp(`src=['"]cid:${cid.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}['"]`, 'gi');
+}
+
+/**
+ * Whether an attachment is part of the body rather than a file of its own. The inbox leaves inline
+ * attachments out of the attachment list, and some mail programs (Apple Mail) mark ordinary files
+ * "inline", so the provider's flag alone would leave those files with no place where they are shown.
+ */
+function isShownInBody(att: { isInline: boolean; contentId: string | null }, html: string): boolean {
+  return att.isInline && !!att.contentId && cidReference(att.contentId).test(html);
+}
+
 export class EmailIngesterService {
   private readonly storageService = new StorageService();
 
@@ -127,7 +144,7 @@ export class EmailIngesterService {
         .limit(CHUNK_SIZE)
         .execute();
 
-      if (matchedEmails.length === 0) return;
+      if (matchedEmails.length === 0) break;
       const emailIds = matchedEmails.map((e) => String(e.id));
 
       // Capture attachment file and body blob references before the rows are deleted.
@@ -154,6 +171,15 @@ export class EmailIngesterService {
       await this.purgeOrphanedFiles(tenantId, fileIds);
       await this.purgeBodyBlobs(bodyKeys);
     }
+
+    // The mail of this mailbox is gone, so what staff had deleted from it no longer matters. Kept, it
+    // would keep those messages out when the mailbox is connected again.
+    await this.db
+      .deleteFrom('deleted_provider_messages')
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where('provider_message_id', 'like', `${this.prefix}:%`)
+      .execute();
   }
 
   /**
@@ -241,6 +267,8 @@ export class EmailIngesterService {
         await trx.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute();
         // Sender addresses taken from the mail that was just purged.
         await trx.deleteFrom('email_image_senders').where('tenant_id', '=', tenantId).execute();
+        // As in removeAllLocalEmails: a mailbox connected later starts without these exceptions.
+        await trx.deleteFrom('deleted_provider_messages').where('tenant_id', '=', tenantId).execute();
       });
     }
 
@@ -443,6 +471,42 @@ export class EmailIngesterService {
   }
 
   /**
+   * Whether staff deleted this message for good in pplCRM (`EmailRepo.rememberDeletedMessages`):
+   *
+   * - 'id': it is listed under the id it had then.
+   * - 'moved': Graph gives a message a new id when it moves to another folder, so the Message-ID
+   *   together with the time it was received finds it again. Never the Message-ID alone: the sender
+   *   chooses it, and a second message that reuses it must still arrive. Not asked for Gmail, where the
+   *   id stays the same and the time is the sender's too.
+   */
+  private async deletedForGood(
+    email: IngestableEmail,
+    tenantId: string,
+    campaignId: string,
+  ): Promise<'id' | 'moved' | null> {
+    const dedupeKey = `${this.prefix}:${email.id}`;
+    const internetMessageId = this.providerIdSurvivesMoves ? null : email.internetMessageId;
+    const rows = await this.db
+      .selectFrom('deleted_provider_messages')
+      .select('provider_message_id')
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where((eb) => {
+        const sameId = eb('provider_message_id', '=', dedupeKey);
+        if (!internetMessageId) return sameId;
+        const sameMessage = eb.and([
+          eb('internet_message_id', '=', internetMessageId),
+          eb('date_sent', '=', email.dateSent),
+          eb('provider_message_id', 'like', `${this.prefix}:%`),
+        ]);
+        return eb.or([sameId, sameMessage]);
+      })
+      .execute();
+    if (rows.length === 0) return null;
+    return rows.some((row) => row.provider_message_id === dedupeKey) ? 'id' : 'moved';
+  }
+
+  /**
    * A reply written in the mailbox itself (not through the CRM) has just been stored in Sent: mark
    * the email it answers — the stored message, in this tenant and campaign, whose Message-ID is the
    * reply's In-Reply-To — as replied at the reply's date, by nobody the CRM knows
@@ -485,12 +549,21 @@ export class EmailIngesterService {
     }
   }
 
+  /**
+   * Store one message of a mailbox, or bring the stored copy up to date. Returns whether a new email
+   * was stored.
+   *
+   * `run` is the sync run the message comes from. With it, a new email is stored only while the
+   * mailbox connection of that run still exists, which `MailboxSyncRun.holdConnection` checks inside
+   * the transaction that stores the email.
+   */
   public async ingestEmail(
     email: IngestableEmail,
     tenantId: string,
     campaignId: string,
     requestedBy: string,
     folderId: string,
+    run?: Pick<MailboxSyncRun, 'holdConnection'>,
   ): Promise<boolean> {
     const dedupeKey = `${this.prefix}:${email.id}`;
 
@@ -533,6 +606,9 @@ export class EmailIngesterService {
       await this.applyEmailPatch(tenantId, String(existing.id), patch);
       return false;
     }
+
+    const deletedBefore = await this.deletedForGood(email, tenantId, campaignId);
+    if (deletedBefore === 'id') return false;
 
     // Try finding by internetMessageId in email_headers to match locally composed
     // & sent emails. The provider may reassign a message's ID when it moves
@@ -604,6 +680,9 @@ export class EmailIngesterService {
       //    reusing the Message-ID). Fall through and insert fresh.
     }
 
+    // Asked after the stored copies: one of those that returned to its folder was not deleted.
+    if (deletedBefore === 'moved') return false;
+
     // Decide, per attachment, whether to pull the payload now or record it and wait.
     //
     // Only small attachments in folders people work out of are fetched during sync — enough that a
@@ -616,7 +695,15 @@ export class EmailIngesterService {
     const materialized: MaterializedAttachment[] = [];
     const deferred: DeferredAttachment[] = [];
 
+    // Sanitize up front: which attachments are inline depends on the body, and the email row
+    // carries the display snippet, which must come from the same extract as
+    // `email_bodies.body_text`. The cid rewrite below only edits `src` attributes,
+    // and the extractor strips all tags — so extracting here and after the rewrite are
+    // identical, and this avoids sanitizing twice.
+    const sanitizedHtml = sanitizeHtml(email.bodyHtml);
+
     for (const att of email.attachments) {
+      const isInline = isShownInBody(att, sanitizedHtml);
       const shouldFetchNow = eagerAllowed && att.size <= EAGER_ATTACHMENT_MAX_BYTES;
 
       if (!shouldFetchNow) {
@@ -625,7 +712,7 @@ export class EmailIngesterService {
           content_type: att.contentType,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
         continue;
@@ -637,7 +724,7 @@ export class EmailIngesterService {
           ...stored,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
       } catch (err) {
@@ -649,17 +736,11 @@ export class EmailIngesterService {
           content_type: att.contentType,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
       }
     }
-
-    // Sanitize up front: the email row carries the display snippet, which must come from the same
-    // extract as `email_bodies.body_text`. The cid rewrite below only edits `src` attributes,
-    // and the extractor strips all tags — so extracting here and after the rewrite are
-    // identical, and this avoids sanitizing twice.
-    const sanitizedHtml = sanitizeHtml(email.bodyHtml);
 
     // The row id is drawn from the emails sequence UP FRONT (the same sequence the insert default
     // uses) because the CID rewrite bakes it into attachment URLs and the body blob must be
@@ -682,11 +763,12 @@ export class EmailIngesterService {
     // payloads are never fetched anyway.
     let bodyHtml = sanitizedHtml;
     if (allowsInlineImages(folderId)) {
-      const inlineCids = [...materialized, ...deferred].filter((a) => a.is_inline && a.cid);
-      for (const att of inlineCids) {
-        const cidEscaped = (att.cid as string).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
-        const regex = new RegExp(`src=['"]cid:${cidEscaped}['"]`, 'gi');
-        bodyHtml = bodyHtml.replace(regex, `src="${env.apiUrl}/api/emails/${emailId}/attachments/cid/${att.cid}"`);
+      for (const { cid, is_inline } of [...materialized, ...deferred]) {
+        if (!is_inline || !cid) continue;
+        bodyHtml = bodyHtml.replace(
+          cidReference(cid),
+          `src="${env.apiUrl}/api/emails/${emailId}/attachments/cid/${cid}"`,
+        );
       }
     }
 
@@ -713,6 +795,8 @@ export class EmailIngesterService {
 
     try {
       const inserted = await this.db.transaction().execute(async (trx) => {
+        if (run && !(await run.holdConnection(trx))) return false;
+
         // Two syncs of one mailbox can overlap and both have found the message missing above. Take
         // turns per message and look again, so the second one does not insert a copy.
         await sql`SELECT pg_advisory_xact_lock(hashtext(${`email-ingest:${tenantId}:${campaignId}:${dedupeKey}`}))`.execute(
@@ -844,7 +928,10 @@ export class EmailIngesterService {
           .values({
             tenant_id: tenantId,
             email_id: emailId,
-            headers_json: JSON.stringify({ internetMessageId }),
+            headers_json: JSON.stringify({
+              internetMessageId,
+              ...(email.replyTo ? { 'reply-to': email.replyTo } : {}),
+            }),
             raw_headers: rawHeaders,
             date_sent: email.dateSent,
             createdby_id: requestedBy,

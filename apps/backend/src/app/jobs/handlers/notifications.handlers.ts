@@ -8,12 +8,14 @@ import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone } from '.
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
-import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
+import { MAX_MAIL_WAIT_MS, sendMailOrDrop, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
 import { processMentions } from '../../lib/mail/mentions-util';
 import { SmsService } from '../../lib/sms/sms.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { findJobCreatedAt } from '../../lib/jobs/job-created-at';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { reminderSkipReason } from '../../lib/jobs/reminder-jobs';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { findStaffAlertRecipient } from '../../lib/tenant-members';
 
@@ -61,11 +63,37 @@ async function eventTimeText(
  * Send one message, dropping it if the anti-abuse gate refuses it.
  *
  * Thin binding of the shared lib/mail/send-or-drop.ts helper to this file's mail service, so the
- * ~8 call sites below don't each have to pass the service in. See that module for why a gate
- * refusal is dropped rather than retried.
+ * call sites below don't each have to pass the service in. See that module for which mail is dropped
+ * and which is sent later.
  */
 function sendOrDrop(message: SendMailOptions, context: string): Promise<boolean> {
   return sendMailOrDrop(mailService, message, context);
+}
+
+/** Send one message, or postpone its job until the hourly limit ends, but not past `until`. */
+function sendOrPostpone(message: SendMailOptions, context: string, until: Date): Promise<boolean> {
+  return sendMailOrPostpone(mailService, message, context, until);
+}
+
+/**
+ * When the confirmation of a sign-up becomes useless: at the start of the event, or at its end for
+ * someone who signed up after the start.
+ */
+function confirmationDeadline(event: { start_time: Date; end_time: Date }, signedUpAt: Date): Date {
+  const start = new Date(event.start_time);
+  return signedUpAt < start ? start : new Date(event.end_time);
+}
+
+/** The end of the wait for the hourly limit: a day after `since`, or `deadline` when that is sooner. */
+function lastRetryAt(since: Date, deadline?: Date): Date {
+  const dayLater = since.getTime() + MAX_MAIL_WAIT_MS;
+  return new Date(deadline ? Math.min(dayLater, deadline.getTime()) : dayLater);
+}
+
+/** One message for {@link fanOutMessages}. */
+interface QueuedMessage extends SendMailOptions {
+  /** Not sent after this time, whatever delayed it. */
+  sendBefore?: Date;
 }
 
 /**
@@ -85,7 +113,7 @@ function sendOrDrop(message: SendMailOptions, context: string): Promise<boolean>
  * this job done re-runs it. That is the outbox's ordinary at-least-once caveat, and it no longer
  * depends on whether the other message succeeded.)
  */
-async function fanOutMessages(db: Kysely<Models>, messages: SendMailOptions[], context: string): Promise<void> {
+async function fanOutMessages(db: Kysely<Models>, messages: QueuedMessage[], context: string): Promise<void> {
   if (messages.length === 0) return;
 
   // One INSERT statement, so the set of messages is queued all-or-nothing without opening a
@@ -108,6 +136,8 @@ async function fanOutMessages(db: Kysely<Models>, messages: SendMailOptions[], c
           tenant_id: message.tenant_id ?? null,
           audience: message.audience ?? DEFAULT_MAIL_AUDIENCE,
           notificationSettingsLink: message.notificationSettingsLink ?? null,
+          retry_capped_until: message.retryCappedUntil?.toISOString() ?? null,
+          send_before: message.sendBefore?.toISOString() ?? null,
         }),
         run_at: new Date(),
         max_attempts: MAIL_JOB_MAX_ATTEMPTS,
@@ -121,6 +151,7 @@ async function fanOutMessages(db: Kysely<Models>, messages: SendMailOptions[], c
 export async function handleSendFormNotifications(
   payload: JobPayloadOf<'send-form-notifications'>,
   db: Kysely<Models>,
+  jobId?: string,
 ): Promise<void> {
   // tenantId is required on this payload (server-generated), so scope unconditionally.
   const event = await db
@@ -145,13 +176,15 @@ export async function handleSendFormNotifications(
   }
 
   const when = await eventTimeText(db, payload.tenantId, event);
+  const signedUpAt = await findJobCreatedAt(db, jobId);
+  const deadline = confirmationDeadline(event, signedUpAt);
 
   // Both messages are queued as independent jobs so neither can suppress or duplicate the
   // other — see fanOutMessages.
-  const messages: SendMailOptions[] = [];
+  const messages: QueuedMessage[] = [];
 
   // 1. Confirmation Email to the Constituent (if enabled)
-  if (event.send_signup_confirmation !== false) {
+  if (event.send_signup_confirmation !== false && deadline > new Date()) {
     const coordEmailLine = event.contact_email ? `Email: ${event.contact_email}` : '';
     const coordPhoneLine = event.contact_phone ? `Phone: ${event.contact_phone}` : '';
     const coordinatorDetails = [coordEmailLine, coordPhoneLine].filter(Boolean).join('\n');
@@ -181,6 +214,8 @@ export async function handleSendFormNotifications(
         <p>We look forward to seeing you there!</p>`.toString(),
       tenant_id: payload.tenantId,
       audience: 'contact',
+      retryCappedUntil: lastRetryAt(signedUpAt, deadline),
+      sendBefore: deadline,
     });
   }
 
@@ -257,6 +292,19 @@ export async function handleSendShiftReminder(
     return;
   }
 
+  const startTime = new Date(event.start_time);
+  const skipReason = await reminderSkipReason(db, {
+    tenant_id: shift.tenant_id,
+    type: 'send-shift-reminder',
+    target_id: String(shift.id),
+    start_time: startTime,
+    queued_for: payload.startTime,
+  });
+  if (skipReason) {
+    logger.info(`Skipping shift reminder for shift ${shift.id}: ${skipReason}.`);
+    return;
+  }
+
   // Scoped by the shift's own tenant_id — stronger than trusting the payload.
   const person = await db
     .selectFrom('persons')
@@ -296,7 +344,7 @@ export async function handleSendShiftReminder(
     </div>
     <p>Thank you for volunteering, and we look forward to seeing you there!</p>`;
 
-  const sent = await sendOrDrop(
+  const sent = await sendOrPostpone(
     {
       to: person.email,
       subject,
@@ -306,6 +354,7 @@ export async function handleSendShiftReminder(
       audience: 'contact',
     },
     'volunteer shift reminder',
+    startTime,
   );
 
   if (sent) {
@@ -313,13 +362,51 @@ export async function handleSendShiftReminder(
   }
 }
 
+/**
+ * The confirmation a form sends to the person who submitted it: the subject and body saved in the form
+ * editor, each replaced by the standard text when it is empty. `[First name]` becomes the person's name.
+ */
+function formConfirmation(
+  form: { name: string; confirm_subject: string | null; confirm_body: string | null },
+  firstName: string,
+): Pick<SendMailOptions, 'subject' | 'text' | 'html'> {
+  // A function as the replacement, because `$` in a plain replacement string has a special meaning.
+  const personalize = (saved: string | null): string =>
+    (saved ?? '')
+      .trim()
+      .replace(/\r\n?/g, '\n')
+      .replace(/\[first name\]/gi, () => firstName);
+  const subject = personalize(form.confirm_subject) || `Thank you for your submission to ${form.name}`;
+  const text = personalize(form.confirm_body);
+  if (text) {
+    const paragraphs = text
+      .split(/\n{2,}/)
+      .map((paragraph) => html`<p>${joinHtml(paragraph.split('\n'), trustedHtml('<br />'))}</p>`);
+    return { subject, text, html: joinHtml(paragraphs, trustedHtml('')) };
+  }
+  return {
+    subject,
+    text: `Hi ${firstName},\n\nThank you for submitting our form "${form.name}". We have received your request and our team will follow up with you soon.`,
+    html: html`<h2>Thank you for your submission</h2>
+      <p>Hi ${firstName},</p>
+      <p>
+        Thank you for submitting our form <strong>"${form.name}"</strong>. We have received your request and our team
+        will follow up with you soon.
+      </p>`,
+  };
+}
+
 export async function handleSendWebformNotifications(
   payload: JobPayloadOf<'send-webform-notifications'>,
   db: Kysely<Models>,
 ): Promise<void> {
+  if (payload.awaitsPayment) {
+    logger.info(`Skipping web form notifications: no payment followed a submission of form ${payload.formId}.`);
+    return;
+  }
   let formQuery = db
     .selectFrom('web_forms')
-    .select(['name', 'send_confirmation', 'send_alert', 'tenant_id'])
+    .select(['name', 'send_confirmation', 'confirm_subject', 'confirm_body', 'send_alert', 'tenant_id'])
     .where('id', '=', payload.formId);
   if (payload.tenantId != null) {
     formQuery = formQuery.where('tenant_id', '=', payload.tenantId);
@@ -333,22 +420,17 @@ export async function handleSendWebformNotifications(
 
   // Both messages are queued as independent jobs so neither can suppress or duplicate the
   // other — see fanOutMessages.
-  const messages: SendMailOptions[] = [];
+  const messages: QueuedMessage[] = [];
 
   // 1. Confirmation Email to the Constituent (if enabled)
   if (form.send_confirmation !== false && payload.thankSubmitter !== false) {
     messages.push({
       to: payload.email,
-      subject: `Thank you for your submission to ${form.name}`,
-      text: `Hi ${payload.firstName || 'there'},\n\nThank you for submitting our form "${form.name}". We have received your request and our team will follow up with you soon.`,
-      html: html`<h2>Thank you for your submission</h2>
-        <p>Hi ${payload.firstName || 'there'},</p>
-        <p>
-          Thank you for submitting our form <strong>"${form.name}"</strong>. We have received your request and our team
-          will follow up with you soon.
-        </p>`,
+      // Line breaks in the name become spaces, so a public answer cannot add a line to the subject.
+      ...formConfirmation(form, (payload.firstName ?? '').replace(/\s+/g, ' ').trim() || 'there'),
       tenant_id: form.tenant_id,
       audience: 'contact',
+      retryCappedUntil: lastRetryAt(new Date()),
     });
   }
 
@@ -382,6 +464,7 @@ export async function handleSendWebformNotifications(
 export async function handleSendEventRegistrationConfirmation(
   payload: JobPayloadOf<'send-event-registration-confirmation'>,
   db: Kysely<Models>,
+  jobId?: string,
 ): Promise<void> {
   let registrationQuery = db
     .selectFrom('event_registrations')
@@ -418,6 +501,13 @@ export async function handleSendEventRegistrationConfirmation(
     return;
   }
 
+  const registeredAt = await findJobCreatedAt(db, jobId);
+  const deadline = confirmationDeadline(event, registeredAt);
+  if (deadline <= new Date()) {
+    logger.info(`Skipping event confirmation: event ${registration.event_id} has started.`);
+    return;
+  }
+
   // Scoped by the registration's own tenant_id — stronger than trusting the payload.
   const person = await db
     .selectFrom('persons')
@@ -446,7 +536,7 @@ export async function handleSendEventRegistrationConfirmation(
     trustedHtml('<br>'),
   );
 
-  const sent = await sendOrDrop(
+  const sent = await sendOrPostpone(
     {
       to: person.email,
       subject: `Registration confirmed: ${event.name}`,
@@ -464,6 +554,7 @@ export async function handleSendEventRegistrationConfirmation(
       audience: 'contact',
     },
     'event registration confirmation',
+    lastRetryAt(registeredAt, deadline),
   );
 
   if (sent) {
@@ -504,6 +595,19 @@ export async function handleSendEventReminder(
     return;
   }
 
+  const startTime = new Date(event.start_time);
+  const skipReason = await reminderSkipReason(db, {
+    tenant_id: registration.tenant_id,
+    type: 'send-event-reminder',
+    target_id: String(registration.id),
+    start_time: startTime,
+    queued_for: payload.startTime,
+  });
+  if (skipReason) {
+    logger.info(`Skipping event reminder for registration ${registration.id}: ${skipReason}.`);
+    return;
+  }
+
   // Scoped by the registration's own tenant_id — stronger than trusting the payload.
   const person = await db
     .selectFrom('persons')
@@ -522,14 +626,14 @@ export async function handleSendEventReminder(
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
     : null;
 
-  const sent = await sendOrDrop(
+  const sent = await sendOrPostpone(
     {
       to: person.email,
-      subject: `Reminder: ${event.name} is tomorrow`,
-      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}" tomorrow.\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
+      subject: `Reminder: ${event.name}`,
+      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}".\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Event reminder</h2>
         <p>Hi ${person.first_name || 'there'},</p>
-        <p>This is a reminder that you're registered for <strong>"${event.name}"</strong> tomorrow.</p>
+        <p>This is a reminder that you're registered for <strong>"${event.name}"</strong>.</p>
         <div class="panel">
           <p><strong>Date &amp; time:</strong> ${when}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
@@ -540,6 +644,7 @@ export async function handleSendEventReminder(
       audience: 'contact',
     },
     'event reminder',
+    startTime,
   );
 
   if (sent) {
@@ -551,6 +656,10 @@ export async function handleSendTransactionalEmail(
   payload: JobPayloadOf<'send-transactional-email'>,
   db: Kysely<Models>,
 ): Promise<void> {
+  if (payload.send_before && new Date(payload.send_before) <= new Date()) {
+    logger.info({ tenantId: payload.tenant_id }, 'Queued email not sent: it is too late for it');
+    return;
+  }
   const message: SendMailOptions = {
     to: payload.to,
     subject: payload.subject ?? '',
@@ -560,6 +669,10 @@ export async function handleSendTransactionalEmail(
     audience: payload.audience ?? undefined,
     notificationSettingsLink: payload.notificationSettingsLink ?? undefined,
   };
+  if (payload.retry_capped_until) {
+    await sendOrPostpone(message, 'queued transactional email', new Date(payload.retry_capped_until));
+    return;
+  }
   const runAt = new Date(Date.now() + BLOCKED_MAIL_RETRY_MS);
   if (!payload.retry_blocked_until || runAt > new Date(payload.retry_blocked_until)) {
     // This is the per-message job the form-submission handlers fan out into, and the one every
@@ -599,8 +712,10 @@ export async function handleSendSms(payload: JobPayloadOf<'send-sms'>): Promise<
 
 export async function handleSendSubscriptionConfirmation(
   payload: JobPayloadOf<'send-subscription-confirmation'>,
+  db: Kysely<Models>,
+  jobId?: string,
 ): Promise<void> {
-  await sendOrDrop(
+  await sendOrPostpone(
     {
       to: payload.email,
       subject: 'Please confirm your subscription',
@@ -616,6 +731,7 @@ export async function handleSendSubscriptionConfirmation(
       audience: 'contact',
     },
     'subscription confirmation',
+    lastRetryAt(await findJobCreatedAt(db, jobId)),
   );
 }
 

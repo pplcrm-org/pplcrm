@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { Icon } from '@icons/icon';
 
 import { debounce } from '../../../../../../../libs/common/src';
@@ -169,7 +170,7 @@ interface ManualLink {
               }
             </div>
             @if (stagedWithoutContact() > 0) {
-              <p class="text-xs text-warning-content">
+              <p class="text-xs text-warning">
                 {{ stagedWithoutContact() }} of them have no email or mobile on file. We’ll create their link, but they
                 can’t open it until you add one to their record.
               </p>
@@ -218,9 +219,10 @@ export class AssignTurfDialog implements OnInit {
   private readonly personsSvc = inject(PersonsService);
   private readonly rosterGate = createLoadingGate();
   private readonly searchGate = createLoadingGate();
+  private readonly searchGuard = createRequestGuard();
   private readonly svc = inject(CanvassingService);
 
-  private readonly debouncedSearch = debounce(async (term: string) => {
+  private readonly debouncedSearch = debounce(async (term: string, isCurrent: () => boolean) => {
     if (term.trim().length < 2) {
       this.options.set([]);
       this.searchError.set(false);
@@ -229,6 +231,7 @@ export class AssignTurfDialog implements OnInit {
     const end = this.searchGate.begin();
     try {
       const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
+      if (!isCurrent()) return;
       const rows = (res?.rows ?? []) as Record<string, unknown>[];
       const excluded = new Set([...this.roster().map((c) => c.person_id), ...this.staged().map((s) => s.id)]);
       this.options.set(
@@ -242,6 +245,7 @@ export class AssignTurfDialog implements OnInit {
       );
       this.searchError.set(false);
     } catch {
+      if (!isCurrent()) return;
       this.options.set([]);
       this.searchError.set(true);
     } finally {
@@ -276,7 +280,7 @@ export class AssignTurfDialog implements OnInit {
 
   protected onQuery(value: string): void {
     this.query.set(value);
-    this.debouncedSearch(value);
+    this.debouncedSearch(value, this.searchGuard.begin());
   }
 
   protected async remove(c: TurfCanvasser): Promise<void> {
@@ -315,6 +319,7 @@ export class AssignTurfDialog implements OnInit {
   protected async save(): Promise<void> {
     const people = this.staged();
     if (people.length === 0 || this.saving()) return;
+    const query = this.query();
     this.saving.set(true);
     this.manualLinks.set([]);
     const added: AddedVolunteer[] = [];
@@ -334,9 +339,14 @@ export class AssignTurfDialog implements OnInit {
         }
       }
       await this.announce(added, failed);
-      this.staged.set([]);
-      this.query.set('');
-      this.options.set([]);
+      // The dialog stays usable meanwhile: keep the people and the search entered since.
+      const handled = new Set(people.map((p) => p.id));
+      this.staged.update((list) => list.filter((s) => !handled.has(s.id)));
+      if (this.query() === query) {
+        this.searchGuard.begin(); // the box is emptied, so a search still running must not fill the list
+        this.query.set('');
+        this.options.set([]);
+      }
       await this.loadRoster();
     } finally {
       this.saving.set(false);

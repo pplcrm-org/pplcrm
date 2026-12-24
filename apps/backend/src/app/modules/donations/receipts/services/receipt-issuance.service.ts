@@ -1,5 +1,5 @@
 import { RECEIPT_REGIMES, type ReceiptRegimeId } from '@common';
-import type { Selectable, Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.models';
 import { BadRequestError, ConflictError, NotFoundError, PreconditionFailedError } from '../../../../errors/app-errors';
 import type { ReceiptIssuerSnapshot } from '../../../../lib/pdf/receipt-pdf';
@@ -10,7 +10,6 @@ import {
   type ReceiptWorkspaceSettings,
   type DonorSnapshot,
   type IssueOptions,
-  type ReceiptCampaignFacts,
   NO_CAMPAIGN,
   SERIAL_PAD,
   sharedCurrency,
@@ -33,35 +32,6 @@ export class ReceiptIssuanceService extends ReceiptsService {
     if (advantageCents < 0 || advantageCents >= amountCents) {
       throw new BadRequestError('The advantage must be smaller than the gift amount.');
     }
-  }
-
-  /**
-   * Campaign facts for a SET of covered gifts — the cumulative counterpart of
-   * {@link loadCampaignFacts}.
-   *
-   * `isElection` is true when ANY covered gift belongs to an election-kind campaign: one candidate
-   * gift on the document makes the regime's candidate rules apply to the whole document. Regimes
-   * whose candidate receipts are issued externally never reach here with one, because the gather
-   * query excluded those gifts.
-   *
-   * `electoralDistrict` is the covered election campaigns' seat only when they all agree on ONE
-   * name — two different seats cannot both be printed on a single receipt, so disagreement falls
-   * back to the workspace setting via {@link resolvedIssuerValue}, and to the missing-fields guard
-   * when that setting is blank, keeping the guard and the printed receipt in agreement. A campaign
-   * row that no longer exists contributes nothing, matching loadCampaignFacts' fallback.
-   */
-  private async cumulativeCampaignFacts(
-    trx: Transaction<Models>,
-    tenantId: string,
-    donations: Selectable<Models['donations']>[],
-  ): Promise<ReceiptCampaignFacts> {
-    const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id): id is string => id != null))];
-    if (campaignIds.length === 0) return NO_CAMPAIGN;
-    const campaigns = await this.relatedRepo.listCampaignKindsAndSeats(trx, tenantId, campaignIds);
-    const election = campaigns.filter((c) => c.kind === 'election');
-    if (election.length === 0) return NO_CAMPAIGN;
-    const seats = new Set(election.map((c) => c.seat_name?.trim()).filter((s): s is string => Boolean(s)));
-    return { isElection: true, electoralDistrict: seats.size === 1 ? ([...seats][0] ?? null) : null };
   }
 
   /**
@@ -308,7 +278,15 @@ export class ReceiptIssuanceService extends ReceiptsService {
       );
     }
     const spec = RECEIPT_REGIMES[regime];
-    const { donor, hasAddress } = await this.lookups.resolveDonor(tenantId, personId);
+    // Candidate-campaign gifts are excluded when the regime hands candidate receipting to the
+    // electoral authority (Ontario): a cumulative receipt covering them would put a second
+    // official receipt on money the authority receipts itself.
+    const excludeElectionGifts = spec.candidateIssuance === 'external';
+    const { donor, hasAddress } = await this.lookups.resolveDonorForGifts(tenantId, personId, () =>
+      this.getRepo().getUnreceiptedSucceededDonations(tenantId, personId, year, undefined, {
+        excludeElectionCampaignGifts: excludeElectionGifts,
+      }),
+    );
     if (!donor) throw new NotFoundError('Person not found');
     if (!hasAddress) {
       throw new PreconditionFailedError(
@@ -321,11 +299,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
       .execute(async (trx) => {
         const serial = await this.getRepo().nextSerial(trx, tenantId, torontoYear(new Date()));
         // After the counter lock: gather what is STILL un-receipted (racing issues serialized).
-        // Candidate-campaign gifts are excluded when the regime hands candidate receipting to the
-        // electoral authority (Ontario): a cumulative receipt covering them would put a second
-        // official receipt on money the authority receipts itself. Any throw below rolls the
-        // transaction back, which returns the serial taken above.
-        const excludeElectionGifts = spec.candidateIssuance === 'external';
+        // Any throw below rolls the transaction back, which returns the serial taken above.
         const donations = await this.getRepo().getUnreceiptedSucceededDonations(tenantId, personId, year, trx, {
           excludeElectionCampaignGifts: excludeElectionGifts,
         });
@@ -343,7 +317,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
         // regime's candidate extra fields required (British Columbia: electoral district and
         // polling day; federal: polling day), and the campaign's own seat answers the district
         // before the workspace setting does.
-        const campaign = await this.cumulativeCampaignFacts(trx, tenantId, donations);
+        const campaign = await this.lookups.cumulativeCampaignFacts(tenantId, donations, trx);
         const missing = this.settings.missingFields(settings, spec, campaign);
         if (missing.length > 0) {
           throw new PreconditionFailedError(

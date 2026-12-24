@@ -40,6 +40,14 @@ export const DB_TEST_LOCKS = {
   /** The `receipt_counters` table: counter-concurrency specs commit real transactions and read
    *  the counter globally, so they must not interleave with another file doing the same. */
   RECEIPT_COUNTERS: 81_400_002,
+  /** The due rows of `workflow_enrollments`, for specs that run `handleProcessDripWorkflows` against the
+   *  database. It takes the due enrollments of every workspace and passes over the ones another run
+   *  has locked, so in parallel one file's run would leave the other file's enrollment untouched. */
+  DUE_ENROLLMENTS: 81_400_003,
+  /** Workspaces and users whose deletion is due, for specs that run `performScheduledDeletions`. It
+   *  erases those of the whole database, so in parallel one file's run would erase the workspace that
+   *  another file is still filling. */
+  SCHEDULED_DELETIONS: 81_400_004,
 } as const;
 
 /** A spec file may sit behind a contended lock for as long as the other holder's whole run takes. */

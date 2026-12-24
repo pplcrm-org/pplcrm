@@ -5,18 +5,20 @@
   entityRoute="people"
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
+  [loadFailed]="loadFailed()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
   [sweepSentence]="sweepSentence()"
   (next)="nextPage()"
   (prev)="prevPage()"
+  (retry)="loadDuplicates()"
 >
-  @for (group of groups(); track group; let gIdx = $index) { @if (group.items.length === 2) {
+  @for (group of groups(); track group.groupKey; let gIdx = $index) { @if (group.items.length === 2) {
   <!-- Spec §9.3 Fig. 12 pair card: confidence chip, why-flagged sentence, side-by-side
            field grid with highlighted match rows, result preview, quiet/primary actions. -->
   @let left = group.items[0]!; @let right = group.items[1]!;
-  <div class="card bg-base-100 border border-base-300 shadow-xl overflow-hidden">
+  <div class="card pc-panel overflow-hidden">
     <div class="bg-base-200/50 px-6 py-4 border-b border-base-300 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <span
@@ -79,9 +81,33 @@
             <td></td>
           </tr>
           <tr>
+            <td class="text-xs text-base-content/50 uppercase tracking-wide">Secondary email</td>
+            <td>{{ left.email2 || '—' }}</td>
+            <td>{{ right.email2 || '—' }}</td>
+            <td></td>
+          </tr>
+          <tr>
             <td class="text-xs text-base-content/50 uppercase tracking-wide">Mobile</td>
             <td>{{ left.mobile || '—' }}</td>
             <td>{{ right.mobile || '—' }}</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="text-xs text-base-content/50 uppercase tracking-wide">Home phone</td>
+            <td>{{ left.home_phone || '—' }}</td>
+            <td>{{ right.home_phone || '—' }}</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="text-xs text-base-content/50 uppercase tracking-wide">Company</td>
+            <td>{{ left.company_name || '—' }}</td>
+            <td>{{ right.company_name || '—' }}</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="text-xs text-base-content/50 uppercase tracking-wide">Notes</td>
+            <td class="whitespace-pre-line align-top text-xs">{{ left.notes || '—' }}</td>
+            <td class="whitespace-pre-line align-top text-xs">{{ right.notes || '—' }}</td>
             <td></td>
           </tr>
           <tr>
@@ -148,9 +174,11 @@
     </div>
 
     @if (group.selectedTargetId && group.selectedSourceId) {
-    <div class="px-6 py-3 border-t border-base-300 bg-base-200/30 text-xs text-base-content/60">
-      <pc-icon name="information-circle" [size]="4" class="inline align-text-bottom mr-1"></pc-icon>
-      {{ resultPreview(group) }}
+    <div
+      class="flex items-start gap-1.5 px-6 py-3 border-t border-base-300 bg-base-200/30 text-xs text-base-content/70"
+    >
+      <pc-icon name="information-circle" [size]="4" class="shrink-0"></pc-icon>
+      <span>{{ resultPreview(group) }}</span>
     </div>
     }
   </div>
@@ -159,9 +187,7 @@
            same email) — the side-by-side pair card doesn't generalize past two records, so this
            keeps the prior N-way "keep/merge" card grid. Documented gap: no confidence chip / why
            -flagged sentence / field grid here yet. -->
-  <div
-    class="card bg-base-100 border border-base-300 shadow-xl overflow-hidden hover:border-primary/30 transition-all duration-200"
-  >
+  <div class="card pc-panel overflow-hidden">
     <div class="bg-base-200/50 px-6 py-4 border-b border-base-300 flex justify-between items-center">
       <div class="flex items-center gap-2">
         <span class="badge badge-warning badge-sm">Warning</span>

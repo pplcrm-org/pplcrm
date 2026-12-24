@@ -4,6 +4,8 @@ import { FormField } from '@angular/forms/signals';
 @Component({
   selector: 'pc-textarea',
   imports: [FormField],
+  // Block, so the vertical spacing a form puts between its fields also applies to this one.
+  host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-1 w-full">
       @if (label()) {

@@ -11,6 +11,7 @@ import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 
 import {
@@ -96,12 +97,10 @@ const DOOR_LABEL: Record<DoorStatus, string> = {
   not_yet: 'To walk',
 };
 
-const DOOR_FILTERS: { key: DoorFilter; label: string }[] = [
-  { key: 'all', label: 'All doors' },
-  { key: 'conversation', label: 'Talked' },
-  { key: 'attempted', label: 'Knocked, no answer' },
-  { key: 'not_yet', label: 'To walk' },
-];
+/** On a delivery turf a door that was not a talk is a sign or flyer left there, not an unanswered knock. */
+const DELIVERY_DOOR_LABEL: Record<DoorStatus, string> = { ...DOOR_LABEL, attempted: 'Visited' };
+
+const DOOR_FILTERS: readonly DoorFilter[] = ['all', 'conversation', 'attempted', 'not_yet'];
 
 /** A numbered pin fits two characters, so past 99 the number stays in the table only. */
 const MAX_PIN_LABEL = 99;
@@ -147,7 +146,12 @@ export class TurfDetailPage {
    *  silently bounce to the dashboard, so they get plain text instead (REVIEW7 D5). */
   protected readonly canOpenCampaign = computed(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
 
+  private readonly destroyRef = inject(DestroyRef);
+
   private readonly _loading = createLoadingGate();
+  /** Only the turf and the live block asked for last may land: the reader can open another turf meanwhile. */
+  private readonly loadGuard = createRequestGuard(this.destroyRef);
+  private readonly liveGuard = createRequestGuard(this.destroyRef);
   protected readonly loading = this._loading.visible;
 
   protected readonly detail = signal<TurfDetail | null>(null);
@@ -165,7 +169,8 @@ export class TurfDetailPage {
   protected readonly statusHint = TURF_STATUS_HINT;
   protected readonly modeLabel = TURF_MODE_LABELS;
   protected readonly modeTone = TURF_MODE_TONE;
-  protected readonly doorLabel = DOOR_LABEL;
+  protected readonly isDelivery = computed(() => this.detail()?.mode === 'delivery');
+  protected readonly doorLabel = computed(() => (this.isDelivery() ? DELIVERY_DOOR_LABEL : DOOR_LABEL));
 
   constructor() {
     effect(() => {
@@ -176,6 +181,7 @@ export class TurfDetailPage {
     // constructor throws NG0950. Re-runs when the id changes.
     effect(() => {
       this.id();
+      this.liveData.set(null);
       untracked(() => void this.load());
       untracked(() => void this.loadLive());
     });
@@ -185,7 +191,7 @@ export class TurfDetailPage {
     const liveTimer = setInterval(() => {
       if (!document.hidden) void this.loadLive();
     }, LIVE_POLL_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(liveTimer));
+    this.destroyRef.onDestroy(() => clearInterval(liveTimer));
 
     // The parent crumb is worded by the tenant's organization mode, matching the
     // sidebar entry and the route's own `data.breadcrumb` term — this trail overwrites
@@ -248,13 +254,18 @@ export class TurfDetailPage {
   /** The door filter row as pill tabs, each badged with its door count. */
   protected readonly doorFilterTabs = computed<PcTabOption[]>(() => {
     const counts = this.doorCounts();
-    return DOOR_FILTERS.map((f) => ({ id: f.key, label: f.label, badge: counts[f.key] }));
+    const labels = this.doorLabel();
+    return DOOR_FILTERS.map((key) => ({
+      id: key,
+      label: key === 'all' ? 'All doors' : labels[key],
+      badge: counts[key],
+    }));
   });
 
   /** Maps a door filter tab id back to its typed filter key. */
   protected selectDoorFilter(id: string): void {
-    const filter = DOOR_FILTERS.find((f) => f.key === id);
-    if (filter) this.doorFilter.set(filter.key);
+    const filter = DOOR_FILTERS.find((key) => key === id);
+    if (filter) this.doorFilter.set(filter);
   }
 
   /**
@@ -264,6 +275,7 @@ export class TurfDetailPage {
    */
   protected readonly markers = computed<PcMapMarker[]>(() => {
     const seq = this.walkSeq();
+    const labels = this.doorLabel();
     return (this.detail()?.doors ?? [])
       .filter((d) => d.lat != null && d.lng != null)
       .map((d) => {
@@ -272,8 +284,7 @@ export class TurfDetailPage {
         return {
           position: { lat: Number(d.lat), lng: Number(d.lng) },
           variant: DOOR_VARIANT[d.status],
-          tooltip:
-            n == null ? `${d.address} — ${DOOR_LABEL[d.status]}` : `${n} · ${d.address} — ${DOOR_LABEL[d.status]}`,
+          tooltip: n == null ? `${d.address} — ${labels[d.status]}` : `${n} · ${d.address} — ${labels[d.status]}`,
           ...(label === undefined ? {} : { label }),
           id: d.household_id,
         };
@@ -352,11 +363,13 @@ export class TurfDetailPage {
   private async loadLive(): Promise<void> {
     // Same admin/owner predicate the campaign link uses; the server refuses editors too.
     if (!this.canOpenCampaign()) return;
+    const isCurrent = this.liveGuard.begin();
     try {
-      this.liveData.set(await this.svc.getTurfLive(this.id()));
+      const live = await this.svc.getTurfLive(this.id());
+      if (isCurrent()) this.liveData.set(live);
     } catch {
       // Plan-gated or transient — the page simply shows no live block.
-      this.liveData.set(null);
+      if (isCurrent()) this.liveData.set(null);
     }
   }
 
@@ -383,11 +396,17 @@ export class TurfDetailPage {
   }
 
   protected async load(): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
+    const id = this.id();
     const end = this._loading.begin();
     this.loadFailure.set(null);
     try {
-      this.detail.set(await this.svc.getTurfDetail(this.id()));
+      const detail = await this.svc.getTurfDetail(id);
+      if (isCurrent()) this.detail.set(detail);
     } catch (err) {
+      if (!isCurrent()) return;
+      // A failed reload keeps this turf on screen; another turf must not stand under this address.
+      if (this.detail()?.id !== id) this.detail.set(null);
       this.loadFailure.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'failed');
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf.'));
     } finally {
@@ -449,7 +468,7 @@ export class TurfDetailPage {
 
     const end = this._loading.begin();
     try {
-      const res = await this.svc.refreshFromList(this.id());
+      const res = await this.svc.refreshFromList(detail.id);
       this.alerts.showSuccess(
         isDelivery || !listName ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res),
       );
@@ -478,7 +497,7 @@ export class TurfDetailPage {
 
     const end = this._loading.begin();
     try {
-      await this.svc.updateTurf(this.id(), { name: intent.name });
+      await this.svc.updateTurf(d.id, { name: intent.name });
       this.alerts.showSuccess(renameResultMessage(d.name, intent.name));
       await this.load();
     } catch (err) {
@@ -498,7 +517,7 @@ export class TurfDetailPage {
     });
     if (!ok) return;
     try {
-      await this.svc.retire(this.id());
+      await this.svc.retire(d.id);
       this.alerts.showSuccess('Turf retired.');
       await this.router.navigate(['/canvassing']);
     } catch (err) {

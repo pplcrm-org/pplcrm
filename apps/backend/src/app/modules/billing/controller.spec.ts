@@ -252,10 +252,10 @@ describe('BillingController.processWebhookEvent — subscription_quantity persis
     expect(tenant.subscription_interval).toBe('month');
   });
 
-  it('downgrades the billed quantity on invoice.paid when the emailable count has dropped', async () => {
-    // Grassroots bracket 5 tops out at 15,000 — with zero emailable persons seeded, the current
-    // bracket resolves to 1, which is below the billed quantity of 5, so invoice.paid (proof
-    // we've crossed a cycle boundary) should reconcile the billed quantity down to 1.
+  it('keeps the paid quantity on invoice.paid when the emailable count has dropped', async () => {
+    // M1:FIN-01. Nobody is seeded, so the list needs bracket 1. The invoice just paid was for bracket
+    // 5: lowering the size here came after the charge and took away what it paid for. The daily usage
+    // check lowers the size shortly before the next renewal instead (renewal-size.spec.ts).
     ({ tenantId, customerId } = await seedBillingTenant(db, { subscription_quantity: 5 }));
     stripeSubscriptionsRetrieve.mockResolvedValue({
       items: { data: [{ id: 'si_1', quantity: 5 }] },
@@ -274,12 +274,9 @@ describe('BillingController.processWebhookEvent — subscription_quantity persis
       },
     } as any);
 
-    expect(stripeSubscriptionsUpdate).toHaveBeenCalledWith('sub_' + tenantId, {
-      items: [{ id: 'si_1', quantity: 1 }],
-      proration_behavior: 'none',
-    });
+    expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
     const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
-    expect(tenant.subscription_quantity).toBe(1);
+    expect(tenant.subscription_quantity).toBe(5);
   });
 
   it('does not sync on invoice.paid when the billed quantity is already at (or below) the current bracket', async () => {
@@ -419,6 +416,20 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
     await syncSubscriptionQuantity(tenantId, 3);
 
     expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
+  });
+
+  // money2-4: callers tell the workspace it was charged only when this is true.
+  it('reports whether the subscription is now at the requested quantity', async () => {
+    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
+    expect(await syncSubscriptionQuantity(tenantId, 3)).toBe(true);
+    expect(await syncSubscriptionQuantity(tenantId, 6)).toBe(true);
+
+    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [] } });
+    expect(await syncSubscriptionQuantity(tenantId, 7)).toBe(false);
+
+    await db.updateTable('tenants').set({ stripe_subscription_id: null }).where('id', '=', tenantId).execute();
+    expect(await syncSubscriptionQuantity(tenantId, 7)).toBe(false);
+    expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('calls subscriptions.update when the quantity differs, and writes the column optimistically', async () => {

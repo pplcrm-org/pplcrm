@@ -17,6 +17,7 @@ import { PersonsService } from '../../modules/persons/services/persons.service';
 import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
+import { runImportEmailVerification } from './import-verification';
 import { handleImportCsvJob } from './import.handlers';
 
 /**
@@ -252,21 +253,43 @@ describe('handleImportCsvJob', () => {
     expect(statuses()).not.toContain('completed');
   });
 
-  it('marks the import failed with a plain message when the blob cannot be read', async () => {
-    vi.spyOn(StorageService.prototype, 'downloadStream').mockImplementation(async () => ({
-      stream: new Readable({
-        read() {
-          this.destroy(new Error('storage exploded'));
-        },
-      }),
-      contentLength: null,
-    }));
+  it('marks the import failed with a plain message when the file is not a readable CSV', async () => {
+    mockCsvBlob('First\n"never closed');
 
     await handleImportCsvJob(csvPayload(), makeScriptedDb());
 
     expect(personsSpy).not.toHaveBeenCalled();
     const failure = updateRows().find((row) => row['status'] === 'failed');
     expect(String(failure?.['error_message'])).toMatch(/could not be read as a CSV/);
+  });
+
+  // J1:BG-4: the storage service failing for a moment was reported as an unreadable file, and the
+  // job ended normally, so the import was never tried again.
+  describe('when the file cannot be downloaded for a moment', () => {
+    it('leaves the import to be tried again when the download does not start', async () => {
+      vi.spyOn(StorageService.prototype, 'downloadStream').mockRejectedValue(new Error('read ECONNRESET'));
+
+      await expect(handleImportCsvJob(csvPayload(), makeScriptedDb())).rejects.toThrow('read ECONNRESET');
+
+      expect(statuses()).toEqual(['processing']);
+    });
+
+    it('leaves the import to be tried again when the download stops halfway', async () => {
+      vi.spyOn(StorageService.prototype, 'downloadStream').mockImplementation(async () => ({
+        stream: Readable.from(
+          (async function* () {
+            yield Buffer.from(`First,Email\n${'Ada,ada@example.com\n'.repeat(5000)}`);
+            throw new Error('storage exploded');
+          })(),
+        ),
+        contentLength: null,
+      }));
+
+      await expect(handleImportCsvJob(csvPayload(), makeScriptedDb())).rejects.toThrow('storage exploded');
+
+      expect(personsSpy).not.toHaveBeenCalled();
+      expect(statuses()).toEqual(['processing']);
+    });
   });
 
   it('does nothing when the import already completed (re-delivered job)', async () => {
@@ -307,6 +330,53 @@ describe('handleImportCsvJob', () => {
     expect(capturedSkipped).toBe(0);
     expect(capturedOptions.clientSkipReasons).toBeUndefined();
     expect(statuses()[statuses().length - 1]).toBe('completed');
+  });
+
+  describe('which rows get their email check (records-6)', () => {
+    const FOUR_ROWS =
+      'First,Email\nAda,ada@example.com\nBob,bob@example.com\nCyd,cyd@example.com\nDee,dee@example.com\n';
+    const verifyMock = vi.mocked(runImportEmailVerification);
+
+    beforeEach(() => {
+      verifyMock.mockClear();
+      mockCsvBlob(FOUR_ROWS);
+    });
+
+    const checked = (): unknown[] => (verifyMock.mock.calls[0]?.[2] ?? []).map((row) => row.email);
+    const resumeAt = (processed: number, verified: number): Kysely<Models> =>
+      makeScriptedDb([
+        { status: 'processing', processed_row_offset: processed, verified_row_offset: verified, row_count: 4 },
+      ]);
+
+    it('includes the rows an interrupted run saved but never checked', async () => {
+      await handleImportCsvJob(csvPayload(), resumeAt(2, 0));
+
+      expect(capturedRows.map((row) => row['email'])).toEqual(['cyd@example.com', 'dee@example.com']);
+      expect(checked()).toEqual(['ada@example.com', 'bob@example.com', 'cyd@example.com', 'dee@example.com']);
+      expect(verifyMock.mock.calls[0]?.[1]).toMatchObject({ verified_through_row: 4 });
+    });
+
+    it('leaves out the rows an earlier run already checked', async () => {
+      await handleImportCsvJob(csvPayload(), resumeAt(2, 2));
+
+      expect(checked()).toEqual(['cyd@example.com', 'dee@example.com']);
+      expect(verifyMock.mock.calls[0]?.[1]).toMatchObject({ verified_through_row: 4 });
+    });
+
+    it('checks every row when the run stopped after the last row and before the check', async () => {
+      await handleImportCsvJob(csvPayload(), resumeAt(4, 0));
+
+      expect(capturedRows).toEqual([]);
+      expect(checked()).toHaveLength(4);
+      expect(statuses()[statuses().length - 1]).toBe('completed');
+    });
+
+    it('stops at the last row this run consumed, not at the end of the file', async () => {
+      await handleImportCsvJob(csvPayload(), resumeAt(1, 0), { rowsPerRun: 2 });
+
+      expect(checked()).toEqual(['ada@example.com', 'bob@example.com', 'cyd@example.com']);
+      expect(verifyMock.mock.calls[0]?.[1]).toMatchObject({ verified_through_row: 3 });
+    });
   });
 
   it('stops at the per-run row budget and enqueues a continuation job instead of completing', async () => {

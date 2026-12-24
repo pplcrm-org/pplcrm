@@ -16,6 +16,9 @@ import { DeliveriesController } from './controller';
 
 const controller = new DeliveriesController();
 
+/** Which campaign's requests to count; every campaign the caller can see when absent. */
+const CampaignScopeObj = z.object({ campaignId: idSchema.optional() }).optional();
+
 // FEATURE_MATRIX plan gate: deliveries are Movement-only; mutations below are blocked on lower plans.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('deliveries'));
 
@@ -24,8 +27,12 @@ export const DeliveriesRouter = router({
   getAllRequests: authProcedure
     .input(getAllOptions.optional())
     .query(({ ctx, input }) => controller.getAllRequests(ctx.auth.tenant_id, input)),
-  getRequestCounts: authProcedure.query(({ ctx }) => controller.getRequestCounts(ctx.auth.tenant_id)),
-  getReadyCount: authProcedure.query(({ ctx }) => controller.getReadyCount(ctx.auth.tenant_id)),
+  getRequestCounts: authProcedure
+    .input(CampaignScopeObj)
+    .query(({ ctx, input }) => controller.getRequestCounts(ctx.auth.tenant_id, input)),
+  getReadyCount: authProcedure
+    .input(CampaignScopeObj)
+    .query(({ ctx, input }) => controller.getReadyCount(ctx.auth.tenant_id, input)),
   getSignStatus: authProcedure
     .input(GetSignStatusObj)
     .query(({ ctx, input }) => controller.getSignStatus(ctx.auth, input)),

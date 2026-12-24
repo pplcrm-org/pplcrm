@@ -52,8 +52,8 @@ export class TeamsService extends AbstractAPIService<'teams', UpdateTeamType> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getById(id: string): Promise<TeamDetail> {
-    return this.api.teams.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }): Promise<TeamDetail> {
+    return context ? this.api.teams.getById.query(id, { context }) : this.api.teams.getById.query(id);
   }
 
   public getTags(_id: string) {

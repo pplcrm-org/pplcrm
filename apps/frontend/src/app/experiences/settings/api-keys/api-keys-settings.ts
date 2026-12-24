@@ -42,7 +42,7 @@ const MAX_KEYS = 2;
         <!-- A new key is shown once, so it must appear even when reading the key list fails. -->
         @if (keys().length || newKey()) {
           @for (key of keys(); track key.slot) {
-            <div class="rounded-box border-base-300 bg-base-100 border p-5">
+            <div class="pc-panel p-5">
               <div class="flex items-start justify-between gap-4">
                 <div class="min-w-0">
                   <div class="text-xs font-medium opacity-60">Key {{ key.slot }}</div>

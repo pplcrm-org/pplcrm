@@ -125,16 +125,6 @@ export class PasskeysRepo extends BaseRepository<'passkeys'> {
   }
 
   /** The account a passkey belongs to, read during sign-in after the passkey itself was checked. */
-  /** Signing in cancels a scheduled deletion of the account, as the deletion email promises. */
-  public async cancelScheduledDeletion(input: { user_id: string; tenant_id: string }): Promise<void> {
-    await this.db
-      .updateTable('authusers')
-      .set({ deletion_scheduled_at: null })
-      .where('id', '=', input.user_id)
-      .where('tenant_id', '=', input.tenant_id)
-      .execute();
-  }
-
   public findSignInUserById(userId: string): Promise<PasskeySignInUser | undefined> {
     return this.db
       .selectFrom('authusers')

@@ -4,6 +4,7 @@ import {
   UpdateFormObj,
   UpdateWebFormObj,
   getAllOptions,
+  idSchema,
 } from '../../../../../../libs/common/src';
 import { z } from 'zod';
 
@@ -38,7 +39,9 @@ export const WebFormsRouter = router({
     .mutation(({ input }) => webForms.confirmSubscription(input.token)),
 
   // --- North Star "living funnel" lifecycle (new Forms experience) ---
-  list: authProcedure.query(({ ctx }) => webForms.listForms(ctx.auth.tenant_id)),
+  list: authProcedure
+    .input(z.object({ campaignId: idSchema.optional() }).optional())
+    .query(({ input, ctx }) => webForms.listForms(ctx.auth.tenant_id, input)),
   getForEdit: authProcedure
     .input(z.string().uuid())
     .query(({ input, ctx }) => webForms.getFormForEdit(input, ctx.auth.tenant_id)),

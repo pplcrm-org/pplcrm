@@ -1,4 +1,4 @@
-import { sanitizeHtml } from './sanitize-util';
+import { sanitizeEmailDocument } from './sanitize-util';
 
 /**
  * Pure, I/O-free render transforms applied to newsletter content at send time. Kept side-effect free
@@ -97,10 +97,11 @@ export function injectPreheader(html: string, previewText: string | null | undef
  * sent from the tenant's own verified, DKIM-signed domain to its whole audience.
  *
  * Sanitizing before the other transforms means they only ever operate on markup that has
- * already survived the allow-list.
+ * already survived the allow-list. The result is always a fragment, never an <html> document: the
+ * preheader goes before it and the footer after it.
  */
 export function renderNewsletterHtml(html: string, options: { baseUrl: string; previewText?: string | null }): string {
-  let out = sanitizeHtml(html);
+  let out = sanitizeEmailDocument(html);
   out = stripEditorBlockData(out);
   out = rewriteRelativeImageUrls(out, options.baseUrl);
   out = injectPreheader(out, options.previewText);
@@ -216,15 +217,15 @@ export function markTextTokens(content: string): string {
  * Builds the SendGrid substitution map for one recipient: token -> resolved, HTML-escaped value, and
  * the same token as renamed by `markTextTokens` -> the value as plain text.
  * A field with no value uses the token's "|fallback" text (or "" when none). Unknown fields also
- * fall back, so no raw "{Field}" ever ships to a recipient.
+ * fall back, so no raw "{Field}" ever ships to a recipient. The HTML fallback is not escaped again: it
+ * is part of the author's HTML, which the sanitizer has already escaped.
  */
 export function resolveMergeSubstitutions(tokens: MergeToken[], recipient: MergeRecipient): Record<string, string> {
   const out: Record<string, string> = {};
   for (const t of tokens) {
     const value = mergeFieldValue(t.field, recipient);
-    const resolved = value != null && value !== '' ? value : t.fallback;
-    out[t.token] = escapeHtml(resolved);
-    out[textToken(t.token)] = singleLine(resolved);
+    out[t.token] = value ? escapeHtml(value) : t.fallback;
+    out[textToken(t.token)] = singleLine(value || t.fallback);
   }
   return out;
 }

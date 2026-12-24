@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { claimReloadForStaleBundle, isStaleBundleError } from './stale-bundle';
+import { documentLocation } from './session-end';
+import { claimReloadForStaleBundle, isStaleBundleError, loadPageOfStaleBundle } from './stale-bundle';
 
 describe('isStaleBundleError', () => {
   it.each([
@@ -63,5 +64,44 @@ describe('claimReloadForStaleBundle', () => {
       throw new DOMException('denied');
     });
     expect(claimReloadForStaleBundle()).toBe(false);
+  });
+});
+
+describe('loadPageOfStaleBundle', () => {
+  const missing = new TypeError('Failed to fetch dynamically imported module: /chunk-a.js');
+  let assign: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    assign = vi.spyOn(documentLocation, 'assign').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    vi.restoreAllMocks();
+  });
+
+  it('loads the address as a new document, once inside the cooldown', () => {
+    loadPageOfStaleBundle({ error: missing, url: '/people' });
+    loadPageOfStaleBundle({ error: missing, url: '/tasks' });
+    expect(assign.mock.calls).toEqual([['/people']]);
+  });
+
+  it('leaves another error alone', () => {
+    loadPageOfStaleBundle({ error: new Error('no data'), url: '/people' });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  // F4:SHR-8. After a failed Back the router moves the browser forward again, and that move cancels
+  // a page load that has begun.
+  it('starts loading again when the browser moves through its history before the page has gone', () => {
+    loadPageOfStaleBundle({ error: missing, url: '/people' });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(assign.mock.calls).toEqual([['/people'], ['/people']]);
+
+    // The browser asks before it leaves a form with changes. After "Cancel" there, Back is Back again.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(assign).toHaveBeenCalledTimes(2);
   });
 });

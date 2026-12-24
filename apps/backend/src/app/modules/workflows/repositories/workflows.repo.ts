@@ -1,5 +1,6 @@
 import type { Kysely, ReferenceExpression, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
+import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -44,7 +45,7 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
           );
         })
         .$if(!!filterModel['name']?.['value'], (q) =>
-          q.where('workflows.name', 'ilike', `%${filterModel['name']?.['value']}%`),
+          q.where('workflows.name', 'ilike', `%${escapeLike(String(filterModel['name']?.['value']))}%`),
         )
         .$if(!!filterModel['status']?.['value'], (q) =>
           q.where('workflows.status', '=', filterModel['status']?.['value']),
@@ -133,8 +134,12 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       .executeTakeFirst();
   }
 
-  /** The id of one workflow, read on the given transaction; undefined when it is not in the tenant. */
-  public findWorkflowId(
+  /**
+   * Locks one workflow until the transaction ends; undefined when it is not in the tenant. A second
+   * save of its steps waits, and so does the automation job (it takes a shared lock). New enrollments
+   * and runs, which only refer to the row, do not wait.
+   */
+  public lockWorkflow(
     input: { tenant_id: string; id: string },
     trx: Transaction<Models>,
   ): Promise<Pick<WorkflowRow, 'id'> | undefined> {
@@ -143,6 +148,7 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .forNoKeyUpdate()
       .executeTakeFirst();
   }
 
@@ -188,9 +194,15 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
   /**
    * The active workflows a trigger starts. With a trigger target, the workflows that name that
    * target and the workflows that name none; without one, only the workflows that name none.
+   * `except_workflow_id` is left out: the automation whose own step caused the event.
    */
   public findActiveWorkflowsForTrigger(
-    input: { tenant_id: string; trigger_type: string; trigger_event_id: string | null | undefined },
+    input: {
+      tenant_id: string;
+      trigger_type: string;
+      trigger_event_id: string | null | undefined;
+      except_workflow_id?: string;
+    },
     trx?: Transaction<Models> | Kysely<Models>,
   ): Promise<Pick<WorkflowRow, 'id' | 'name' | 'conditions'>[]> {
     const db = trx || this.db;
@@ -209,21 +221,23 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
     } else {
       query = query.where('trigger_event_id', 'is', null);
     }
+    if (input.except_workflow_id) query = query.where('id', '!=', input.except_workflow_id);
 
     return query.execute();
   }
 
   /** Queues `trigger_tag_added` jobs for these people, at most TAG_ADDED_JOB_SIZE in each. */
   public async queueTagAddedJobs(
-    input: { tenant_id: string; tag_id: string; tag_name: string; personIds: string[] },
+    input: { tenant_id: string; tag_id: string; tag_name: string; personIds: string[]; by_workflow_id?: string },
     db: Transaction<Models> | Kysely<Models>,
   ): Promise<void> {
-    const { tenant_id, tag_id, tag_name, personIds } = input;
+    const { tenant_id, tag_id, tag_name, personIds, by_workflow_id } = input;
     const payloads: JobPayloadOf<'trigger_tag_added'>[] = [];
     for (let i = 0; i < personIds.length; i += TAG_ADDED_JOB_SIZE) {
       payloads.push({
         type: 'trigger_tag_added',
         tenant_id,
+        by_workflow_id,
         pairs: personIds.slice(i, i + TAG_ADDED_JOB_SIZE).map((person_id) => ({ person_id, tag_id, tag_name })),
       });
     }

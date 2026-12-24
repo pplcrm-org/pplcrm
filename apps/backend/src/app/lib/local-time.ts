@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE, isValidTimeZone } from '@common';
+import { timeZoneShortName, workspaceTimeZone } from '@common';
 import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
@@ -51,15 +51,6 @@ function wallClockIn(instant: Date, timeZone: string): WallClock {
 }
 
 /**
- * A named zone, or the default one. A bare offset such as "+05:30" is refused although Intl accepts
- * it: it has no daylight saving time, and the settings page only offers named zones.
- */
-function safeZone(timeZone: string | null | undefined): string {
-  const named = isValidTimeZone(timeZone) && !/^[+-]/.test(String(timeZone));
-  return named ? String(timeZone) : DEFAULT_TIMEZONE;
-}
-
-/**
  * The UTC instant at which the wall clock in `timeZone` reads `hour`:00 on the local calendar date of
  * `now`. Right on the days the clocks change too: the offset is looked up at the answer, not at `now`.
  */
@@ -67,7 +58,7 @@ export function localHourTodayUtc(now: Date, timeZone: string | null | undefined
   const { year, month, day } = localDateIn(now, timeZone);
   return hour === 0
     ? localDateStartUtc(year, month, day, timeZone)
-    : wallClockToUtc(Date.UTC(year, month - 1, day, hour), safeZone(timeZone));
+    : wallClockToUtc(Date.UTC(year, month - 1, day, hour), workspaceTimeZone(timeZone));
 }
 
 /** The UTC instant at which today began in `timeZone`. */
@@ -84,7 +75,7 @@ export interface LocalDate {
 
 /** The calendar date it is in `timeZone` at `instant`. */
 export function localDateIn(instant: Date, timeZone: string | null | undefined): LocalDate {
-  const { year, month, day } = wallClockIn(instant, safeZone(timeZone));
+  const { year, month, day } = wallClockIn(instant, workspaceTimeZone(timeZone));
   return { year, month, day };
 }
 
@@ -98,7 +89,7 @@ export function localDateIn(instant: Date, timeZone: string | null | undefined):
 export function localDayAndHourReader(
   timeZone: string | null | undefined,
 ): (instant: Date) => { day: string; hour: number } {
-  const read = wallClockReader(safeZone(timeZone));
+  const read = wallClockReader(workspaceTimeZone(timeZone));
   return (instant) => {
     const { year, month, day, hour } = read(instant);
     const pad = (n: number, width: number): string => String(n).padStart(width, '0');
@@ -126,7 +117,7 @@ function offsetMsAt(instant: Date, zone: string): number {
  * date.)
  */
 export function localDateStartUtc(year: number, month: number, day: number, timeZone: string | null | undefined): Date {
-  return wallClockToUtc(Date.UTC(year, month - 1, day), safeZone(timeZone));
+  return wallClockToUtc(Date.UTC(year, month - 1, day), workspaceTimeZone(timeZone));
 }
 
 /**
@@ -159,7 +150,7 @@ export async function loadTenantTimeZone(db: Kysely<Models>, tenantId: string): 
     .executeTakeFirst();
   // The value is a JSON string; tolerate one that still carries its quotes.
   const raw = typeof row?.value === 'string' ? row.value.replace(/^"+|"+$/g, '') : null;
-  return safeZone(raw);
+  return workspaceTimeZone(raw);
 }
 
 /** The pieces of one instant as a person in `zone` reads them, in English. */
@@ -187,17 +178,10 @@ function zonedText(instant: Date, zone: string): ZonedText {
   }).formatToParts(instant);
   const read = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? '';
 
-  // The zone name is read in Canadian English, which has abbreviations for every Canadian zone
-  // ("NST" for Newfoundland, where US English prints "GMT-3:30").
-  const zoneName =
-    new Intl.DateTimeFormat('en-CA', { timeZone: zone, timeZoneName: 'short' })
-      .formatToParts(instant)
-      .find((p) => p.type === 'timeZoneName')?.value ?? zone;
-
   return {
     date: `${read('weekday')}, ${read('month')} ${read('day')}, ${read('year')}`,
     time: `${read('hour')}:${read('minute')} ${read('dayPeriod')}`,
-    zoneName,
+    zoneName: timeZoneShortName(instant, zone),
   };
 }
 
@@ -208,7 +192,7 @@ function zonedText(instant: Date, zone: string): ZonedText {
  * DEFAULT_TIMEZONE.
  */
 export function formatZonedDate(instant: Date, timeZone: string | null | undefined): string {
-  return zonedText(instant, safeZone(timeZone)).date;
+  return zonedText(instant, workspaceTimeZone(timeZone)).date;
 }
 
 /**
@@ -219,7 +203,7 @@ export function formatZonedDate(instant: Date, timeZone: string | null | undefin
  * "EDT" in summer) because Intl derives it from the instant, not from a fixed offset.
  */
 export function formatZonedDateTime(instant: Date, timeZone: string | null | undefined): string {
-  const text = zonedText(instant, safeZone(timeZone));
+  const text = zonedText(instant, workspaceTimeZone(timeZone));
   return `${text.date}, ${text.time} ${text.zoneName}`;
 }
 
@@ -231,7 +215,7 @@ export function formatZonedDateTime(instant: Date, timeZone: string | null | und
  * written in full when the clocks change between them, so each time keeps its own zone name.
  */
 export function formatZonedDateTimeRange(start: Date, end: Date, timeZone: string | null | undefined): string {
-  const zone = safeZone(timeZone);
+  const zone = workspaceTimeZone(timeZone);
   const from = zonedText(start, zone);
   const to = zonedText(end, zone);
   if (from.date === to.date && from.zoneName === to.zoneName) {

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -7,8 +7,10 @@ import { Icon as PcIcon } from '@icons/icon';
 import { CompanyInputObj } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { CompaniesService } from '../services/companies-service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
@@ -16,25 +18,48 @@ import { StatusBadge as PcStatusBadge } from '@uxcommon/components/status-badge/
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  website: '',
+  industry: '',
+  email: '',
+  phone: '',
+  notes: '',
+};
+
 @Component({
   selector: 'pc-company-form',
   imports: [PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
   templateUrl: './company-form.html',
 })
-export class CompanyForm implements OnInit {
+export class CompanyForm {
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly recordLists = inject(RecordListsService);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
 
   private readonly _loading = createLoadingGate();
+  private readonly requestGuard = createRequestGuard(inject(DestroyRef));
+  private readonly lookupGuard = createRequestGuard(inject(DestroyRef));
+  private readonly nameCheckGuard = createRequestGuard(inject(DestroyRef));
 
   /** Disables Save immediately on click — the loading gate stays false for its first
    *  300ms by design, which would leave a double-click window. */
   protected readonly saving = signal(false);
 
   protected readonly company = signal<any | null>(null);
+  /**
+   * The stored company this form shows, and the only one it may change. The router keeps the form when
+   * the address changes to another company, so the address can already name one that has not loaded.
+   */
+  private readonly recordId = computed<string | null>(() => {
+    const id: unknown = this.company()?.id;
+    return id == null ? null : String(id);
+  });
+  protected readonly loadFailed = signal(false);
 
   /** People employed here — feeds the Overview rail (§7). */
   protected readonly employeeCount = signal(0);
@@ -61,18 +86,10 @@ export class CompanyForm implements OnInit {
         { label: 'Edit' },
       ];
     }
-    return [companies, { label: 'New company' }];
+    return [companies, { label: this.isNewMode() ? 'New company' : 'Edit company' }];
   });
 
-  protected readonly payload = signal({
-    name: '',
-    description: '',
-    website: '',
-    industry: '',
-    email: '',
-    phone: '',
-    notes: '',
-  });
+  protected readonly payload = signal({ ...EMPTY_FORM });
 
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, CompanyInputObj);
@@ -83,6 +100,8 @@ export class CompanyForm implements OnInit {
 
   public mode = input<'new' | 'edit'>('edit');
   protected readonly isNewMode = computed(() => this.mode() === 'new' || !this.id());
+  /** The address names a company that is not in the form yet. */
+  protected readonly waitingForRecord = computed(() => !!this.id() && !this.company());
 
   /** True while an add-time Google lookup is in flight (shows an inline hint). */
   protected readonly lookingUp = signal(false);
@@ -93,12 +112,26 @@ export class CompanyForm implements OnInit {
 
   private static readonly MIN_LOOKUP_NAME_LENGTH = 2;
 
-  public ngOnInit(): void {
-    void this.loadOnInit();
+  constructor() {
+    effect(() => {
+      this.id();
+      void untracked(() => this.loadOnInit());
+    });
   }
 
-  private async loadOnInit(): Promise<void> {
-    await this.loadCompany();
+  /** Runs for the first company and again for every other company the address changes to. */
+  protected async loadOnInit(): Promise<void> {
+    const isCurrent = this.requestGuard.begin();
+    this.company.set(null);
+    this.loadFailed.set(false);
+    this.employeeCount.set(0);
+    this.nameCheckGuard.begin();
+    this.duplicateName.set(false);
+    this.payload.set({ ...EMPTY_FORM });
+    this.form().reset();
+
+    const id = this.id();
+    if (id) await this.loadCompany(id, isCurrent);
     if (this.isNewMode()) {
       const state = window.history.state;
       if (state && state.cloneData) {
@@ -116,31 +149,28 @@ export class CompanyForm implements OnInit {
     }
   }
 
-  private async loadCompany() {
-    if (!this.id()) return;
+  private async loadCompany(id: string, isCurrent: () => boolean): Promise<void> {
     const end = this._loading.begin();
     try {
-      const data = await this.companiesSvc.getById(this.id()!);
+      const data = await this.companiesSvc.getById(id);
+      if (!isCurrent()) return;
+      if (!data) throw new Error('The server sent no company');
       this.company.set(data);
-      if (data) {
-        this.payload.set({
-          name: data.name ?? '',
-          description: data.description ?? '',
-          website: data.website ?? '',
-          industry: data.industry ?? '',
-          email: data.email ?? '',
-          phone: data.phone ?? '',
-          notes: data.notes ?? '',
-        });
-        this.form().reset();
-      }
-      try {
-        this.employeeCount.set(await this.personsSvc.countByCompanyId(this.id()!));
-      } catch {
-        this.employeeCount.set(0);
-      }
+      this.payload.set({
+        name: data.name ?? '',
+        description: data.description ?? '',
+        website: data.website ?? '',
+        industry: data.industry ?? '',
+        email: data.email ?? '',
+        phone: data.phone ?? '',
+        notes: data.notes ?? '',
+      });
+      this.form().reset();
+      const employees = await this.personsSvc.countByCompanyId(id).catch(() => 0);
+      if (isCurrent()) this.employeeCount.set(employees);
     } catch (err) {
       console.error('Failed to load company details:', err);
+      if (isCurrent()) this.loadFailed.set(true);
     } finally {
       end();
     }
@@ -156,6 +186,7 @@ export class CompanyForm implements OnInit {
   protected onNameBlur(): void {
     const name = this.payload().name.trim();
     if (name.length < CompanyForm.MIN_LOOKUP_NAME_LENGTH) {
+      this.nameCheckGuard.begin();
       this.duplicateName.set(false);
       return;
     }
@@ -168,10 +199,12 @@ export class CompanyForm implements OnInit {
 
   /** Advisory duplicate-name check — updates the hint, never blocks saving. */
   private async checkDuplicateName(name: string): Promise<void> {
+    const isCurrent = this.nameCheckGuard.begin();
     try {
       const exists = await this.companiesSvc.checkNameExists(name, this.id());
-      this.duplicateName.set(exists);
+      if (isCurrent()) this.duplicateName.set(exists);
     } catch (err) {
+      if (!isCurrent()) return;
       // Best-effort: a failed check just hides the hint, never blocks the form.
       console.error('Duplicate company-name check failed:', err);
       this.duplicateName.set(false);
@@ -182,10 +215,17 @@ export class CompanyForm implements OnInit {
     if (name === this.lastLookedUpName) return;
     this.lastLookedUpName = name;
 
+    const isCurrent = this.lookupGuard.begin();
     this.lookingUp.set(true);
     try {
       const result = await this.companiesSvc.lookupEnrichment(name);
+      if (!isCurrent()) return;
       const current = this.payload();
+      if (current.name.trim() !== name) {
+        // An answer about another company. The name may be typed again, and is then looked up again.
+        this.lastLookedUpName = '';
+        return;
+      }
       const next = { ...current };
       const filled: string[] = [];
       if (!current.website.trim() && result.website) {
@@ -212,14 +252,15 @@ export class CompanyForm implements OnInit {
       // Best-effort only: never block adding a company on a Google lookup.
       console.error('Google company lookup failed:', err);
     } finally {
-      this.lookingUp.set(false);
+      if (isCurrent()) this.lookingUp.set(false);
     }
   }
 
   protected async deleteCompany() {
-    if (!this.id()) return;
+    const id = this.recordId();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Company',
+      title: 'Delete company',
       message: 'Are you sure you want to delete this company? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -227,10 +268,10 @@ export class CompanyForm implements OnInit {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.companiesSvc.delete(this.id()!);
-      this.companiesSvc.triggerRefresh();
+      await this.companiesSvc.delete(id);
+      this.recordLists.reload('companies');
       this.alertSvc.showSuccess('Company deleted');
-      await this.router.navigate(['/companies']);
+      if (this.recordId() === id) await this.router.navigate(['/companies']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -254,13 +295,18 @@ export class CompanyForm implements OnInit {
     );
   }
 
-  protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
+  protected async save(done?: (() => unknown) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) {
       done.preventDefault();
     }
     if (this.saving()) return false;
+    // Every field is sent, so saving a form that was never filled in would erase the record.
+    if (this.waitingForRecord()) {
+      this.alertSvc.showError('This company has not loaded, so nothing was saved. Reload the page and try again.');
+      return false;
+    }
     const raw = this.payload();
-    const editing = this.id();
+    const editing = this.recordId();
 
     this.saving.set(true);
     const end = this._loading.begin();
@@ -270,8 +316,10 @@ export class CompanyForm implements OnInit {
       } else {
         await this.companiesSvc.add(raw);
       }
-      this.companiesSvc.triggerRefresh();
+      this.recordLists.reload('companies');
       this.alertSvc.showSuccess(editing ? 'Company updated.' : 'Company added.');
+      // The form can show another company by now: it stays open, with what was typed for that one.
+      if (this.recordId() !== editing) return true;
       // Mark the form pristine so the deactivate guard doesn't prompt
       // "Leave without saving?" on the post-save navigation.
       this.form().reset();

@@ -185,6 +185,12 @@ export const SidebarItems: ISidebarItem[] = [
         shortcut: 'f',
       },
       {
+        name: 'Events & shifts',
+        route: '/events',
+        icon: 'file-calendar',
+        shortcut: 'e',
+      },
+      {
         name: 'Donations',
         termKey: 'nav.donations',
         moduleId: 'donations',

@@ -1,17 +1,23 @@
 import { ImportsRepo } from '../../imports/repositories/imports.repo';
-import { sql } from 'kysely';
+import { sql, type Transaction } from 'kysely';
+
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export class ExportsRepo {
   public readonly db = new ImportsRepo().db;
 
-  public async create(row: {
-    tenant_id: string;
-    user_id: string;
-    entity: string;
-    file_name: string;
-    columns: string[] | null;
-  }) {
-    return this.db
+  /** Store a waiting export. Pass the transaction that also queues its job: neither may exist alone. */
+  public async create(
+    row: {
+      tenant_id: string;
+      user_id: string;
+      entity: string;
+      file_name: string;
+      columns: string[] | null;
+    },
+    trx: Transaction<Models>,
+  ) {
+    return trx
       .insertInto('data_exports')
       .values({
         tenant_id: row.tenant_id,
@@ -49,9 +55,9 @@ export class ExportsRepo {
 
   /**
    * Set an export's status. Returns whether a row was changed: false when the export was deleted
-   * (or never existed), and — for 'completed' — when the row is already 'failed'. The stale-export
-   * sweep in worker.ts marks a long-running export failed and drops its job; a job that finishes
-   * after that must not turn the row back into a downloadable 'completed' one.
+   * (or never existed), and — for 'completed' — when the row is already 'failed'. The stale recovery
+   * in worker.ts fails an export whose job was given up; a job that finishes after that must not turn
+   * the row back into a downloadable 'completed' one.
    */
   public async updateStatus(
     id: string,
@@ -141,17 +147,21 @@ export class ExportsRepo {
   }
 
   /** Queue the job that writes one export to a CSV file. */
-  public async enqueueExportCsvJob(input: {
-    tenant_id: string;
-    user_id: string;
-    export_id: string;
-    entity: string;
-    table: string;
-    options: unknown;
-    columns: string[] | null;
-    file_name: string;
-  }): Promise<void> {
-    await this.db
+  public async enqueueExportCsvJob(
+    input: {
+      tenant_id: string;
+      user_id: string;
+      export_id: string;
+      entity: string;
+      table: string;
+      options: unknown;
+      columns: string[] | null;
+      file_name: string;
+      selected_ids: string[] | null;
+    },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
       .insertInto('background_jobs')
       .values({
         tenant_id: input.tenant_id,
@@ -167,6 +177,7 @@ export class ExportsRepo {
           options: input.options,
           columns: input.columns,
           file_name: input.file_name,
+          selected_ids: input.selected_ids,
         }),
         run_at: new Date(),
         max_attempts: 3,

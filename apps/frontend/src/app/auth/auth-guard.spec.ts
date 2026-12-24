@@ -11,10 +11,12 @@ describe('AuthGuard', () => {
   beforeEach(() => {
     mockAuthSvc = {
       getUser: vi.fn(),
+      isSessionUnknown: vi.fn(() => false),
     };
 
     mockRouter = {
       navigateByUrl: vi.fn(),
+      parseUrl: vi.fn((url: string) => url),
     };
 
     TestBed.configureTestingModule({
@@ -42,6 +44,19 @@ describe('AuthGuard', () => {
       void authGuard({} as any, {} as any);
       expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/signin');
     });
+  });
+
+  it('shows the unavailable page, not sign-in, when the server gave no answer about the session', () => {
+    mockAuthSvc.getUser.mockReturnValue(null);
+    mockAuthSvc.isSessionUnknown.mockReturnValue(true);
+
+    const result = TestBed.runInInjectionContext(() => authGuard({} as any, {} as any));
+
+    expect(result).toMatchObject({
+      redirectTo: '/unavailable',
+      navigationBehaviorOptions: { skipLocationChange: true },
+    });
+    expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
   });
 
   function run(user: unknown): unknown {

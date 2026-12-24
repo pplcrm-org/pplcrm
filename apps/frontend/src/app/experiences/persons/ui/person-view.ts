@@ -1,6 +1,19 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe, Location } from '@angular/common';
-import { Component, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { DONATION_RECEIPT_STATE_LABELS } from '@common';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -20,6 +33,8 @@ import { ConnectionsService } from '../../../services/api/connections-service';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonCanvassLiveCard } from './person-canvass-live';
 import { PersonConnections } from './person-connections';
+import { replaceAddress } from '../../../routing/replace-address';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -34,13 +49,23 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Tags } from '@experiences/tags/ui/tags';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
 import { dollarsToCents } from '@frontend/shared/dollars-to-cents';
+import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '@frontend/shared/pipes/pc-date-time.pipe';
+import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-person-view',
   imports: [
+    SentenceLabelPipe,
     DatePipe,
+    PcDatePipe,
+    PcDateTimePipe,
     RouterModule,
     PeopleInHousehold,
     Icon,
@@ -75,7 +100,9 @@ export class PersonView {
   /** Supplies the campaign's own word for the area shown after the address (Ward, Riding, …). */
   private readonly campaignContext = inject(CampaignContextService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly recordLists = inject(RecordListsService);
   protected readonly donationsSvc = inject(DonationsService);
+  protected readonly money = inject(WorkspaceCurrencyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -85,7 +112,7 @@ export class PersonView {
   private readonly connectionsSvc = inject(ConnectionsService);
 
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly isLoading = this._loading.visible;
 
   /**
@@ -98,15 +125,26 @@ export class PersonView {
 
   protected readonly person = signal<any | null>(null);
 
+  /** The person on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.person();
+    return record?.id == null ? null : String(record.id);
+  });
+
   private readonly usersResource = resource({
     loader: () => this.userService.getUsers(),
   });
-  private readonly usersById = computed(() => new Map((this.usersResource.value() ?? []).map((x) => [x.id, x])));
+  // hasValue(): reading the value of a failed request throws, and that stops the whole page from being drawn.
+  private readonly usersById = computed(
+    () => new Map((this.usersResource.hasValue() ? this.usersResource.value() : []).map((x) => [x.id, x])),
+  );
 
   // Analytics & Lists
   protected readonly volunteerHistory = signal<any[]>([]);
   protected readonly donationStats = signal<{
     cumulativeAmount: number;
+    /** Still to be taken for this person's monthly gifts before the limit starts again. */
+    scheduledAmount: number;
     limitAmount: number;
     remainingAmount: number;
   } | null>(null);
@@ -132,13 +170,18 @@ export class PersonView {
   protected readonly isDonor = computed(
     () => !this.sectionsLoading() && (this.donationHistory().length > 0 || this.personPledges().length > 0),
   );
-  protected readonly givingTotalCents = computed(() =>
-    this.succeededDonations().reduce((sum, d) => sum + Number(d.kept_amount || 0), 0),
+  /** Each gift keeps the currency it was charged in, so each currency is added up by itself. */
+  protected readonly givingTotal = computed(() =>
+    this.money.formatTotals(
+      this.succeededDonations().map((d) => ({ currency: d.currency, cents: Number(d.kept_amount || 0) })),
+    ),
   );
   protected readonly lastGift = computed(() => this.succeededDonations()[0] ?? null);
-  protected readonly activePledgeMonthlyCents = computed(() => {
+  protected readonly activePledgeMonthly = computed(() => {
     const active = this.personPledges().find((p) => String(p.status).toLowerCase() === 'active');
-    return active ? Number(active.monthly_amount || 0) : null;
+    return active && Number(active.monthly_amount) > 0
+      ? this.money.format(Number(active.monthly_amount), active.currency)
+      : null;
   });
 
   // Donations are truncated to the first 6 rows until the user expands (§3 "Show all N").
@@ -210,18 +253,18 @@ export class PersonView {
    * and shows nothing when they have none. Quiet on failure: a missing badge beats an error banner
    * over a page that otherwise works.
    */
-  private async loadSeatStatus(): Promise<void> {
+  private async loadSeatStatus(isCurrent: () => boolean): Promise<void> {
+    this.seatStatus.set(null); // never the previous person's answer
     const householdId = this.householdId();
-    if (!householdId) {
-      this.seatStatus.set(null);
-      return;
-    }
+    if (!householdId) return;
     try {
-      this.seatStatus.set(
-        await this.householdsSvc.getSeatStatus(String(householdId), this.campaignContext.activeCampaignId()),
+      const status = await this.householdsSvc.getSeatStatus(
+        String(householdId),
+        this.campaignContext.activeCampaignId(),
       );
+      if (isCurrent()) this.seatStatus.set(status);
     } catch {
-      this.seatStatus.set(null);
+      // Already null.
     }
   }
 
@@ -322,6 +365,9 @@ export class PersonView {
     const s = String(donation?.status || '').toLowerCase();
     if (s === 'refunded') return { label: 'Refunded', type: 'error' };
     if (s === 'disputed') return { label: 'Disputed', type: 'warning' };
+    if (receiptStatus === 'acknowledged') {
+      return { label: donation?.receipt_number || DONATION_RECEIPT_STATE_LABELS.acknowledged, type: 'neutral' };
+    }
     return { label: 'No receipt', type: 'neutral' };
   }
 
@@ -368,14 +414,14 @@ export class PersonView {
 
   /**
    * Spec §1: the address bar shows the record slug, never the internal id.
-   * Cosmetic swap only (Location.replaceState) — the route param, record-nav
+   * Cosmetic swap only (replaceAddress) — the route param, record-nav
    * pager and breadcrumbs keep working on the numeric id.
    */
   private showSlugUrl(record: unknown): void {
     const slug =
       record != null && typeof record === 'object' && 'slug' in record ? (record as { slug: unknown }).slug : null;
     if (typeof slug === 'string' && slug.length > 0) {
-      this.location.replaceState(`/people/${slug}`);
+      replaceAddress(this.location, `/people/${slug}`);
     }
   }
 
@@ -385,11 +431,11 @@ export class PersonView {
     try {
       // 1. The record itself. The previous person stays on screen until this
       //    lands, so nothing below it may still be describing them once it does.
-      const personData = await this.personsSvc.getById(id);
+      const personData = await this.personsSvc.getById(id, QUIET);
       if (!isCurrent()) return;
       this.resetSections();
       this.person.set(personData);
-      void this.loadSeatStatus();
+      void this.loadSeatStatus(isCurrent);
       this.showSlugUrl(personData);
 
       // 2. Everything the tabs need, in parallel. These used to be nine more
@@ -459,6 +505,9 @@ export class PersonView {
 
       await this.handleCheckoutReturn(id, personData, isCurrent);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this person, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.clearPerson();
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
     } finally {
       end();
@@ -475,7 +524,7 @@ export class PersonView {
 
     // Cleared before the request, so reloading the page never repeats it, whatever the outcome.
     await this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-    this.showSlugUrl(record);
+    if (isCurrent()) this.showSlugUrl(record);
 
     try {
       if (isCheckout) {
@@ -551,6 +600,14 @@ export class PersonView {
     this.eventHistory.set([]);
     this.connectionCount.set(0);
     this.activityData.set({ emails: [], newsletters: [] });
+    // An amount typed for the previous person must not be charged to this one.
+    this.closeDonationModal();
+  }
+
+  private clearPerson(): void {
+    this.person.set(null);
+    this.resetSections();
+    this.sectionsLoading.set(false);
   }
 
   /** Refresh the activity feed after a logged interaction. */
@@ -575,6 +632,8 @@ export class PersonView {
   }
 
   protected async submitDonation() {
+    const personId = this.recordId();
+    if (!personId) return;
     const amountCents = dollarsToCents(this.donationAmount() ?? 0);
     if (amountCents <= 0) {
       this.alertSvc.showError('Please specify a valid donation amount.');
@@ -604,11 +663,13 @@ export class PersonView {
 
     try {
       const eligibility = await this.donationsSvc.checkEligibility({
-        personId: this.id(),
+        personId,
         amountCents,
         address,
         ...campaign,
       });
+      // Another person may be on screen by now: this answer is not about them.
+      if (this.recordId() !== personId) return;
 
       if (!eligibility.eligible) {
         this.eligibilityError.set(eligibility.reason || 'Donor is ineligible to donate.');
@@ -621,7 +682,7 @@ export class PersonView {
 
       // Redirect
       const session = await this.donationsSvc.createCheckout({
-        personId: this.id(),
+        personId,
         amountCents,
         address,
         ...campaign,
@@ -640,13 +701,16 @@ export class PersonView {
   }
 
   protected editPerson() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   protected async deletePerson() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another person while it is open.
+    const id = this.recordId();
+    if (!id) return;
+    const { email, mobile, home_phone } = this.person();
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Person',
+      title: deleteTitle('person', this.fullName() || email || mobile || home_phone),
       message: 'Are you sure you want to delete this person? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -654,8 +718,8 @@ export class PersonView {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.personsSvc.delete(this.id());
-      this.personsSvc.triggerRefresh();
+      await this.personsSvc.delete(id);
+      this.recordLists.reload('persons');
       this.alertSvc.showSuccess('Person deleted');
       await this.router.navigate(['/people']);
     } catch (err) {

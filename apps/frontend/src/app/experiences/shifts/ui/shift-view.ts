@@ -1,12 +1,14 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { ShiftsService } from '../services/shifts-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { AuthService } from '../../../auth/auth-service';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
@@ -21,11 +23,17 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-shift-view',
   imports: [
-    DatePipe,
+    EmptyState,
+    SentenceLabelPipe,
+    PcDateTimePipe,
     RouterModule,
     Icon,
     RecordActivities,
@@ -50,16 +58,22 @@ export class ShiftViewComponent {
   private readonly auth = inject(AuthService);
   private readonly volunteerEventsSvc = inject(ShiftsService);
   private readonly volunteerSvc = inject(VolunteerService);
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly event = signal<any | null>(null);
+
+  /** The shift on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.event();
+    return record?.id == null ? null : String(record.id);
+  });
+
   protected readonly roster = signal<any[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
-    { label: 'Forms', route: '/forms' },
+    { label: 'Events & shifts', route: '/events/shifts' },
     { label: this.event()?.name || 'Volunteer event' },
   ]);
 
@@ -68,8 +82,8 @@ export class ShiftViewComponent {
 
   /**
    * A cancelled shift has given its spot back, so it is not one of the people coming.
-   * The whole page counts volunteers this way — the tab badge, the "Signed Up" tile and
-   * "Remaining Capacity" all read this, so they cannot disagree with each other or with
+   * The whole page counts volunteers this way — the tab badge, the "Signed up" tile and
+   * "Remaining capacity" all read this, so they cannot disagree with each other or with
    * the public signup page's capacity check.
    */
   protected readonly activeRoster = computed(() => this.roster().filter((r) => r.status !== 'cancelled'));
@@ -112,8 +126,9 @@ export class ShiftViewComponent {
     const end = this._loading.begin();
     try {
       // 1. Load Event details
-      const detail = await this.volunteerEventsSvc.getById(id);
+      const detail = await this.volunteerEventsSvc.getById(id, QUIET);
       if (!isCurrent()) return;
+      if (this.recordId() !== id) this.roster.set([]); // never the previous shift's volunteers
       this.event.set(detail);
 
       // 2. Load associated shifts/roster
@@ -121,6 +136,9 @@ export class ShiftViewComponent {
       if (!isCurrent()) return;
       this.roster.set(rosterData || []);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.event.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the shift. Please try again.'));
     } finally {
       end();
@@ -128,13 +146,15 @@ export class ShiftViewComponent {
   }
 
   protected editEvent() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   protected async deleteEvent() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another shift while it is open.
+    const id = this.recordId();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event',
+      title: deleteTitle('shift', this.event()?.name),
       message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -142,10 +162,10 @@ export class ShiftViewComponent {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.volunteerEventsSvc.delete(this.id());
+      await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      await this.router.navigate(['/events/shifts']);
     } catch (err) {
       const message =
         err instanceof Error && err.message

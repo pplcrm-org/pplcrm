@@ -5,9 +5,9 @@ import { joinLinkRequestLimit } from '../../../../../../../libs/common/src';
 import { normalizeE164 } from '../../../lib/sms/phone';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
-import { turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
+import { endedCampaignIds, turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
 import { env } from '../../../../env';
-import { generateTurfToken } from '../../canvassing/repositories/turf-assignments.repo';
+import { assignmentExpired, generateTurfToken } from '../../canvassing/repositories/turf-assignments.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import { CompanionAccessService } from './companion-access-service.base';
@@ -92,9 +92,13 @@ export class CompanionAccessLookups extends CompanionAccessService {
 
   /**
    * Idempotently put a volunteer on a turf: no-op result when the turf is gone or
-   * retired, the existing assignment when they are already on it, a fresh one
-   * otherwise. Shared by approval-time placement and by `attachJoinCode`, so the two
-   * paths can never disagree about what "being placed" means.
+   * retired or its campaign's last day is over, the existing assignment when they are already on it, a fresh one
+   * otherwise. An expired assignment opens nothing, so it is replaced; extending it
+   * would make the old link in the volunteer's messages work again. Shared by
+   * approval-time placement and by `attachJoinCode`, so the two paths can never
+   * disagree about what "being placed" means.
+   *
+   * A volunteer who ends up on the turf makes a draft turf active, as assigning one by hand does.
    *
    * No link is sent either way: the volunteer is already holding the app.
    */
@@ -109,7 +113,23 @@ export class CompanionAccessLookups extends CompanionAccessService {
       { tenant_id: input.tenant_id, turf_id: input.turf_id, volunteer_person_id: input.volunteer_person_id },
       trx,
     );
-    if (existing) return { created: false };
+    const draftTurf = { tenant_id: input.tenant_id, turf_id: input.turf_id, user_id: input.acting_user_id };
+    if (existing && !assignmentExpired(existing)) {
+      await this.relatedRepo.activateDraftTurf(draftTurf, trx);
+      return { created: false };
+    }
+    if ((await endedCampaignIds(trx, input.tenant_id)).has(String(turf.campaign_id ?? ''))) return null;
+    if (existing) {
+      await this.turfAssignmentsRepo.revokeForVolunteer(
+        {
+          tenant_id: input.tenant_id,
+          turf_id: input.turf_id,
+          volunteer_person_id: input.volunteer_person_id,
+          user_id: input.acting_user_id,
+        },
+        trx,
+      );
+    }
 
     await this.turfAssignmentsRepo.create(
       {
@@ -123,6 +143,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
       },
       trx,
     );
+    await this.relatedRepo.activateDraftTurf(draftTurf, trx);
     return { created: true };
   }
 

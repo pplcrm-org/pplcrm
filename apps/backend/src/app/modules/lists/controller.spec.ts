@@ -248,6 +248,83 @@ describe('ListsController Background Refresh', () => {
     const list = await db.selectFrom('lists').selectAll().where('id', '=', listId).executeTakeFirst();
     expect(list.status).toBe('idle');
     expect(list.last_refreshed_at).not.toBeNull();
+
+    // A refresh is the system's own work. It must not fill the activity log.
+    const logged = await db.selectFrom('user_activity').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(logged).toHaveLength(0);
+  });
+
+  // The New list page used to store the value of every "is" rule in `tags` as well, so a list of
+  // active volunteers also required a tag named "active" and had no members.
+  describe('a definition holding rules and a leftover tags key', () => {
+    const activeVolunteers = {
+      advancedFilterModel: {
+        kind: 'group' as const,
+        id: 'root',
+        conjunction: 'AND' as const,
+        rules: [{ kind: 'rule' as const, id: 'r1', field: 'volunteer_status', op: 'eq', value: 'active' }],
+      },
+      tags: ['active'],
+    };
+    let activeId: string;
+
+    beforeEach(async () => {
+      const { personIds } = await seedPersonsAndStaticList(2);
+      activeId = personIds[0] ?? '';
+      await db
+        .updateTable('persons')
+        .set({ volunteer_status: 'active' })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', activeId)
+        .execute();
+    });
+
+    async function memberIds(listId: string): Promise<string[]> {
+      const rows = await db
+        .selectFrom('map_lists_persons')
+        .select('person_id')
+        .where('tenant_id', '=', tenantId)
+        .where('list_id', '=', listId)
+        .execute();
+      return rows.map((row: { person_id: unknown }) => String(row.person_id));
+    }
+
+    it('fills a static list from the rules alone', async () => {
+      const list = await controller.addList(
+        { name: 'Active static', object: 'people', is_dynamic: false, definition: activeVolunteers },
+        auth,
+      );
+      expect(await memberIds(String(list.id))).toEqual([activeId]);
+    });
+
+    it('refreshes and counts a smart list from the rules alone', async () => {
+      const list = await controller.addList(
+        { name: 'Active smart', object: 'people', is_dynamic: true, definition: activeVolunteers },
+        auth,
+      );
+      await controller.executeListRefresh(tenantId, String(list.id), userId);
+      expect(await memberIds(String(list.id))).toEqual([activeId]);
+      expect(await controller.getMemberCount(auth, String(list.id))).toBe(1);
+    });
+  });
+
+  // Sweep records2-7: the unique index raised a raw database error, shown as "Something went wrong".
+  it('names the problem when a list is renamed to a name already in use, and accepts its own name', async () => {
+    const add = (name: string) => controller.addList({ name, object: 'people', is_dynamic: false } as any, auth);
+    await add('Donors');
+    const second = await add('Donors 2025');
+    const id = String((second as { id: unknown }).id);
+
+    await expect(controller.updateList(id, { name: 'Donors' }, auth)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'A list with this name already exists.',
+    });
+    const row = await db.selectFrom('lists').select('name').where('id', '=', id).executeTakeFirst();
+    expect(row.name).toBe('Donors 2025');
+
+    await controller.updateList(id, { name: 'Donors 2025', description: 'This year' }, auth);
+    const saved = await db.selectFrom('lists').select('description').where('id', '=', id).executeTakeFirst();
+    expect(saved.description).toBe('This year');
   });
 
   it('should lazily trigger a refresh job when getOneById is called on a stale dynamic list', async () => {

@@ -1,6 +1,17 @@
 import { Location } from '@angular/common';
-import { Component, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
@@ -10,6 +21,8 @@ import { PeopleInCompany } from './people-in-company';
 import { CompaniesService } from '../services/companies-service';
 import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { replaceAddress } from '../../../routing/replace-address';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -21,6 +34,10 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-company-view',
@@ -49,17 +66,25 @@ export class CompanyView {
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly personsSvc = inject(PersonsService);
-  private readonly route = inject(ActivatedRoute);
+  private readonly recordLists = inject(RecordListsService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly userService = inject(UserService);
   private readonly dialogs = inject(ConfirmDialogService);
 
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
 
   protected readonly company = signal<any | null>(null);
-  protected readonly employeeCount = signal(0);
+
+  /** The company on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.company();
+    return record?.id == null ? null : String(record.id);
+  });
+
+  /** Null until the count of the company on screen is known. */
+  protected readonly employeeCount = signal<number | null>(null);
 
   // Tabbed right column (matches person view): People is the default tab.
   protected readonly activeTab = signal<string>('people');
@@ -78,7 +103,10 @@ export class CompanyView {
   private readonly usersResource = resource({
     loader: () => this.userService.getUsers(),
   });
-  private readonly usersById = computed(() => new Map((this.usersResource.value() ?? []).map((x) => [x.id, x])));
+  // hasValue(): reading the value of a failed request throws, and that stops the whole page from being drawn.
+  private readonly usersById = computed(
+    () => new Map((this.usersResource.hasValue() ? this.usersResource.value() : []).map((x) => [x.id, x])),
+  );
 
   /** Up-to-two-letter initials for the header avatar (e.g. "HC" for Harborview Clinic). */
   protected readonly initials = computed(() => {
@@ -98,14 +126,14 @@ export class CompanyView {
     const rawEnrichment = this.company()?.enrichment;
     if (!rawEnrichment) return false;
 
-    let enrichment = null;
+    let enrichment: { google_enriched?: unknown } | null;
 
     try {
       enrichment = typeof rawEnrichment === 'string' ? JSON.parse(rawEnrichment) : rawEnrichment;
     } catch {
       return false;
     }
-    return !!enrichment.google_enriched;
+    return !!enrichment?.google_enriched;
   });
 
   /** Header subtitle — industry · people count (§7). Parts drop out honestly when absent. */
@@ -114,7 +142,7 @@ export class CompanyView {
     const industry = this.company()?.industry;
     if (industry) parts.push(industry);
     const n = this.employeeCount();
-    parts.push(`${n} ${n === 1 ? 'person' : 'people'}`);
+    if (n !== null) parts.push(`${n} ${n === 1 ? 'person' : 'people'}`);
     return parts.join(' · ');
   });
 
@@ -133,13 +161,14 @@ export class CompanyView {
     const end = this._loading.begin();
     try {
       // 1. Load company details (triggers Google enrichment job on backend)
-      const data = await this.companiesSvc.getById(id);
+      const data = await this.companiesSvc.getById(id, QUIET);
       if (!isCurrent()) return;
+      if (this.recordId() !== id) this.employeeCount.set(null);
       this.company.set(data);
       // Spec §1: the address bar shows the record slug, never the internal id.
       // Cosmetic swap only — route param, record-nav pager and breadcrumbs keep the numeric id.
       if (typeof data?.slug === 'string' && data.slug.length > 0) {
-        this.location.replaceState(`/companies/${data.slug}`);
+        replaceAddress(this.location, `/companies/${data.slug}`);
       }
 
       // 2. Load employee count via dedicated count endpoint (no row data fetched)
@@ -147,6 +176,12 @@ export class CompanyView {
       if (!isCurrent()) return;
       this.employeeCount.set(count);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) {
+        this.company.set(null);
+        this.employeeCount.set(null);
+      }
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the company. Please try again.'));
     } finally {
       end();
@@ -159,12 +194,12 @@ export class CompanyView {
   }
 
   protected editCompany() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   /** §7 Enrich / Re-check Google — queues the Places lookup background job. */
   protected async enrichCompany() {
-    const id = this.id();
+    const id = this.recordId();
     if (!id || this.enriching()) return;
     this.enriching.set(true);
     try {
@@ -178,9 +213,11 @@ export class CompanyView {
   }
 
   protected async deleteCompany() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another company while it is open.
+    const id = this.recordId();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete company',
+      title: deleteTitle('company', this.company()?.name),
       message: 'Employees keep their person records. Only the employer grouping clears.',
       variant: 'danger',
       confirmText: 'Delete company',
@@ -188,8 +225,8 @@ export class CompanyView {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.companiesSvc.delete(this.id());
-      this.companiesSvc.triggerRefresh();
+      await this.companiesSvc.delete(id);
+      this.recordLists.reload('companies');
       this.alertSvc.showSuccess('Company deleted');
       await this.router.navigate(['/companies']);
     } catch (err) {

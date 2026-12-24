@@ -13,6 +13,7 @@ import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-ser
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { DuplicatesService } from '@experiences/duplicates/services/duplicates-service';
 import { ISidebarItem, isSidebarRouteActive, sidebarLabel } from './sidebar-items';
+import { CampaignContextService } from 'apps/frontend/src/app/services/campaign-context.service';
 import { OrgModeService } from 'apps/frontend/src/app/services/org-mode.service';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 import { TourAnchor } from '../tour/tour-anchor.directive';
@@ -46,6 +47,7 @@ export class Sidebar {
   private readonly auth = inject(AuthService);
   private readonly alertSvc = inject(AlertService);
   private readonly orgMode = inject(OrgModeService);
+  private readonly campaignContext = inject(CampaignContextService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tasksSvc = inject(TasksService);
@@ -63,9 +65,12 @@ export class Sidebar {
    *  session loading shape as `taskSlaBreaches` above. */
   protected readonly duplicatesQueueCount = signal<number | null>(null);
 
-  /** Live approved-and-ready delivery request count for the Deliveries sidebar badge (spec §14).
-   *  Same one-shot-per-session loading shape as the badges above. */
+  /** Live approved-and-ready delivery request count for the Deliveries sidebar badge (spec §14),
+   *  in the selected campaign. Loaded once, and again when another campaign is selected. */
   protected readonly deliveriesReadyCount = signal<number | null>(null);
+
+  /** Drops a delivery count that was requested for the campaign selected before. */
+  private readonly deliveriesCountGuard = createRequestGuard();
 
   /** Volunteers awaiting companion-access approval, for the Volunteer access badge. Unlike the
    *  badges above this one is owned by the service, so approving on the Volunteer access page
@@ -85,7 +90,8 @@ export class Sidebar {
   });
 
   /** Fetched fallback for the Inbox badge — covers sessions where the Inbox page (and thus its
-   *  folders store) never loads. Fetched once each time the plan starts to include the inbox. */
+   *  folders store) never loads. Fetched each time the plan starts to include the inbox, and again
+   *  when another campaign is selected. */
   private readonly inboxAssignedOpenFetched = signal<number | null>(null);
 
   /** Drops an Inbox count response that was requested before the plan stopped including the
@@ -276,6 +282,20 @@ export class Sidebar {
       });
     });
 
+    // The sidebar stays on screen while the campaign changes, so the counts of one campaign are loaded
+    // again. The first campaign to arrive is not a change: the counts already requested wait for it.
+    let countedFor: string | null = null;
+    effect(() => {
+      const selected = this.campaignContext.activeCampaignId();
+      const changed = countedFor !== null && selected !== countedFor;
+      countedFor = selected;
+      if (!changed) return;
+      untracked(() => {
+        void this.loadDeliveriesReadyCount();
+        if (this.inboxAllowed()) void this.loadInboxAssignedOpen();
+      });
+    });
+
     void this.loadTaskSlaBreaches();
     void this.loadDuplicatesQueueCount();
     void this.loadDeliveriesReadyCount();
@@ -284,9 +304,10 @@ export class Sidebar {
 
   /** Inbox badge fallback = open conversations assigned to the current user. Superseded by the
    *  folders store's live count once the Inbox loads. Only called while the plan includes the
-   *  inbox — see the effect in the constructor. */
+   *  inbox — see the effects in the constructor. */
   private async loadInboxAssignedOpen(): Promise<void> {
     const isCurrent = this.inboxCountGuard.begin();
+    this.inboxAssignedOpenFetched.set(null);
     try {
       const count = await this.emailsSvc.countAssignedOpen();
       if (isCurrent()) this.inboxAssignedOpenFetched.set(count);
@@ -307,10 +328,13 @@ export class Sidebar {
     }
   }
 
-  /** Deliveries badge = live approved-and-ready request count (spec §14). One fetch per session. */
+  /** Deliveries badge = live approved-and-ready request count of the selected campaign (spec §14). */
   private async loadDeliveriesReadyCount(): Promise<void> {
+    const isCurrent = this.deliveriesCountGuard.begin();
+    this.deliveriesReadyCount.set(null);
     try {
-      this.deliveriesReadyCount.set(await this.deliveriesSvc.getReadyCount());
+      const count = await this.deliveriesSvc.getReadyCount();
+      if (isCurrent()) this.deliveriesReadyCount.set(count);
     } catch {
       // Badge just stays unset — never show a stale or fabricated count.
     }

@@ -23,7 +23,7 @@
   </pc-grid-header>
 
   <!-- Filters -->
-  <div class="card bg-base-100 border border-base-300 shadow-sm mb-6">
+  <div class="card pc-panel mb-6">
     <div class="card-body p-4 flex flex-col md:flex-row gap-4 items-end">
       <!-- Actor filter -->
       <div class="w-full">
@@ -45,22 +45,22 @@
       <!-- Item Type filter -->
       <div class="w-full">
         <label class="label py-1"
-          ><span class="label-text font-semibold text-xs text-base-content/70">Item Type</span></label
+          ><span class="label-text font-semibold text-xs text-base-content/70">Item type</span></label
         >
         <select
           class="select select-bordered select-sm w-full font-medium"
           [value]="selectedEntity()"
           (change)="onEntityChange($event)"
         >
-          <option value="">All Items</option>
+          <option value="">All items</option>
           <option value="persons">People</option>
           <option value="households">Households</option>
           <option value="tasks">Tasks</option>
           <option value="emails">Emails</option>
           <option value="newsletters">Newsletters</option>
           <option value="web_forms">Forms</option>
-          <option value="volunteer_events">Volunteer Events</option>
-          <option value="volunteer_shifts">Volunteer Shifts</option>
+          <option value="volunteer_events">Volunteer events</option>
+          <option value="volunteer_shifts">Volunteer shifts</option>
           <option value="companies">Companies</option>
           <option value="teams">Teams</option>
           <option value="tags">Tags</option>
@@ -77,7 +77,7 @@
           [value]="selectedActivity()"
           (change)="onActivityChange($event)"
         >
-          <option value="">All Actions</option>
+          <option value="">All actions</option>
           <option value="create">Create</option>
           <option value="update">Update</option>
           <option value="delete">Delete</option>
@@ -121,7 +121,7 @@
   }
 
   <!-- Empty State -->
-  @if (!isLoading() && activities().length === 0) {
+  @if (!isLoading() && !loadFailed() && activities().length === 0) {
   <pc-empty-state
     class="mx-auto mt-10 block max-w-md"
     icon="information-circle"
@@ -162,9 +162,7 @@
           </div>
 
           <!-- Activity Card -->
-          <div
-            class="card bg-base-100 border border-base-300 hover:border-primary/20 shadow-md group-hover:shadow-lg transition-all duration-200"
-          >
+          <div class="card pc-panel">
             <div class="card-body p-4 sm:p-5 flex flex-row items-start gap-4">
               <!-- User Avatar -->
               <div class="avatar placeholder hidden sm:flex">
@@ -189,7 +187,7 @@
                     @if (getCustomMessage(act); as msg) {
                     <!-- Honest attribution: backend-authored sentence surfaced verbatim -->
                     <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ act.first_name }} {{ act.last_name }}</span>
+                      <span class="font-bold">{{ actorName(act) }}</span>
                       @if (getEntityLink(act); as link) { —
                       <a
                         [routerLink]="link.path"
@@ -201,7 +199,7 @@
                     </p>
                     } @else {
                     <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ act.first_name }} {{ act.last_name }}</span>
+                      <span class="font-bold">{{ actorName(act) }}</span>
                       {{ getActivityPrefix(act) }} @if (getEntityLink(act); as link) {
                       <a
                         [routerLink]="link.path"
@@ -235,7 +233,7 @@
     }
 
     <!-- Load More Button -->
-    @if (hasMore()) {
+    @if (hasMore() && !loadFailed()) {
     <div class="flex justify-center pt-4">
       <button class="btn btn-outline btn-primary gap-2" [disabled]="isLoading()" (click)="loadMore()">
         @if (isLoading()) {
@@ -244,11 +242,32 @@
         <ng-container
           i18n="
                     Activity feed pagination|Label on the button to load more activity rows@@activityFeed.loadMore.label"
-          >Load More Activity</ng-container
+          >Load more activity</ng-container
         >
       </button>
     </div>
     }
   </div>
+  }
+
+  <!-- Load failure: on its own for the first page, under the rows already shown for a later one -->
+  @if (loadFailed()) {
+  <pc-empty-state
+    class="mx-auto mt-10 block max-w-md"
+    icon="exclamation-triangle"
+    title="We couldn’t load the activity log"
+    i18n-title="Activity feed|Heading when the activity log could not be loaded@@activityFeed.loadError.heading"
+    hint="Check your connection, then try again."
+    i18n-hint="Activity feed|Hint when the activity log could not be loaded@@activityFeed.loadError.hint"
+  >
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm mt-1"
+      (click)="retry()"
+      i18n="Activity feed|Button that loads the activity log again after a failure@@activityFeed.loadError.retry"
+    >
+      Try again
+    </button>
+  </pc-empty-state>
   }
 </div>

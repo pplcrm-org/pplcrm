@@ -1,5 +1,7 @@
-import type { DeleteResult, Selectable, Transaction } from 'kysely';
+import type { DeleteResult, Kysely, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
+import { fullNameSql } from '../../../lib/full-name';
+import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
 
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
@@ -10,9 +12,29 @@ import type { GridFilterModel } from '../../../../../../../libs/common/src';
 
 const IN_ANOTHER_CAMPAIGN = 'Another campaign';
 
+/** What a refresh of a smart list depends on, and when the last one ended. */
+export type ListRefreshBasis = Pick<
+  Selectable<Models['lists']>,
+  'campaign_id' | 'definition' | 'is_dynamic' | 'last_refreshed_at' | 'object'
+>;
+
 export class ListsRepo extends BaseRepository<'lists'> {
   constructor() {
     super('lists');
+  }
+
+  /** Every list of the campaign with this name, ignoring case: people or household, static or smart. */
+  public findByNameInCampaign(
+    input: { tenant_id: string; campaign_id: string; name: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['lists']>, 'id' | 'name' | 'object' | 'is_dynamic'>[]> {
+    return this.getSelect(trx)
+      .select(['id', 'name', 'object', 'is_dynamic'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where(sql`lower(name)`, '=', input.name.toLowerCase())
+      .orderBy('id')
+      .execute();
   }
 
   public override async getAllWithCounts(
@@ -53,14 +75,16 @@ export class ListsRepo extends BaseRepository<'lists'> {
               LOWER(lists.description) LIKE ${text} OR
               LOWER(COALESCE(authusers.first_name, '')) LIKE ${text} OR
               LOWER(COALESCE(authusers.last_name, '')) LIKE ${text} OR
-              LOWER(COALESCE(authusers.first_name || ' ' || authusers.last_name, '')) LIKE ${text}
+              LOWER(${fullNameSql('authusers')}) LIKE ${text}
             )`,
           );
         })
         // Column filters
-        .$if(!!filterModel['name']?.value, (q) => q.where('lists.name', 'ilike', `%${filterModel['name']?.value}%`))
+        .$if(!!filterModel['name']?.value, (q) =>
+          q.where('lists.name', 'ilike', `%${escapeLike(String(filterModel['name']?.value))}%`),
+        )
         .$if(!!filterModel['description']?.value, (q) =>
-          q.where('lists.description', 'ilike', `%${filterModel['description']?.value}%`),
+          q.where('lists.description', 'ilike', `%${escapeLike(String(filterModel['description']?.value))}%`),
         )
         .$if(!!filterModel['object']?.value || typeof filterModel['object'] === 'string', (q) => {
           const raw: unknown = filterModel['object']?.value ?? filterModel['object'];
@@ -79,18 +103,16 @@ export class ListsRepo extends BaseRepository<'lists'> {
           if (isNumeric) {
             return q.where(
               sql<boolean>`(
-                COALESCE(authusers.first_name || ' ' || authusers.last_name, '') ILIKE ${'%' + val + '%'} OR
+                ${fullNameSql('authusers')} ILIKE ${'%' + escapeLike(val) + '%'} OR
                 lists.createdby_id = ${Number(val)}
               )`,
             );
           }
-          return q.where(
-            sql<boolean>`COALESCE(authusers.first_name || ' ' || authusers.last_name, '') ILIKE ${'%' + val + '%'}`,
-          );
+          return q.where(sql<boolean>`${fullNameSql('authusers')} ILIKE ${'%' + escapeLike(val) + '%'}`);
         })
         .$if(!!filterModel['updated_at']?.value, (q) =>
           q.where(
-            sql<boolean>`CAST(lists.updated_at AS TEXT) ILIKE ${'%' + String(filterModel['updated_at']?.value) + '%'}`,
+            sql<boolean>`CAST(lists.updated_at AS TEXT) ILIKE ${'%' + escapeLike(String(filterModel['updated_at']?.value)) + '%'}`,
           ),
         );
 
@@ -171,7 +193,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
         let acc = qb;
         // created_by sort: sort by full name of creator
         if (createdSort) {
-          acc = acc.orderBy(sql`COALESCE(authusers.first_name || ' ' || authusers.last_name, '')`, createdSort.sort);
+          acc = acc.orderBy(fullNameSql('authusers'), createdSort.sort);
         }
         // list_size sort: derived from people_count vs household_count
         if (listSizeSort) {
@@ -230,6 +252,30 @@ export class ListsRepo extends BaseRepository<'lists'> {
       .where('name', '=', name)
       .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
       .executeTakeFirst();
+  }
+
+  /** The rules of one list as they are stored now; undefined when the list no longer exists. */
+  public findRefreshBasis(input: { tenant_id: string; id: string }): Promise<ListRefreshBasis | undefined> {
+    return this.refreshBasisQuery(this.db, input).executeTakeFirst();
+  }
+
+  /**
+   * As `findRefreshBasis`, and locks the list until the transaction ends. A second refresh, and a change
+   * or a deletion of the list, wait. Adding a member, which only refers to the list, does not.
+   */
+  public lockRefreshBasis(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string },
+  ): Promise<ListRefreshBasis | undefined> {
+    return this.refreshBasisQuery(trx, input).forNoKeyUpdate().executeTakeFirst();
+  }
+
+  private refreshBasisQuery(db: Kysely<Models>, input: { tenant_id: string; id: string }) {
+    return db
+      .selectFrom('lists')
+      .select(['campaign_id', 'definition', 'is_dynamic', 'last_refreshed_at', 'object'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id);
   }
 
   /** Which of these lists are smart lists of people: the ones whose saved members can be out of date. */

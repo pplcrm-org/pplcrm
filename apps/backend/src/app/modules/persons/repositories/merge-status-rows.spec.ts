@@ -115,6 +115,48 @@ describe('mergePersons keeps the stronger of two rows for the same thing', () =>
   const rowsOf = (table: string): Promise<any[]> =>
     db.selectFrom(table).selectAll().where('tenant_id', '=', tenantId).orderBy('id').execute();
 
+  // D2:12: a reset to Unknown has a time, and an older answer must not come back through a merge.
+  describe('support level and voting status', () => {
+    const EARLIER = new Date('2026-03-01T10:00:00Z');
+    const LATER = new Date('2026-03-02T10:00:00Z');
+    type Fact = readonly [value: string | null, at: Date | null];
+
+    const addFact = (person: string, [value, at]: Fact) =>
+      addRow('campaign_person_facts', {
+        campaign_id: campaignId,
+        person_id: person,
+        support_level: value,
+        support_source: 'manual',
+        support_recorded_at: at,
+        voting_status: value == null ? null : 'will_vote',
+        voting_source: 'manual',
+        voting_recorded_at: at,
+        ...audit,
+      });
+
+    it.each<[string, Fact, Fact, Fact]>([
+      ['an older answer does not replace a later Unknown', [null, LATER], ['strong', EARLIER], [null, LATER]],
+      ['an answer given after the Unknown is taken over', [null, EARLIER], ['strong', LATER], ['strong', LATER]],
+      ['an answer is taken over when nobody was asked', [null, null], ['strong', EARLIER], ['strong', EARLIER]],
+      ['the time of a later Unknown is taken over', [null, null], [null, LATER], [null, LATER]],
+      ['the later of two Unknowns counts', [null, LATER], [null, EARLIER], [null, LATER]],
+      ['the kept person’s own answer stays', ['against', EARLIER], [null, LATER], ['against', EARLIER]],
+    ])('%s', async (_name, targetFact, sourceFact, [value, at]) => {
+      await addFact(target, targetFact);
+      await addFact(source, sourceFact);
+      await merge();
+      expect(await rowsOf('campaign_person_facts')).toEqual([
+        expect.objectContaining({
+          person_id: target,
+          support_level: value,
+          support_recorded_at: at,
+          voting_status: value == null ? null : 'will_vote',
+          voting_recorded_at: at,
+        }),
+      ]);
+    });
+  });
+
   describe('event registrations', () => {
     it.each([
       ['cancelled', 'registered', 'registered'],

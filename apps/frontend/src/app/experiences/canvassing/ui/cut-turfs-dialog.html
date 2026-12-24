@@ -1,4 +1,11 @@
-<pc-modal-shell [open]="true" (closed)="cancel()" title="Cut new turfs" icon="map" [boxClass]="'max-w-lg'">
+<pc-modal-shell
+  [open]="true"
+  [dismissible]="!saving()"
+  (closed)="cancel()"
+  title="Cut new turfs"
+  icon="map"
+  [boxClass]="'max-w-lg'"
+>
   <!-- Step 1 — what the volunteers are going out to do. -->
   @if (step() === 1) {
   <p class="-mt-3 text-sm text-base-content/60">
@@ -109,13 +116,12 @@
       @if (universeChoice() === 'list') {
       <select
         class="select select-bordered select-sm mt-2 w-full"
-        [value]="selectedListId()"
         (change)="onListChange($any($event.target).value)"
         aria-label="Which list"
       >
-        <option value="" disabled>Select a list…</option>
+        <option value="" disabled [selected]="!selectedListId()">Select a list…</option>
         @for (u of universes(); track u.id) {
-        <option [value]="u.id">
+        <option [value]="u.id" [selected]="u.id === selectedListId()">
           {{ u.name }} — {{ u.count.toLocaleString() }} {{ u.is_dynamic ? '(smart)' : '(static)' }}
         </option>
         }
@@ -169,6 +175,7 @@
         [class.btn-primary]="doorsPerTurf() === p"
         [class.btn-outline]="doorsPerTurf() !== p"
         [class.btn-accent]="doorsPerTurf() !== p"
+        [disabled]="saving()"
         (click)="setDoors(p)"
       >
         {{ p }}
@@ -189,6 +196,7 @@
         [class.btn-primary]="travel() === t"
         [class.btn-outline]="travel() !== t"
         [class.btn-accent]="travel() !== t"
+        [disabled]="saving()"
         (click)="setTravel(t)"
       >
         {{ travelLabels[t] }}
@@ -253,11 +261,11 @@
   }
 
   <div pc-modal-footer class="flex gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="back()">Back</button>
+    <button type="button" class="btn btn-outline btn-accent" [disabled]="saving()" (click)="back()">Back</button>
     <button
       type="button"
       class="btn btn-primary"
-      [disabled]="saving() || !preview() || (preview()?.turfCount ?? 0) === 0"
+      [disabled]="saving() || previewing() || !preview() || (preview()?.turfCount ?? 0) === 0"
       (click)="cut()"
     >
       @if (saving()) {

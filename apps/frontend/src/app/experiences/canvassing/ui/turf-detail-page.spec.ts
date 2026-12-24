@@ -1,12 +1,16 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { TRPCClientError } from '@trpc/client';
 import { provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { PcMap } from '@uxcommon/components/map/map';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActivityService } from '../../../experiences/activity/services/activity.service';
+import { AuthService } from '../../../auth/auth-service';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { CanvassingService, type TurfDetail, type TurfDoor } from '../services/canvassing-service';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
@@ -30,6 +34,7 @@ function door(over: Partial<TurfDoor> & Pick<TurfDoor, 'household_id' | 'street'
     lng: -75.7,
     residents: [],
     status: 'not_yet' as const,
+    survey_notes: [],
     ...over,
   } satisfies TurfDoor;
 }
@@ -190,6 +195,14 @@ describe('TurfDetailPage', () => {
     });
   });
 
+  // Item 312 of the browser test.
+  it('names the approved requests as the source of a delivery outing', async () => {
+    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery' }));
+    await open();
+    expect(text()).toMatch(/Cut from ?The approved requests/);
+    expect(text()).not.toContain('Built by hand');
+  });
+
   describe('what the statuses are called', () => {
     it('calls an unknocked door "To walk" and a knocked one "Knocked, no answer"', async () => {
       await open();
@@ -198,6 +211,22 @@ describe('TurfDetailPage', () => {
       expect(text()).toContain('Talked');
       expect(text()).not.toContain('Not yet knocked');
     });
+  });
+
+  // field-8: refreshing a retired outing took approved requests out of the pool.
+  it('offers to refresh the doors of a turf in use, and not of a retired one', async () => {
+    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', status: 'assigned' }));
+    await open();
+    expect(text()).toContain('Refresh doors from the request pool');
+    expect(text()).toContain('Retire turf');
+
+    for (const over of [{ mode: 'delivery' as const }, { mode: 'canvass' as const, list_name: 'Ward 12' }]) {
+      svc.getTurfDetail.mockResolvedValue(detail({ ...over, status: 'retired' }));
+      await open();
+      expect(text()).toContain('Print walk map');
+      expect(text()).not.toContain('Refresh doors');
+      expect(text()).not.toContain('Retire turf');
+    }
   });
 
   describe('a turf that does not load', () => {
@@ -261,5 +290,148 @@ describe('TurfDetailPage', () => {
       );
       expect(alerts.showSuccess).not.toHaveBeenCalled();
     });
+  });
+
+  describe('moving from one turf to another', () => {
+    const settle = async (): Promise<void> => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    // F2:OPS-9
+    it('shows the turf opened last when the earlier one answers later', async () => {
+      await open();
+      let late: (value: unknown) => void = () => undefined;
+      svc.getTurfDetail.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+      const first = component['load']();
+      svc.getTurfDetail.mockResolvedValue(detail({ id: 'turf-2', name: 'Turf 2' }));
+      fixture.componentRef.setInput('id', 'turf-2');
+      await settle();
+      expect(text()).toContain('Turf 2');
+      late(detail());
+      await first;
+      await settle();
+      expect(component['detail']()?.id).toBe('turf-2');
+    });
+
+    // F2:OPS-9: the previous turf stayed on screen under the new turf's address.
+    it('says the new turf did not load, instead of leaving the previous one on screen', async () => {
+      await open();
+      svc.getTurfDetail.mockRejectedValue(new Error('offline'));
+      fixture.componentRef.setInput('id', 'turf-2');
+      await settle();
+      expect(text()).toContain('We couldn’t load this turf.');
+      expect(bodyRows()).toEqual([]);
+    });
+
+    it('keeps the turf on screen when loading the same one again fails', async () => {
+      await open();
+      svc.getTurfDetail.mockRejectedValue(new Error('offline'));
+      await component['load']();
+      await settle();
+      expect(bodyRows()).toHaveLength(DOORS.length);
+    });
+
+    // F2:OPS-9: until the next turf arrives, the buttons on screen belong to the one shown.
+    it('renames, refreshes and retires the turf on screen, not the one being loaded', async () => {
+      const actions = {
+        updateTurf: vi.fn().mockResolvedValue({}),
+        refreshFromList: vi.fn().mockResolvedValue({ added: 0, removed: 0 }),
+        retire: vi.fn().mockResolvedValue({}),
+      };
+      Object.assign(svc, actions);
+      const confirm = TestBed.inject(ConfirmDialogService);
+      vi.mocked(confirm.confirm).mockResolvedValue(true);
+      vi.mocked(confirm.prompt).mockResolvedValue('New name');
+      svc.getTurfDetail.mockResolvedValue(detail({ list_name: 'Ward 12' }));
+      await open();
+      svc.getTurfDetail.mockReturnValue(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', 'turf-2');
+      fixture.detectChanges();
+      void component['rename']();
+      void component['refreshFromList']();
+      void component['retire']();
+      await vi.waitFor(() => expect(actions.retire).toHaveBeenCalled());
+      expect(actions.updateTurf).toHaveBeenCalledWith('turf-1', { name: 'New name' });
+      expect(actions.refreshFromList).toHaveBeenCalledWith('turf-1');
+      expect(actions.retire).toHaveBeenCalledWith('turf-1');
+    });
+
+    it('drops who is on the previous turf when their answer arrives late', async () => {
+      const auth = TestBed.inject(AuthService);
+      vi.spyOn(auth, 'getUserSignal').mockReturnValue(signal({ role: 'owner' }) as never);
+      const live = (name: string) => ({
+        now: [
+          {
+            shift_id: name,
+            person_id: '1',
+            name,
+            doors: 0,
+            distance_m: 0,
+            last_ping_at: null,
+            location_state: 'off',
+            position: null,
+            path: [],
+          },
+        ],
+        earlier: [],
+      });
+      const answers = new Map<string, (value: unknown) => void>();
+      Object.assign(svc, {
+        getTurfLive: vi.fn((id: string) => new Promise((resolve) => answers.set(id, resolve))),
+      });
+      await open();
+      svc.getTurfDetail.mockResolvedValue(detail({ id: 'turf-2', name: 'Turf 2' }));
+      fixture.componentRef.setInput('id', 'turf-2');
+      await settle();
+      answers.get('turf-2')?.(live('Bo'));
+      await settle();
+      answers.get('turf-1')?.(live('Ann'));
+      await settle();
+      expect(component['liveNow']().map((c) => c.name)).toEqual(['Bo']);
+    });
+  });
+
+  // F2:OPS-10: every live update moved the map back to show the whole turf.
+  it('frames the map once for each turf, not after every live update', async () => {
+    await open();
+    const map = fixture.debugElement.query(By.directive(PcMap)).componentInstance as PcMap;
+    expect(map.fitKey()).toBe('turf-1');
+  });
+
+  // C1:FIELD-11
+  it('shows the note and the issues of a survey under its door', async () => {
+    const doors = DOORS.map((d) =>
+      d.household_id === 'a221'
+        ? {
+            ...d,
+            survey_notes: [
+              {
+                person_name: 'Dana Lee',
+                canvasser_name: 'Vic',
+                recorded_at: '2026-08-01T12:00:00.000Z',
+                note: 'Use the side gate',
+                issues: ['Transit', 'Housing'],
+              },
+            ],
+          }
+        : d,
+    );
+    svc.getTurfDetail.mockResolvedValue(detail({ doors }));
+    await open();
+    expect(text()).toContain('Use the side gate');
+    expect(text()).toContain('Transit, Housing');
+    expect(text()).toContain('Survey of Dana Lee by Vic, ');
+  });
+
+  // C1:FIELD-9: a sign left at a door read "Knocked, no answer", and lowered a contact rate.
+  it('calls a delivery door "Visited", and gives a delivery turf no contact rate', async () => {
+    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery' }));
+    await open();
+    expect(text()).toContain('Visited');
+    expect(text()).not.toContain('Knocked, no answer');
+    expect(text()).not.toContain('contact rate');
+    expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Visited');
   });
 });

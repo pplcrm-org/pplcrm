@@ -1,10 +1,34 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import PDFDocument from 'pdfkit';
 
+import { PreconditionFailedError } from '../../errors/app-errors';
+
 /**
- * Shared frame for the receipt/statement PDFs. Built-in Helvetica only (standard-14 fonts ship
- * with every PDF reader, and WinAnsi covers the French accents in Canadian names) — no font
- * files in the container. Letter size to match what a Canadian church office prints.
+ * Shared frame for the receipt/statement PDFs. Letter size to match what a Canadian church office
+ * prints.
+ *
+ * All text uses Noto Sans, embedded in each PDF: the built-in Helvetica has only Western European
+ * letters, and pdfkit writes any other letter as unrelated symbols without an error. Noto Sans covers
+ * Latin (Vietnamese included), Greek and Cyrillic. Text in any other script is refused, see
+ * {@link assertPrintable}.
  */
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * `pdf-fonts/` next to the running bundle, where `apps/backend/project.json` copies the files, or
+ * `fonts/` next to this source file, where tests find them.
+ */
+function fontFile(name: string): string {
+  const built = path.join(HERE, 'pdf-fonts', name);
+  return existsSync(built) ? built : path.join(HERE, 'fonts', name);
+}
+
+export const FONT_REGULAR = fontFile('NotoSans-Regular.ttf');
+export const FONT_BOLD = fontFile('NotoSans-Bold.ttf');
 
 export const PDF_MARGIN = 54; // 0.75" — comfortable print margin
 const PAGE_WIDTH = 612; // Letter, points
@@ -14,8 +38,69 @@ export const COLOR_TEXT = '#1a1a1a';
 export const COLOR_MUTED = '#555555';
 export const COLOR_RULE = '#cccccc';
 
-/** Run a layout callback against a fresh document and resolve the finished bytes. */
-export function renderPdf(build: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
+/** The document holds letters its font does not have, so printing it would show something else. */
+export class UnprintableTextError extends PreconditionFailedError {
+  constructor(letters: string[]) {
+    super(`This PDF cannot be made: the font has no letters for "${letters.join('')}".`);
+  }
+}
+
+interface FontCoverage {
+  hasGlyphForCodePoint(codePoint: number): boolean;
+}
+
+function isFontCoverage(value: unknown): value is FontCoverage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'hasGlyphForCodePoint' in value &&
+    typeof value.hasGlyphForCodePoint === 'function'
+  );
+}
+
+/** What pdfkit loaded for `file`. It keeps this on a private field and offers no public way to ask. */
+function fontCoverage(doc: PDFKit.PDFDocument, file: string): FontCoverage {
+  doc.font(file);
+  const current: unknown = Reflect.get(doc, '_font');
+  const loaded: unknown = typeof current === 'object' && current !== null ? Reflect.get(current, 'font') : undefined;
+  if (!isFontCoverage(loaded)) throw new Error(`pdfkit did not load ${path.basename(file)} as an embedded font.`);
+  return loaded;
+}
+
+/** Line breaks, tabs and invisible formatting marks, which are not letters and never refused. */
+const INVISIBLE = /[\p{Cc}\p{Cf}]/u;
+
+/** Tabs and other control characters except line breaks: the font shows an empty box for them. */
+const DRAWN_AS_BOX = /[^\P{Cc}\r\n]/gu;
+
+/** Make every `doc.text` call draw a space in place of a character {@link DRAWN_AS_BOX}. */
+function drawControlCharactersAsSpaces(doc: PDFKit.PDFDocument): void {
+  const draw = doc.text;
+  Object.defineProperty(doc, 'text', {
+    value: (text: string, ...rest: unknown[]): unknown =>
+      Reflect.apply(draw, doc, [text.replace(DRAWN_AS_BOX, ' '), ...rest]),
+  });
+}
+
+/** Throw when any of these texts has a letter the embedded fonts cannot draw. */
+function assertPrintable(doc: PDFKit.PDFDocument, texts: readonly (string | null | undefined)[]): void {
+  const letters = [...new Set(texts.filter((text) => text != null).join(''))].filter((c) => !INVISIBLE.test(c));
+  const fonts = [fontCoverage(doc, FONT_BOLD), fontCoverage(doc, FONT_REGULAR)];
+  const missing = letters.filter((letter) => {
+    const codePoint = letter.codePointAt(0);
+    return codePoint !== undefined && !fonts.every((font) => font.hasGlyphForCodePoint(codePoint));
+  });
+  if (missing.length > 0) throw new UnprintableTextError(missing);
+}
+
+/**
+ * Run a layout callback against a fresh document and resolve the finished bytes. `texts` is every
+ * text on it that a person typed; one that cannot be printed rejects with UnprintableTextError.
+ */
+export function renderPdf(
+  texts: readonly (string | null | undefined)[],
+  build: (doc: PDFKit.PDFDocument) => void,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'LETTER', margin: PDF_MARGIN });
     const chunks: Buffer[] = [];
@@ -23,6 +108,8 @@ export function renderPdf(build: (doc: PDFKit.PDFDocument) => void): Promise<Buf
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     try {
+      assertPrintable(doc, texts);
+      drawControlCharactersAsSpaces(doc);
       build(doc);
       doc.end();
     } catch (err) {
@@ -124,12 +211,12 @@ export function horizontalRule(doc: PDFKit.PDFDocument, y?: number): void {
 export function labeledRow(doc: PDFKit.PDFDocument, label: string, value: string, labelWidth = 190): void {
   // Label and value are two independently positioned cells, so break before the row rather than
   // letting each cell break on its own and land on a different page.
-  doc.font('Helvetica').fontSize(9.5);
+  doc.font(FONT_REGULAR).fontSize(9.5);
   ensureSpace(doc, Math.max(textHeight(doc, label, labelWidth), textHeight(doc, value, CONTENT_WIDTH - labelWidth)));
   const y = doc.y;
-  doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text(label, PDF_MARGIN, y, { width: labelWidth });
+  doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text(label, PDF_MARGIN, y, { width: labelWidth });
   doc
-    .font('Helvetica')
+    .font(FONT_REGULAR)
     .fontSize(9.5)
     .fillColor(COLOR_TEXT)
     .text(value, PDF_MARGIN + labelWidth, y, { width: CONTENT_WIDTH - labelWidth });
@@ -150,14 +237,14 @@ export function watermark(doc: PDFKit.PDFDocument, text: string): void {
   doc
     .save()
     .rotate(-30, { origin: [306, 396] })
-    .font('Helvetica-Bold')
+    .font(FONT_BOLD)
     .fontSize(72)
     .fillColor('#d0d0d0')
     .opacity(0.45)
     .text(text, 0, 360, { width: PAGE_WIDTH, align: 'center' })
     .opacity(1)
     .restore();
-  doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT);
+  doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT);
   doc.x = x;
   doc.y = y;
 }

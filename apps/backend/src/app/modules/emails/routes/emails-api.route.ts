@@ -2,14 +2,16 @@ import { Client } from '@microsoft/microsoft-graph-client';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
-import type { FastifyBaseLogger, FastifyPluginCallback, FastifyRequest } from 'fastify';
+import { MAX_EMAIL_FIELD_BYTES, SaveDraftObj } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import type { FastifyBaseLogger, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import type { Insertable, Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { isPrivilegedRole } from '../../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError } from '../../../errors/app-errors';
 import { authenticateRest } from '../../../lib/rest-auth';
-import { assertMailInCampaign } from '../inbox-campaign-scope';
+import { EmailsController } from '../controller';
+import { assertDraftInCampaign, assertMailInCampaign } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../../lib/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -294,6 +296,51 @@ async function queueMailboxSync(
     .execute();
 }
 
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+
+/** A value in double quotes, for a header. */
+function quoted(value: string): string {
+  return `"${value.replace(/[\\"]/g, '\\$&')}"`;
+}
+
+/** Bytes of UTF-8 per encoded word: 60 characters of base64, 72 with its markers (the limit is 75). */
+const ENCODED_WORD_BYTES = 45;
+
+/**
+ * A display name for a header. Headers are ASCII, so any other name is written as encoded words (RFC
+ * 2047), which must not be inside quotes. A long name takes several words, split between characters.
+ */
+function headerPhrase(name: string): string {
+  if (PRINTABLE_ASCII.test(name)) return quoted(name);
+  const chunks: string[] = [];
+  let chunk = '';
+  for (const char of name) {
+    if (Buffer.byteLength(chunk + char) > ENCODED_WORD_BYTES) {
+      chunks.push(chunk);
+      chunk = '';
+    }
+    chunk += char;
+  }
+  chunks.push(chunk);
+  return chunks.map((c) => `=?UTF-8?B?${Buffer.from(c).toString('base64')}?=`).join('\r\n ');
+}
+
+/**
+ * The two header lines that carry an attachment's name. A name that is not plain ASCII goes only in
+ * Content-Disposition, encoded (RFC 5987) beside an ASCII stand-in. A line break becomes a space, so
+ * it cannot start a header of its own.
+ */
+function attachmentNameHeaders(filename: string, contentType: string): string[] {
+  const name = filename.replace(/[\r\n]+/g, ' ');
+  if (!PRINTABLE_ASCII.test(name)) {
+    return [`Content-Type: ${contentType}`, `Content-Disposition: ${attachmentDisposition(name)}`];
+  }
+  return [
+    `Content-Type: ${contentType}; name=${quoted(name)}`,
+    `Content-Disposition: attachment; filename=${quoted(name)}`,
+  ];
+}
+
 export function buildRawMime(options: {
   fromName: string;
   fromEmail: string;
@@ -319,8 +366,8 @@ export function buildRawMime(options: {
     for (const address of list) assertHeaderSafe(address, label);
   }
 
-  const safeFromName = assertHeaderSafe(options.fromName, 'sender name').replace(/"/g, '\\"');
-  headers.push(`From: "${safeFromName}" <${assertHeaderSafe(options.fromEmail, 'sender address')}>`);
+  const fromName = headerPhrase(assertHeaderSafe(options.fromName, 'sender name'));
+  headers.push(`From: ${fromName} <${assertHeaderSafe(options.fromEmail, 'sender address')}>`);
   headers.push(`To: ${options.to.join(', ')}`);
   if (options.cc.length > 0) {
     headers.push(`Cc: ${options.cc.join(', ')}`);
@@ -356,8 +403,7 @@ export function buildRawMime(options: {
 
   for (const att of options.attachments) {
     bodyParts.push(`--${boundary}`);
-    bodyParts.push(`Content-Type: ${att.contentType}; name="${att.filename.replace(/"/g, '\\"')}"`);
-    bodyParts.push(`Content-Disposition: attachment; filename="${att.filename.replace(/"/g, '\\"')}"`);
+    bodyParts.push(...attachmentNameHeaders(att.filename, att.contentType));
     bodyParts.push(`Content-Transfer-Encoding: base64`);
     bodyParts.push('');
     bodyParts.push(att.content.toString('base64'));
@@ -374,13 +420,29 @@ export function buildRawMime(options: {
 const MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 /**
- * Largest single text field of a send. Pictures pasted into the message travel inside its HTML, so
- * a body is often several megabytes. Past its limit the form parser cuts a field short and carries
- * on (its default is 1 MiB), which sent a broken email; a cut field is refused instead.
+ * Past the field limit the form parser cuts a field short and carries on (its default is 1 MiB),
+ * which sent a broken email; a cut field is refused with this instead.
  */
-const MAX_FIELD_BYTES = 10 * 1024 * 1024;
+function messageTooLarge(reply: FastifyReply) {
+  return reply.status(413).send({
+    status: 'error',
+    code: TOO_LARGE_CODE,
+    message: `The message is over the ${Math.floor(MAX_EMAIL_FIELD_BYTES / (1024 * 1024))} MB limit, counting the pictures inside it. Remove some pictures, or attach them as files instead.`,
+  });
+}
+
+/** A multipart text field that holds JSON; undefined when it was not sent. */
+function parseJsonField(raw: string | undefined, label: string): unknown {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new BadRequestError(`The "${label}" field is not valid JSON.`);
+  }
+}
 
 const storageService = new StorageService();
+const emails = new EmailsController();
 
 let _oauthSvc: MsOAuthService | null = null;
 
@@ -691,12 +753,6 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         code: TOO_LARGE_CODE,
         message: `Attachments exceed the ${Math.floor(MAX_TOTAL_ATTACHMENT_BYTES / (1024 * 1024))} MB total limit for one email.`,
       });
-    const messageTooLarge = () =>
-      reply.status(413).send({
-        status: 'error',
-        code: TOO_LARGE_CODE,
-        message: `The message is over the ${Math.floor(MAX_FIELD_BYTES / (1024 * 1024))} MB limit, counting the pictures inside it. Remove some pictures, or attach them as files instead.`,
-      });
 
     // Reject oversized sends while reading, before the whole set is buffered. The global
     // multipart config allows 10 × 50 MB, but Gmail rejects raw messages near 35 MB and Graph is
@@ -707,7 +763,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     let totalAttachmentBytes = 0;
     try {
       for await (const part of req.parts({
-        limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES, fieldSize: MAX_FIELD_BYTES },
+        limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES, fieldSize: MAX_EMAIL_FIELD_BYTES },
       })) {
         if (part.type === 'file') {
           const chunks: Buffer[] = [];
@@ -720,7 +776,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           if (part.file.truncated) return tooLarge();
           files.push({ filename: part.filename, mimetype: part.mimetype, buffer: Buffer.concat(chunks) });
         } else {
-          if (part.valueTruncated) return messageTooLarge();
+          if (part.valueTruncated) return messageTooLarge(reply);
           fields[part.fieldname] = String(part.value);
         }
       }
@@ -1144,6 +1200,56 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         500,
       );
     }
+  });
+
+  // Save a draft. REST rather than tRPC for its size: a pasted picture travels inside the HTML, and
+  // the server limits JSON bodies to 1 MiB. The checks are those of the tRPC procedure.
+  fastify.post('/drafts', async (req: FastifyRequest, reply) => {
+    const authResult = await authenticateRest(req, { requireWrite: true });
+    if (!authResult.ok) return reply.status(authResult.status).send({ error: authResult.error });
+    const { tenant_id, user_id, role, campaign_pin } = authResult.auth;
+    if (await inboxLocked(tenant_id)) return reply.status(403).send({ error: planGateMessage('inbox') });
+
+    const fields: Record<string, string> = {};
+    for await (const part of req.parts({ limits: { files: 0, fieldSize: MAX_EMAIL_FIELD_BYTES } })) {
+      if (part.type !== 'field') continue;
+      if (part.valueTruncated) return messageTooLarge(reply);
+      fields[part.fieldname] = String(part.value);
+    }
+
+    const parsed = SaveDraftObj.safeParse({
+      campaignId: fields['campaignId'],
+      id: fields['id'],
+      to: parseJsonField(fields['to'], 'to'),
+      cc: parseJsonField(fields['cc'], 'cc'),
+      bcc: parseJsonField(fields['bcc'], 'bcc'),
+      subject: fields['subject'],
+      html: fields['html'],
+      answering: parseJsonField(fields['answering'], 'answering'),
+    });
+    if (!parsed.success) {
+      throw new BadRequestError(parsed.error.issues[0]?.message ?? 'The draft could not be read.');
+    }
+    const draft = parsed.data;
+
+    // §15 — the tRPC middleware applies this to every procedure; a REST route does it itself.
+    if (!isPrivilegedRole(role) && draft.campaignId !== campaign_pin) {
+      throw new ForbiddenError('You can only work in your assigned campaign.');
+    }
+    if (draft.id) {
+      await assertDraftInCampaign(BaseRepository.dbInstance, { tenant_id, pin: campaign_pin, id: draft.id });
+    }
+
+    const saved = await emails.saveDraft(tenant_id, draft.campaignId, user_id, {
+      id: draft.id,
+      to_list: draft.to,
+      cc_list: draft.cc ?? [],
+      bcc_list: draft.bcc ?? [],
+      subject: draft.subject,
+      body_html: draft.html,
+      answering: draft.answering,
+    });
+    return reply.jsendSuccess({ id: String(saved.id) });
   });
 
   // Download attachment by ID

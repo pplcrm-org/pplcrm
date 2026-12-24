@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { ActivityController } from './controller';
-import { ExportsRepo } from '../exports/repositories/exports.repo';
 
 vi.mock('../../lib/mail/transactional-mail.service', () => ({
   TransactionalEmailService: class {
@@ -127,42 +126,58 @@ describe('ActivityController', () => {
     }
   });
 
-  it('should queue activity export as a background job and return processing status', async () => {
-    const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Dana' } as any;
-    const input = {
-      tenant_id: 'tenant-1',
-      options: { userId: 'user-1' },
-    };
+  describe('exporting the activity log', () => {
+    const db = (BaseRepository as any)._db;
+    const rand = (): string => String(Math.floor(Math.random() * 100_000_000) + 10_000_000);
+    let auth: any;
 
-    const mockExportRecord = { id: 'export-123', created_at: new Date(), updated_at: new Date() };
-    const spyCreate = vi.spyOn(ExportsRepo.prototype, 'create').mockResolvedValue(mockExportRecord as any);
-
-    const mockExecute = vi.fn().mockResolvedValue(undefined);
-    const mockValues = vi.fn().mockReturnValue({ execute: mockExecute });
-    const spyInsertInto = vi.spyOn((controller as any).repo.db, 'insertInto').mockReturnValue({
-      values: mockValues,
-    } as any);
-
-    const result = await controller.exportCsv(input, auth);
-
-    expect(spyCreate).toHaveBeenCalledWith({
-      tenant_id: 'tenant-1',
-      user_id: 'user-1',
-      entity: 'user_activity',
-      file_name: expect.any(String),
-      columns: expect.any(Array),
+    beforeEach(async () => {
+      auth = { tenant_id: rand(), user_id: rand(), name: 'Dana' };
+      const by = { tenant_id: auth.tenant_id, createdby_id: auth.user_id, updatedby_id: auth.user_id };
+      await db.insertInto('tenants').values({ id: auth.tenant_id, name: 'Activity export' }).execute();
+      await db
+        .insertInto('authusers')
+        .values({ ...by, id: auth.user_id, email: `ax-${auth.user_id}@example.com`, password: 'x', first_name: 'Dana' })
+        .execute();
     });
 
-    expect(spyInsertInto).toHaveBeenCalledWith('background_jobs');
-    expect(mockValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenant_id: 'tenant-1',
-        queue: 'default',
-        status: 'pending',
-        payload: expect.any(String),
-      }),
-    );
+    afterEach(async () => {
+      for (const table of ['background_jobs', 'data_exports', 'authusers']) {
+        await db.deleteFrom(table).where('tenant_id', '=', auth.tenant_id).execute();
+      }
+      await db.deleteFrom('tenants').where('id', '=', auth.tenant_id).execute();
+    });
 
-    expect(result).toEqual({ status: 'processing' });
+    const run = () => controller.exportCsv({ tenant_id: auth.tenant_id, options: { userId: auth.user_id } }, auth);
+    const rowsOf = (table: string): Promise<any[]> =>
+      db.selectFrom(table).selectAll().where('tenant_id', '=', auth.tenant_id).execute();
+
+    it('should queue activity export as a background job and return processing status', async () => {
+      expect(await run()).toEqual({ status: 'processing' });
+
+      const [stored, ...others] = await rowsOf('data_exports');
+      expect(others).toEqual([]);
+      expect(stored).toMatchObject({
+        user_id: auth.user_id,
+        entity: 'user_activity',
+        status: 'pending',
+        file_name: expect.any(String),
+        columns: expect.any(Array),
+      });
+      expect(await rowsOf('background_jobs')).toEqual([
+        expect.objectContaining({
+          queue: 'default',
+          status: 'pending',
+          payload: expect.objectContaining({ type: 'export_csv', export_id: String(stored.id), user_id: auth.user_id }),
+        }),
+      ]);
+    });
+
+    // D4:13, the same fault as the Exports page had.
+    it('stores no export when its job cannot be queued', async () => {
+      vi.spyOn((controller as any).activityRepo, 'enqueueActivityExportJob').mockRejectedValue(new Error('no job'));
+      await expect(run()).rejects.toThrow('no job');
+      expect(await rowsOf('data_exports')).toEqual([]);
+    });
   });
 });

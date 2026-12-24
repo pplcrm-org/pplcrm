@@ -37,6 +37,7 @@ export class EventsRepo extends BaseRepository<'events'> {
     const filterModel = (options.filterModel ?? {}) as GridFilterModel;
     const page = resolvePageWindow(options);
     const campaignId = this.campaignPin();
+    const includeArchived = (options as { includeArchived?: boolean }).includeArchived === true;
 
     const applyFilters = <QB extends AnyQB>(qb: QB) => {
       let q = qb.where('events.tenant_id', '=', tenantId).$if(!!searchStr, (qb2) => {
@@ -51,7 +52,6 @@ export class EventsRepo extends BaseRepository<'events'> {
       });
       if (campaignId !== null) q = q.where('events.campaign_id', '=', campaignId);
 
-      const includeArchived = (options as { includeArchived?: boolean }).includeArchived === true;
       if (includeArchived) {
         q = q.where('events.end_time', '<', new Date());
       } else {
@@ -100,7 +100,8 @@ export class EventsRepo extends BaseRepository<'events'> {
           qb,
         ),
       )
-      .$if(!options.sortModel?.length, (qb) => qb.orderBy('events.start_time', 'asc'))
+      // Nearest to today first: the next event when listing upcoming ones, the latest when listing past ones.
+      .$if(!options.sortModel?.length, (qb) => qb.orderBy('events.start_time', includeArchived ? 'desc' : 'asc'))
       .orderBy('events.id')
       // Always paged. This was a `$if` on both paging fields being present, so a call with no
       // paging emitted no LIMIT clause and read every event in the workspace.
@@ -167,6 +168,8 @@ export class EventsRepo extends BaseRepository<'events'> {
       .where('event_id', '=', eventId)
       .where('tenant_id', '=', tenantId)
       .orderBy('sort_order', 'asc')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
       .execute();
   }
 
@@ -241,9 +244,11 @@ export class EventsRepo extends BaseRepository<'events'> {
       .where('event_id', '=', input.event_id)
       .orderBy('sort_order', 'asc')
       .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
       .execute();
   }
 
+  /** Add a ticket type to an event, after the ones it has unless `sort_order` gives another position. */
   public async addTicketType(
     input: {
       tenant_id: string;
@@ -267,7 +272,10 @@ export class EventsRepo extends BaseRepository<'events'> {
         description: input.description ?? null,
         price_cents: input.price_cents,
         capacity: input.capacity ?? null,
-        sort_order: input.sort_order ?? 0,
+        sort_order:
+          input.sort_order ??
+          sql<number>`(SELECT COALESCE(MAX(sort_order) + 1, 0) FROM event_ticket_types
+            WHERE tenant_id = ${input.tenant_id} AND event_id = ${input.event_id})`,
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })

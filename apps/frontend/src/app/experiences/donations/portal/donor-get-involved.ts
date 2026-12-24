@@ -2,7 +2,12 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, ou
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 
-import { DonorPortalApiService, DonorPortalYardSignStatus, isDeadLinkError } from './donor-portal-api';
+import {
+  DonorPortalApiService,
+  DonorPortalYardSignStatus,
+  donorErrorMessage,
+  isDeadLinkError,
+} from './donor-portal-api';
 
 /**
  * The cross-sell card: volunteer interest and a yard-sign request. Volunteer interest that is
@@ -107,7 +112,7 @@ export class DonorGetInvolved implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not request a yard sign. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not request a yard sign. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -124,7 +129,7 @@ export class DonorGetInvolved implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not save that. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not save that. Try again.'));
     } finally {
       this.busy.set(false);
     }

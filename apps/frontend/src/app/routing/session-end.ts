@@ -20,8 +20,11 @@ export type SessionEndReason =
 const SESSION_END_KEY = 'pc-session-end';
 const SIGN_IN_URL = '/signin';
 
-/** The one call jsdom cannot perform, behind an object so specs can replace it. */
+/** The calls jsdom cannot perform, behind an object so specs can replace them. */
 export const documentLocation = {
+  assign(url: string): void {
+    window.location.assign(url);
+  },
   replace(url: string): void {
     window.location.replace(url);
   },
@@ -63,7 +66,22 @@ export function replaceDocument(url: string): void {
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) documentLocation.replace(SIGN_IN_URL);
   });
-  documentLocation.replace(url);
+  loadDocument(() => documentLocation.replace(url));
+}
+
+/**
+ * Start loading a new document, and start again when the browser moves through its history before
+ * this one has gone. After a Back that was refused or failed, the router moves the browser forward
+ * again (canceledNavigationResolution in app.config.ts), and that move cancels a load under way.
+ *
+ * With `once` it starts again for the first move only. Use it when the user may stop the load and
+ * stay, because every later Back would otherwise start it again.
+ */
+export function loadDocument(load: () => void, options?: { once: boolean }): void {
+  window.addEventListener('popstate', load, options);
+  // The browser can keep this document and show it again on Back, when nothing is being loaded.
+  window.addEventListener('pagehide', () => window.removeEventListener('popstate', load), { once: true });
+  load();
 }
 
 /** Why the previous document ended, or null for an ordinary page load. Reading it removes it. */

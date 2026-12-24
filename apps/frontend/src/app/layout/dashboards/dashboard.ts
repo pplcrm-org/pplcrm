@@ -11,6 +11,7 @@ import {
 import { Alerts } from '@uxcommon/components/alerts/alerts';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Icon } from '@icons/icon';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
 
 import { Navbar } from '../navbar/navbar';
@@ -53,6 +54,7 @@ export class Dashboard implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly shortcuts = inject(KeyboardShortcutsService);
   private readonly tour = inject(TourService);
+  private readonly settings = inject(SettingsService);
   private readonly router = inject(Router);
 
   protected readonly userSignal = this.auth.getUserSignal();
@@ -83,17 +85,27 @@ export class Dashboard implements OnInit {
         this._endNav?.();
         this._endNav = undefined;
       }
+      // The tour starts only on the dashboard, which may not be the page the shell opened on.
+      if (event instanceof NavigationEnd) void this.tour.maybeAutoStart();
     });
   }
 
-  /** Offer the tour once, on the first shell load of a demo workspace. The service owns the
-   * "never twice" rule; this is just the trigger point. */
+  /** Offer the tour to a demo workspace, here and after each page change (see the constructor). The
+   * service owns the "only on the dashboard" and "never twice" rules; these are the trigger points. */
   public ngOnInit(): void {
+    // Every page formats money and dates with the workspace settings, so load them once here.
+    void this.settings.loadOptional();
     void this.tour.maybeAutoStart();
   }
 
   protected isMobileOpen() {
     return this.sidebarSvc.isMobileOpen();
+  }
+
+  /** The browser would resolve the link's `#` address against `<base href="/">` and leave the page. */
+  protected skipToContent(event: Event, content: HTMLElement): void {
+    event.preventDefault();
+    content.focus();
   }
 
   protected onKeydown(event: KeyboardEvent): void {

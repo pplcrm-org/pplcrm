@@ -201,4 +201,17 @@ describe('injectRecordNavigation', () => {
 
     expect(mockRouter.navigate).not.toHaveBeenCalled();
   });
+
+  // F5:REC-2: Edit opened the record in the address while another one was still on screen.
+  it('openEdit opens the edit page of the record on screen', () => {
+    const handle = TestBed.runInInjectionContext(() => injectRecordNavigation('person', signal('2')));
+
+    handle.openEdit('2');
+    handle.openEdit('1');
+
+    expect(mockRouter.navigate.mock.calls).toEqual([
+      [['edit'], { relativeTo: mockActivatedRoute }],
+      [['..', '1', 'edit'], { relativeTo: mockActivatedRoute }],
+    ]);
+  });
 });

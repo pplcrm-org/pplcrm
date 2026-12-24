@@ -5,7 +5,7 @@ import type { Models, OperationDataType } from '../../../../../../../libs/common
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../../lib/import-rows';
 import { backfillMissingSlugs } from '../../../lib/slug';
-import { ConflictError } from '../../../errors/app-errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { createUploadImport } from '../../imports/upload-intake';
 import { ensureImportedBoundarySets, writeImportedAreas } from '../electoral-areas';
@@ -93,10 +93,14 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
       mapping: Record<string, string>;
       tags?: string[];
       file_name?: string | null;
+      /** The campaign the import is for; the caller's own, or the office context, when absent (Campaigns §15). */
+      campaign_id?: string;
     },
     auth: IAuthKeyPayload,
   ) {
-    const campaign_id = await this.currentCampaign.getCurrentCampaignId(auth);
+    const campaign_id = input.campaign_id
+      ? await this.assertCampaignWritable(auth.tenant_id, input.campaign_id)
+      : await this.currentCampaign.getCurrentCampaignId(auth);
 
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -121,6 +125,16 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
       tenant_id: auth.tenant_id,
       status: 'pending',
     };
+  }
+
+  /** The named campaign, once it is known to be this workspace's own and not archived (Campaigns §15). */
+  private async assertCampaignWritable(tenant_id: string, campaign_id: string): Promise<string> {
+    const campaign = await this.relatedRepo.findCampaignStatus(tenant_id, campaign_id);
+    if (!campaign) throw new NotFoundError('Campaign not found');
+    if (campaign.status === 'archived') {
+      throw new BadRequestError('This campaign is archived and read-only. Unarchive it to make changes.');
+    }
+    return campaign_id;
   }
 
   /**

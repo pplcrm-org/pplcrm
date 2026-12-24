@@ -61,10 +61,10 @@
   </pc-empty-state>
   } @else {
   <!-- In the field today -->
-  <section class="card mb-4 border border-base-300 bg-base-100">
+  <section class="card pc-panel mb-4">
     <div class="card-body p-4">
-      <div class="mb-2 flex items-center justify-between">
-        <div class="flex items-center gap-2">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-semibold text-base-content">In the field today</h2>
           <span class="badge badge-ghost badge-sm">Live: updates as knocks are logged</span>
         </div>
@@ -112,7 +112,7 @@
   </section>
 
   <!-- Turf map strip -->
-  <section class="card mb-4 border border-base-300 bg-base-100">
+  <section class="card pc-panel mb-4">
     <div class="card-body p-4">
       @if (hasMap()) {
       <!-- Each pin is its turf: clicking one opens it. -->
@@ -137,7 +137,7 @@
   </section>
 
   <!-- Turf table -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="overflow-x-auto">
       <table class="table pc-table">
         <thead>
@@ -166,7 +166,7 @@
                 }
               </div>
               <div class="text-xs text-base-content/50">
-                {{ universeLine(t.list_name, t.target_doors) }}@if (t.travel === 'drive') { · driving }
+                {{ universeLine(t.list_name, t.target_doors, t.mode) }}@if (t.travel === 'drive') { · driving }
               </div>
             </td>
             <td class="whitespace-nowrap">{{ t.door_count }} doors</td>
@@ -224,8 +224,9 @@
                   <button type="button" (click)="qrTarget.set(t)">Show join QR</button>
                 </li>
                 <!-- Only a cut turf can be re-synced with its universe. Naming the list
-                     in the label is what makes the action legible at all (§2/§3). -->
-                @if (t.mode === 'delivery') {
+                     in the label is what makes the action legible at all (§2/§3). A
+                     retired turf takes no more doors. -->
+                @if (t.status !== 'retired') { @if (t.mode === 'delivery') {
                 <li><button type="button" (click)="refresh(t)">Refresh doors from the request pool</button></li>
                 } @else if (t.list_name) {
                 <li><button type="button" (click)="refresh(t)">Refresh doors from {{ t.list_name }}</button></li>
@@ -237,7 +238,7 @@
                     Refresh doors from list
                   </button>
                 </li>
-                }
+                } }
                 <li>
                   <button type="button" class="text-error" (click)="retire(t)">Retire turf</button>
                 </li>
@@ -282,19 +283,19 @@
     @if (report(); as r) {
     <!-- Stat tiles -->
     <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.doors }}</div>
         <div class="text-xs text-base-content/60">doors</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.conversations }}</div>
         <div class="text-xs text-base-content/60">conversations</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.contactRatePct }}%</div>
         <div class="text-xs text-base-content/60">contact rate</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.supportIds }}</div>
         <div class="text-xs text-base-content/60">support IDs</div>
       </div>
@@ -304,7 +305,7 @@
          'supporter' response is the reminder given, so folding it into "support IDs"
          above without this line would misname what those volunteers did. -->
     @if (gotvReport(); as g) {
-    <div class="card mt-3 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mt-3 p-4">
       <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">GOTV outings</div>
       <div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <span><span class="font-semibold">{{ g.doors }}</span> doors</span>
@@ -319,7 +320,7 @@
          sends none at all and the shaded turf outlines are the map. Testing the sent doors here
          hid the whole card from exactly the large campaigns that need it most. -->
     @if (coverage(); as cov) { @if (hasCoverage()) {
-    <div class="card mb-4 border border-base-300 bg-base-100">
+    <div class="card pc-panel mb-4">
       <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
         <h3 class="text-sm font-semibold">Coverage</h3>
         <!-- The boundary tab is named with the campaign's own word for the area, sent by the server. -->
@@ -424,15 +425,22 @@
     </div>
     } @else {
     <!-- What voters said -->
-    <div class="card mb-4 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
       <div class="flex h-3 w-full overflow-hidden rounded-full">
-        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, r.doors)"></div>
-        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, r.doors)"></div>
-        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, r.doors)"></div>
-        <div class="h-full bg-base-content/30" [style.width.%]="barPct(r.responseMix.not_voting, r.doors)"></div>
-        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, r.doors)"></div>
-        <div class="h-full bg-base-300" [style.width.%]="barPct(r.responseMix.no_answer, r.doors)"></div>
+        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, canvassedDoors(r))"></div>
+        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, canvassedDoors(r))"></div>
+        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, canvassedDoors(r))"></div>
+        <div
+          class="h-full bg-base-content/30"
+          [style.width.%]="barPct(r.responseMix.not_voting, canvassedDoors(r))"
+        ></div>
+        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, canvassedDoors(r))"></div>
+        <div
+          class="h-full bg-base-300"
+          data-mix="no_answer"
+          [style.width.%]="barPct(r.responseMix.no_answer, canvassedDoors(r))"
+        ></div>
       </div>
       <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
         <span>Supporters {{ r.responseMix.supporter }}</span>
@@ -441,16 +449,20 @@
         <span>Not voting {{ r.responseMix.not_voting }}</span>
         <span>Already voted {{ r.responseMix.already_voted }}</span>
         <span>No answer {{ r.responseMix.no_answer }}</span>
+        @if (r.deliveries > 0) {
+        <span class="text-base-content/50">Deliveries {{ r.deliveries }} (not in the bar)</span>
+        }
       </div>
     </div>
 
     <!-- Doors knocked per day -->
-    <div class="card mb-4 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-3 text-sm font-semibold">Doors knocked</h3>
       <div class="flex items-end gap-2" style="height: 120px">
         @for (d of r.perDay; track d.day) {
         <div class="flex flex-1 flex-col items-center justify-end gap-1">
           <div class="flex w-6 flex-col justify-end" style="height: 90px">
+            <div class="w-full rounded-t bg-info" [style.height.%]="barPct(d.deliveries, maxPerDay())"></div>
             <div class="w-full rounded-t bg-base-300" [style.height.%]="barPct(d.no_answer, maxPerDay())"></div>
             <div class="w-full rounded-t bg-primary" [style.height.%]="barPct(d.conversations, maxPerDay())"></div>
           </div>
@@ -461,11 +473,14 @@
       <div class="mt-2 flex gap-3 text-xs text-base-content/60">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Conversation</span>
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-base-300"></span> No answer</span>
+        @if (r.deliveries > 0) {
+        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-info"></span> Delivery</span>
+        }
       </div>
     </div>
 
     <!-- Performance by team -->
-    <div class="card mb-4 border border-base-300 bg-base-100">
+    <div class="card pc-panel mb-4">
       <div class="p-4 pb-2 text-sm font-semibold">Performance by team</div>
       <div class="overflow-x-auto">
         <table class="table pc-table">
@@ -493,7 +508,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2">
       <!-- When doors answer -->
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <h3 class="mb-3 text-sm font-semibold">When doors answer</h3>
         @if (r.byHour.length > 0) {
         <div class="flex items-end gap-1" style="height: 100px">
@@ -515,7 +530,7 @@
       </div>
 
       <!-- Top canvassers -->
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <h3 class="mb-3 text-sm font-semibold">Top canvassers</h3>
         @if (r.topCanvassers.length > 0) {
         <ol class="space-y-1">
@@ -534,7 +549,8 @@
 
     <p class="mt-4 text-xs text-base-content/50">
       Every number here flows in from synced Canvass Companions. Nothing is entered by hand. Contact rate counts
-      conversations per door attempted; support IDs are strong + lean support. Totals include retired turfs.
+      conversations per door attempted, without sign and flyer deliveries; support IDs are strong + lean support. Totals
+      include retired turfs.
     </p>
     } }
   </section>

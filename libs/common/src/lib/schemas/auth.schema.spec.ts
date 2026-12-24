@@ -6,9 +6,11 @@ import {
   NotificationPreferencesObj,
   ProfilePreferencesObj,
   TourStateObj,
+  TourStatePatchObj,
   UpdateAuthUserObj,
   Verify2FAObj,
 } from './auth.schema';
+import { PHONE_MAX_LENGTH } from './core.schema';
 
 const INVITE = { email: 'new.user@example.org', first_name: 'Ada' };
 
@@ -52,12 +54,15 @@ describe('InviteAuthUserObj', () => {
 describe('campaign_id on invite and update', () => {
   const HUGE_ID = '9'.repeat(100_000);
 
-  // KNOWN DEFECT (no ID; found by the frontend-quality audit) — campaign_id is a bare z.string():
-  // no digit-only check (unlike idSchema) and no length cap, so a 100 KB value or non-numeric text
-  // is accepted at the boundary. Asserts the correct behaviour; expected to fail until fixed.
-  // When this starts failing because the code now passes, change it.fails to it.
-  it.fails('rejects a 100,000-character campaign_id on invite', () => {
+  // campaign_id was a bare z.string(), so any text of any length was accepted.
+  it('rejects a 100,000-character campaign_id on invite', () => {
     expect(InviteAuthUserObj.safeParse({ ...INVITE, campaign_id: HUGE_ID }).success).toBe(false);
+  });
+
+  it('rejects text that is not a database id, on invite and on update', () => {
+    expect(InviteAuthUserObj.safeParse({ ...INVITE, campaign_id: 'abc' }).success).toBe(false);
+    expect(UpdateAuthUserObj.safeParse({ campaign_id: 'abc' }).success).toBe(false);
+    expect(UpdateAuthUserObj.safeParse({ campaign_id: HUGE_ID }).success).toBe(false);
   });
 
   it('accepts a normal id, null, and absence', () => {
@@ -72,9 +77,9 @@ describe('UpdateAuthUserObj', () => {
     expect(UpdateAuthUserObj.safeParse({}).success).toBe(true);
   });
 
-  it('mobile accepts 30 characters and rejects 31', () => {
-    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(30) }).success).toBe(true);
-    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(31) }).success).toBe(false);
+  it('mobile accepts the shared phone limit and rejects one character more', () => {
+    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(PHONE_MAX_LENGTH) }).success).toBe(true);
+    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(PHONE_MAX_LENGTH + 1) }).success).toBe(false);
   });
 
   it('rejects an unknown role', () => {
@@ -132,6 +137,13 @@ describe('notification and profile preference schemas', () => {
   it('ProfilePreferencesObj keeps unknown keys (catchall) but still validates the known ones', () => {
     expect(ProfilePreferencesObj.parse({ legacy_flag: { a: 1 } })).toEqual({ legacy_flag: { a: 1 } });
     expect(ProfilePreferencesObj.safeParse({ active_campaign_id: 5 }).success).toBe(false);
+  });
+
+  // B1:3: the change was read with the defaults of the stored state, which erased the fields it left out.
+  it('TourStatePatchObj keeps only the fields that were sent', () => {
+    expect(TourStatePatchObj.parse({ lastStep: 2 })).toEqual({ lastStep: 2 });
+    expect(TourStatePatchObj.parse({ dismissedAt: null })).toEqual({ dismissedAt: null });
+    expect(TourStatePatchObj.safeParse({ lastStep: -1 }).success).toBe(false);
   });
 
   it('TourStateObj accepts non-negative whole steps only', () => {

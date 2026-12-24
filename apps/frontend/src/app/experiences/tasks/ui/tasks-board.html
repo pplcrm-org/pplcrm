@@ -45,7 +45,7 @@
         } } @for (t of cardsFor(col); track t.id) { @let pill = slaPill(t); @let reason = waitingReason(t); @let
         assignee = assigneeName(t.assigned_to);
         <div
-          class="card bg-base-100 border-line cursor-pointer border shadow-sm"
+          class="card pc-panel cursor-pointer"
           [class.animate-saved-flash]="isFlashed(t.id)"
           cdkDrag
           [cdkDragData]="t"
@@ -61,7 +61,9 @@
                 {{ t.name }}
               </button>
               @if (t.priority) {
-              <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)">{{ t.priority }}</span>
+              <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)"
+                >{{ t.priority | sentenceLabel }}</span
+              >
               }
             </div>
 

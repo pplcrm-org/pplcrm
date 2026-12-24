@@ -121,6 +121,7 @@ export type {
 
 export {
   cloneQueryBuilderNode,
+  hasUnfinishedRule,
   AddTagObj,
   AddListObj,
   AddMarketingEmailObj,
@@ -129,6 +130,7 @@ export {
   TASK_STATUSES,
   TASK_BOARD_STATUSES,
   TASK_OPEN_STATUSES,
+  TASK_OPEN_FIRST_SORT,
   TASK_STATUS_LABELS,
   isTaskStatus,
   isTaskBoardStatus,
@@ -186,6 +188,7 @@ export {
   NotificationPreferencesObj,
   ProfilePreferencesObj,
   TourStateObj,
+  TourStatePatchObj,
   UpdateMarketingEmailObj,
   UpdateTaskObj,
   sortModelItem,
@@ -193,6 +196,7 @@ export {
   MAX_PAGE_SIZE,
   MAX_ROW_OFFSET,
   MAX_BULK_IDS,
+  MAX_QUERY_IDS,
   MAX_SELECT_ALL_IDS,
   MAX_IMPORT_FILE_BYTES,
   rowCountSchema,
@@ -446,7 +450,12 @@ export type {
 export type { DncChannel, VolunteerStatus, StaffStatus } from './lib/schemas/persons.schema';
 export type { PersonMergeImpactType } from './lib/models';
 export type { GridColumnFilter, GridFilterModel, MapViewportType } from './lib/schemas/core.schema';
-export { MapViewportObj } from './lib/schemas/core.schema';
+export {
+  ADDRESS_MAX_LENGTH,
+  MapViewportObj,
+  PERSON_NAME_MAX_LENGTH,
+  PHONE_MAX_LENGTH,
+} from './lib/schemas/core.schema';
 
 export type {
   GridFilterField,
@@ -459,6 +468,7 @@ export {
   AREA_SET_FIELD_PREFIX,
   COMPANY_FILTER_FIELDS,
   DONATION_FILTER_FIELDS,
+  EVENT_FILTER_FIELDS,
   GRID_FILTER_OPERATORS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
@@ -616,6 +626,7 @@ export {
   BoundaryHouseholdPinsInputObj,
 } from './lib/schemas/boundaries.schema';
 
+export { boundaryPropertyText } from './lib/boundaries/property-text';
 export type {
   PublishedBoundaryCountry,
   PublishedBoundaryEntry,
@@ -697,12 +708,17 @@ export {
   WORKFLOW_EXIT_CONDITIONS,
   WORKFLOW_MESSAGE_CLASSES,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
+  LAPSED_DEFAULT_DAYS,
+  LAPSED_MAX_DAYS,
+  LAPSED_MIN_DAYS,
   DateArrivesConfigObj,
   AddWorkflowWithStepsObj,
   SaveWorkflowStepsObj,
   UpdateWorkflowWithStepsObj,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
+  isAllowedLapsedDays,
+  lapsedSupporterDays,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
   resolveWorkflowMessageClass,
@@ -750,7 +766,7 @@ export type {
   TurfDeliveryPurpose,
 } from './lib/schemas/deliveries.schema';
 
-export { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark } from './lib/csv';
+export { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark, withoutFormulaGuard } from './lib/csv';
 export { debounce, escapeHtml, sleep, slugifyHandle, slugifyRecordName, RESERVED_SUBDOMAINS } from './lib/utils';
 export {
   CROCKFORD_ALPHABET,
@@ -759,8 +775,10 @@ export {
   normalizeCrockford,
   extractPublicIdFromSlug,
   buildPersonSlug,
+  slugAfterRename,
 } from './lib/public-id';
 export { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone, timeZoneOffsetString } from './lib/sla';
+export { instantFromZonedInput, timeZoneShortName, workspaceTimeZone, zonedInputText } from './lib/zoned-time';
 export {
   DEFAULT_CURRENCY,
   WORKSPACE_CURRENCIES,
@@ -826,6 +844,7 @@ export {
 } from './lib/preflight-lint';
 export type { PreflightInput } from './lib/preflight-lint';
 export { TEMPLATE_PLACEHOLDER_LINES, TEMPLATE_PROMPT_PHRASES } from './lib/newsletter-template-prompts';
+export { MERGE_FIELD_NAMES, type MergeFieldName } from './lib/merge-fields';
 
 export {
   SPECIAL_FOLDERS,
@@ -965,3 +984,4 @@ export type {
 export * from './lib/workspace-deletion';
 export { MFA_REQUIRED_SETTING_KEY } from './lib/schemas/settings.schema';
 export * from './lib/newsletter-images';
+export { findMentions, type Mention, type MentionableUser } from './lib/mentions';

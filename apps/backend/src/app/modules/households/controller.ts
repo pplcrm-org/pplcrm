@@ -222,6 +222,36 @@ export class HouseholdsController extends BaseController<'households', Household
     };
   }
 
+  /**
+   * The household wants to hear from the campaign again: remove the mark a canvasser set at the door.
+   * The people who live there keep their own marks, because each of them decides about letters, emails
+   * and calls. Removing a mark that is gone already changes nothing and is not an error.
+   */
+  public async clearDoNotContact(id: string, auth: IAuthKeyPayload): Promise<{ cleared: boolean }> {
+    const tenant_id = auth.tenant_id;
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await this.getRepo().assertWithinPin({ tenant_id, ids: [id] }, trx);
+        const cleared = await this.getRepo().clearDoNotContact(trx, { tenant_id, id, user_id: auth.user_id });
+        if (!cleared) return { cleared: false };
+        const message = 'Do-not-contact mark removed from the household';
+        await this.userActivity.log(
+          {
+            tenant_id,
+            user_id: auth.user_id,
+            activity: 'update',
+            entity: 'households',
+            entity_id: id,
+            quantity: 1,
+            metadata: { id, action: 'clear_do_not_contact', message, entity_label: message },
+          },
+          trx,
+        );
+        return { cleared: true };
+      });
+  }
+
   public override async update(input: {
     tenant_id: string;
     id: string;
@@ -427,6 +457,8 @@ export class HouseholdsController extends BaseController<'households', Household
       mapping: Record<string, string>;
       tags?: string[];
       file_name?: string | null;
+      /** The campaign the import is for; the caller's own, or the office context, when absent (Campaigns §15). */
+      campaign_id?: string;
     },
     auth: IAuthKeyPayload,
   ) {

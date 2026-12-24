@@ -224,6 +224,57 @@ describe('bulk tag attach', () => {
     ]);
   });
 
+  // Sweep records2-2: the second insert broke the table's primary key and answered with a server error.
+  it('adding one tag to a person who already has it succeeds, once, with nothing announced or logged again', async () => {
+    const svc = new PersonsService();
+    await subscribe('person_tag_added');
+
+    await svc.attachTag(personA, 'donor', 'tag', auth());
+    await svc.attachTag(personA, 'donor', 'tag', auth());
+
+    const mappings = await db
+      .selectFrom('map_peoples_tags')
+      .select('person_id')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    expect(mappings).toHaveLength(1);
+    expect(await jobs('zapier_trigger')).toHaveLength(1);
+    const log = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .execute();
+    expect(log).toHaveLength(1);
+  });
+
+  it('still refuses to tag a person who does not exist', async () => {
+    await expect(new PersonsService().attachTag('1', 'donor', 'tag', auth())).rejects.toMatchObject({ code: '23503' });
+  });
+
+  // Sweep frontend2-4: without a name in the log, the activity feed had none to show.
+  it('logs the name of the person who was tagged, untagged or kept in a merge', async () => {
+    const svc = new PersonsService();
+    await svc.attachTag(personA, 'donor', 'tag', auth());
+    await svc.detachTag({ tenant_id: tenantId, person_id: personA, name: 'donor', user_id: userId });
+    await svc.mergePersons({ target_id: personA, source_id: personB }, auth());
+
+    const log = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .orderBy('id')
+      .execute();
+    expect(
+      log.map((l: { activity: string; metadata: Record<string, unknown> }) => [l.activity, l.metadata['entity_label']]),
+    ).toEqual([
+      ['update', 'Alpha'],
+      ['update', 'Alpha'],
+      ['merge', 'Alpha'],
+    ]);
+  });
+
   it('queues nothing when no automation and no Zap listens', async () => {
     await new PersonsService().attachTagToMany([personA, personB], 'bulk-tag', 'tag', auth());
     expect(await jobs('trigger_tag_added')).toEqual([]);

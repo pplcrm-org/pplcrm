@@ -5,27 +5,27 @@ import { DatePipe } from '@angular/common';
   selector: 'pc-entity-overview',
   imports: [DatePipe],
   template: `
-    <div class="card bg-base-200/50 border border-base-300 shadow-md">
+    <div class="card pc-panel">
       <div class="card-body p-5 space-y-3">
-        <h4 class="font-bold text-sm text-base-content uppercase tracking-wider">{{ title() }}</h4>
+        <h4 class="pc-eyebrow">{{ title() }}</h4>
         <div class="text-xs text-base-content/75 space-y-2">
           <ng-content select="[pc-overview-prefix]"></ng-content>
 
           @if (createdAt()) {
             <div class="flex justify-between">
-              <span>Created:</span>
+              <span>Created</span>
               <span class="font-semibold">{{ createdAt() | date: 'medium' }}</span>
             </div>
           }
           @if (updatedAt()) {
             <div class="flex justify-between">
-              <span>Last Updated:</span>
+              <span>Updated</span>
               <span class="font-semibold">{{ updatedAt() | date: 'medium' }}</span>
             </div>
           }
           @if (createdBy()) {
             <div class="flex justify-between">
-              <span>Created By:</span>
+              <span>Created by</span>
               <span class="font-semibold">{{ createdBy() }}</span>
             </div>
           }

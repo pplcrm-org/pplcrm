@@ -115,6 +115,28 @@ export async function updateCachedAccountStatus(
   });
 }
 
+/**
+ * Store the state of an account Stripe reported a change for. The account is read from Stripe, because
+ * events can arrive in any order and an older one describes a state that has passed. An account the
+ * workspace is no longer connected to is ignored: its events still arrive (see
+ * resolveStripeAccountTenant), and they say nothing about the current one.
+ */
+export async function refreshAccountStatusAfterChange(
+  tenantId: string,
+  userId: string,
+  accountId: string,
+): Promise<void> {
+  if ((await getConnectedAccountId(tenantId)) !== accountId) {
+    logger.info({ tenantId, accountId }, '[StripeConnect] Ignoring a change to an account that is not connected now');
+    return;
+  }
+  const account = await getStripe().accounts.retrieve(accountId);
+  await updateCachedAccountStatus(tenantId, userId, {
+    detailsSubmitted: account.details_submitted === true,
+    chargesEnabled: account.charges_enabled === true,
+  });
+}
+
 /** Live status for the settings page: retrieves the account from Stripe and refreshes the cache;
  * falls back to the cache if the retrieve fails. */
 export async function getConnectStatus(tenantId: string, userId: string): Promise<StripeConnectStatus> {
@@ -183,6 +205,10 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
  * Express dashboard UX, Stripe owns loss liability, and the campaign pays Stripe's processing fees
  * directly (`fees.payer: 'account'`), which keeps the platform's application fee (env
  * DONATIONS_PLATFORM_FEE_PERCENT) as clean margin.
+ *
+ * Gifts are direct charges and use only `card_payments`, but Stripe refuses that capability unless
+ * `transfers` is requested with it. Creating accounts this way (POST /v1/accounts) also needs
+ * "Accounts v1 support" switched on in the platform's Stripe Dashboard (deploy/PROD-CHECKLIST.md).
  */
 export async function startOnboarding(
   tenantId: string,
@@ -215,7 +241,7 @@ export async function startOnboarding(
         requirement_collection: 'stripe',
         stripe_dashboard: { type: 'express' },
       },
-      capabilities: { card_payments: { requested: true } },
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
       metadata: { tenantId },
     });
     accountId = account.id;

@@ -9,7 +9,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 @Service()
 export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
@@ -17,13 +17,13 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
 
   private readonly campaignContext = inject(CampaignContextService);
   /** Campaigns §15 — scope reads and stamp writes with the user's active context. */
-  private withContext<T extends object | undefined>(options: T): T {
-    const campaignId = this.campaignContext.activeCampaignId();
+  private async withContext<T extends object | undefined>(options: T, silent?: boolean): Promise<T> {
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent });
     return (campaignId ? { ...(options ?? {}), campaignId } : options) as T;
   }
 
-  public add(row: AddListType) {
-    const campaignId = this.campaignContext.activeCampaignId();
+  public async add(row: AddListType) {
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const stamped = campaignId ? { ...row, campaign_id: campaignId } : row;
     return (this.api.lists.add.mutate as unknown as (input: any, opts: any) => Promise<any>)(stamped, {
       context: { skipErrorHandler: true },
@@ -46,8 +46,9 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
     return Promise.resolve(false);
   }
 
-  public getAll(options?: getAllOptionsType) {
-    return this.getAllWithCounts(options);
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.getAllWithCounts(options, context);
   }
 
   // We don't support archives
@@ -55,12 +56,21 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getAllWithCounts(options?: getAllOptionsType) {
-    return this.api.lists.getAllWithCounts.query(this.withContext(options), { signal: this.ac.signal });
+  public async getAllWithCounts(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    const signal = this.ac.signal;
+    const scoped = await this.withContext(options, context?.skipErrorHandler);
+    return this.api.lists.getAllWithCounts.query(scoped, context ? { signal, context } : { signal });
   }
 
-  public getById(id: string) {
-    return this.api.lists.getById.query(id);
+  /** The list pages show a failure themselves. */
+  public override async delete(id: string): Promise<boolean> {
+    return (await this.api.lists.delete.mutate(id, { context: { skipErrorHandler: true } })) !== null;
+  }
+
+  // `context`, here and below: `{ skipErrorHandler: true }` for a page that shows a failure itself.
+
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.lists.getById.query(id, { context }) : this.api.lists.getById.query(id);
   }
 
   public getMembersHouseholds(list_id: string) {
@@ -75,33 +85,35 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
     return [];
   }
 
-  public update(id: string, data: UpdateListType) {
-    return this.api.lists.update.mutate({ id, data });
+  public update(id: string, data: UpdateListType, context?: { skipErrorHandler: boolean }) {
+    return context
+      ? this.api.lists.update.mutate({ id, data }, { context })
+      : this.api.lists.update.mutate({ id, data });
   }
 
-  public refreshList(id: string) {
-    return this.api.lists.refresh.mutate(id);
+  public refreshList(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.lists.refresh.mutate(id, { context }) : this.api.lists.refresh.mutate(id);
   }
 
-  public getListStats(id: string) {
-    return this.api.lists.getListStats.query(id);
+  public getListStats(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.lists.getListStats.query(id, { context }) : this.api.lists.getListStats.query(id);
   }
 
-  public getMemberCount(id: string): Promise<number> {
-    return this.api.lists.getMemberCount.query(id);
+  public getMemberCount(id: string, context?: { skipErrorHandler: boolean }): Promise<number> {
+    return context ? this.api.lists.getMemberCount.query(id, { context }) : this.api.lists.getMemberCount.query(id);
   }
 
   // getCurrentMembers was removed with its tRPC procedure: it returned the full membership id
   // array, nothing in the frontend ever called it, and the backend consumers use the controller.
 
-  /** Newsletters / forms / turfs that reference this list. */
+  /** Newsletters / forms / turfs that reference this list. Read before a deletion, which goes on without it. */
   public getConsumers(id: string) {
-    return this.api.lists.getConsumers.query(id);
+    return this.api.lists.getConsumers.query(id, { context: { skipErrorHandler: true } });
   }
 
   /** Same scope as the page: only the active campaign's lists. */
-  public override queueExport(input: QueueExportInputType) {
-    return super.queueExport({ ...input, options: this.withContext(input.options) });
+  public override async queueExport(input: QueueExportInputType) {
+    return super.queueExport({ ...input, options: await this.withContext(input.options) });
   }
 
   public exportCsv(input: ExportCsvInputType): Promise<ExportCsvResponseType> {

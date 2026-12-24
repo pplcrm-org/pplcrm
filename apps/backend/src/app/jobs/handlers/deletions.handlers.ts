@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node';
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -7,11 +6,12 @@ import { WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../.
 import { StorageService } from '../../lib/storage.service';
 import { tombstoneAuthUser } from '../../lib/tombstone-user';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { isReservedStorageKey } from '../../lib/storage-key';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
+import { enqueueWipedTenantCleanup } from '../../lib/jobs/wiped-tenant-queue';
 import { html } from '../../lib/html-escape';
+import { getConnectedAccountId } from '../../modules/donations/stripe-connect';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
 
@@ -56,6 +56,8 @@ export const TENANT_SCOPED_TABLES = [
   'delivery_requests',
   'delivery_route_stops',
   'delivery_routes',
+  // Points at campaigns.
+  'deleted_provider_messages',
   'dismissed_duplicate_groups',
   'donation_periods',
   'donation_pledges',
@@ -101,6 +103,7 @@ export const TENANT_SCOPED_TABLES = [
   'ms_oauth_tokens',
   'newsletter_content_checks',
   'newsletter_events',
+  'newsletter_recipients',
   'newsletter_send_log',
   'newsletter_templates',
   'newsletters',
@@ -158,12 +161,6 @@ async function wipeTenant(trx: Transaction<Models>, tenantId: string): Promise<v
 /** Rows read per query while collecting a wiped workspace's blob keys. */
 const BLOB_KEY_PAGE_SIZE = 5000;
 
-/** Blob deletes in flight at once after a wipe. Sequential deletes of a large inbox take hours. */
-const BLOB_DELETE_CONCURRENCY = 16;
-
-/** Per-key delete failures written to the log one by one; the rest are only counted. */
-const BLOB_DELETE_ERRORS_LOGGED = 20;
-
 /**
  * Key prefixes whose next path segment is the owning workspace's id. A key under one of these
  * prefixes is deleted only when that segment is this workspace's id.
@@ -210,8 +207,8 @@ function isOwnBlobKey(key: string, tenantId: string): boolean {
  *   - `data_exports.storage_key` — export CSVs
  *   - `data_imports.source_file_key` and `metadata->>'storage_key'` — import uploads and payloads
  *
- * Read in pages by id, so no single query returns the whole inbox. The keys themselves are held in
- * memory until the wipe commits: they can only be deleted after it, and the rows are gone by then.
+ * Read in pages by id, so no single query returns the whole inbox. The wipe's transaction stores the
+ * keys in jobs, which delete the blobs after it has committed.
  */
 async function collectTenantBlobKeys(db: Kysely<Models>, tenantId: string): Promise<string[]> {
   const keys = new Set<string>();
@@ -290,55 +287,83 @@ async function collectTenantBlobKeys(db: Kysely<Models>, tenantId: string): Prom
   return [...keys];
 }
 
-/**
- * Delete a wiped workspace's blobs. Runs after the wipe commits. A failed delete is logged and
- * counted, never thrown: the workspace is already gone and the run must still send its emails.
- */
-async function deleteTenantBlobs(tenantId: string, keys: string[]): Promise<void> {
-  if (keys.length === 0) return;
-  const storage = new StorageService();
-  let next = 0;
-  let failed = 0;
-  const worker = async (): Promise<void> => {
-    for (let key = keys[next++]; key != null; key = keys[next++]) {
-      try {
-        await storage.delete(key);
-      } catch (err) {
-        failed++;
-        if (failed <= BLOB_DELETE_ERRORS_LOGGED) {
-          logger.error({ err, tenantId, key }, 'Failed to delete a blob of a wiped tenant');
-        }
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(BLOB_DELETE_CONCURRENCY, keys.length) }, worker));
-  if (failed > 0) {
-    logger.error({ tenantId, failed, total: keys.length }, 'Some blobs of a wiped tenant could not be deleted');
-  }
+interface OwnerContact {
+  email: string | null;
+  first_name: string | null;
 }
 
 /**
- * Cancel a wiped workspace's Stripe subscription right now, with no final proration invoice.
- * Runs after the wipe commits, with the id read before it. A failure is not thrown — the
- * workspace is gone and nothing will retry this — so it is reported to Sentry and the log with
- * both ids, for the operator to cancel the subscription by hand in the Stripe dashboard.
+ * Wipe one workspace, and in the same transaction store the jobs that clean up outside the database:
+ * its Stripe subscription, the donors' monthly gifts and its files. A wipe that rolls back leaves no
+ * job, and a process that stops right after the commit loses none.
+ *
+ * Returns the owners to tell, or null when the workspace is no longer due. The row is locked first, so
+ * a deletion that is cancelled at the same moment either counts or comes too late, never both.
  */
-async function cancelSubscriptionOfWipedTenant(tenantId: string, subscriptionId: string): Promise<void> {
-  if (isMockMode) return;
-  try {
-    await getStripe().subscriptions.cancel(subscriptionId);
-    logger.info({ tenantId, subscriptionId }, 'Cancelled the Stripe subscription of a wiped tenant');
-  } catch (err) {
-    logger.error(
-      { err, tenantId, subscriptionId },
-      'Failed to cancel the Stripe subscription of a wiped tenant; cancel it by hand in the Stripe dashboard',
-    );
-    // No-op when SENTRY_DSN is unset, same as the worker's own capture.
-    Sentry.captureException(err, {
-      tags: { jobType: 'perform_scheduled_deletions' },
-      extra: { tenantId, subscriptionId, consequence: 'stripe-subscription-left-behind-after-tenant-wipe' },
+async function wipeDueTenant(db: Kysely<Models>, tenantId: string, now: Date): Promise<OwnerContact[] | null> {
+  // Reads on its own connection, so not inside the transaction.
+  const accountId = (await getConnectedAccountId(tenantId)) ?? null;
+
+  return withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, async (trx) => {
+    const tenant = await trx
+      .selectFrom('tenants')
+      .select('stripe_subscription_id')
+      .where('id', '=', tenantId)
+      .where('deletion_scheduled_at', '<=', now)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!tenant) return null;
+
+    const owners = await trx
+      .selectFrom('authusers')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', tenantId)
+      .where('role', '=', 'owner')
+      .execute();
+    // Including those whose last payment failed: Stripe still tries to charge them.
+    const pledges = await trx
+      .selectFrom('donation_pledges')
+      .select('stripe_subscription_id')
+      .where('tenant_id', '=', tenantId)
+      .where('status', '!=', 'cancelled')
+      .where('stripe_subscription_id', 'is not', null)
+      .execute();
+    const fileKeys = await collectTenantBlobKeys(trx, tenantId);
+
+    logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
+    await wipeTenant(trx, tenantId);
+    await enqueueWipedTenantCleanup(trx, {
+      tenantId,
+      subscriptionId: tenant.stripe_subscription_id,
+      accountId,
+      giftSubscriptionIds: pledges.map((pledge) => pledge.stripe_subscription_id).filter((id) => id != null),
+      fileKeys,
     });
-  }
+    return owners;
+  });
+}
+
+/** Tombstone one user, unless the deletion was cancelled after the job listed it. Returns the avatar's blob key. */
+async function tombstoneDueUser(
+  db: Kysely<Models>,
+  user: { tenantId: string; userId: string },
+  now: Date,
+): Promise<string | null> {
+  const { tenantId, userId } = user;
+  return db.transaction().execute(async (trx) => {
+    // Locked, so a sign-in that restores the account at this moment either counts or finds it deleted.
+    const due = await trx
+      .selectFrom('authusers')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', userId)
+      .where('deletion_scheduled_at', '<=', now)
+      .where('deleted_at', 'is', null)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!due) return null;
+    return tombstoneAuthUser(trx, { tenantId, userId, updatedbyId: userId });
+  });
 }
 
 export async function handlePerformScheduledDeletions(db: Kysely<Models>): Promise<void> {
@@ -374,9 +399,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
       // a DELETE 23503s for anyone who ever acted in the app — which used to make this loop re-fail
       // the same users silently every day, forever. The identity is scrubbed in place and the row
       // stays; authored content remains with the tenant, attributed to "Deleted user".
-      const avatarBlobKey = await db
-        .transaction()
-        .execute((trx) => tombstoneAuthUser(trx, { tenantId: String(user.tenant_id), userId, updatedbyId: userId }));
+      const avatarBlobKey = await tombstoneDueUser(db, { tenantId: String(user.tenant_id), userId }, now);
 
       // After commit, never before: a blob deleted inside the transaction would be gone even if
       // the transaction then rolled back and its `files` row came back.
@@ -402,48 +425,17 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
   for (const tenant of expiredTenants) {
     const tenantId = String(tenant.id);
 
-    // Everything the wipe destroys that is needed afterwards is read first: the owner addresses
-    // (for the confirmation email), the Stripe subscription id (stored only on the `tenants` row),
-    // and every blob key the workspace owns (stored only on rows the wipe deletes).
-    let ownerUsers: { email: string | null; first_name: string | null }[];
-    let subscriptionId: string | null;
-    let blobKeys: string[];
+    let ownerUsers: OwnerContact[];
     try {
-      const tenantRow = await db
-        .selectFrom('tenants')
-        .select('stripe_subscription_id')
-        .where('id', '=', tenantId)
-        .executeTakeFirst();
-      subscriptionId = tenantRow?.stripe_subscription_id ?? null;
-
-      ownerUsers = await db
-        .selectFrom('authusers')
-        .select(['email', 'first_name'])
-        .where('tenant_id', '=', tenantId)
-        .where('role', '=', 'owner')
-        .execute();
-
-      blobKeys = await collectTenantBlobKeys(db, tenantId);
-
-      logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
-      await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, (trx) => wipeTenant(trx, tenantId));
+      const owners = await wipeDueTenant(db, tenantId, now);
+      if (owners == null) continue;
+      ownerUsers = owners;
       logger.info(`Tenant ${tenantId} fully hard-deleted.`);
     } catch (err) {
       failures.push(`tenant ${tenantId}`);
       logger.error({ err, tenantId }, 'Failed to hard-delete scheduled tenant; continuing with remaining deletions');
       continue;
     }
-
-    // Cancel the paid subscription only AFTER the wipe has committed. Cancelling first left a
-    // workspace that survived a rolled-back wipe with no subscription. The id was captured above,
-    // because the `tenants` row that stored it is now gone.
-    if (subscriptionId != null) {
-      await cancelSubscriptionOfWipedTenant(tenantId, subscriptionId);
-    }
-
-    // After commit, never before: a blob deleted inside the transaction would be gone even if the
-    // transaction then rolled back and the row pointing at it came back.
-    await deleteTenantBlobs(tenantId, blobKeys);
 
     // Send confirmation emails after the transaction commits (outside the wiped tenant scope).
     for (const owner of ownerUsers) {

@@ -1,12 +1,19 @@
 import { randomBytes } from 'crypto';
 import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
-import { DEFAULT_AUTH_ROLE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
+import { DEFAULT_AUTH_ROLE, MAX_PAGE_SIZE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, InviteAuthUserType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { signedFileDownloadUrl } from '../../../lib/signed-download';
 import { env } from '../../../../env';
-import { BadRequestError, ForbiddenError, InternalError, NotFoundError } from '../../../errors/app-errors';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalError,
+  NotFoundError,
+  UnauthorizedError,
+} from '../../../errors/app-errors';
 import { html } from '../../../lib/html-escape';
 import { getPlanLimits } from '../../billing/usage-limits';
 import { hashPassword } from '../../../lib/password-hash';
@@ -48,6 +55,8 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const deactivatedAt = new Date();
     await repo.transaction().execute(async (trx) => {
+      await this.lockForStaffChange(auth, authUser, trx);
+
       await trx
         .updateTable('authusers')
         .set({ deactivated_at: deactivatedAt, updated_at: deactivatedAt, updatedby_id: auth.user_id })
@@ -57,6 +66,10 @@ export class AuthUserAdminService extends AuthServiceBase {
 
       // Deactivation takes effect immediately, not at next token expiry.
       await this.sessions.deleteByUserId(targetId, auth.tenant_id, trx);
+
+      if (authUser.role === 'owner' || authUser.previous_role === 'owner') {
+        await this.ensureAtLeastOneOwner(auth.tenant_id, trx, targetId);
+      }
 
       await this.userActivity.log(
         {
@@ -105,12 +118,15 @@ export class AuthUserAdminService extends AuthServiceBase {
     await this.assertSeatAvailable(auth.tenant_id, 'reactivating this one');
 
     await repo.transaction().execute(async (trx) => {
-      await trx
+      const reactivated = await trx
         .updateTable('authusers')
         .set({ deactivated_at: null, deletion_scheduled_at: null, updated_at: new Date(), updatedby_id: auth.user_id })
         .where('id', '=', targetId)
         .where('tenant_id', '=', auth.tenant_id)
-        .execute();
+        // The daily job can erase the account after it was read above.
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      if (Number(reactivated.numUpdatedRows) === 0) throw new NotFoundError('User not found');
 
       await this.userActivity.log(
         {
@@ -274,6 +290,8 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     let tombstonedAvatarKey: string | null = null;
     const result = await repo.transaction().execute(async (trx) => {
+      await this.lockForStaffChange(auth, authUser, trx);
+
       // Tombstone, not hard delete: ~61 NO ACTION FKs (createdby_id etc.) reference authusers,
       // so a DELETE 23503s for any user who ever authored content — which reached the admin as a
       // generic 500. The identity (email, name, credentials, avatar, sessions, passkeys) is
@@ -286,7 +304,7 @@ export class AuthUserAdminService extends AuthServiceBase {
         updatedbyId: auth.user_id,
       });
 
-      await this.ensureAtLeastOneOwner(auth.tenant_id, trx, false, userIdToDelete);
+      await this.ensureAtLeastOneOwner(auth.tenant_id, trx, userIdToDelete);
 
       await this.userActivity.log(
         {
@@ -320,12 +338,56 @@ export class AuthUserAdminService extends AuthServiceBase {
     return result;
   }
 
-  public async ensureAtLeastOneOwner(
-    tenantId: string,
+  /**
+   * Call this first in a transaction that takes away an account or changes a role. It locks the
+   * workspace, so such changes happen one after the other, and then reads both accounts again: two
+   * owners who remove each other at the same moment must not both succeed, and an admin must not remove
+   * somebody who became an owner after the caller checked `target`.
+   *
+   * The workspace row is locked before any user row, everywhere. NO KEY UPDATE, because inserts of rows
+   * that refer to the workspace must not wait for it.
+   */
+  public async lockForStaffChange(
+    auth: IAuthKeyPayload,
+    target: AuthUsersType,
     trx: Transaction<Models>,
-    isRoleChange = false,
-    excludeUserId?: string,
-  ) {
+  ): Promise<void> {
+    await trx.selectFrom('tenants').select('id').where('id', '=', auth.tenant_id).forNoKeyUpdate().execute();
+
+    const targetId = String(target.id);
+    const accounts = await trx
+      .selectFrom('authusers')
+      .select(['id', 'role', 'previous_role', 'deactivated_at', 'deleted_at'])
+      .where('tenant_id', '=', auth.tenant_id)
+      .where('id', 'in', [auth.user_id, targetId])
+      .execute();
+    const caller = accounts.find(
+      (row) => String(row.id) === auth.user_id && row.deactivated_at == null && row.deleted_at == null,
+    );
+    // The sessions of such an account are gone too, so the caller really is signed out.
+    if (!caller) throw new UnauthorizedError();
+    if (!isPrivilegedRole(caller.role) || (auth.role === 'owner' && caller.role !== 'owner')) {
+      throw new ForbiddenError('Your own role has just changed. Reload the page and try again.');
+    }
+
+    const now = accounts.find((row) => String(row.id) === targetId);
+    const unchanged =
+      now != null &&
+      (now.role ?? null) === (target.role ?? null) &&
+      (now.previous_role ?? null) === (target.previous_role ?? null) &&
+      (now.deactivated_at == null) === (target.deactivated_at == null) &&
+      (now.deleted_at == null) === (target.deleted_at == null);
+    if (!unchanged) {
+      throw new ConflictError('Somebody else has just changed this account. Reload the page and try again.');
+    }
+  }
+
+  /**
+   * Leaves the workspace with an owner who can sign in: promotes somebody when there is none, and
+   * refuses the change when nobody can be promoted. Call `lockForStaffChange` first, or lock the
+   * workspace row another way.
+   */
+  public async ensureAtLeastOneOwner(tenantId: string, trx: Transaction<Models>, excludeUserId?: string) {
     const activeOwners = await trx
       .selectFrom('authusers')
       .select(['id'])
@@ -364,7 +426,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     if (successor) {
       await trx.updateTable('authusers').set({ role: 'owner' }).where('id', '=', successor.id).execute();
-    } else if (isRoleChange) {
+    } else {
       throw new BadRequestError('The system must have at least one owner.');
     }
   }
@@ -454,9 +516,11 @@ export class AuthUserAdminService extends AuthServiceBase {
     return { ...sanitized, avatar_url, stats };
   }
 
+  /** Every user, for the pickers and filters. They do not page, so the grid's default limit of 50 is not used. */
   public async getUsersList(auth: IAuthKeyPayload) {
     const result = await this.getRepo().getAllWithCounts({
       tenant_id: auth.tenant_id,
+      options: { limit: MAX_PAGE_SIZE },
     });
     return result.rows.map((row) => ({
       ...this.sanitizeUser(row),
@@ -514,6 +578,8 @@ export class AuthUserAdminService extends AuthServiceBase {
         email,
         password,
         first_name: input.first_name,
+        // Also on the profile below. The activity log, team leads, lists and emails read it from here.
+        last_name: input.last_name ?? null,
         role,
         campaign_id: campaignId,
         verified: false,

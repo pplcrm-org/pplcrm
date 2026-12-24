@@ -2,7 +2,7 @@
   @if (isLoading()) {
   <div class="flex flex-col items-center justify-center py-6 space-y-4">
     <span class="loading loading-spinner loading-lg text-primary"></span>
-    <p class="text-sm font-medium text-neutral-100">Verifying your email address…</p>
+    <p class="text-sm font-medium">Verifying your email address…</p>
   </div>
   } @else { @switch (status()) { @case ('success') {
   <div class="space-y-6 py-4 text-center">
@@ -10,8 +10,8 @@
       <pc-icon [size]="6" name="check-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Email verified</h2>
-      <p class="text-xs text-neutral-400">You can now sign in to your account.</p>
+      <h2 class="text-xl font-bold tracking-tight">Email verified</h2>
+      <p class="text-xs text-base-content/70">You can now sign in to your account.</p>
     </div>
     <div class="pt-2">
       <a class="btn btn-primary w-full" routerLink="/signin">Sign in</a>
@@ -23,8 +23,8 @@
       <pc-icon [size]="6" name="exclamation-triangle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Something went wrong</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Something went wrong</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
     <div class="pt-2">
       <button type="button" class="btn btn-primary w-full" (click)="loadOnInit()">Try again</button>
@@ -36,8 +36,8 @@
       <pc-icon [size]="6" name="exclamation-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Verification failed</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() || 'The verification link expired or is invalid.' }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Verification failed</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() || 'The verification link expired or is invalid.' }}</p>
     </div>
     <div class="pt-2">
       <a class="btn btn-primary w-full" routerLink="/signin">Return to sign in</a>

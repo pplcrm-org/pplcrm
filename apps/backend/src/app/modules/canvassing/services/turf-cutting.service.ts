@@ -19,12 +19,19 @@ import type { Transaction } from 'kysely';
 import { cutTurfs as clusterTurfs, previewCut as previewCutPlan, type DoorPoint } from '../lib/cutting-engine';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { selectDoorsForRefresh, type RefreshSelection } from '../lib/refresh-bounds';
-import { resolveTurfBoundary, type TurfBoundaryContext } from '../lib/turf-boundary';
+import { resolveTurfBoundary } from '../lib/turf-boundary';
 import type { TurfsRepo } from '../repositories/turfs.repo';
 import type { CutPreviewResult, TurfRefreshResult } from '../types';
 import { CanvassingService } from './canvassing-service.base';
 
 type TurfCore = NonNullable<Awaited<ReturnType<TurfsRepo['getTurfCore']>>>;
+
+/** Its doors may have been cut into other turfs since, and nobody can be assigned to it any more. */
+function refuseRetired(status: string | null): void {
+  if (status === 'retired') {
+    throw new BadRequestError('A retired turf cannot be refreshed. Cut new turfs for its doors instead.');
+  }
+}
 
 /** Cutting a universe of doors into turfs, and refreshing a turf from its list or request pool. */
 export class TurfCuttingService extends CanvassingService {
@@ -50,16 +57,16 @@ export class TurfCuttingService extends CanvassingService {
     const days = input.days ?? DEFAULT_NOT_RECENT_DAYS;
     const name = universeListName(input.preset, days);
 
-    // Someone limited to one campaign reuses that campaign's list only (§15): a list of the same
-    // name in another campaign is not theirs to cut from.
-    const pin = pinnedCampaignId();
+    // Someone limited to one campaign, or an Admin who names one, reuses that campaign's list only
+    // (§15): a list of the same name in another campaign describes that campaign's own records.
+    const campaignId = pinnedCampaignId() ?? input.campaign_id ?? null;
     const findByName = async (): Promise<string | null> => {
       const row = await this.getRepo()
         .db.selectFrom('lists')
         .select('id')
         .where('tenant_id', '=', auth.tenant_id)
         .where('name', '=', name)
-        .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
+        .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
         .executeTakeFirst();
       return row ? String(row.id) : null;
     };
@@ -75,8 +82,10 @@ export class TurfCuttingService extends CanvassingService {
           object: 'people',
           is_dynamic: true,
           definition: { advancedFilterModel: universeListRules(input.preset, days), tags: [] },
+          ...(campaignId !== null && { campaign_id: campaignId }),
         },
         auth,
+        campaignId,
       );
       return { list_id: String(created.id), name, reused: false };
     } catch (err) {
@@ -92,13 +101,25 @@ export class TurfCuttingService extends CanvassingService {
 
   public async previewCut(auth: IAuthKeyPayload, input: CutTurfsType): Promise<CutPreviewResult> {
     // The preview must be cut against the same map the real cut will use, or it can promise a
-    // turf count the cut then contradicts.
-    const boundary = await this.turfBoundaryForCut(auth);
+    // turf count the cut then contradicts. The same goes for the campaign.
+    const campaignId = await this.campaignForPreview(auth, input.campaign_id);
+    const mode = input.mode ?? 'canvass';
+    const boundary = await resolveTurfBoundary(this.turfsRepo().db, {
+      tenant_id: auth.tenant_id,
+      campaign_id: campaignId,
+    });
     const doors =
-      (input.mode ?? 'canvass') === 'delivery'
-        ? await this.resolveDeliveryPoolDoors(auth, input.delivery_purpose ?? 'both', boundary.set_id)
+      mode === 'delivery'
+        ? await this.resolveDeliveryPoolDoors(auth, campaignId, input.delivery_purpose ?? 'both', boundary.set_id)
         : await this.resolveUniverseDoors(auth, input.list_id ?? null, boundary.set_id);
-    const covered = await this.coveredDoors(auth, input.mode ?? 'canvass', doors);
+    const covered = campaignId
+      ? await this.turfHouseholds.getCoveredHouseholdIds({
+          tenant_id: auth.tenant_id,
+          campaign_id: campaignId,
+          mode,
+          household_ids: doors.map((d) => d.household_id),
+        })
+      : new Set<string>();
     const free = doors.filter((d) => !covered.has(d.household_id));
     return {
       ...previewCutPlan(free, input.doors_per_turf),
@@ -107,21 +128,18 @@ export class TurfCuttingService extends CanvassingService {
     };
   }
 
-  /** For the preview: the doors a turf already covers, or none when there is no campaign to cut for. */
-  private async coveredDoors(auth: IAuthKeyPayload, mode: TurfMode, doors: readonly DoorPoint[]): Promise<Set<string>> {
-    let campaign_id: string;
+  /**
+   * The campaign the cut will be made for, resolved the same way as in `cutTurfs`. Null when none was
+   * named and the workspace has no office context: there is nothing to cut for, so the preview uses no
+   * map and finds no turf that already covers a door.
+   */
+  private async campaignForPreview(auth: IAuthKeyPayload, named: string | undefined): Promise<string | null> {
     try {
-      campaign_id = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
+      return await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id, campaign_id: named });
     } catch (err) {
-      if (err instanceof NotFoundError) return new Set();
+      if (!named && err instanceof NotFoundError) return null;
       throw err;
     }
-    return this.turfHouseholds.getCoveredHouseholdIds({
-      tenant_id: auth.tenant_id,
-      campaign_id,
-      mode,
-      household_ids: doors.map((d) => d.household_id),
-    });
   }
 
   /**
@@ -131,10 +149,11 @@ export class TurfCuttingService extends CanvassingService {
    */
   private async resolveDeliveryPoolDoors(
     auth: IAuthKeyPayload,
+    campaignId: string | null,
     purpose: TurfDeliveryPurpose,
     boundarySetId: string | null,
   ): Promise<DoorPoint[]> {
-    const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
+    if (campaignId === null) return [];
     const householdIds = await this.deliveries.getPoolHouseholdIds({
       tenant_id: auth.tenant_id,
       campaign_id: campaignId,
@@ -156,9 +175,12 @@ export class TurfCuttingService extends CanvassingService {
     auth: IAuthKeyPayload,
     input: CutTurfsType,
   ): Promise<{ created: number; unplaced: number; already_in_turf: number }> {
-    // Turfs are cut FOR a campaign (§15): the caller's own when they are limited to one, else the
-    // office context.
-    const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
+    // Turfs are cut FOR a campaign (§15): the one the request names, else the caller's own when they
+    // are limited to one, else the office context.
+    const campaignId = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: input.campaign_id,
+    });
     const boundary = await resolveTurfBoundary(this.turfsRepo().db, {
       tenant_id: auth.tenant_id,
       campaign_id: campaignId,
@@ -168,7 +190,7 @@ export class TurfCuttingService extends CanvassingService {
     const deliveryPurpose = input.delivery_purpose ?? 'both';
     const doors =
       mode === 'delivery'
-        ? await this.resolveDeliveryPoolDoors(auth, deliveryPurpose, boundary.set_id)
+        ? await this.resolveDeliveryPoolDoors(auth, campaignId, deliveryPurpose, boundary.set_id)
         : await this.resolveUniverseDoors(auth, input.list_id ?? null, boundary.set_id);
     if (!doors.some((d) => d.lat != null && d.lng != null)) {
       throw new BadRequestError(this.nothingToCutMessage(mode, input.list_id != null));
@@ -281,11 +303,11 @@ export class TurfCuttingService extends CanvassingService {
 
   private nothingToCutMessage(mode: TurfMode, fromList: boolean): string {
     if (mode === 'delivery') {
-      return 'No approved requests with a located address are waiting. Approve some on the requests list first.';
+      return 'No approved requests with a located address are waiting. Approve some on the requests list first. Households marked do not contact are left out.';
     }
     return fromList
-      ? 'No geocoded doors in that list yet. Turfs are cut from located households.'
-      : 'No geocoded households in the workspace yet. Turfs are cut from located households.';
+      ? 'No geocoded doors in that list yet. Turfs are cut from located households that are not marked do not contact.'
+      : 'No geocoded households in the workspace yet. Turfs are cut from located households that are not marked do not contact.';
   }
 
   private allCoveredMessage(mode: TurfMode, count: number, fromList: boolean): string {
@@ -335,6 +357,7 @@ export class TurfCuttingService extends CanvassingService {
   public async refreshFromList(auth: IAuthKeyPayload, turfId: string): Promise<TurfRefreshResult> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
     if (!turf) throw new NotFoundError('Turf not found');
+    refuseRetired(turf.status);
     // A delivery turf's universe is the request pool, never a list. Without this branch a
     // null list_id would read as the "Everyone" universe below and pour every located
     // household in the workspace onto a delivery outing.
@@ -357,6 +380,8 @@ export class TurfCuttingService extends CanvassingService {
       .transaction()
       .execute(async (trx) => {
         await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
+        // Again, now that a retire has to wait: one may have finished since the check above.
+        refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turfId }));
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turfId, household_ids: removed },
           trx,
@@ -423,6 +448,10 @@ export class TurfCuttingService extends CanvassingService {
    * (the office declined the request mid-outing and the pointer was cleared). Doors whose
    * request was DELIVERED stay — the pointer is kept on terminal rows, and the companion
    * shows the door as served rather than resurrecting it as work.
+   *
+   * A door the outing is still going to also takes the other request waiting there (a flyer beside its
+   * sign), because a new cut leaves such a door out. A door whose request was delivered takes nothing:
+   * a later request there goes out with a new cut.
    */
   private async refreshFromPool(auth: IAuthKeyPayload, turf: TurfCore): Promise<TurfRefreshResult> {
     if (turf.campaign_id == null) {
@@ -466,14 +495,32 @@ export class TurfCuttingService extends CanvassingService {
 
     let added: string[] = [];
     let leftOut = 0;
+    let requestsJoined = 0;
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
         await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
+        // Again, now that a retire has to wait: one may have finished since `refreshFromList` checked.
+        refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turf.id }));
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turf.id, household_ids: removed },
           trx,
         );
+        // Read here, not taken from `carried`: a request can have been declined or delivered since.
+        const stillGoing = await this.deliveries.findHouseholdsWithOpenCarried(trx, {
+          tenant_id: auth.tenant_id,
+          turf_id: turf.id,
+        });
+        // There are two kinds of request and one open request of each per house, so one joins per door.
+        const joined = await this.deliveries.claimRequestsForTurf(trx, {
+          tenant_id: auth.tenant_id,
+          campaign_id: campaignId,
+          turf_id: turf.id,
+          household_ids: current.filter((h) => !removedSet.has(h) && stillGoing.has(h)),
+          purpose,
+          user_id: auth.user_id,
+        });
+        requestsJoined = joined.size;
         const selection = await this.doorsToAdd(trx, auth, turf, candidates);
         leftOut = selection.leftOut;
         const joinable = selection.household_ids;
@@ -499,6 +546,7 @@ export class TurfCuttingService extends CanvassingService {
       removed: removed.length,
       boundary_map_missing: boundaryMapMissing,
       left_out: leftOut,
+      requests_joined: requestsJoined,
     };
   }
 
@@ -527,21 +575,6 @@ export class TurfCuttingService extends CanvassingService {
       lng: located.reduce((s, d) => s + d.lng, 0) / located.length,
     };
     return [...orderStops(start, located), ...unlocated];
-  }
-
-  /**
-   * The boundary map a cut started right now would use.
-   *
-   * `previewCut` has no campaign in its input, so it resolves the same campaign the cut will:
-   * the caller's own when they are limited to one, else the workspace's office context (null here).
-   * A workspace with no office campaign has nothing to cut for either, so the resolver's own
-   * fallback (no map, purely geographic clustering) is the honest preview.
-   */
-  private async turfBoundaryForCut(auth: IAuthKeyPayload): Promise<TurfBoundaryContext> {
-    return resolveTurfBoundary(this.turfsRepo().db, {
-      tenant_id: auth.tenant_id,
-      campaign_id: pinnedCampaignId(),
-    });
   }
 
   private async resolveUniverseDoors(

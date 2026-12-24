@@ -48,4 +48,21 @@ describe('createRequestGuard', () => {
 
     expect(a()).toBe(true); // another guard's traffic is irrelevant
   });
+
+  // F5:REC-8: a page that was left must not act on an answer that arrives later.
+  it('ends the running request when the owner is destroyed', () => {
+    let destroy: () => void = () => undefined;
+    const guard = createRequestGuard({
+      onDestroy: (callback) => {
+        destroy = callback;
+        return () => undefined;
+      },
+    });
+    const isCurrent = guard.begin();
+    expect(isCurrent()).toBe(true);
+
+    destroy();
+    expect(isCurrent()).toBe(false);
+    expect(guard.begin()()).toBe(false); // nor can a new one start
+  });
 });

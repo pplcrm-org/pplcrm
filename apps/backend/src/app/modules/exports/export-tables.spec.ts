@@ -63,6 +63,12 @@ describe('export column allow-list', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the private db handle
   const db = (BaseRepository as any)._db;
 
+  // C4:MAIL-10 (plan item 54): nothing ever counts replies, so the column always says 0.
+  it('leaves out the number of replies to a newsletter, which is never counted', () => {
+    expect(EXPORT_TABLE_COLUMNS['newsletters']).toContain('spam_complaint_count');
+    expect(EXPORT_TABLE_COLUMNS['newsletters']).not.toContain('reply_count');
+  });
+
   it('names only columns that exist in the database', async () => {
     for (const [table, columns] of Object.entries(EXPORT_TABLE_COLUMNS)) {
       // `user_activity` is the one table with a bespoke joined select; its entries are that

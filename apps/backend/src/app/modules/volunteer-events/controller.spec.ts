@@ -145,6 +145,31 @@ describe('VolunteerEventsController', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  it('lists the next event first, and the most recent first among past events', async () => {
+    const at = (name: string, days: number): Record<string, unknown> => ({
+      name,
+      start_time: new Date(Date.now() + days * 86_400_000).toISOString(),
+      end_time: new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString(),
+    });
+    for (const event of [at('In 9 days', 9), at('In 2 days', 2), at('9 days ago', -9), at('2 days ago', -2)]) {
+      await controller.addEvent(eventPayload(event), auth);
+    }
+    const names = async (options: Record<string, unknown>): Promise<unknown[]> =>
+      (await controller.getAllEvents(auth, options)).rows.map((row: Record<string, unknown>) => row['name']);
+
+    expect(await names({})).toEqual(['In 2 days', 'In 9 days']);
+    expect(await names({ includeArchived: true })).toEqual(['2 days ago', '9 days ago']);
+    expect(await names({ filterModel: { name: { op: 'contains', value: 'in 9' } } })).toEqual(['In 9 days']);
+    expect(
+      await names({
+        sortModel: [
+          { colId: 'volunteers_count', sort: 'desc' },
+          { colId: 'name', sort: 'desc' },
+        ],
+      }),
+    ).toEqual(['In 9 days', 'In 2 days']);
+  });
+
   it('checks slug uniqueness excluding the current event id', async () => {
     const event = await controller.addEvent(eventPayload(), auth);
 
@@ -205,6 +230,25 @@ describe('VolunteerEventsController', () => {
 
     const deleted = await controller.deleteShift(String(shift.id), auth);
     expect(deleted).toBe(true);
+
+    // Sweep frontend2-5: the activity feed links a shift row to its event.
+    const log = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'volunteer_shifts')
+      .orderBy('id')
+      .execute();
+    expect(
+      log.map((l: { activity: string; metadata: Record<string, unknown> }) => [
+        l.activity,
+        String(l.metadata['event_id']),
+      ]),
+    ).toEqual([
+      ['assign', String(event.id)],
+      ['update', String(event.id)],
+      ['delete', String(event.id)],
+    ]);
   });
 
   it('reports volunteer history and stats for a person', async () => {

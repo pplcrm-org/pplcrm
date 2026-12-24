@@ -22,7 +22,9 @@ export type SignalFormRoot = () => {
   // The host is a flex item wherever a page puts a button bar beside other content.
   // Without shrink-0 the host is squeezed to its min-content width while DaisyUI's
   // .btn keeps flex-shrink:0, so the buttons spill outside their own container.
-  host: { class: 'shrink-0' },
+  // Phones are the exception: three buttons are wider than the card, so the host must shrink for
+  // the bar to wrap onto a second row.
+  host: { class: 'min-w-0 sm:shrink-0' },
 })
 export class FormActions {
   private readonly route = inject(ActivatedRoute);
@@ -42,6 +44,9 @@ export class FormActions {
    */
   public saveAlwaysEnabled = input<boolean>(false);
 
+  /** Changes the page counts itself, some of which it may keep outside `signalForm` (a picker, a list). */
+  public dirtyFieldCount = input<number>(0);
+
   public showDelete = input<boolean>(false);
 
   /** Whether to render the Cancel button. Read/detail views turn this off — a
@@ -52,7 +57,8 @@ export class FormActions {
 
   public readonly deleteClicked = output<void>();
 
-  public readonly btn1Clicked = output<() => void>();
+  /** The page calls the function once the record is saved. It returns true when the user chose to add another one. */
+  public readonly btn1Clicked = output<() => boolean>();
 
   public btn1Icon = input<PcIconNameType>('save');
 
@@ -74,7 +80,7 @@ export class FormActions {
     if (this.saveAlwaysEnabled()) return false;
     const sigF = this.signalForm();
     if (sigF) {
-      return sigF().invalid() || !sigF().dirty();
+      return sigF().invalid() || (!sigF().dirty() && this.dirtyFieldCount() === 0);
     }
     // No form at all: plain button bar (e.g. list-view) — never gate Save.
     return false;
@@ -98,11 +104,12 @@ export class FormActions {
     this.btn1Clicked.emit(this.stayOrCancel);
   }
 
-  public stayOrCancel = (): void => {
+  public stayOrCancel = (): boolean => {
     if (this.stay) {
       this.signalForm()?.().reset();
     } else {
       this.cancel();
     }
+    return this.stay;
   };
 }

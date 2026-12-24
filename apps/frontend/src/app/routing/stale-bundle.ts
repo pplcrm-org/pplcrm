@@ -1,3 +1,7 @@
+import type { NavigationError } from '@angular/router';
+
+import { documentLocation, loadDocument } from './session-end';
+
 /**
  * Recovery for a lazy-route chunk the browser could not import.
  *
@@ -66,4 +70,15 @@ export function claimReloadForStaleBundle(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The router's error handler. A navigation that died because its chunk would not import can only be
+ * rescued by a fresh document, so this loads the address the user was going to as one. When the claim
+ * is refused, ErrorService says so instead.
+ */
+export function loadPageOfStaleBundle(event: Pick<NavigationError, 'error' | 'url'>): void {
+  if (!isStaleBundleError(event.error) || !claimReloadForStaleBundle()) return;
+  // The browser asks before it leaves a form with changes, and the user can stay.
+  loadDocument(() => documentLocation.assign(event.url), { once: true });
 }

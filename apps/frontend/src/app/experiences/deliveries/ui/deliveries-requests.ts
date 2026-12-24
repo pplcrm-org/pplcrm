@@ -1,8 +1,19 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
@@ -41,6 +52,7 @@ const STATUS_TONE: Record<string, PcStatusType> = {
   selector: 'pc-deliveries-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SentenceLabelPipe,
     AddFromListDialog,
     EmptyState,
     RouterLink,
@@ -58,6 +70,8 @@ export class DeliveriesRequests implements OnInit {
   private readonly svc = inject(DeliveriesRequestsService);
   private readonly alerts = inject(AlertService);
   protected readonly loading = createLoadingGate();
+  /** Only the tab chosen last may fill the table, whichever tab answers last. */
+  private readonly reloadGuard = createRequestGuard(inject(DestroyRef));
 
   /** "Cut into outings" pressed — the host page owns the cut wizard and opens it in delivery mode. */
   public readonly cutRequested = output<void>();
@@ -70,6 +84,8 @@ export class DeliveriesRequests implements OnInit {
   protected readonly activeTab = signal<Tab>('open');
   protected readonly selected = signal<Set<string>>(new Set());
   protected readonly loaded = signal(false);
+  /** The active tab has no rows to show because loading it failed. */
+  protected readonly loadFailed = signal(false);
 
   /** A household can have two requests (a sign and a flyer), so update every row for that address. */
   protected onLookupQueued(householdId: string, result: GeocodeRetryResult): void {
@@ -109,6 +125,10 @@ export class DeliveriesRequests implements OnInit {
     if (!match || this.activeTab() === match.key) return;
     this.activeTab.set(match.key);
     this.selected.set(new Set());
+    // The rows on screen belong to the previous tab; selecting one here would act on it.
+    this.rows.set([]);
+    this.serverTotal.set(0);
+    this.loaded.set(false);
     await this.reload();
   }
 
@@ -171,7 +191,7 @@ export class DeliveriesRequests implements OnInit {
       this.alerts.showSuccess(
         `${status === 'approved' ? 'Approved' : 'Declined'} ${ids.length} request${ids.length === 1 ? '' : 's'}`,
       );
-      this.selected.set(new Set());
+      this.selected.update((now) => new Set([...now].filter((id) => !ids.includes(id))));
       await this.reload();
     } catch (err) {
       this.alerts.showError(err instanceof Error ? err.message : 'Could not update the requests');
@@ -180,7 +200,9 @@ export class DeliveriesRequests implements OnInit {
     }
   }
 
-  private async reload(): Promise<void> {
+  protected async reload(): Promise<void> {
+    const isCurrent = this.reloadGuard.begin();
+    this.loadFailed.set(false);
     const end = this.loading.begin();
     try {
       const [list, counts, ready] = await Promise.all([
@@ -188,12 +210,15 @@ export class DeliveriesRequests implements OnInit {
         this.svc.getStatusCounts(),
         this.svc.getReadyCount(),
       ]);
+      if (!isCurrent()) return;
       this.rows.set(list.rows);
       this.serverTotal.set(Number(list.count ?? list.rows.length));
       this.counts.set(counts);
       this.readyCount.set(ready);
       this.loaded.set(true);
     } catch (err) {
+      if (!isCurrent()) return;
+      this.loadFailed.set(!this.loaded());
       this.alerts.showError(err instanceof Error ? err.message : 'Could not load requests');
     } finally {
       end();

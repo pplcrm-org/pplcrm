@@ -104,7 +104,8 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
 
   /**
    * Clear "reissue required" on the cancelled documents covering these gifts once nothing is left to
-   * reissue: every successful gift on the document is covered by a live one. A tax receipt settles an
+   * reissue: every gift on the document that was not refunded is covered by a live one. A gift under an
+   * open chargeback counts, because the chargeback can still be won. A tax receipt settles an
    * acknowledgement too, but not the reverse.
    */
   public async clearSettledReissueFlags(
@@ -134,7 +135,7 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
           JOIN donations d ON d.id = i.donation_id AND d.tenant_id = i.tenant_id
           WHERE i.receipt_id = old.id
             AND i.tenant_id = ${tenantId}
-            AND d.status = 'succeeded'
+            AND d.status IN ('succeeded', 'disputed')
             AND NOT EXISTS (
               SELECT 1
               FROM donation_receipt_items live_item
@@ -516,7 +517,10 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       query = query.where(({ eb, or, and }) =>
         or([
           eb('reissue_required', '=', true),
-          and([eb('status', '=', 'issued'), eb('email_failed_at', 'is not', null)]),
+          and([
+            eb('status', '=', 'issued'),
+            or([eb('email_failed_at', 'is not', null), eb('pdf_failed_at', 'is not', null)]),
+          ]),
         ]),
       );
     }

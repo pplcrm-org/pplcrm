@@ -47,9 +47,17 @@ function pairByEvent<R extends { event_id: string; person_id: string }>(rows: R[
   });
 }
 
+/** Whether a fact recorded at `at` is newer than one recorded at `other`. A missing `other` is the oldest. */
+function isRecordedLater(at: Date | string | null, other: Date | string | null): boolean {
+  if (other == null) return true;
+  return at != null && new Date(at).getTime() > new Date(other).getTime();
+}
+
 /**
  * campaign_person_facts: unique on (tenant_id, campaign_id, person_id). The target's support level and
- * voting status win. Where the target has none, the source's is kept, with who recorded it and when.
+ * voting status win. Where the target has none, the source's is kept, with who recorded it and when,
+ * unless the target was set to Unknown after that. A later reset of the source's to Unknown is kept in
+ * the same way, so that an older answer from a phone that was offline does not replace it.
  */
 export async function mergeCampaignPersonFacts(trx: Transaction<Models>, ids: PersonMergeIds): Promise<void> {
   const rows = await trx
@@ -69,7 +77,7 @@ export async function mergeCampaignPersonFacts(trx: Transaction<Models>, ids: Pe
     const target = targetByCampaign.get(String(source.campaign_id));
     if (!target) continue;
     const support =
-      target.support_level == null && source.support_level != null
+      target.support_level == null && isRecordedLater(source.support_recorded_at, target.support_recorded_at)
         ? {
             support_level: source.support_level,
             support_source: source.support_source,
@@ -78,7 +86,7 @@ export async function mergeCampaignPersonFacts(trx: Transaction<Models>, ids: Pe
           }
         : {};
     const voting =
-      target.voting_status == null && source.voting_status != null
+      target.voting_status == null && isRecordedLater(source.voting_recorded_at, target.voting_recorded_at)
         ? {
             voting_status: source.voting_status,
             voting_source: source.voting_source,

@@ -3,7 +3,7 @@ import { form, required } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 
-import { DonorPortalAddress, DonorPortalApiService, isDeadLinkError } from './donor-portal-api';
+import { DonorPortalAddress, DonorPortalApiService, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
 
 /**
  * The donor's mailing address — the donation address shape (street/apt/city/state/zip/country),
@@ -104,7 +104,7 @@ export class DonorAddressForm implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not save your address. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not save your address. Try again.'));
     } finally {
       this.saving.set(false);
     }

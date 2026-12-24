@@ -13,6 +13,7 @@ import {
 } from '../../../../../../../libs/common/src/lib/newsletter-images';
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { currentFileReader } from '../../../lib/file-access';
 import { StorageService } from '../../../lib/storage.service';
 import { NewsletterImagesRepo } from '../repositories/newsletter-images.repo';
 
@@ -44,12 +45,20 @@ export class NewsletterImagesService {
     input: { fileId: string; newsletterId?: string | null },
   ): Promise<{ url: string }> {
     const tenant_id = auth.tenant_id;
-    const file = await this.repo.findFile({ tenant_id, file_id: input.fileId });
+    // The image gets a public address, so only a file this caller may open can become one.
+    const reader = currentFileReader(auth);
+    const file = await this.repo.findFile({ tenant_id, file_id: input.fileId, reader });
     if (!file) throw new NotFoundError('That upload could not be found. Upload the image again.');
 
     let newsletterId: string | null = null;
     if (input.newsletterId != null) {
-      if (!(await this.repo.newsletterExists({ tenant_id, newsletter_id: input.newsletterId }))) {
+      if (
+        !(await this.repo.newsletterExists({
+          tenant_id,
+          newsletter_id: input.newsletterId,
+          campaign_pin: reader.campaign_pin,
+        }))
+      ) {
         throw new NotFoundError('That newsletter could not be found.');
       }
       newsletterId = input.newsletterId;

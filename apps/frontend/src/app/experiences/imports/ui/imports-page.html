@@ -4,7 +4,7 @@
     title="Import / export"
     description="Bring people in from a spreadsheet, and take your data back out the same way."
     helpArticle="import"
-    [totalSentence]="tab() === 'imports' ? historySentence() : exportsSentence()"
+    [totalSentence]="totalSentence()"
   >
     @if (tab() === 'imports') {
     <button type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="startNewImport()">
@@ -35,7 +35,7 @@
     @if (loading()) {
     <progress class="progress w-full text-primary mb-4"></progress>
     } @if (error()) {
-    <div class="alert alert-error mb-4 gap-2 text-sm text-error-content shadow-lg">
+    <div class="alert alert-error mb-4 gap-2 text-sm">
       <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
       <span>{{ error() }}</span>
     </div>
@@ -104,10 +104,9 @@
             } @if (item.errorCount > 0) {
             <div class="text-xs text-error">{{ item.errorCount }} errors</div>
             }
-            <!-- Rows lost to a rolled-back chunk are counted as errors, not skips, but their
-            reasons are stored in the same place — so the link has to follow either count, not
-            just the skipped one. -->
-            @if (item.canDownloadSkipped && (item.skippedCount > 0 || item.errorCount > 0)) {
+            <!-- Follows the stored reasons, not the counts: a task imported without its due date or
+            assignee has a reason but is neither skipped nor an error. -->
+            @if (item.canDownloadSkipped) {
             <button type="button" class="link link-primary text-xs" (click)="downloadSkipped(item)">
               download reasons
             </button>
@@ -160,10 +159,10 @@
           </div>
         </td>
       </tr>
-      } @empty {
+      } @empty { @if (importsLoaded()) {
       <tr>
         <td colspan="7" class="text-center py-12 text-base-content/50">
-          <pc-icon name="document-text" class="text-base-content/30 mb-2 mx-auto" [size]="10"></pc-icon>
+          <pc-icon name="document-text" class="mb-2 flex justify-center text-base-content/30" [size]="10"></pc-icon>
           <h3 class="font-semibold text-base-content/70">No imports yet</h3>
           <p class="text-xs text-base-content/50 mt-1 mb-3">
             Bring in people, companies, households or tasks from a spreadsheet to get started.
@@ -174,7 +173,7 @@
           </button>
         </td>
       </tr>
-      }
+      } }
     </pc-table>
 
     @if (showGeocodePacingNote()) {
@@ -200,7 +199,7 @@
         Exports start where the data is. Filter the People grid or Donations and use Export in the toolbar. Finished
         files land on this page.
       </span>
-      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to People</button>
+      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to people</button>
     </div>
     } @if (exportsLoading.visible()) {
     <progress class="progress w-full text-primary mb-4"></progress>
@@ -287,17 +286,21 @@
           }
         </td>
       </tr>
-      } @empty {
+      } @empty { @if (exportsLoaded()) {
       <tr>
         <td colspan="5" class="text-center py-12 text-base-content/50">
-          <pc-icon name="information-circle" class="text-base-content/30 mb-2 mx-auto" [size]="10"></pc-icon>
+          <pc-icon
+            name="information-circle"
+            class="mb-2 flex justify-center text-base-content/30"
+            [size]="10"
+          ></pc-icon>
           <h3 class="font-semibold text-base-content/70">No exports yet</h3>
           <p class="text-xs text-base-content/50 mt-1">
             Exports start where the data is. Filter the People grid or Donations and use Export in the toolbar.
           </p>
         </td>
       </tr>
-      }
+      } }
     </pc-table>
   </div>
   }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CompanyInputObj } from './companies.schema';
+import { ADDRESS_MAX_LENGTH, PHONE_MAX_LENGTH } from './core.schema';
 
 /**
  * The per-entity CSV-import row schemas, shared between the tRPC import mutations and (later)
@@ -57,17 +58,17 @@ export const PersonsImportRowObj = z.object({
   last_name: z.string().trim().max(100).optional(),
   email: z.string().trim().max(255).optional(),
   email2: z.string().trim().max(255).optional(),
-  mobile: z.string().trim().max(30).optional(),
+  mobile: z.string().trim().max(PHONE_MAX_LENGTH).optional(),
   notes: z.string().trim().max(10000).optional(),
-  home_phone: z.string().trim().max(30).optional(),
-  street_num: z.string().trim().max(30).optional(),
-  street1: z.string().trim().max(150).optional(),
-  street2: z.string().trim().max(150).optional(),
-  apt: z.string().trim().max(30).optional(),
-  city: z.string().trim().max(100).optional(),
-  state: z.string().trim().max(100).optional(),
-  zip: z.string().trim().max(20).optional(),
-  country: z.string().trim().max(100).optional(),
+  home_phone: z.string().trim().max(PHONE_MAX_LENGTH).optional(),
+  street_num: z.string().trim().max(ADDRESS_MAX_LENGTH.street_num).optional(),
+  street1: z.string().trim().max(ADDRESS_MAX_LENGTH.street1).optional(),
+  street2: z.string().trim().max(ADDRESS_MAX_LENGTH.street2).optional(),
+  apt: z.string().trim().max(ADDRESS_MAX_LENGTH.apt).optional(),
+  city: z.string().trim().max(ADDRESS_MAX_LENGTH.city).optional(),
+  state: z.string().trim().max(ADDRESS_MAX_LENGTH.state).optional(),
+  zip: z.string().trim().max(ADDRESS_MAX_LENGTH.zip).optional(),
+  country: z.string().trim().max(ADDRESS_MAX_LENGTH.country).optional(),
   // Company name from a mapped CSV column — matched case-insensitively to an
   // existing company, created (attributed to this import) when there's no match.
   company: z.string().trim().max(200).optional(),
@@ -91,15 +92,15 @@ export type PersonsImportRowType = z.infer<typeof PersonsImportRowObj>;
 
 /** One mapped CSV row of a Households import (`households.import`). */
 export const HouseholdsImportRowObj = z.object({
-  street_num: z.string().trim().max(50).optional().nullable(),
-  apt: z.string().trim().max(50).optional().nullable(),
-  street1: z.string().trim().max(200).optional().nullable(),
-  street2: z.string().trim().max(200).optional().nullable(),
-  city: z.string().trim().max(100).optional().nullable(),
-  state: z.string().trim().max(100).optional().nullable(),
-  zip: z.string().trim().max(20).optional().nullable(),
-  country: z.string().trim().max(100).optional().nullable(),
-  home_phone: z.string().trim().max(50).optional().nullable(),
+  street_num: z.string().trim().max(ADDRESS_MAX_LENGTH.street_num).optional().nullable(),
+  apt: z.string().trim().max(ADDRESS_MAX_LENGTH.apt).optional().nullable(),
+  street1: z.string().trim().max(ADDRESS_MAX_LENGTH.street1).optional().nullable(),
+  street2: z.string().trim().max(ADDRESS_MAX_LENGTH.street2).optional().nullable(),
+  city: z.string().trim().max(ADDRESS_MAX_LENGTH.city).optional().nullable(),
+  state: z.string().trim().max(ADDRESS_MAX_LENGTH.state).optional().nullable(),
+  zip: z.string().trim().max(ADDRESS_MAX_LENGTH.zip).optional().nullable(),
+  country: z.string().trim().max(ADDRESS_MAX_LENGTH.country).optional().nullable(),
+  home_phone: z.string().trim().max(PHONE_MAX_LENGTH).optional().nullable(),
   notes: z.string().trim().max(10000).optional().nullable(),
   // Electoral columns the file itself named — district, ward, precinct and the US
   // legislative district numbers. They MUST be listed: a Zod object drops every key it

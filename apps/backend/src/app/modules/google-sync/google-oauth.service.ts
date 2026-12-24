@@ -192,6 +192,21 @@ export class GoogleOAuthService {
     campaignId: string,
     options: { forceRefresh?: boolean } = {},
   ): Promise<string> {
+    // Null: the row changed while its token was being refreshed (another account was connected, or
+    // another refresh of the same account finished first). Then the tokens now stored are the ones
+    // to use. A second change within the same moment is reported as a failure that may pass.
+    const token =
+      (await this.readOrRefreshToken(tenantId, campaignId, options.forceRefresh === true)) ??
+      (await this.readOrRefreshToken(tenantId, campaignId, false));
+    if (token === null) throw renewalFailedError('google');
+    return token;
+  }
+
+  private async readOrRefreshToken(
+    tenantId: string,
+    campaignId: string,
+    forceRefresh: boolean,
+  ): Promise<string | null> {
     const row = await this.db
       .selectFrom('google_oauth_tokens')
       .selectAll()
@@ -212,7 +227,7 @@ export class GoogleOAuthService {
     row.refresh_token = decryptSecret(row.refresh_token);
 
     const isExpired = new Date(row.expires_at) < new Date(Date.now() + 60_000); // refresh 1 min early
-    if (!isExpired && !options.forceRefresh) {
+    if (!isExpired && !forceRefresh) {
       return row.access_token;
     }
 
@@ -249,7 +264,7 @@ export class GoogleOAuthService {
     const newRefreshToken =
       typeof tokenData['refresh_token'] === 'string' ? tokenData['refresh_token'] : row.refresh_token;
 
-    await this.db
+    const saved = await this.db
       .updateTable('google_oauth_tokens')
       .set({
         access_token: encryptSecret(newAccessToken),
@@ -259,9 +274,12 @@ export class GoogleOAuthService {
       })
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
-      .execute();
+      // Only on the row this refresh was made for; see getValidToken.
+      .where('refresh_token', '=', storedRefreshToken)
+      .returning('id')
+      .executeTakeFirst();
 
-    return newAccessToken;
+    return saved ? newAccessToken : null;
   }
 
   public async getConnectionStatus(

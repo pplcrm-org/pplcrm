@@ -1,7 +1,34 @@
 <!-- gap-3 between buttons is deliberately wider than the .btn's own 6px icon↔label gap,
      so two separate controls never read as one blob. Do not add a `gap-*` class to the
      buttons themselves — that would override the tighter inner gap and flatten the two. -->
-<div class="flex gap-3 justify-center">
+<div class="flex flex-wrap gap-3 justify-center max-sm:justify-end">
+  <!-- Cancel comes first so the main action is always the right-most button. -->
+  @if (showCancel()) {
+  <button
+    type="button"
+    class="btn btn-outline btn-accent"
+    [class.btn-xs]="size() === 'xs'"
+    [class.btn-sm]="size() === 'sm'"
+    (click)="cancel()"
+    [disabled]="isLoading()"
+  >
+    <pc-icon name="x-mark" [size]="4" />
+    Cancel
+  </button>
+  } @if (buttonsToShow() === 'three' && !showDelete()) {
+  <button
+    type="button"
+    class="btn btn-outline btn-primary"
+    [class.btn-xs]="size() === 'xs'"
+    [class.btn-sm]="size() === 'sm'"
+    (click)="handleBtn2Clicked()"
+    [disabled]="isSaveDisabled"
+  >
+    @if (isLoading()) {
+    <span class="loading loading-spinner loading-xs"></span>
+    } @else { {{ btn2Text() }} }
+  </button>
+  }
   <button
     type="button"
     class="btn btn-primary"
@@ -28,31 +55,6 @@
   >
     <pc-icon name="trash" [size]="4" />
     {{ deleteText() }}
-  </button>
-  } @if (buttonsToShow() === 'three' && !showDelete()) {
-  <button
-    type="button"
-    class="btn btn-primary"
-    [class.btn-xs]="size() === 'xs'"
-    [class.btn-sm]="size() === 'sm'"
-    (click)="handleBtn2Clicked()"
-    [disabled]="isSaveDisabled"
-  >
-    @if (isLoading()) {
-    <span class="loading loading-spinner loading-xs text-primary-content"></span>
-    } @else { {{ btn2Text() }} }
-  </button>
-  } @if (showCancel()) {
-  <button
-    type="button"
-    class="btn btn-outline btn-accent"
-    [class.btn-xs]="size() === 'xs'"
-    [class.btn-sm]="size() === 'sm'"
-    (click)="cancel()"
-    [disabled]="isLoading()"
-  >
-    <pc-icon name="x-mark" [size]="4" />
-    Cancel
   </button>
   }
 </div>

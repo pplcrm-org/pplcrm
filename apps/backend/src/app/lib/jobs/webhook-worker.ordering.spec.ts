@@ -15,6 +15,8 @@ import { BillingWebhookService } from '../../modules/billing/services/billing-we
 import { DonationsController } from '../../modules/donations/controller';
 import { DonationsService } from '../../modules/donations/services/donations.service';
 import { DonationRelatedRepo } from '../../modules/donations/repositories/donation-related.repo';
+import { DonationsRepo } from '../../modules/donations/repositories/donations.repo';
+import { dateColumnString } from '../pdf/pdf-common';
 import { OLD_LAYOUT_API_VERSION, oldLayoutInvoice, stripeEventFixture } from '../test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker, WebhookExecutionTimeoutError, webhookRetryDelayAfterFailureMs } from './webhook-worker';
 import { listFailedWebhookEvents, requeueFailedWebhookEvents } from './webhook-requeue';
@@ -467,6 +469,166 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     await attempt(await enqueueDispute('created', 'warning_needs_response'));
     await attempt(await enqueueDispute('closed', 'warning_closed', CREATED_UNIX + 100));
     expect((await gifts()).map((g) => g.status)).toEqual(['succeeded']);
+  });
+
+  describe('a chargeback on a gift that was already refunded in full', () => {
+    async function giftState(): Promise<Record<string, unknown>> {
+      const row = await db
+        .selectFrom('donations')
+        .select(['status', 'refunded_at', 'kept_amount'])
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      return { status: row.status, hasRefundDate: row.refunded_at !== null, kept: Number(row.kept_amount) };
+    }
+    const REFUNDED = { status: 'refunded', hasRefundDate: true, kept: 0 };
+
+    it.each(['created', 'funds_withdrawn'] as const)(
+      'dispute event %s, then won: the gift stays refunded and counts for nothing',
+      async (opening) => {
+        await attempt(await enqueueOneTimeCheckout());
+        await attempt(await enqueueRefund());
+        expect(await giftState()).toEqual(REFUNDED);
+
+        const opened = await enqueueDispute(opening, 'needs_response');
+        await attempt(opened);
+        expect(await giftState()).toEqual(REFUNDED);
+        expect((await eventRow(opened)).status).toBe('processed');
+
+        const won = await enqueueDispute('closed', 'won', CREATED_UNIX + 100);
+        await attempt(won);
+        expect(await giftState()).toEqual(REFUNDED);
+        expect((await eventRow(won)).status).toBe('processed');
+      },
+    );
+
+    /** Save a full refund between an event's first read of the gift and its write. */
+    function refundAfterFirstRead(): void {
+      const find = DonationsRepo.prototype.findByPaymentIntentOrInvoice;
+      vi.spyOn(DonationsRepo.prototype, 'findByPaymentIntentOrInvoice').mockImplementationOnce(async function (
+        this: DonationsRepo,
+        ...args
+      ) {
+        const beforeRefund = await find.apply(this, args);
+        await db
+          .updateTable('donations')
+          .set({ status: 'refunded', refunded_at: new Date() })
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        return beforeRefund;
+      });
+    }
+
+    it('a refund saved while the dispute event is being handled is not overwritten', async () => {
+      await attempt(await enqueueOneTimeCheckout());
+      refundAfterFirstRead();
+      await attempt(await enqueueDispute('created', 'needs_response'));
+      expect(await giftState()).toEqual(REFUNDED);
+    });
+
+    it('a refund saved while a won dispute is being handled is not overwritten', async () => {
+      await attempt(await enqueueOneTimeCheckout());
+      await attempt(await enqueueDispute('created', 'needs_response'));
+      expect((await giftState())['status']).toBe('disputed');
+      refundAfterFirstRead();
+      await attempt(await enqueueDispute('closed', 'won', CREATED_UNIX + 100));
+      expect(await giftState()).toEqual(REFUNDED);
+    });
+  });
+
+  describe('subscription events and the pledge they belong to', () => {
+    // 16 January 2027, 01:00 UTC, which is the evening of 15 January in Toronto.
+    const PERIOD_END_UNIX = Date.UTC(2027, 0, 16, 1) / 1000;
+    const PERIOD_END_DAY = '2027-01-15';
+
+    const enqueueSubscription = (
+      phase: 'updated' | 'deleted',
+      opts: { metadata?: Record<string, string>; created?: number } = {},
+    ): Promise<string> =>
+      enqueue(
+        `customer.subscription.${phase}`,
+        {
+          id: subscriptionId,
+          status: phase === 'deleted' ? 'canceled' : 'active',
+          current_period_end: PERIOD_END_UNIX,
+          metadata: opts.metadata ?? ourSubscriptionMetadata(),
+        },
+        { created: opts.created ?? CREATED_UNIX },
+      );
+
+    const enqueuePaidInvoice = (id: string, periodEndUnix: number): Promise<string> =>
+      enqueue('invoice.payment_succeeded', {
+        ...oldLayoutInvoice({ invoiceId: id, subscriptionId, paymentIntentId, amountPaidCents: GIFT_CENTS }),
+        lines: { data: [{ period: { start: CREATED_UNIX, end: periodEndUnix } }] },
+      });
+
+    const nextBillingDay = async (): Promise<string | null> => {
+      const [pledge] = await pledgeRows();
+      return pledge.next_billing_date ? dateColumnString(pledge.next_billing_date) : null;
+    };
+
+    async function cancelNotices(): Promise<number> {
+      const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+      return rows.filter((row: any) => row.payload.type === 'notify-donor-pledge-cancelled').length;
+    }
+
+    it('a cancellation before the checkout waits, then cancels the pledge and tells staff once', async () => {
+      const deleted = await enqueueSubscription('deleted');
+      await attempt(deleted);
+      expect((await eventRow(deleted)).status).toBe('pending');
+
+      await attempt(await enqueueRecurringCheckout());
+      await attempt(deleted);
+      expect((await eventRow(deleted)).status).toBe('processed');
+      expect((await pledgeRows()).map((p) => p.status)).toEqual(['cancelled']);
+      expect(await cancelNotices()).toBe(1);
+
+      // Another cancellation of the same pledge has nothing left to do.
+      const again = await enqueueSubscription('deleted', { created: CREATED_UNIX + 100 });
+      await attempt(again);
+      expect((await eventRow(again)).status).toBe('processed');
+      expect(await cancelNotices()).toBe(1);
+    });
+
+    it('an update before the checkout waits, then stores the next payment day', async () => {
+      const updated = await enqueueSubscription('updated');
+      await attempt(updated);
+      expect((await eventRow(updated)).status).toBe('pending');
+
+      await attempt(await enqueueRecurringCheckout());
+      await attempt(updated);
+      expect((await eventRow(updated)).status).toBe('processed');
+      expect(await nextBillingDay()).toBe(PERIOD_END_DAY);
+    });
+
+    it.each(['updated', 'deleted'] as const)(
+      '%s for one of our monthly gifts ends failed and is reported when the pledge never appears',
+      async (phase) => {
+        const id = await enqueueSubscription(phase);
+        await exhaust(id);
+        expect((await eventRow(id)).status).toBe('failed');
+        expect(sentry.captureException).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['updated', 'deleted'] as const)(
+      '%s for a subscription pplCRM did not create closes without an alert',
+      async (phase) => {
+        const id = await enqueueSubscription(phase, { metadata: { plan: 'gym' } });
+        await attempt(id);
+        expect((await eventRow(id)).status).toBe('processed');
+        expect(sentry.captureException).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a paid invoice stores the next payment day, and an older invoice does not move it back', async () => {
+      await attempt(await enqueueRecurringCheckout());
+      await attempt(await enqueuePaidInvoice(invoiceId, PERIOD_END_UNIX));
+      expect(await nextBillingDay()).toBe(PERIOD_END_DAY);
+
+      await attempt(await enqueuePaidInvoice(`${invoiceId}_older`, PERIOD_END_UNIX - 31 * 24 * 3600));
+      expect(await gifts()).toHaveLength(2);
+      expect(await nextBillingDay()).toBe(PERIOD_END_DAY);
+    });
   });
 
   describe('gifts from a campaign’s donation form', () => {

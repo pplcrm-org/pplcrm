@@ -1,12 +1,13 @@
 <section class="border-r border-base-300 flex flex-col h-full overflow-hidden w-full md:w-48 bg-base-200">
   <!-- Toolbar -->
   <div class="flex items-center justify-between border-t border-base-300 px-3 border-b-1 min-h-[33px] shrink-0">
-    <span class="text-xs font-semibold text-neutral-content">Sort</span>
+    <h2 class="truncate text-xs font-semibold text-base-content">{{ folderName() }}</h2>
     <div class="dropdown dropdown-end">
       <label
         tabindex="0"
         class="btn btn-ghost btn-xs gap-0.5 px-1 normal-case font-normal text-xs text-base-content/75 hover:bg-base-200 cursor-pointer"
       >
+        <span class="sr-only">Sort:</span>
         {{ sortOrder() === 'newest' ? 'Newest' : 'Oldest' }}
         <pc-icon name="chevron-down" [size]="3"></pc-icon>
       </label>
@@ -16,12 +17,12 @@
       >
         <li>
           <button type="button" (click)="setSortOrder('newest')" [class.active]="sortOrder() === 'newest'">
-            Newest First
+            Newest first
           </button>
         </li>
         <li>
           <button type="button" (click)="setSortOrder('oldest')" [class.active]="sortOrder() === 'oldest'">
-            Oldest First
+            Oldest first
           </button>
         </li>
       </ul>
@@ -78,7 +79,7 @@
             [attr.aria-label]="marker.tooltip"
           >
             @if (marker.kind === 'forward') {
-            <pc-icon name="forward" [size]="4" class="scale-x-[-1]"></pc-icon>
+            <pc-icon name="forward" [size]="4"></pc-icon>
             } @else {
             <pc-icon name="reply" [size]="4"></pc-icon>
             }

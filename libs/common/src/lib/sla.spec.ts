@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone } from './sla';
 
@@ -74,6 +74,51 @@ describe('calculateWorkingTimeMs', () => {
 
     expect(calculateWorkingTimeMs(start, end, workingDays, startHours, endHours, 'Not/AZone')).toBe(expected);
     expect(calculateWorkingTimeMs(start, end, workingDays, startHours, endHours)).toBe(expected);
+  });
+
+  it.each([
+    // The clock skips 02:00 to 03:00 on Sun 2026-03-08, and shows 01:00 to 02:00 twice on Sun 2026-11-01.
+    ['an hour less on the day the clock goes forward', '2026-03-07T17:00:00Z', '2026-03-08T17:00:00Z', 5],
+    ['an hour more on the day the clock goes back', '2026-10-31T17:00:00Z', '2026-11-01T17:00:00Z', 7],
+  ])('counts %s when the change falls within working hours', (_name, from, to, hours) => {
+    const everyDay = [0, 1, 2, 3, 4, 5, 6];
+    const work = () => calculateWorkingTimeMs(new Date(from), new Date(to), everyDay, '00:00', '06:00', zone) / HOUR;
+    expect(work()).toBe(hours);
+    // The second call reads the times that the first one kept.
+    expect(work()).toBe(hours);
+  });
+
+  it('keeps the working times of different zones and hours apart', () => {
+    const wednesday = (from: string, to: string, tz: string) =>
+      calculateWorkingTimeMs(
+        new Date('2026-06-03T00:00:00Z'),
+        new Date('2026-06-04T00:00:00Z'),
+        workingDays,
+        from,
+        to,
+        tz,
+      ) / HOUR;
+    expect(wednesday('09:00', '17:00', 'UTC')).toBe(8);
+    expect(wednesday('09:00', '12:00', 'UTC')).toBe(3);
+    expect(wednesday('10:00', '17:00', 'UTC')).toBe(7);
+    expect(wednesday('08:00', '16:00', 'America/Los_Angeles')).toBe(8);
+    expect(wednesday('08:00', '16:00', 'UTC')).toBe(8);
+    expect(wednesday('16:00', '20:00', 'America/Los_Angeles')).toBe(4);
+  });
+
+  // REVIEW12, P6:GRID-1: counting 500 year-old records made over 500,000 formatter calls, one record
+  // after another, and nothing else on the server ran meanwhile.
+  it('does not format the same days again for every record of a long list', () => {
+    const formatted = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const now = new Date('2026-06-05T20:00:00Z');
+    const records = 500;
+    for (let i = 0; i < records; i++) {
+      const created = new Date(Date.UTC(2025, 5, 5, 20, 0, i));
+      calculateWorkingTimeMs(created, now, workingDays, startHours, endHours, 'America/Halifax');
+    }
+    const calls = formatted.mock.calls.length;
+    formatted.mockRestore();
+    expect(calls / records).toBeLessThan(10);
   });
 });
 

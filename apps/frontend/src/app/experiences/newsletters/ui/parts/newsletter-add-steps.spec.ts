@@ -177,4 +177,47 @@ describe('NewsletterAddComponent step components', () => {
     expect(wizard['regularPayload']().scheduledDate).toBe('2026-12-01');
     expect(wizard['dirty']()).toBe(true);
   });
+
+  // F6:OUT-4. A date without a time was read as midnight UTC, which is the day before in Canada and the US.
+  describe('the scheduled time on the review step', () => {
+    /** What the review step shows in the row called Timing, and on the date button. */
+    function shown(date: string, time: string): { timing: string; button: string } {
+      const review = showStep(4, NewsletterAddReviewStepComponent);
+      review['setTimingMode']('schedule');
+      wizard['regularPayload'].update((p) => ({ ...p, scheduledDate: date, scheduledTime: time }));
+      fixture.detectChanges();
+      const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('dl > div'));
+      const row = rows.find((r) => r.querySelector('dt')?.textContent?.trim() === 'Timing');
+      const button = fixture.nativeElement.querySelector('pc-newsletter-add-review-step button.justify-between');
+      return {
+        timing: row?.querySelector('dd')?.textContent?.trim() ?? '',
+        button: button?.textContent?.trim() ?? '',
+      };
+    }
+
+    const local = (options: Intl.DateTimeFormatOptions): string =>
+      new Intl.DateTimeFormat(undefined, options).format(new Date(2027, 2, 15, 9, 30));
+
+    it('is the picked date and time in the user’s own time zone', () => {
+      // The fault needs a time zone behind UTC.
+      expect(new Date(2027, 2, 15).getTimezoneOffset()).toBeGreaterThan(0);
+      const { timing, button } = shown('2027-03-15', '09:30');
+      expect(button).toBe(local({ dateStyle: 'medium' }));
+      expect(timing).toContain(local({ dateStyle: 'medium' }));
+      expect(timing).toContain(local({ hour: 'numeric', minute: '2-digit' }));
+      expect(timing).toBe(wizard['scheduleWhenLabel']());
+    });
+
+    it('says which part is still missing', () => {
+      expect(shown('2027-03-15', '').timing).toBe(`${local({ dateStyle: 'medium' })}, no time chosen`);
+      expect(shown('', '').timing).toBe('No date chosen');
+    });
+
+    it('stores the local day when the calendar answers with a full date', () => {
+      const review = showStep(4, NewsletterAddReviewStepComponent);
+      // 20:30 in Toronto is already the next day in UTC.
+      review['onScheduledDateChange']({ target: { value: new Date(2027, 2, 15, 20, 30).toString() } });
+      expect(wizard['regularPayload']().scheduledDate).toBe('2027-03-15');
+    });
+  });
 });

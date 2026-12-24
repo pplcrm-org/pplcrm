@@ -5,7 +5,7 @@ import multipart from '@fastify/multipart';
 import * as Sentry from '@sentry/node';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 
-import fastify from 'fastify';
+import fastify, { errorCodes } from 'fastify';
 
 import { applyEdgeVisitorAddress } from './app/lib/edge-visitor';
 import { echoRequestId, requestIdFor } from './app/lib/request-id';
@@ -121,8 +121,8 @@ export class FastifyServer {
       } else {
         try {
           done(null, JSON.parse(body as string));
-        } catch (err) {
-          done(err as Error, null);
+        } catch {
+          done(new errorCodes.FST_ERR_CTP_INVALID_JSON_BODY(), null);
         }
       }
     });

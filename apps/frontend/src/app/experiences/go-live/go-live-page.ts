@@ -5,7 +5,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Stepper, type StepperStep } from '@uxcommon/components/stepper/stepper';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
-import { ORG_MODE_LABELS } from '@common';
+import { ORG_MODE_LABELS, type SettingsEntryType } from '@common';
 
 import { AuthService } from '../../auth/auth-service';
 import { OrgModeService } from '../../services/org-mode.service';
@@ -73,6 +73,7 @@ export class GoLivePage implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected readonly hasLoaded = signal(false);
+  protected readonly loadFailed = signal(false);
   protected readonly busy = signal(false);
 
   protected readonly state = this.goLive.state;
@@ -105,6 +106,8 @@ export class GoLivePage implements OnInit {
   protected readonly orgName = signal('');
   protected readonly orgEmail = signal('');
   protected readonly orgAddress = signal('');
+  /** The email and address as they were read, to tell which of them the user changed. */
+  private storedOrg = { email: '', address: '' };
 
   protected readonly platformAddress = computed(
     () => (this.settings.snapshotSignal()['communications.platform_from_email'] as string) ?? '',
@@ -120,7 +123,7 @@ export class GoLivePage implements OnInit {
     const done = this.done();
     const locked = this.goLive.lockedReason();
     const deferred = this.state().deferred;
-    const sendsEmail = this.state().sendsEmail;
+    const sendingSkipped = !this.goLive.sendingSetUp() && this.state().sendsEmail === false;
 
     return STEP_ORDER.map((id) => ({
       id,
@@ -128,13 +131,15 @@ export class GoLivePage implements OnInit {
       note: this.noteFor(id),
       locked: !!locked[id],
       lockedReason: locked[id],
-      state: deferred.includes(id)
-        ? ('deferred' as const)
-        : id === 'sending' && sendsEmail === false
+      // "Not yet" also counts as done, so it is tested first. A step saved for later can be done since.
+      state:
+        id === 'sending' && sendingSkipped
           ? ('skipped' as const)
           : done[id]
             ? ('done' as const)
-            : undefined,
+            : deferred.includes(id)
+              ? ('deferred' as const)
+              : undefined,
     }));
   });
 
@@ -149,16 +154,26 @@ export class GoLivePage implements OnInit {
     void this.init();
   }
 
-  private async init(): Promise<void> {
+  /** Also the failed page's Try again. */
+  protected async init(): Promise<void> {
     const end = this._loading.begin();
+    this.busy.set(true);
     try {
       await this.goLive.load();
-      this.orgName.set(this.settings.getValue<string>('organization.name', '') ?? '');
-      this.orgEmail.set(this.settings.getValue<string>('organization.contact_email', '') ?? '');
-      this.orgAddress.set(this.settings.getValue<string>('organization.address', '') ?? '');
+      // Without the settings the fields and the progress would be empty, and saving would store that.
+      this.loadFailed.set(!this.goLive.settingsRead());
+      if (this.loadFailed()) return;
+      this.storedOrg = {
+        email: this.settings.getValue<string>('organization.contact_email', ''),
+        address: this.settings.getValue<string>('organization.address', ''),
+      };
+      this.orgName.set(this.settings.getValue<string>('organization.name', ''));
+      this.orgEmail.set(this.storedOrg.email);
+      this.orgAddress.set(this.storedOrg.address);
       if (this.state().step === 'demo' && !this.demoSummary().length) await this.loadDemoSummary();
       this.hasLoaded.set(true);
     } finally {
+      this.busy.set(false);
       end();
     }
   }
@@ -212,13 +227,19 @@ export class GoLivePage implements OnInit {
   // --- Organization ---------------------------------------------------------
 
   protected async saveOrganization(): Promise<void> {
+    if (!this.hasLoaded()) return;
+    const email = this.orgEmail().trim();
+    const address = this.orgAddress().trim();
+    // The name is always sent: the one shown can be the workspace name from signup, which newsletters
+    // print only once it is stored here. The others only when changed, because another admin can have
+    // changed them since they were read.
+    const entries: SettingsEntryType[] = [{ key: 'organization.name', value: this.orgName().trim() }];
+    if (email !== this.storedOrg.email) entries.push({ key: 'organization.contact_email', value: email });
+    if (address !== this.storedOrg.address) entries.push({ key: 'organization.address', value: address });
     this.busy.set(true);
     try {
-      await this.settings.upsert([
-        { key: 'organization.name', value: this.orgName().trim() },
-        { key: 'organization.contact_email', value: this.orgEmail().trim() },
-        { key: 'organization.address', value: this.orgAddress().trim() },
-      ]);
+      await this.settings.upsert(entries);
+      this.storedOrg = { email, address };
       await this.next();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not save your organization details.'));
@@ -312,6 +333,7 @@ export class GoLivePage implements OnInit {
         return count ? `${count.toLocaleString()} in your workspace` : undefined;
       }
       case 'sending':
+        if (this.goLive.sendingSetUp()) return this.fromAddress();
         return this.state().sendsEmail === false ? 'Not yet' : this.fromAddress() || undefined;
       case 'organization':
         return this.done()['organization'] ? undefined : 'Address required to send';

@@ -20,14 +20,12 @@
 <div class="space-y-8">
   <!-- Sandbox/Mock Warning Notice -->
   @if (details()?.isMockMode) {
-  <div
-    class="alert alert-warning shadow-sm border-warning/20 bg-warning/5 text-warning-content rounded-xl flex items-start gap-3"
-  >
-    <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0" />
+  <div class="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-base-content">
+    <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning" />
     <div>
-      <h3 class="font-semibold text-xs">Sandbox Mode Enabled</h3>
+      <h3 class="font-semibold text-xs">Sandbox mode enabled</h3>
       <p class="text-xs opacity-90 mt-0.5">
-        Stripe is running in <strong>Mock Mode</strong> for local development. Clicking billing triggers will simulate
+        Stripe is running in <strong>mock mode</strong> for local development. Clicking billing triggers will simulate
         Stripe responses instantly without making live credit card calls.
       </p>
     </div>

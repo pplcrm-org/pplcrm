@@ -129,6 +129,11 @@ async function seed(typedTrx: Transaction<Models>): Promise<Seeded> {
     })
     .execute();
 
+  // A resend only goes to the people the original was sent to.
+  await trx
+    .insertInto('newsletter_recipients')
+    .values(Object.values(people).map(({ email }) => ({ tenant_id: tenantId, newsletter_id: originalId, email })))
+    .execute();
   // Pruned engagement: only the aggregate row is left.
   await trx
     .insertInto('person_newsletter_engagements')

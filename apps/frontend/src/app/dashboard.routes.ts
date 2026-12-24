@@ -54,6 +54,9 @@ export const dashboardRoutes: Routes = [
     ],
   },
 
+  // Back-compat: contact-assignment emails and notifications sent before 2026-12-22 link to /persons/:id.
+  { path: 'persons', redirectTo: 'people', pathMatch: 'prefix' },
+
   {
     path: 'households',
     data: { breadcrumb: 'Households' },
@@ -146,7 +149,7 @@ export const dashboardRoutes: Routes = [
         path: ':id/edit',
         loadComponent: () => import('./experiences/lists/ui/list-form').then((m) => m.ListForm),
         canDeactivate: [unsavedChangesGuard],
-        data: { mode: 'edit', breadcrumb: 'Edit list' },
+        data: { mode: 'edit', breadcrumb: 'Edit list', ownPagePerRecord: true },
       },
     ],
   },
@@ -173,7 +176,7 @@ export const dashboardRoutes: Routes = [
         loadComponent: () =>
           import('./experiences/newsletters/ui/newsletter-add').then((m) => m.NewsletterAddComponent),
         canDeactivate: [unsavedChangesGuard],
-        data: { breadcrumb: 'Edit draft' },
+        data: { breadcrumb: 'Edit draft', ownPagePerRecord: true },
       },
       {
         path: ':id',
@@ -203,6 +206,7 @@ export const dashboardRoutes: Routes = [
         path: ':id',
         loadComponent: () => import('./experiences/workflows/ui/workflow-form').then((m) => m.WorkflowFormComponent),
         canDeactivate: [unsavedChangesGuard],
+        data: { ownPagePerRecord: true },
       },
     ],
   },
@@ -211,10 +215,19 @@ export const dashboardRoutes: Routes = [
 
   {
     path: 'events',
+    data: { breadcrumb: 'Events & shifts' },
     children: [
+      {
+        path: '',
+        loadComponent: () => import('./experiences/events/ui/events-grid').then((m) => m.EventsGridComponent),
+      },
       {
         path: 'shifts',
         children: [
+          {
+            path: '',
+            loadComponent: () => import('./experiences/shifts/ui/shifts-grid').then((m) => m.ShiftsGridComponent),
+          },
           {
             path: 'add',
             loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
@@ -228,12 +241,14 @@ export const dashboardRoutes: Routes = [
             path: ':id/edit',
             loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
             canDeactivate: [unsavedChangesGuard],
+            data: { ownPagePerRecord: true },
           },
         ],
       },
       {
         path: 'pages',
         children: [
+          { path: '', redirectTo: '/events', pathMatch: 'full' },
           {
             path: 'add',
             loadComponent: () => import('./experiences/events/ui/event-form').then((m) => m.EventFormComponent),
@@ -247,6 +262,7 @@ export const dashboardRoutes: Routes = [
             path: ':id/edit',
             loadComponent: () => import('./experiences/events/ui/event-form').then((m) => m.EventFormComponent),
             canDeactivate: [unsavedChangesGuard],
+            data: { ownPagePerRecord: true },
           },
         ],
       },
@@ -289,6 +305,7 @@ export const dashboardRoutes: Routes = [
   {
     path: 'inbox',
     loadComponent: () => import('./experiences/emails/ui/email-client/email-client').then((m) => m.EmailClient),
+    canDeactivate: [unsavedChangesGuard],
     data: { breadcrumb: 'Inbox' },
   },
   {
@@ -372,7 +389,7 @@ export const dashboardRoutes: Routes = [
       {
         path: ':id/edit',
         loadComponent: () => import('./experiences/teams/ui/team-form').then((m) => m.TeamFormComponent),
-        data: { mode: 'edit' },
+        data: { mode: 'edit', ownPagePerRecord: true },
         canDeactivate: [unsavedChangesGuard],
       },
     ],
@@ -439,6 +456,8 @@ export const dashboardRoutes: Routes = [
   {
     path: 'donation-pages',
     children: [
+      // There is no list of donation pages of its own; Cancel on a new page comes here.
+      { path: '', redirectTo: '/donations', pathMatch: 'full' },
       {
         path: 'add',
         loadComponent: () =>
@@ -457,7 +476,10 @@ export const dashboardRoutes: Routes = [
         loadComponent: () =>
           import('./experiences/fundraising/ui/fundraising-form').then((m) => m.FundraisingFormComponent),
         canDeactivate: [unsavedChangesGuard],
-        data: { breadcrumb: [{ label: 'Donations', route: '/donations' }, { label: 'Edit donation page' }] },
+        data: {
+          breadcrumb: [{ label: 'Donations', route: '/donations' }, { label: 'Edit donation page' }],
+          ownPagePerRecord: true,
+        },
       },
     ],
   },
@@ -500,7 +522,7 @@ export const dashboardRoutes: Routes = [
       {
         path: 'campaigns/:id/edit',
         loadComponent: () => import('./experiences/campaigns/ui/campaign-form').then((m) => m.CampaignFormComponent),
-        data: { mode: 'edit' },
+        data: { mode: 'edit', ownPagePerRecord: true },
         canDeactivate: [unsavedChangesGuard],
       },
       {

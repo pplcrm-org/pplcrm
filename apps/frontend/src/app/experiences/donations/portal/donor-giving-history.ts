@@ -1,11 +1,18 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import { RECEIPT_KIND_LABELS } from '@common';
+import { formatMoney, RECEIPT_KIND_LABELS, toWorkspaceCurrency } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { apiBase } from '../../../shared/public-pages';
-import { DonorPortalApiService, DonorPortalDonation, DonorPortalReceipt, isDeadLinkError } from './donor-portal-api';
+import {
+  DonorPortalApiService,
+  DonorPortalDonation,
+  DonorPortalReceipt,
+  donorErrorMessage,
+  isDeadLinkError,
+} from './donor-portal-api';
 
 const METHOD_LABELS: Record<string, string> = {
   card: 'Card',
@@ -22,7 +29,7 @@ const METHOD_LABELS: Record<string, string> = {
 @Component({
   selector: 'pc-donor-giving-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, StatusBadge],
+  imports: [SentenceLabelPipe, DatePipe, StatusBadge],
   template: `
     <div class="pc-panel flex flex-col gap-4 p-5">
       <div>
@@ -50,20 +57,18 @@ const METHOD_LABELS: Record<string, string> = {
                 <tr>
                   <td class="tabular-nums text-base-content/75">{{ gift.date | date: 'mediumDate' }}</td>
                   <td class="font-semibold tabular-nums text-base-content">
-                    \${{ ((gift.amount_cents - gift.refunded_amount_cents) / 100).toFixed(2) }}
+                    {{ money(gift, gift.amount_cents - gift.refunded_amount_cents) }}
                   </td>
                   <td class="text-base-content/65">{{ methodLabel(gift.method) }}</td>
                   <td>
                     @if (gift.refunded_at || gift.status === 'refunded') {
                       <pc-status-badge type="neutral">Refunded</pc-status-badge>
                     } @else if (gift.status !== 'succeeded') {
-                      <pc-status-badge type="neutral">{{ gift.status }}</pc-status-badge>
+                      <pc-status-badge type="neutral">{{ gift.status | sentenceLabel }}</pc-status-badge>
                     } @else if (gift.refunded_amount_cents > 0) {
                       <pc-status-badge type="neutral"
-                        >\${{ (gift.refunded_amount_cents / 100).toFixed(2) }} of \${{
-                          (gift.amount_cents / 100).toFixed(2)
-                        }}
-                        refunded</pc-status-badge
+                        >{{ money(gift, gift.refunded_amount_cents) }} of
+                        {{ money(gift, gift.amount_cents) }} refunded</pc-status-badge
                       >
                     }
                   </td>
@@ -135,8 +140,13 @@ export class DonorGivingHistory {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not download this document. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not download this document. Try again.'));
     }
+  }
+
+  /** In the currency the gift was charged in. */
+  protected money(gift: DonorPortalDonation, cents: number): string {
+    return formatMoney(cents, toWorkspaceCurrency(gift.currency));
   }
 
   protected kindLabel(kind: DonorPortalReceipt['kind']): string {

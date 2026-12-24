@@ -315,6 +315,32 @@ export const WorkflowRunObj = z.object({
 export type WorkflowRunType = z.infer<typeof WorkflowRunObj>;
 
 // ---------------------------------------------------------------------------
+// supporter_lapsed trigger config
+// ---------------------------------------------------------------------------
+
+/** The days a `supporter_lapsed` automation waits when none are stored. */
+export const LAPSED_DEFAULT_DAYS = 90;
+export const LAPSED_MIN_DAYS = 7;
+export const LAPSED_MAX_DAYS = 730;
+
+/**
+ * The days without an open or click that a `supporter_lapsed` automation waits for, read from its
+ * `trigger_event_id`. The daily check and the automation page both use this, so the page shows the
+ * number that runs. A number stored above the maximum is kept: lowering it would email people the
+ * author left out.
+ */
+export function lapsedSupporterDays(stored: string | null | undefined): number {
+  return Math.max(LAPSED_MIN_DAYS, parseInt(stored ?? '', 10) || LAPSED_DEFAULT_DAYS);
+}
+
+/** Whether a number of days may be saved: a whole number from the minimum to the maximum. */
+export function isAllowedLapsedDays(value: string): boolean {
+  if (!/^\d+$/.test(value)) return false;
+  const days = Number(value);
+  return days >= LAPSED_MIN_DAYS && days <= LAPSED_MAX_DAYS;
+}
+
+// ---------------------------------------------------------------------------
 // date_arrives trigger config
 // ---------------------------------------------------------------------------
 

@@ -77,6 +77,8 @@ const JOB_TIMEOUT_OVERRIDES = {
   // plausible to exceed at scale, and a timeout restarts the whole sweep from tenant one
   // (REVIEW7 A3).
   refresh_dashboard_stats: LONG_JOB_TIMEOUT_MS,
+  // Enrolls every member of the chosen lists, each in a transaction of its own.
+  detect_date_arrivals: LONG_JOB_TIMEOUT_MS,
 } as const satisfies Partial<Record<JobType, number>>;
 
 export function jobTimeoutMs(type: string | undefined): number {

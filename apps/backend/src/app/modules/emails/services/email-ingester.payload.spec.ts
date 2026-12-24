@@ -254,6 +254,49 @@ describe('EmailIngesterService payload policy (integration)', () => {
     });
   });
 
+  // inbox-edge-1: Apple Mail and others mark real attachments "inline". The inbox leaves inline
+  // attachments out of the attachment list, so the flag may be set only when the body shows them.
+  describe('which attachments count as inline', () => {
+    const picture = (contentId: string | null, size = 4, isInline = true) => ({
+      ...attachment('photo.png', size, Buffer.from('pic!')),
+      contentType: 'image/png',
+      contentId,
+      isInline,
+    });
+    const ingest = (id: string, bodyHtml: string, att: ReturnType<typeof picture>, folder = INBOX) =>
+      ingester.ingestEmail(makeEmail(id, { bodyHtml, attachments: [att] }), tenantId, campaignId, userId, folder);
+
+    it.each([
+      ['has no Content-ID', null],
+      ['has a Content-ID the body never uses', 'unused@x'],
+    ])('stores a file marked inline as a normal attachment when it %s', async (_why, cid) => {
+      await ingest('MSG_NOT_INLINE', '<p>See the form</p>', picture(cid));
+      await ingest('MSG_NOT_INLINE_BIG', '<p>See the form</p>', picture(cid, EAGER_ATTACHMENT_MAX_BYTES + 1));
+
+      const [stored] = await attachmentsFor('MSG_NOT_INLINE');
+      expect(stored.file_id).not.toBeNull();
+      expect(stored.is_inline).toBe(false);
+      const [deferred] = await attachmentsFor('MSG_NOT_INLINE_BIG');
+      expect(deferred.file_id).toBeNull();
+      expect(deferred.is_inline).toBe(false);
+    });
+
+    it('keeps an image the body shows inline, and points the body at it', async () => {
+      await ingest('MSG_INLINE', '<p>Hi <img src="cid:Logo@x"></p>', picture('logo@x'));
+
+      expect((await attachmentsFor('MSG_INLINE'))[0].is_inline).toBe(true);
+      expect((await bodyFor('MSG_INLINE')).body_html).toContain('/attachments/cid/logo@x"');
+    });
+
+    it('applies the same rule in Spam, where the body is not rewritten', async () => {
+      await ingest('MSG_SPAM_INLINE', '<img src="cid:logo@x">', picture('logo@x'), SPAM);
+      await ingest('MSG_SPAM_FILE', '<p>x</p>', picture('logo@x'), SPAM);
+
+      expect((await attachmentsFor('MSG_SPAM_INLINE'))[0].is_inline).toBe(true);
+      expect((await attachmentsFor('MSG_SPAM_FILE'))[0].is_inline).toBe(false);
+    });
+  });
+
   describe('bodies', () => {
     it('keeps a small body inline and still extracts searchable text', async () => {
       await ingester.ingestEmail(

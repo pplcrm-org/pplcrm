@@ -27,7 +27,7 @@ describe('ListsService', () => {
     (service as any).api = mockApi;
     (service as any).ac = new AbortController();
     // No active context in unit tests (§15): reads go unscoped, writes unstamped.
-    (service as any).campaignContext = { activeCampaignId: () => null };
+    (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => null };
     (service as any).endpointName = 'lists';
   });
 
@@ -155,7 +155,7 @@ describe('ListsService', () => {
 
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {
-      (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+      (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
     });
 
     it('scopes getAllWithCounts reads to the active campaign', async () => {

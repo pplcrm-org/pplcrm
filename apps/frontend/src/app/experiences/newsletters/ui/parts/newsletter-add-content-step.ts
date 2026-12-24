@@ -1,4 +1,4 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, viewChild } from '@angular/core';
 import type { FieldTree } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -46,6 +46,10 @@ export class NewsletterAddContentStepComponent {
   /** "Check deliverability" was clicked. */
   public readonly checkDeliverability = output<void>();
 
+  private readonly editor = viewChild(VisualNewsletterEditorComponent);
+  /** True while the editor uploads an image; the wizard must not leave this step until it ends. */
+  public readonly imageUploading = computed(() => this.editor()?.imageUploading() ?? false);
+
   protected readonly regularPayload = this.compose.payload;
   protected readonly demoSendTooltip = DEMO_SEND_TOOLTIP;
   protected readonly commsSettingsLink = COMMS_SETTINGS_LINK;
@@ -83,8 +87,9 @@ export class NewsletterAddContentStepComponent {
         html: raw.htmlContent,
         text: raw.plainTextContent,
         to,
-        fromName: raw.fromName,
-        fromEmail: raw.fromAddress,
+        // Left out while nothing is chosen, so that the server uses the workspace default.
+        fromName: raw.fromName || undefined,
+        fromEmail: raw.fromAddress || undefined,
       });
       this.alertSvc.showSuccess(`Sent a test of "${subject}" to ${to}`);
     } catch (err) {

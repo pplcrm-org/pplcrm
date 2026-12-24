@@ -16,6 +16,7 @@
     subtitle="Teams group volunteers for easier coordination."
     [form]="form"
     [isLoading]="saving()"
+    [saveAlwaysEnabled]="isNew() || form().invalid()"
     buttonsToShow="two"
     [btn1Text]="isNew() ? 'Create team' : 'Save team'"
     [showDelete]="!isNew()"
@@ -34,16 +35,21 @@
   <form class="grid gap-6" (submit)="save($event)" novalidate>
     <pc-card>
       <div class="grid gap-4 sm:grid-cols-3">
-        <pc-input id="team-name" label="Team Name" [formField]="form.name" placeholder="Community Outreach"></pc-input>
+        <pc-input
+          id="team-name"
+          label="Team name *"
+          [formField]="form.name"
+          placeholder="Community Outreach"
+        ></pc-input>
 
-        <pc-select id="team-captain" label="Team Captain (Volunteer)" [formField]="form.team_captain_id">
+        <pc-select id="team-captain" label="Team captain (volunteer)" [formField]="form.team_captain_id">
           <option value="">No captain</option>
           @for (person of people(); track person.id) {
           <option [value]="person.id">{{ person.label }}</option>
           }
         </pc-select>
 
-        <pc-select id="team-lead" label="Team Lead (Organizer)" [formField]="form.team_lead_user_id">
+        <pc-select id="team-lead" label="Team lead (organizer)" [formField]="form.team_lead_user_id">
           <option value="">No lead</option>
           @for (user of users(); track user.id) {
           <option [value]="user.id">{{ user.first_name }} {{ user.last_name || '' }}</option>
@@ -74,14 +80,22 @@
         emptyHint="People become pickable here once they have a volunteer status."
         [options]="volunteerOptions()"
         [selectedIds]="selectedVolunteerIds()"
+        [searchResultIds]="foundVolunteerIds()"
+        [searching]="searchingVolunteers()"
         (selectedIdsChange)="onVolunteersChange($event)"
+        (searchChange)="onVolunteerSearch($event)"
       >
         <a pc-picker-empty-action class="btn btn-outline btn-primary btn-xs" [routerLink]="['/people']">
           Go to people
         </a>
       </pc-entity-picker>
 
-      @if (captainMissingFromTeam(); as captain) {
+      @if (volunteerTotal(); as total) { @if (total > volunteerPageSize) {
+      <p class="text-xs text-base-content/60">
+        This list starts with the first {{ volunteerPageSize }} of {{ total }} volunteers. Search to find the others.
+        Anyone you find can also be chosen as captain.
+      </p>
+      } } @if (captainMissingFromTeam(); as captain) {
       <div class="alert alert-warning alert-soft py-2 text-xs">
         <pc-icon name="information-circle" [size]="4"></pc-icon>
         <span>{{ captain.label }} is this team's captain but is not on the roster.</span>
@@ -120,21 +134,21 @@
 
     <!-- Team Tasks Section -->
     @if (!isNew()) {
-    <pc-card title="Team Tasks" subtitle="Track the tasks and campaign progress assigned to this team.">
+    <pc-card title="Team tasks" subtitle="Track the tasks and campaign progress assigned to this team.">
       <a
         pc-card-actions
         class="btn btn-xs btn-primary gap-1"
         [routerLink]="['/tasks/add']"
-        [queryParams]="{ team_id: id }"
+        [queryParams]="{ team_id: id() }"
       >
-        <pc-icon name="plus" [size]="3"></pc-icon> Add Task
+        <pc-icon name="plus" [size]="3"></pc-icon> Add task
       </a>
 
       <div class="overflow-x-auto rounded border border-base-200">
         @if (teamTasks().length === 0) {
         <pc-empty-state icon="task" [bordered]="false" title="No tasks assigned to this team yet">
-          <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id }">
-            <pc-icon name="plus" [size]="3"></pc-icon> Add Task
+          <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id() }">
+            <pc-icon name="plus" [size]="3"></pc-icon> Add task
           </a>
         </pc-empty-state>
         } @else {
@@ -155,13 +169,13 @@
                 <a [routerLink]="['/tasks', task.id]" class="hover:underline text-primary"> {{ task.name }} </a>
               </td>
               <td>
-                <span class="badge badge-sm uppercase font-semibold" [class]="getPriorityClass(task.priority)">
-                  {{ task.priority || 'medium' }}
+                <span class="badge badge-sm font-semibold" [class]="getPriorityClass(task.priority)">
+                  {{ (task.priority || 'medium') | sentenceLabel }}
                 </span>
               </td>
               <td>
-                <span class="badge badge-sm uppercase font-semibold" [class]="getStatusClass(task.status)">
-                  {{ task.status || 'todo' }}
+                <span class="badge badge-sm font-semibold" [class]="getStatusClass(task.status)">
+                  {{ (task.status || 'todo') | sentenceLabel }}
                 </span>
               </td>
               <td>{{ task.due_at ? (task.due_at | date:'mediumDate':'UTC') : '—' }}</td>

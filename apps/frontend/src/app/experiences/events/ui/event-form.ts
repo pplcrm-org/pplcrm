@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -15,12 +15,16 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-selector';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 import { AuthService } from '../../../auth/auth-service';
+import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 
 import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../../libs/common/src';
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { injectTypedTimes } from './typed-times';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
@@ -32,6 +36,7 @@ function isZeroCapacity(capacity: number | null): boolean {
 @Component({
   selector: 'pc-event-form',
   imports: [
+    TimeZoneLabelPipe,
     FormField,
     PcInput,
     PcTextarea,
@@ -57,11 +62,14 @@ export class EventFormComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly eventsFrontendSvc = inject(EventsFrontendService);
   private readonly eventsSvc = inject(EventsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly addingTicket = signal(false);
+  protected readonly savingTicket = signal(false);
   protected readonly selectedFields = signal<string[]>(['first_name', 'last_name', 'email', 'mobile', 'notes']);
   protected readonly publicUrl = computed(() => {
     const slug = this.payload().slug;
@@ -71,7 +79,7 @@ export class EventFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const events: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const events: PcBreadcrumb = { label: 'Events & shifts', route: '/events' };
     const id = this.id();
     if (id) {
       return [events, { label: this.detail()?.name || 'Event', route: ['/events/pages', id] }, { label: 'Edit' }];
@@ -93,16 +101,24 @@ export class EventFormComponent implements OnInit {
     send_reminder: true,
     send_registration_confirmation: true,
   });
-  protected readonly endBeforeStartError = computed(() => {
-    const { start_time, end_time } = this.payload();
-    if (!start_time || !end_time) return false;
-    return new Date(end_time) <= new Date(start_time);
-  });
+  /** The start and end, typed and shown on the workspace's clock. */
+  protected readonly times = injectTypedTimes(this.payload);
+  protected readonly endBeforeStartError = this.times.endsBeforeItStarts;
   protected readonly error = signal<string | null>(null);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddEventObj);
   });
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  /** The collected fields as last loaded or saved; they are ticked in a picker, not in the form. */
+  private readonly savedFields = signal<readonly string[]>(this.selectedFields());
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() =>
+      JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
+        ? []
+        : ['collected fields'],
+    ),
+  );
   protected readonly isNew = computed(() => !this.id());
   protected readonly loading = this._loading.visible;
   protected readonly newTicket = signal({ name: '', description: '', price_cents: 0, capacity: null as number | null });
@@ -187,7 +203,7 @@ export class EventFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event Page',
+      title: 'Delete event page',
       message: 'Are you sure you want to delete this event page? All registrations will also be deleted.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -199,7 +215,10 @@ export class EventFormComponent implements OnInit {
       await this.eventsFrontendSvc.delete(this.id()!);
       this.eventsFrontendSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      // The edits belonged to a record that is gone, so leaving must not ask to save them.
+      this.savedFields.set(this.selectedFields());
+      this.form().reset();
+      await this.router.navigate(['/events']);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
     } finally {
@@ -234,7 +253,7 @@ export class EventFormComponent implements OnInit {
 
   protected async deleteTicketType(id: string) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Ticket Type',
+      title: 'Delete ticket type',
       message: 'Delete this ticket type?',
       variant: 'danger',
       confirmText: 'Delete',
@@ -250,23 +269,37 @@ export class EventFormComponent implements OnInit {
   }
 
   protected formatPrice(cents: number): string {
-    if (!cents) return 'Free';
-    return `$${(cents / 100).toFixed(2)}`;
+    return cents ? this.money.format(cents) : 'Free';
+  }
+
+  /** Reads the workspace's time zone, which the start and end are typed in. False when that failed. */
+  private async prepareTimes(): Promise<boolean> {
+    try {
+      await this.times.waitForZone();
+      return true;
+    } catch (err) {
+      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the time zone');
+      this.alerts.showError(this.error()!);
+      return false;
+    }
   }
 
   protected async loadEvent() {
-    if (this.isNew()) return;
+    if (this.isNew()) {
+      await this.prepareTimes();
+      return;
+    }
 
     try {
       const event = (await this.eventsFrontendSvc.getById(this.id()!)) as any;
+      const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
         name: event.name ?? '',
         slug: event.slug ?? '',
         description: event.description ?? '',
         location_address: event.location_address ?? '',
-        start_time: this.toDatetimeLocalString(event.start_time),
-        end_time: this.toDatetimeLocalString(event.end_time),
+        ...times,
         capacity: event.capacity ?? null,
         contact_email: event.contact_email ?? '',
         contact_phone: event.contact_phone ?? '',
@@ -276,6 +309,7 @@ export class EventFormComponent implements OnInit {
       });
       if (Array.isArray(event.fields) && event.fields.length > 0) {
         this.selectedFields.set(event.fields);
+        this.savedFields.set(event.fields);
       }
       await this.loadTicketTypes();
     } catch (err) {
@@ -308,10 +342,20 @@ export class EventFormComponent implements OnInit {
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) done.preventDefault();
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      return false;
+    }
+
+    const start_time = this.times.start();
+    const end_time = this.times.end();
+    if (!start_time || !end_time) {
+      this.alerts.showError('Enter the date and time of the start and the end.');
       return false;
     }
 
@@ -338,8 +382,8 @@ export class EventFormComponent implements OnInit {
       slug: raw.slug.trim(),
       description: raw.description?.trim() || null,
       location_address: raw.location_address?.trim() || null,
-      start_time: new Date(raw.start_time),
-      end_time: new Date(raw.end_time),
+      start_time,
+      end_time,
       capacity: raw.capacity ? Number(raw.capacity) : null,
       contact_email: raw.contact_email?.trim() || null,
       contact_phone: raw.contact_phone?.trim() || null,
@@ -354,6 +398,7 @@ export class EventFormComponent implements OnInit {
         const res = await this.eventsFrontendSvc.add(data as AddEventType);
         this.eventsFrontendSvc.triggerRefresh();
         this.alerts.showSuccess('Event created.');
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
       } else {
@@ -361,6 +406,7 @@ export class EventFormComponent implements OnInit {
         this.eventsFrontendSvc.triggerRefresh();
         this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (typeof done === 'function') {
           done();
@@ -379,24 +425,34 @@ export class EventFormComponent implements OnInit {
   }
 
   protected async saveNewTicket() {
+    if (this.savingTicket()) return;
     const t = this.newTicket();
     if (!t.name.trim()) {
       this.alerts.showError('Ticket type name is required');
       return;
     }
+    if (t.capacity !== null && (!Number.isInteger(t.capacity) || t.capacity < 1)) {
+      this.alerts.showError(
+        'Enter a whole number of 1 or more as the ticket capacity, or leave it blank for unlimited.',
+      );
+      return;
+    }
+    this.savingTicket.set(true);
     try {
       await this.eventsSvc.addTicketType({
         event_id: this.id()!,
         name: t.name.trim(),
         description: t.description?.trim() || null,
         price_cents: Number(t.price_cents) || 0,
-        capacity: t.capacity ? Number(t.capacity) : null,
+        capacity: t.capacity,
       });
       this.addingTicket.set(false);
       this.alerts.showSuccess('Ticket type added');
       await this.loadTicketTypes();
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to add ticket type');
+    } finally {
+      this.savingTicket.set(false);
     }
   }
 
@@ -412,13 +468,5 @@ export class EventFormComponent implements OnInit {
   protected startAddTicket() {
     this.newTicket.set({ name: '', description: '', price_cents: 0, capacity: null });
     this.addingTicket.set(true);
-  }
-
-  protected toDatetimeLocalString(val: any): string {
-    if (!val) return '';
-    const date = new Date(val);
-    if (Number.isNaN(date.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 }

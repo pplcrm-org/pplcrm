@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from './base.repo';
@@ -22,6 +23,9 @@ import { currentTenantId, runWithTenant } from './tenant-context';
  */
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 const db = BaseRepository.dbInstance;
+
+/** Tables with a tenant_id and no policy. An API key is looked up by its hash before the workspace is known. */
+const WITHOUT_POLICY = ['workspace_api_keys'];
 
 const A_PERSONS = 2;
 const B_PERSONS = 3;
@@ -155,6 +159,68 @@ describe('RLS tenant isolation', () => {
     const scopedA = aIds.length;
     const total = await countPersonsUnfiltered();
     expect(scopedA).toBeLessThan(total);
+  });
+
+  it('every table with a tenant_id shows a workspace its own rows only, also to the role that owns the table', async () => {
+    const { rows } = await sql<{ name: string; closed: boolean }>`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
+        SELECT 1 FROM pg_policy p
+        WHERE p.polrelid = c.oid
+          AND pg_get_expr(p.polqual, p.polrelid) LIKE '%app.tenant_id%'
+          AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app.tenant_id%'
+      ) AS closed
+      FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attname = 'tenant_id'
+      ORDER BY 1
+    `.execute(db);
+    expect(rows.length).toBeGreaterThan(50);
+    expect(rows.filter((table) => !table.closed).map((table) => table.name)).toEqual(WITHOUT_POLICY);
+  });
+
+  it('hides sent-to addresses and deleted mailbox messages of another workspace, and refuses to add them', async () => {
+    const campaign = await db.selectFrom('campaigns').select('id').where('tenant_id', '=', tenantB).executeTakeFirst();
+    const user = await db.selectFrom('authusers').select('id').where('tenant_id', '=', tenantB).executeTakeFirst();
+    const [campaign_id, userId] = [String(campaign?.id), String(user?.id)];
+    const newsletter = await db
+      .insertInto('newsletters')
+      .values({ tenant_id: tenantB, campaign_id, name: 'B only', createdby_id: userId, updatedby_id: userId })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const sentTo = { tenant_id: tenantB, newsletter_id: String(newsletter.id) };
+    const deleted = { tenant_id: tenantB, campaign_id };
+    await db
+      .insertInto('newsletter_recipients')
+      .values({ ...sentTo, email: 'b@example.com' })
+      .execute();
+    await db
+      .insertInto('deleted_provider_messages')
+      .values({ ...deleted, provider_message_id: 'google:b' })
+      .execute();
+
+    const seenBy = (tenantId: string): Promise<number[]> =>
+      runWithTenant(tenantId, async () => [
+        (await db.selectFrom('newsletter_recipients').select('email').execute()).length,
+        (await db.selectFrom('deleted_provider_messages').select('provider_message_id').execute()).length,
+      ]);
+    expect(await seenBy(tenantB)).toEqual([1, 1]);
+    expect(await seenBy(tenantA)).toEqual([0, 0]);
+
+    await runWithTenant(tenantA, async () => {
+      await expect(
+        db
+          .insertInto('newsletter_recipients')
+          .values({ ...sentTo, email: 'a@example.com' })
+          .execute(),
+      ).rejects.toThrow('row-level security');
+      await expect(
+        db
+          .insertInto('deleted_provider_messages')
+          .values({ ...deleted, provider_message_id: 'google:a' })
+          .execute(),
+      ).rejects.toThrow('row-level security');
+    });
+
+    await db.deleteFrom('newsletters').where('tenant_id', '=', tenantB).execute();
   });
 
   it('restores the previous context after runWithTenant resolves', async () => {

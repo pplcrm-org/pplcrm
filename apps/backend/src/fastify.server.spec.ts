@@ -212,12 +212,8 @@ describe('assembled Fastify application (HTTP)', () => {
   });
 
   describe('request bodies', () => {
-    // KNOWN DEFECT (HTTP-level audit, 2026-12-17) — an over-limit body is answered 500
-    // {"status":"error","message":"Internal Server Error"} instead of 413: the jsend error handler
-    // (plugins/jsend-error-handler.plugin.ts) turns Fastify's own 413 into a generic 500. Asserts
-    // the correct behaviour; expected to fail until fixed. When this starts failing because the
-    // code now passes, change it.fails to it.
-    it.fails('refuses a JSON body over the 1 MiB limit with 413', async () => {
+    // The error handler used to turn Fastify's own 413 into a generic 500 (REVIEW11 D-04).
+    it('refuses a JSON body over the 1 MiB limit with 413', async () => {
       const res = await app.inject({
         method: 'POST',
         url: '/tags.add',
@@ -235,6 +231,18 @@ describe('assembled Fastify application (HTTP)', () => {
         payload: '{"json": {"name": ',
       });
       expect(res.statusCode).toBe(400);
+    });
+
+    // The REST routes use this server's own JSON parser, not tRPC's: its SyntaxError was answered 500.
+    it('answers malformed JSON to a REST route with 400, not 500', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/companion/verify/start',
+        headers: { 'content-type': 'application/json' },
+        payload: '{"token": ',
+      });
+      expect(res.statusCode, res.body.slice(0, 300)).toBe(400);
+      expect(res.json().status).toBe('fail');
     });
 
     it('answers a JSON-looking, unsigned body on the raw-body billing webhook with 400, not 500', async () => {
@@ -282,12 +290,8 @@ describe('assembled Fastify application (HTTP)', () => {
       expect(text).not.toContain('stack');
     });
 
-    // KNOWN DEFECT (HTTP-level audit, 2026-12-17) — an unknown path is answered with Fastify's
-    // default body {"message":"Route GET:/api/... not found","error":"Not Found","statusCode":404},
-    // not the project's jsend error shape (no setNotFoundHandler is registered). Asserts the
-    // correct behaviour; expected to fail until fixed. When this starts failing because the code
-    // now passes, change it.fails to it.
-    it.fails('answers an unknown REST path in the jsend error shape', async () => {
+    // There was no not-found handler, so Fastify's default body was sent (REVIEW11 D-05).
+    it('answers an unknown REST path in the jsend error shape', async () => {
       const res = await app.inject({ method: 'GET', url: '/api/definitely-not-a-route' });
       expect(res.statusCode).toBe(404);
       expect(['fail', 'error'], res.body.slice(0, 300)).toContain(res.json().status);

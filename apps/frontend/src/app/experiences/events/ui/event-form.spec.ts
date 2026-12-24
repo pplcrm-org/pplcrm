@@ -7,6 +7,8 @@ import { EventFormComponent } from './event-form';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { signal } from '@angular/core';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 
 const validPayload = {
   name: 'Town Hall',
@@ -64,6 +66,13 @@ describe('EventFormComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: {} },
         { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        {
+          provide: SettingsService,
+          useValue: {
+            snapshotSignal: signal<Record<string, unknown>>({ 'organization.currency': 'GBP' }),
+            load: vi.fn().mockResolvedValue({}),
+          },
+        },
       ],
     })
       .overrideComponent(EventFormComponent, {
@@ -84,6 +93,13 @@ describe('EventFormComponent', () => {
     expect(component['isNew']()).toBe(true);
     expect(mockEventsFrontendSvc.getById).not.toHaveBeenCalled();
     expect(component['payload']().name).toBe('');
+  });
+
+  it("shows ticket prices in the workspace's currency", async () => {
+    await createComponent();
+
+    expect(component['formatPrice'](2500)).toBe('£25.00');
+    expect(component['formatPrice'](0)).toBe('Free');
   });
 
   it('should load an existing event and its ticket types in edit mode', async () => {
@@ -190,7 +206,105 @@ describe('EventFormComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/pages', 'e-1']);
   });
 
+  // frontend-a-4: the collected fields are ticked in a picker, not in the form.
+  it('lets a change to only the collected fields be saved, and has nothing unsaved after that', async () => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload, fields: ['email', 'notes'] });
+    mockEventsFrontendSvc.update.mockResolvedValue(undefined);
+    await createComponent('e-1');
+    await vi.waitFor(() => expect(component['detail']()).not.toBeNull());
+    await fixture.whenStable();
+    component['slugChecking'].set(false);
+    const count = () => component['unsavedChanges'].dirtyCount();
+    const saveButton = (): HTMLButtonElement | undefined => {
+      fixture.detectChanges();
+      const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('pc-form-actions button')];
+      return buttons.find((button) => button.textContent?.includes('Save event'));
+    };
+    expect(count()).toBe(0);
+    expect(saveButton()?.disabled).toBe(true);
+
+    component['selectedFields'].set(['email']);
+    expect(count()).toBe(1);
+    expect(saveButton()?.disabled).toBe(false);
+
+    let countWhenLeaving: number | undefined;
+    mockRouter.navigate.mockImplementation(() => {
+      countWhenLeaving = count();
+      return Promise.resolve(true);
+    });
+    saveButton()?.click();
+    await vi.waitFor(() => expect(countWhenLeaving).toBe(0));
+    expect(mockEventsFrontendSvc.update).toHaveBeenCalledWith('e-1', expect.objectContaining({ fields: ['email'] }));
+  });
+
+  it('has nothing unsaved after creating an event with other collected fields', async () => {
+    mockEventsFrontendSvc.add.mockResolvedValue({ id: 'e-2' });
+    await createComponent();
+    component['payload'].set(validPayload);
+    component['selectedFields'].set(['email']);
+    expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+    mockRouter.navigate.mockImplementation(() => {
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      return Promise.resolve(true);
+    });
+    expect(await component['save']()).toBe(true);
+    expect(mockRouter.navigate).toHaveBeenCalledOnce();
+  });
+
   describe('ticket types', () => {
+    // frontend-a-9
+    it('creates one ticket type on a double click, and can be tried again after a failure', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+      let fail: (reason: Error) => void = () => undefined;
+      mockEventsSvc.addTicketType.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+      await createComponent('e-1');
+      await vi.waitFor(() => expect(component['detail']()).not.toBeNull());
+      component['startAddTicket']();
+      component['newTicket'].set({ name: 'VIP', description: '', price_cents: 0, capacity: null });
+      fixture.detectChanges();
+      const button = (label: string): HTMLButtonElement =>
+        fixture.nativeElement.querySelector(`button[aria-label="${label}"]`);
+
+      button('Save this ticket type').click();
+      const second = component['saveNewTicket']();
+      fixture.detectChanges();
+      expect(mockEventsSvc.addTicketType).toHaveBeenCalledOnce();
+      expect(button('Save this ticket type').disabled).toBe(true);
+      expect(button('Cancel adding a ticket type').disabled).toBe(true);
+
+      fail(new Error('offline'));
+      await second;
+      await vi.waitFor(() => expect(mockAlertSvc.showError).toHaveBeenCalledWith('offline'));
+      fixture.detectChanges();
+      expect(button('Save this ticket type').disabled).toBe(false);
+      mockEventsSvc.addTicketType.mockResolvedValue({ id: 't1' });
+      await component['saveNewTicket']();
+      expect(mockEventsSvc.addTicketType).toHaveBeenCalledTimes(2);
+    });
+
+    // F2:OPS-15: a typed 0 was sent as "no limit".
+    it.each([0, -1, 2.5])('refuses a ticket capacity of %s, and keeps the typed row', async (capacity) => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload });
+      await createComponent('e-1');
+      await fixture.whenStable();
+      component['startAddTicket']();
+      component['newTicket'].update((t) => ({ ...t, name: 'VIP' }));
+      const input = document.createElement('input');
+      input.value = String(capacity);
+      component['setNewTicketCapacity']({ target: input } as unknown as Event);
+      await component['saveNewTicket']();
+      expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+        'Enter a whole number of 1 or more as the ticket capacity, or leave it blank for unlimited.',
+      );
+      expect(component['addingTicket']()).toBe(true);
+
+      input.value = '';
+      component['setNewTicketCapacity']({ target: input } as unknown as Event);
+      await component['saveNewTicket']();
+      expect(mockEventsSvc.addTicketType).toHaveBeenCalledWith(expect.objectContaining({ capacity: null }));
+    });
+
     it('should show an error when adding a ticket type without a name', async () => {
       await createComponent('e-1');
       await fixture.whenStable();
@@ -322,8 +436,51 @@ describe('EventFormComponent', () => {
       expect(mockEventsFrontendSvc.delete).toHaveBeenCalledWith('e-1');
       expect(mockEventsFrontendSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event deleted');
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/forms']);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/events']);
     });
+  });
+
+  // F2:OPS-15
+  describe('leaving after the event was deleted', () => {
+    it('asks nothing about edits of the event that is gone', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload, fields: ['email', 'notes'] });
+      await createComponent('e-1');
+      await fixture.whenStable();
+      component['form'].name().value.set('Town Hall 2');
+      component['form'].name().markAsDirty();
+      component['selectedFields'].set(['email']);
+      expect(component['unsavedChanges'].dirtyCount()).toBe(2);
+      let unsavedOnLeaving: number | undefined;
+      mockRouter.navigate.mockImplementation(() => {
+        unsavedOnLeaving = component['unsavedChanges'].dirtyCount();
+        return Promise.resolve(true);
+      });
+
+      await component['deleteEvent']();
+      expect(mockEventsFrontendSvc.delete).toHaveBeenCalledWith('e-1');
+      expect(unsavedOnLeaving).toBe(0);
+    });
+
+    it('keeps the edits when the event could not be deleted', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload });
+      mockEventsFrontendSvc.delete.mockRejectedValue(new Error('offline'));
+      await createComponent('e-1');
+      await fixture.whenStable();
+      component['form'].name().value.set('Town Hall 2');
+      component['form'].name().markAsDirty();
+      await component['deleteEvent']();
+      expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+    });
+  });
+
+  // X1:FE-05
+  it('says in which time zone the times are typed', async () => {
+    await createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toMatch(
+      /Both times are in your workspace’s time zone, America\/Toronto \(E[DS]T\)/,
+    );
   });
 
   describe('canDeactivate', () => {
@@ -347,13 +504,18 @@ describe('EventFormComponent', () => {
 
       expect(component['slugify']('Weekend Door Knocking!')).toBe('weekend-door-knocking');
     });
+  });
 
-    it('should format prices in cents as dollar amounts', async () => {
-      await createComponent();
-      await fixture.whenStable();
+  // Item 323 of the browser test: the field started with /events/, an address with no page.
+  it('shows the start of the address that the public event page has', async () => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall', slug: 'town-hall' });
+    await createComponent('e-1');
+    await fixture.whenStable();
 
-      expect(component['formatPrice'](0)).toBe('Free');
-      expect(component['formatPrice'](1500)).toBe('$15.00');
-    });
+    fixture.detectChanges();
+
+    const prefix = (fixture.nativeElement as HTMLElement).querySelector('#event-slug [pc-prefix]')?.textContent?.trim();
+    expect(prefix).toBe('/e/');
+    expect(component['publicUrl']()).toContain(`${prefix}town-hall`);
   });
 });

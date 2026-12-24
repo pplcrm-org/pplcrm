@@ -3,6 +3,8 @@ import {
   CONTENT_WIDTH,
   COLOR_MUTED,
   COLOR_TEXT,
+  FONT_BOLD,
+  FONT_REGULAR,
   PDF_MARGIN,
   RULE_HEIGHT,
   ensureSpace,
@@ -70,7 +72,16 @@ const ITEMS_HEADER_GAP = 0.25;
 
 export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
   const { regime, issuer } = input;
-  return renderPdf((doc) => {
+  const typedTexts = [
+    input.receiptNumber,
+    input.replacesReceiptNumber,
+    input.donorName,
+    ...input.donorAddressLines,
+    input.advantageDescription,
+    input.cancelled?.reason,
+    ...Object.values(issuer),
+  ];
+  return renderPdf(typedTexts, (doc) => {
     // Registered before any content so the overlay repeats on every continuation page a long
     // cumulative receipt adds, not just on the first sheet.
     if (input.specimen) watermarkEveryPage(doc, 'SPECIMEN');
@@ -78,23 +89,23 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
 
     // Issuer block — organization name and address as registered.
     doc
-      .font('Helvetica-Bold')
+      .font(FONT_BOLD)
       .fontSize(15)
       .fillColor(COLOR_TEXT)
       .text(issuer.org_legal_name ?? '', PDF_MARGIN, PDF_MARGIN);
     if (issuer.org_address) {
-      doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text(issuer.org_address);
+      doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text(issuer.org_address);
     }
     doc.moveDown(0.8);
 
     // Prescribed title + serial.
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(COLOR_TEXT).text(regime.receiptTitle);
+    doc.font(FONT_BOLD).fontSize(12).fillColor(COLOR_TEXT).text(regime.receiptTitle);
     doc.moveDown(0.2);
-    doc.font('Helvetica-Bold').fontSize(10.5).text(`Receipt No. ${input.receiptNumber}`);
+    doc.font(FONT_BOLD).fontSize(10.5).text(`Receipt No. ${input.receiptNumber}`);
     if (input.replacesReceiptNumber) {
       doc.moveDown(0.2);
       doc
-        .font('Helvetica-Bold')
+        .font(FONT_BOLD)
         .fontSize(9.5)
         .text(`This receipt cancels and replaces receipt No. ${input.replacesReceiptNumber}.`);
     }
@@ -102,10 +113,10 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
     horizontalRule(doc);
 
     // Donor block.
-    doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text('Received from');
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
+    doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text('Received from');
+    doc.font(FONT_BOLD).fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
     for (const line of input.donorAddressLines) {
-      doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT).text(line);
+      doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT).text(line);
     }
     doc.moveDown(0.8);
 
@@ -131,11 +142,11 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
     if (input.kind === 'cumulative' && input.items.length > 0) {
       doc.moveDown(0.4);
       const drawItemsHeader = (): void => {
-        doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR_TEXT).text('Gifts covered by this receipt');
+        doc.font(FONT_BOLD).fontSize(9.5).fillColor(COLOR_TEXT).text('Gifts covered by this receipt');
         doc.moveDown(ITEMS_HEADER_GAP);
       };
-      const headerHeight = doc.font('Helvetica-Bold').fontSize(9.5).currentLineHeight(true) * (1 + ITEMS_HEADER_GAP);
-      const itemRowHeight = doc.font('Helvetica').fontSize(9.5).currentLineHeight(true);
+      const headerHeight = doc.font(FONT_BOLD).fontSize(9.5).currentLineHeight(true) * (1 + ITEMS_HEADER_GAP);
+      const itemRowHeight = doc.font(FONT_REGULAR).fontSize(9.5).currentLineHeight(true);
       // Never leave the heading alone at the foot of a page.
       ensureSpace(doc, headerHeight + itemRowHeight);
       drawItemsHeader();
@@ -144,7 +155,7 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
         // cell break itself and print the date on one page and the amount on the next.
         ensureSpace(doc, itemRowHeight, drawItemsHeader);
         const y = doc.y;
-        doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT).text(formatDateLong(item.gift_date), PDF_MARGIN, y);
+        doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT).text(formatDateLong(item.gift_date), PDF_MARGIN, y);
         doc.text(formatMoney(item.amount_cents, input.currency), PDF_MARGIN, y, {
           width: CONTENT_WIDTH,
           align: 'right',
@@ -177,9 +188,9 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
     doc.moveDown(1.2);
     const signatory = issuer.signatory_name ?? issuer.agent_name ?? '';
     const signatoryLine = issuer.signatory_title ? `${signatory}, ${issuer.signatory_title}` : signatory;
-    doc.font('Helvetica').fontSize(9.5);
+    doc.font(FONT_REGULAR).fontSize(9.5);
     const nameHeight = textHeight(doc, signatoryLine, CONTENT_WIDTH);
-    const captionHeight = doc.font('Helvetica').fontSize(8.5).currentLineHeight(true);
+    const captionHeight = doc.font(FONT_REGULAR).fontSize(8.5).currentLineHeight(true);
     // The image, the printed name and the caption are one unit: never split the signature.
     ensureSpace(doc, (input.signatureImage ? SIGNATURE_BLOCK_HEIGHT : 0) + nameHeight + captionHeight);
     if (input.signatureImage) {
@@ -190,13 +201,13 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
         // A corrupt image must not block the receipt — the printed name still identifies the signer.
       }
     }
-    doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT).text(signatoryLine, PDF_MARGIN, doc.y);
-    doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_MUTED).text('Authorized signature');
+    doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT).text(signatoryLine, PDF_MARGIN, doc.y);
+    doc.font(FONT_REGULAR).fontSize(8.5).fillColor(COLOR_MUTED).text('Authorized signature');
 
     // Regime footer (e.g. the CRA name + website reference).
     doc.moveDown(1.2);
     const issuedLine = `Issued ${torontoDateString(input.issuedAt)} · Keep this receipt for your records.`;
-    doc.font('Helvetica').fontSize(8.5);
+    doc.font(FONT_REGULAR).fontSize(8.5);
     const footerHeight = [...regime.footerLines, issuedLine].reduce(
       (total, line) => total + textHeight(doc, line, CONTENT_WIDTH),
       RULE_HEIGHT,
@@ -205,8 +216,8 @@ export function buildReceiptPdf(input: ReceiptPdfInput): Promise<Buffer> {
     ensureSpace(doc, footerHeight);
     horizontalRule(doc);
     for (const line of regime.footerLines) {
-      doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_MUTED).text(line);
+      doc.font(FONT_REGULAR).fontSize(8.5).fillColor(COLOR_MUTED).text(line);
     }
-    doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_MUTED).text(issuedLine);
+    doc.font(FONT_REGULAR).fontSize(8.5).fillColor(COLOR_MUTED).text(issuedLine);
   });
 }

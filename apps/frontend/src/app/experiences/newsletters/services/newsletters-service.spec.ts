@@ -1,6 +1,9 @@
 import { vi } from 'vitest';
 import { NewslettersService } from './newsletters-service';
 
+/** The page that made the call shows its failure, so the shared request code must not. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 describe('NewslettersService', () => {
   let service: NewslettersService;
   let mockApi: any;
@@ -25,7 +28,7 @@ describe('NewslettersService', () => {
     (service as any).ac = new AbortController();
     // No active context in unit tests — add() then sends the payload unstamped
     // and the backend falls back to the office campaign (§15).
-    (service as any).campaignContext = { activeCampaignId: () => null };
+    (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => null };
   });
 
   it('should create a newsletter', async () => {
@@ -34,7 +37,7 @@ describe('NewslettersService', () => {
 
     const result = await service.add(payload as never);
 
-    expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(payload);
+    expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(payload, CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ id: '1', ...payload });
   });
 
@@ -76,7 +79,7 @@ describe('NewslettersService', () => {
 
     expect(mockApi.newsletters.getAllWithCounts.query).toHaveBeenCalledWith(
       { limit: 10, startRow: 0 },
-      { signal: (service as any).ac.signal },
+      { signal: (service as any).ac.signal, ...CALLER_SHOWS_FAILURE },
     );
     expect(result.count).toBe(1);
     expect(result.rows[0].status).toBe('sent');
@@ -143,7 +146,7 @@ describe('NewslettersService', () => {
 
     const result = await service.createClickersList('1');
 
-    expect(mockApi.newsletters.createClickersList.mutate).toHaveBeenCalledWith('1');
+    expect(mockApi.newsletters.createClickersList.mutate).toHaveBeenCalledWith('1', CALLER_SHOWS_FAILURE);
     expect(result).toEqual(created);
   });
 
@@ -157,7 +160,10 @@ describe('NewslettersService', () => {
 
     const result = await service.update('1', { name: 'Updated' } as never);
 
-    expect(mockApi.newsletters.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Updated' } });
+    expect(mockApi.newsletters.update.mutate).toHaveBeenCalledWith(
+      { id: '1', data: { name: 'Updated' } },
+      CALLER_SHOWS_FAILURE,
+    );
     expect(result).toEqual({ id: '1', name: 'Updated' });
   });
 
@@ -181,7 +187,7 @@ describe('NewslettersService', () => {
 
     const result = await service.send('1');
 
-    expect(mockApi.newsletters.send.mutate).toHaveBeenCalledWith('1');
+    expect(mockApi.newsletters.send.mutate).toHaveBeenCalledWith('1', CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ success: true });
   });
 
@@ -205,7 +211,7 @@ describe('NewslettersService', () => {
 
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {
-      (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+      (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
     });
 
     it('scopes getAll reads to the active campaign', async () => {
@@ -215,7 +221,7 @@ describe('NewslettersService', () => {
 
       expect(mockApi.newsletters.getAllWithCounts.query).toHaveBeenCalledWith(
         { startRow: 0, endRow: 25, campaignId: 'camp-1' },
-        { signal: (service as any).ac.signal },
+        { signal: (service as any).ac.signal, ...CALLER_SHOWS_FAILURE },
       );
     });
 
@@ -224,7 +230,10 @@ describe('NewslettersService', () => {
 
       await service.add({ name: 'July update' } as any);
 
-      expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith({ name: 'July update', campaign_id: 'camp-1' });
+      expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(
+        { name: 'July update', campaign_id: 'camp-1' },
+        CALLER_SHOWS_FAILURE,
+      );
     });
   });
 });

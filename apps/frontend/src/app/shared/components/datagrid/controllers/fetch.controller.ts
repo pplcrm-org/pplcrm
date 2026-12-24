@@ -28,6 +28,12 @@ export class FetchController {
    *  resolve out of order, and a stale response must never repaint newer rows. */
   private loadSeq = 0;
 
+  /** What the newest page request asked for, so a later change can be told from an answered one. */
+  private newest: { index: number; pageSize: number; scope: string; pending: boolean } | null = null;
+
+  /** True once the grid was removed. Nothing is asked for, and a late answer is dropped. */
+  private disposed = false;
+
   /** True when the latest page request failed. The grid must not then claim that nothing exists. */
   private readonly _loadFailed = signal(false);
   readonly loadFailed = this._loadFailed.asReadonly();
@@ -44,13 +50,39 @@ export class FetchController {
     return this.store.grid as unknown as DataGrid<keyof Models, unknown>;
   }
 
+  /**
+   * The grid was removed. Its requests are left to finish: the service shares one AbortController
+   * over all of them, so stopping a page of rows would also stop a bulk delete halfway, or the ids
+   * that the record being opened needs for its previous and next buttons.
+   */
+  dispose(): void {
+    this.disposed = true;
+    this.loadSeq++;
+  }
+
+  /** False when a filter, the search or the page size changed and no request has asked for it yet. */
+  isUpToDate(): boolean {
+    const { newest } = this;
+    return newest !== null && newest.pageSize === this.store.pageSize() && newest.scope === this.matchScope();
+  }
+
+  /** The page a reload should ask for: the one being opened, or the one on screen. */
+  pageToReload(): number {
+    const { newest } = this;
+    return newest && (newest.pending || this._loadFailed()) ? newest.index : this.store.pageIndex();
+  }
+
   async loadPage(index: number, append?: boolean): Promise<void> {
+    if (this.disposed) return;
     const requestId = ++this.loadSeq;
+    const request = { index, pageSize: this.store.pageSize(), scope: this.matchScope(), pending: true };
+    this.newest = request;
+    let lastPage: number | null = null;
     // The gate flips its `loaded` signal (which the grid reads as hasLoaded) when
     // this fetch completes — via the disposer below. No separate bookkeeping here.
     const end = this.grid._loading.begin();
     try {
-      const pageSize = this.store.pageSize();
+      const { pageSize } = request;
       const startRow = index * pageSize;
       const endRow = startRow + pageSize;
       const options = this.dataSvc.buildGetAllOptions({
@@ -72,6 +104,13 @@ export class FetchController {
       this._loadFailed.set(false);
       this.matchingCache = null; // fresh rows on screen; a held id set may no longer match them
       const incoming = data.rows ?? [];
+      const total = data.count ?? 0;
+      if (!append && incoming.length === 0 && index > 0 && startRow >= total) {
+        // Rows were deleted, or stopped matching, since this page number was known. The first page
+        // is the last one when nothing matches.
+        lastPage = this.dataSvc.computeTotalPages(total, pageSize) - 1;
+        return;
+      }
       if (append && this.store.rows().length > 0) {
         const next = [...this.store.rows(), ...incoming];
         this.store.rows.set(next);
@@ -89,7 +128,10 @@ export class FetchController {
         this.alertSvc.showError(this.grid.config.messages.loadFailed);
       }
     } finally {
+      request.pending = false;
       end();
+      // Always a lower page than the one that was empty, so this ends.
+      if (lastPage !== null) await this.loadPage(lastPage);
     }
   }
 

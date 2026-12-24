@@ -5,7 +5,20 @@ import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
-import { handleRunYearEndStatements, renderAndDeliverReceipt, yearEndRunFailureHook } from './receipts.handlers';
+import { buildStatementPdf } from '../../lib/pdf/statement-pdf';
+import { ReceiptsRepo } from '../../modules/donations/repositories/receipts.repo';
+import {
+  handleRenderReceiptPdf,
+  handleRunYearEndStatements,
+  receiptPdfFailureHook,
+  renderAndDeliverReceipt,
+  yearEndRunFailureHook,
+} from './receipts.handlers';
+
+vi.mock('../../lib/pdf/statement-pdf', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/pdf/statement-pdf')>();
+  return { ...actual, buildStatementPdf: vi.fn(actual.buildStatementPdf) };
+});
 
 // Generates statement rows with committed transactions on the shared Postgres.
 useExclusiveDbLock(DB_TEST_LOCKS.RECEIPT_COUNTERS);
@@ -418,5 +431,172 @@ describe('year-end statement batch', () => {
       .executeTakeFirstOrThrow();
     expect(run.status).toBe('failed');
     expect(run.error).toContain('paused');
+  });
+
+  /** A document already issued to a donor, not rendered or emailed yet. */
+  const insertDocument = async (values: Record<string, unknown> = {}): Promise<string> => {
+    const row = await db
+      .insertInto('donation_receipts')
+      .values({
+        tenant_id: tenantId,
+        kind: 'acknowledgement',
+        year: YEAR,
+        coverage_year: YEAR,
+        serial: 1,
+        receipt_number: `A-${YEAR}-00001`,
+        person_id: personWithEmail,
+        donor_name: 'Donor',
+        donor_email: 'donor@example.com',
+        amount_cents: 5000,
+        eligible_cents: 5000,
+        gift_date: `${YEAR}-06-15`,
+        issuer_snapshot: JSON.stringify({ org_legal_name: 'Test Org' }),
+        createdby_id: userId,
+        updatedby_id: userId,
+        ...values,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(row.id);
+  };
+  const documentRow = (id: string) =>
+    db
+      .selectFrom('donation_receipts')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+  const renderJob = (receiptId: string): Parameters<typeof handleRenderReceiptPdf>[0] => ({
+    type: 'render-receipt-pdf',
+    tenant_id: tenantId,
+    receipt_id: receiptId,
+    email: true,
+    user_id: userId,
+  });
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  /** money2-5: nothing sends these later, so staff must see which donors were not emailed. */
+  describe('when the workspace may not email a document', () => {
+    const block = (reason: 'suspended' | 'sending_paused' | 'demo_mode' | 'rate_capped'): void => {
+      vi.mocked(TransactionalEmailService.prototype.sendMail).mockRejectedValue(
+        new TransactionalSendBlockedError(`Tenant ${tenantId} withheld`, reason),
+      );
+    };
+
+    it.each([
+      ['sending_paused', 'paused'],
+      ['suspended', 'suspended'],
+      ['demo_mode', 'emo data'],
+    ] as const)('stores the PDF and lists it as needing attention: %s', async (reason, text) => {
+      block(reason);
+      const id = await insertDocument();
+      await handleRenderReceiptPdf(renderJob(id), db);
+
+      const row = await documentRow(id);
+      expect(row.file_id).not.toBeNull();
+      expect(row.emailed_at).toBeNull();
+      expect(row.email_failed_at).not.toBeNull();
+      expect(row.email_error).toContain(text);
+      expect(row.email_error).not.toContain(tenantId);
+      const listed = await new ReceiptsRepo().listReceipts(tenantId, { needsAttention: true });
+      expect(listed.map((r) => r.id)).toEqual([id]);
+    });
+
+    it('waits while the hourly limit is reached, and marks the document after a day', async () => {
+      block('rate_capped');
+      const id = await insertDocument();
+      const queued = () =>
+        db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+
+      await handleRenderReceiptPdf(renderJob(id), db);
+      expect((await documentRow(id)).email_failed_at).toBeNull();
+      expect(await queued()).toHaveLength(1);
+
+      await db
+        .updateTable('donation_receipts')
+        .set({ issued_at: new Date(Date.now() - DAY_MS - 1000) })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .execute();
+      await handleRenderReceiptPdf(renderJob(id), db);
+      expect((await documentRow(id)).email_error).toContain('hourly');
+      expect(await queued()).toHaveLength(1);
+    });
+
+    it('leaves a yearly receipt over the limit to the run that is still going', async () => {
+      block('rate_capped');
+      const id = await insertDocument({
+        kind: 'cumulative',
+        regime: 'cra_charity',
+        issued_at: new Date(Date.now() - DAY_MS - 1000),
+      });
+      const waiting = () =>
+        new ReceiptsRepo().listUndeliveredYearEndDocuments(tenantId, YEAR, new Date(Date.now() - 1000), 10);
+
+      await handleRenderReceiptPdf(renderJob(id), db);
+      expect((await waiting()).map((row) => row.id)).toEqual([id]);
+
+      // No run is going to deliver it any more.
+      await db.updateTable('receipt_statement_runs').set({ status: 'completed' }).where('id', '=', runId).execute();
+      await handleRenderReceiptPdf(renderJob(id), db);
+      expect((await documentRow(id)).email_failed_at).not.toBeNull();
+    });
+  });
+
+  /** money2-10 */
+  it.each(['CA', 'Canada'])('prints the donor country %s as Canada on a statement', async (stored) => {
+    const id = await insertDocument({
+      kind: 'statement',
+      serial: null,
+      receipt_number: null,
+      donor_address_line1: '12 Maple Ave',
+      donor_city: 'Ottawa',
+      donor_country: stored,
+    });
+    vi.mocked(buildStatementPdf).mockClear();
+    await renderAndDeliverReceipt(db, tenantId, id, { email: false, userId });
+    expect(vi.mocked(buildStatementPdf).mock.calls[0]?.[0].donorAddressLines).toEqual([
+      '12 Maple Ave',
+      'Ottawa',
+      'Canada',
+    ]);
+  });
+
+  /** money2-3: letters outside the receipt font used to print as unrelated symbols, and were emailed. */
+  it('does not store or email a document whose text it cannot print, and lists it for staff', async () => {
+    const id = await insertDocument({ donor_name: 'محمد Ali' });
+    const failure = await handleRenderReceiptPdf(renderJob(id), db).then(
+      () => null,
+      (err: Error) => err,
+    );
+    expect(failure?.message).toContain('م');
+    expect(TransactionalEmailService.prototype.sendMail).not.toHaveBeenCalled();
+    expect(StorageService.prototype.upload).not.toHaveBeenCalled();
+
+    await receiptPdfFailureHook.onPermanentFailure({
+      cause: 'attempts-exhausted',
+      db,
+      errorMsg: String(failure?.message),
+      jobId: '1',
+      payload: { ...renderJob(id) },
+      rowMarkedFailed: true,
+    });
+    expect((await documentRow(id)).pdf_error).toContain('م');
+    const listed = await new ReceiptsRepo().listReceipts(tenantId, { needsAttention: true });
+    expect(listed.map((r) => r.id)).toEqual([id]);
+  });
+
+  it('records an unprintable name in a year-end run at once and finishes the run', async () => {
+    await db
+      .updateTable('persons')
+      .set({ first_name: '王', last_name: '伟' })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', personWithEmail)
+      .execute();
+    await handleRunYearEndStatements(runJob(), db);
+
+    const run = await runRow();
+    expect([run.status, run.generated_count, run.failed_count]).toEqual(['completed', 2, 1]);
+    expect((await statementOf(personWithEmail)).pdf_error).toContain('王');
   });
 });

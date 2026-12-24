@@ -118,4 +118,18 @@ describe('SearchService', () => {
     expect(signalCallCount).toBe(1);
     expect(service.getFilterText()).toBe('test term');
   });
+
+  // F4:SHR-9: the search box shows this text.
+  it('keeps the text as it was typed until the search is cleared', () => {
+    service.doSearch('Ann  Sm');
+    expect(service.typedText()).toBe('Ann  Sm');
+    service.doSearchImmediate('Ann Smith ');
+    expect(service.typedText()).toBe('Ann Smith ');
+    service.clearSearch();
+    expect(service.typedText()).toBe('');
+
+    service.doSearch('  ');
+    service.clearSearch();
+    expect(service.typedText()).toBe('');
+  });
 });

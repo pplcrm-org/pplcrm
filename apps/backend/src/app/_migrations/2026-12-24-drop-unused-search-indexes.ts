@@ -5,6 +5,8 @@ import { sql } from 'kysely';
  * Drops the text-search indexes and the generated `search_vector` columns. No query reads the
  * columns, and the application cannot use the indexes: ILIKE and `@@` are not leakproof, so under
  * row-level security Postgres never uses an index for them. Every write still had to update them.
+ * The one lookup that compares with `=` instead (a volunteer who joins by phone number) reads the
+ * workspace's people without an index: about 15 ms at 100,000 people.
  *
  * The pg_trgm extension stays, so provisioning a database does not change.
  */

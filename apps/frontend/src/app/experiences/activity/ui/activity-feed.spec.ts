@@ -5,6 +5,7 @@ import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivityService } from '../services/activity.service';
 import { UserService } from '../../../services/user.service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { ActivityFeed } from './activity-feed';
 
 const activityRow = (id: string, activity: string, extra: Record<string, unknown> = {}) => ({
@@ -122,22 +123,102 @@ describe('ActivityFeed', () => {
     expect(component['hasActiveFilters']()).toBe(false);
   });
 
-  it('should leave the feed empty and not throw when the request fails', async () => {
-    mockActivitySvc.getFeed.mockRejectedValue(new Error('boom'));
+  // Sweep frontend2-12: a failed request used to read "No activity logged yet".
+  it('should say the request failed, and load the feed when asked to try again', async () => {
+    mockActivitySvc.getFeed.mockRejectedValueOnce(new Error('boom'));
 
     fixture.detectChanges();
-    // The component's own `value()`-reading effect rethrows synchronously while the
-    // resource is in an error state (a pre-existing quirk of that effect, not something
-    // this test suite should paper over); it's caught here purely so the test can still
-    // observe the resulting component state.
-    try {
-      await flush();
-    } catch {
-      // expected: see comment above
-    }
+    await flush();
 
     expect(component['activities']()).toEqual([]);
-    expect(mockActivitySvc.getFeed).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).not.toContain('No activity logged yet');
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) =>
+      b.textContent?.includes('Try again'),
+    ) as HTMLButtonElement;
+    expect(retry).toBeDefined();
+
+    retry.click();
+    fixture.detectChanges();
+    await flush();
+    await flush();
+
+    expect(mockActivitySvc.getFeed).toHaveBeenCalledTimes(2);
+    expect(component['activities']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).not.toContain('Try again');
+  });
+
+  it('should keep the rows already shown when loading more of them fails', async () => {
+    fixture.detectChanges();
+    await flush();
+
+    mockActivitySvc.getFeed.mockRejectedValueOnce(new Error('boom'));
+    component['loadMore']();
+    fixture.detectChanges();
+    await flush();
+    await flush();
+
+    expect(component['activities']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('Try again');
+  });
+
+  // D5:8: these rows are written now, and read "assigned person Sam Lee to someone".
+  it.each([
+    ['assign', 'connected person Sam Lee to Ada Ray (Spouse / Partner)'],
+    ['unassign', 'removed the connection of person Sam Lee to Ada Ray (Spouse / Partner)'],
+  ])('says who was connected to whom in a row of %s', (activity, expected) => {
+    const metadata = { entity_label: 'Sam Lee', relation_type: 'spouse', to_person_id: '8', to_person_name: 'Ada Ray' };
+    const row = activityRow('a1', activity, { metadata });
+    const text = [
+      component['getActivityPrefix'](row),
+      component['getEntityLabelText'](row),
+      component['getActivitySuffix'](row),
+    ];
+    expect(text.join('').trim()).toBe(expected);
+  });
+
+  // Sweep frontend2-4: the row's first_name and last_name are the staff member who acted.
+  describe('naming the person a row is about', () => {
+    const row = (extra: Record<string, unknown>) =>
+      activityRow('a1', 'update', { first_name: 'Jane', last_name: 'Admin', entity_id: '7', ...extra });
+
+    it('never uses the name of the staff member who acted', () => {
+      expect(component['getEntityLabelText'](row({ activity: 'merge' }))).toBe('person #7');
+    });
+
+    it('does not take the tag of a tagging row for the person', () => {
+      for (const action of ['attach_tag', 'detach_tag', 'attach_issue', 'detach_issue']) {
+        expect(component['getEntityLabelText'](row({ metadata: { action, name: 'donor' } }))).toBe('person #7');
+      }
+    });
+
+    it('uses the name stored with the row', () => {
+      const metadata = { action: 'attach_tag', name: 'donor', entity_label: 'Sam Lee' };
+      expect(component['getEntityLabelText'](row({ metadata }))).toBe('person Sam Lee');
+    });
+
+    it('gives a count for a row about many records', () => {
+      const many = (extra: Record<string, unknown>) =>
+        component['getEntityLabelText'](row({ entity_id: null, ...extra }));
+      expect(many({ activity: 'delete', quantity: 12, metadata: { action: 'bulk_delete' } })).toBe('12 people');
+      expect(many({ quantity: 1, metadata: { action: 'bulk_attach_tag', name: 'donor', count: 1 } })).toBe('1 person');
+      expect(many({ activity: 'export', entity: 'households', quantity: 3 })).toBe('3 households');
+      expect(many({ activity: 'export', quantity: null })).toBe('people');
+    });
+  });
+
+  // Sweep frontend2-5: /events/:id is not a page.
+  describe('links of volunteer rows', () => {
+    const link = (entity: string, entity_id: string, metadata: Record<string, unknown>) =>
+      component['getEntityLink'](activityRow('a1', 'update', { entity, entity_id, metadata }));
+
+    it('opens the event page', () => {
+      expect(link('volunteer_events', '7', {})?.path).toBe('/events/shifts/7');
+      expect(link('volunteer_shifts', '3', { event_id: '7' })?.path).toBe('/events/shifts/7');
+    });
+
+    it('gives no link when a shift row does not say which event it belongs to', () => {
+      expect(link('volunteer_shifts', '3', { id: '3' })).toBeNull();
+    });
   });
 
   it('should export the feed as a CSV download when the export completes synchronously', async () => {
@@ -182,5 +263,44 @@ describe('ActivityFeed', () => {
 
     const noLink = component['getEntityLink']({ ...activityRow('a1', 'create'), entity: 'unknown', entity_id: '' });
     expect(noLink).toBeNull();
+  });
+
+  it('credits a public form submission to a visitor, not to the person who made the form', () => {
+    const row = activityRow('a3', 'submit', { metadata: { actor: 'anonymous_visitor' } });
+    expect(component['actorName'](row)).toBe('A visitor');
+    expect(component['getUserInitials'](row)).toBe('V');
+    expect(component['actorName'](activityRow('a4', 'create'))).toBe('Jane Doe');
+  });
+
+  it('never shows a database id or a raw timestamp', async () => {
+    const formId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    mockActivitySvc.getFeed.mockResolvedValue({
+      rows: [
+        activityRow('a5', 'submit', { entity: 'web_forms', entity_id: formId }),
+        activityRow('a6', 'update', { metadata: { name: 'Ann', changes: { seen_at: '2026-12-23T02:10:02.881Z' } } }),
+      ],
+    });
+    fixture.detectChanges();
+    await flush();
+    expect(component['activities']()).toHaveLength(2);
+    expect(fixture.nativeElement.textContent).not.toContain(formId);
+    expect(fixture.nativeElement.textContent).not.toContain('2026-12-23T02:10');
+  });
+
+  // S7:UI-6: a changed event time was shown on the browser's clock, without its zone.
+  it("shows a changed event time on the workspace's clock, with the zone named", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
+    const changes = {
+      start_time: { from: '2027-08-01T04:00:00.000Z', to: '2027-08-01T05:00:00.000Z' },
+      end_time: { from: null, to: '2027-08-01T07:00:00.000Z' },
+    };
+    mockActivitySvc.getFeed.mockResolvedValue({
+      rows: [activityRow('a1', 'update', { entity: 'events', metadata: { name: 'Rally', changes } })],
+    });
+    fixture.detectChanges();
+    await flush();
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('start time from July 31, 2027, 9:00 PM PDT to July 31, 2027, 10:00 PM PDT');
+    expect(text).toContain('end time from none to August 1, 2027, 12:00 AM PDT');
   });
 });

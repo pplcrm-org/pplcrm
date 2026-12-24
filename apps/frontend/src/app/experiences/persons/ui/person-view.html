@@ -40,7 +40,7 @@
   <pc-log-interaction
     pc-actions-prefix
     [entity]="'persons'"
-    [entityId]="id()"
+    [entityId]="person().id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (person()) {
@@ -60,28 +60,28 @@
 
             <div class="flex w-full flex-col text-xs">
               <pc-detail-item
-                label="Primary Email"
+                label="Primary email"
                 [value]="person().email"
                 icon="envelope"
                 [copyable]="true"
               ></pc-detail-item>
               @if (person().email2) {
               <pc-detail-item
-                label="Secondary Email"
+                label="Secondary email"
                 [value]="person().email2"
                 icon="envelope"
                 [copyable]="true"
               ></pc-detail-item>
               }
               <pc-detail-item
-                label="Mobile Phone"
+                label="Mobile phone"
                 [value]="person().mobile"
                 icon="phone"
                 [copyable]="true"
               ></pc-detail-item>
               @if (person().home_phone) {
               <pc-detail-item
-                label="Home Phone"
+                label="Home phone"
                 [value]="person().home_phone"
                 icon="home"
                 [copyable]="true"
@@ -112,7 +112,7 @@
               </div>
               } @if (preferredContactLabel()) {
               <pc-detail-item
-                label="Preferred Contact"
+                label="Preferred contact"
                 [value]="preferredContactLabel()"
                 icon="chat-bubble-bottom-center-text"
               ></pc-detail-item>
@@ -139,7 +139,7 @@
                 }
               </div>
               <div>
-                <span class="mb-1.5 block pc-eyebrow">Issues of Interest</span>
+                <span class="mb-1.5 block pc-eyebrow">Issues of interest</span>
                 @if (issues().length > 0) {
                 <pc-tags
                   [tags]="issues()"
@@ -189,9 +189,7 @@
           <div class="flex flex-wrap gap-x-10 gap-y-3">
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Total given</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (givingTotalCents() / 100).toLocaleString() }}
-              </div>
+              <div class="text-sm font-bold text-base-content tabular-nums">{{ givingTotal() }}</div>
               <div class="text-[10px] text-base-content/50">
                 {{ succeededDonations().length }} {{ succeededDonations().length === 1 ? 'gift' : 'gifts' }} · all time
               </div>
@@ -200,15 +198,15 @@
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Last gift</div>
               <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (gift.kept_amount / 100).toFixed(2) }}
+                {{ money.format(gift.kept_amount, gift.currency) }}
               </div>
               <div class="text-[10px] text-base-content/50">{{ gift.created_at | date: 'mediumDate' }}</div>
             </div>
-            } @if (activePledgeMonthlyCents(); as monthly) {
+            } @if (activePledgeMonthly(); as monthly) {
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Monthly pledge</div>
               <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (monthly / 100).toFixed(2) }}<span class="font-normal text-base-content/60"> / month</span>
+                {{ monthly }}<span class="font-normal text-base-content/60"> / month</span>
               </div>
               <div class="text-[10px] text-base-content/50">Active</div>
             </div>
@@ -223,7 +221,7 @@
             View full giving history ({{ donationHistory().length }})
           </button>
           <div class="mt-4 border-t border-base-200 pt-4">
-            <pc-donor-portal-panel [personId]="id()"></pc-donor-portal-panel>
+            <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
           </div>
         </pc-card>
         }
@@ -232,7 +230,7 @@
       <!-- Campaign standing: support level + voting status + yard sign per context, DNC override (§15) -->
       <pc-person-campaign-facts
         class="lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-start"
-        [personId]="id()"
+        [personId]="person().id"
         [dncFlag]="!!person().do_not_contact"
         [volunteerStatus]="person().volunteer_status ?? null"
         [staffStatus]="person().staff_status ?? null"
@@ -245,11 +243,11 @@
          thirds beside Campaign standing. Canvassing today renders only for admin/owner, and only
          while there is an open shift or walked work today. -->
       <div class="flex min-w-0 flex-col gap-6 lg:col-span-2">
-        <pc-person-canvass-live class="empty:hidden" [personId]="id()!" />
+        <pc-person-canvass-live class="empty:hidden" [personId]="person().id" />
         <pc-tabs [tabs]="personTabs()" [(activeTab)]="activeTab">
           <pc-tab-panel id="activity" [activeTab]="activeTab()">
             <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-              <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="id()!"></pc-record-activities>
+              <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="person().id"></pc-record-activities>
             </div>
           </pc-tab-panel>
 
@@ -279,7 +277,7 @@
                 <a
                   [routerLink]="['/inbox']"
                   [queryParams]="{ email: mail.id }"
-                  class="p-4 rounded-xl border border-base-200 hover:border-indigo-300 bg-base-50/20 hover:bg-base-100 transition-all flex flex-col gap-2 no-underline text-current group cursor-pointer hover:shadow-sm"
+                  class="p-4 rounded-xl border border-line hover:border-primary/40 transition-colors flex flex-col gap-2 no-underline text-current group cursor-pointer"
                 >
                   <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
                     <span class="font-mono text-base-content/60">
@@ -290,12 +288,12 @@
                   </div>
                   <div class="flex items-center justify-between gap-2">
                     <h4 class="font-semibold text-sm text-base-content group-hover:text-primary transition-colors">
-                      {{ mail.subject || '(No Subject)' }}
+                      {{ mail.subject || 'No subject' }}
                     </h4>
                     <pc-icon
                       name="arrow-top-right-on-square"
                       [size]="4"
-                      class="text-base-content/30 group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100"
+                      class="text-base-content/30 group-hover:text-primary transition-colors"
                     ></pc-icon>
                   </div>
                   @if (mail.preview) {
@@ -307,7 +305,7 @@
                   }
                   <div class="flex justify-end mt-1">
                     <pc-status-badge [type]="getMailStatusType(mail.status)">
-                      {{ mail.status || 'received' }}
+                      {{ (mail.status || 'received') | sentenceLabel }}
                     </pc-status-badge>
                   </div>
                 </a>
@@ -359,8 +357,8 @@
                   </div>
 
                   <div class="flex items-center gap-3 flex-shrink-0">
-                    <pc-status-badge [type]="getEmailEventType(ev.event_type)" class="tracking-wider text-[9px]">
-                      {{ ev.event_type }}
+                    <pc-status-badge [type]="getEmailEventType(ev.event_type)">
+                      {{ ev.event_type | sentenceLabel }}
                     </pc-status-badge>
                     <span class="text-base-content/40 text-[10px]">{{ ev.timestamp | date:'short' }}</span>
                   </div>
@@ -384,16 +382,15 @@
                 i18n-hint="PersonView|Volunteer empty hint@@person.volunteer.emptyHint"
                 hint="Shifts they sign up for or are assigned to appear here."
               >
-                <!-- /events has no index child — only /events/shifts renders (REVIEW7 D3). -->
                 <a
                   class="btn btn-outline btn-primary btn-sm mt-1"
                   [routerLink]="['/events/shifts']"
                   i18n="@@person.volunteer.emptyCta"
-                  >Browse events &amp; shifts</a
+                  >Browse shifts</a
                 >
               </pc-empty-state>
               } @else {
-              <div class="overflow-x-auto border border-base-300 rounded-lg bg-base-100 p-2 shadow-sm">
+              <div class="pc-panel overflow-x-auto p-2">
                 <table class="table pc-table w-full">
                   <thead>
                     <tr class="bg-base-200">
@@ -408,14 +405,14 @@
                     @for (shift of volunteerHistory(); track shift.id) {
                     <tr class="hover:bg-base-200/50">
                       <td class="font-semibold">
-                        <a class="hover:text-primary" [routerLink]="['/events/shifts', shift.id]"
+                        <a class="hover:text-primary" [routerLink]="['/events/shifts', shift.event_id]"
                           >{{ shift.event_name }}</a
                         >
                       </td>
-                      <td>{{ shift.start_time | date:'medium' }}</td>
+                      <td>{{ shift.start_time | pcDateTime }}</td>
                       <td>
                         <pc-status-badge [type]="getShiftStatusType(shift.status)">
-                          {{ shift.status }}
+                          {{ shift.status | sentenceLabel }}
                         </pc-status-badge>
                       </td>
                       <td class="font-mono">{{ shift.hours_worked != null ? shift.hours_worked : '--' }}</td>
@@ -433,15 +430,13 @@
             <div class="flex flex-col gap-4">
               <!-- Summary card for limits progress -->
               @if (donationStats()) {
-              <div
-                class="card border border-base-200 bg-base-50/50 p-4 rounded-xl flex flex-col md:flex-row justify-between items-center gap-4"
-              >
+              <div class="card pc-panel p-4 flex flex-col md:flex-row justify-between items-center gap-4">
                 <div class="flex-1 w-full space-y-1">
                   <div class="flex justify-between text-xs font-bold text-base-content/75">
-                    <span>Annual Limit Progress</span>
+                    <span>Annual limit progress</span>
                     <span
-                      >${{ donationStats()!.cumulativeAmount.toLocaleString() }} / ${{
-                      donationStats()!.limitAmount.toLocaleString() }}</span
+                      >{{ money.formatUnits(donationStats()!.cumulativeAmount) }} / {{
+                      money.formatUnits(donationStats()!.limitAmount) }}</span
                     >
                   </div>
                   <progress
@@ -449,9 +444,15 @@
                     [value]="donationStats()!.cumulativeAmount"
                     [max]="donationStats()!.limitAmount"
                   ></progress>
+                  @if (donationStats()!.scheduledAmount > 0) {
+                  <p class="text-[10px] text-base-content/50">
+                    Still to come on monthly gifts:
+                    <strong>{{ money.formatUnits(donationStats()!.scheduledAmount) }}</strong>
+                  </p>
+                  }
                   <p class="text-[10px] text-base-content/50">
                     Remaining allowable donation this calendar year:
-                    <strong>${{ donationStats()!.remainingAmount.toLocaleString() }}</strong>
+                    <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
                   </p>
                 </div>
                 <button
@@ -461,7 +462,7 @@
                   [disabled]="donationStats()!.remainingAmount <= 0"
                 >
                   <pc-icon name="plus" [size]="4"></pc-icon>
-                  Collect Donation
+                  Collect donation
                 </button>
               </div>
               } @if (sectionsLoading()) {
@@ -503,10 +504,10 @@
                         </a>
                       </td>
                       <td class="font-bold text-base-content tabular-nums">
-                        ${{ ((donation.refunded_amount > 0 ? donation.kept_amount : donation.amount) / 100).toFixed(2)
-                        }} @if (donation.refunded_amount > 0) {
+                        {{ money.format( donation.refunded_amount > 0 ? donation.kept_amount : donation.amount,
+                        donation.currency ) }} @if (donation.refunded_amount > 0) {
                         <span class="block text-xs font-normal text-base-content/60">
-                          ${{ (donation.refunded_amount / 100).toFixed(2) }} refunded
+                          {{ money.format(donation.refunded_amount, donation.currency) }} refunded
                         </span>
                         }
                       </td>
@@ -541,7 +542,7 @@
                  panel lives in the Giving band on the overview; keeping it here ONLY for
                  people with no giving yet means it appears exactly once either way. -->
               @if (!isDonor()) {
-              <pc-donor-portal-panel [personId]="id()"></pc-donor-portal-panel>
+              <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
               }
             </div>
           </pc-tab-panel>
@@ -560,7 +561,7 @@
                 hint="Registrations appear here as soon as they sign up for one."
               ></pc-empty-state>
               } @else {
-              <div class="overflow-x-auto border border-base-300 rounded-lg bg-base-100 p-2 shadow-sm">
+              <div class="pc-panel overflow-x-auto p-2">
                 <table class="table pc-table w-full">
                   <thead>
                     <tr class="bg-base-200">
@@ -568,7 +569,7 @@
                       <th>Date</th>
                       <th>Ticket</th>
                       <th>Status</th>
-                      <th>Checked In</th>
+                      <th>Checked in</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -579,12 +580,14 @@
                           {{ reg.event_name }}
                         </a>
                       </td>
-                      <td>{{ reg.start_time | date:'mediumDate' }}</td>
+                      <td>{{ reg.start_time | pcDate }}</td>
                       <td class="">{{ reg.ticket_type_name || '—' }}</td>
                       <td>
-                        <pc-status-badge [type]="getEventStatusType(reg.status)">{{ reg.status }}</pc-status-badge>
+                        <pc-status-badge [type]="getEventStatusType(reg.status)"
+                          >{{ reg.status | sentenceLabel }}</pc-status-badge
+                        >
                       </td>
-                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | date:'shortTime') : '—' }}</td>
+                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'h:mm a') : '—' }}</td>
                     </tr>
                     }
                   </tbody>
@@ -636,7 +639,7 @@
 
           <pc-tab-panel id="connections" [activeTab]="activeTab()">
             <pc-person-connections
-              [personId]="id()"
+              [personId]="person().id"
               (countChange)="connectionCount.set($event)"
             ></pc-person-connections>
           </pc-tab-panel>
@@ -656,14 +659,14 @@
   >
     <div class="space-y-4">
       <p class="text-xs text-base-content/60">
-        Enter the donation amount in dollars. Residency validation and limit verification will be performed
-        automatically before redirecting to the payment gateway.
+        Enter the donation amount. Residency validation and limit verification will be performed automatically before
+        redirecting to the payment gateway.
       </p>
 
       <!-- Donor Residency Profile -->
       <div class="bg-base-50 p-3 rounded-lg border border-base-200 text-xs space-y-1">
         <span class="font-bold text-base-content/70 block uppercase tracking-wider text-[9px]"
-          >Donor Residency Profile</span
+          >Donor residency profile</span
         >
         <div class="flex items-center gap-1.5 text-base-content/75 font-semibold mt-1">
           <pc-icon name="map-pin" [size]="4"></pc-icon>
@@ -673,15 +676,19 @@
 
       <!-- Donation Amount input -->
       <div class="flex flex-col gap-1.5">
-        <label for="donation_input" class="text-sm font-semibold text-base-content/90">Donation Amount ($)</label>
+        <label for="donation_input" class="text-sm font-semibold text-base-content/90"
+          >Donation Amount ({{ money.currency() }})</label
+        >
         <div class="relative">
-          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold">$</span>
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold"
+            >{{ money.currency() }}</span
+          >
           <input
             id="donation_input"
             type="number"
             min="1"
             placeholder="250"
-            class="input input-bordered focus:input-primary w-full pl-8 font-semibold text-base-content text-sm bg-base-200/20"
+            class="input input-bordered focus:input-primary w-full pl-16 font-semibold text-base-content text-sm bg-base-200/20"
             [value]="donationAmount() ?? ''"
             (input)="onDonationAmountInput($event)"
           />

@@ -1,3 +1,4 @@
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -10,7 +11,7 @@ import { DonorAddressForm } from './donor-address-form';
 import { DonorGetInvolved } from './donor-get-involved';
 import { DonorGivingHistory } from './donor-giving-history';
 import { DonorPledgeCard } from './donor-pledge-card';
-import { DonorPortalApiService, DonorPortalSummary, isDeadLinkError } from './donor-portal-api';
+import { DonorPortalApiService, DonorPortalSummary, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
 import { DonorPreferences } from './donor-preferences';
 
 type PageState = 'loading' | 'open' | 'dead' | 'error';
@@ -28,6 +29,7 @@ type PageState = 'loading' | 'open' | 'dead' | 'error';
   selector: 'pc-donor-portal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PublicOrgHeader,
     Alerts,
     RouterLink,
     DonorPledgeCard,
@@ -53,11 +55,6 @@ export class DonorPortalPage implements OnInit {
   protected readonly token = signal('');
 
   protected readonly orgName = computed(() => this.summary()?.org_name ?? 'Our organization');
-
-  protected readonly orgInitials = computed(() => {
-    const parts = this.orgName().trim().split(/\s+/).slice(0, 2);
-    return parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'pC';
-  });
 
   /** The email-preferences card earns its place only when there is something honest to show. */
   protected readonly showPreferences = computed(() => {
@@ -97,7 +94,7 @@ export class DonorPortalPage implements OnInit {
     } catch (err) {
       // A dead link surfaces on the summary load right after; anything else is worth a toast.
       if (!isDeadLinkError(err)) {
-        this.alerts.showError('We could not confirm your card update. Try again.');
+        this.alerts.showError(donorErrorMessage(err, 'We could not confirm your card update. Try again.'));
       }
     }
 

@@ -49,8 +49,10 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getById(id: string) {
-    return this.api.authusers.getById.query(id) as Promise<IAuthUserDetail>;
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return (
+      context ? this.api.authusers.getById.query(id, { context }) : this.api.authusers.getById.query(id)
+    ) as Promise<IAuthUserDetail>;
   }
 
   public getTags(_id: string) {

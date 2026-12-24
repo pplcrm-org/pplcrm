@@ -602,6 +602,8 @@ export function meStats(households: readonly CompanionHousehold[]): MeStats {
 export interface LocalOp {
   op: CompanionOpType;
   temp_person_id?: string;
+  /** The turf it was recorded on. Absent on results from older builds, which count for the open turf. */
+  turf_id?: string;
 }
 
 /** Client-side placeholder ids for people added at the door, pre-ack. */
@@ -640,14 +642,48 @@ function toPrefill(payload: Extract<CompanionOpType, { type: 'survey' }>['payloa
   };
 }
 
+/** Whether what is on file was recorded after `op`. Unknown times never count as later. */
+export function recordedAfter(onFile: string | null | undefined, op: Pick<CompanionOpType, 'recorded_at'>): boolean {
+  return onFile != null && op.recorded_at != null && Date.parse(onFile) > Date.parse(op.recorded_at);
+}
+
+/** A request not to be contacted, and a death, are about the people. They hold on every turf. */
+function applyContactFacts(h: CompanionHousehold, op: CompanionOpType): void {
+  if (op.type === 'survey' && op.payload.set_dnc) {
+    if (op.payload.person_id == null) {
+      // The server marks the household and everyone in it.
+      h.dnc = true;
+      for (const person of h.people) person.dnc = true;
+      return;
+    }
+    const person = h.people.find((p) => p.id === String(op.payload.person_id));
+    if (person) person.dnc = true;
+  } else if (op.type === 'person_result' && op.payload.result === 'deceased') {
+    // Reported dead suppresses contact immediately on the server; the card has to
+    // agree before the next refresh, or the volunteer sees a name they were just
+    // told not to ask for.
+    const person = h.people.find((p) => p.id === String(op.payload.person_id));
+    if (person) {
+      person.deceased = true;
+      person.dnc = true;
+    }
+  }
+}
+
 /**
- * Replay local ops (queued + already-acked-this-session) over the server
- * households, newest last so the latest action wins — the same "latest knock
- * wins" rule the backend derives from. Pure and non-mutating.
+ * Replay local ops over the server households, newest last so the latest action wins — the same
+ * "latest knock wins" rule the backend derives from. Pure and non-mutating.
+ *
+ * The rule is about when a result was recorded, not when it arrived: a door or person result is left
+ * out when the server already has a later one, as the server itself will do once this one is sent.
+ * `turfId` is the open turf. Door state belongs to one turf, so a result recorded on another turf only
+ * brings what belongs to the household on every turf: do-not-contact, a death, a person added at the
+ * door, and its yard sign.
  */
 export function applyLocalOps(
   households: readonly CompanionHousehold[],
   ops: readonly LocalOp[],
+  turfId: string | null = null,
 ): CompanionHousehold[] {
   const byId = new Map<string, CompanionHousehold>(
     households.map((h) => [h.id, { ...h, people: h.people.map((p): CompanionPerson => ({ ...p })) }]),
@@ -657,64 +693,86 @@ export function applyLocalOps(
     const op = entry.op;
     const h = byId.get(String(op.payload.household_id));
     if (!h) continue;
+    applyContactFacts(h, op);
+    const elsewhere = turfId != null && entry.turf_id != null && entry.turf_id !== turfId;
+    if (elsewhere && op.type !== 'person_create' && op.type !== 'yard_sign') continue;
+    const doorIsLater = recordedAfter(h.door_recorded_at, op);
     switch (op.type) {
       case 'survey': {
         const prefill = toPrefill(op.payload);
+        // Somebody talked, so an earlier "No answer" no longer describes the door.
+        if (!doorIsLater) h.door_outcome = null;
         if (op.payload.person_id == null) {
-          h.hh_survey = prefill;
+          if (!doorIsLater) {
+            h.hh_survey = prefill;
+            h.door_recorded_at = op.recorded_at ?? h.door_recorded_at;
+          }
         } else {
           const person = h.people.find((p) => p.id === String(op.payload.person_id));
           if (person) {
-            person.result = 'canvassed';
-            person.survey = prefill;
-            // The toggle arrives pre-filled from what the CRM holds, so it is safe to
-            // mirror straight through — including a correction back to "not a senior".
-            person.senior = op.payload.senior;
-            if (op.payload.set_dnc) person.dnc = true;
+            if (!recordedAfter(person.recorded_at, op)) {
+              person.result = 'canvassed';
+              person.survey = prefill;
+              person.recorded_at = op.recorded_at ?? person.recorded_at;
+            }
+            // Sent only when the volunteer changed it, which includes a correction back to "not a senior".
+            if (op.payload.senior !== undefined) person.senior = op.payload.senior;
+            if (op.payload.contact_email) person.has_email = true;
           }
         }
         break;
       }
       case 'person_result': {
         const person = h.people.find((p) => p.id === String(op.payload.person_id));
-        if (person) {
+        if (person && !recordedAfter(person.recorded_at, op)) {
           person.result = op.payload.result;
           person.survey = null;
-          // Reported dead suppresses contact immediately on the server; the card has to
-          // agree before the next refresh, or the volunteer sees a name they were just
-          // told not to ask for.
-          if (op.payload.result === 'deceased') {
-            person.deceased = true;
-            person.dnc = true;
-          }
+          person.recorded_at = op.recorded_at ?? person.recorded_at;
         }
         break;
       }
-      case 'yard_sign':
+      case 'yard_sign': {
+        const { delivered } = op.payload;
+        // On an outing, an undo older than the delivery on file does not take that delivery back. An
+        // undo never takes back what staff or a colleague delivered.
+        if (!delivered && h.delivery_status !== undefined && doorIsLater) break;
         // Only ever moves an existing request between its two doorstep states. A door with
         // no request stays null: the request the server creates in that case comes back on
         // the next refresh, and inventing one here would show a request that may not exist.
-        if (h.yard_sign) {
+        if (h.yard_sign && (delivered ? h.yard_sign.status !== 'delivered' : h.yard_sign.delivered_by_you !== false)) {
           h.yard_sign = {
             ...h.yard_sign,
-            status: op.payload.delivered ? 'delivered' : 'requested',
+            status: delivered ? 'delivered' : 'requested',
+            delivered_by_you: delivered,
           };
         }
         // On a delivery outing the same tap is the door's whole state. Guarded on the
         // field's presence — only delivery payloads carry it, and inventing one on a
         // canvass door would paint delivery chrome where none belongs.
-        if (h.delivery_status !== undefined) {
-          h.delivery_status = op.payload.delivered ? 'delivered' : 'pending';
+        if (
+          !elsewhere &&
+          h.delivery_status !== undefined &&
+          (delivered ? h.delivery_status !== 'delivered' : h.delivered_by_you !== false)
+        ) {
+          h.delivery_status = delivered ? 'delivered' : 'pending';
+          h.delivered_by_you = delivered;
         }
         break;
+      }
       case 'delivery_result':
-        if (h.delivery_status !== undefined) h.delivery_status = 'undeliverable';
+        // The server notes a failed attempt on open requests only, so a delivery stays a delivery.
+        if (h.delivery_status !== undefined && h.delivery_status !== 'delivered') h.delivery_status = 'undeliverable';
         break;
       case 'door_outcome':
+        // A resident who talked later replaces it too.
+        if (doorIsLater || h.people.some((p) => p.result === 'canvassed' && recordedAfter(p.recorded_at, op))) break;
         h.door_outcome = op.payload.outcome;
+        h.door_recorded_at = op.recorded_at ?? h.door_recorded_at;
         break;
       case 'clear_outcome':
+        if (doorIsLater) break;
         h.door_outcome = null;
+        h.door_recorded_at = op.recorded_at ?? h.door_recorded_at;
         break;
       case 'person_create': {
         const id = entry.temp_person_id ?? `tmp-${op.op_id}`;
@@ -727,7 +785,7 @@ export function applyLocalOps(
             // Split the same way the server does, so the row folds surnames identically
             // before and after the ack swaps the real id in.
             last_name: space > 0 ? name.slice(space + 1) : null,
-            dnc: false,
+            dnc: h.dnc,
             support: null,
             voting_status: null,
             deceased: false,

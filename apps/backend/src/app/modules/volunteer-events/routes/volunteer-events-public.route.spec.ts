@@ -211,6 +211,21 @@ describe('volunteer events public route (/api/events)', () => {
       expect(none.json()).toEqual({ error: 'Event not found.' });
     });
 
+    // X1:FE-05: the pages show the times on the workspace's clock, like the emails.
+    it('names the time zone of the workspace, and the default one when none is set, also in the listing', async () => {
+      await addEvent(seed.tenantId, seed.userId);
+      const zones = async () => [
+        (await getEvent('phone-bank', seed.tenantSlug)).json().timeZone,
+        (await getListing(seed.tenantSlug)).json().timeZone,
+      ];
+      expect(await zones()).toEqual(['America/Toronto', 'America/Toronto']);
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key: 'organization.timezone', value: JSON.stringify('America/Vancouver') })
+        .execute();
+      expect(await zones()).toEqual(['America/Vancouver', 'America/Vancouver']);
+    });
+
     it('returns only public fields for an event', async () => {
       const eventId = await addEvent(seed.tenantId, seed.userId, { capacity: 4 });
       const res = await getEvent('phone-bank', seed.tenantSlug);
@@ -223,6 +238,7 @@ describe('volunteer events public route (/api/events)', () => {
         'isPast',
         'orgName',
         'remaining',
+        'timeZone',
         'volunteersCount',
       ]);
       expect(body.orgName).toBe('Org a');

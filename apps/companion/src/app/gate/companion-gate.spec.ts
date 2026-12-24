@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CompanionGate } from './companion-gate';
@@ -34,6 +35,7 @@ describe('CompanionGate', () => {
   const verifyStart = vi.fn();
   const verifyConfirm = vi.fn();
   const joinStart = vi.fn();
+  const sessionToken = signal<string | null>(null);
 
   const fixtures: ComponentFixture<unknown>[] = [];
 
@@ -42,8 +44,15 @@ describe('CompanionGate', () => {
     verifyStart.mockReset();
     verifyConfirm.mockReset();
     joinStart.mockReset();
+    sessionToken.set(null);
     TestBed.configureTestingModule({
-      providers: [{ provide: CompanionSessionService, useValue: { getAccess, verifyStart, verifyConfirm, joinStart } }],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CompanionSessionService,
+          useValue: { getAccess, verifyStart, verifyConfirm, joinStart, sessionToken },
+        },
+      ],
     });
   });
 
@@ -225,6 +234,54 @@ describe('CompanionGate', () => {
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain("This link isn't active");
     expect(text).toContain('Contact Sam Chen to get a new link');
+  });
+
+  // S6:FIELD-2: this page has no sign-in field, so it must not tell the volunteer to sign in on it.
+  it('a dead link on a signed-in phone leads to the results that wait there', async () => {
+    getAccess.mockResolvedValue({ state: 'dead' });
+    sessionToken.set('session-1');
+
+    const fixture = await createGate('turf', 'tok-dead');
+    fixture.componentRef.setInput('waiting', 1);
+    await settle(fixture);
+
+    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a');
+    expect(link?.textContent).toContain('Continue where you left off');
+    expect(link?.getAttribute('href')).toBe('/canvass');
+    const banner: string = fixture.nativeElement.querySelector('[role="status"]')?.textContent ?? '';
+    expect(banner).toContain('1 result is waiting on this phone');
+    expect(banner).toContain('Continue where you left off');
+    expect(banner).not.toContain('sign in here');
+  });
+
+  it('a dead link on a signed-out phone does not claim that the volunteer can sign in there', async () => {
+    getAccess.mockResolvedValue({ state: 'dead' });
+
+    const fixture = await createGate('turf', 'tok-dead');
+    fixture.componentRef.setInput('waiting', 2);
+    await settle(fixture);
+
+    expect(fixture.nativeElement.querySelector('a')).toBeNull();
+    const banner: string = fixture.nativeElement.querySelector('[role="status"]')?.textContent ?? '';
+    expect(banner).toContain('2 results are waiting on this phone');
+    expect(banner).not.toContain('sign in here');
+  });
+
+  // field2-7: with no personal link there is no link to replace, so say how to get back in.
+  it('a signed-out phone with no personal link is pointed at the join code page', async () => {
+    getAccess.mockResolvedValue({ state: 'dead' });
+
+    const fixture = await createGate('session', null);
+    fixture.componentRef.setInput('waiting', 2);
+    await settle(fixture);
+
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain("You're signed out");
+    expect(text).not.toContain("This link isn't active");
+    expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('/');
+    const banner: string = fixture.nativeElement.querySelector('[role="status"]')?.textContent ?? '';
+    expect(banner).toContain('2 results are waiting on this phone');
+    expect(banner).not.toContain('sign in here');
   });
 
   it('an unassigned link asks the organizer to re-send it', async () => {

@@ -1,8 +1,8 @@
 import { Component, input, output } from '@angular/core';
 
 const ALL_FIELDS: { key: string; label: string }[] = [
-  { key: 'first_name', label: 'First Name' },
-  { key: 'last_name', label: 'Last Name' },
+  { key: 'first_name', label: 'First name' },
+  { key: 'last_name', label: 'Last name' },
   { key: 'mobile', label: 'Mobile / Phone' },
   { key: 'notes', label: 'Notes' },
   { key: 'street1', label: 'Street Address' },

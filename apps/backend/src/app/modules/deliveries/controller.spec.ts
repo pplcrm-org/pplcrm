@@ -4,6 +4,7 @@ import type { IAuthKeyPayload } from '@common';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { generateToken, hashToken } from '../../lib/token-hash';
+import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.repo';
 import { CompanionAccessController } from '../companion-access/controller';
 import { DeliveriesController } from './controller';
 import { WorkflowsController } from '../workflows/controller';
@@ -196,21 +197,6 @@ async function mintApprovedSession(db: Db, tenantId: string, personId: string, c
   return raw;
 }
 
-/** Flip the Workspace → App link-expiry policy for the seeded tenant (absent row = ON). */
-async function setLinkExpiryPolicy(db: Db, tenantId: string, userId: string, expire: boolean): Promise<void> {
-  await db
-    .insertInto('settings')
-    .values({
-      tenant_id: tenantId,
-      key: 'app.volunteer_links_expire',
-      value: JSON.stringify(expire),
-      createdby_id: userId,
-      updatedby_id: userId,
-    })
-    .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ value: JSON.stringify(expire) }))
-    .execute();
-}
-
 async function cleanup(db: Db, tenantId: string): Promise<void> {
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
@@ -221,6 +207,8 @@ async function cleanup(db: Db, tenantId: string): Promise<void> {
   await db.deleteFrom('delivery_route_stops').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('delivery_requests').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('delivery_routes').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('turf_households').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -497,6 +485,22 @@ describe('DeliveriesController — sign_delivered automation trigger', () => {
     expect(triggerSpy).toHaveBeenCalledTimes(1);
     expect(triggerSpy).toHaveBeenCalledWith(s.tenantId, s.volunteerPersonId, 'sign_delivered', null, expect.anything());
   });
+
+  // E1:EV-11
+  it('a delivered flyer fires nothing, also in one batch with a sign', async () => {
+    const [sign, flyer] = await seededRequests();
+    const change = (id: string | undefined, row: { person_id: string; purpose?: 'flyer' }): Promise<unknown> =>
+      db.updateTable('delivery_requests').set(row).where('tenant_id', '=', s.tenantId).where('id', '=', id).execute();
+    await change(sign, { person_id: s.volunteerPersonId });
+    await change(flyer, { person_id: s.volunteerPersonId, purpose: 'flyer' });
+
+    await controller.setRequestStatus(staffAuth, { ids: [flyer], status: 'delivered' });
+    expect(triggerSpy).not.toHaveBeenCalled();
+
+    await controller.setRequestStatus(staffAuth, { ids: [flyer], status: 'approved' });
+    await controller.setRequestStatus(staffAuth, { ids: [sign, flyer], status: 'delivered' });
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('DeliveriesController — request purposes (one open request per household PER KIND)', () => {
@@ -550,6 +554,68 @@ describe('DeliveriesController — request purposes (one open request per househ
     expect(open.map((r) => r.purpose).sort()).toEqual(['flyer', 'yard_sign']);
   });
 
+  // field2-5: each decline saw the other request still on the outing and kept the door.
+  it('takes the door off the outing when its sign and flyer are declined at the same moment', async () => {
+    const householdId = await freshHousehold();
+    const stamp = { createdby_id: s.organizerId, updatedby_id: s.organizerId };
+    const turfId = rand();
+    await db
+      .insertInto('turfs')
+      .values({ id: turfId, tenant_id: s.tenantId, campaign_id: s.campaignId, name: 'O', mode: 'delivery', ...stamp })
+      .execute();
+    await db
+      .insertInto('turf_households')
+      .values({ tenant_id: s.tenantId, turf_id: turfId, household_id: householdId, ...stamp })
+      .execute();
+    const ids: string[] = [];
+    for (const purpose of ['yard_sign', 'flyer'] as const) {
+      const row = await db
+        .insertInto('delivery_requests')
+        .values({
+          tenant_id: s.tenantId,
+          campaign_id: s.campaignId,
+          household_id: householdId,
+          turf_id: turfId,
+          source: 'manual',
+          status: 'approved',
+          purpose,
+          ...stamp,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      ids.push(String(row.id));
+    }
+    const [signId = '', flyerId = ''] = ids;
+
+    // The first decline, held open just before it commits.
+    let settled = false;
+    const second = await db.transaction().execute(async (trx) => {
+      await new TurfHouseholdsRepo().lockDoorAssignment(trx, s.tenantId);
+      await trx
+        .updateTable('delivery_requests')
+        .set({ status: 'declined', turf_id: null })
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', signId)
+        .execute();
+      const decline = controller.setRequestStatus(staffAuth, { ids: [flyerId], status: 'declined' }).finally(() => {
+        settled = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Wrapped, so that returning it does not wait for it.
+      return { decline, settledEarly: settled };
+    });
+    await second.decline;
+    expect(second.settledEarly).toBe(false);
+
+    const doors = await db
+      .selectFrom('turf_households')
+      .select('household_id')
+      .where('tenant_id', '=', s.tenantId)
+      .where('turf_id', '=', turfId)
+      .execute();
+    expect(doors).toEqual([]);
+  });
+
   it('a second open flyer request is refused with a flyer-named conflict', async () => {
     const householdId = await freshHousehold();
     await controller.addRequest(staffAuth, { household_id: householdId, campaign_id: s.campaignId, purpose: 'flyer' });
@@ -570,6 +636,85 @@ describe('DeliveriesController — request purposes (one open request per househ
     // The flyer request is also not "another campaign's open request" — it is a different task.
     expect(standing.open_in_other_campaign).toBeNull();
   });
+
+  // field-11: flyers were written to the history as yard signs.
+  it('writes each request to the history as what it is, a flyer or a yard sign', async () => {
+    const householdId = await freshHousehold();
+    const add = (purpose: 'flyer' | 'yard_sign') =>
+      controller.addRequest(staffAuth, {
+        household_id: householdId,
+        campaign_id: s.campaignId,
+        person_id: s.volunteerPersonId,
+        purpose,
+      });
+    const messages = async (entity: 'households' | 'persons', requestId: string): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('user_activity')
+        .select('metadata')
+        .where('tenant_id', '=', s.tenantId)
+        .where('entity', '=', entity)
+        .orderBy('id')
+        .execute();
+      return rows
+        .map((r) => r.metadata as { request_id?: string; message?: string; entity_label?: string } | null)
+        .filter((m) => m?.request_id === requestId)
+        .map((m) => {
+          expect(m?.entity_label).toBe(m?.message);
+          return m?.message ?? '';
+        });
+    };
+
+    const flyer = await add('flyer');
+    const sign = await add('yard_sign');
+    await controller.setRequestStatus(staffAuth, { ids: [flyer.id], status: 'approved' });
+    await controller.setRequestStatus(staffAuth, { ids: [flyer.id, sign.id], status: 'delivered' });
+
+    for (const entity of ['households', 'persons'] as const) {
+      expect(await messages(entity, flyer.id)).toEqual([
+        'Flyer request recorded',
+        'Flyer request approved',
+        'Flyer marked delivered',
+      ]);
+      expect(await messages(entity, sign.id)).toEqual(['Yard sign request recorded', 'Yard sign marked delivered']);
+    }
+  });
+
+  // S6:FIELD-7: a request declined when its campaign was archived could be opened again there.
+  it.each(['new', 'approved', 'delivered'] as const)(
+    'a declined request of an archived campaign cannot be set to %s, nor its notes changed',
+    async (status) => {
+      const stillOpen = await controller.addRequest(staffAuth, {
+        household_id: await freshHousehold(),
+        campaign_id: s.campaignId,
+      });
+      const { id } = await controller.addRequest(staffAuth, {
+        household_id: await freshHousehold(),
+        campaign_id: s.campaignId,
+      });
+      const stored = () =>
+        db
+          .selectFrom('delivery_requests')
+          .select(['status', 'notes'])
+          .where('tenant_id', '=', s.tenantId)
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow();
+      const setCampaign = (value: 'active' | 'archived') =>
+        db.updateTable('campaigns').set({ status: value }).where('tenant_id', '=', s.tenantId).execute();
+
+      await controller.setRequestStatus(staffAuth, { ids: [id], status: 'declined' });
+      await setCampaign('archived');
+      await expect(controller.setRequestStatus(staffAuth, { ids: [id], status })).rejects.toThrow('archived');
+      await expect(controller.updateRequestNotes(staffAuth, id, { notes: 'Changed' })).rejects.toThrow('archived');
+      expect(await stored()).toEqual({ status: 'declined', notes: null });
+      // An open request keeps the household's only place of its kind, so it can still be declined.
+      await controller.setRequestStatus(staffAuth, { ids: [stillOpen.id], status: 'declined' });
+
+      // Control: the same change is accepted once the campaign is in use again.
+      await setCampaign('active');
+      await controller.setRequestStatus(staffAuth, { ids: [id], status });
+      expect(await stored()).toEqual({ status, notes: null });
+    },
+  );
 
   it('undoHouseholdSignDelivery leaves a delivered flyer request untouched', async () => {
     const householdId = await freshHousehold();
@@ -595,10 +740,12 @@ describe('DeliveriesController — request purposes (one open request per househ
       controller.undoHouseholdSignDelivery(trx, staffAuth, {
         household_id: householdId,
         campaign_id: s.campaignId,
+        volunteer_person_id: null,
         via: 'via Canvass Companion (test)',
+        undone_at: new Date(),
       }),
     );
-    expect(undone).toBe(false);
+    expect(undone).toBe('nothing_to_undo');
 
     const row = await db
       .selectFrom('delivery_requests')

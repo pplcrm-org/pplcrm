@@ -20,6 +20,30 @@ export const DOMAIN_TAKEN_MESSAGE =
 
 export const PLATFORM_DOMAIN_MESSAGE = 'This domain belongs to pplCRM. Add a domain that your organization owns.';
 
+export const VERIFIED_DOMAINS_KEY = 'communications.verified_domains';
+
+/** One sending domain, as stored in the workspace's list. */
+export interface VerifiedDomainEntry {
+  domain: string;
+  domainAuthId?: string | number;
+  linkBrandingId?: string | number;
+  /** The label the click-tracking CNAME lives at (`<linkSubdomain>.<domain>`). Stored because
+   * `email` is only the default — a collision forces a different one, and the DNS checklist and
+   * every later re-verify have to point at the label actually in use. */
+  linkSubdomain?: string;
+  spf?: boolean;
+  dkim?: boolean;
+  dmarc?: boolean;
+  linkBranded?: boolean;
+  status?: string;
+  domainAuthDns?: Record<string, { valid?: boolean; host?: string; data?: string } | undefined>;
+  linkBrandingDns?: Record<string, { valid?: boolean; host?: string; data?: string } | undefined>;
+  /** Platform-key mode only: whether the parent-level records were associated with the
+   * subuser the tenant sends through. Retried on verify until true — subuser sends are
+   * unsigned without it. */
+  subuserAssociated?: boolean;
+}
+
 /** Same stored form for `Example.com.` and `example.com`. */
 export function normalizeSendingDomain(domain: string): string {
   return domain.toLowerCase().trim().replace(/\.+$/, '');
@@ -54,6 +78,24 @@ export function withSendingDomainLock<T>(
   );
 }
 
+/**
+ * Take the lock on this workspace's domain list and read the list. The list is one setting, so a
+ * change must be made to the list as it is now, not as it was before a slow SendGrid or DNS call.
+ *
+ * Code that also needs `withSendingDomainLock` takes that one first, so two requests cannot wait for
+ * each other. Do not call SendGrid while holding this lock.
+ */
+export async function lockDomainList(trx: Transaction<Models>, tenantId: string): Promise<VerifiedDomainEntry[]> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext(${`sending-domain-list:${tenantId}`}))`.execute(trx);
+  const row = await trx
+    .selectFrom('settings')
+    .select('value')
+    .where('tenant_id', '=', tenantId)
+    .where('key', '=', VERIFIED_DOMAINS_KEY)
+    .executeTakeFirst();
+  return Array.isArray(row?.value) ? (row.value as unknown as VerifiedDomainEntry[]) : [];
+}
+
 /** True when a workspace other than `tenantId` has added `domain`, or has it verified. */
 export async function isDomainHeldElsewhere(
   trx: Transaction<Models>,
@@ -66,7 +108,7 @@ export async function isDomainHeldElsewhere(
     .selectFrom('settings')
     .select('id')
     .where('tenant_id', '!=', tenantId)
-    .where('key', '=', 'communications.verified_domains')
+    .where('key', '=', VERIFIED_DOMAINS_KEY)
     .where(sql<boolean>`value @> ${JSON.stringify([entry])}::jsonb`)
     .executeTakeFirst();
   return row !== undefined;

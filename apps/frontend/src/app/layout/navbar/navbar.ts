@@ -1,4 +1,14 @@
-import { Component, ElementRef, OnDestroy, effect, inject, signal, viewChild, computed } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+  computed,
+} from '@angular/core';
 import { Icon } from '@icons/icon';
 import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -25,6 +35,7 @@ import { UserService } from '@frontend/services/user.service';
 import { EmailActionsStore } from '../../experiences/emails/services/store/email-actions.store';
 import { NotificationsService } from '../../services/api/notifications-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 
@@ -127,6 +138,8 @@ export class Navbar implements OnDestroy {
   public readonly unreadCount = signal<number>(0);
   public readonly isLoadingMore = signal<boolean>(false);
   public readonly hasMore = signal<boolean>(true);
+  /** Loading the first page again starts the list over, so rows of a "load more" under way are dropped. */
+  private readonly listGuard = createRequestGuard();
 
   protected isMobileOpen() {
     return this.sideBarSvc.isMobileOpen();
@@ -172,7 +185,8 @@ export class Navbar implements OnDestroy {
     this.bugReportDialog.open();
   }
 
-  protected readonly searchStr = signal('');
+  /** The text in the search box. It follows the search service, because the list can clear the search too. */
+  protected readonly searchStr = linkedSignal(() => this.searchSvc.typedText());
   protected readonly themeSvc = inject(ThemeService);
 
   public readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
@@ -224,20 +238,22 @@ export class Navbar implements OnDestroy {
   }
 
   protected async fetchInitial(notifyOnError = false) {
+    const isCurrent = this.listGuard.begin();
     this.isLoadingMore.set(true);
     try {
       const list = await this.notificationsSvc.getLatest({ limit: 5, offset: 0 });
+      if (!isCurrent()) return;
       this.notifications.set(list || []);
       this.hasMore.set((list || []).length === 5);
     } catch (err) {
       console.error('Failed to fetch initial notifications', err);
       // Only when the user opened the panel — the same call also runs from init and from the
       // background poll, which must stay quiet (see initNotifications/refreshCount).
-      if (notifyOnError) {
+      if (notifyOnError && isCurrent()) {
         this.alerts.showError(getUserErrorMessage(err, 'Could not load your notifications.'));
       }
     } finally {
-      this.isLoadingMore.set(false);
+      if (isCurrent()) this.isLoadingMore.set(false);
     }
   }
 
@@ -286,12 +302,14 @@ export class Navbar implements OnDestroy {
 
   protected async loadMore() {
     if (this.isLoadingMore() || !this.hasMore()) return;
+    const isCurrent = this.listGuard.begin();
     this.isLoadingMore.set(true);
     try {
       const nextBatch = await this.notificationsSvc.getLatest({
         limit: 5,
         offset: this.notifications().length,
       });
+      if (!isCurrent()) return;
       if (!nextBatch || nextBatch.length < 5) {
         this.hasMore.set(false);
       }
@@ -304,9 +322,9 @@ export class Navbar implements OnDestroy {
       }
     } catch (err) {
       console.error('Failed to load more notifications', err);
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load more notifications.'));
+      if (isCurrent()) this.alerts.showError(getUserErrorMessage(err, 'Could not load more notifications.'));
     } finally {
-      this.isLoadingMore.set(false);
+      if (isCurrent()) this.isLoadingMore.set(false);
     }
   }
 

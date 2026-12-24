@@ -6,10 +6,10 @@ import type {
   getAllOptionsType,
 } from '../../../../../../libs/common/src';
 import {
-  buildPersonSlug,
   MAX_SELECT_ALL_IDS,
   normalizeCrockford,
   PUBLIC_ID_LENGTH,
+  slugAfterRename,
 } from '../../../../../../libs/common/src';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
@@ -17,7 +17,6 @@ import { BadRequestError, PreconditionFailedError } from '../../errors/app-error
 import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controller';
 import type { QueryParams } from '../../lib/base.repo';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
-import { generatePersonPublicId } from '../../lib/person-public-id';
 import { endVolunteerAccess } from '../companion-access/end-volunteer-access';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { MapListsPersonsRepo } from '../lists/repositories/map-lists-persons.repo';
@@ -76,20 +75,11 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
    * decorative name prefix tracks the current name.
    */
   public override async update(input: { tenant_id: string; id: string; row: OperationDataType<'persons', 'update'> }) {
-    const row = input.row as Record<string, unknown>;
-    if ('first_name' in row || 'last_name' in row) {
-      const original = (await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id })) as
-        Record<string, unknown> | undefined;
-      const first = ('first_name' in row ? row['first_name'] : original?.['first_name']) ?? '';
-      const last = ('last_name' in row ? row['last_name'] : original?.['last_name']) ?? '';
-      const existing = original?.['public_id'];
-      // Post-migration every person has a public_id; mint one only for the
-      // (effectively impossible) legacy row that somehow lacks it.
-      const publicId = typeof existing === 'string' && existing.length > 0 ? existing : generatePersonPublicId();
-      if (publicId !== existing) row['public_id'] = publicId;
-      row['slug'] = buildPersonSlug(String(first), String(last), publicId);
-    }
-    return super.update(input);
+    const { first_name, last_name } = input.row as Record<string, unknown>;
+    if (first_name === undefined && last_name === undefined) return super.update(input);
+    const stored = await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id });
+    const row = { ...input.row, ...slugAfterRename({ first_name, last_name }, stored) };
+    return super.update({ ...input, row });
   }
 
   public getAllWithAddress(
@@ -127,6 +117,10 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       tenant_id: auth.tenant_id,
       options: options as QueryParams<'persons'>,
     });
+  }
+
+  public getIdsInHouseholds(auth: IAuthKeyPayload, household_ids: string[]) {
+    return this.getRepo().getIdsInHouseholds({ tenant_id: auth.tenant_id, household_ids });
   }
 
   public getByCompanyId(company_id: string, auth: IAuthKeyPayload, options?: getAllOptionsType) {

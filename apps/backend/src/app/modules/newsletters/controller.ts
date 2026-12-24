@@ -11,15 +11,23 @@ import type { Models, OperationDataType } from '../../../../../../libs/common/sr
 import type { Transaction } from 'kysely';
 
 import { BaseController } from '../../lib/base.controller';
+import { shortName } from '../../lib/newsletter-audience';
+import { logger } from '../../logger';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
-import { pinnedCampaignId } from '../../lib/tenant-context';
 import { NewsletterEventsRepo } from './repositories/newsletter-events.repo';
 import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
+import { readTargetListIds, notPeopleListsMessage } from './target-lists';
+import { NewsletterDuplicateService } from './services/newsletter-duplicate.service';
 import { NewsletterReportService } from './services/newsletter-report.service';
 import type { NewsletterDeps } from './services/newsletter-service.base';
-import { NewsletterSendService, type SendQuota, type SendTestEmailInput } from './services/newsletter-send.service';
+import {
+  NewsletterSendService,
+  type SendNewsletterCallOptions,
+  type SendQuota,
+  type SendTestEmailInput,
+} from './services/newsletter-send.service';
 
 export type { SendQuota, SendTestEmailInput } from './services/newsletter-send.service';
 
@@ -64,12 +72,20 @@ function isStatusChangeAllowedFrom(storedStatus: unknown): boolean {
   return NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM.some((allowed) => allowed === storedStatus);
 }
 
+/** The only stored status an automatic save may write to. */
+const AUTOSAVE_ALLOWED_FROM = ['draft'] as const;
+
+/** Shown in the composer's status line, after "Not saved." */
+const AUTOSAVE_SCHEDULED_REFUSAL =
+  'This newsletter was scheduled after you opened it here. Save draft would cancel its schedule, and it would not be sent.';
+
 export class NewslettersController extends BaseController<'newsletters', NewslettersRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
   private readonly eventsRepo = new NewsletterEventsRepo();
 
   private readonly sendService: NewsletterSendService;
   private readonly reportService: NewsletterReportService;
+  private readonly duplicateService: NewsletterDuplicateService;
 
   constructor() {
     super(new NewslettersRepo());
@@ -81,6 +97,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     };
     this.sendService = new NewsletterSendService(deps);
     this.reportService = new NewsletterReportService(deps);
+    this.duplicateService = new NewsletterDuplicateService(deps);
   }
 
   /**
@@ -97,32 +114,41 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // Scheduling is server-validated here because it has no dedicated endpoint (the router only
     // has send/cancelSchedule): a `scheduled` row with a null send_date would sit invisible
     // forever — the cron fires `send_date <= now`, which NULL never matches.
-    if (pending['status'] === 'scheduled') {
-      this.assertSchedulable(pending['send_date'], true);
-    }
-    // Every newsletter belongs to a campaign (§15). Callers that predate the
-    // context switcher fall back to the caller's own campaign when they are limited
-    // to one, else to the tenant's office context.
-    pending['campaign_id'] ||= pinnedCampaignId();
-    if (!pending['campaign_id']) {
-      const campaigns = await this.campaignsRepo.getSwitcherList({ tenant_id: String(pending['tenant_id']) });
-      const office = campaigns.find((c) => c.kind === 'office');
-      if (!office) throw new BadRequestError('No campaign context exists for this organization.');
-      pending['campaign_id'] = String(office.id);
-    }
-    const result = await super.add(row, trx);
-    const rowObj = row as Record<string, unknown>;
-    const resultObj = result as Record<string, unknown> | undefined;
-    if (resultObj?.['id'] != null && rowObj['target_lists'] !== undefined) {
-      await this.syncTargetLists(
-        String(rowObj['tenant_id']),
-        String(resultObj['id']),
-        rowObj['target_lists'],
-        String(rowObj['createdby_id'] ?? resultObj['createdby_id']),
-        trx,
-      );
-    }
-    return result;
+    const isScheduled = pending['status'] === 'scheduled';
+    if (isScheduled) this.assertSchedulable(pending['send_date'], true);
+    // Every newsletter belongs to a campaign (§15): the one that is named, which must be this workspace's
+    // own and not archived; else the caller's own campaign when they are limited to one, else the office.
+    const named = pending['campaign_id'];
+    pending['campaign_id'] = await this.campaignsRepo.resolveForWrite(
+      { tenant_id: String(pending['tenant_id']), campaign_id: named ? String(named) : undefined },
+      trx,
+    );
+    const hasLists = pending['target_lists'] !== undefined;
+    if (!hasLists && !isScheduled) return super.add(row, trx);
+    // The row and its lists are saved together: a newsletter without its lists has the wrong audience.
+    const write = async (tx: Transaction<Models>) => {
+      if (isScheduled) await this.holdCampaignForSchedule(pending['tenant_id'], pending['campaign_id'], tx);
+      const result = await super.add(row, tx);
+      if (hasLists) {
+        await this.syncTargetLists(
+          String(pending['tenant_id']),
+          String(result.id),
+          pending['target_lists'],
+          String(pending['createdby_id'] ?? result.createdby_id),
+          tx,
+        );
+      }
+      return result;
+    };
+    return trx ? write(trx) : this.getRepo().transaction().execute(write);
+  }
+
+  /**
+   * Refuses to schedule in an archived campaign. Checked in the transaction that writes the schedule, so
+   * that archiving, which returns scheduled newsletters to draft, cannot miss one written meanwhile.
+   */
+  private holdCampaignForSchedule(tenantId: unknown, campaignId: unknown, trx: Transaction<Models>): Promise<void> {
+    return this.campaignsRepo.holdWritable({ tenant_id: String(tenantId), campaign_id: String(campaignId) }, trx);
   }
 
   /** Content fields whose value the deliverability preflight scores. Editing any of these after a
@@ -148,6 +174,14 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }
   }
 
+  /**
+   * `skipActivity` marks an automatic save (BaseController.update). The composer sends one every few
+   * seconds, also from a tab that was opened before the newsletter was scheduled, and it always asks
+   * for the status `draft`. So it only writes while the newsletter is still a draft: otherwise it
+   * would take the newsletter off the calendar without anybody noticing.
+   *
+   * A save by hand may do that. The result then has `schedule_cancelled: true`, so that the page can say it.
+   */
   public override async update(
     input: {
       tenant_id: string;
@@ -156,6 +190,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     },
     options: { skipActivity?: boolean } = {},
   ) {
+    const isAutosave = options.skipActivity === true;
     const rowObj = input.row as Record<string, unknown>;
     // The current row is needed by both the frozen-content and the scheduling checks — fetch it
     // lazily, at most once.
@@ -202,24 +237,56 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     const effectiveStatus =
       rowObj['status'] !== undefined
         ? rowObj['status']
-        : providesSendDate
+        : providesSendDate || rowObj['campaign_id'] !== undefined
           ? (await loadCurrent())?.['status']
           : undefined;
-    if (effectiveStatus === 'scheduled') {
+    const staysScheduled = effectiveStatus === 'scheduled';
+    const scheduledIn = staysScheduled ? (rowObj['campaign_id'] ?? (await loadCurrent())?.['campaign_id']) : undefined;
+    if (staysScheduled) {
       const effectiveSendDate = providesSendDate ? rowObj['send_date'] : (await loadCurrent())?.['send_date'];
       this.assertSchedulable(effectiveSendDate, rowObj['status'] === 'scheduled' || providesSendDate);
     }
 
-    const result = await super.update(input, options);
-    if (setsStatus && result === undefined) {
-      // The write that sets a status only matches a row still in draft/scheduled, so no row came
-      // back. Either the newsletter does not exist for this tenant (the generic update's ordinary
-      // "nothing to update" result, returned as before), or its status moved on between the read
-      // above and the write — a concurrent send claimed it. In that case nothing was written, and
-      // the caller is told so instead of being shown a save that did not happen.
+    // The row and its lists are saved together. Of two saves at once, the second waits for the first
+    // at the row, and then replaces all of its lists.
+    const setsLists = rowObj['target_lists'] !== undefined;
+    // Read with the row held, so that a schedule made since the read above is not cancelled unsaid.
+    const mayCancelSchedule = !isAutosave && rowObj['status'] === 'draft';
+    let cancelsSchedule = false;
+    const write = async (trx?: Transaction<Models>) => {
+      if (trx && mayCancelSchedule) {
+        cancelsSchedule = (await this.getRepo().holdStatus(input, trx)) === 'scheduled';
+      }
+      if (trx && scheduledIn != null) await this.holdCampaignForSchedule(input.tenant_id, scheduledIn, trx);
+      const updated = isAutosave
+        ? await this.getRepo().update(input, trx, AUTOSAVE_ALLOWED_FROM)
+        : trx
+          ? await super.update(input, options, trx)
+          : await super.update(input, options);
+      if (trx && updated && setsLists) {
+        await this.syncTargetLists(
+          input.tenant_id,
+          input.id,
+          rowObj['target_lists'],
+          String(rowObj['updatedby_id'] ?? updated.createdby_id),
+          trx,
+        );
+      }
+      return updated;
+    };
+    const needsTransaction = setsLists || scheduledIn != null || mayCancelSchedule;
+    const result = needsTransaction ? await this.getRepo().transaction().execute(write) : await write();
+
+    if ((setsStatus || isAutosave) && result === undefined) {
+      // The write that sets a status only matches a row still in draft/scheduled (an automatic save:
+      // still in draft), so no row came back. Either the newsletter does not exist for this tenant (the
+      // generic update's ordinary "nothing to update" result, returned as before), or its status moved
+      // on: it was scheduled, or a concurrent send claimed it after the read above. In that case nothing
+      // was written, and the caller is told so instead of being shown a save that did not happen.
       const now = (await this.getOneById({ tenant_id: input.tenant_id, id: input.id })) as
         Record<string, unknown> | undefined;
       if (now) {
+        if (isAutosave && now['status'] === 'scheduled') throw new ConflictError(AUTOSAVE_SCHEDULED_REFUSAL);
         throw new ConflictError(
           isStatusChangeAllowedFrom(now['status'])
             ? // Back in draft/scheduled already: the row changed twice while this request ran.
@@ -227,62 +294,76 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
             : statusChangeRefusal(now['status']),
         );
       }
-      return result;
     }
-    const resultObj = result as Record<string, unknown> | undefined;
-    if (rowObj['target_lists'] !== undefined) {
-      await this.syncTargetLists(
-        input.tenant_id,
-        input.id,
-        rowObj['target_lists'],
-        String(rowObj['updatedby_id'] ?? resultObj?.['createdby_id']),
-      );
-    }
-    return result;
+    return result && cancelsSchedule ? { ...result, schedule_cancelled: true } : result;
   }
 
-  /** Tolerates every legacy payload shape: {include, exclude}, bare array, JSON string, CSV string. */
-  private parseTargetListSets(value: unknown): { include: string[]; exclude: string[] } {
-    let parsed: unknown = value;
-    if (typeof parsed === 'string') {
-      const raw = parsed;
+  public override async delete(tenant_id: string, idToDelete: string, userId?: string) {
+    const deleted = await this.deleteWithoutUnfinishedResends(tenant_id, [idToDelete]);
+    if (userId != null) {
       try {
-        parsed = JSON.parse(raw);
-      } catch {
-        return {
-          include: raw
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          exclude: [],
-        };
+        await this.userActivity.log({
+          tenant_id,
+          user_id: userId,
+          activity: 'delete',
+          entity: 'newsletters',
+          entity_id: idToDelete,
+          quantity: 1,
+          metadata: { id: idToDelete },
+        });
+      } catch (err) {
+        logger.error({ err }, 'Failed to log newsletter delete activity');
       }
     }
-    if (Array.isArray(parsed)) {
-      return { include: parsed.map((v) => String(v)), exclude: [] };
-    }
-    if (parsed && typeof parsed === 'object') {
-      const obj = parsed as Record<string, unknown>;
-      const toIds = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)) : []);
-      return { include: toIds(obj['include']), exclude: toIds(obj['exclude']) };
-    }
-    return { include: [], exclude: [] };
+    return deleted;
   }
 
-  /** Replace the newsletter's map_newsletters_lists rows; ids that don't resolve to a live list in the tenant are dropped. */
+  public override deleteMany(tenant_id: string, idsToDelete: string[]) {
+    return this.deleteWithoutUnfinishedResends(tenant_id, idsToDelete);
+  }
+
+  /**
+   * Refuses to delete a newsletter whose resend has not been sent. The resend leaves out the people
+   * who opened the original; without the original it would go to all of them.
+   */
+  private async deleteWithoutUnfinishedResends(tenant_id: string, ids: string[]): Promise<boolean> {
+    if (ids.length === 0) return false;
+    // Checked first, so that the refusal below never names a newsletter of another campaign.
+    await this.getRepo().assertWithinPin({ tenant_id, ids });
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const [resend] = await this.getRepo().findUnfinishedResendsOf({ tenant_id, ids }, trx);
+        if (resend) {
+          throw new ConflictError(
+            `This newsletter cannot be deleted yet. Send or delete its resend ${shortName(resend.name)} first. The ` +
+              'resend still needs to know who opened this newsletter.',
+          );
+        }
+        return this.getRepo().deleteMany({ tenant_id, ids }, trx);
+      });
+  }
+
+  /**
+   * Replace the newsletter's map_newsletters_lists rows; ids that don't resolve to a live list in the
+   * tenant are dropped. A list of households is refused: the recipient query reads people only, so
+   * including one would reach nobody and excluding one would exclude nobody.
+   */
   private async syncTargetLists(
     tenant_id: string,
     newsletterId: string,
     rawTargetLists: unknown,
     actorId: string,
-    trx?: Transaction<Models>,
+    trx: Transaction<Models>,
   ): Promise<void> {
-    const { include, exclude } = this.parseTargetListSets(rawTargetLists);
+    const { include, exclude } = readTargetListIds(rawTargetLists);
 
     const candidates = [...new Set([...include, ...exclude])].filter((id) => /^\d+$/.test(id));
     let liveIds = new Set<string>();
     if (candidates.length > 0) {
-      const rows = await this.getRepo().findExistingListIds({ tenant_id, ids: candidates }, trx);
+      const rows = await this.getRepo().findExistingLists({ tenant_id, ids: candidates }, trx);
+      const notPeople = rows.filter((r) => r.object !== 'people').map((r) => r.name);
+      if (notPeople.length > 0) throw new BadRequestError(notPeopleListsMessage(notPeople));
       liveIds = new Set(rows.map((r) => String(r.id)));
     }
 
@@ -342,8 +423,13 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     return this.sendService.buildRecipientQuery(tenant_id, newsletter);
   }
 
-  public sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
-    return this.sendService.sendNewsletter(tenant_id, id, userId);
+  public sendNewsletter(
+    tenant_id: string,
+    id: string,
+    userId: string,
+    options?: SendNewsletterCallOptions,
+  ): Promise<any> {
+    return this.sendService.sendNewsletter(tenant_id, id, userId, options);
   }
 
   public cancelSchedule(tenant_id: string, id: string, userId: string): Promise<void> {
@@ -352,6 +438,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
 
   public resendToNonOpeners(tenant_id: string, id: string, subject: string, userId: string): Promise<{ id: string }> {
     return this.sendService.resendToNonOpeners(tenant_id, id, subject, userId);
+  }
+
+  public duplicate(tenant_id: string, id: string, userId: string): Promise<{ id: string; name: string }> {
+    return this.duplicateService.duplicate(tenant_id, id, userId);
   }
 
   public runPreflight(tenant_id: string, input: RunPreflightType): Promise<PreflightResult> {

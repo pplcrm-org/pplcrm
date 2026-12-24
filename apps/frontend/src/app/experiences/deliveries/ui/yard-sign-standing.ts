@@ -85,7 +85,8 @@ export class YardSignStanding {
   }
 
   protected async onStatusChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value as DeliveryRequestStatus | '';
+    const control = event.target as HTMLSelectElement;
+    const value = control.value as DeliveryRequestStatus | '';
     const householdId = this.householdId();
     if (!value || !householdId) return;
     this.saving.set(true);
@@ -107,7 +108,11 @@ export class YardSignStanding {
       this.alerts.showError(getUserErrorMessage(err, 'Could not update the yard sign. Please try again.'));
     } finally {
       this.saving.set(false);
-      await this.load(householdId, this.context.activeCampaignId());
+      // Read the household again: another record may have been opened while the save was running.
+      await this.load(this.householdId(), this.context.activeCampaignId());
+      // After a save that failed, the bound value has not changed, so Angular does not write it to
+      // the dropdown again and it would keep the refused choice.
+      control.value = this.request()?.status ?? '';
     }
   }
 

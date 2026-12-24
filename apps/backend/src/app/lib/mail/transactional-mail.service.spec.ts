@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../env';
+import { isOutsideServiceFailure } from '../jobs/job-errors';
 import { TransactionalEmailService } from './transactional-mail.service';
 
 /**
@@ -82,5 +83,23 @@ describe('TransactionalEmailService', () => {
     fetchMock.mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
     const service = new TransactionalEmailService();
     await expect(service.sendMail({ ...baseOptions })).rejects.toThrow('Failed to send transactional email');
+  });
+
+  // J1:BG-11: the worker retries a failure of an outside service for hours, any other for a minute.
+  it.each([
+    { answer: 'a server error', status: 503, audience: 'contact', outage: true },
+    { answer: 'a request to slow down', status: 429, audience: 'staff', outage: true },
+    { answer: 'a refused address', status: 422, audience: 'contact', outage: false },
+    { answer: 'a server error for account mail', status: 503, audience: 'account', outage: false },
+  ] as const)('$answer counts as an outage: $outage', async ({ status, audience, outage }) => {
+    fetchMock.mockResolvedValue({ ok: false, status, text: (): Promise<string> => Promise.resolve('no') });
+
+    const failure = await new TransactionalEmailService().sendMail({ ...baseOptions, audience }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(isOutsideServiceFailure(failure)).toBe(outage);
   });
 });

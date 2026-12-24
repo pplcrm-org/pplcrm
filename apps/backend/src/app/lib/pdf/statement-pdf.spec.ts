@@ -21,6 +21,9 @@ const { FakePdfDocument } = vi.hoisted(() => {
     page = { margins: { top: 54 }, maxY: (): number => Number.MAX_SAFE_INTEGER };
     private readonly handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
 
+    /** Every letter is printable here; pdf-fonts.spec.ts covers the real fonts. */
+    readonly _font = { font: { hasGlyphForCodePoint: (): boolean => true } };
+
     constructor() {
       FakePdfDocument.instances.push(this);
     }

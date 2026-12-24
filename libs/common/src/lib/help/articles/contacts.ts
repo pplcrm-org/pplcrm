@@ -17,7 +17,8 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           { title: 'Click the + button in the toolbar', detail: 'The new-person form opens.' },
           {
             title: 'Fill in what you know',
-            detail: 'If there’s a problem with an entry, a message appears below the field as you type.',
+            detail:
+              'Enter at least a name, an email or a phone number. Everything else is optional. If there’s a problem with an entry, a message appears below the field as you type.',
           },
           {
             title: 'Save',
@@ -84,7 +85,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Household**: everyone at the same address.',
-          '**Connections**: the people this person is linked to (referrals, relationships, and other ties), separate from who they live with.',
+          '**Connections**: the people this person is linked to (referrals, relationships, and other ties), separate from who they live with. Adding or removing one appears in **Activity**.',
           '**Emails**: messages exchanged with this person through the [Inbox](/inbox), followed by their newsletter engagement (opens, clicks, bounces).',
           '**Donations**: every gift on record, showing date, amount, method (card or manual, with a “· monthly” note for pledge-linked gifts), and what the donor was sent — the tax receipt number where one has been issued, otherwise the donation receipt that went out when the gift arrived. Click the chip to open the gift. An active monthly pledge also lights up a “Monthly donor” chip beside the name.',
           '**Volunteer**: their shift history and hours.',
@@ -142,7 +143,11 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
             title: 'Open [Households](/households)',
             detail: 'In [People](/people), select the **Households** tab. Each row lists a household and its members.',
           },
-          { title: 'Click the + button', detail: 'Name the household and give it an address.' },
+          {
+            title: 'Click the + button',
+            detail:
+              'Name the household and give it an address. If that address already has a household, no second one is made: the existing household opens. The phone number and notes you typed are added to it where it has none.',
+          },
           { title: 'Add members', detail: 'Assign people from their profiles, or from the household page itself.' },
         ],
       },
@@ -155,7 +160,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'address-map', text: 'The address, the map, and electoral boundaries' },
       {
         kind: 'p',
-        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household, so its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies.',
+        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household, so its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies. Until then the household has no pin, and its electoral areas are blank unless they came from an import. Changing only the unit number keeps the pin.',
       },
       {
         kind: 'p',
@@ -164,6 +169,15 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'The household page shows a map card. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Alongside it in the same row of cards sit the household’s details, a **Yard sign** card showing this home’s sign request in the campaign you are working in, and the door notes. Set it right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
+      },
+      { kind: 'h2', id: 'do-not-contact', text: 'When a household asks not to be contacted' },
+      {
+        kind: 'p',
+        text: 'A canvasser can record **Do not contact** for a whole household at the door. The household page then shows who recorded it and when. New turfs and delivery outings leave the address out, and you can’t add a delivery request for it. Everyone who lived there at that time is marked do-not-contact as well, so letters, emails and calls to them stop too. A person whom a canvasser adds there later gets the mark too. In the household list, turn on the **Do not contact** column to see every marked address.',
+      },
+      {
+        kind: 'p',
+        text: 'If the household changes its mind, press **Remove mark** on the household page. This lets turfs and deliveries include the address again. The people who live there keep their own do-not-contact marks. Change those on each person’s profile, for the people who want to hear from you.',
       },
       { kind: 'h2', id: 'dedupe', text: 'Keep households clean' },
       {
@@ -257,7 +271,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Add volunteers',
             detail:
-              'Search for volunteers and select each team member. You can remove a name from the selection. A badge identifies the captain. If the captain isn’t on the roster, the form asks whether to add them.',
+              'Search for volunteers and select each team member. You can remove a name from the selection. A badge identifies the captain. If the captain isn’t on the roster, the form asks whether to add them. With more than 500 volunteers, the list starts with the first 500; search to find the others.',
           },
           {
             title: 'Assign lists and tasks',

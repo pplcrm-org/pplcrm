@@ -6,9 +6,7 @@ import { PcIconNameType } from '@icons/icons.index';
   selector: 'pc-stat-card',
   imports: [Icon],
   template: `
-    <div
-      class="stats border border-base-200 bg-base-100 shadow-sm transition-all duration-200 hover:shadow-md flex flex-row items-center justify-between p-4 rounded w-full"
-    >
+    <div class="stats pc-panel flex flex-row items-center justify-between p-4 w-full">
       <div class="stat p-0 leading-normal">
         @if (title()) {
           <div class="stat-title pc-eyebrow">
@@ -23,7 +21,7 @@ import { PcIconNameType } from '@icons/icons.index';
             {{ value() }}
           </div>
         }
-        <div class="stat-desc text-[10px] text-base-content/40 mt-1">
+        <div class="stat-desc text-[10px] text-base-content/60 mt-1">
           @if (description()) {
             <span>{{ description() }}</span>
           }

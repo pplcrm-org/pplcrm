@@ -13,15 +13,19 @@ import { claimNextPendingJob } from './job-claim';
 import {
   JobPostponedError,
   OUTSIDE_SERVICE_MAX_ATTEMPTS,
-  OutsideServiceError,
+  isOutsideServiceFailure,
   outsideServiceRetryDelayMs,
 } from './job-errors';
 import { toJobPayloadRecord } from './job-failure-hook';
 import { loadJobRuntime } from './job-runtime';
 import { scheduleNextRun, seedCronJob } from './reschedule';
+import { findUnfinishedRecords } from './unfinished-records';
 import { EXPORT_TIMED_OUT_MESSAGE } from '../failure-text';
 import { errorMessageOf } from '../statement-timeout';
 import { runAcrossTenants, runWithTenant } from '../tenant-context';
+
+// Given to the failure hooks for a record whose job row may be gone. They use it only in log lines.
+const NO_JOB_ID = 'none';
 
 // Backoff before polling again once the queue drained empty.
 const IDLE_POLL_MS = 30000;
@@ -310,7 +314,7 @@ export class BackgroundJobWorker {
       }
 
       const errorMsg = errorMessageOf(err);
-      const outsideServiceFailed = err instanceof OutsideServiceError;
+      const outsideServiceFailed = isOutsideServiceFailure(err);
       if (outsideServiceFailed) {
         // Reported once per outage by the code that talks to the service.
         logger.warn({ jobId: job.id, error: errorMsg }, 'Background job stopped by an outside service');
@@ -499,44 +503,30 @@ export class BackgroundJobWorker {
         .where(sql<boolean>`attempts < coalesce(max_attempts, 3)`)
         .execute();
 
-      // Clean up/timeout data exports stuck in pending/processing for more than 1 hour
-      const staleExportTime = new Date(Date.now() - 60 * 60 * 1000); // 1 hour
-      // NOTE: unscoped by design — queue-hygiene sweep over EVERY tenant's stuck exports; it
-      // reads only ids (plus the tenant_id used to scope the per-export job cleanup below).
-      // eslint-disable-next-line local/no-unscoped-db-query
-      const staleExports = await this.db
-        .selectFrom('data_exports')
-        .select(['id', 'tenant_id'])
-        .where('status', 'in', ['pending', 'processing'])
-        .where('created_at', '<', staleExportTime)
-        .execute();
-
-      if (staleExports.length > 0) {
-        const ids = staleExports.map((e) => e.id);
-        // NOTE: unscoped by design — the ids come from the sweep above and are globally-unique
-        // primary keys; the update deliberately spans tenants (same queue-hygiene pass).
-        // eslint-disable-next-line local/no-unscoped-db-query
-        await this.db
-          .updateTable('data_exports')
-          .set({
-            status: 'failed',
-            error: EXPORT_TIMED_OUT_MESSAGE,
-            updated_at: new Date(),
-          })
-          .where('id', 'in', ids)
-          .execute();
-
-        for (const exp of staleExports) {
-          await this.db
-            .deleteFrom('background_jobs')
-            .where('tenant_id', '=', exp.tenant_id)
-            .where(sql`payload->>'type'`, '=', 'export_csv')
-            .where(sql`payload->>'export_id'`, '=', String(exp.id))
-            .execute();
-        }
-      }
+      await this.giveUpUnfinishedRecords();
     } catch (err) {
       logger.error({ err }, 'Failed to recover stale background jobs');
+    }
+  }
+
+  /**
+   * End the records that still read "in progress" although no job is left to finish them: the write
+   * that should have ended them failed, or their job was never queued or was lost.
+   */
+  private async giveUpUnfinishedRecords(): Promise<void> {
+    const records = await findUnfinishedRecords(this.db);
+    if (records.length === 0) return;
+    const { runPermanentFailureHooks } = await loadJobRuntime();
+    for (const { jobType, payload, recordId, tenantId } of records) {
+      logger.warn({ jobType, recordId, tenantId }, 'Giving up a record that has no job left to finish it');
+      await runPermanentFailureHooks({
+        cause: 'worker-died',
+        db: this.db,
+        errorMsg: EXPORT_TIMED_OUT_MESSAGE,
+        jobId: NO_JOB_ID,
+        payload,
+        rowMarkedFailed: true,
+      });
     }
   }
 

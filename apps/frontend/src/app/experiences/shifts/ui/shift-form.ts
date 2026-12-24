@@ -1,5 +1,4 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
+import { ElementRef, Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -18,13 +17,19 @@ import {
   AddVolunteerEventObj,
   AddVolunteerEventType,
   UpdateVolunteerEventType,
+  UpdateVolunteerShiftType,
+  VolunteerStatus,
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { injectTypedTimes } from '../../events/ui/typed-times';
 import { ShiftsService } from '../services/shifts-service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
@@ -32,6 +37,9 @@ function isZeroCapacity(capacity: number | null): boolean {
   if (capacity == null || String(capacity).trim() === '') return false;
   return Number(capacity) === 0;
 }
+
+/** 'former' is left out, as on the team page: someone who quit shouldn't be added again silently. */
+const ADDABLE_VOLUNTEER_STATUSES = ['prospective', 'active', 'inactive'] as const satisfies readonly VolunteerStatus[];
 
 /** Normalizes a roster row's hours field for the wire: blank stays null, a typed 0 stays 0. */
 function normalizeHoursWorked(hours: unknown): number | null {
@@ -42,7 +50,8 @@ function normalizeHoursWorked(hours: unknown): number | null {
 @Component({
   selector: 'pc-shift-form',
   imports: [
-    DatePipe,
+    PcDateTimePipe,
+    TimeZoneLabelPipe,
     FormField,
     PcInput,
     PcTextarea,
@@ -79,7 +88,7 @@ export class ShiftFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const shifts: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const shifts: PcBreadcrumb = { label: 'Events & shifts', route: '/events/shifts' };
     const id = this.id();
     if (id) {
       return [
@@ -106,18 +115,16 @@ export class ShiftFormComponent implements OnInit {
     send_signup_confirmation: true,
     send_volunteer_alert: true,
   });
-  protected readonly endBeforeStartError = computed(() => {
-    const { start_time, end_time } = this.payload();
-    if (!start_time || !end_time) return false;
-    return new Date(end_time) <= new Date(start_time);
-  });
+  /** The start and end, typed and shown on the workspace's clock. */
+  protected readonly times = injectTypedTimes(this.payload);
+  protected readonly endBeforeStartError = this.times.endsBeforeItStarts;
   protected readonly volunteerListUrl = computed(() => publicPageUrl(this.auth.getUser()?.tenant_slug, 'volunteer'));
   protected readonly error = signal<string | null>(null);
   protected readonly eventPassed = computed(() => {
-    const end = this.payload().end_time;
-    if (!end) return false;
-    return new Date(end) < new Date();
+    const end = this.times.end();
+    return end !== null && end < new Date();
   });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddVolunteerEventObj);
   });
@@ -253,7 +260,7 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event',
+      title: 'Delete event',
       message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -265,7 +272,11 @@ export class ShiftFormComponent implements OnInit {
       await this.volunteerEventsSvc.delete(this.id()!);
       this.volunteerEventsSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      // The edits belonged to a record that is gone, so leaving must not ask about them.
+      this.dirtyShiftIds.set(new Set());
+      this.savedFields.set(this.selectedFields());
+      this.form().reset();
+      await this.router.navigate(['/events/shifts']);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
     } finally {
@@ -273,18 +284,31 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
+  /** Reads the workspace's time zone, which the start and end are typed in. False when that failed. */
+  private async prepareTimes(): Promise<boolean> {
+    try {
+      await this.times.waitForZone();
+      return true;
+    } catch (err) {
+      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the time zone');
+      this.alerts.showError(this.error()!);
+      return false;
+    }
+  }
+
   protected async loadEvent() {
     if (this.isNew()) {
+      if (!(await this.prepareTimes())) return;
       const state = window.history.state;
       if (state && state.cloneData) {
         const event = state.cloneData;
+        const times = this.times.show(event, await this.times.waitForZone());
         this.payload.set({
           name: event.name ? `${event.name} (Copy)` : '',
           slug: event.slug ? `${event.slug}-copy` : '',
           description: event.description ?? '',
           location_address: event.location_address ?? '',
-          start_time: this.toDatetimeLocalString(event.start_time),
-          end_time: this.toDatetimeLocalString(event.end_time),
+          ...times,
           capacity: event.capacity ?? null,
           contact_email: event.contact_email ?? '',
           contact_phone: event.contact_phone ?? '',
@@ -299,14 +323,14 @@ export class ShiftFormComponent implements OnInit {
 
     try {
       const event = (await this.volunteerEventsSvc.getById(this.id()!)) as any;
+      const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
         name: event.name ?? '',
         slug: event.slug ?? '',
         description: event.description ?? '',
         location_address: event.location_address ?? '',
-        start_time: this.toDatetimeLocalString(event.start_time),
-        end_time: this.toDatetimeLocalString(event.end_time),
+        ...times,
         capacity: event.capacity ?? null,
         contact_email: event.contact_email ?? '',
         contact_phone: event.contact_phone ?? '',
@@ -365,7 +389,7 @@ export class ShiftFormComponent implements OnInit {
       this.volunteersError.set(null);
       const res = await this.personsSvc.getAll({
         searchStr: search,
-        tags: ['volunteer'],
+        volunteerStatus: [...ADDABLE_VOLUNTEER_STATUSES],
         startRow: 0,
         endRow: 25,
         columns: ['id', 'first_name', 'last_name', 'email'],
@@ -418,7 +442,7 @@ export class ShiftFormComponent implements OnInit {
 
   protected async removeVolunteer(shift: any) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Remove Volunteer',
+      title: 'Remove volunteer',
       message: 'Remove this person from the event roster?',
       variant: 'danger',
       confirmText: 'Remove',
@@ -462,10 +486,20 @@ export class ShiftFormComponent implements OnInit {
       done.preventDefault();
     }
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      return false;
+    }
+
+    const start_time = this.times.start();
+    const end_time = this.times.end();
+    if (!start_time || !end_time) {
+      this.alerts.showError('Enter the date and time of the start and the end.');
       return false;
     }
 
@@ -492,8 +526,8 @@ export class ShiftFormComponent implements OnInit {
       slug: raw.slug.trim(),
       description: raw.description?.trim() || null,
       location_address: raw.location_address?.trim() || null,
-      start_time: new Date(raw.start_time),
-      end_time: new Date(raw.end_time),
+      start_time,
+      end_time,
       capacity: raw.capacity ? Number(raw.capacity) : null,
       contact_email: raw.contact_email?.trim() || null,
       contact_phone: raw.contact_phone?.trim() || null,
@@ -542,13 +576,8 @@ export class ShiftFormComponent implements OnInit {
 
   protected async saveShiftDetails(shift: any) {
     try {
-      await this.volunteerSvc.updateShift(shift.id, {
-        status: shift.status,
-        hours_worked: normalizeHoursWorked(shift.hours_worked),
-        notes: shift.notes || null,
-      });
+      await this.writeShift(shift, shift.status);
       this.alerts.showSuccess('Shift details saved');
-      this.markShiftClean(shift);
       await this.loadRoster();
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to save shift details');
@@ -561,14 +590,6 @@ export class ShiftFormComponent implements OnInit {
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
-  }
-
-  protected toDatetimeLocalString(val: any): string {
-    if (!val) return '';
-    const date = new Date(val);
-    if (Number.isNaN(date.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
   protected updateShiftHours(shift: any, hours: any) {
@@ -586,8 +607,25 @@ export class ShiftFormComponent implements OnInit {
     this.dirtyShiftIds.update((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
   }
 
-  private markShiftClean(shift: any): void {
+  /**
+   * Writes one roster row with this status. Its hours and notes go with it, so nothing is pending
+   * afterwards, unless someone typed in the row while the write was running.
+   */
+  private async writeShift(
+    shift: { id: string; hours_worked?: unknown; notes?: string | null },
+    status: UpdateVolunteerShiftType['status'],
+  ): Promise<void> {
     const id = String(shift.id);
+    const written = {
+      hours_worked: normalizeHoursWorked(shift.hours_worked),
+      notes: shift.notes || null,
+    };
+    await this.volunteerSvc.updateShift(shift.id, { status, ...written });
+    const row = this.roster().find((r) => String(r.id) === id);
+    const typedMeanwhile =
+      row !== undefined &&
+      (normalizeHoursWorked(row.hours_worked) !== written.hours_worked || (row.notes || null) !== written.notes);
+    if (typedMeanwhile) return;
     this.dirtyShiftIds.update((ids) => {
       if (!ids.has(id)) return ids;
       const next = new Set(ids);
@@ -605,16 +643,7 @@ export class ShiftFormComponent implements OnInit {
     if (dirty.size === 0) return true;
     const rows = this.roster().filter((r) => dirty.has(String(r.id)));
     try {
-      await Promise.all(
-        rows.map((shift) =>
-          this.volunteerSvc.updateShift(shift.id, {
-            status: shift.status,
-            hours_worked: normalizeHoursWorked(shift.hours_worked),
-            notes: shift.notes || null,
-          }),
-        ),
-      );
-      this.dirtyShiftIds.set(new Set());
+      await Promise.all(rows.map((shift) => this.writeShift(shift, shift.status)));
       await this.loadRoster();
       return true;
     } catch (err) {
@@ -628,14 +657,8 @@ export class ShiftFormComponent implements OnInit {
   /** True when the change was saved. */
   protected async updateShiftStatus(shift: any, status: any): Promise<boolean> {
     try {
-      await this.volunteerSvc.updateShift(shift.id, {
-        status,
-        hours_worked: normalizeHoursWorked(shift.hours_worked),
-        notes: shift.notes || null,
-      });
-      // The status write carries the row's hours and notes with it, so nothing is pending here.
+      await this.writeShift(shift, status);
       this.alerts.showSuccess('Shift status updated');
-      this.markShiftClean(shift);
       await this.loadRoster();
       return true;
     } catch (err) {

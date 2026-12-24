@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { SupportLevel, VotingStatus } from './campaigns.schema';
 import { LIST_BACKED_UNIVERSE_PRESETS } from '../canvass-universes';
 import { TURF_DELIVERY_PURPOSES } from './deliveries.schema';
-import { MapViewportObj, idSchema, nameSchema, notesSchema } from './core.schema';
+import { MapViewportObj, PHONE_MAX_LENGTH, idSchema, nameSchema, notesSchema } from './core.schema';
 
 /**
  * Canvassing §13 schemas. The turf/knock status vocabularies are `as const` so
@@ -150,14 +150,16 @@ export const AddTurfObj = z.object({
   notes: notesSchema,
 });
 
+/** No status: retiring a turf also ends its links and releases its requests (`retireTurf`). */
 export const UpdateTurfObj = z.object({
   name: nameSchema('Name', 120).optional(),
-  status: turfStatusSchema.optional(),
   notes: notesSchema,
 });
 
 /** Preview and Cut share this input; preview never writes. */
 export const CutTurfsObj = z.object({
+  /** The campaign the turfs are for; the office context when absent (Campaigns §15). */
+  campaign_id: idSchema.optional(),
   /** Null/absent = the "Everyone" universe: every located household in the workspace, no list. */
   list_id: idSchema.nullable().optional(),
   doors_per_turf: z.number().int().min(5).max(500),
@@ -177,6 +179,8 @@ export const CutTurfsObj = z.object({
  * for `not_recent` (each X gets its own list, since the name carries the X).
  */
 export const EnsureUniverseListObj = z.object({
+  /** The campaign whose list is reused or created; the office context when absent (Campaigns §15). */
+  campaign_id: idSchema.optional(),
   preset: z.enum(LIST_BACKED_UNIVERSE_PRESETS),
   days: z.number().int().min(1).max(365).optional(),
 });
@@ -289,7 +293,7 @@ export function isKnockResponse(v: unknown): v is KnockResponse {
  * refused whole, support level and all, and the volunteer cannot edit it once it is queued.
  */
 export const COMPANION_SURVEY_NOTES_MAX = 2000;
-export const COMPANION_SURVEY_PHONE_MAX = 40;
+export const COMPANION_SURVEY_PHONE_MAX = PHONE_MAX_LENGTH;
 
 export const CompanionSurveyObj = z.object({
   household_id: idSchema,
@@ -309,8 +313,12 @@ export const CompanionSurveyObj = z.object({
    */
   yard_sign_delivered: z.boolean().default(false),
   set_dnc: z.boolean().default(false),
-  /** 65 or older — person-level only; a household has no age. */
-  senior: z.boolean().default(false),
+  /**
+   * 65 or older — person-level only; a household has no age. Absent when the volunteer did not touch
+   * the toggle: nobody was asked, so it must not be read as "No". A phone running an older version of
+   * the app sends the value its screen showed instead.
+   */
+  senior: z.boolean().optional(),
   contact_phone: z.string().trim().max(COMPANION_SURVEY_PHONE_MAX).nullable().optional(),
   contact_email: z.string().trim().email().max(200).nullable().optional(),
   subscribe: z.boolean().default(false),
@@ -511,6 +519,11 @@ export interface CompanionYardSign {
   status: 'requested' | 'delivered';
   /** ISO 8601 timestamp the request was made. Null when the row carried no created date. */
   requested_at: string | null;
+  /**
+   * On a delivered sign: this volunteer handed it over, so only they can undo it. Absent from payloads
+   * built before this was sent, which means unknown.
+   */
+  delivered_by_you?: boolean;
 }
 
 /** Pre-fill for re-editing a surveyed person/door. Deliberately excludes notes + contact info. */
@@ -551,8 +564,18 @@ export interface CompanionPerson {
   deceased: boolean;
   /** 65 or older, where somebody has said. Null = never asked. */
   senior: boolean | null;
+  /**
+   * Whether an email address is on file, so the survey can say when "Subscribe to updates" still needs
+   * one. Never the address itself. Absent from payloads built before this was sent.
+   */
+  has_email?: boolean;
   result: CompanionPersonResult | null;
   survey: CompanionSurveyPrefill | null;
+  /**
+   * When `result` was recorded at the door, so a phone can tell whether its own unsent result is the
+   * later one. Null with no result; absent from payloads built before this was sent.
+   */
+  recorded_at?: string | null;
 }
 
 export type CompanionDoorOutcome = 'no_answer' | 'inaccessible' | 'refused' | 'moved';
@@ -581,7 +604,10 @@ export interface CompanionHousehold {
   apt: string | null;
   lat: number | null;
   lng: number | null;
-  /** Whole-door do-not-contact (every resident is DNC) — skip, but it still counts. */
+  /**
+   * Whole-door do-not-contact (the household, or every resident, asked for it) — skip, but it still
+   * counts. On a delivery outing only the household's own mark counts.
+   */
   dnc: boolean;
   /**
    * This door's yard sign, or null when nobody has asked for one.
@@ -598,9 +624,20 @@ export interface CompanionHousehold {
    * payload, and absent from payloads built before delivery turfs existed.
    */
   delivery_status?: 'pending' | 'delivered' | 'undeliverable' | null;
+  /**
+   * Delivery outings only: this volunteer delivered something here, so they have something to undo.
+   * What staff or a colleague delivered stays delivered. Absent from payloads built before this was
+   * sent, which means unknown.
+   */
+  delivered_by_you?: boolean;
   door_outcome: CompanionDoorOutcome | null;
   /** The anonymous household-level survey, when one was recorded. */
   hh_survey: CompanionSurveyPrefill | null;
+  /**
+   * When the latest door-level result on this turf (`door_outcome`, `hh_survey`, or the undoing of one)
+   * was recorded. Null when there is none; absent from payloads built before this was sent.
+   */
+  door_recorded_at?: string | null;
   /** The last time anyone canvassed this door, if it was inside the recent window. */
   last_knock: CompanionLastKnock | null;
   people: CompanionPerson[];
@@ -632,6 +669,8 @@ export interface CompanionTurfChoice {
 export interface CompanionTurfChoices {
   /** Whether this volunteer may self-claim; decides if `available` is shown at all. */
   may_roam: boolean;
+  /** Same as `CompanionTurfPayload.volunteer_id`. */
+  volunteer_id?: string;
   mine: CompanionTurfChoice[];
   available: CompanionTurfChoice[];
   /**
@@ -684,6 +723,12 @@ export interface CompanionTurfPayload {
   travel?: TurfTravel;
   /** Whose name results save under — the assignment's volunteer. */
   canvasser_name: string;
+  /**
+   * Which volunteer that is. Unlike the name it does not change when staff correct the person's record, and
+   * two volunteers never share it. The phone stores it with each unsent result to know whose it is.
+   * Absent from payloads built before this was sent.
+   */
+  volunteer_id?: string;
   /** Collapsible door script (campaign-configured, per turf mode; empty string = none). */
   script: string;
   /** Issue-chip vocabulary (campaign-configured). */

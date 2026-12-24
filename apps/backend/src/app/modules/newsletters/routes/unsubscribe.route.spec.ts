@@ -5,6 +5,8 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { encodeUnsubscribeToken } from '../unsubscribe-token';
 import unsubscribeRoute from './unsubscribe.route';
 import { trackRequestScope } from '../../../lib/request-scope';
+import { resolveAutomationSendConsent } from '../../workflows/automation-consent';
+import { WorkflowsController } from '../../workflows/controller';
 
 /**
  * The RFC 8058 contract for the automation-email unsubscribe route:
@@ -208,6 +210,61 @@ describe('unsubscribe route (automation emails)', () => {
     expect((await subscriptionRow())?.status).toBe('subscribed');
   });
 
+  describe('a person who never had a subscription row (mail-jobs-1)', () => {
+    const post = () => app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
+    const rows = (): Promise<unknown[]> =>
+      db
+        .selectFrom('campaign_subscriptions')
+        .select(['status', 'consent_at', 'email', 'campaign_id', 'person_id', 'createdby_id'])
+        .where('tenant_id', '=', tenantId)
+        .execute();
+
+    beforeEach(async () => {
+      await db.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
+      await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
+    });
+
+    it('stores the opt-out once, so relationship automations stop emailing them', async () => {
+      const changed = vi
+        .spyOn(WorkflowsController.prototype, 'triggerSubscriptionChanged')
+        .mockResolvedValue(undefined);
+      const person = { id: personId, email: 'supporter@example.com' };
+      expect((await resolveAutomationSendConsent(db, tenantId, person, 'relationship')).ok).toBe(true);
+
+      expect((await post()).statusCode).toBe(200);
+
+      const optOut = {
+        status: 'unsubscribed',
+        consent_at: null,
+        email: 'supporter@example.com',
+        campaign_id: campaignId,
+        person_id: personId,
+        createdby_id: userId,
+      };
+      expect(await rows()).toEqual([optOut]);
+      expect((await resolveAutomationSendConsent(db, tenantId, person, 'relationship')).ok).toBe(false);
+
+      expect((await post()).statusCode).toBe(200);
+      expect(await rows()).toEqual([optOut]);
+      expect(changed).toHaveBeenCalledExactlyOnceWith(tenantId, personId, 'unsubscribed');
+    });
+
+    it('does not say they are unsubscribed when the opt-out cannot be stored', async () => {
+      await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
+
+      const res = await post();
+
+      expect(res.statusCode).toBe(500);
+      expect(res.body).toContain('Something went wrong');
+      expect(await rows()).toEqual([]);
+    });
+  });
+
   it('404s a tampered token on both GET and POST without mutating', async () => {
     const bad = `${token.slice(0, -2)}xx`;
 
@@ -337,6 +394,7 @@ describe('unsubscribe route (newsletter one-click, campaign-scoped)', () => {
 
   afterEach(async () => {
     await app.close();
+    await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
     await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
@@ -358,6 +416,23 @@ describe('unsubscribe route (newsletter one-click, campaign-scoped)', () => {
     expect(res.statusCode).toBe(200);
     expect(await statusOf(subA)).toBe('unsubscribed');
     expect(await statusOf(subB)).toBe('subscribed');
+  });
+
+  it('stores the opt-out in the token’s campaign when that campaign has no row (mail-jobs-1)', async () => {
+    await db.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
+    await db.deleteFrom('campaign_subscriptions').where('id', '=', subB).execute();
+    const token = encodeUnsubscribeToken({ tenantId, personId, email: 'dual@example.com', campaignId: campaignB });
+
+    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
+
+    expect(res.statusCode).toBe(200);
+    expect(await statusOf(subA)).toBe('subscribed');
+    const inB = await db
+      .selectFrom('campaign_subscriptions')
+      .select('status')
+      .where('campaign_id', '=', campaignB)
+      .execute();
+    expect(inB).toEqual([{ status: 'unsubscribed' }]);
   });
 
   it('still stops every campaign when the token carries no campaign (automation, and old links)', async () => {

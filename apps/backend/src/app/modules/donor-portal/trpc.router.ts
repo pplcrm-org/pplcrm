@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.schema';
 import { planFeatureGate } from '../../lib/plan-gate';
+import { MAX_MAIL_WAIT_MS } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { NotFoundError } from '../../errors/app-errors';
 import { DonorPortalController } from './controller';
@@ -63,6 +64,7 @@ export const DonorPortalRouter = router({
           <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>`,
         tenant_id: ctx.auth.tenant_id,
         audience: 'contact',
+        retryCappedUntil: new Date(Date.now() + MAX_MAIL_WAIT_MS),
       });
       emailed = true;
     }

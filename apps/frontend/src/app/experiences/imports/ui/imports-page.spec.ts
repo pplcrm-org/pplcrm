@@ -7,6 +7,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { ImportsPage } from './imports-page';
 import { ImportsService } from '../services/imports-service';
+import { PersonsService } from '../../persons/services/persons-service';
+import { TasksService } from '../../tasks/services/tasks-service';
 import { ExportsService } from '../../exports/services/exports-service';
 import { AuthService } from '../../../auth/auth-service';
 import { TokenService } from '../../../services/api/token-service';
@@ -274,6 +276,31 @@ describe('ImportsPage', () => {
     expect(clearIntervalSpy).toHaveBeenCalled();
   });
 
+  // P2:FE-7: the People page stays in memory and does not know about the import.
+  it('reloads the People page when a listed import ends, also after this page is closed', async () => {
+    const people = TestBed.inject(PersonsService);
+    mockImportsSvc.list.mockResolvedValue([{ ...baseItem, source: 'persons', status: 'processing' }]);
+    await component['pollStep']();
+    expect(people.refreshCount()).toBe(0);
+    vi.useFakeTimers();
+    await component['pollStep']();
+    fixture.destroy();
+    mockImportsSvc.list.mockResolvedValue([{ ...baseItem, source: 'persons', status: 'completed' }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(people.refreshCount()).toBe(1);
+  });
+
+  it('reloads the People page when the people of an import are deleted', async () => {
+    await fixture.whenStable();
+    const dialog = { show: vi.fn(), close: vi.fn() } as unknown as ModalShell;
+    component['openDeleteDialog'](baseItem, dialog);
+    component['deletePeople'].set(true);
+    await component['confirmDelete'](dialog);
+    expect(TestBed.inject(PersonsService).refreshCount()).toBe(1);
+    expect(TestBed.inject(TasksService).refreshCount()).toBe(0);
+  });
+
   it('should not start polling when nothing in the list is active', async () => {
     fixture.destroy();
     const setIntervalSpy = vi.spyOn(global, 'setInterval');
@@ -334,6 +361,15 @@ describe('ImportsPage', () => {
     expect(el.querySelector('progress.progress-info')).toBeNull();
     // The File cell must not claim "0 rows" while the job is still counting.
     expect(el.textContent).not.toContain('0 rows');
+  });
+
+  it('offers the reasons of an import that skipped nothing but left something out of a row', async () => {
+    // accounts-public-8: a task imported without its assignee is not a skipped row or an error.
+    mockImportsSvc.list.mockResolvedValue([{ ...baseItem, canDownloadSkipped: true }]);
+    await component['load']();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('download reasons');
   });
 
   it('should abort in-flight requests and stop an active poll on destroy', async () => {
@@ -452,7 +488,11 @@ describe('ImportsPage', () => {
     it('should download a completed, non-expired export job', async () => {
       await component['downloadExportJob'](baseExportJob as never);
 
-      expect(mockTokenSvc.getAuthToken).toHaveBeenCalled();
+      expect(httpDownload.downloadWithAuthHeader).toHaveBeenCalledWith(
+        expect.stringContaining(`/api/exports/download/${baseExportJob.id}`),
+        mockTokenSvc,
+        baseExportJob.file_name,
+      );
       expect(mockAlertSvc.showError).not.toHaveBeenCalled();
     });
 
@@ -535,6 +575,70 @@ describe('ImportsPage', () => {
 
       component['goToPeopleGrid']();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/people']);
+    });
+  });
+
+  describe('numbers that are not known yet', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const tabText = (name: string): string | undefined =>
+      Array.from(page().querySelectorAll('[role="tab"]'))
+        .map((tab) => (tab.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .find((text) => text.startsWith(name));
+
+    async function settle(): Promise<void> {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    /** The page reads the imports as soon as it is made, so an answer set in a test needs a new page. */
+    async function reopen(): Promise<void> {
+      fixture.destroy();
+      fixture = TestBed.createComponent(ImportsPage);
+      component = fixture.componentInstance;
+      await settle();
+    }
+
+    // F1:ADM-17
+    it('gives no number of exports until they have been read', async () => {
+      await settle();
+      expect(tabText('Imports')).toMatch(/^Imports ?1$/);
+      expect(tabText('Exports')).toBe('Exports');
+
+      component['switchTab']('exports');
+      await settle();
+      expect(tabText('Exports')).toMatch(/^Exports ?1$/);
+    });
+
+    // F1:ADM-17
+    it('does not say that there are no exports when they could not be read', async () => {
+      mockExportsSvc.list.mockRejectedValue(new Error('offline'));
+      await settle();
+      component['switchTab']('exports');
+      await settle();
+      expect(tabText('Exports')).toBe('Exports');
+      expect(page().textContent).not.toContain('No exports yet');
+      expect(page().textContent).not.toContain('0 exports this year');
+    });
+
+    // F1:ADM-17
+    it('does not say that there are no imports when they could not be read', async () => {
+      mockImportsSvc.list.mockRejectedValue(new Error('offline'));
+      await reopen();
+      expect(tabText('Imports')).toBe('Imports');
+      expect(page().textContent).not.toContain('No imports yet');
+      expect(page().textContent).not.toContain('0 imports this year');
+    });
+
+    it('control: says that there are none once an empty list was read', async () => {
+      mockImportsSvc.list.mockResolvedValue([]);
+      mockExportsSvc.list.mockResolvedValue([]);
+      await reopen();
+      expect(tabText('Imports')).toMatch(/^Imports ?0$/);
+      expect(page().textContent).toContain('No imports yet');
+      component['switchTab']('exports');
+      await settle();
+      expect(tabText('Exports')).toMatch(/^Exports ?0$/);
+      expect(page().textContent).toContain('No exports yet');
     });
   });
 });

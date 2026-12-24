@@ -55,6 +55,7 @@ describe('PersonForm', () => {
     mockHouseholdsSvc = {
       getById: vi.fn().mockResolvedValue({ street_num: '123', street1: 'Main St', city: 'City', state: 'NY' }),
       getAll: vi.fn().mockResolvedValue({ rows: [] }),
+      triggerRefresh: vi.fn(),
     };
 
     mockPersonsSvc = {
@@ -74,6 +75,7 @@ describe('PersonForm', () => {
 
     const mockCompaniesSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
+      triggerRefresh: vi.fn(),
     };
 
     const mockTagsSvc = {
@@ -200,6 +202,25 @@ describe('PersonForm', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Added'));
   });
 
+  it('refuses to add a person with no name, email or phone, and says what is needed', async () => {
+    mockRoute.snapshot.paramMap.get.mockReturnValue(null);
+    const fixtureNew = TestBed.createComponent(PersonForm);
+    const componentNew = fixtureNew.componentInstance;
+    fixtureNew.componentRef.setInput('mode', 'new');
+    fixtureNew.componentRef.setInput('id', null);
+    await componentNew['loadOnInit']();
+
+    componentNew['payload'].set({ ...componentNew['payload'](), first_name: '   ' });
+    await componentNew.save();
+    expect(mockPersonsSvc.add).not.toHaveBeenCalled();
+    expect(componentNew['identityMissing']()).toBe(true);
+
+    componentNew['payload'].set({ ...componentNew['payload'](), first_name: '', email: 'jane@example.org' });
+    expect(componentNew['identityMissing']()).toBe(false);
+    await componentNew.save();
+    expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
+  });
+
   it('should apply campaign standing after adding a new person', async () => {
     mockRoute.snapshot.paramMap.get.mockReturnValue(null);
     mockPersonsSvc.add.mockResolvedValueOnce({ id: 'new1', first_name: 'Jane', last_name: 'Smith' });
@@ -239,6 +260,8 @@ describe('PersonForm', () => {
     expect(mockCampaignsSvc.setSubscription).toHaveBeenCalledWith(
       expect.objectContaining({ person_id: 'new1', campaign_id: 'c1', status: 'subscribed' }),
     );
+    // F5:REC-6: once for the person, once more when the standing is stored.
+    await vi.waitFor(() => expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(2));
   });
 
   it('should not touch campaign services when no standing is set on add', async () => {
@@ -262,6 +285,74 @@ describe('PersonForm', () => {
     expect(mockCampaignsSvc.setSubscription).not.toHaveBeenCalled();
   });
 
+  // Sweep frontend-b-2: both editors are on the new-person form, but nothing saved them.
+  async function newPersonWithLabels(): Promise<PersonForm> {
+    mockPersonsSvc.add.mockResolvedValueOnce({ id: 'p9' });
+    const fixtureNew = TestBed.createComponent(PersonForm);
+    const componentNew = fixtureNew.componentInstance;
+    fixtureNew.componentRef.setInput('mode', 'new');
+    fixtureNew.componentRef.setInput('id', null);
+    await componentNew['loadOnInit']();
+    componentNew['payload'].update((prev) => ({ ...prev, first_name: 'Jane' }));
+    componentNew['tags'].set(['donor']);
+    componentNew['issues'].set(['housing']);
+    return componentNew;
+  }
+
+  it('saves the tags and issues typed before the person existed, then refreshes the grid', async () => {
+    const componentNew = await newPersonWithLabels();
+
+    expect(await componentNew.save(() => undefined)).toBe(true);
+    await vi.waitFor(() => expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(2));
+
+    expect(mockPersonsSvc.attachTag.mock.calls).toEqual([
+      ['p9', 'donor', 'tag'],
+      ['p9', 'housing', 'issue'],
+    ]);
+    expect(mockPersonsSvc.triggerRefresh.mock.invocationCallOrder[1]).toBeGreaterThan(
+      mockPersonsSvc.attachTag.mock.invocationCallOrder[1],
+    );
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+  });
+
+  it('names a tag that could not be saved, and still saves the rest of the new person', async () => {
+    mockPersonsSvc.attachTag.mockRejectedValueOnce(new Error('no connection'));
+    const componentNew = await newPersonWithLabels();
+    componentNew['draftSupport'].set('strong');
+
+    expect(await componentNew.save()).toBe(true);
+    await vi.waitFor(() => expect(mockCampaignsSvc.upsertPersonFact).toHaveBeenCalled());
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('tag "donor"'));
+    expect(mockPersonsSvc.attachTag).toHaveBeenCalledWith('p9', 'housing', 'issue');
+  });
+
+  // Sweep frontend-b-8: the form stayed blank, and saving it erased the person's details.
+  it('fills the form and says so when only the tags cannot be loaded', async () => {
+    mockPersonsSvc.getTags.mockRejectedValue(new Error('no connection'));
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('id', 'p1');
+    await component['loadOnInit']();
+
+    expect(component['payload']().first_name).toBe('John');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('no connection'));
+  });
+
+  it('refuses to save a person who was never loaded', async () => {
+    mockPersonsSvc.getById.mockRejectedValue(new Error('no connection'));
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('id', 'p1');
+    await component['loadOnInit']();
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+
+    component['payload'].update((prev) => ({ ...prev, mobile: '555-0100' }));
+    expect(await component.save()).toBe(false);
+
+    expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(2);
+  });
+
   it('should remove household address with confirmation', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
@@ -272,6 +363,55 @@ describe('PersonForm', () => {
     expect(mockConfirmDlg.confirm).toHaveBeenCalled();
     expect(mockPersonsSvc.removeHousehold).toHaveBeenCalledWith('p1');
     expect(component['addressString']()).toBeNull();
+    // F5:REC-6
+    expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  // F5:REC-6: the lists stay in memory and show the address and the number of people.
+  it.each([
+    ['this person', 'one'],
+    ['everyone in the household', 'all'],
+  ])('reloads the lists after a move of %s to another household', async (_who, scope) => {
+    mockPersonsSvc.getById.mockResolvedValue({ id: 'p1', first_name: 'John', household_id: 'h1' });
+    mockPersonsSvc.moveEntireHousehold = vi.fn().mockResolvedValue(undefined);
+    mockPersonsSvc.getByHouseholdId = vi.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+    mockConfirmDlg.choose = vi.fn().mockResolvedValue(scope);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('id', 'p1');
+    await component['loadOnInit']();
+
+    await component['assignToHousehold']('h2');
+
+    expect(component['householdId']()).toBe('h2');
+    expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  // F5:REC-6: the People page shows the tags and issues, and these are stored without "Save".
+  it.each(['tagAdded', 'tagRemoved', 'issueAdded', 'issueRemoved'] as const)(
+    'reloads the People page after %s',
+    async (change) => {
+      mockPersonsSvc.detachTag = vi.fn().mockResolvedValue(undefined);
+      fixture.componentRef.setInput('mode', 'edit');
+      fixture.componentRef.setInput('id', 'p1');
+      await component['loadOnInit']();
+
+      await component[change]('Donor');
+
+      expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('control: reloads no list when the move was refused', async () => {
+    mockPersonsSvc.update.mockRejectedValue(new Error('refused'));
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('id', 'p1');
+    await component['loadOnInit']();
+
+    await component['assignToHousehold']('h2');
+
+    expect(mockPersonsSvc.triggerRefresh).not.toHaveBeenCalled();
   });
 
   it('should detach a tag without any team cascade (volunteer is a status now, §15)', async () => {
@@ -299,5 +439,122 @@ describe('PersonForm', () => {
       'Household selected. It will be saved when you add the person',
     );
     expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+  });
+
+  const people: Record<string, Record<string, unknown>> = {
+    '1': { id: '1', first_name: 'Ann', last_name: 'Able', email: 'ann@x.test', notes: 'about Ann' },
+    '2': { id: '2', first_name: 'Bob', last_name: 'Baker', email: 'bob@x.test', notes: 'about Bob' },
+  };
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const button = (text: string): HTMLButtonElement | undefined =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+  // F5:REC-3: the router keeps this form when only the id in the address changes.
+  describe('when the address changes to another person', () => {
+    beforeEach(async () => {
+      mockPersonsSvc.getById.mockImplementation(async (id: string) => people[id]);
+      fixture.componentRef.setInput('id', '2');
+      await settle();
+      expect(component['payload']().first_name).toBe('Bob');
+    });
+
+    it('loads that person, and saves them and nobody else', async () => {
+      component['form'].notes().value.set('typed for Bob');
+      component['form'].notes().markAsDirty();
+      fixture.componentRef.setInput('id', '1');
+      await settle();
+
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      await component.save();
+
+      expect(mockPersonsSvc.update).toHaveBeenCalledTimes(1);
+      expect(mockPersonsSvc.update.mock.calls[0]?.[0]).toBe('1');
+      expect(mockPersonsSvc.update.mock.calls[0]?.[1]).toMatchObject({
+        first_name: 'Ann',
+        email: 'ann@x.test',
+        notes: 'about Ann',
+      });
+    });
+
+    it('saves nothing until that person has loaded', async () => {
+      mockPersonsSvc.getById.mockReturnValue(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', '1');
+      fixture.detectChanges();
+
+      expect(await component.save()).toBe(false);
+      await component['tagAdded']('donor');
+
+      expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+      expect(mockPersonsSvc.attachTag).not.toHaveBeenCalled();
+      expect(component['payload']().first_name).toBe('');
+    });
+
+    it('ignores a slow answer about the person who was asked for before', async () => {
+      let answerFirst: (person: unknown) => void = () => undefined;
+      mockPersonsSvc.getById.mockImplementation((id: string) =>
+        id === '3' ? new Promise((resolve) => (answerFirst = resolve)) : Promise.resolve(people[id]),
+      );
+      fixture.componentRef.setInput('id', '3');
+      fixture.detectChanges();
+      fixture.componentRef.setInput('id', '1');
+      await settle();
+      answerFirst({ id: '3', first_name: 'Cat' });
+      await settle();
+
+      expect(component['payload']().first_name).toBe('Ann');
+      await component.save();
+      expect(mockPersonsSvc.update.mock.calls[0]?.[0]).toBe('1');
+    });
+
+    it('does not leave the page or drop the new edits when the earlier save finishes', async () => {
+      let finishSave: () => void = () => undefined;
+      mockPersonsSvc.update.mockReturnValue(new Promise<void>((resolve) => (finishSave = resolve)));
+      const done = vi.fn();
+      const saving = component.save(done);
+      fixture.componentRef.setInput('id', '1');
+      await settle();
+      component['form'].notes().value.set('typed for Ann');
+      component['form'].notes().markAsDirty();
+      finishSave();
+      await saving;
+
+      expect(done).not.toHaveBeenCalled();
+      expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+    });
+  });
+
+  // F5:REC-4 is about the company form; this form has the same state.
+  it('shows an error instead of the form when the person cannot be loaded, and loads them on Try again', async () => {
+    mockPersonsSvc.getById.mockRejectedValueOnce(new Error('no connection'));
+    fixture.componentRef.setInput('id', 'p1');
+    await settle();
+
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('New person');
+    button('Try again')?.click();
+    await settle();
+
+    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+    expect(component['payload']().first_name).toBe('John');
+  });
+
+  // F5:REC-9
+  it('gives an empty form for the next person after "Save & add more"', async () => {
+    await settle();
+    component['payload'].update((p) => ({ ...p, first_name: 'Jane', mobile: '555', notes: 'about Jane' }));
+    component['pendingHouseholdId'].set('h1');
+    await settle();
+    button('Save & add more')?.click();
+    await settle();
+
+    expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
+    expect(mockPersonsSvc.add.mock.calls[0]?.[0]).toMatchObject({ first_name: 'Jane', household_id: 'h1' });
+    expect(Object.values(component['payload']()).every((value) => value === '')).toBe(true);
+    expect(component['pendingHouseholdId']()).toBeNull();
+    expect(component['unsavedChanges'].dirtyCount()).toBe(0);
   });
 });

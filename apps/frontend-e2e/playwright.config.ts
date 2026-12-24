@@ -38,6 +38,11 @@ export default defineConfig({
       // /healthz only answers 200 once Postgres is reachable (and boot migrations, which
       // run by default via MIGRATE_ON_BOOT, are done) — a real readiness probe, unlike '/'.
       url: 'http://localhost:3000/healthz',
+      // The donation journey needs the backend's stand-in for card payments: this key makes the backend
+      // skip Stripe, and the flag lets it record the gift. The key is not left blank because Nx fills
+      // in blank values from the local .env files. A backend that was already running keeps its own
+      // settings, so the donation journey fails against one that has a real Stripe key.
+      env: { ALLOW_MOCK_PAYMENTS: 'true', STRIPE_SECRET_KEY: 'sk_test_MockKey' },
       reuseExistingServer: !isCI,
       timeout: isCI ? 300_000 : 120_000,
     },

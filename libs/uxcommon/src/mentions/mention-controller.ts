@@ -1,6 +1,15 @@
 import { computed, signal } from '@angular/core';
 import type { IAuthUser } from '../../../common/src/lib/auth';
 
+/** A letter, digit, underscore or "@" before the "@": part of a word, as in an email address. */
+const NAME_CHAR_BEFORE = /[\p{L}\p{M}\p{N}_@]$/u;
+const NAME_TEXT = /^[-\p{L}\p{M}\p{N}_.]+$/u;
+
+/** The same form for names and typed text, so capitals and how an accent was typed do not matter. */
+function comparable(text: string): string {
+  return text.normalize('NFC').toLowerCase();
+}
+
 export class MentionController {
   private getUsers: () => IAuthUser[];
 
@@ -14,14 +23,19 @@ export class MentionController {
   private caretPos = 0;
 
   public readonly candidates = computed<IAuthUser[]>(() => {
-    const q = this.query().toLowerCase();
+    const q = comparable(this.query());
     if (!this.open() || !q) return [];
     const users = this.getUsers() || [];
+    const hasSpace = /\s/.test(q);
     const uniq = new Map<string, IAuthUser>();
     for (const u of users) {
       if (!u) continue;
-      const name = (u.first_name || '').toLowerCase();
-      const email = (u.email || '').toLowerCase();
+      const name = comparable(u.first_name || '').trim();
+      if (hasSpace) {
+        if (name.startsWith(q)) uniq.set(u.id, u);
+        continue;
+      }
+      const email = comparable(u.email || '');
       const local = email.split('@')[0] || '';
       if ((name && name.includes(q)) || (local && local.includes(q)) || (email && email.includes(q))) {
         if (!uniq.has(u.id)) uniq.set(u.id, u);
@@ -91,22 +105,27 @@ export class MentionController {
   }
 
   private findMentionAt(text: string, pos: number): { start: number; token: string } | null {
-    let i = pos - 1;
-    while (i >= 0) {
-      const ch = text[i]!;
-      if (ch === '@') break;
-      if (!/[-A-Za-z0-9_.]/.test(ch)) return null; // hit a separator before '@'
-      i--;
-    }
-    if (i < 0 || text[i]! !== '@') return null;
-    const start = i;
-    if (start > 0) {
-      const prev = text[start - 1]!;
-      if (/[@A-Za-z0-9_]/.test(prev)) return null;
-    }
-    const token = text.slice(start + 1, pos);
-    if (!token) return null;
+    const typed = text.slice(0, pos);
+    const start = typed.lastIndexOf('@');
+    if (start < 0 || NAME_CHAR_BEFORE.test(typed.slice(Math.max(0, start - 2), start))) return null;
+    const token = typed.slice(start + 1);
+    if (!NAME_TEXT.test(token) && !this.isStartOfLongerName(token)) return null;
     return { start, token };
+  }
+
+  /**
+   * True while text that holds a space, as in "Mary A", can still become someone's first name. False
+   * just after a complete name and a space: that is what choosing "Mary" leaves behind, and the list
+   * must not open again to offer "Mary Ann".
+   */
+  private isStartOfLongerName(token: string): boolean {
+    const typed = comparable(token);
+    if (!/\S/.test(typed)) return false;
+    const users = this.getUsers() || [];
+    const names = users.map((u) => comparable(u?.first_name || '').trim());
+    const localParts = users.map((u) => comparable(u?.email || '').split('@')[0] ?? '');
+    if (/\s$/.test(typed) && [...names, ...localParts].includes(typed.trim())) return false;
+    return names.some((name) => name.length > typed.length && name.startsWith(typed));
   }
 }
 

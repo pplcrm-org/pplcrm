@@ -24,24 +24,24 @@
   <pc-log-interaction
     pc-actions-prefix
     [entity]="'households'"
-    [entityId]="id()"
+    [entityId]="household()!.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (household(); as h) { @if (h.is_placeholder) {
-  <div class="card bg-base-100 shadow-xl border border-base-300 p-8 text-center max-w-lg mx-auto mt-10">
+  <div class="card pc-panel p-8 text-center max-w-lg mx-auto mt-10">
     <div class="avatar placeholder mb-4">
       <div class="bg-warning/10 text-warning rounded-full w-20 h-20 flex items-center justify-center">
         <pc-icon name="exclamation-triangle" [size]="8"></pc-icon>
       </div>
     </div>
-    <h2 class="text-xl font-bold text-base-content mb-2">No Household Assigned</h2>
+    <h2 class="text-xl font-bold text-base-content mb-2">No household assigned</h2>
     <p class="text-sm text-base-content/60 mb-6">
       This is a system placeholder representing individuals who do not currently have a household or address assigned.
       It is not a real household record and cannot be edited.
     </p>
     <a routerLink="/people" class="btn btn-primary btn-sm gap-2">
       <pc-icon name="arrow-left" [size]="4"></pc-icon>
-      Return to People
+      Return to people
     </a>
   </div>
   } @else {
@@ -49,6 +49,14 @@
        then the full-width tabs workspace below. [&>pc-card>.card]:h-full stretches pc-card's inner card to
        the row height so the bottom edges line up. -->
   <div class="flex flex-col gap-6">
+    <pc-household-do-not-contact
+      class="empty:hidden"
+      [householdId]="h.id"
+      [marked]="h.do_not_contact"
+      [markedAt]="h.do_not_contact_at"
+      [markedBy]="h.do_not_contact_by"
+      (cleared)="onDoNotContactCleared($event)"
+    ></pc-household-do-not-contact>
     <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3 [&>pc-card>.card]:h-full">
       <!-- Map card — static Google map; clicking opens the maps app. Ward + address chips overlay it. (§6) -->
       <pc-card>
@@ -176,12 +184,12 @@
       <pc-tabs [tabs]="householdTabs()" [(activeTab)]="activeTab">
         <pc-tab-panel id="activity" [activeTab]="activeTab()">
           <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-            <pc-record-activities class="flex-1" [entity]="'households'" [entityId]="id()"></pc-record-activities>
+            <pc-record-activities class="flex-1" [entity]="'households'" [entityId]="h.id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
         <pc-tab-panel id="members" [activeTab]="activeTab()">
-          <pc-people-in-household [householdId]="id()"></pc-people-in-household>
+          <pc-people-in-household [householdId]="h.id"></pc-people-in-household>
         </pc-tab-panel>
       </pc-tabs>
     </div>

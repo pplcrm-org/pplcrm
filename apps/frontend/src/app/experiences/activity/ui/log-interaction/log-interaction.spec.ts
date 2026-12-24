@@ -73,4 +73,13 @@ describe('LogInteraction', () => {
 
     expect(mockActivitySvc.logInteraction).toHaveBeenCalledTimes(1);
   });
+
+  // F5:REC-2: the window stays open while the page below it moves to the next record.
+  it('logs to the record the window was opened for', async () => {
+    component['choose'](component['options'][0]!);
+    fixture.componentRef.setInput('entityId', 'p-2');
+    fixture.detectChanges();
+    await component['save']();
+    expect(mockActivitySvc.logInteraction).toHaveBeenCalledWith(expect.objectContaining({ entityId: 'p-1' }));
+  });
 });

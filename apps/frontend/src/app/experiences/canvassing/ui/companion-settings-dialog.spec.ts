@@ -66,4 +66,14 @@ describe('CompanionSettingsDialog', () => {
       location_precision: 'turf',
     });
   });
+
+  // The dialog reads the selected campaign, which can be an archived one that the server refuses. (C1:FIELD-12)
+  it('says why the settings of the selected campaign cannot be opened', async () => {
+    const refusal = 'This campaign is archived and read-only. Unarchive it to make changes.';
+    svc.getCompanionSettings.mockRejectedValue(new Error(refusal));
+    const other = TestBed.createComponent(CompanionSettingsDialog);
+    other.detectChanges();
+    await other.whenStable();
+    expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith(refusal);
+  });
 });

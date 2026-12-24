@@ -82,7 +82,7 @@
 
     <!-- State banner -->
     @if (form.status === 'draft') {
-    <div class="border-b border-base-200 bg-info/10 px-5 py-2.5 text-xs text-info-content/80">
+    <div class="border-b border-base-200 bg-info/10 px-5 py-2.5 text-xs text-base-content/80">
       @if (isDonationForm(form)) { Draft: only your team can see this preview. Open the editor to publish it. } @else {
       Draft: only your team can see this preview. Publish to accept responses. }
     </div>
@@ -216,10 +216,7 @@
   </pc-grid-header>
 
   @if (loaded() && forms().length === 0) {
-  <pc-empty-state
-    icon="clipboard-document-list"
-    title="No forms yet. Create one to start collecting signups, RSVPs and more."
-  >
+  <pc-empty-state icon="clipboard-document-list" [title]="noFormsText()">
     <button class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
       <pc-icon name="add-form" [size]="4"></pc-icon>
       New form
@@ -540,7 +537,9 @@
           />
           <span class="flex flex-col">
             <span class="text-sm font-medium text-base-content">Notify the team</span>
-            <span class="text-xs text-base-content/50">Emails admins when a response lands.</span>
+            <span class="text-xs text-base-content/50"
+              >Emails the workspace owner when a response arrives. If there is no active owner, an admin gets it.</span
+            >
           </span>
         </label>
       </section>

@@ -34,10 +34,10 @@ import type { GridColumnFilter } from '../../../../../libs/common/src';
 import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
+import { escapeLike, typedPattern } from './like-escape';
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Client, Pool } from 'pg';
 import { env } from '../../env';
-import { escapeLike } from './like-escape';
 import { NotFoundError } from '../errors/app-errors';
 import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
 import Cursor from 'pg-cursor';
@@ -310,7 +310,7 @@ export class BaseRepository<T extends keyof Models> {
       return Promise.resolve([]);
     }
 
-    let query = this.getSelectWithColumns(options, trx).where(input.column, 'ilike', input.key + '%');
+    let query = this.getSelectWithColumns(options, trx).where(input.column, 'ilike', escapeLike(input.key) + '%');
     if (this.table !== 'tenants') {
       query = query.where('tenant_id' as ReferenceExpression<Models, T>, '=', input.tenant_id);
     }
@@ -641,11 +641,11 @@ export class BaseRepository<T extends keyof Models> {
       }
     }
 
-    // Allow users to type * as a wildcard character; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping (startsWith → trailing %, contains → both, etc.)
     // is always applied on top — Postgres collapses consecutive %% automatically,
     // so 'dana*' with contains becomes '%dana%%' → effectively '%dana%'.
-    const normalized = String(val).replace(/\*/g, '%');
+    const normalized = typedPattern(String(val));
     if (op === 'in') return this.whereAnyOf(query, sql.ref(column), val);
     const whereNot = (pattern: string) =>
       keepBlanks
@@ -707,9 +707,9 @@ export class BaseRepository<T extends keyof Models> {
       }
     }
 
-    // Allow users to type * as a wildcard; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
-    const normalized = String(val).replace(/\*/g, '%');
+    const normalized = typedPattern(String(val));
     if (op === 'in') return this.whereAnyOf(query, sqlExpression, val);
     const whereNot = (pattern: string) =>
       query.where(
@@ -743,9 +743,7 @@ export class BaseRepository<T extends keyof Models> {
 
   protected normalizeSearch(raw: string | null | undefined): string | undefined {
     if (!raw || !raw.trim()) return undefined;
-    // `*` is the only wildcard a user can type. `_` is ordinary text: email addresses contain it.
-    const lower = escapeLike(raw.trim().toLowerCase()).replace(/\s+/g, ' ').replace(/\*/g, '%');
-    return `%${lower}%`;
+    return `%${typedPattern(raw.trim().toLowerCase().replace(/\s+/g, ' '))}%`;
   }
 
   protected getDelete(trx?: Transaction<Models>): DeleteQueryBuilder<Models, T, DeleteResult> {
@@ -815,9 +813,9 @@ export class BaseRepository<T extends keyof Models> {
           return null;
       }
     }
-    // Allow users to type * as a wildcard; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
-    const normalized = String(val ?? '').replace(/\*/g, '%');
+    const normalized = typedPattern(String(val ?? ''));
     // "Is set, but not" and "is set, without" leave out records with no value, whether that is NULL
     // (NOT ILIKE never matches it) or the empty string a form saves for a box left blank.
     const setButNot = (unwanted: string) =>
@@ -861,7 +859,7 @@ export class BaseRepository<T extends keyof Models> {
       | QueryBuilderGroupNode
       | { conjunction: 'AND' | 'OR'; rules: { field: string; op: string; value: unknown }[] }
       | undefined,
-    columnMapping: Record<string, { col: string; isCast?: boolean; numeric?: boolean }>,
+    columnMapping: Record<string, RuleMapping>,
   ) {
     if (!advancedFilterModel) {
       return query;
@@ -900,10 +898,28 @@ export class BaseRepository<T extends keyof Models> {
     });
   }
 
+  /**
+   * One rule on a record's tags or issues, as its own lookup. The query around it has one joined row
+   * per tag, so two rules that both read that row could never hold together ("tag is donor AND tag is
+   * volunteer"). A negative operator keeps its documented meaning: the record has some OTHER tag.
+   */
+  private buildTagRuleExpression(eb: any, lookup: TagRuleLookup, op: string, val: unknown): any {
+    const names = eb
+      .selectFrom(`${lookup.mapTable} as rule_map`)
+      .innerJoin('tags as rule_tag', 'rule_tag.id', 'rule_map.tag_id')
+      .select('rule_tag.id')
+      .where('rule_map.tenant_id', '=', lookup.tenantId)
+      .whereRef(`rule_map.${lookup.ownerColumn}`, '=', lookup.recordRef)
+      .where('rule_tag.type', '=', lookup.type);
+    if (op === 'isEmpty' || op === 'empty') return eb.not(eb.exists(names));
+    if (op === 'isNotEmpty' || op === 'notempty') return eb.exists(names);
+    return eb.exists(names.where((inner: any) => this.buildRuleExpression(inner, { col: 'rule_tag.name' }, op, val)));
+  }
+
   private buildGroupExpression(
     eb: any,
     group: QueryBuilderGroupNode,
-    columnMapping: Record<string, { col: string; isCast?: boolean; numeric?: boolean }>,
+    columnMapping: Record<string, RuleMapping>,
     depth = 0,
   ): any {
     // The rule builder nests groups, and this walks them recursively. The UI never goes more
@@ -930,6 +946,9 @@ export class BaseRepository<T extends keyof Models> {
           }
 
           const mappedOp = node.op === 'eq' ? 'equals' : node.op === 'neq' ? 'notEquals' : node.op;
+          if ('tagLookup' in mapping) {
+            return this.buildTagRuleExpression(eb, mapping.tagLookup, mappedOp, node.value);
+          }
           return this.buildRuleExpression(eb, mapping, mappedOp, node.value);
         } else {
           return this.buildGroupExpression(eb, node, columnMapping, depth + 1);
@@ -943,6 +962,20 @@ export class BaseRepository<T extends keyof Models> {
     return group.conjunction === 'OR' ? eb.or(expressions) : eb.and(expressions);
   }
 }
+
+/** Where the rules on a record's tags (or its issues) look the names up. Server-side values only. */
+export interface TagRuleLookup {
+  mapTable: 'map_peoples_tags' | 'map_households_tags';
+  /** The mapping table's column that names the record. */
+  ownerColumn: 'person_id' | 'household_id';
+  /** The record's id in the surrounding query. */
+  recordRef: 'persons.id' | 'households.id';
+  type: 'tag' | 'issue';
+  tenantId: string;
+}
+
+/** What a rule's field name stands for: a column, or a lookup of the record's tags. */
+type RuleMapping = { col: string; isCast?: boolean; numeric?: boolean } | { tagLookup: TagRuleLookup };
 
 export type JoinedQueryParams = {
   searchStr?: string;

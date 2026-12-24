@@ -1,6 +1,15 @@
 import { z } from 'zod';
-import { getAllOptions, nameSchema, descriptionSchema, idSchema } from './core.schema';
+import { getAllOptions, hasUnfinishedRule, nameSchema, descriptionSchema, idSchema } from './core.schema';
 import { SYSTEM_LIST_KEYS } from '../system-lists';
+
+/** The rules of a list being saved. Stored lists may still have an unfinished rule: see ListsObj. */
+const completeDefinition = z
+  .lazy(() => getAllOptions)
+  .refine((definition) => !hasUnfinishedRule(definition), {
+    message: 'Complete every rule: enter a value, or remove the rule.',
+  })
+  .nullable()
+  .optional();
 
 export const AddListObj = z.object({
   /** Campaigns §15 — the context this segment belongs to; backend defaults to the office. */
@@ -9,10 +18,7 @@ export const AddListObj = z.object({
   description: descriptionSchema(1000),
   object: z.enum(['people', 'households']),
   is_dynamic: z.boolean().optional(),
-  definition: z
-    .lazy(() => getAllOptions)
-    .nullable()
-    .optional(),
+  definition: completeDefinition,
   member_ids: z.array(idSchema).optional(),
 });
 
@@ -41,10 +47,7 @@ export const UpdateListObj = z.object({
   description: descriptionSchema(1000).optional(),
   object: z.enum(['people', 'households']).optional(),
   is_dynamic: z.boolean().optional(),
-  definition: z
-    .lazy(() => getAllOptions)
-    .nullable()
-    .optional(),
+  definition: completeDefinition,
   last_refreshed_at: z.coerce.date().nullable().optional(),
   status: z.enum(['idle', 'refreshing', 'failed']).optional(),
 });

@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CampaignsController } from './controller';
+import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.repo';
 import { CampaignsRepo } from './repositories/campaigns.repo';
 import { BaseRepository } from '../../lib/base.repo';
+import * as domainEvents from '../../lib/domain-events';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import type { IAuthKeyPayload } from '@common';
 
@@ -214,6 +216,83 @@ describe('CampaignsController', () => {
     expect(areas[0]?.set_id).toBeNull();
   });
 
+  // The campaign and its areas were stored in two transactions: refused areas reported a failure,
+  // but the campaign itself had been created or changed. (D2:10)
+  const REFUSED_AREAS = [{ name: 'Ward 3', set_id: '999999999' }];
+
+  it('creates no campaign when its areas are refused', async () => {
+    const add = (seat_areas: { name: string; set_id: string | null }[]) =>
+      controller.addCampaign(
+        {
+          name: 'Ward race',
+          kind: 'election',
+          description: null,
+          notes: null,
+          startdate: null,
+          enddate: null,
+          seat_areas,
+        } as Parameters<CampaignsController['addCampaign']>[0],
+        auth,
+      );
+    const stored = () =>
+      db
+        .selectFrom('campaigns')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('name', '=', 'Ward race')
+        .execute();
+    const logged = () =>
+      db
+        .selectFrom('user_activity')
+        .select('activity')
+        .where('tenant_id', '=', tenantId)
+        .where('entity', '=', 'campaigns')
+        .execute();
+
+    await expect(add(REFUSED_AREAS)).rejects.toBeInstanceOf(BadRequestError);
+    expect(await stored()).toHaveLength(0);
+    expect(await logged()).toHaveLength(0);
+
+    // Control: the same campaign with acceptable areas is stored once, with its areas.
+    const created = await add([{ name: 'Ward 3', set_id: null }]);
+    expect(await stored()).toHaveLength(1);
+    expect((await controller.getCampaignAreas(auth, String(created.id))).map((a) => a.name)).toEqual(['Ward 3']);
+    expect(await logged()).toEqual([{ activity: 'create' }]);
+  });
+
+  it('leaves a campaign as it was when its new areas are refused', async () => {
+    await expect(
+      controller.updateCampaign(officeId, { name: 'Renamed', seat_areas: REFUSED_AREAS }, auth),
+    ).rejects.toBeInstanceOf(BadRequestError);
+
+    const row = await db
+      .selectFrom('campaigns')
+      .select('name')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', officeId)
+      .executeTakeFirst();
+    expect(row?.name).toBe('Test Office');
+  });
+
+  it('always falls back to the oldest office context, whatever order the rows are stored in', async () => {
+    const oldest = rand();
+    await db
+      .insertInto('campaigns')
+      .values({
+        id: oldest,
+        tenant_id: tenantId,
+        admin_id: userId,
+        name: 'Oldest office, stored last',
+        kind: 'office',
+        createdby_id: userId,
+        updatedby_id: userId,
+        created_at: new Date('2020-01-01T00:00:00Z'),
+      })
+      .execute();
+
+    expect(await new CampaignsRepo().resolveForWrite({ tenant_id: tenantId })).toBe(oldest);
+  });
+
   it('refuses a second office context', async () => {
     await expect(
       controller.addCampaign(
@@ -408,6 +487,37 @@ describe('CampaignsController', () => {
     expect(facts[0]?.voting_status).toBe('voted_advance');
   });
 
+  // D2:12
+  it.each([
+    ['another value', 'against', 'voted_advance'],
+    ['Unknown', null, null],
+  ] as const)(
+    'an offline answer from before staff set the facts to %s does not replace them',
+    async (_name, support_level, voting_status) => {
+      const personId = await createPerson(db, tenantId, officeId, userId);
+      const fact = { tenant_id: tenantId, campaign_id: officeId, person_id: personId, user_id: userId };
+      const answer = { support_level: 'strong', voting_status: 'will_vote', source: 'canvass' } as const;
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+      await controller.upsertPersonFact(
+        { campaign_id: officeId, person_id: personId, support_level: 'leaning', voting_status: 'not_voting' },
+        auth,
+      );
+      await controller.upsertPersonFact(
+        { campaign_id: officeId, person_id: personId, support_level, voting_status },
+        auth,
+      );
+
+      await new CampaignPersonFactsRepo().upsertFact({ ...fact, ...answer, recorded_at: hourAgo });
+      const [kept] = await controller.getPersonFacts(personId, auth);
+      expect(kept).toMatchObject({ support_level, voting_status, support_source: 'manual', voting_source: 'manual' });
+
+      // Control: an answer given after the change counts.
+      await new CampaignPersonFactsRepo().upsertFact({ ...fact, ...answer, recorded_at: new Date() });
+      const [replaced] = await controller.getPersonFacts(personId, auth);
+      expect(replaced).toMatchObject({ support_level: 'strong', voting_status: 'will_vote' });
+    },
+  );
+
   it('keeps facts independent per campaign', async () => {
     const personId = await createPerson(db, tenantId, officeId, userId);
     await controller.addCampaign(
@@ -475,6 +585,20 @@ describe('CampaignsController', () => {
     await controller.setSubscription({ campaign_id: officeId, person_id: personId, status: 'subscribed' }, auth);
     await controller.setSubscription({ campaign_id: electionId, person_id: personId, status: 'unsubscribed' }, auth);
 
+    // Sweep frontend2-4: each entry names the person, so the activity feed can.
+    await controller.upsertPersonFact({ campaign_id: officeId, person_id: personId, support_level: 'strong' }, auth);
+    const log = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .execute();
+    expect(log.map((l: { metadata: Record<string, unknown> }) => l.metadata['entity_label'])).toEqual([
+      'Subscriber Test',
+      'Subscriber Test',
+      'Subscriber Test',
+    ]);
+
     const payload = await controller.getPersonSubscriptions(personId, auth);
     expect(payload.subscriptions).toHaveLength(2);
     const byCampaign = new Map(payload.subscriptions.map((s) => [String(s.campaign_id), s.status]));
@@ -490,6 +614,125 @@ describe('CampaignsController', () => {
       .execute();
     const suppressed = await controller.getPersonSubscriptions(personId, auth);
     expect(suppressed.suppressions.map((s) => s.reason)).toContain('hard_bounce');
+  });
+
+  // E1:EV-10
+  describe('announcing a changed subscription', () => {
+    let personId: string;
+    let announced: string[];
+
+    beforeEach(async () => {
+      personId = await createPerson(db, tenantId, officeId, userId);
+      await db
+        .updateTable('persons')
+        .set({ email: `announce-${rand()}@example.com` })
+        .where('id', '=', personId)
+        .execute();
+      announced = [];
+      vi.spyOn(domainEvents, 'emitDomainEvent').mockImplementation(async (event) => {
+        if (event.type === 'person.subscription_changed' && event.personId === personId) announced.push(event.status);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const set = (status: 'subscribed' | 'unsubscribed') =>
+      controller.setSubscription({ campaign_id: officeId, person_id: personId, status }, auth);
+
+    it('control: a first subscription and every change after it are announced', async () => {
+      await set('subscribed');
+      await set('unsubscribed');
+      await set('subscribed');
+      expect(announced).toEqual(['subscribed', 'unsubscribed', 'subscribed']);
+    });
+
+    it.each(['subscribed', 'unsubscribed'] as const)(
+      'a status that is already %s is not announced again',
+      async (status) => {
+        await set(status);
+        const repeated = await set(status);
+        expect(announced).toEqual([status]);
+        expect(repeated).toMatchObject({ person_id: personId, status });
+      },
+    );
+
+    it('two clicks at the same moment are announced once', async () => {
+      await Promise.all([set('subscribed'), set('subscribed')]);
+      expect(announced).toEqual(['subscribed']);
+    });
+  });
+
+  // E1:EV-10, with the automation itself in place of the announcement.
+  describe('the "New subscriber" automation', () => {
+    let personId: string;
+    const subscribe = () =>
+      controller.setSubscription({ campaign_id: officeId, person_id: personId, status: 'subscribed' }, auth);
+
+    beforeEach(async () => {
+      personId = await createPerson(db, tenantId, officeId, userId);
+      await db
+        .updateTable('persons')
+        .set({ email: `enrol-${rand()}@example.com` })
+        .where('id', '=', personId)
+        .execute();
+      const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+      const workflow = await db
+        .insertInto('workflows')
+        .values({ ...by, name: 'Welcome', status: 'active', trigger_type: 'new_subscriber' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('workflow_steps')
+        .values({
+          tenant_id: tenantId,
+          workflow_id: workflow.id,
+          step_number: 1,
+          kind: 'create_task',
+          config: JSON.stringify({ task_title: 'Say hello' }),
+          delay_days: 0,
+          delay_unit: 'days',
+        })
+        .execute();
+    });
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      for (const table of ['workflow_enrollments', 'workflow_steps', 'workflows']) {
+        await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+      }
+    });
+
+    const enrolled = async (): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('workflow_enrollments')
+        .select('person_id')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      return rows.map((row: { person_id: string }) => String(row.person_id));
+    };
+
+    it('does not start again for a subscriber who has finished it', async () => {
+      await subscribe();
+      expect(await enrolled()).toEqual([personId]);
+      await db
+        .updateTable('workflow_enrollments')
+        .set({ status: 'completed', next_run_at: null })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+
+      await subscribe();
+      expect(await enrolled()).toEqual([personId]);
+    });
+
+    it('the subscription is saved when starting the automation fails', async () => {
+      vi.spyOn(domainEvents, 'emitDomainEvent').mockImplementation(async (_event, trx) => {
+        // A failed statement makes the whole transaction unusable unless a savepoint contains it.
+        await trx?.selectFrom('persons').select('id').where('tenant_id', '=', 'not a number').execute();
+      });
+      expect(await subscribe()).toMatchObject({ status: 'subscribed' });
+      const { subscriptions } = await controller.getPersonSubscriptions(personId, auth);
+      expect(subscriptions.map((row) => row.status)).toEqual(['subscribed']);
+    });
   });
 
   it('refuses to subscribe a person with no email address', async () => {

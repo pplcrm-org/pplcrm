@@ -13,7 +13,7 @@ name: Verify
 #             (CLAUDE.md §6):
 #             `nx lint` carries the multi-tenant local/no-unscoped-db-query rule; plain root
 #             eslint carries no-floating-promises / no-misused-promises, which nx lint does NOT
-#             enforce for frontend and uxcommon.
+#             enforce for frontend and uxcommon. On a pull request also the names of new migrations.
 #   test    — needs a REAL Postgres: backend specs run against a disposable `pplcrm_test` DB
 #             (apps/backend/vite.config.ts globalSetup), there is no DB mocking layer.
 #   build   — the four deployables, production config, same command deploy.yml uses.
@@ -53,6 +53,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # The other jobs only ever migrate an empty database, where the order of the files does not
+      # matter. In production a migration that sorts before one already applied, or an applied one that
+      # is gone, stops the release at the migrate job of deploy.yml.
+      - name: Migration names fit after those on the target branch
+        if: github.event_name == 'pull_request'
+        env:
+          TARGET_BRANCH: origin/${{ github.base_ref }}
+        run: node tools/deploy/check-migration-names.mjs "$TARGET_BRANCH"
       - run: npm ci
       # Formatting is enforced ONLY by .husky/pre-commit (lint-staged -> prettier --write), and a
       # `git commit --no-verify` walks straight past it. eslint is no backstop: the root config
@@ -163,7 +171,7 @@ jobs:
         run: apps/backend/scripts/setup-test-db.sh
       # Schema is built by globalSetup (0001_baseline) on the first backend run.
       - name: Unit + integration tests
-        run: npx nx run-many -t test -p backend website
+        run: npx nx run-many -t test -p backend website edge-workers
       # These four also enforce their coverage ratchets (thresholds in each project's vite
       # config; frontend/common/uxcommon re-baselined to measured reality 2026-08-20, companion
       # added 2026-12-17). Backend stays outside the coverage gate FOR NOW: the original reason

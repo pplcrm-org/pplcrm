@@ -600,6 +600,97 @@ describe('EmailIngesterService dedup (integration)', () => {
     });
   });
 
+  // REVIEW12, S4:INBOX-1: a message that staff deleted for good is still in the mailbox.
+  describe('a message staff deleted for good', () => {
+    const imid = '<deleted@example.com>';
+    const sentAt = new Date('2026-12-20T15:04:05Z');
+
+    const remember = async (providerMessageId: string, campaign = campaignId) =>
+      await db
+        .insertInto('deleted_provider_messages')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaign,
+          provider_message_id: providerMessageId,
+          internet_message_id: imid,
+          date_sent: sentAt,
+        })
+        .execute();
+    const rememberedIds = async () => {
+      const rows = await db
+        .selectFrom('deleted_provider_messages')
+        .select('provider_message_id')
+        .where('tenant_id', '=', tenantId)
+        .orderBy('provider_message_id')
+        .execute();
+      return rows.map((r: { provider_message_id: string }) => r.provider_message_id);
+    };
+    const listed = (id: string, change: Partial<IngestableEmail> = {}): IngestableEmail => ({
+      ...makeIngestable(imid, id),
+      dateSent: sentAt,
+      ...change,
+    });
+    const ingest = (email: IngestableEmail, by = ingester) =>
+      by.ingestEmail(email, tenantId, campaignId, userId, INBOX);
+
+    it('is not stored again under its own id, for either provider', async () => {
+      const gmail = new EmailIngesterService(db, 'google');
+      await remember('ms:GONE');
+      await remember('google:GONE');
+
+      expect(await ingest(listed('GONE'))).toBe(false);
+      expect(await ingest(listed('GONE'), gmail)).toBe(false);
+      expect(await countByFolder(INBOX)).toBe(0);
+    });
+
+    it('is not stored under the new id that Outlook gives it when it is moved', async () => {
+      await remember('ms:GONE');
+
+      expect(await ingest(listed('MOVED'))).toBe(false);
+    });
+
+    it.each([
+      ['a message that reuses the Message-ID at another time', { dateSent: new Date('2026-12-20T15:04:06Z') }],
+      ['a message sent at the same moment with another Message-ID', { internetMessageId: '<other@example.com>' }],
+      ['a message without a Message-ID', { internetMessageId: null }],
+    ])('does not stop %s', async (_name, change) => {
+      await remember('ms:GONE');
+
+      expect(await ingest(listed('OTHER', change))).toBe(true);
+    });
+
+    it('does not stop a second Gmail message with the same Message-ID and date, because Gmail never changes an id', async () => {
+      await remember('google:GONE');
+
+      expect(await ingest(listed('SECOND'), new EmailIngesterService(db, 'google'))).toBe(true);
+    });
+
+    it('does not stop the copy in the mailbox of the other provider', async () => {
+      await remember('google:GONE');
+
+      expect(await ingest(listed('OUTLOOK_COPY'))).toBe(true);
+    });
+
+    it('still brings back a second stored copy that had left the folder', async () => {
+      await remember('ms:GONE');
+      const other = await seedRow({ providerKey: 'ms:KEPT', folder: INBOX, imid, detached: true });
+
+      await ingest(listed('KEPT_AGAIN'));
+
+      expect(await rowById(other)).toMatchObject({ provider_message_id: 'ms:KEPT_AGAIN', detached_at: null });
+    });
+
+    it('is forgotten when the mail of that mailbox is removed, so connecting again brings it', async () => {
+      await remember('ms:GONE');
+      await remember('google:GONE');
+
+      await ingester.removeAllLocalEmails(tenantId, campaignId);
+
+      expect(await rememberedIds()).toEqual(['google:GONE']);
+      expect(await ingest(listed('GONE'))).toBe(true);
+    });
+  });
+
   it('hasMessage reports whether a provider id is stored for the campaign', async () => {
     await seedRow({ providerKey: 'ms:KNOWN', folder: INBOX, imid: '<k@x>' });
     expect(await ingester.hasMessage(tenantId, campaignId, 'KNOWN')).toBe(true);

@@ -5,8 +5,9 @@ import { PcIconNameType } from '@icons/icons.index';
 @Component({
   selector: 'pc-card',
   imports: [Icon],
+  host: { class: 'block' },
   template: `
-    <div class="card bg-base-100 border border-base-300 shadow-md overflow-hidden w-full">
+    <div class="card pc-panel overflow-hidden w-full">
       <div class="card-body p-6 space-y-4">
         @if (title() || icon() || subtitle()) {
           <div class="flex items-start justify-between gap-4 pb-2">
@@ -16,7 +17,7 @@ import { PcIconNameType } from '@icons/icons.index';
               }
               <div>
                 @if (title()) {
-                  <h3 class="font-bold text-lg text-base-content leading-tight">{{ title() }}</h3>
+                  <h3 class="font-bold text-base text-base-content leading-tight">{{ title() }}</h3>
                 }
                 @if (subtitle()) {
                   <p class="text-xs text-base-content/60 mt-0.5 leading-normal">{{ subtitle() }}</p>

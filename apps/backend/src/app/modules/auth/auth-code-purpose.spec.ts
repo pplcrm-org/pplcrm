@@ -299,6 +299,34 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       expect(after.password_reset_code).toBeNull();
     });
 
+    // accounts-public-4: the reset marked the new address as verified but left the role at the
+    // 'viewer' it is held at during an email change, and the confirmation link no longer worked.
+    it('a reset during an email change completes the change and gives the role back', async () => {
+      const user = await seedUser(await seedTenant(), { role: 'owner' });
+      const nextEmail = `n3-next-${rand()}@example.com`;
+      await controller.updateUser(authOf(user, 'owner'), user.userId, { email: nextEmail }, PASSWORD_PROOF);
+      expect(await userRow(user.userId)).toMatchObject({ role: 'viewer', previous_role: 'owner' });
+      minted = [];
+
+      await controller.sendPasswordResetEmail(nextEmail);
+      await controller.resetPassword(NEW_PASSWORD, onlyMinted().code);
+
+      expect(await userRow(user.userId)).toMatchObject({
+        email: nextEmail,
+        role: 'owner',
+        verified: true,
+        previous_email: null,
+        previous_role: null,
+      });
+    });
+
+    it('a reset with no email change pending leaves the role alone', async () => {
+      const user = await seedUser(await seedTenant(), { role: 'admin', previous_role: 'owner' });
+      await controller.sendPasswordResetEmail(user.email);
+      await controller.resetPassword(NEW_PASSWORD, onlyMinted().code);
+      expect((await userRow(user.userId)).role).toBe('admin');
+    });
+
     it('the code mailed by an administrator-triggered reset resets the password', async () => {
       const tenantId = await seedTenant();
       const owner = await seedUser(tenantId);

@@ -22,7 +22,7 @@ type HouseholdMember = PERSONINHOUSEHOLDTYPE & { email?: string | null };
       }
     }
     @if (!peopleInHousehold().length && !isLoading()) {
-      <p i18n class="py-2 text-sm italic text-base-content/40">No one else at this address yet.</p>
+      <p i18n class="py-2 text-sm text-base-content/65">No one else at this address yet.</p>
     }
     @for (person of peopleInHousehold(); track person.id) {
       <a

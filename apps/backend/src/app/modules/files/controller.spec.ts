@@ -215,6 +215,43 @@ describe('FilesController', () => {
     expect(all.count).toBe(2);
   });
 
+  // accounts-public-2: the workspace's existing row was returned and the requested record was forgotten,
+  // so the second newsletter had no attachment and was sent without it.
+  it('attaches a file the workspace already has to every newsletter it is uploaded to', async () => {
+    const deleteSpy = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    let upload = 0;
+    const attach = (entity?: { entityType: string; entityId: string }) =>
+      controller.registerFile(
+        {
+          filename: 'flyer.pdf',
+          uploadHandle: handleFor(`uploads/${tenantId}/flyer-${upload++}.pdf`),
+          sha256Hex: 'flyer-hash',
+          ...entity,
+        },
+        auth,
+      );
+    const newsletter = (entityId: string) => ({ entityType: 'newsletter', entityId });
+    const attachedTo = async (entityId: string): Promise<string[]> =>
+      (await controller.getAllFiles(auth, newsletter(entityId))).rows.map((row) => String(row.id));
+
+    const loose = await attach();
+    const first = await attach(newsletter('123'));
+    const second = await attach(newsletter('456'));
+
+    expect(new Set([loose.id, first.id, second.id]).size).toBe(3);
+    expect(await attachedTo('123')).toEqual([String(first.id)]);
+    expect(await attachedTo('456')).toEqual([String(second.id)]);
+    // Each row keeps its own stored copy, so removing one attachment cannot remove the other's file.
+    expect(second.storage_key).toBe(`uploads/${tenantId}/flyer-2.pdf`);
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    // The same file on the same newsletter is still recognised as a repeat.
+    const repeat = await attach(newsletter('456'));
+    expect(repeat.id).toBe(second.id);
+    expect(await attachedTo('456')).toEqual([String(second.id)]);
+    expect(deleteSpy).toHaveBeenCalledExactlyOnceWith(`uploads/${tenantId}/flyer-3.pdf`);
+  });
+
   it('refuses an upload that would exceed the plan storage quota and cleans up the blob', async () => {
     const deleteSpy = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
     const GB = 1024 * 1024 * 1024;

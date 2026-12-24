@@ -81,7 +81,13 @@ export class GridStoreService {
   readonly editCommitCount = signal<number>(0);
   private _lastSnapshot: GridSnapshot | null = null;
 
-  public recordSnapshotBeforeCommit(id: string, field: string, prevValue: unknown, newValue: unknown) {
+  public recordSnapshotBeforeCommit(
+    id: string,
+    field: string,
+    prevValue: unknown,
+    newValue: unknown,
+    tagType?: 'tag' | 'issue',
+  ) {
     let rowsCopy: GridRow[];
     try {
       rowsCopy = JSON.parse(JSON.stringify(this.rows() || [])) as GridRow[];
@@ -114,6 +120,7 @@ export class GridStoreService {
         field,
         prevValue,
         newValue,
+        tagType,
       },
     };
     this.editCommitCount.update((c) => c + 1);
@@ -325,7 +332,14 @@ export class GridStoreService {
       const order = Array.isArray(data.order) ? data.order.filter((id) => keepId(id)) : undefined;
 
       if (sorting) this.sorting.set(sorting);
-      if (visibility) this.colVisibility.set({ ...untracked(() => this.colVisibility()), ...visibility });
+      const pinning = data.pinning && {
+        left: (data.pinning.left ?? []).filter(keepId),
+        right: (data.pinning.right ?? []).filter(keepId),
+      };
+      const sizing = dropUnknownKeys(data.sizing);
+      // Saved choices over the grid's defaults, so a column added since the save keeps its default.
+      const mergedVisibility = visibility && { ...untracked(() => this.colVisibility()), ...visibility };
+      if (mergedVisibility) this.colVisibility.set(mergedVisibility);
       if (filters) this.filterValues.set(filters);
       if (typeof data.selectionWidth === 'number') this.selectionStickyWidth.set(data.selectionWidth);
       // Clamp the restored page size: a persisted value above the server's page cap made every
@@ -334,22 +348,19 @@ export class GridStoreService {
       if (typeof data.pageSize === 'number' && data.pageSize > 0) {
         this.pageSize.set(Math.min(Math.floor(data.pageSize), MAX_PAGE_SIZE));
       }
-      const sizing = data.sizing || {};
-      queueMicrotask(() => {
-        if (this._table) {
-          this._table.setOptions((prev) => ({
-            ...prev,
-            state: {
-              ...prev.state,
-              columnVisibility: visibility || prev.state?.columnVisibility,
-              columnPinning: data.pinning || prev.state?.columnPinning,
-              columnSizing: sizing || prev.state?.columnSizing,
-              columnOrder: order || prev.state?.columnOrder,
-            },
-          }));
-        }
-        this.colWidths.set({ ...(sizing || {}) });
-      });
+      if (sizing) this.colWidths.set(sizing);
+      // Applied now, not in a microtask: the persist effect runs before any microtask and saves what
+      // the table holds, so a later restore would first be overwritten with the defaults.
+      this._table?.setOptions((prev) => ({
+        ...prev,
+        state: {
+          ...prev.state,
+          columnVisibility: mergedVisibility || prev.state?.columnVisibility,
+          columnPinning: pinning || prev.state?.columnPinning,
+          columnSizing: sizing || prev.state?.columnSizing,
+          columnOrder: order || prev.state?.columnOrder,
+        },
+      }));
     } catch {}
   }
 }

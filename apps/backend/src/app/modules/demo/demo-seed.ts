@@ -16,8 +16,10 @@ import { DuplicateMaintenanceService } from '../persons/services/duplicate-maint
 import { extractBodyText } from '../emails/services/email-body-text';
 import { buildDemoAttachment } from './demo-attachment-assets';
 import type { DemoDataset, DemoEngagementDef, DemoNewsletterDef } from './demo-data-types';
+import { DEMO_DATASETS } from './demo-datasets';
 import {
   JURISDICTIONS,
+  OFFICIAL_RECEIPT_KINDS,
   boundaryBBoxOf,
   isJurisdictionId,
   toWorkspaceCurrency,
@@ -74,14 +76,16 @@ export const DemoSeedManifestObj = z.object({
   donation_pledges: z.array(z.string()).default([]),
   // Acknowledgements, official receipts over the demo gifts, and last year's year-end run. All
   // three document kinds live in donation_receipts, so one id list covers them. Counter rows are
-  // deliberately NOT tracked: deleting them would reset numbering under receipts a user issued
-  // during demo mode, and a leftover counter row is harmless.
+  // not tracked: exit-demo works them out from the receipts that remain (`resetReceiptCounters`).
   donation_receipts: z.array(z.string()).default([]),
   donation_receipt_items: z.array(z.string()).default([]),
   receipt_statement_runs: z.array(z.string()).default([]),
-  /** True when seeding wrote receipts.* settings — exit-demo removes them so a workspace never
+  /** True when seeding wrote receipts.* settings — exit-demo removes the seeded values so a workspace never
    *  issues REAL receipts under the demo organization's name and registration number. */
   receipt_settings_seeded: z.boolean().default(false),
+  /** The receipts.* values seeding wrote, so exit-demo can tell them from the user's own. Absent
+   *  from manifests written before it was recorded. */
+  receipt_settings: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
   /**
    * The sample seat-area map seeded with the demo households.
    *
@@ -666,7 +670,9 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     const personEmail = person?.email ?? OFFICE_EMAIL;
     const personName = person ? `${person.first_name} ${person.last_name}` : null;
     const isInbox = e.folder === 'inbox';
-    const assigned_to = e.assignTo === 'owner' ? user_id : e.assignTo ? (userIdByKey.get(e.assignTo) ?? null) : null;
+    const staffId = (key: string | undefined) =>
+      key === 'owner' ? user_id : key ? (userIdByKey.get(key) ?? null) : null;
+    const assigned_to = staffId(e.assignTo);
     const sentAt = daysAgo(e.daysAgo);
     const email = await trx
       .insertInto('emails')
@@ -685,6 +691,10 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
         status: e.status,
         assigned_to,
         is_favourite: e.is_favourite ?? false,
+        replied_at: e.replied ? daysAgo(e.replied.daysAgo) : null,
+        replied_by_id: staffId(e.replied?.by),
+        forwarded_at: e.forwarded ? daysAgo(e.forwarded.daysAgo) : null,
+        forwarded_by_id: staffId(e.forwarded?.by),
         created_at: sentAt,
         // The inbox sorts on date_sent, so demo mail has to carry the same backdated timestamp
         // as created_at or every seeded message stacks up at "now".
@@ -1042,6 +1052,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
               email: person?.email ?? null,
               stripe_session_id: null,
               created_at: daysAgo(d.createdDaysAgo),
+              recorded_at: daysAgo(d.createdDaysAgo),
             };
           }),
         )
@@ -1381,6 +1392,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     donation_receipt_items: [...acknowledgementItemIds, ...receiptItemIds],
     receipt_statement_runs: statementRunIds,
     receipt_settings_seeded: seedsReceipts && Object.keys(dataset.receiptSettings).length > 0,
+    receipt_settings: seedsReceipts ? { ...dataset.receiptSettings } : {},
     boundary_sets: [boundary_set_id],
   };
 
@@ -1398,6 +1410,99 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
   await trx.updateTable('tenants').set({ demo_mode_at: new Date() }).where('id', '=', tenant_id).execute();
 
   return manifest;
+}
+
+/** Settings that are the same for many organizations, so a value equal to the sample may be the user's own. */
+const SHARED_RECEIPT_SETTINGS = ['receipts.regime', 'receipts.place_of_issue'];
+
+/**
+ * Deletes the sample receipt settings and keeps the ones the user entered. A value that still equals
+ * the sample is deleted, so the sample organization's details never reach a real receipt. The regime
+ * and place of issue are kept when the user replaced both the legal name and the registration number:
+ * they are then part of the user's own setup, whatever their value.
+ */
+async function deleteSampleReceiptSettings(
+  tenant_id: string,
+  manifest: DemoSeedManifest,
+  trx: Transaction<Models>,
+): Promise<void> {
+  // An older manifest does not say which values were written, so any dataset's sample value counts.
+  const samples = manifest.receipt_settings
+    ? [manifest.receipt_settings]
+    : Object.values(DEMO_DATASETS).map((dataset) => dataset?.receiptSettings ?? {});
+  const rows = await trx
+    .selectFrom('settings')
+    .select(['key', 'value'])
+    .where('tenant_id', '=', tenant_id)
+    .where('key', 'like', 'receipts.%')
+    .execute();
+
+  const isSample = (key: string, value: unknown): boolean =>
+    samples.some((sample) => sample[key] !== undefined && sample[key] === value);
+  const isOwn = (key: string): boolean => {
+    const value: unknown = rows.find((row) => row.key === key)?.value;
+    return typeof value === 'string' && value.trim() !== '' && !isSample(key, value);
+  };
+  const hasOwnIdentity = isOwn('receipts.org_legal_name') && isOwn('receipts.registration_number');
+
+  const keysToDelete = rows
+    .filter((row) => isSample(row.key, row.value) && !(hasOwnIdentity && SHARED_RECEIPT_SETTINGS.includes(row.key)))
+    .map((row) => row.key);
+  if (keysToDelete.length === 0) return;
+  await trx.deleteFrom('settings').where('tenant_id', '=', tenant_id).where('key', 'in', keysToDelete).execute();
+}
+
+/**
+ * Sets each receipt counter to the highest number a remaining receipt still holds, and deletes it when
+ * none does, so the first real receipt is number 1. A receipt issued for a real gift during the demo
+ * keeps its number and the next one follows it. Operator decision, 2026-12-22. The caller must already
+ * hold the counter rows' locks (`lockReceiptCounters`), or a receipt being issued could get a number twice.
+ */
+async function resetReceiptCounters(tenant_id: string, trx: Transaction<Models>): Promise<void> {
+  const counters = await trx
+    .selectFrom('receipt_counters')
+    .select(['year', 'kind'])
+    .where('tenant_id', '=', tenant_id)
+    .execute();
+  for (const { year, kind } of counters) {
+    const kinds: string[] = kind === 'acknowledgement' ? ['acknowledgement'] : [...OFFICIAL_RECEIPT_KINDS];
+    const highest = await trx
+      .selectFrom('donation_receipts')
+      .select((eb) => eb.fn.max('serial').as('n'))
+      .where('tenant_id', '=', tenant_id)
+      .where('year', '=', year)
+      .where('kind', 'in', kinds)
+      .executeTakeFirst();
+    const n = Number(highest?.n ?? 0);
+    if (n > 0) {
+      await trx
+        .updateTable('receipt_counters')
+        .set({ n })
+        .where('tenant_id', '=', tenant_id)
+        .where('year', '=', year)
+        .where('kind', '=', kind)
+        .execute();
+    } else {
+      await trx
+        .deleteFrom('receipt_counters')
+        .where('tenant_id', '=', tenant_id)
+        .where('year', '=', year)
+        .where('kind', '=', kind)
+        .execute();
+    }
+  }
+}
+
+/** Makes receipt issuing wait until this transaction ends: taking a number needs the same row locks. */
+async function lockReceiptCounters(tenant_id: string, trx: Transaction<Models>): Promise<void> {
+  await trx
+    .selectFrom('receipt_counters')
+    .select('n')
+    .where('tenant_id', '=', tenant_id)
+    .orderBy('year')
+    .orderBy('kind')
+    .forUpdate()
+    .execute();
 }
 
 interface DeleteParams {
@@ -1559,34 +1664,50 @@ export async function deleteDemoData(params: DeleteParams, trx: Transaction<Mode
     await trx.deleteFrom('turfs').where('tenant_id', '=', tenant_id).where('id', 'in', m.turfs).execute();
   }
 
-  // Receipts before donations: items point at both. The receipt PDFs (files rows created by
-  // the render job, untracked by the manifest) are queued into m.files' purge loop below by
-  // collecting their ids BEFORE the receipt rows vanish.
+  // Receipts before donations: items point at both. The set is the seeded receipts plus every
+  // document of any kind that lists a sample gift: the user can issue, reissue and run year-end
+  // statements during the demo, and those are not in the manifest. A document that also covers a
+  // real gift goes as a whole, because its total is wrong without the sample gift.
+  if (m.donation_receipts.length > 0) await lockReceiptCounters(tenant_id, trx);
+  const receiptIds = new Set(m.donation_receipts);
+  if (m.donations.length > 0) {
+    const itemRows = await trx
+      .selectFrom('donation_receipt_items')
+      .select('receipt_id')
+      .where('tenant_id', '=', tenant_id)
+      .where('donation_id', 'in', m.donations)
+      .execute();
+    for (const row of itemRows) receiptIds.add(String(row.receipt_id));
+  }
+  const receiptsToDelete = [...receiptIds];
+  // The receipt PDFs (files rows created by the render job, untracked by the manifest) are queued
+  // into m.files' purge loop below by collecting their ids BEFORE the receipt rows vanish.
   const receiptFileIds: string[] = [];
-  if (m.donation_receipts.length > 0) {
+  if (receiptsToDelete.length > 0) {
     const fileRows = await trx
       .selectFrom('donation_receipts')
       .select('file_id')
       .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', m.donation_receipts)
+      .where('id', 'in', receiptsToDelete)
       .where('file_id', 'is not', null)
       .execute();
     receiptFileIds.push(...fileRows.map((r) => String(r.file_id)));
-  }
-  if (m.donation_receipt_items.length > 0) {
+    // A receipt that stays can replace one that goes.
     await trx
-      .deleteFrom('donation_receipt_items')
+      .updateTable('donation_receipts')
+      .set({ replaces_receipt_id: null })
       .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', m.donation_receipt_items)
+      .where('replaces_receipt_id', 'in', receiptsToDelete)
+      .where('id', 'not in', receiptsToDelete)
       .execute();
-  }
-  if (m.donation_receipts.length > 0) {
+    // One statement, because these receipts can replace each other. Their items cascade.
     await trx
       .deleteFrom('donation_receipts')
       .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', m.donation_receipts)
+      .where('id', 'in', receiptsToDelete)
       .execute();
   }
+  if (m.donation_receipts.length > 0) await resetReceiptCounters(tenant_id, trx);
   if (m.receipt_statement_runs.length > 0) {
     await trx
       .deleteFrom('receipt_statement_runs')
@@ -1595,9 +1716,9 @@ export async function deleteDemoData(params: DeleteParams, trx: Transaction<Mode
       .execute();
   }
   // The demo organization's name and registration number must never end up on a REAL receipt:
-  // the seeded receipts.* configuration goes with the demo data.
+  // the seeded receipts.* values go with the demo data.
   if (m.receipt_settings_seeded) {
-    await trx.deleteFrom('settings').where('tenant_id', '=', tenant_id).where('key', 'like', 'receipts.%').execute();
+    await deleteSampleReceiptSettings(tenant_id, m, trx);
   }
 
   // Fundraising (§12) — gifts reference pledges (ON DELETE SET NULL), so drop

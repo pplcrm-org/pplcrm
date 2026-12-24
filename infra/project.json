@@ -1,0 +1,14 @@
+{
+  "name": "edge-workers",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "infra",
+  "tags": [],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": { "cwd": "infra", "command": "vitest run" }
+    }
+  }
+}

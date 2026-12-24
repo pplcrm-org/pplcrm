@@ -83,9 +83,9 @@ The numeric scale behind SKILL.md §8. Weight is hierarchy — reach for it befo
   `text-base` or an arbitrary `text-[13px]` for body copy. Deliberate exception: the Help Center
   reads like documentation and stays larger.
 - **Micro-labels** (eyebrows, section headers, column headers): the `.pc-eyebrow` utility
-  (`styles.css`) — 11px / 600 / UPPERCASE / .08em / base-content 55%, the pinned canonical of the
+  (`styles.css`) — 11px / 600 / UPPERCASE / .08em / base-content 68%, the pinned canonical of the
   10–11.5px band. Don't hand-roll `uppercase tracking-*` stacks.
-- **Sidebar:** headings 10.5px/500/.09em/45%; items 13px/.03em, active 600 + primary; count
+- **Sidebar:** headings 10.5px/500/.09em/68%; items 13px/.03em, active 600 + primary; count
   badges 10.5px/600 tabular-nums pills.
 - **Page titles** 22px/700 (record names on detail pages); list pages use the quiet
   `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text 12px (`text-xs`);

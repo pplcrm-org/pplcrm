@@ -74,6 +74,14 @@ export class CompanionSessionService {
   }
 
   /**
+   * The id of a person's volunteer record. It stays when the person is renamed, and when they are merged
+   * into somebody who is not a volunteer. If both are volunteers, only the kept person's record stays.
+   */
+  public async volunteerIdOf(input: { tenant_id: string; person_id: string }): Promise<string | null> {
+    return (await this.volunteersRepo.findByPerson(input))?.id ?? null;
+  }
+
+  /**
    * Identify the volunteer from their device session alone, with no capability link.
    *
    * `requireSession` answers "may the holder of this session open THIS link?" — it

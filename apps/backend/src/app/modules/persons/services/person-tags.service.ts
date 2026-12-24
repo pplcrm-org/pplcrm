@@ -134,7 +134,10 @@ export class PersonTagsService extends PersonsServiceBase {
       updatedby_id: auth.user_id,
     });
 
-    if (result && tag?.id) {
+    // The person already had the tag: nothing changed, so there is nothing to announce or log.
+    if (!result) return result;
+
+    if (tag?.id) {
       try {
         // Starts the tag_added automations and tells Zapier.
         await emitDomainEvent({
@@ -159,7 +162,13 @@ export class PersonTagsService extends PersonsServiceBase {
         entity: 'persons',
         entity_id: person_id,
         quantity: 1,
-        metadata: { id: person_id, action: `attach_${type}`, name, ...(auth.source ? { source: auth.source } : {}) },
+        metadata: {
+          id: person_id,
+          action: `attach_${type}`,
+          name,
+          ...(await this.labelFor(auth.tenant_id, person_id)),
+          ...(auth.source ? { source: auth.source } : {}),
+        },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log attach tag activity');
@@ -182,16 +191,18 @@ export class PersonTagsService extends PersonsServiceBase {
       type: input.type ?? 'tag',
     });
 
-    if (tag?.id) {
-      await this.mapPersonsTagRepo.deleteMapping({
-        tenant_id: input.tenant_id,
-        person_id: input.person_id,
-        tag_id: tag.id,
-      });
-    }
+    // Log and announce only a real removal. Otherwise a Zap that starts on "tag removed" and removes
+    // the same tag would start itself without end.
+    const removed = tag?.id
+      ? await this.mapPersonsTagRepo.deleteMapping({
+          tenant_id: input.tenant_id,
+          person_id: input.person_id,
+          tag_id: tag.id,
+        })
+      : false;
 
     try {
-      if (input.user_id) {
+      if (removed && input.user_id) {
         await this.userActivity.log({
           tenant_id: input.tenant_id,
           user_id: input.user_id,
@@ -203,6 +214,7 @@ export class PersonTagsService extends PersonsServiceBase {
             id: input.person_id,
             action: `detach_${input.type ?? 'tag'}`,
             name: input.name,
+            ...(await this.labelFor(input.tenant_id, input.person_id)),
             ...(input.source ? { source: input.source } : {}),
           },
         });
@@ -211,13 +223,15 @@ export class PersonTagsService extends PersonsServiceBase {
       logger.error({ err: e }, 'Failed to log detach tag activity');
     }
     try {
-      await emitDomainEvent({
-        type: 'person.tag_removed',
-        tenantId: input.tenant_id,
-        personId: input.person_id,
-        tagName: input.name,
-        tagType: input.type ?? 'tag',
-      });
+      if (removed) {
+        await emitDomainEvent({
+          type: 'person.tag_removed',
+          tenantId: input.tenant_id,
+          personId: input.person_id,
+          tagName: input.name,
+          tagType: input.type ?? 'tag',
+        });
+      }
     } catch (e) {
       logger.error({ err: e }, 'Failed to announce a removed tag to Zapier');
     }
@@ -269,8 +283,6 @@ export class PersonTagsService extends PersonsServiceBase {
       throw new InternalError('Failed to add the tag');
     }
 
-    return await this.mapPersonsTagRepo.add({
-      row: row as OperationDataType<'map_peoples_tags', 'insert'>,
-    });
+    return await this.mapPersonsTagRepo.addIfMissing(row as OperationDataType<'map_peoples_tags', 'insert'>);
   }
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DashboardController } from './controller';
 import { computeDashboardSnapshot } from './dashboard-stats.service';
 import { BaseRepository } from '../../lib/base.repo';
+import { runWithTenant } from '../../lib/tenant-context';
 
 describe('DashboardController Closed Emails Attribution', () => {
   const controller = new DashboardController();
@@ -151,7 +152,7 @@ describe('DashboardController Closed Emails Attribution', () => {
       signsDelivered7d: 0,
     });
     // Same for the money tile (same repo query as the Donations page tiles).
-    expect(stats.donations).toEqual({ thisMonthCents: 0, thisMonthCount: 0 });
+    expect(stats.donations).toEqual({ thisMonthCents: 0, thisMonthCount: 0, thisMonthByCurrency: [] });
 
     // No snapshot exists yet — the read reports that honestly and queues the coalesced bootstrap.
     expect(stats.snapshot.windows).toBeNull();
@@ -223,6 +224,8 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
     await db.deleteFrom('turf_households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('donations').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
@@ -288,6 +291,27 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
           tenant_id: tenantId,
           turf_id: turfId,
           household_id: doorIds[1],
+          outcome: 'cleared',
+          source: 'companion',
+          knocked_at: new Date(),
+          createdby_id: userId,
+          updatedby_id: userId,
+        },
+        // Door 3: a result that was undone a moment later, so nobody has covered it.
+        {
+          tenant_id: tenantId,
+          turf_id: turfId,
+          household_id: doorIds[2],
+          outcome: 'no_answer',
+          source: 'companion',
+          knocked_at: new Date(Date.now() - 1000),
+          createdby_id: userId,
+          updatedby_id: userId,
+        },
+        {
+          tenant_id: tenantId,
+          turf_id: turfId,
+          household_id: doorIds[2],
           outcome: 'cleared',
           source: 'companion',
           knocked_at: new Date(),
@@ -375,8 +399,123 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
 
     expect(stats.field.turfDoorsTotal).toBe(3);
     expect(stats.field.turfDoorsKnocked).toBe(1);
+    // mail2-9: the undone result at door 3 is no visit in the last 7 days either.
+    expect(stats.field.doorsKnocked7d).toBe(1);
+    expect(stats.field.conversations7d).toBe(1);
+
+    // A turf whose only recent result was undone is still being worked.
+    await db
+      .deleteFrom('turf_knocks')
+      .where('tenant_id', '=', tenantId)
+      .where('household_id', '!=', doorIds[2])
+      .execute();
+    expect((await controller.getStats(auth)).field).toMatchObject({
+      doorsKnocked7d: 0,
+      conversations7d: 0,
+      turfsKnockingNow: 1,
+    });
     // One via the stop's acted_at, one via the direct flip — each request once.
     expect(stats.field.signsDelivered7d).toBe(2);
-    expect(stats.donations).toEqual({ thisMonthCents: 2500, thisMonthCount: 1 });
+    expect(stats.donations).toEqual({
+      thisMonthCents: 2500,
+      thisMonthCount: 1,
+      // money2-6: amounts in different currencies cannot be added up.
+      thisMonthByCurrency: [{ currency: 'CAD', cents: 2500 }],
+    });
+  });
+
+  // frontend2-11
+  describe('new contacts by day', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const growth = async () =>
+      (await controller.getStats({ tenant_id: tenantId, user_id: userId, name: 'Tile' } as any)).contactsGrowth;
+
+    it('lists every day up to today, with 0 for the days nobody was added', async () => {
+      const now = Date.now();
+      const householdId = rand();
+      await db
+        .insertInto('households')
+        .values({
+          id: householdId,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      for (const daysAgo of [15, 5, 5]) {
+        await db
+          .insertInto('persons')
+          .values({
+            id: rand(),
+            tenant_id: tenantId,
+            household_id: householdId,
+            first_name: 'New',
+            created_at: new Date(now - daysAgo * DAY_MS),
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .execute();
+      }
+      const days = await growth();
+      const dateOf = (daysAgo: number) => new Date(now - daysAgo * DAY_MS).toISOString().slice(0, 10);
+      expect(days.map((d) => d.date)).toEqual(Array.from({ length: 31 }, (_, i) => dateOf(30 - i)));
+      expect(days.filter((d) => d.count > 0)).toEqual([
+        { date: dateOf(15), count: 1 },
+        { date: dateOf(5), count: 2 },
+      ]);
+    });
+
+    it('is empty when nobody was added, so the page shows its empty state', async () => {
+      expect(await growth()).toEqual([]);
+    });
+  });
+
+  describe('draft newsletter (mail-jobs-9)', () => {
+    const auth = (): any => ({ tenant_id: tenantId, user_id: userId, name: 'Tile' });
+    const audit = (): object => ({ createdby_id: userId, updatedby_id: userId });
+
+    async function addNewsletter(values: object): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('newsletters')
+        .values({ id, tenant_id: tenantId, campaign_id: campaignId, name: 'N', subject: 'S', ...audit(), ...values })
+        .execute();
+      return id;
+    }
+
+    it('returns the saved draft, not a newsletter that was sent after it', async () => {
+      const draftId = await addNewsletter({
+        name: 'June update',
+        status: 'draft',
+        total_recipients: 12,
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      });
+      await addNewsletter({ name: 'Sent one', status: 'sent', updated_at: new Date('2026-06-02T00:00:00Z') });
+
+      const stats = await controller.getStats(auth());
+
+      expect(stats.draftNewsletter).toEqual({ id: draftId, name: 'June update', total_recipients: 12 });
+    });
+
+    it('does not show a draft of another campaign to a user limited to one campaign', async () => {
+      const otherCampaignId = rand();
+      await db
+        .insertInto('campaigns')
+        .values({
+          id: otherCampaignId,
+          tenant_id: tenantId,
+          admin_id: userId,
+          name: 'Other',
+          kind: 'election',
+          ...audit(),
+        })
+        .execute();
+      await addNewsletter({ status: 'draft', campaign_id: otherCampaignId });
+
+      const pinned = await runWithTenant(tenantId, () => controller.getStats(auth()), campaignId);
+      expect(pinned.draftNewsletter).toBeNull();
+      expect((await controller.getStats(auth())).draftNewsletter).not.toBeNull(); // control
+    });
   });
 });

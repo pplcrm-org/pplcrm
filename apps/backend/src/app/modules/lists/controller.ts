@@ -6,16 +6,19 @@ import type {
 } from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
+import { ConflictError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
+import { assertListsNotExcluded, listDeletionRefusal } from '../../lib/newsletter-audience';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { HouseholdsService } from '../households/services/households.service';
 import { PersonsReadService } from '../persons/services/persons-read.service';
 import { ListRelatedRecordsRepo } from './repositories/list-related-records.repo';
 import { ListsRepo } from './repositories/lists.repo';
+import type { ListRefreshBasis } from './repositories/lists.repo';
 import { MapListsHouseholdsRepo } from './repositories/map-lists-households.repo';
 import { MapListsPersonsRepo } from './repositories/map-lists-persons.repo';
-import { ListsService, scopedDefinition } from './services/lists.service';
+import { ListsService, scopedDefinition, withStoredLabelNames } from './services/lists.service';
 import type { ListCurrentMembers } from './services/lists.service';
 import { ensureSystemLists, queueSystemListRefreshes } from './system-lists';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -33,7 +36,8 @@ export interface ListConsumer {
 /**
  * Everything that references a list, grouped by kind. A caller limited to one campaign gets no name
  * for what other campaigns use it in, only `other_campaign_count`. `total` counts everything, so
- * `total === 0` always means the list really is unused.
+ * `total === 0` always means the list really is unused. `delete_refusal` is the reason why deleting the
+ * list would be refused now, or null.
  */
 export interface ListConsumers {
   newsletters: ListConsumer[];
@@ -41,6 +45,20 @@ export interface ListConsumers {
   teams: ListConsumer[];
   other_campaign_count: number;
   total: number;
+  delete_refusal: string | null;
+}
+
+/**
+ * How many times one refresh scans before it gives up. It scans again only when the rules changed or
+ * another refresh ended during the scan. The job is then tried again later.
+ */
+const MAX_REFRESH_SCANS = 5;
+
+/** Whether the list still has the rules it was scanned with, and no refresh has ended since. */
+function sameRefreshBasis(current: ListRefreshBasis, scanned: ListRefreshBasis): boolean {
+  const key = (b: ListRefreshBasis): string =>
+    JSON.stringify([b.campaign_id, b.definition, b.last_refreshed_at, b.object]);
+  return key(current) === key(scanned);
 }
 
 export class ListsController extends BaseController<'lists', ListsRepo> {
@@ -142,101 +160,98 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       return list;
     }
 
-    const definition = scopedDefinition(list.definition as getAllOptionsType, list.campaign_id);
-    if (!definition) {
-      // Set back to idle if no definition
-      await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'idle',
-          updated_at: new Date(),
-          updatedby_id: user_id,
-        },
-      });
-      return list;
-    }
-
     try {
-      if (list.object === 'people') {
-        // Resolve the new membership BEFORE touching the old one, so a failed
-        // rule query can't cost the list its current snapshot. The scan reads
-        // every matching row in batches: a refresh wants all of them, and the
-        // ordinary query path stops at 5000.
-        const memberIds = await this.scanMatchingPersonIds(tenant_id, definition);
-        const rows = memberIds.map((person_id) => ({
-          tenant_id: tenant_id,
-          list_id: list.id,
-          person_id,
-          createdby_id: user_id,
-          updatedby_id: user_id,
-        }));
+      for (let scan = 1; scan <= MAX_REFRESH_SCANS; scan += 1) {
+        const basis = await this.getRepo().findRefreshBasis({ tenant_id, id });
+        if (!basis?.is_dynamic) return list;
+        const definition = scopedDefinition(basis.definition as getAllOptionsType, basis.campaign_id);
+        if (!definition) {
+          // Set back to idle if no definition
+          await this.update(
+            { tenant_id, id, row: { status: 'idle', updated_at: new Date(), updatedby_id: user_id } },
+            { skipActivity: true },
+          );
+          return list;
+        }
 
-        // Swap the membership atomically. Run unwrapped, the delete committed
-        // first and a failing insert (e.g. a big tenant blowing Postgres's
-        // 65535-bind-parameter cap in one statement) left the list EMPTY — a
-        // newsletter using it as an exclude list then mailed unsubscribed
-        // people. The chunked insert keeps each statement under the cap; the
-        // transaction makes any failure leave the previous membership intact.
-        await this.mapListsPersonsRepo.transaction().execute(async (trx) => {
-          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
-          await this.mapListsPersonsRepo.deleteByListId(trx, tenant_id, id);
-          if (rows.length) {
-            await this.mapListsPersonsRepo.addManyChunked(
-              { rows: rows as OperationDataType<'map_lists_persons', 'insert'>[] },
-              trx,
-            );
-          }
-        });
-      } else if (list.object === 'households') {
-        // Same shape as the people branch: resolve first, then swap atomically.
-        const memberIds = await this.scanMatchingHouseholdIds(tenant_id, definition);
-        const rows = memberIds.map((household_id) => ({
-          tenant_id: tenant_id,
-          list_id: list.id,
-          household_id,
-          createdby_id: user_id,
-          updatedby_id: user_id,
-        }));
+        // Resolve the new membership BEFORE touching the old one, so a failed rule query can't cost
+        // the list its current snapshot. The scan reads every matching row in batches: a refresh wants
+        // all of them, and the ordinary query path stops at 5000.
+        const memberIds =
+          basis.object === 'people'
+            ? await this.scanMatchingPersonIds(tenant_id, definition)
+            : await this.scanMatchingHouseholdIds(tenant_id, definition);
 
-        await this.mapListsHouseholdsRepo.transaction().execute(async (trx) => {
-          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
-          await this.mapListsHouseholdsRepo.deleteByListId(trx, tenant_id, id);
-          if (rows.length) {
-            await this.mapListsHouseholdsRepo.addManyChunked(
-              { rows: rows as OperationDataType<'map_lists_households', 'insert'>[] },
-              trx,
-            );
-          }
-        });
+        const saved = await this.saveScannedMembers({ tenant_id, id, user_id, basis, memberIds });
+        if (saved !== 'changed') return saved ?? list;
       }
-
-      // Update refreshed timestamp and status back to idle
-      const updated = await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'idle',
-          last_refreshed_at: new Date(),
-          updated_at: new Date(),
-          updatedby_id: user_id,
-        },
-      });
-
-      return updated;
+      throw new Error(`List ${id} changed during each of ${MAX_REFRESH_SCANS} scans`);
     } catch (error) {
       // Set status to failed
-      await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'failed',
-          updated_at: new Date(),
-          updatedby_id: user_id,
+      await this.update(
+        {
+          tenant_id,
+          id,
+          row: {
+            status: 'failed',
+            updated_at: new Date(),
+            updatedby_id: user_id,
+          },
         },
-      });
+        { skipActivity: true },
+      );
       throw error;
     }
+  }
+
+  /**
+   * Replace the saved members of a list by the ones a scan found. Returns 'changed', and saves nothing,
+   * when the rules changed or another refresh ended after the scan began: the caller must scan again,
+   * because these members may be older than the saved ones.
+   */
+  private async saveScannedMembers(input: {
+    tenant_id: string;
+    id: string;
+    user_id: string;
+    basis: ListRefreshBasis;
+    memberIds: string[];
+  }) {
+    const { tenant_id, id, user_id, basis, memberIds } = input;
+    // One transaction, so any failure leaves the previous membership intact. Run unwrapped, the delete
+    // committed first and a failing insert left the list EMPTY — a newsletter using it as an exclude
+    // list then mailed unsubscribed people.
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
+        const current = await this.getRepo().lockRefreshBasis(trx, { tenant_id, id });
+        // Deleted, or made static: its members are no longer the ones that match.
+        if (!current?.is_dynamic) return undefined;
+        if (!sameRefreshBasis(current, basis)) return 'changed' as const;
+
+        const audit = { tenant_id, list_id: id, createdby_id: user_id, updatedby_id: user_id };
+        if (basis.object === 'people') {
+          await this.mapListsPersonsRepo.deleteByListId(trx, tenant_id, id);
+          const existing = await this.mapListsPersonsRepo.lockExistingPersonIds(trx, tenant_id, memberIds);
+          const rows = existing.map((person_id) => ({ ...audit, person_id }));
+          if (rows.length) await this.mapListsPersonsRepo.addManyChunked({ rows }, trx);
+        } else {
+          await this.mapListsHouseholdsRepo.deleteByListId(trx, tenant_id, id);
+          const existing = await this.mapListsHouseholdsRepo.lockExistingHouseholdIds(trx, tenant_id, memberIds);
+          const rows = existing.map((household_id) => ({ ...audit, household_id }));
+          if (rows.length) await this.mapListsHouseholdsRepo.addManyChunked({ rows }, trx);
+        }
+
+        return this.update(
+          {
+            tenant_id,
+            id,
+            row: { status: 'idle', last_refreshed_at: new Date(), updated_at: new Date(), updatedby_id: user_id },
+          },
+          { skipActivity: true },
+          trx,
+        );
+      });
   }
 
   /**
@@ -384,6 +399,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       teams,
       other_campaign_count: total - newsletters.length - forms.length - teams.length,
       total,
+      delete_refusal: await listDeletionRefusal(this.getRepo().db, { tenant_id, ids: [id] }),
     };
   }
 
@@ -408,27 +424,37 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
     const rowWithUpdatedBy = {
       ...row,
+      ...(row.definition ? { definition: withStoredLabelNames(row.definition) } : {}),
       updatedby_id: auth.user_id,
     };
     const result = await this.update({
       tenant_id: auth.tenant_id,
       id,
       row: rowWithUpdatedBy as OperationDataType<'lists', 'update'>,
+    }).catch((err: unknown) => {
+      // The unique index on the name within the campaign. The same words addList uses.
+      if ((err as { code?: string } | null)?.code === '23505') {
+        throw new ConflictError('A list with this name already exists.');
+      }
+      throw err;
     });
 
     // If the list is dynamic and definition or dynamics was updated, queue a refresh job
     const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
     if (list && list.is_dynamic && (row.definition !== undefined || row.is_dynamic === true)) {
       // Update status to refreshing
-      await this.update({
-        tenant_id: auth.tenant_id,
-        id,
-        row: {
-          status: 'refreshing',
-          updatedby_id: auth.user_id,
-          updated_at: new Date(),
+      await this.update(
+        {
+          tenant_id: auth.tenant_id,
+          id,
+          row: {
+            status: 'refreshing',
+            updatedby_id: auth.user_id,
+            updated_at: new Date(),
+          },
         },
-      });
+        { skipActivity: true },
+      );
 
       await this.relatedRepo.queueListRefreshJob({ tenant_id: auth.tenant_id, list_id: id, user_id: auth.user_id });
     }
@@ -461,12 +487,14 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
    * Deleting a list is a three-table write: its person memberships, its household memberships,
    * and the list row itself. Run unwrapped, a failure between steps left membership rows pointing
    * at a list that no longer exists, or stripped a list's members while leaving the list. One
-   * transaction makes it all-or-nothing.
+   * transaction makes it all-or-nothing. Refused while an unfinished newsletter excludes the list.
    */
   private async deleteListsWithMemberships(tenant_id: string, ids: string[]): Promise<boolean> {
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
+        await assertListsNotExcluded(trx, { tenant_id, ids });
+
         await this.mapListsPersonsRepo.deleteByListIds(trx, tenant_id, ids);
 
         await this.mapListsHouseholdsRepo.deleteByListIds(trx, tenant_id, ids);

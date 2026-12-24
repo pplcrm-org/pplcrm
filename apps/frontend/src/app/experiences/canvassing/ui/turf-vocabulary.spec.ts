@@ -8,9 +8,23 @@ import {
   cutResultMessage,
   poolRefreshResultMessage,
   refreshResultMessage,
+  turfUniverseLine,
   turfWalkedBucket,
   turfWalkedPct,
 } from './turf-vocabulary';
+
+describe('turfUniverseLine', () => {
+  // Item 312 of the browser test: an outing has a doors-per-outing number and no list, like a turf cut from everyone.
+  it('says that the doors of a delivery outing come from the approved requests', () => {
+    expect(turfUniverseLine(null, 25, 'delivery')).toBe('Cut from the approved requests');
+  });
+
+  it('still tells a list, everyone and a turf built by hand apart', () => {
+    expect(turfUniverseLine('Ward 12', 25, 'canvass')).toBe('Cut from Ward 12');
+    expect(turfUniverseLine(null, 25, 'gotv')).toBe('Cut from Everyone — the whole workspace');
+    expect(turfUniverseLine(null, null, 'canvass')).toBe('Built by hand, not from a list');
+  });
+});
 
 /**
  * How far a turf has been walked decides how the coverage map shades it, and once a campaign is
@@ -93,6 +107,19 @@ describe('what a cut and a refresh say afterwards', () => {
     }
     expect(refreshResultMessage('Ward 4', { ...nothing, added: 2, left_out: 1 })).toMatch(
       /2 doors added\..*1 more matching door is in no turf/,
+    );
+  });
+
+  // regress-1
+  it('says that a refresh took waiting requests for doors already on the outing', () => {
+    const nothing = { added: 0, removed: 0, boundary_map_missing: false, left_out: 0 };
+    expect(poolRefreshResultMessage({ ...nothing, requests_joined: 0 })).toContain('Nothing changed');
+    expect(poolRefreshResultMessage({ ...nothing, requests_joined: 1 })).toBe(
+      'Refreshed from the request pool: 1 waiting request joined doors already on this outing. ' +
+        'Deliveries already recorded were kept.',
+    );
+    expect(poolRefreshResultMessage({ ...nothing, boundary_map_missing: true, requests_joined: 2 })).toContain(
+      '2 waiting requests joined doors already on this outing.',
     );
   });
 });

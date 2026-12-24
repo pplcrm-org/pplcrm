@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { effectivePlanKey, planAllowsGeocoding } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
+import { GEOCODE_PRIORITY } from '../jobs/job-claim';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS } from '../jobs/job-errors';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-timeout';
 import { runAcrossTenants } from '../tenant-context';
@@ -39,6 +40,7 @@ function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
     payload: JSON.stringify({ type: 'geocode_household', household_id: householdId, tenant_id: tenantId }),
     run_at: runAt,
     max_attempts: OUTSIDE_SERVICE_MAX_ATTEMPTS,
+    priority: GEOCODE_PRIORITY,
   };
 }
 
@@ -111,10 +113,10 @@ export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<
         WHERE tenant_id = ${tenantId} AND geocoding_status = 'skipped'
         RETURNING id
       )
-      INSERT INTO background_jobs (tenant_id, queue, status, payload, run_at, max_attempts)
+      INSERT INTO background_jobs (tenant_id, queue, status, payload, run_at, max_attempts, priority)
       SELECT ${tenantId}::bigint, 'default', 'pending',
         jsonb_build_object('type', 'geocode_household', 'household_id', id::text, 'tenant_id', ${tenantId}::text),
-        now(), ${OUTSIDE_SERVICE_MAX_ATTEMPTS}
+        now(), ${OUTSIDE_SERVICE_MAX_ATTEMPTS}, ${GEOCODE_PRIORITY}
       FROM queued
       ORDER BY id
     `.execute(trx),

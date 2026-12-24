@@ -276,7 +276,7 @@ describe.each(PROCESS_ZONES)('donation year and period boundaries — process TZ
     const over = await controller.checkEligibility(tenantId, personId, 6000, {});
     expect(over.eligible).toBe(false);
     expect(over.reason).toContain(`during the "${PERIOD_NAME}" period`);
-    expect(over.reason).toContain('Already donated: $50.');
+    expect(over.reason).toContain('Already donated: CA$50.00.');
 
     // $50 + $50 reaches the limit without passing it.
     const atLimit = await controller.checkEligibility(tenantId, personId, 5000, {});
@@ -302,7 +302,7 @@ describe.each(PROCESS_ZONES)('donation year and period boundaries — process TZ
     const sameYear = await controller.checkEligibility(tenantId, personId, 6000, {});
     expect(sameYear.eligible).toBe(false);
     expect(sameYear.reason).toContain('this year');
-    expect(sameYear.reason).toContain('Already donated: $50.');
+    expect(sameYear.reason).toContain('Already donated: CA$50.00.');
 
     // 00:30 on 1 January 2027 in Toronto: a new year, so the 2026 gift no longer counts.
     vi.setSystemTime(new Date('2027-01-01T05:30:00.000Z'));

@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Editor } from '@tiptap/core';
+import { MERGE_FIELD_NAMES } from '@common';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '../../settings/services/settings-service';
@@ -458,6 +459,15 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(resolved).toContain('&lt;script&gt;');
     });
 
+    // mail2-5: Company and Job Title were offered and previewed, and were always blank when sent.
+    it('should offer and preview only the merge fields the server fills in', () => {
+      const names = component['textVariables'].map((v) => v.name);
+      expect(names.filter((name) => !(MERGE_FIELD_NAMES as readonly string[]).includes(name))).toEqual([]);
+      expect(component['getMockVariableValue']('Company')).toBeUndefined();
+      expect(component['getMockVariableValue']('JobTitle')).toBeUndefined();
+      expect(MERGE_FIELD_NAMES.filter((name) => !component['getMockVariableValue'](name))).toEqual([]);
+    });
+
     it('should look up mock variable values case-insensitively', () => {
       expect(component['getMockVariableValue']('firstname')).toBe('John');
       expect(component['getMockVariableValue']('unknownvar')).toBeUndefined();
@@ -562,6 +572,28 @@ describe('VisualNewsletterEditorComponent', () => {
       finish({ ok: true, url: IMAGE_URL });
       await first;
       expect(component['uploadingBlockId']()).toBeNull();
+    });
+
+    // F6:OUT-5. In code view the finished upload replaced HTML typed in the meantime.
+    it('cannot be switched to the HTML view until the upload has ended', async () => {
+      let finish: (value: { ok: true; url: string }) => void = () => undefined;
+      mockImageUploads.upload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const block = component['blocks']()[0] as EmailBlock;
+      const viewHtml = (): HTMLButtonElement | undefined => {
+        fixture.detectChanges();
+        const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+        return buttons.find((b) => b.textContent?.trim() === 'View HTML');
+      };
+      expect(viewHtml()?.disabled).toBe(false);
+
+      const running = component['onImageFileSelected'](block, pick(new File(['x'], 'a.png', { type: 'image/png' })));
+      expect(component.imageUploading()).toBe(true);
+      expect(viewHtml()?.disabled).toBe(true);
+
+      finish({ ok: true, url: IMAGE_URL });
+      await running;
+      expect(component.imageUploading()).toBe(false);
+      expect(viewHtml()?.disabled).toBe(false);
     });
   });
 

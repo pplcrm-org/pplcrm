@@ -120,6 +120,7 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'campaigns.exportCsv',
   'campaigns.getAll',
   'campaigns.getAllWithCounts',
+  'campaigns.getArchivePreview',
   'campaigns.getAreas',
   'campaigns.getById',
   'campaigns.getSwitcherList',

@@ -2,14 +2,29 @@ import { Component, inject, signal, OnInit, linkedSignal, resource, computed, ef
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ActivityService } from '../services/activity.service';
+import { connectionText } from '../connection-text';
+import { isEventTimeField } from '../event-time-fields';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { PcIconNameType } from '@icons/icons.index';
 import { UserService } from '../../../services/user.service';
 import { saveCsvText } from '../../../shared/csv-download';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+
+/** On these rows `metadata.name` is the tag, not the person. */
+const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
+
+/** Ids that are only useful to the database, such as a form's. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** A moment as the database writes it, e.g. 2026-12-23T02:10:02.881Z. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/** Plurals that are not the singular plus "s". */
+const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', company: 'companies' };
 
 @Component({
   selector: 'pc-activity-feed',
@@ -26,6 +41,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 })
 export class ActivityFeed implements OnInit {
   private readonly activitySvc = inject(ActivityService);
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
 
@@ -88,13 +104,15 @@ export class ActivityFeed implements OnInit {
   });
 
   protected readonly isLoading = computed(() => this.activitiesResource.isLoading());
+  protected readonly loadFailed = computed(() => !this.isLoading() && this.activitiesResource.error() !== undefined);
 
   /** Placeholder cards for the first-load skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
 
   constructor() {
     effect(() => {
-      const res = this.activitiesResource.value() as any;
+      // Reading the value of a request that failed throws.
+      const res = this.activitiesResource.hasValue() ? (this.activitiesResource.value() as any) : null;
       if (res) {
         const newRows = res.rows || [];
         if (this.currentOffset() === 0) {
@@ -133,6 +151,11 @@ export class ActivityFeed implements OnInit {
 
   protected refreshFeed() {
     this.refreshTrigger.update((n) => n + 1);
+  }
+
+  /** Send the request that failed again. */
+  protected retry() {
+    this.activitiesResource.reload();
   }
 
   protected loadMore() {
@@ -253,7 +276,14 @@ export class ActivityFeed implements OnInit {
     }
   }
 
+  /** The log stores the form's creator on a public submission, but a visitor sent it. */
+  protected actorName(act: any): string {
+    if (act.metadata?.actor === 'anonymous_visitor') return 'A visitor';
+    return `${act.first_name ?? ''} ${act.last_name ?? ''}`.trim();
+  }
+
   protected getUserInitials(act: any): string {
+    if (act.metadata?.actor === 'anonymous_visitor') return 'V';
     const fn = act.first_name || '';
     const ln = act.last_name || '';
     return `${fn.charAt(0)}${ln.charAt(0)}`.toUpperCase() || '?';
@@ -313,11 +343,15 @@ export class ActivityFeed implements OnInit {
     }
   }
 
-  private formatValue(val: any): string {
+  private formatValue(field: string, val: any): string {
     if (val === null || val === undefined || val === '') return 'none';
+    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
+    if (ISO_MOMENT.test(str) && !Number.isNaN(Date.parse(str))) {
+      return new Date(str).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    }
     if (str.length > 40) {
       return `"${str.substring(0, 40)}..."`;
     }
@@ -341,9 +375,9 @@ export class ActivityFeed implements OnInit {
       case 'export':
         return ' exported ';
       case 'assign':
-        return ' assigned ';
+        return connectionText(meta) ? ' connected ' : ' assigned ';
       case 'unassign':
-        return ' unassigned ';
+        return connectionText(meta) ? ' removed the connection of ' : ' unassigned ';
       case 'close':
         return ' closed ';
       case 'reopen':
@@ -386,7 +420,7 @@ export class ActivityFeed implements OnInit {
           }
           return ' removed the due date on ';
         }
-        if (meta['action'] === 'attach_tag' || meta['action'] === 'attach_issue') {
+        if (/^(bulk_)?attach_(tag|issue)$/.test(meta['action'] ?? '')) {
           return ` attached tag "${meta['name']}" to `;
         }
         if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
@@ -441,30 +475,35 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'volunteer shift ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
 
-    let label: string;
+    const storedId = act.entity_id || meta.id;
+    const id = UUID.test(String(storedId ?? '')) ? null : storedId;
+    let label: string | undefined;
     if (meta.entity_label) {
       label = meta.entity_label;
     } else if (entLower === 'persons' || entLower === 'person' || entLower === 'people') {
-      const name =
-        meta.person_name ||
-        meta.name ||
-        (act.first_name && act.last_name ? `${act.first_name} ${act.last_name}` : null);
-      label = name || 'person #' + (act.entity_id || meta.id);
+      // Never act.first_name / act.last_name: those name the staff member who acted.
+      label = meta.person_name || (TAG_ACTION.test(meta.action ?? '') ? null : meta.name) || (id && 'person #' + id);
     } else if (entLower === 'households' || entLower === 'household') {
-      label = meta.household_name || meta.address || 'household #' + (act.entity_id || meta.id);
+      label = meta.household_name || meta.address || (id && 'household #' + id);
     } else if (entLower === 'companies' || entLower === 'company') {
-      label = meta.company_name || meta.name || 'company #' + (act.entity_id || meta.id);
+      label = meta.company_name || meta.name || (id && 'company #' + id);
     } else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') {
-      label = meta.task_name || meta.name || 'task #' + (act.entity_id || meta.id);
+      label = meta.task_name || meta.name || (id && 'task #' + id);
     } else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') {
-      label = meta.event_name || meta.name || 'event #' + (act.entity_id || meta.id);
+      label = meta.event_name || meta.name || (id && 'event #' + id);
     } else if (entLower === 'teams' || entLower === 'team') {
-      label = meta.team_name || meta.name || 'team #' + (act.entity_id || meta.id);
+      label = meta.team_name || meta.name || (id && 'team #' + id);
     } else if (entLower === 'tags' || entLower === 'tag') {
-      label = meta.tag_name || meta.name || 'tag #' + (act.entity_id || meta.id);
+      label = meta.tag_name || meta.name || (id && 'tag #' + id);
     } else {
-      label = meta.name || meta.subject || meta.title || meta.task_name || '#' + (act.entity_id || meta.id);
+      label = meta.name || meta.subject || meta.title || meta.task_name || (id && '#' + id);
     }
+
+    // One record that is known only by a database id.
+    if (!label && storedId && !id) return `a ${typePrefix.trim() || 'record'}`;
+
+    // A row about many records (bulk delete, bulk tag, import, export) names none of them.
+    if (!label) return this.countOf(typePrefix.trim() || 'record', meta.count ?? act.quantity);
 
     const normLabel = label.trim().toLowerCase();
     const normPrefix = typePrefix.trim().toLowerCase();
@@ -478,8 +517,18 @@ export class ActivityFeed implements OnInit {
     return `${typePrefix}${label}`;
   }
 
+  /** "12 people", or just "people" when the row does not say how many. */
+  private countOf(singular: string, count: unknown): string {
+    const total = count == null ? NaN : Number(count);
+    if (total === 1) return `1 ${singular}`;
+    const plural = IRREGULAR_PLURALS[singular] ?? `${singular}s`;
+    return Number.isFinite(total) ? `${total.toLocaleString()} ${plural}` : plural;
+  }
+
   protected getActivitySuffix(act: any): string {
     const meta = act.metadata ?? {};
+    const connection = connectionText(meta);
+    if (connection) return ` to ${connection}`;
     if (act.activity === 'assign') {
       const assignee = meta['assigned_to_name'] ?? meta['person_name'] ?? 'someone';
       return ` to ${assignee}`;
@@ -491,8 +540,8 @@ export class ActivityFeed implements OnInit {
         for (const key of keys) {
           const change = meta.changes[key];
           const fieldName = key.replace(/_/g, ' ');
-          const fromVal = this.formatValue(change.from);
-          const toVal = this.formatValue(change.to);
+          const fromVal = this.formatValue(key, change.from);
+          const toVal = this.formatValue(key, change.to);
           parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
         }
         return ` (changed ${parts.join(', ')})`;
@@ -526,11 +575,11 @@ export class ActivityFeed implements OnInit {
         return { path: `/tasks/${id}`, label: undefined };
       case 'volunteer_events':
       case 'volunteer_event':
+        return { path: `/events/shifts/${id}`, label: undefined };
       case 'volunteer_shifts':
-      case 'volunteer_shift': {
-        const eventId = metadata.event_id || id;
-        return { path: `/events/${eventId}`, label: undefined };
-      }
+      case 'volunteer_shift':
+        // A shift has no page of its own, and `id` here is the shift: link only when the row names its event.
+        return metadata.event_id ? { path: `/events/shifts/${metadata.event_id}`, label: undefined } : null;
       case 'newsletter':
       case 'newsletters':
         return { path: `/newsletters/${id}`, label: undefined };

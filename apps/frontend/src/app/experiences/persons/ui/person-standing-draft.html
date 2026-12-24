@@ -18,7 +18,7 @@
         [disabled]="readonlyContext()"
         (change)="onSupportChange($event)"
       >
-        <option value="" i18n>Unknown (never asked)</option>
+        <option value="" i18n>Never asked</option>
         @for (level of supportLevels; track level) {
         <option [value]="level">{{ supportLabels[level] }}</option>
         }

@@ -14,7 +14,8 @@ export class TaskCommentsController extends BaseController<'task_comments', Task
   }
 
   public override async add(row: OperationDataType<'task_comments', 'insert'>, trx?: Transaction<Models>) {
-    const comment = await super.add(row, trx);
+    // Not super.add: it would also log a "create" row without a name, next to the task's own line below.
+    const comment = await this.getRepo().add({ row }, trx);
     if (comment && row.comment && row.task_id && row.tenant_id) {
       const actorId = row.createdby_id || row.author_id || '';
       if (actorId) {
@@ -48,7 +49,10 @@ export class TaskCommentsController extends BaseController<'task_comments', Task
     return comment;
   }
 
+  /** The comment and the job for the people it names are stored together or not at all. */
   public async addComment(row: OperationDataType<'task_comments', 'insert'>) {
-    return this.add(row);
+    return this.getRepo()
+      .transaction()
+      .execute((trx) => this.add(row, trx));
   }
 }

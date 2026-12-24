@@ -11,10 +11,20 @@ import type {
 } from '../../../../../../libs/common/src';
 import { ExportsRepo } from '../exports/repositories/exports.repo';
 import { assertMayReadHistory } from './activity-access';
+import { ActivityRelatedRecordsRepo, type SurveyRef } from './repositories/activity-related-records.repo';
 import { ActivityRepo } from './repositories/activity.repo';
+
+/** The phone result behind a log entry about a door survey; undefined for every other entry. */
+function surveyRef(metadata: unknown): SurveyRef | undefined {
+  if (typeof metadata !== 'object' || metadata === null) return undefined;
+  if (!('op_id' in metadata) || typeof metadata.op_id !== 'string') return undefined;
+  if (!('turf_id' in metadata) || typeof metadata.turf_id !== 'string') return undefined;
+  return { op_id: metadata.op_id, turf_id: metadata.turf_id };
+}
 
 export class ActivityController extends BaseController<'user_activity', UserActivityRepo> {
   private readonly activityRepo = new ActivityRepo();
+  private readonly relatedRecords = new ActivityRelatedRecordsRepo();
 
   constructor() {
     super(new UserActivityRepo());
@@ -31,7 +41,19 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     options?: { startRow?: number; endRow?: number },
   ) {
     await assertMayReadHistory(this.getRepo().db, { tenant_id, entity, entityId });
-    return this.getRepo().getForEntity(tenant_id, entity, entityId, options);
+    const page = await this.getRepo().getForEntity(tenant_id, entity, entityId, options);
+
+    // A door survey's note and issues stay on the knock, not in the log: people and households are
+    // shared between campaigns, and the read below leaves out what another campaign's volunteers wrote.
+    const answers = await this.relatedRecords.getSurveyAnswersByOp({
+      tenant_id,
+      surveys: page.rows.flatMap((row) => surveyRef(row.metadata) ?? []),
+    });
+    const rows = page.rows.map((row) => ({
+      ...row,
+      door_survey: answers.get(surveyRef(row.metadata)?.op_id ?? '') ?? null,
+    }));
+    return { ...page, rows };
   }
 
   /**
@@ -106,23 +128,13 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     ];
 
     const exportsRepo = new ExportsRepo();
-    const exportRecord = await exportsRepo.create({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entity: 'user_activity',
-      file_name: fileName,
-      columns,
-    });
-
-    const exportId = String(exportRecord.id);
-
-    await this.activityRepo.enqueueActivityExportJob({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      export_id: exportId,
-      options: restOptions,
-      columns,
-      file_name: fileName,
+    const owner = { tenant_id: auth.tenant_id, user_id: auth.user_id, file_name: fileName, columns };
+    await exportsRepo.db.transaction().execute(async (trx) => {
+      const record = await exportsRepo.create({ ...owner, entity: 'user_activity' }, trx);
+      await this.activityRepo.enqueueActivityExportJob(
+        { ...owner, export_id: String(record.id), options: restOptions },
+        trx,
+      );
     });
 
     return {

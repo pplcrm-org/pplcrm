@@ -1,9 +1,12 @@
 import type { Provider } from '@angular/core';
 import { InjectionToken } from '@angular/core';
+import type { RecordKind } from '@frontend/services/record-lists.service';
 import type { BaseDialogOptions } from '@frontend/services/shared-dialog.service';
 import type { QueueExportInputType } from '../../../../../../../libs/common/src';
 
 export interface DataGridConfig {
+  /** The kind of record in the rows, so that lists of other kinds are reloaded after a delete or a merge. */
+  recordKind?: RecordKind;
   filterToolPanelId: string;
   messages: {
     noDeletePermission: string;
@@ -37,6 +40,10 @@ export interface DataGridConfig {
     /** Noun used in selection & bulk-bar copy, e.g. "person"/"people". Defaults to row/rows. */
     entityNoun?: string;
     entityNounPlural?: string;
+
+    /** Replace the default empty text, for a list whose archive button splits it in two. */
+    empty?: { title: string; hint: string };
+    archiveEmpty?: { title: string; hint: string };
   };
   pageSize: number;
 }

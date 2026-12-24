@@ -1,6 +1,19 @@
 import type { Insertable, Selectable, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { workspaceCurrencySql } from '../../../lib/workspace-currency';
+
+/** Stripe still charges a gift with one of these. It stops trying at 'unpaid', and 'cancelled' is final. */
+const CHARGED_STATUSES = ['active', 'past_due'];
+
+/** A monthly gift that Stripe is still charging, as the contribution limit counts it. */
+export interface ChargedMonthlyGift {
+  id: string;
+  monthly_amount: number;
+  status: string;
+  next_billing_date: Date | null;
+  last_paid_at: Date | null;
+}
 
 export class DonationPledgesRepo extends BaseRepository<'donation_pledges'> {
   constructor() {
@@ -23,6 +36,7 @@ export class DonationPledgesRepo extends BaseRepository<'donation_pledges'> {
         'donation_pledges.stripe_subscription_id',
         'donation_pledges.stripe_customer_id',
         'donation_pledges.monthly_amount',
+        'donation_pledges.currency',
         'donation_pledges.status',
         'donation_pledges.started_at',
         'donation_pledges.cancelled_at',
@@ -55,19 +69,49 @@ export class DonationPledgesRepo extends BaseRepository<'donation_pledges'> {
   }
 
   /**
-   * Sum of monthly_amount for all active pledges for a person.
-   * Used for conservative limit enforcement: counts committed future payments.
+   * The monthly gifts of one person to one campaign that Stripe is still charging, in the workspace
+   * currency. The contribution limit counts their payments to come. Like the totals it is compared with,
+   * this has no campaign pin.
    */
-  public async getActivePledgeMonthlyTotal(tenantId: string, personId: string): Promise<number> {
-    const result = await this.db
+  public async listChargedForLimit(
+    tenantId: string,
+    personId: string,
+    campaignId: string,
+  ): Promise<ChargedMonthlyGift[]> {
+    return this.db
       .selectFrom('donation_pledges')
-      .select(({ fn }) => [fn.sum<string | number>('monthly_amount').as('total')])
+      .select((eb) => [
+        'id',
+        'monthly_amount',
+        'status',
+        'next_billing_date',
+        // Refunded payments too: they were taken, so they are not still to come.
+        eb
+          .selectFrom('donations')
+          .select((gift) => gift.fn.max('donations.created_at').as('last_paid_at'))
+          .where('donations.tenant_id', '=', tenantId)
+          .whereRef('donations.pledge_id', '=', 'donation_pledges.id')
+          .as('last_paid_at'),
+      ])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
+      .where('campaign_id', '=', campaignId)
+      .where('status', 'in', CHARGED_STATUSES)
+      .where('currency', '=', workspaceCurrencySql(tenantId))
+      .execute();
+  }
 
-    return Number(result?.total || 0);
+  /** Whether the workspace has a monthly gift in its own currency, in any status, besides `exceptIds`. */
+  public async hasAnyInWorkspaceCurrency(tenantId: string, exceptIds: string[]): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('donation_pledges')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('currency', '=', workspaceCurrencySql(tenantId))
+      .$if(exceptIds.length > 0, (qb) => qb.where('id', 'not in', exceptIds))
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** One pledge by id, without the campaign pin that `getOneById` applies. */

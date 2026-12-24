@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import { PersonsService } from '../persons/services/persons.service';
 import type { IAuthKeyPayload } from '@common';
+import { PHONE_MAX_LENGTH } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { checkRateLimit } from '../../lib/rate-limiter';
@@ -50,8 +51,8 @@ const upsertPersonSchema = z.object({
   email: z.string().email('Valid email required for person matching').max(255),
   first_name: z.string().trim().max(100).optional(),
   last_name: z.string().trim().max(100).optional(),
-  mobile: z.string().trim().max(30).optional(),
-  home_phone: z.string().trim().max(30).optional(),
+  mobile: z.string().trim().max(PHONE_MAX_LENGTH).optional(),
+  home_phone: z.string().trim().max(PHONE_MAX_LENGTH).optional(),
   notes: z.string().trim().max(10000).optional(),
   linkedin: z.string().trim().max(255).optional(),
   twitter: z.string().trim().max(255).optional(),
@@ -79,6 +80,8 @@ async function resolveAuth(tenantId: string, db: Kysely<Models>): Promise<IAuthK
     .select(['id', 'first_name', 'last_name', 'role'])
     .where('tenant_id', '=', tenantId)
     .where('role', 'in', ['owner', 'admin'])
+    .where('deleted_at', 'is', null)
+    .where('deactivated_at', 'is', null)
     .orderBy('id', 'asc')
     .limit(1)
     .executeTakeFirst();
@@ -168,10 +171,12 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
       if (existing) {
         const result = await personsService.updatePerson(String(existing.id), { email, ...fields }, auth);
-        return reply.code(200).send({ action: 'updated', person: result });
+        // Someone can delete the person between the search and the update.
+        if (!result) return reply.code(404).send({ error: 'No person found with that email' });
+        return reply.code(200).send({ action: 'updated', person: pickPersonFields(result) });
       } else {
         const result = await personsService.addPerson({ email, ...fields }, auth);
-        return reply.code(201).send({ action: 'created', person: result });
+        return reply.code(201).send({ action: 'created', person: pickPersonFields(result) });
       }
     } catch (err) {
       logger.error({ err: err instanceof Error ? err.message : String(err) }, '[Zapier Inbound] /persons/upsert error');

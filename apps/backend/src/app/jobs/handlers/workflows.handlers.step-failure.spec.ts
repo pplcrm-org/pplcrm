@@ -11,6 +11,7 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import { withCounter } from '../../lib/test-utils/query-counter';
 import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import * as sendGuards from '../../modules/newsletters/send-guards';
@@ -29,8 +30,10 @@ import { handleProcessDripWorkflows } from './workflows.handlers';
  * so the handler gets a stand-in whose `transaction()` opens a savepoint in the test transaction
  * instead — a rollback of that savepoint behaves like the real per-enrollment rollback.
  */
+useExclusiveDbLock(DB_TEST_LOCKS.DUE_ENROLLMENTS);
+
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
-/** No authusers or tags row has this id: a notification addressed to it violates the foreign key, and a tag step pointing at it finds no tag. */
+/** No authusers or tags row has this id. */
 const MISSING_ID = '987654321987654321';
 
 function asHandlerDb(trx: Transaction<Models>): Kysely<Models> {
@@ -153,8 +156,8 @@ async function seed(
     })
     .execute();
   const steps: SeedStep[] = customSteps ?? [
-    // 1: violates fk_notifications_user — a SQL error that aborts the transaction.
-    { kind: 'notify_team', config: { notify_user_id: MISSING_ID } },
+    // 1: not a number, so the lookup of the user is a SQL error that aborts the transaction.
+    { kind: 'notify_team', config: { notify_user_id: 'not-an-id' } },
     // 2: the configured tag was deleted — skipped, never an insert into map_peoples_tags.
     { kind: 'add_tag', config: { tag_id: MISSING_ID } },
     // 3: an ordinary step that must still run after the two above.
@@ -450,5 +453,152 @@ describe('handleProcessDripWorkflows — a workspace that cannot send right now'
     const statuses = (await enrollmentsOf(seeded.tenantId)).map((e) => e.status).sort();
     expect(statuses).toEqual(['active', 'completed', 'completed', 'completed']);
     expect((await enrollmentsOf(other.tenantId)).map((e) => e.status)).toEqual(['completed']);
+  });
+});
+
+describe('handleProcessDripWorkflows — a notification step', () => {
+  const ctx = useTestTransaction();
+
+  /** Runs a notify_team step addressed to `notifyUserId`, given the seeded tenant's owner id. */
+  async function runNotifyStep(
+    pickUser: (ownerId: string, otherTenantUserId: string) => string,
+    { deactivated = false } = {},
+  ) {
+    const other = await seed(ctx.trx, []);
+    const { tenantId, workflowId } = await seed(ctx.trx, [{ kind: 'notify_team', config: {} }]);
+    const ownerOf = async (id: string): Promise<string> => {
+      const row = await ctx.trx
+        .selectFrom('authusers')
+        .select('id')
+        .where('tenant_id', '=', id)
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const target = pickUser(await ownerOf(tenantId), await ownerOf(other.tenantId));
+    if (deactivated) {
+      await ctx.trx
+        .updateTable('authusers')
+        .set({ deactivated_at: new Date() })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', target)
+        .execute();
+    }
+    await ctx.trx
+      .updateTable('workflow_steps')
+      .set({ config: JSON.stringify({ notify_user_id: target }) })
+      .where('tenant_id', '=', tenantId)
+      .where('workflow_id', '=', workflowId)
+      .execute();
+
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+
+    const notified = await ctx.trx
+      .selectFrom('notifications')
+      .select('user_id')
+      .where('user_id', '=', target)
+      .execute();
+    const run = await ctx.trx
+      .selectFrom('workflow_runs')
+      .select(['status', 'error'])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirstOrThrow();
+    return { notified, run };
+  }
+
+  // Sweep finding frontend-a-1: the id was inserted without checking whose user it is.
+  it('does not notify a user of another workspace, and says who to choose', async () => {
+    const { notified, run } = await runNotifyStep((_owner, otherTenantUser) => otherTenantUser);
+    expect(notified).toHaveLength(0);
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/person to notify is no longer/);
+  });
+
+  it('does not notify a deactivated user, who cannot sign in to read it', async () => {
+    const { notified, run } = await runNotifyStep((owner) => owner, { deactivated: true });
+    expect(notified).toHaveLength(0);
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/person to notify is no longer/);
+  });
+
+  it('notifies a user of the same workspace', async () => {
+    const { notified, run } = await runNotifyStep((owner) => owner);
+    expect(notified).toHaveLength(1);
+    expect(run.status).toBe('success');
+  });
+});
+
+// Sweep finding mail-jobs-5: editing the steps renumbers them, but not the runs already recorded.
+describe('handleProcessDripWorkflows — an email that depends on the previous one', () => {
+  const ctx = useTestTransaction();
+
+  beforeEach(() => {
+    vi.spyOn(NewsletterPreflightService.prototype, 'automationEmailProblem').mockResolvedValue(null);
+    vi.spyOn(sendGuards, 'hasVerifiedSendingDomain').mockResolvedValue(true);
+    vi.spyOn(sendGuards, 'needsPhoneVerification').mockReturnValue(false);
+    vi.spyOn(sendGuards, 'remainingSendAllowance').mockResolvedValue(100);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The contact is at step 3, an email with `condition`; `earlier` are the emails they received, oldest first. */
+  async function runConditionedEmail(
+    condition: string,
+    earlier: { step_number: number; opened: boolean }[],
+  ): Promise<{ status: string; jobs: number }> {
+    const { tenantId, workflowId, enrollmentId } = await seed(ctx.trx, [
+      { kind: 'wait', config: {} },
+      { kind: 'wait', config: {} },
+      { kind: 'send_email', config: { send_condition: condition }, subject: 'Again', html_content: '<p>Hello.</p>' },
+    ]);
+    for (const email of earlier) {
+      await ctx.trx
+        .insertInto('workflow_runs')
+        .values({
+          tenant_id: tenantId,
+          workflow_id: workflowId,
+          enrollment_id: enrollmentId,
+          step_number: email.step_number,
+          step_kind: 'send_email',
+          status: 'success',
+          opened_at: email.opened ? new Date() : null,
+        })
+        .execute();
+    }
+    await ctx.trx
+      .updateTable('workflow_enrollments')
+      .set({ current_step_number: 3 })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+
+    const run = await ctx.trx
+      .selectFrom('workflow_runs')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id', 'desc')
+      .executeTakeFirstOrThrow();
+    const jobs = await ctx.trx
+      .selectFrom('background_jobs')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where(sql`payload->>'type'`, '=', 'send-automation-email')
+      .execute();
+    return { status: run.status, jobs: jobs.length };
+  }
+
+  it('uses an earlier email whose recorded step number is no longer below this step', async () => {
+    const opened = [{ step_number: 3, opened: true }];
+    expect(await runConditionedEmail('previous_not_opened', opened)).toEqual({ status: 'skipped', jobs: 0 });
+    expect(await runConditionedEmail('previous_opened', opened)).toEqual({ status: 'pending', jobs: 1 });
+  });
+
+  it('uses the most recently sent of several earlier emails, whatever their step numbers', async () => {
+    const earlier = [
+      { step_number: 2, opened: false },
+      { step_number: 1, opened: true },
+    ];
+    expect(await runConditionedEmail('previous_not_opened', earlier)).toEqual({ status: 'skipped', jobs: 0 });
   });
 });

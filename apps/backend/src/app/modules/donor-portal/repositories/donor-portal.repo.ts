@@ -1,4 +1,5 @@
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -11,7 +12,7 @@ export type PortalPledgeRow = Selectable<Models['donation_pledges']>;
 /** A household's address columns, as the donor page reads and compares them. */
 export type PortalHouseholdAddress = Columns<
   'households',
-  'street_num' | 'street1' | 'apt' | 'city' | 'state' | 'zip' | 'country'
+  'street_num' | 'street1' | 'street2' | 'apt' | 'city' | 'state' | 'zip' | 'country'
 >;
 
 /**
@@ -225,11 +226,14 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
     tenantId: string,
     personId: string,
   ): Promise<
-    Columns<'donations', 'id' | 'amount' | 'refunded_amount' | 'method' | 'status' | 'created_at' | 'refunded_at'>[]
+    Columns<
+      'donations',
+      'id' | 'amount' | 'refunded_amount' | 'currency' | 'method' | 'status' | 'created_at' | 'refunded_at'
+    >[]
   > {
     return this.db
       .selectFrom('donations')
-      .select(['id', 'amount', 'refunded_amount', 'method', 'status', 'created_at', 'refunded_at'])
+      .select(['id', 'amount', 'refunded_amount', 'currency', 'method', 'status', 'created_at', 'refunded_at'])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .orderBy('created_at', 'desc')
@@ -325,15 +329,15 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .executeTakeFirst();
   }
 
-  /** Read a pledge's monthly amount and lock its row until the transaction ends. Throws if absent. */
-  public lockPledgeMonthlyAmount(
+  /** Read a pledge's status and monthly amount and lock its row until the transaction ends. Throws if absent. */
+  public lockPledgeStatusAndAmount(
     tenantId: string,
     pledgeId: string,
     trx: Transaction<Models>,
-  ): Promise<Columns<'donation_pledges', 'monthly_amount'>> {
+  ): Promise<Columns<'donation_pledges', 'status' | 'monthly_amount'>> {
     return trx
       .selectFrom('donation_pledges')
-      .select('monthly_amount')
+      .select(['status', 'monthly_amount'])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', pledgeId)
       .forUpdate()
@@ -389,7 +393,7 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
   public findHouseholdAddress(tenantId: string, householdId: string): Promise<PortalHouseholdAddress | undefined> {
     return this.db
       .selectFrom('households')
-      .select(['street_num', 'street1', 'apt', 'city', 'state', 'zip', 'country'])
+      .select(['street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', householdId)
       .executeTakeFirst();
@@ -446,12 +450,11 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
   }
 
   /** Unsubscribe, unless already unsubscribed. Returns the number of rows changed. */
-  public async markSubscriptionUnsubscribed(input: {
-    tenant_id: string;
-    campaign_id: string;
-    person_id: string;
-  }): Promise<number> {
-    const result = await this.db
+  public async markSubscriptionUnsubscribed(
+    input: { tenant_id: string; campaign_id: string; person_id: string },
+    trx: Transaction<Models>,
+  ): Promise<number> {
+    const result = await trx
       .updateTable('campaign_subscriptions')
       .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
       .where('tenant_id', '=', input.tenant_id)
@@ -462,12 +465,12 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
     return Number(result.numUpdatedRows);
   }
 
-  public async markSubscriptionSubscribedFromPortal(input: {
-    tenant_id: string;
-    campaign_id: string;
-    person_id: string;
-  }): Promise<void> {
-    await this.db
+  /** Subscribe, unless already subscribed: that keeps the record of the first consent. Returns the number of rows changed. */
+  public async markSubscriptionSubscribedFromPortal(
+    input: { tenant_id: string; campaign_id: string; person_id: string },
+    trx: Transaction<Models>,
+  ): Promise<number> {
+    const result = await trx
       .updateTable('campaign_subscriptions')
       .set({
         status: 'subscribed',
@@ -478,12 +481,17 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .where('tenant_id', '=', input.tenant_id)
       .where('campaign_id', '=', input.campaign_id)
       .where('person_id', '=', input.person_id)
-      .execute();
+      .where('status', '!=', 'subscribed')
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows);
   }
 
   // ── Yard signs ──────────────────────────────────────────────────────────────
 
-  /** The household's most recent yard-sign request that is new, approved or delivered. */
+  /**
+   * The household's open yard-sign request, or else its newest delivered one. After two households are
+   * merged, the delivered one can be newer than the open one.
+   */
   public findLatestYardSignRequest(
     tenantId: string,
     householdId: string,
@@ -497,6 +505,7 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
         // The donor page's control is a yard sign; a flyer request is a different task.
         .where('purpose', '=', 'yard_sign')
         .where('status', 'in', ['new', 'approved', 'delivered'])
+        .orderBy(sql<boolean>`status IN ('new', 'approved')`, 'desc')
         .orderBy('created_at', 'desc')
         .executeTakeFirst()
     );

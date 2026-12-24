@@ -24,6 +24,9 @@ import { compileTemplateHtml, compileTemplatePlainText } from './newsletter-temp
  */
 const AUDIENCE_PICKER_LIMIT = 1000;
 
+/** For the calls whose failure the wizard shows itself. */
+const QUIET = { skipErrorHandler: true };
+
 /**
  * The state of one open newsletter wizard that more than one of its parts reads or writes: the
  * payload being composed, whether it has unsaved changes, which template it started from, the
@@ -66,7 +69,14 @@ export class NewsletterComposeState {
 
   // --- Audience: the lists and tags to choose from, and what is chosen ------
 
-  public readonly availableLists = signal<Array<{ id: string; name: string; size: number }>>([]);
+  /** Every loaded list, also those of households, so that one chosen earlier still shows its name. */
+  private readonly allLists = signal<Array<{ id: string; name: string; size: number; object: string }>>([]);
+  /** The lists on offer. Not those of households: a newsletter goes to people only. */
+  public readonly availableLists = computed(() =>
+    this.allLists()
+      .filter((list) => list.object !== 'households')
+      .map(({ id, name, size }) => ({ id, name, size })),
+  );
   public readonly availableTags = signal<Array<{ id: string; name: string; usage: number }>>([]);
   public readonly excludeListIds = computed(() => this.payload().excludeLists);
   public readonly excludeTagsList = computed(() => this.payload().excludeTags);
@@ -142,21 +152,22 @@ export class NewsletterComposeState {
   }
 
   public listName(id: string): string {
-    return this.availableLists().find((list) => list.id === id)?.name ?? 'List';
+    return this.allLists().find((list) => list.id === id)?.name ?? 'List';
   }
 
   /** Loads the lists the audience pickers offer. A failure shows a toast and leaves the list empty. */
   public async loadLists(): Promise<void> {
     this.loadingLists.set(true);
     try {
-      const result = await this.listsSvc.getAll({ limit: AUDIENCE_PICKER_LIMIT, startRow: 0 });
+      const result = await this.listsSvc.getAll({ limit: AUDIENCE_PICKER_LIMIT, startRow: 0 }, QUIET);
       const rows = Array.isArray(result?.rows) ? result.rows : [];
-      this.availableLists.set(
+      this.allLists.set(
         rows
           .filter((row: { id?: unknown; name?: unknown }) => row?.id && row?.name)
           .map((row: Record<string, unknown>) => ({
             id: String(row['id']),
             name: String(row['name']),
+            object: String(row['object'] ?? ''),
             size:
               Number(row['list_size'] ?? row['people_count'] ?? row['household_count'] ?? row['member_count'] ?? 0) ||
               0,
@@ -173,14 +184,18 @@ export class NewsletterComposeState {
   public async loadTags(): Promise<void> {
     this.loadingTags.set(true);
     try {
-      const result = await this.tagsSvc.getAll({ limit: AUDIENCE_PICKER_LIMIT, startRow: 0 });
+      const result = await this.tagsSvc.getAll({ limit: AUDIENCE_PICKER_LIMIT, startRow: 0 }, QUIET);
       const rows = Array.isArray((result as { rows?: unknown })?.rows) ? (result as { rows: unknown[] }).rows : [];
+      const labels = rows
+        .filter(
+          (row): row is Record<string, unknown> => !!row && typeof row === 'object' && 'id' in row && 'name' in row,
+        )
+        .filter((row) => row['id'] && row['name']);
+      const tagNames = new Set(labels.filter((row) => row['type'] !== 'issue').map((row) => String(row['name'])));
       this.availableTags.set(
-        rows
-          .filter(
-            (row): row is Record<string, unknown> => !!row && typeof row === 'object' && 'id' in row && 'name' in row,
-          )
-          .filter((row) => row['id'] && row['name'])
+        labels
+          // A newsletter saves names only. When a tag and an issue have the same name, it means the tag.
+          .filter((row) => row['type'] !== 'issue' || !tagNames.has(String(row['name'])))
           .map((row) => ({
             id: String(row['id']),
             name: String(row['name']),

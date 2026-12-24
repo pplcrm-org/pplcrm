@@ -8,6 +8,10 @@ export class SearchService {
   // Source raw search term
   private readonly _rawSearch = signal<string>('');
 
+  private readonly _typedText = signal<string>('');
+  /** The search as the user typed it, for the search box. Empty when no search is applied. */
+  public readonly typedText = this._typedText.asReadonly();
+
   /**
    * How many mounted DataGrids are consuming the term right now. The navbar reads
    * this to decide what ⌘K means on the current page: a grid is listening → the box
@@ -54,6 +58,7 @@ export class SearchService {
   }
 
   public clearSearch(): void {
+    this._typedText.set('');
     if (this._rawSearch() !== '') {
       this._rawSearch.set('');
       this.searchSignal.set('');
@@ -61,6 +66,7 @@ export class SearchService {
   }
 
   public doSearch(value: string): void {
+    this._typedText.set(value);
     const norm = this.normalize(value);
     if (norm !== this._rawSearch()) {
       this._rawSearch.set(norm);
@@ -72,6 +78,7 @@ export class SearchService {
   }
 
   public doSearchImmediate(value: string): void {
+    this._typedText.set(value);
     const norm = this.normalize(value);
     if (norm !== this._rawSearch()) {
       this._rawSearch.set(norm);

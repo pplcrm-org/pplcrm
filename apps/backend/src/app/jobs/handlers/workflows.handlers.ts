@@ -7,11 +7,13 @@ import {
   getPlanDef,
   parseDateArrivesConfig,
   planAllowsFeature,
+  lapsedSupporterDays,
 } from '@common';
 import type { IAuthKeyPayload, WorkflowExitCondition, WorkflowMessageClass, WorkflowSendCondition } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
@@ -132,22 +134,43 @@ async function postponeDueEmailSteps(db: Kysely<Models>, tenantId: string, dueBy
       .limit(POSTPONE_CHUNK_SIZE)
       .execute();
     if (due.length === 0) return postponed;
-    const result = await db
-      .updateTable('workflow_enrollments')
-      .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
-      .where('tenant_id', '=', tenantId)
-      .where(
-        'id',
-        'in',
-        due.map((row) => row.id),
-      )
-      // Checked again: another process may have moved or finished one since it was read.
-      .where('status', '=', 'active')
-      .where('next_run_at', '<=', dueBy)
-      .executeTakeFirst();
-    postponed += Number(result.numUpdatedRows);
+    const dueIds = due.map((row) => row.id);
+    postponed += await db.transaction().execute(async (trx) => {
+      // Locked in id order, as a save of the steps locks them, so the two cannot block each other.
+      await trx
+        .selectFrom('workflow_enrollments')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', dueIds)
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const result = await trx
+        .updateTable('workflow_enrollments')
+        .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', dueIds)
+        // Checked again: another process may have moved or finished one since it was read.
+        .where('status', '=', 'active')
+        .where('next_run_at', '<=', dueBy)
+        .executeTakeFirst();
+      return Number(result.numUpdatedRows);
+    });
     if (due.length < POSTPONE_CHUNK_SIZE) return postponed;
   }
+}
+
+/**
+ * Whether a workspace's automations run now: its plan includes them, and it is not an unpaid
+ * workspace in demo mode. A paying customer who has not yet removed the demo data is a real customer
+ * whose automations must keep running — the same paid exemption the contact-mail guard applies
+ * (REVIEW7 C3).
+ */
+function automationsRunFor(
+  tenant: Pick<Selectable<Models['tenants']>, 'subscription_plan' | 'demo_mode_at'> | undefined,
+): boolean {
+  const paid = getPlanDef(tenant?.subscription_plan)?.purchasable === true;
+  return planAllowsFeature(tenant?.subscription_plan, 'automations') && (paid || tenant?.demo_mode_at == null);
 }
 
 // Guard against a malformed sequence (e.g. an accidental cycle of zero-delay steps) monopolising
@@ -206,13 +229,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
           .select(['subscription_plan', 'demo_mode_at'])
           .where('id', '=', tenantId)
           .executeTakeFirst();
-        // Demo mode defers drips only for UNPAID workspaces: a paying customer who has not yet
-        // removed the demo data is a real customer whose automations must keep running — the
-        // same paid exemption the contact-mail guard applies (REVIEW7 C3).
-        const storedPlanPaid = getPlanDef(tenantRow?.subscription_plan)?.purchasable === true;
-        automationsAllowed =
-          planAllowsFeature(tenantRow?.subscription_plan, 'automations') &&
-          (storedPlanPaid || tenantRow?.demo_mode_at == null);
+        automationsAllowed = automationsRunFor(tenantRow);
         automationsAllowedByTenant.set(tenantId, automationsAllowed);
         if (!automationsAllowed) {
           logger.info(
@@ -240,6 +257,16 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
 
       let sendingBlocked = false;
       await db.transaction().execute(async (trx) => {
+        // Before the enrollment, in the order replaceSteps takes its locks. A save of the steps
+        // renumbers them and moves the enrollments; this job must run entirely before or after it.
+        const workflow = await trx
+          .selectFrom('workflows')
+          .select(['id', 'name', 'status', 'createdby_id', 'exit_conditions', 'message_class'])
+          .where('tenant_id', '=', enrollment.tenant_id)
+          .where('id', '=', enrollment.workflow_id)
+          .forShare()
+          .executeTakeFirst();
+
         const lockedEnrollment = await trx
           .selectFrom('workflow_enrollments')
           .selectAll()
@@ -252,13 +279,6 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
           .executeTakeFirst();
 
         if (!lockedEnrollment) return;
-
-        const workflow = await trx
-          .selectFrom('workflows')
-          .select(['id', 'name', 'status', 'createdby_id', 'exit_conditions', 'message_class'])
-          .where('tenant_id', '=', lockedEnrollment.tenant_id)
-          .where('id', '=', lockedEnrollment.workflow_id)
-          .executeTakeFirst();
 
         // Workflow gone, or paused → do not run. Push the enrollment forward so a paused
         // automation doesn't hot-loop the batch; it resumes cleanly when un-paused.
@@ -487,20 +507,23 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   await scheduleNextRun(db, 'process_drip_workflows', delayMs);
 }
 
-const LAPSED_DEFAULT_DAYS = 90;
-const LAPSED_MIN_DAYS = 7;
 const MAX_LAPSED_ENROLLMENTS_PER_RUN = 500;
+/** How many quiet people are read at a time while their conditions are checked. */
+const LAPSED_SCAN_PAGE_SIZE = 500;
 
 /**
  * Daily scan behind the `supporter_lapsed` trigger ("Supporter goes quiet"). For each active
  * workflow on that trigger, find subscribed people whose consent predates the workflow's
  * inactivity window (trigger_event_id, days; default 90) and who have no opens/clicks inside
- * it, then enroll them through the normal trigger path (conditions respected).
+ * it, then enroll those who meet the workflow's conditions, in that workflow only. Going through
+ * `triggerWorkflow` instead would enroll them in every other workflow on this trigger too, without
+ * the re-enrollment check below, which looks at the scanned workflow.
  *
  * Re-enrollment hygiene: `enrollPerson` only blocks people with an ACTIVE enrollment, so a
  * completed win-back sequence would otherwise re-enroll the same person every day. Anyone
  * enrolled in this workflow within the last 2×N days is excluded — a person gets at most one
- * win-back per two windows. First activation on a big stale list is capped at 500 enrollments
+ * win-back per two windows. People who fail the conditions leave no such record, so the scan reads
+ * past them in id order instead of stopping at a fixed number of candidates. First activation on a big stale list is capped at 500 enrollments
  * per workflow per day (the sends are additionally metered by the tenant's caps).
  */
 export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<void> {
@@ -510,7 +533,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
   // eslint-disable-next-line local/no-unscoped-db-query
   const lapsedWorkflows = await db
     .selectFrom('workflows')
-    .select(['id', 'tenant_id', 'trigger_event_id'])
+    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions'])
     .where('trigger_type', '=', 'supporter_lapsed')
     .where('status', '=', 'active')
     .execute();
@@ -522,14 +545,30 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
     for (const wf of lapsedWorkflows) {
       const tenantId = String(wf.tenant_id);
       const workflowId = String(wf.id);
-      const days = Math.max(LAPSED_MIN_DAYS, parseInt(wf.trigger_event_id ?? '', 10) || LAPSED_DEFAULT_DAYS);
+      const days = lapsedSupporterDays(wf.trigger_event_id);
       const cutoff = new Date(now.getTime() - days * DAY_MS);
       const dedupeCutoff = new Date(now.getTime() - 2 * days * DAY_MS);
 
       try {
+        const tenant = await db.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+        if (!tenant?.admin_id) {
+          logger.warn({ workflowId, tenantId }, '[supporter-lapsed] Skipped: the workspace has no admin_id');
+          continue;
+        }
+        const actorId = String(tenant.admin_id);
+        // Without a step nobody can be enrolled, so do not read the whole audience to find that out.
+        const firstStep = await db
+          .selectFrom('workflow_steps')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('workflow_id', '=', workflowId)
+          .limit(1)
+          .executeTakeFirst();
+        if (!firstStep) continue;
+
         const candidatesQuery = db
           .selectFrom('persons')
-          .select(['persons.id'])
+          .selectAll('persons')
           .where('persons.tenant_id', '=', tenantId)
           .where('persons.email', 'is not', null)
           .where('persons.email', '!=', '')
@@ -586,19 +625,29 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
               ),
             ),
           )
-          .limit(MAX_LAPSED_ENROLLMENTS_PER_RUN);
-        const candidates = await executeWithStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, candidatesQuery);
+          .orderBy('persons.id')
+          .limit(LAPSED_SCAN_PAGE_SIZE);
 
-        for (const candidate of candidates) {
-          // The trigger path evaluates the workflow's "ONLY ENROLL IF" conditions; passing the
-          // workflow's own trigger_event_id keeps differently-windowed workflows separate.
-          await controller.triggerWorkflow(tenantId, String(candidate.id), 'supporter_lapsed', wf.trigger_event_id);
-        }
-        if (candidates.length > 0) {
-          logger.info(
-            { workflowId, tenantId, enrolled: candidates.length, days },
-            '[supporter-lapsed] Enrolled quiet supporters',
+        let enrolled = 0;
+        let lastPersonId = '0';
+        let morePages = true;
+        while (morePages && enrolled < MAX_LAPSED_ENROLLMENTS_PER_RUN) {
+          const candidates = await executeWithStatementTimeout(
+            db,
+            LONG_STATEMENT_TIMEOUT_MS,
+            candidatesQuery.where('persons.id', '>', lastPersonId),
           );
+          morePages = candidates.length === LAPSED_SCAN_PAGE_SIZE;
+          for (const candidate of candidates) {
+            if (enrolled >= MAX_LAPSED_ENROLLMENTS_PER_RUN) break;
+            lastPersonId = String(candidate.id);
+            // Each enrollment gets its own transaction, unless the caller is already inside one.
+            const trx = db.isTransaction ? db : undefined;
+            if (await controller.enrollIfConditionsMet(tenantId, candidate, wf, actorId, trx)) enrolled += 1;
+          }
+        }
+        if (enrolled > 0) {
+          logger.info({ workflowId, tenantId, enrolled, days }, '[supporter-lapsed] Enrolled quiet supporters');
         }
       } catch (err) {
         logger.error({ err, workflowId }, '[supporter-lapsed] Failed to scan workflow');
@@ -609,7 +658,8 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
   await scheduleNextRun(db, 'detect_lapsed_supporters', CRON_JOBS.detect_lapsed_supporters);
 }
 
-const MAX_DATE_ARRIVES_ENROLLMENTS_PER_RUN = 5000;
+/** How many list members are read at a time while they are enrolled. */
+const DATE_ARRIVES_PAGE_SIZE = 500;
 const DATE_ARRIVES_GRACE_DAYS = 2;
 const DATE_ARRIVES_DEDUPE_DAYS = 7;
 
@@ -622,9 +672,14 @@ const DATE_ARRIVES_DEDUPE_DAYS = 7;
  *
  * Day math is UTC-calendar. A workflow fires on its target day OR up to
  * DATE_ARRIVES_GRACE_DAYS after it — a worker outage on election-day-minus-14 must not
- * silently skip the countdown send. The enrollment dedupe keeps the grace window (and the
- * cap's carry-over) from enrolling anyone twice. The per-run cap is logged when it truncates
- * (no silent caps); the remainder enrolls on the following daily runs inside the grace window.
+ * silently skip the countdown send — but never once the end date itself is over: nobody should
+ * get "today is election day" the day after. Anyone enrolled in this workflow within the last
+ * DATE_ARRIVES_DEDUPE_DAYS is passed over, so neither the grace window nor a repeated run enrolls
+ * a person twice.
+ *
+ * One run goes through the whole list, a page at a time, and enrolls into the scanned workflow
+ * only. Going through `triggerWorkflow` instead would enroll the person in every other workflow
+ * with the same settings too, without the check above, which looks at the scanned workflow.
  */
 export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void> {
   const now = new Date();
@@ -634,7 +689,7 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
   // eslint-disable-next-line local/no-unscoped-db-query
   const dateWorkflows = await db
     .selectFrom('workflows')
-    .select(['id', 'tenant_id', 'trigger_event_id'])
+    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions'])
     .where('trigger_type', '=', 'date_arrives')
     .where('status', '=', 'active')
     .execute();
@@ -657,66 +712,77 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
 
         const campaign = await db
           .selectFrom('campaigns')
-          .select(['enddate', 'status'])
+          // As text: the driver turns a `date` column into a Date object at local midnight.
+          .select(['status', sql<string | null>`enddate::text`.as('enddate')])
           .where('tenant_id', '=', tenantId)
           .where('id', '=', config.campaign_id)
           .executeTakeFirst();
         if (!campaign || campaign.status === 'archived' || !campaign.enddate) continue;
-        // `enddate` is a Postgres `date`, modeled as 'YYYY-MM-DD'; the slice guards against a
-        // driver handing back a full timestamp string.
-        const endMs = Date.parse(`${String(campaign.enddate).slice(0, 10)}T00:00:00Z`);
-        if (Number.isNaN(endMs)) continue;
+        const endMs = Date.parse(`${campaign.enddate}T00:00:00Z`);
+        if (Number.isNaN(endMs)) {
+          logger.warn(
+            { workflowId, tenantId, enddate: campaign.enddate },
+            '[date-arrives] The end date of the campaign cannot be read; skipping',
+          );
+          continue;
+        }
+        if (todayUtcMs > endMs) continue;
         const daysPastTarget = Math.floor((todayUtcMs - (endMs - config.days_before * DAY_MS)) / DAY_MS);
         if (daysPastTarget < 0 || daysPastTarget > DATE_ARRIVES_GRACE_DAYS) continue;
 
-        // getCurrentMembers needs an acting user; the tenant admin is the same actor
-        // enrollments are attributed to inside triggerWorkflow.
+        // getCurrentMembers and the enrollments need an acting user; the tenant admin is the same
+        // actor triggerWorkflow uses.
         const tenantRow = await db
           .selectFrom('tenants')
-          .select(['admin_id'])
+          .select(['admin_id', 'subscription_plan', 'demo_mode_at'])
           .where('id', '=', tenantId)
           .executeTakeFirst();
         if (!tenantRow?.admin_id) {
           logger.warn({ workflowId, tenantId }, '[date-arrives] Tenant has no admin user; skipping');
           continue;
         }
-        const auth = { tenant_id: tenantId, user_id: String(tenantRow.admin_id), session_id: '' } as IAuthKeyPayload;
+        // An enrollment made now would wait until the workspace upgrades, and then send its countdown
+        // emails long after the date.
+        if (!automationsRunFor(tenantRow)) continue;
+        const actorId = String(tenantRow.admin_id);
+        const auth = { tenant_id: tenantId, user_id: actorId, session_id: '' } as IAuthKeyPayload;
 
         const members = await listsCtrl.getCurrentMembers(auth, config.list_id);
         if (members.object !== 'people') {
           logger.warn({ workflowId, tenantId }, '[date-arrives] Configured list is a household list; skipping');
           continue;
         }
-        if (members.ids.length === 0) continue;
 
         const dedupeCutoff = new Date(now.getTime() - DATE_ARRIVES_DEDUPE_DAYS * DAY_MS);
-        const recent = await db
-          .selectFrom('workflow_enrollments')
-          .select(['person_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('workflow_id', '=', workflowId)
-          .where('created_at', '>', dedupeCutoff)
-          .execute();
-        const recentSet = new Set(recent.map((r) => String(r.person_id)));
-        const candidates = members.ids.filter((id) => !recentSet.has(id));
-        const capped = candidates.slice(0, MAX_DATE_ARRIVES_ENROLLMENTS_PER_RUN);
-        if (capped.length < candidates.length) {
-          logger.warn(
-            { workflowId, tenantId, enrolledNow: capped.length, totalDue: candidates.length },
-            '[date-arrives] Per-run cap hit; the remainder enrolls on the next daily runs inside the grace window',
-          );
+        // Each enrollment gets its own transaction, unless the caller is already inside one.
+        const trx = db.isTransaction ? db : undefined;
+        let enrolled = 0;
+        for (let start = 0; start < members.ids.length; start += DATE_ARRIVES_PAGE_SIZE) {
+          // Asked again for every page: a long list takes minutes, and pausing must stop new runs.
+          if (!(await canEnrollInto(db, tenantId, workflowId))) break;
+          const pageIds = members.ids.slice(start, start + DATE_ARRIVES_PAGE_SIZE);
+          const recent = await db
+            .selectFrom('workflow_enrollments')
+            .select(['person_id'])
+            .where('tenant_id', '=', tenantId)
+            .where('workflow_id', '=', workflowId)
+            .where('person_id', 'in', pageIds)
+            .where('created_at', '>', dedupeCutoff)
+            .execute();
+          const recentIds = new Set(recent.map((r) => String(r.person_id)));
+          const people = await db
+            .selectFrom('persons')
+            .selectAll()
+            .where('tenant_id', '=', tenantId)
+            .where('id', 'in', pageIds)
+            .execute();
+          for (const person of people) {
+            if (recentIds.has(String(person.id))) continue;
+            if (await workflowsCtrl.enrollIfConditionsMet(tenantId, person, wf, actorId, trx)) enrolled += 1;
+          }
         }
-
-        for (const personId of capped) {
-          // The trigger path evaluates the workflow's "ONLY ENROLL IF" conditions; passing the
-          // workflow's own trigger_event_id keeps differently-configured workflows separate.
-          await workflowsCtrl.triggerWorkflow(tenantId, personId, 'date_arrives', wf.trigger_event_id);
-        }
-        if (capped.length > 0) {
-          logger.info(
-            { workflowId, tenantId, enrolled: capped.length, daysPastTarget },
-            '[date-arrives] Enrolled list members',
-          );
+        if (enrolled > 0) {
+          logger.info({ workflowId, tenantId, enrolled, daysPastTarget }, '[date-arrives] Enrolled list members');
         }
       } catch (err) {
         logger.error({ err, workflowId }, '[date-arrives] Failed to scan workflow');
@@ -725,6 +791,24 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
   }
 
   await scheduleNextRun(db, 'detect_date_arrivals', CRON_JOBS.detect_date_arrivals);
+}
+
+/** Whether a workflow is still switched on and has a step, so that people can be enrolled in it. */
+async function canEnrollInto(db: Kysely<Models>, tenantId: string, workflowId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('workflows')
+    .innerJoin('workflow_steps', (join) =>
+      join
+        .onRef('workflow_steps.workflow_id', '=', 'workflows.id')
+        .onRef('workflow_steps.tenant_id', '=', 'workflows.tenant_id'),
+    )
+    .select('workflows.id')
+    .where('workflows.tenant_id', '=', tenantId)
+    .where('workflows.id', '=', workflowId)
+    .where('workflows.status', '=', 'active')
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
 }
 
 /** Self-rescheduling hourly scan behind the `task_sla_breach` trigger ("Task breaches SLA"). */
@@ -1035,8 +1119,9 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
           .where('enrollment_id', '=', ctx.enrollmentId)
           .where('step_kind', '=', 'send_email')
           .where('status', '=', 'success')
-          .where('step_number', '<', step.step_number)
-          .orderBy('step_number', 'desc')
+          // By run, not by step number: editing the steps renumbers them, and a recorded run keeps
+          // the number its step had when it ran. This step itself has no successful run yet.
+          .orderBy('id', 'desc')
           .limit(1)
           .executeTakeFirst();
         const verdict = evaluateSendCondition(sendCondition, previous ?? null);
@@ -1185,29 +1270,40 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // violate the foreign key, so check first and skip the step with an honest reason.
       const tag = await trx
         .selectFrom('tags')
-        .select('id')
+        .select(['name', 'type'])
         .where('tenant_id', '=', ctx.tenantId)
         .where('id', '=', tagId)
         .executeTakeFirst();
       if (!tag) throw new SkipStepError('The configured tag no longer exists, so no tag was added');
-      const exists = await trx
-        .selectFrom('map_peoples_tags')
-        .select('person_id')
-        .where('tenant_id', '=', ctx.tenantId)
-        .where('person_id', '=', person.id)
-        .where('tag_id', '=', tagId)
+      const added = await trx
+        .insertInto('map_peoples_tags')
+        .values({
+          tenant_id: ctx.tenantId,
+          person_id: person.id,
+          tag_id: tagId,
+          createdby_id: ctx.actorId,
+          updatedby_id: ctx.actorId,
+        })
+        .onConflict((oc) => oc.doNothing())
+        .returning('person_id')
         .executeTakeFirst();
-      if (!exists) {
-        await trx
-          .insertInto('map_peoples_tags')
-          .values({
-            tenant_id: ctx.tenantId,
-            person_id: person.id,
-            tag_id: tagId,
-            createdby_id: ctx.actorId,
-            updatedby_id: ctx.actorId,
-          })
-          .execute();
+      // Only a tag the person did not have is announced. No step removes a tag, so automations that
+      // start each other end when the person has all their tags. The enrolments are queued as a job, not
+      // written here: this transaction then holds no lock on another automation, and the job's id keeps
+      // a repeated job from starting one twice.
+      if (added) {
+        await emitDomainEvent(
+          {
+            type: 'people.tag_added',
+            tenantId: ctx.tenantId,
+            personIds: [String(person.id)],
+            tagId,
+            tagName: tag.name,
+            tagType: tag.type,
+            byWorkflowId: String(ctx.workflowId),
+          },
+          trx,
+        );
       }
       return { runRecorded: false };
     }
@@ -1289,7 +1385,24 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'notify_team': {
-      const targetUserId = str(config['notify_user_id']) || ctx.actorId;
+      const chosenUserId = str(config['notify_user_id']);
+      if (chosenUserId) {
+        // The foreign key accepts a user of any workspace, so check whose user this is.
+        const user = await trx
+          .selectFrom('authusers')
+          .select('id')
+          .where('tenant_id', '=', ctx.tenantId)
+          .where('id', '=', chosenUserId)
+          .where('deleted_at', 'is', null)
+          .where('deactivated_at', 'is', null)
+          .executeTakeFirst();
+        if (!user) {
+          throw new Error(
+            'The person to notify is no longer an active user of this workspace. Edit the step and choose someone else.',
+          );
+        }
+      }
+      const targetUserId = chosenUserId || ctx.actorId;
       if (!targetUserId) throw new Error('No team member configured to notify');
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'a contact';
       const message = str(config['notify_message']) || `Automation update for ${contactName}`;
@@ -1398,7 +1511,8 @@ interface ExitContext {
 
 /**
  * The first met sequence goal, as a human-readable narration, or null when none is met.
- * 'donated' looks for a standing (non-refunded) gift recorded after enrollment; the engagement
+ * 'donated' looks for a standing (non-refunded) gift entered after enrollment, whatever date it was
+ * received on (`created_at` holds that date, which staff type); the engagement
  * goals read the opens/clicks the event webhook stamped onto this enrollment's email runs.
  */
 async function findMetExitCondition(trx: Transaction<Models>, ctx: ExitContext): Promise<string | null> {
@@ -1411,7 +1525,7 @@ async function findMetExitCondition(trx: Transaction<Models>, ctx: ExitContext):
       .select('id')
       .where('tenant_id', '=', ctx.tenantId)
       .where('person_id', '=', ctx.personId)
-      .where('created_at', '>', ctx.enrolledAt)
+      .where('recorded_at', '>', ctx.enrolledAt)
       .where('refunded_at', 'is', null)
       .limit(1)
       .executeTakeFirst();

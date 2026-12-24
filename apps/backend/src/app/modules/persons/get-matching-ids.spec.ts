@@ -221,4 +221,42 @@ describe('getMatchingIds', () => {
     expect(result.count).toBe(1);
     expect(result.capped).toBe(false);
   });
+
+  // F4:GRID-3. What deleting households asks before it asks about the people who live in them.
+  it('returns the people of every household asked for, with the household of each', async () => {
+    const second = rand();
+    await db
+      .insertInto('households')
+      .values({
+        id: second,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db.updateTable('persons').set({ household_id: second }).where('id', '=', personCarol).execute();
+
+    const people = await new PersonsController().getIdsInHouseholds(auth(), [householdId, second]);
+
+    expect(people).toEqual([
+      { id: personAlpha, household_id: householdId },
+      { id: personBeta, household_id: householdId },
+      { id: personCarol, household_id: second },
+    ]);
+  });
+
+  it('never returns the people of another workspace, or those in the placeholder household', async () => {
+    const foreign = await db
+      .selectFrom('persons')
+      .select('household_id')
+      .where('tenant_id', '=', otherTenantId)
+      .executeTakeFirstOrThrow();
+    const controller = new PersonsController();
+    expect(await controller.getIdsInHouseholds(auth(), [String(foreign.household_id)])).toEqual([]);
+
+    // The placeholder is never deleted, so "Delete people too" must not reach the people it holds.
+    await db.updateTable('tenants').set({ placeholder_household_id: householdId }).where('id', '=', tenantId).execute();
+    expect(await controller.getIdsInHouseholds(auth(), [householdId])).toEqual([]);
+  });
 });

@@ -43,7 +43,21 @@ apps/
           2026-12-22-restore-placeholder-households.ts
           2026-12-22-store-emails-lowercase.ts
           2026-12-22-z-drop-covered-indexes.ts
-          2026-12-22-z-drop-unused-search-indexes.ts
+          2026-12-23-form-notify-team.ts
+          2026-12-23-import-verified-offset.ts
+          2026-12-23-r12-a-newsletter-recipients.ts
+          2026-12-23-r12-b-one-step-per-number.ts
+          2026-12-23-r12-c-enrollment-trigger-key.ts
+          2026-12-23-r12-d-deleted-provider-messages.ts
+          2026-12-23-r12-e-donation-recorded-at.ts
+          2026-12-23-r12-f-household-do-not-contact.ts
+          2026-12-23-r12-g-one-open-shift.ts
+          2026-12-23-r12-h-subscription-paid-quantity.ts
+          2026-12-23-r12-i-duplicates-checked-at.ts
+          2026-12-23-r12-j-delivery-delivered-by.ts
+          2026-12-23-r12-k-invited-user-last-names.ts
+          2026-12-23-r12-z100924-donation-lost-disputes.ts
+          2026-12-24-drop-unused-search-indexes.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -74,6 +88,7 @@ apps/
             receipts.handlers.ts
             sync.handlers.ts
             triggers.handlers.ts
+            wiped-tenant.handlers.ts
             workflows.handlers.ts
           failure-hooks.ts
           job-handlers.ts
@@ -99,6 +114,7 @@ apps/
             application-fee-queue.ts
             cron-registry.ts
             job-claim.ts
+            job-created-at.ts
             job-errors.ts
             job-failure-hook.ts
             job-payloads.ts
@@ -109,9 +125,13 @@ apps/
             stripe-event-order.ts
             stripe-event-owner.ts
             stripe-invoice-shape.ts
+            stripe-refunds.ts
+            unfinished-records.ts
+            unused-upload-queue.ts
             webhook-requeue.ts
             webhook-retry-policy.ts
             webhook-worker.ts
+            wiped-tenant-queue.ts
             worker.ts
           mail/
             automation-email-check.ts
@@ -131,6 +151,10 @@ apps/
             transactional-send-guard.ts
             volunteer-link-notify.ts
           pdf/
+            fonts/
+              NotoSans-Bold.ttf
+              NotoSans-Regular.ttf
+              OFL.txt
             acknowledgement-pdf.ts
             pdf-common.ts
             receipt-pdf.ts
@@ -144,8 +168,11 @@ apps/
             sms-safe-name.ts
             sms.service.ts
           test-utils/
+            automation-workspace.ts
             db-test-isolation.ts
             exclusive-db-lock.ts
+            merge-workspace.ts
+            newsletter-workspace.ts
             query-counter.ts
             rows-read.ts
             stripe-invoice-fixtures.ts
@@ -165,28 +192,35 @@ apps/
           csv.ts
           db-pool-errors.ts
           domain-events.ts
+          door-survey.ts
           download-headers.ts
           durable-rate-limiter.ts
           edge-visitor.ts
           engagement-stats.ts
           failure-text.ts
           fastify.types.ts
+          file-access.ts
           file-references.ts
+          full-name.ts
           hibp.ts
           html-escape.ts
           import-rows.ts
           like-escape.ts
           link-tokens.ts
           local-time.ts
+          merge-pair.ts
+          newsletter-audience.ts
           newsletter-images.ts
           oauth-callback-limit.ts
           oauth-state.ts
           outbound-url-guard.ts
           paging.ts
           password-hash.ts
+          person-activity-label.ts
           person-public-id.ts
           plan-gate.ts
           profile-preferences.ts
+          public-event-answers.ts
           public-route-errors.ts
           public-submission.ts
           public-tenant.ts
@@ -195,6 +229,8 @@ apps/
           request-logging.ts
           request-scope.ts
           rest-auth.ts
+          savepoint.ts
+          scheduled-newsletters.ts
           secret-crypto.ts
           signed-download.ts
           signin-attempts.ts
@@ -203,23 +239,28 @@ apps/
           statement-timeout.ts
           storage-key.ts
           storage.service.ts
+          stripe-errors.ts
           stripe-platform-client.ts
+          tag-rules.ts
           tenant-context.ts
           tenant-members.ts
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
+          undone-knock.ts
           upload-content-types.ts
           user-activity.repo.ts
           validate-api-key.ts
           volunteer-link-policy.ts
           volunteer-link-resend-limit.ts
           webauthn-challenges.ts
+          workspace-currency.ts
         migrations/
           run-migrations.ts
         modules/
           activity/
             repositories/
+              activity-related-records.repo.ts
               activity.repo.ts
             activity-access.ts
             controller.ts
@@ -261,6 +302,7 @@ apps/
               billing-webhook.service.ts
             controller.ts
             inbox-purge.ts
+            paid-quantity.ts
             subscriber-count.ts
             subscription-sync.ts
             trpc.router.ts
@@ -291,6 +333,7 @@ apps/
               cutting-engine.ts
               refresh-bounds.ts
               report-window.ts
+              standing-knock.ts
               turf-boundary.ts
               turf-pin.ts
             repositories/
@@ -406,6 +449,7 @@ apps/
             controller.ts
             donation-guards.ts
             donation-time.ts
+            gift-currency.ts
             stripe-connect.ts
             trpc.router.ts
           donor-portal/
@@ -499,6 +543,7 @@ apps/
             controller.ts
             electoral-areas.ts
             electoral-import-schema.ts
+            submitted-address.ts
             trpc.router.ts
           imports/
             repositories/
@@ -539,6 +584,7 @@ apps/
               newsletters-webhook.route.ts
               unsubscribe.route.ts
             services/
+              newsletter-duplicate.service.ts
               newsletter-images.service.ts
               newsletter-report.service.ts
               newsletter-send.service.ts
@@ -548,6 +594,7 @@ apps/
             pause-notifications.ts
             preflight.service.ts
             send-guards.ts
+            target-lists.ts
             templates.controller.ts
             trpc.router.ts
             unsubscribe-token.ts
@@ -595,6 +642,7 @@ apps/
               verification-throttles.ts
               verified-domains.service.ts
             controller.ts
+            free-tier-domains.ts
             sending-domain-claims.ts
             trpc.router.ts
           tags/
@@ -650,6 +698,8 @@ apps/
               public-submission.writes.ts
               web-forms-service.base.ts
               web-forms-shared.ts
+            test-utils/
+              public-form-workspace.ts
             controller.ts
             trpc.router.ts
             turnstile.ts

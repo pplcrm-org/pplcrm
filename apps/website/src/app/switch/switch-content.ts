@@ -113,7 +113,7 @@ export const SWITCH_GUIDES: readonly SwitchGuide[] = [
     ],
     mappings: [
       ...CONTACT_FIELDS,
-      { theirs: 'Home phone', lands: 'Household phone' },
+      { theirs: 'Home phone', lands: 'Person home phone' },
       ADDRESS,
       TAGS,
       NOTES,

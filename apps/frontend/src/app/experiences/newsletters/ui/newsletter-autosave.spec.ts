@@ -115,6 +115,15 @@ describe('DraftAutosave', () => {
     expect(autosave.state().kind).toBe('saved');
   });
 
+  // F6:OUT-9.
+  it('still saves a change that the wizard’s own save did not include', async () => {
+    change();
+    autosave.savedElsewhere(); // the save ended, and a newer change is waiting
+    expect(autosave.state().kind).toBe('pending');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it('runs nothing after dispose', async () => {
     change();
     autosave.dispose();

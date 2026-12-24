@@ -57,6 +57,7 @@ describe('EmailList assignee chip', () => {
           useValue: {
             emailsInSelectedFolder: signal(rows),
             currentSelectedFolderId: signal(folderId),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('a'),
             sortOrder: signal('newest'),
             isLoadingMore: signal(false),
@@ -114,6 +115,7 @@ describe('EmailList rows', () => {
               }),
             ]),
             currentSelectedFolderId: signal(null),
+            allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
@@ -170,6 +172,7 @@ describe('EmailList answered marker', () => {
               }),
             ]),
             currentSelectedFolderId: signal(null),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('a'),
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
@@ -189,18 +192,19 @@ describe('EmailList answered marker', () => {
       Array.from(root.querySelectorAll('button'))
         .find((b) => b.textContent?.includes(subject))
         ?.querySelector('[data-testid="email-answer-marker"]');
-    const flipped = (subject: string) =>
-      markerOf(subject)?.querySelector('pc-icon')?.classList.contains('scale-x-[-1]');
+    const iconOf = (subject: string) => markerOf(subject)?.querySelector('pc-icon');
 
     expect(markerOf('First')).toBeNull();
     expect(markerOf('Third')?.getAttribute('title')).toBe('Replied by Sam Lee · Dec 21');
-    expect(flipped('Third')).toBe(false);
+    expect(iconOf('Third')?.getAttribute('name')).toBe('reply');
     expect(markerOf('Fourth')?.getAttribute('title')).toBe('Replied from the mailbox · Dec 21');
     expect(markerOf('Fifth')?.getAttribute('title')).toBe('Forwarded by you · Dec 21');
-    expect(flipped('Fifth')).toBe(true);
+    expect(iconOf('Fifth')?.getAttribute('name')).toBe('forward');
+    // forward.svg already points right; mirroring it makes it look like the reply arrow.
+    expect(iconOf('Fifth')?.classList.contains('scale-x-[-1]')).toBe(false);
     // Replied and forwarded: the reply is shown.
     expect(markerOf('Sixth')?.getAttribute('title')).toBe('Replied by you · Dec 21');
-    expect(flipped('Sixth')).toBe(false);
+    expect(iconOf('Sixth')?.getAttribute('name')).toBe('reply');
   });
 });
 
@@ -220,11 +224,13 @@ describe('EmailList selection', () => {
           useValue: {
             emailsInSelectedFolder: emails,
             currentSelectedFolderId: folder,
+            allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: (e: { id: string } | null) => selectedId.set(e?.id ?? null),
+            staysOpenUnlisted: () => false, // removed, so no longer loaded
           },
         },
       ],
@@ -278,6 +284,7 @@ describe('EmailList menu in Drafts', () => {
           useValue: {
             emailsInSelectedFolder: signal([email('42', 'Draft')]),
             currentSelectedFolderId: signal(folderId),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('42'),
             isLoadingMore: signal(false),
             emailsFetching: signal(false),

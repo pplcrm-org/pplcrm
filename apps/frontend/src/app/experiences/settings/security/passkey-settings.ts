@@ -78,7 +78,7 @@ export class PasskeySettingsComponent implements OnInit {
 
   protected async deletePasskey(passkey: PasskeyRow) {
     const confirmed = await this.dialog.confirm({
-      title: 'Remove Passkey',
+      title: 'Remove passkey',
       message: `Remove "${passkey.friendly_name || 'this passkey'}"? You will no longer be able to sign in with it.`,
       variant: 'danger',
       confirmText: 'Remove',

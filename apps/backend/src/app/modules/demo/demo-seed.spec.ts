@@ -37,6 +37,7 @@ import {
 } from './demo-seed-data';
 import { summarizeManifest } from './controller';
 import { ForbiddenError, NotFoundError } from '../../errors/app-errors';
+import { ReceiptsRepo } from '../donations/repositories/receipts.repo';
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
@@ -152,6 +153,7 @@ describe('demo seeding and exit-demo', () => {
 
   const count = async (
     table:
+      | 'receipt_counters'
       | 'persons'
       | 'households'
       | 'companies'
@@ -355,7 +357,7 @@ describe('demo seeding and exit-demo', () => {
       expect(body.body_html).toBeTruthy();
       expect(Buffer.byteLength(body.body_html ?? '', 'utf8')).toBeLessThan(INLINE_BODY_MAX_BYTES);
       expect(body.storage_key).toBeNull();
-      // The GIN-indexed extract search will read. Omitting it leaves demo mail
+      // The text a mail search would read. Omitting it leaves demo mail
       // unsearchable the day search ships.
       expect(body.body_text).toBeTruthy();
       expect(body.body_text).not.toContain('<p>');
@@ -378,6 +380,25 @@ describe('demo seeding and exit-demo', () => {
       expect(row.preview_text).toBeTruthy();
     }
     expect(rows.map((r) => r.preview_text).sort()).toEqual(DEMO_EMAILS.map((e) => e.preview_text).sort());
+  });
+
+  it('marks answered emails with who replied or forwarded and when', async () => {
+    const f = await seedFixture();
+    const rows = await ctx.trx
+      .selectFrom('emails')
+      .select(['subject', 'date_sent', 'replied_at', 'replied_by_id', 'forwarded_at', 'forwarded_by_id'])
+      .where('tenant_id', '=', f.tenant_id)
+      .execute();
+
+    for (const e of DEMO_EMAILS) {
+      const row = rows.find((r) => r.subject === e.subject);
+      expect(row, e.subject).toBeDefined();
+      expect(row?.replied_at != null, e.subject).toBe(e.replied != null);
+      expect(row?.replied_by_id != null, e.subject).toBe(e.replied != null);
+      expect(row?.forwarded_at != null, e.subject).toBe(e.forwarded != null);
+      expect(row?.forwarded_by_id != null, e.subject).toBe(e.forwarded != null);
+      if (e.replied?.by === 'owner') expect(String(row?.replied_by_id)).toBe(String(f.user_id));
+    }
   });
 
   it('writes an email_headers row whose Message-ID a real sync can never adopt', async () => {
@@ -1069,19 +1090,11 @@ describe('demo seeding and exit-demo', () => {
     const heldFileId = await makeFile(heldKey);
     const freeFileId = await makeFile(freeKey);
 
-    // A person the user created themselves, using a photo that deduped onto the demo file.
+    // The user's own profile photo, whose upload deduped onto the demo file. (The file_id of a person
+    // cannot stand in for it: that column holds the number of an import, not of a file.)
     await trx
-      .insertInto('persons')
-      .values({
-        tenant_id: f.tenant_id,
-        campaign_id: f.campaign_id,
-        household_id: f.placeholder_household_id,
-        first_name: 'Really',
-        last_name: 'Mine',
-        file_id: heldFileId,
-        createdby_id: f.user_id,
-        updatedby_id: f.user_id,
-      })
+      .insertInto('profiles')
+      .values({ id: rand(), tenant_id: f.tenant_id, auth_id: f.user_id, avatar_file_id: heldFileId })
       .execute();
 
     const purgedBlobKeys = await deleteDemoData(
@@ -1102,8 +1115,8 @@ describe('demo seeding and exit-demo', () => {
 
   it('exit-demo still removes a demo attachment file that only demo data points at', async () => {
     // The other half of the rule, and the reason the file cleanup runs LAST inside
-    // deleteDemoData. A demo person holding a demo file is not a reason to keep that file — that
-    // person is being deleted too. Run the check before the demo rows are gone and every such
+    // deleteDemoData. A demo email holding a demo file is not a reason to keep that file — that
+    // email is being deleted too. Run the check before the demo rows are gone and every such
     // file leaks instead.
     const f = await seedFixture();
     const trx = ctx.trx;
@@ -1127,14 +1140,15 @@ describe('demo seeding and exit-demo', () => {
       ).id,
     );
 
-    // A demo person — one the manifest lists, so exit-demo deletes it — points at the demo file.
-    const demoPersonId = f.manifest.persons[0] as string;
-    await trx
-      .updateTable('persons')
+    // An attachment of a demo email — one the manifest lists, so exit-demo deletes it — points at the
+    // demo file.
+    const attached = await trx
+      .updateTable('email_attachments')
       .set({ file_id: demoFileId })
       .where('tenant_id', '=', f.tenant_id)
-      .where('id', '=', demoPersonId)
-      .execute();
+      .where('email_id', 'in', f.manifest.emails)
+      .executeTakeFirst();
+    expect(Number(attached.numUpdatedRows)).toBeGreaterThan(0);
 
     const purgedBlobKeys = await deleteDemoData(
       {
@@ -1498,5 +1512,214 @@ describe('demo seeding and exit-demo', () => {
     expect(cancelled?.cancelled_reason).toBe('Donor name was misspelled');
     // A replacement is issued after the receipt it replaces, so it carries the later serial.
     expect(Number(replacement?.serial)).toBeGreaterThan(Number(cancelled?.serial));
+  });
+
+  const exitDemo = (f: Fixture, manifest: DemoSeedManifest = f.manifest) =>
+    deleteDemoData(
+      {
+        tenant_id: f.tenant_id,
+        user_id: f.user_id,
+        manifest,
+        placeholder_household_id: f.placeholder_household_id,
+      },
+      ctx.trx,
+    );
+
+  // Bug sweep records2-1: receipts issued during the demo are not in the manifest, and their
+  // foreign keys made every attempt to remove the demo data fail.
+  describe('documents issued on sample gifts during the demo', () => {
+    async function addDocument(
+      f: Fixture,
+      kind: 'per_gift' | 'statement' | 'cumulative',
+      donationIds: string[],
+      extra: { year?: number; serial?: number; replaces_receipt_id?: string; file_id?: string } = {},
+    ): Promise<string> {
+      const { serial, ...columns } = extra;
+      const receipt = await ctx.trx
+        .insertInto('donation_receipts')
+        .values({
+          tenant_id: f.tenant_id,
+          kind,
+          regime: kind === 'statement' ? null : 'cra_charity',
+          year: 2020,
+          serial: serial ?? null,
+          receipt_number: serial == null ? null : `R-2020-${serial}`,
+          donor_name: 'Sample Donor',
+          amount_cents: 1000,
+          eligible_cents: 1000,
+          issuer_snapshot: JSON.stringify({}),
+          createdby_id: f.user_id,
+          updatedby_id: f.user_id,
+          ...columns,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      for (const donation_id of donationIds) {
+        await ctx.trx
+          .insertInto('donation_receipt_items')
+          .values({
+            tenant_id: f.tenant_id,
+            receipt_id: receipt.id,
+            donation_id,
+            amount_cents: 1000,
+            gift_date: new Date(),
+          })
+          .execute();
+      }
+      return String(receipt.id);
+    }
+
+    async function addRealGift(f: Fixture): Promise<string> {
+      const gift = await ctx.trx
+        .insertInto('donations')
+        .values({ tenant_id: f.tenant_id, campaign_id: f.campaign_id, amount: 1000, status: 'succeeded' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(gift.id);
+    }
+
+    const sampleGift = (f: Fixture): string => {
+      const id = f.manifest.donations[0];
+      if (!id) throw new Error('the fixture has no sample gift');
+      return id;
+    };
+
+    it('removes receipts, reissues and statements on sample gifts, with their files', async () => {
+      const f = await seedFixture('nonprofit');
+      const storage_key = `receipts/${f.tenant_id}/${rand()}.pdf`;
+      const file = await ctx.trx
+        .insertInto('files')
+        .values({
+          tenant_id: f.tenant_id,
+          filename: 'r.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 1,
+          storage_key,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const seeded = f.manifest.donation_receipts.at(-1);
+      if (!seeded) throw new Error('the fixture has no sample receipt');
+      await addDocument(f, 'per_gift', [sampleGift(f)], { serial: 1, file_id: String(file.id) });
+      await addDocument(f, 'per_gift', [sampleGift(f)], { serial: 2, replaces_receipt_id: seeded });
+      await addDocument(f, 'statement', [sampleGift(f)]);
+
+      const blobKeys = await exitDemo(f);
+
+      expect(await count('donations', f.tenant_id)).toBe(0);
+      expect(await count('donation_receipts', f.tenant_id)).toBe(0);
+      expect(await count('donation_receipt_items', f.tenant_id)).toBe(0);
+      expect(blobKeys).toContain(storage_key);
+    });
+
+    it('removes a year-end statement in a workspace with no tax-receipt setup', async () => {
+      const f = await seedFixture('campaign');
+      await addDocument(f, 'statement', [sampleGift(f)]);
+      await exitDemo(f);
+      expect(await count('donations', f.tenant_id)).toBe(0);
+      expect(await count('donation_receipts', f.tenant_id)).toBe(0);
+    });
+
+    it('keeps a real gift and its receipts, and removes a receipt that also covers a sample gift', async () => {
+      const f = await seedFixture('nonprofit');
+      const realGift = await addRealGift(f);
+      const mixed = await addDocument(f, 'cumulative', [realGift, sampleGift(f)], { serial: 1 });
+      const ownReceipt = await addDocument(f, 'cumulative', [realGift], { serial: 2, replaces_receipt_id: mixed });
+
+      await exitDemo(f);
+
+      const gifts = await ctx.trx.selectFrom('donations').select('id').where('tenant_id', '=', f.tenant_id).execute();
+      expect(gifts.map((g) => String(g.id))).toEqual([realGift]);
+      const receipts = await ctx.trx
+        .selectFrom('donation_receipts')
+        .select(['id', 'replaces_receipt_id'])
+        .where('tenant_id', '=', f.tenant_id)
+        .execute();
+      expect(receipts.map((r) => [String(r.id), r.replaces_receipt_id])).toEqual([[ownReceipt, null]]);
+      expect(await count('donation_receipt_items', f.tenant_id)).toBe(1);
+    });
+
+    // Operator decision, 2026-12-22: the first real receipt is number 1, not one after the samples.
+    it.each(['nonprofit', 'campaign'] as const)('starts numbering at 1 again after a %s demo', async (mode) => {
+      const f = await seedFixture(mode);
+      const thisYear = new Date().getFullYear();
+      expect(await count('receipt_counters', f.tenant_id)).toBeGreaterThan(0);
+
+      await exitDemo(f);
+
+      const repo = new ReceiptsRepo();
+      expect(await repo.nextSerial(ctx.trx, f.tenant_id, thisYear)).toBe(1);
+      expect(await repo.nextSerial(ctx.trx, f.tenant_id, thisYear, 'acknowledgement')).toBe(1);
+    });
+
+    it('continues after a receipt issued for a real gift during the demo, in its own sequence only', async () => {
+      const f = await seedFixture('nonprofit');
+      const thisYear = new Date().getFullYear();
+      const repo = new ReceiptsRepo();
+      const serial = await repo.nextSerial(ctx.trx, f.tenant_id, thisYear);
+      await addDocument(f, 'per_gift', [await addRealGift(f)], { year: thisYear, serial });
+      // A later number that goes with its sample gift does not count.
+      const later = await repo.nextSerial(ctx.trx, f.tenant_id, thisYear);
+      await addDocument(f, 'per_gift', [sampleGift(f)], { year: thisYear, serial: later });
+
+      await exitDemo(f);
+
+      expect(await repo.nextSerial(ctx.trx, f.tenant_id, thisYear)).toBe(serial + 1);
+      expect(await repo.nextSerial(ctx.trx, f.tenant_id, thisYear, 'acknowledgement')).toBe(1);
+    });
+  });
+
+  // Bug sweep records2-5: every receipts.* setting was deleted, including the ones the user entered.
+  describe('receipt settings the user entered during the demo', () => {
+    const setReceiptSetting = (f: Fixture, key: string, value: string) =>
+      ctx.trx
+        .insertInto('settings')
+        .values({
+          tenant_id: f.tenant_id,
+          key,
+          value: JSON.stringify(value),
+          createdby_id: f.user_id,
+          updatedby_id: f.user_id,
+        })
+        .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ value: JSON.stringify(value) }))
+        .execute();
+
+    const receiptSettingsLeft = async (f: Fixture): Promise<Record<string, unknown>> => {
+      const rows = await ctx.trx
+        .selectFrom('settings')
+        .select(['key', 'value'])
+        .where('tenant_id', '=', f.tenant_id)
+        .where('key', 'like', 'receipts.%')
+        .execute();
+      return Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    };
+
+    it.each([
+      ['a manifest that records the sample values', false],
+      ['a manifest written before it recorded them', true],
+    ])('keeps them and removes the untouched sample details, with %s', async (_label, legacy) => {
+      const f = await seedFixture('nonprofit');
+      await setReceiptSetting(f, 'receipts.org_legal_name', 'Our Own Charity');
+      await setReceiptSetting(f, 'receipts.registration_number', '111111111 RR 0001');
+      await setReceiptSetting(f, 'receipts.signature_file_id', '42');
+
+      await exitDemo(f, legacy ? { ...f.manifest, receipt_settings: undefined } : f.manifest);
+
+      // The regime and place of issue match the sample, but the user's own setup needs them.
+      expect(await receiptSettingsLeft(f)).toEqual({
+        'receipts.org_legal_name': 'Our Own Charity',
+        'receipts.registration_number': '111111111 RR 0001',
+        'receipts.signature_file_id': '42',
+        'receipts.regime': 'cra_charity',
+        'receipts.place_of_issue': 'Ottawa',
+      });
+    });
+
+    it('removes the regime with the sample details when only part of the identity was changed', async () => {
+      const f = await seedFixture('nonprofit');
+      await setReceiptSetting(f, 'receipts.org_legal_name', 'Our Own Charity');
+      await exitDemo(f);
+      expect(await receiptSettingsLeft(f)).toEqual({ 'receipts.org_legal_name': 'Our Own Charity' });
+    });
   });
 });

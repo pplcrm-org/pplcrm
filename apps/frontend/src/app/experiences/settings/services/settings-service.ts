@@ -10,18 +10,45 @@ export type TenantSettingsSnapshot = Record<string, unknown>;
 export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
   public readonly snapshotSignal = signal<TenantSettingsSnapshot>({});
   private readonly isPendingSignal = signal<boolean>(false);
+  /** The request that `load` is waiting for, so that several callers share it. */
+  private pendingLoad: Promise<TenantSettingsSnapshot> | undefined;
+  /** Numbers the reads and the answers to changes, so that a late read cannot undo a newer answer. */
+  private requestsStarted = 0;
+  private newestAnswer = 0;
 
   public async load(force = false, context?: { skipErrorHandler: boolean }) {
     if (!force && Object.keys(this.snapshotSignal()).length) return this.snapshotSignal();
 
-    this.isPendingSignal.set(true);
-    try {
-      const data = (await this.api.settings.getSnapshot.query(undefined, { context })) ?? {};
-      this.snapshotSignal.set(data);
-      return data;
-    } finally {
-      this.isPendingSignal.set(false);
+    if (!force && this.pendingLoad) {
+      try {
+        return await this.pendingLoad;
+      } catch {
+        // The other caller handles its own failure. This one asks for itself.
+      }
     }
+
+    const request = this.fetchSnapshot(context);
+    this.pendingLoad = request;
+    try {
+      return await request;
+    } finally {
+      if (this.pendingLoad === request) this.pendingLoad = undefined;
+    }
+  }
+
+  /**
+   * Read the settings again, for a page that is being opened and must not show what this browser
+   * read earlier in the session. A read that is already under way is new enough, so it is shared.
+   */
+  public async refresh(context?: { skipErrorHandler: boolean }): Promise<TenantSettingsSnapshot> {
+    if (this.pendingLoad) {
+      try {
+        return await this.pendingLoad;
+      } catch {
+        // The other caller handles its own failure. This one asks for itself.
+      }
+    }
+    return this.load(true, context);
   }
 
   /**
@@ -51,10 +78,10 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     try {
       const data = await this.api.settings.upsert.mutate(
         { entries, reauth },
-        // The password dialog shows a refused proof itself.
-        { context: { skipErrorHandler: reauth !== undefined } },
+        // Every caller shows a failed save itself, and so does the password dialog.
+        { context: { skipErrorHandler: true } },
       );
-      this.snapshotSignal.set(data ?? {});
+      this.takeChange(() => data ?? {});
       return data;
     } finally {
       this.isPendingSignal.set(false);
@@ -85,7 +112,7 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     this.isPendingSignal.set(true);
     try {
       const data = await this.api.settings.addVerifiedDomain.mutate({ domain, linkSubdomain });
-      this.snapshotSignal.update((snap) => ({
+      this.takeChange((snap) => ({
         ...snap,
         'communications.verified_domains': data,
       }));
@@ -101,7 +128,7 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     this.isPendingSignal.set(true);
     try {
       const data = await this.api.settings.setLinkSubdomain.mutate({ domain, subdomain });
-      this.snapshotSignal.update((snap) => ({
+      this.takeChange((snap) => ({
         ...snap,
         'communications.verified_domains': data,
       }));
@@ -115,7 +142,7 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     this.isPendingSignal.set(true);
     try {
       const data = await this.api.settings.verifyVerifiedDomain.mutate({ domain });
-      this.snapshotSignal.update((snap) => ({
+      this.takeChange((snap) => ({
         ...snap,
         'communications.verified_domains': data,
       }));
@@ -129,7 +156,7 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     this.isPendingSignal.set(true);
     try {
       const data = await this.api.settings.deleteVerifiedDomain.mutate({ domain });
-      this.snapshotSignal.update((snap) => ({
+      this.takeChange((snap) => ({
         ...snap,
         'communications.verified_domains': data,
       }));
@@ -149,6 +176,27 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
 
   public async revokeApiKey(slot: number) {
     return this.api.settings.revokeApiKey.mutate({ slot });
+  }
+
+  private async fetchSnapshot(context?: { skipErrorHandler: boolean }): Promise<TenantSettingsSnapshot> {
+    const request = ++this.requestsStarted;
+    this.isPendingSignal.set(true);
+    try {
+      const data = (await this.api.settings.getSnapshot.query(undefined, { context })) ?? {};
+      // A change was answered, or a later read was, while this read was under way: that is newer.
+      if (request < this.newestAnswer) return this.snapshotSignal();
+      this.newestAnswer = request;
+      this.snapshotSignal.set(data);
+      return data;
+    } finally {
+      this.isPendingSignal.set(false);
+    }
+  }
+
+  /** Show what the server answered to a change. Reads that began before it are out of date from here on. */
+  private takeChange(next: (current: TenantSettingsSnapshot) => TenantSettingsSnapshot): void {
+    this.newestAnswer = ++this.requestsStarted;
+    this.snapshotSignal.update(next);
   }
 
   public snapshot(): TenantSettingsSnapshot {

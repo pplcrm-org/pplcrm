@@ -277,6 +277,7 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
@@ -330,5 +331,125 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
     expect(message).toContain('1 recipients skipped');
     expect(message).toContain(`after ${EMAIL_A} (exclusive)`);
     expect(message).toContain(`up to ${EMAIL_B} inclusive`);
+  });
+
+  // mail2-3: the derived text part has "Tom & Ann" where the HTML has "Tom &amp; Ann", so the two
+  // parts hold different tokens and both need a value.
+  it('fills in a fallback that holds an ampersand in the HTML and in the derived text', async () => {
+    await db
+      .updateTable('newsletters')
+      .set({ html_content: '<p>Hi {FirstName|Tom &amp; Ann}</p>', plain_text_content: null })
+      .where('id', '=', newsletterId)
+      .execute();
+    await db.updateTable('persons').set({ first_name: null }).where('tenant_id', '=', tenantId).execute();
+    const send = vi
+      .spyOn(NewsletterEmailService.prototype, 'sendNewsletter')
+      .mockImplementation((options) => Promise.resolve(options.recipients.length));
+
+    await runAndCatch(null, 1, 0);
+
+    const options = send.mock.calls[0]?.[0];
+    const fill = (content = ''): string =>
+      Object.entries(options?.recipients[0]?.substitutions ?? {}).reduce(
+        (out, [token, value]) => out.replaceAll(token, value),
+        content,
+      );
+    expect(fill(options?.html)).toContain('<p>Hi Tom &amp; Ann</p>');
+    expect(fill(options?.text)).toMatch(/^Hi Tom & Ann/);
+  });
+
+  // mail-jobs-11: a resend is a new newsletter row, but the files belong to the original's id.
+  describe('attachments of a resend to non-openers', () => {
+    let originalId: string;
+
+    async function attach(entityId: string, filename: string): Promise<void> {
+      await db
+        .insertInto('files')
+        .values({
+          tenant_id: tenantId,
+          filename,
+          mime_type: 'application/pdf',
+          size_bytes: 1024,
+          storage_key: `uploads/${tenantId}/${filename}`,
+          entity_type: 'newsletter',
+          entity_id: entityId,
+        })
+        .execute();
+    }
+
+    /** The filenames handed to the mail service for every batch of this send. */
+    async function sentFilenames(): Promise<(string[] | undefined)[]> {
+      const send = vi
+        .spyOn(NewsletterEmailService.prototype, 'sendNewsletter')
+        .mockImplementation((options) => Promise.resolve(options.recipients.length));
+      await runAndCatch(null, 1, 0);
+      return send.mock.calls.map(([options]) => options.attachments?.map((a) => a.filename));
+    }
+
+    beforeEach(async () => {
+      originalId = rand();
+      await db
+        .insertInto('newsletters')
+        .values({
+          id: originalId,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          name: 'Original',
+          subject: 'First subject',
+          status: 'sent',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      // A resend only goes to the people the original was sent to.
+      await db
+        .insertInto('newsletter_recipients')
+        .values([EMAIL_A, EMAIL_B].map((email) => ({ tenant_id: tenantId, newsletter_id: originalId, email })))
+        .execute();
+      await attach(originalId, 'programme.pdf');
+    });
+
+    const makeResend = (): Promise<unknown> =>
+      db.updateTable('newsletters').set({ resend_of_id: originalId }).where('id', '=', newsletterId).execute();
+
+    // D2:8: "Resend to non-openers" may only write to the people the original was sent to.
+    it('the addresses of the recipients are saved, but not those of a resend', async () => {
+      const saved = async (): Promise<string[]> => {
+        const rows: { email: string }[] = await db
+          .selectFrom('newsletter_recipients')
+          .select('email')
+          .where('newsletter_id', '=', newsletterId)
+          .orderBy('email')
+          .execute();
+        return rows.map((row) => row.email);
+      };
+      await makeResend();
+      expect(await sentFilenames()).toHaveLength(1);
+      expect(await saved()).toEqual([]);
+
+      vi.restoreAllMocks();
+      await db
+        .updateTable('newsletters')
+        .set({ resend_of_id: null, status: 'sending', send_offset: null, send_cursor: null })
+        .where('id', '=', newsletterId)
+        .execute();
+      expect(await sentFilenames()).toHaveLength(1);
+      expect(await saved()).toEqual([EMAIL_A, EMAIL_B]);
+    });
+
+    it('include the files of the original', async () => {
+      await makeResend();
+      expect(await sentFilenames()).toEqual([['programme.pdf']]);
+    });
+
+    it('include its own files as well', async () => {
+      await makeResend();
+      await attach(newsletterId, 'map.pdf');
+      expect((await sentFilenames()).map((names) => names?.sort())).toEqual([['map.pdf', 'programme.pdf']]);
+    });
+
+    it('control: an ordinary newsletter does not get the files of another one', async () => {
+      expect(await sentFilenames()).toEqual([undefined]);
+    });
   });
 });

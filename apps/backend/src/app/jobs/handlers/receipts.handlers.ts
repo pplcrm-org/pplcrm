@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { DonationReceiptsController } from '../../modules/donations/receipts/controller';
+import { donorAddressLines } from '../../modules/donations/receipts/services/receipt-pdf.service';
 import {
   coverageYearRef,
   ReceiptsRepo,
@@ -12,9 +13,13 @@ import {
   type StatementRunRow,
 } from '../../modules/donations/repositories/receipts.repo';
 import { logger } from '../../logger';
+import { UnprintableTextError } from '../../lib/pdf/pdf-common';
 import { buildStatementPdf } from '../../lib/pdf/statement-pdf';
 import { TransactionalEmailService, type MailAttachment } from '../../lib/mail/transactional-mail.service';
-import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
+import {
+  TransactionalSendBlockedError,
+  type TransactionalSendBlockReason,
+} from '../../lib/mail/transactional-send-guard';
 import { StorageService } from '../../lib/storage.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { findUserToNotify } from '../../lib/tenant-members';
@@ -148,11 +153,7 @@ async function buildPdf(
     orgName: issuer.org_legal_name ?? '',
     orgAddress: issuer.org_address,
     donorName: receipt.donor_name,
-    donorAddressLines: [
-      [receipt.donor_address_line1, receipt.donor_address_line2].filter(Boolean).join(', '),
-      [receipt.donor_city, receipt.donor_province, receipt.donor_postal_code].filter(Boolean).join(', '),
-      receipt.donor_country ?? '',
-    ].filter((line) => line.trim().length > 0),
+    donorAddressLines: donorAddressLines(receipt),
     gifts: await controller.getStatementGifts(tenantId, receipt.id),
     totalCents: receipt.amount_cents,
     currency: receipt.currency,
@@ -346,6 +347,14 @@ async function sendReceiptEmail(
   });
 }
 
+/** What staff read on a document whose email was withheld and is not tried again. */
+const WITHHELD_EMAIL_REASONS: Record<TransactionalSendBlockReason, string> = {
+  suspended: 'Not emailed, because this workspace is suspended.',
+  sending_paused: 'Not emailed, because sending is paused for this workspace.',
+  demo_mode: 'Not emailed, because demo data is still loaded.',
+  rate_capped: 'Not emailed, because the workspace stayed over its hourly email limit for a day.',
+};
+
 export async function handleRenderReceiptPdf(
   job: JobPayloadOf<'render-receipt-pdf'>,
   db: Kysely<Models>,
@@ -391,6 +400,15 @@ export async function handleRenderReceiptPdf(
       }
       // Guard contract: drop, don't retry — the PDF is stored; staff can download and send it.
       logger.warn({ tenantId: job.tenant_id, receiptId: job.receipt_id, err: err.message }, 'Receipt email withheld');
+      // Tell staff, or the document reads as delivered. Not while a year-end run may still deliver
+      // it: that run skips documents marked after it started.
+      const runWillSend =
+        err.reason === 'rate_capped' &&
+        receipt?.kind === 'cumulative' &&
+        (await new ReceiptsRepo().findRunningStatementRun(job.tenant_id, coveredYear(receipt))) !== undefined;
+      if (!runWillSend) {
+        await new ReceiptsRepo().markEmailFailed(job.tenant_id, job.receipt_id, WITHHELD_EMAIL_REASONS[err.reason]);
+      }
       return;
     }
     throw err;
@@ -477,7 +495,8 @@ interface RunCounters {
 /**
  * Delivers the documents of one execution of a run. One document that cannot be delivered never
  * stops the others:
- *  - a refused address is recorded on its receipt and not tried again in this run;
+ *  - a refused address, or text the PDF cannot print, is recorded on its receipt and not tried again
+ *    in this run;
  *  - any other failure may pass, so the document is left waiting and the run tries it again later.
  *    On the run's last try (`giveUp`) it is recorded on the receipt instead.
  * Only a blocked send (TransactionalSendBlockedError) is thrown, for the caller to handle.
@@ -513,7 +532,7 @@ class YearEndDelivery {
     } catch (err) {
       if (err instanceof TransactionalSendBlockedError) throw err;
       const reason = deliveryErrorText(err);
-      const refused = POSTMARK_REFUSED.test(reason);
+      const refused = err instanceof UnprintableTextError || POSTMARK_REFUSED.test(reason);
       logger.error({ err, tenantId, receiptId, year: this.job.year, refused }, 'Year-end document not delivered');
       // A refusal is an answer, so the service is up.
       this.failuresInARow = refused ? 0 : this.failuresInARow + 1;

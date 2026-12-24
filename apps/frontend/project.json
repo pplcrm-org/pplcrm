@@ -27,8 +27,7 @@
           {
             "glob": "**/*",
             "input": "apps/frontend/src/assets",
-            "output": "assets",
-            "ignore": ["bg.webp"]
+            "output": "assets"
           }
         ],
         "styles": ["apps/frontend/src/styles.css"],

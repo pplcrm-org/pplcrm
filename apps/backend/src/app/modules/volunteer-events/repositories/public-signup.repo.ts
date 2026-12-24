@@ -1,4 +1,5 @@
 import type { InsertObject, Selectable, Transaction, UpdateObject } from 'kysely';
+import { InternalError } from '../../../errors/app-errors';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -32,10 +33,16 @@ export class PublicSignupRepo extends BaseRepository<'persons'> {
   public async findPersonByEmail(
     trx: Transaction<Models>,
     input: { tenant_id: string; lowercase_email: string },
-  ): Promise<Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile'> | undefined> {
+  ): Promise<
+    | Pick<
+        Selectable<Models['persons']>,
+        'id' | 'first_name' | 'last_name' | 'mobile' | 'volunteer_status' | 'public_id'
+      >
+    | undefined
+  > {
     return trx
       .selectFrom('persons')
-      .select(['id', 'first_name', 'last_name', 'mobile'])
+      .select(['id', 'first_name', 'last_name', 'mobile', 'volunteer_status', 'public_id'])
       .where('tenant_id', '=', input.tenant_id)
       .where('email', '=', input.lowercase_email)
       .executeTakeFirst();
@@ -60,8 +67,22 @@ export class PublicSignupRepo extends BaseRepository<'persons'> {
     return trx.insertInto('persons').values(row).returning('id').executeTakeFirstOrThrow();
   }
 
+  /** The tag with this exact name, added when there is none. `name` must already be trimmed and lower case. */
+  public async findOrCreateTag(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; name: string; user_id: string },
+  ): Promise<Pick<Selectable<Models['tags']>, 'id'>> {
+    const tag =
+      (await this.findTagIdByName(trx, input)) ??
+      (await this.insertTag(trx, input)) ??
+      // Another signup added it a moment ago; the insert waited for that signup to be saved.
+      (await this.findTagIdByName(trx, input));
+    if (!tag) throw new InternalError('A signup tag was neither found nor added.');
+    return tag;
+  }
+
   /** The tag with this exact name. `name` must already be trimmed and lower case. */
-  public async findTagIdByName(
+  private async findTagIdByName(
     trx: Transaction<Models>,
     input: { tenant_id: string; name: string },
   ): Promise<Pick<Selectable<Models['tags']>, 'id'> | undefined> {
@@ -74,7 +95,8 @@ export class PublicSignupRepo extends BaseRepository<'persons'> {
       .executeTakeFirst();
   }
 
-  public async insertTag(
+  /** Returns undefined when the workspace already has the tag. A failed insert would end the whole signup. */
+  private async insertTag(
     trx: Transaction<Models>,
     input: { tenant_id: string; name: string; user_id: string },
   ): Promise<Pick<Selectable<Models['tags']>, 'id'> | undefined> {
@@ -88,6 +110,7 @@ export class PublicSignupRepo extends BaseRepository<'persons'> {
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })
+      .onConflict((oc) => oc.columns(['tenant_id', 'name', 'type']).doNothing())
       .returning('id')
       .executeTakeFirst();
   }

@@ -190,10 +190,45 @@ describe('DonationsController Unit & Integration', () => {
       expect(check.eligible).toBe(false);
       expect(check.reason).toContain('exceeds the maximum limit of');
       // Staff read what this person already gave; the public page must not say it.
-      expect(check.reason).toContain('Already donated: $1000');
-      expect(check.publicReason).toContain('contribution limit of $1500');
-      expect(check.publicReason).not.toContain('1000');
+      expect(check.reason).toContain('Already donated: CA$1,000.00');
+      expect(check.publicReason).toContain('contribution limit of CA$1,500.00');
+      expect(check.publicReason).not.toContain('1,000');
       expect(check.publicReason).not.toContain('additional allowed');
+    });
+
+    // C3:MONEY-5, M1:FIN-12. 1025.1 * 100 is 102509.99999999999 and 0.29 * 100 is 28.999999999999996.
+    it.each([
+      [1025, 102_500],
+      [1025.1, 102_510],
+      [1050.35, 105_035],
+      [0.29, 29],
+    ])('accepts a gift of exactly a yearly limit of %d and refuses one cent more', async (dollars, limitCents) => {
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: tenantId, key: 'donations.limit', value: JSON.stringify(dollars) })
+        .execute();
+      expect((await controller.checkEligibility(tenantId, personId, limitCents, {})).eligible).toBe(true);
+      expect((await controller.checkEligibility(tenantId, personId, limitCents + 1, {})).eligible).toBe(false);
+    });
+
+    // money2-6
+    it('states the limit in the workspace currency', async () => {
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: tenantId,
+          key: 'organization.currency',
+          value: JSON.stringify('GBP') as any,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      const once = await controller.checkEligibility(tenantId, personId, 240_001, {});
+      const monthly = await controller.checkEligibility(tenantId, personId, 20_001, {}, { isRecurring: true });
+      for (const text of [once.reason, once.publicReason, monthly.reason, monthly.publicReason]) {
+        expect(text).toContain('£2,400.00');
+        expect(text).not.toContain('$');
+      }
     });
 
     describe('each campaign has its own limit', () => {
@@ -238,6 +273,36 @@ describe('DonationsController Unit & Integration', () => {
         });
         expect(await mayGive(election, 10_001)).toBe(false);
         expect(await mayGive(campaignId, 10_001)).toBe(true);
+      });
+
+      // S1:SCOPE-5: the person page always showed the room left for the office.
+      describe('the room shown on the person page', () => {
+        const room = async (campaign?: string) =>
+          (await controller.getDonationStats(tenantId, personId, campaign)).remainingAmount;
+
+        it('is that of the campaign asked for, the same one the gift is checked against', async () => {
+          const election = await otherCampaign();
+          await give(campaignId, 240_000);
+          await give(election, 40_000);
+          expect(await room(election)).toBe(2000);
+          expect(await mayGive(election, 200_000)).toBe(true);
+          expect(await mayGive(election, 200_001)).toBe(false);
+          expect(await room(campaignId)).toBe(0);
+          expect(await mayGive(campaignId, 500)).toBe(false);
+        });
+
+        it('can still be read for an archived campaign', async () => {
+          const election = await otherCampaign();
+          await give(election, 40_000);
+          await db.updateTable('campaigns').set({ status: 'archived' }).where('id', '=', election).execute();
+          expect(await room(election)).toBe(2000);
+        });
+
+        it('is refused for a campaign of another workspace', async () => {
+          const other = await createTestSeed(db);
+          await expect(room(other.campaignId)).rejects.toThrow('Campaign not found');
+          await cleanTenant(db, other.tenantId, other.personId);
+        });
       });
     });
 
@@ -504,6 +569,73 @@ describe('DonationsController Unit & Integration', () => {
       expect(oneTime.totalCents).toBe(50000);
       expect(oneTime.totalCount).toBe(1);
     });
+
+    // money2-6: a gift keeps the currency it was charged in, so amounts are added per currency.
+    it('gives the currency of every gift and pledge, and the totals of each currency', async () => {
+      await seedLedger();
+      await db
+        .insertInto('donations')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          person_id: personId,
+          amount: 700,
+          currency: 'USD',
+          status: 'succeeded',
+          method: 'card',
+        })
+        .execute();
+      await db.updateTable('donation_pledges').set({ currency: 'USD' }).where('tenant_id', '=', tenantId).execute();
+
+      const page = await controller.getAllWithCounts(tenantId, { startRow: 0, endRow: 50 });
+      expect(page.rows.map((row) => [row['amount'], row['currency']]).sort()).toEqual([
+        [2500, 'CAD'],
+        [50000, 'CAD'],
+        [700, 'USD'],
+      ]);
+      expect((await controller.getTenantPledgesList(tenantId)).map((pledge) => pledge.currency)).toEqual(['USD']);
+
+      const all = await controller.getDonationsLedgerSummary(tenantId, 'all');
+      expect(all.byCurrency).toEqual([
+        {
+          currency: 'CAD',
+          totalCents: 52500,
+          totalCount: 2,
+          thisMonthCents: 52500,
+          thisMonthCount: 2,
+          lastMonthCents: 0,
+        },
+        { currency: 'USD', totalCents: 700, totalCount: 1, thisMonthCents: 700, thisMonthCount: 1, lastMonthCents: 0 },
+      ]);
+      expect(all.totalCount).toBe(3);
+
+      const oneTime = await controller.getDonationsLedgerSummary(tenantId, 'one-time');
+      expect(oneTime.byCurrency.map((row) => [row.currency, row.totalCents])).toEqual([
+        ['CAD', 50000],
+        ['USD', 700],
+      ]);
+    });
+  });
+
+  it('lists the next payment of a monthly gift as a plain calendar day', async () => {
+    const pledge = {
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      person_id: personId,
+      monthly_amount: 2500,
+      createdby_id: userId,
+      updatedby_id: userId,
+    };
+    await db
+      .insertInto('donation_pledges')
+      .values([
+        { ...pledge, next_billing_date: '2027-01-15' },
+        { ...pledge, next_billing_date: null },
+      ])
+      .execute();
+    const days = (await controller.getTenantPledgesList(tenantId)).map((p) => p.next_billing_date);
+    expect(days).toHaveLength(2);
+    expect(days).toEqual(expect.arrayContaining(['2027-01-15', null]));
   });
 
   describe('Refunds & chargebacks', () => {
@@ -578,6 +710,58 @@ describe('DonationsController Unit & Integration', () => {
         .execute();
       expect(activity.map((row: { activity: string }) => row.activity)).toContain(
         'CA$200.00 of a CA$500.00 donation refunded, CA$300.00 kept',
+      );
+    });
+
+    // money2-6
+    it('writes activity entries in the currency that was charged', async () => {
+      await controller.recordNewPledge(
+        tenantId,
+        personId,
+        2500,
+        'sub_gbp',
+        null,
+        'ON',
+        'CA',
+        userId,
+        campaignId,
+        'gbp',
+      );
+      const id = await seedSucceededDonation('pi_gbp', 5050);
+      await db
+        .updateTable('donations')
+        .set({ currency: 'GBP' })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .execute();
+      const change = { paymentIntentId: 'pi_gbp', invoiceId: null };
+      await controller.reverseDonation(tenantId, userId, { ...change, status: 'disputed' });
+      await controller.restoreDisputedDonation(tenantId, userId, change);
+      await controller.recordSuccessfulDonation(
+        tenantId,
+        personId,
+        700,
+        'cs_eur',
+        'ON',
+        'CA',
+        userId,
+        null,
+        'card',
+        campaignId,
+        null,
+        null,
+        undefined,
+        'eur',
+      );
+
+      const rows = await db.selectFrom('user_activity').select('activity').where('tenant_id', '=', tenantId).execute();
+      expect(rows.map((row: { activity: string }) => row.activity)).toEqual(
+        expect.arrayContaining([
+          'Started a monthly pledge of £25.00/month',
+          'Donation of £50.50 disputed (chargeback)',
+          'Donation of £50.50 chargeback resolved in your favour',
+          'Collected a donation of €7.00',
+        ]),
       );
     });
 

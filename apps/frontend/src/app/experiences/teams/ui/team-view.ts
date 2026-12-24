@@ -1,6 +1,7 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router, RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -19,11 +20,16 @@ import { TasksService } from '../../tasks/services/tasks-service';
 import { TeamsService } from '../services/teams-service';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-team-view',
   imports: [
+    SentenceLabelPipe,
     EmptyState,
     DatePipe,
     RouterModule,
@@ -46,18 +52,24 @@ export class TeamViewComponent {
   private readonly alertSvc = inject(AlertService);
   private readonly teamsSvc = inject(TeamsService);
   private readonly tasksSvc = inject(TasksService);
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly userService = inject(UserService);
   private readonly dialogs = inject(ConfirmDialogService);
 
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly team = signal<any>(null);
+
+  /** The team on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.team();
+    return record?.id == null ? null : String(record.id);
+  });
+
   protected readonly teamTasks = signal<any[]>([]);
   protected readonly volunteers = computed(() => this.team()?.volunteers ?? []);
   protected readonly users = signal<IAuthUser[]>([]);
-  private usersById = new Map<string, IAuthUser>();
+  private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Teams', route: '/teams' },
@@ -108,10 +120,7 @@ export class TeamViewComponent {
     // Load users
     this.userService
       .getUsers()
-      .then((u) => {
-        this.users.set(u);
-        this.usersById = new Map(u.map((x) => [x.id, x]));
-      })
+      .then((u) => this.users.set(u))
       .catch(() => void 0);
   }
 
@@ -120,8 +129,9 @@ export class TeamViewComponent {
     const end = this._loading.begin();
     try {
       // 1. Load team detail
-      const data = await this.teamsSvc.getById(id);
+      const data = await this.teamsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
+      if (this.recordId() !== id) this.teamTasks.set([]); // never the previous team's tasks
       this.team.set(data);
 
       // 2. Load associated tasks
@@ -131,6 +141,9 @@ export class TeamViewComponent {
       if (!isCurrent()) return;
       this.teamTasks.set(res?.rows ?? []);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.team.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the team. Please try again.'));
     } finally {
       end();
@@ -138,13 +151,15 @@ export class TeamViewComponent {
   }
 
   protected editTeam() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   protected async deleteTeam() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another team while it is open.
+    const id = this.recordId();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Team',
+      title: deleteTitle('team', this.team()?.name),
       message: 'Are you sure you want to delete this team? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -152,7 +167,7 @@ export class TeamViewComponent {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.teamsSvc.delete(this.id());
+      await this.teamsSvc.delete(id);
       this.teamsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
@@ -184,7 +199,7 @@ export class TeamViewComponent {
 
   protected getUserName(id: string | null | undefined): string {
     if (!id) return '?';
-    return this.usersById.get(String(id))?.first_name ?? '?';
+    return this.usersById().get(String(id))?.first_name ?? '?';
   }
 
   protected getPriorityType(priority: string | null | undefined): any {

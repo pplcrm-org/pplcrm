@@ -142,6 +142,52 @@ describe('runImportEmailVerification', () => {
     expect(await runImportEmailVerification(db, PAYLOAD, [{ email: 'jane@acme.org' }], verifier)).toBeNull();
   });
 
+  describe('the offset of checked rows (records-6)', () => {
+    const SEGMENT = { ...PAYLOAD, verified_through_row: 7 };
+    const verifier = new EmailVerifierService(resolverWhereOk(['acme.org']));
+
+    it('is written in the same update as the summary', async () => {
+      const { db, updates } = makeFakeDb({ email_suppressions: [] });
+
+      await runImportEmailVerification(db, SEGMENT, [{ email: 'jane@acme.org' }], verifier);
+
+      const importUpdates = updates.filter((u) => u.table === 'data_imports');
+      expect(importUpdates).toHaveLength(1);
+      expect(importUpdates[0]?.values).toMatchObject({
+        email_verification: expect.any(String),
+        verified_row_offset: 7,
+      });
+    });
+
+    it('also moves when the rows carried no email address', async () => {
+      const { db, updates } = makeFakeDb({ email_suppressions: [] });
+
+      expect(await runImportEmailVerification(db, SEGMENT, [], verifier)).toBeNull();
+
+      expect(updates).toEqual([{ table: 'data_imports', values: { verified_row_offset: 7 } }]);
+    });
+
+    // Sweep records2-9: the last run's null left the earlier runs' results out of the summary email.
+    it('returns what earlier runs stored when this run carried no email address', async () => {
+      const stored = { checked: 100, valid: 60, dead_domain: 40, suppressed_new: 40, tripwire: 'pause' };
+      const { db, updates } = makeFakeDb({ data_imports: [{ email_verification: stored }] });
+
+      const summary = await runImportEmailVerification(db, SEGMENT, [{ email: '' }], verifier);
+
+      expect(summary).toMatchObject(stored);
+      expect(updates).toEqual([{ table: 'data_imports', values: { verified_row_offset: 7 } }]);
+    });
+
+    it('does not move when the check fails', async () => {
+      const { db, updates } = makeFakeDb({ email_suppressions: [] });
+      vi.spyOn(verifier, 'verifyDomains').mockRejectedValueOnce(new Error('resolver down'));
+
+      expect(await runImportEmailVerification(db, SEGMENT, [{ email: 'jane@acme.org' }], verifier)).toBeNull();
+
+      expect(updates).toEqual([]);
+    });
+  });
+
   it('merges this segment into a summary stored by earlier segments instead of overwriting it', async () => {
     // A continuation run of a multi-segment import: segment 1 already stored its summary.
     const stored: EmailVerificationSummary = {

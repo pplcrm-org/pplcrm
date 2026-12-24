@@ -27,15 +27,18 @@ export class ActivityRepo extends BaseRepository<'user_activity'> {
   }
 
   /** Queue the job that writes the activity log to a CSV file. */
-  public async enqueueActivityExportJob(input: {
-    tenant_id: string;
-    user_id: string;
-    export_id: string;
-    options: unknown;
-    columns: string[];
-    file_name: string;
-  }): Promise<void> {
-    await this.db
+  public async enqueueActivityExportJob(
+    input: {
+      tenant_id: string;
+      user_id: string;
+      export_id: string;
+      options: unknown;
+      columns: string[];
+      file_name: string;
+    },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
       .insertInto('background_jobs')
       .values({
         tenant_id: input.tenant_id,

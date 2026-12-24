@@ -5,7 +5,9 @@ import { emailCapForQuantity, getPlanDef, PLANS_BY_KEY, subscriberCapForQuantity
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ForbiddenError, NotFoundError, PreconditionFailedError, TooManyRequestsError } from '../../errors/app-errors';
 import { logger } from '../../logger';
-import { isOwnSharedSendingAddress, isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
+import { freeTierSetupMessage, isSendableFromAddress, loadFromAddressPolicy } from '../../lib/mail/from-address-policy';
+import { isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
+import { allowanceQuantity } from '../billing/paid-quantity';
 import { countEmailableSubscribers } from '../billing/subscriber-count';
 import { notifySendingPaused } from './pause-notifications';
 
@@ -26,7 +28,8 @@ import { notifySendingPaused } from './pause-notifications';
  * (`emailsPerSubscriber` × the billed bracket's subscriber cap — 2× Free, 8× Grassroots,
  * 12× Movement). Billing handles subscriber growth by moving the tenant up a bracket and
  * invoicing the prorated difference immediately (usage-limits.ts + subscription-sync.ts), so
- * the allowance is keyed to `tenants.subscription_quantity` — always a paid-for bracket. The
+ * the allowance is keyed to a paid-for bracket: `tenants.subscription_quantity`, or the higher one
+ * paid for until the renewal when the list has shrunk (billing/paid-quantity.ts). The
  * gate is what makes "pay for the lowest bracket, import a huge list, blast it, cancel"
  * impossible: sending N emails requires being billed like a tenant with an N-sized audience.
  */
@@ -87,7 +90,8 @@ type Db = Kysely<Models> | Transaction<Models>;
 export interface SendingTenant {
   id: string;
   plan: PlanKey;
-  /** Billed Stripe bracket index (1-based); 1 for free tenants. Keys the monthly allowance. */
+  /** The bracket (1-based) whose limits apply now: the one paid for until the renewal, which can be
+   * higher than the stored column of this name. 1 for free tenants. Keys the monthly allowance. */
   subscription_quantity: number;
   /** End of the current billing period — anchors the monthly allowance window on paid plans. */
   subscription_ends_at: Date | null;
@@ -192,6 +196,8 @@ export async function loadSendingTenant(db: Db, tenantId: string): Promise<Sendi
       'id',
       'subscription_plan',
       'subscription_quantity',
+      'subscription_paid_quantity',
+      'subscription_paid_until',
       'subscription_ends_at',
       'subscription_status',
       'created_at',
@@ -206,7 +212,7 @@ export async function loadSendingTenant(db: Db, tenantId: string): Promise<Sendi
   return {
     id: String(row.id),
     plan: planKeyOf(row.subscription_plan),
-    subscription_quantity: Number(row.subscription_quantity ?? 1) || 1,
+    subscription_quantity: allowanceQuantity(row, new Date()),
     subscription_ends_at: toDate(row.subscription_ends_at),
     subscription_status: typeof row.subscription_status === 'string' ? row.subscription_status : '',
     created_at: toDate(row.created_at),
@@ -336,32 +342,25 @@ export async function hasOrganizationAddress(db: Db, tenantId: string): Promise<
  * domain: accepting any address on the shared domain would let one tenant send as another.
  */
 export async function hasVerifiedSendingDomain(db: Db, tenantId: string): Promise<boolean> {
-  const rows = await db
+  const fromEmail = await defaultFromEmail(db, tenantId);
+  // The rule the settings page and the composer apply, so an address that saves is one that sends.
+  return isSendableFromAddress(fromEmail, await loadFromAddressPolicy(db, tenantId));
+}
+
+/** Why the default From address cannot be used, when `hasVerifiedSendingDomain` is false. */
+export async function unverifiedDomainMessage(db: Db, tenantId: string): Promise<string> {
+  const policy = await loadFromAddressPolicy(db, tenantId);
+  return freeTierSetupMessage(await defaultFromEmail(db, tenantId), policy) ?? DOMAIN_UNVERIFIED_MESSAGE;
+}
+
+async function defaultFromEmail(db: Db, tenantId: string): Promise<string> {
+  const row = await db
     .selectFrom('settings')
-    .select(['key', 'value'])
+    .select('value')
     .where('tenant_id', '=', tenantId)
-    .where('key', 'in', ['communications.default_from_email', 'communications.verified_domains'])
-    .execute();
-  let fromEmail = '';
-  let domains: { domain?: string; status?: string }[] = [];
-  for (const row of rows) {
-    if (row.key === 'communications.default_from_email' && typeof row.value === 'string') {
-      fromEmail = row.value.toLowerCase().trim();
-    } else if (row.key === 'communications.verified_domains' && Array.isArray(row.value)) {
-      domains = row.value as { domain?: string; status?: string }[];
-    }
-  }
-  const fromDomain = fromEmail.split('@')[1]?.toLowerCase();
-  if (!fromDomain) return false;
-
-  if (isSharedSendingAddress(fromEmail)) {
-    const tenant = await db.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst();
-    return isOwnSharedSendingAddress(fromEmail, tenant?.slug ?? null);
-  }
-
-  // Same normalization as from-address-policy.ts — a stored domain with different case or stray
-  // whitespace must give the same answer here as there (REVIEW7 B9; divergence blocked sends).
-  return domains.some((d) => d.domain?.toLowerCase().trim() === fromDomain && d.status === 'verified');
+    .where('key', '=', 'communications.default_from_email')
+    .executeTakeFirst();
+  return typeof row?.value === 'string' ? row.value : '';
 }
 
 /**
@@ -407,7 +406,7 @@ export async function assertTenantMaySendNewsletter(
   }
 
   if (!(await hasVerifiedSendingDomain(db, tenantId))) {
-    throw new PreconditionFailedError(DOMAIN_UNVERIFIED_MESSAGE);
+    throw new PreconditionFailedError(await unverifiedDomainMessage(db, tenantId));
   }
   if (await needsReplyToForSharedDomain(db, tenantId)) {
     throw new PreconditionFailedError(REPLY_TO_REQUIRED_MESSAGE);

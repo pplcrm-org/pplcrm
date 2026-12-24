@@ -1,4 +1,5 @@
-import { Component, effect, inject, input, signal, computed, untracked } from '@angular/core';
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { Component, DestroyRef, effect, inject, input, signal, computed, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -7,7 +8,7 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { FormsService } from '../services/forms-service';
 import { ListsService } from '../../lists/services/lists-service';
 import { UserService } from '../../../services/user.service';
-import { ONLINE_DONATION_MAX_CENTS, ONLINE_DONATION_MIN_CENTS, type IAuthUser } from '@common';
+import { MAX_PAGE_SIZE, ONLINE_DONATION_MAX_CENTS, ONLINE_DONATION_MIN_CENTS, type IAuthUser } from '@common';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
@@ -23,11 +24,16 @@ import { AuthService } from '../../../auth/auth-service';
 import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-form-view',
   imports: [
+    SentenceLabelPipe,
     StatusBadge,
     DatePipe,
     RouterModule,
@@ -55,8 +61,15 @@ export class FormViewComponent {
   readonly id = input.required<string>();
   protected readonly recordNav = injectRecordNavigation('form', this.id);
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly formRecord = signal<any | null>(null);
+
+  /** The form on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.formRecord();
+    return record?.id == null ? null : String(record.id);
+  });
+
   protected readonly submissionsCount = signal(0);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
@@ -66,7 +79,7 @@ export class FormViewComponent {
   protected readonly availableLists = signal<Array<{ id: string; name: string }>>([]);
   protected readonly users = signal<IAuthUser[]>([]);
   private readonly router = inject(Router);
-  private usersById = new Map<string, IAuthUser>();
+  private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
   // Active tab state
   protected activeTab = signal<string>('targetActions');
@@ -219,10 +232,7 @@ ${
     // Load users
     this.userService
       .getUsers()
-      .then((u) => {
-        this.users.set(u);
-        this.usersById = new Map(u.map((x) => [x.id, x]));
-      })
+      .then((u) => this.users.set(u))
       .catch(() => void 0);
   }
 
@@ -231,12 +241,13 @@ ${
     const end = this._loading.begin();
     try {
       // 1. Load Form details
-      const record = await this.formsSvc.getById(id);
+      const record = await this.formsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
+      if (this.recordId() !== id) this.submissionsCount.set(0); // never the previous form's count
       this.formRecord.set(record);
 
       // 2. Load available Lists to resolve list names
-      const result = await this.listsSvc.getAll({ limit: 100 });
+      const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE }, QUIET);
       if (!isCurrent()) return;
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.availableLists.set(
@@ -251,6 +262,9 @@ ${
       if (!isCurrent()) return;
       this.submissionsCount.set(subCount);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.formRecord.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the form. Please try again.'));
     } finally {
       end();
@@ -258,14 +272,16 @@ ${
   }
 
   protected editForm() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   protected async deleteForm() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another form while it is open.
+    const id = this.recordId();
+    if (!id) return;
     const backRoute: string = this.route.snapshot.data['backRoute'] ?? '/forms';
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Web Form',
+      title: deleteTitle('form', this.formRecord()?.name),
       message:
         'Are you sure you want to delete this web form? This action cannot be undone. ' +
         'Only a draft with no responses can be deleted this way — a published or already-used ' +
@@ -277,21 +293,12 @@ ${
     const end = this._loading.begin();
     try {
       // Guarded verb: refuses anything but a zero-response draft (unlike the generic CRUD delete).
-      await this.formsSvc.deleteDraft(this.id());
+      await this.formsSvc.deleteDraft(id);
       this.formsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Web form deleted');
       await this.router.navigate([backRoute]);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete web form';
-      this.alertSvc.showError(message);
+      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete web form'));
     } finally {
       end();
     }
@@ -318,10 +325,6 @@ ${
 
   protected getUserName(id: string | null | undefined): string {
     if (!id) return '?';
-    return this.usersById.get(String(id))?.first_name ?? '?';
+    return this.usersById().get(String(id))?.first_name ?? '?';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

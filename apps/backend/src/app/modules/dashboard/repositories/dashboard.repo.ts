@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { knockStands, lastUndoPerDoor } from '../../canvassing/lib/standing-knock';
 
 /** Inbox / Sent folder ids, as everywhere else in the emails module. */
 const INBOX_FOLDER_ID = '11';
@@ -42,8 +43,12 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /**
-   * Open inbox emails created at or before `cutoff`, oldest first, each with the time of its first
-   * comment and of the first sent email to its sender. `pin` limits the result to one campaign.
+   * Open inbox emails created at or before `cutoff` that are not marked as replied, oldest first, each
+   * with the time of its first comment and of the first sent email to its sender. `pin` limits the
+   * result to one campaign.
+   *
+   * The replied marker is needed besides the sent mail: a reply goes to the Reply-To address, which can
+   * differ from the sender's. It holds the time of the latest reply, so it is not a first-response time.
    *
    * The first reply is found as in readResponseStats (dashboard-stats.service.ts), which says why: by
    * sorting the emails and the sent mail together instead of looking replies up per email.
@@ -62,6 +67,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           AND e.folder_id = ${INBOX_FOLDER_ID}
           AND e.status = 'open'
           AND e.detached_at IS NULL
+          AND e.replied_at IS NULL
           AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
           AND e.created_at <= ${cutoff}
         ORDER BY e.created_at ASC, e.id ASC
@@ -152,19 +158,19 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .execute();
   }
 
-  /** The number of people added on each of the last 30 days. */
-  public countNewContactsByDay(tenant_id: string): Promise<{ day: string; count: number }[]> {
+  /** The number of people added per UTC date ("2026-11-28") since `from`. Dates with nobody are absent. */
+  public countNewContactsByDay(tenant_id: string, from: Date): Promise<{ day: string; count: number }[]> {
+    const day = sql<string>`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
     return this.db
       .selectFrom('persons')
-      .select([sql<string>`date_trunc('day', created_at)`.as('day'), sql<number>`count(id)`.as('count')])
+      .select([day.as('day'), sql<number>`count(id)`.as('count')])
       .where('tenant_id', '=', tenant_id)
-      .where('created_at', '>=', sql<Date>`now() - interval '30 days'`)
-      .groupBy(sql`date_trunc('day', created_at)`)
-      .orderBy(sql`date_trunc('day', created_at)`, 'asc')
+      .where('created_at', '>=', from)
+      .groupBy(day)
       .execute();
   }
 
-  /** The most recently edited newsletter that has not been sent. */
+  /** The most recently edited draft newsletter. */
   public findLatestDraftNewsletter(
     tenant_id: string,
     campaignPin: string | null,
@@ -173,7 +179,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .selectFrom('newsletters')
       .select(['id', 'name', 'total_recipients'])
       .where('tenant_id', '=', tenant_id)
-      .where('status', '=', 'pending')
+      .where('status', '=', 'draft')
       .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
       .orderBy('updated_at', 'desc')
       .limit(1)
@@ -198,22 +204,31 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /**
-   * Doors knocked and conversations in the last 7 days, and the number of turfs with a knock in the
-   * last `inFieldHours` hours.
+   * Doors knocked and conversations in the last 7 days, undone results left out, and the number of
+   * turfs with a knock in the last `inFieldHours` hours. That one counts undone results too: a turf
+   * where somebody just undid a tap is being worked on, as the turf list says.
    */
   public countRecentKnocks(
     tenant_id: string,
     campaignPin: string | null,
     inFieldHours: number,
   ): Promise<{ doors: number; conversations: number; in_field: number } | undefined> {
+    const stands = knockStands('turf_knocks');
     return this.db
       .selectFrom('turf_knocks')
       .innerJoin('turfs', (join) =>
         join.onRef('turfs.id', '=', 'turf_knocks.turf_id').on('turfs.tenant_id', '=', tenant_id),
       )
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
       .select([
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id))`.as('doors'),
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE ${stands})`.as(
+          'doors',
+        ),
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation' AND ${stands})`.as(
           'conversations',
         ),
         sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(
@@ -227,7 +242,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .executeTakeFirst();
   }
 
-  /** Doors on turfs that are not retired, and how many of them have been knocked at least once. */
+  /** Doors on turfs that are not retired, and how many of them have a result nobody undid. */
   public countTurfDoorCoverage(
     tenant_id: string,
     campaignPin: string | null,
@@ -235,6 +250,9 @@ export class DashboardRepo extends BaseRepository<'emails'> {
     return this.db
       .selectFrom('turf_households as th')
       .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'th.turf_id').on('t.tenant_id', '=', tenant_id))
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join.onRef('last_undo.turf_id', '=', 'th.turf_id').onRef('last_undo.household_id', '=', 'th.household_id'),
+      )
       .select([
         sql<number>`count(*)`.as('total'),
         sql<number>`count(*) FILTER (WHERE EXISTS (
@@ -242,7 +260,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           WHERE k.tenant_id = th.tenant_id
             AND k.turf_id = th.turf_id
             AND k.household_id = th.household_id
-            AND k.outcome <> 'cleared'
+            AND ${knockStands('k')}
         ))`.as('knocked'),
       ])
       .where('th.tenant_id', '=', tenant_id)

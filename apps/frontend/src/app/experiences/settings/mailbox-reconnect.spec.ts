@@ -48,16 +48,16 @@ describe.each([
     return text();
   }
 
-  it('offers Reconnect instead of Sync Now when the mailbox must be reconnected', async () => {
+  it('offers Reconnect instead of Sync now when the mailbox must be reconnected', async () => {
     const text = await render(true);
     expect(text).toContain('Reconnect this mailbox');
-    expect(text).not.toContain('Sync Now');
+    expect(text).not.toContain('Sync now');
     expect(text).not.toContain('support');
   });
 
   it('keeps the normal connected view otherwise', async () => {
     const text = await render(false);
-    expect(text).toContain('Sync Now');
+    expect(text).toContain('Sync now');
     expect(text).not.toContain('Reconnect this mailbox');
   });
 });

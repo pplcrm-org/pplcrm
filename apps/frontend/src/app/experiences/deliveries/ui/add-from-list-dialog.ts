@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, type OnInit, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, inject, output, signal } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import type { DeliveryPurpose } from '../../../../../../../libs/common/src';
-import { DELIVERY_PURPOSE_LABELS } from '../../../../../../../libs/common/src';
+import { DELIVERY_PURPOSE_LABELS, MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
 import { ListsService } from '../../lists/services/lists-service';
 import { DeliveriesRequestsService } from '../services/deliveries-requests-service';
 
@@ -27,7 +28,13 @@ interface ListOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ModalShell],
   template: `
-    <pc-modal-shell [open]="true" (closed)="cancel()" title="Add requests from a list" icon="map-pin">
+    <pc-modal-shell
+      [open]="true"
+      [dismissible]="!saving()"
+      (closed)="cancel()"
+      title="Add requests from a list"
+      icon="map-pin"
+    >
       <p class="-mt-3 text-sm text-base-content/60">
         Creates one <strong>approved</strong> request per household in the list, ready to cut into delivery outings.
         Households that asked not to be contacted, and households already owed one of the same kind, are skipped.
@@ -69,7 +76,9 @@ interface ListOption {
       </div>
 
       <div pc-modal-footer class="flex gap-2">
-        <button type="button" class="btn btn-outline btn-accent" (click)="cancel()">Cancel</button>
+        <button type="button" class="btn btn-outline btn-accent" [disabled]="saving()" (click)="cancel()">
+          Cancel
+        </button>
         <button type="button" class="btn btn-primary" [disabled]="saving() || !selectedListId()" (click)="confirm()">
           @if (saving()) {
             <span class="loading loading-spinner loading-sm"></span>
@@ -94,25 +103,36 @@ export class AddFromListDialog implements OnInit {
   protected readonly purposeLabels = DELIVERY_PURPOSE_LABELS;
   protected readonly purpose = signal<DeliveryPurpose>('flyer');
   protected readonly saving = signal(false);
+  /** Closed while the requests were being created: the page still has to hear how that ended. */
+  private closedWhileSaving = false;
+  /** A dialog that is gone cannot tell the page anything: emitting then throws. */
+  private readonly saveGuard = createRequestGuard(inject(DestroyRef));
 
   public ngOnInit(): void {
     void this.loadLists();
   }
 
   protected cancel(): void {
+    // The server goes on creating them. `confirm` tells the page the result, so the new rows show up there.
+    if (this.saving()) {
+      this.closedWhileSaving = true;
+      return;
+    }
     this.done.emit(0);
   }
 
   protected async confirm(): Promise<void> {
     const listId = this.selectedListId();
     if (!listId) return;
+    const isOnPage = this.saveGuard.begin();
     this.saving.set(true);
     try {
       const res = await this.svc.addFromList({ list_id: listId, purpose: this.purpose() });
       this.alerts.showSuccess(this.resultMessage(res));
-      this.done.emit(res.created);
+      if (isOnPage()) this.done.emit(res.created);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not create the requests.');
+      if (this.closedWhileSaving && isOnPage()) this.done.emit(0);
     } finally {
       this.saving.set(false);
     }
@@ -136,7 +156,7 @@ export class AddFromListDialog implements OnInit {
 
   private async loadLists(): Promise<void> {
     try {
-      const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: 200 });
+      const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = Array.isArray(res) ? res : (res.rows ?? []);
       this.lists.set(
         rows.map((r: Record<string, unknown>) => {

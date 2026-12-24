@@ -30,6 +30,7 @@ const SUMMARY: DonorPortalSummary = {
       id: 'd1',
       amount_cents: 5000,
       refunded_amount_cents: 0,
+      currency: 'CAD',
       date: '2026-05-01',
       method: 'card',
       status: 'succeeded',
@@ -39,6 +40,7 @@ const SUMMARY: DonorPortalSummary = {
       id: 'd2',
       amount_cents: 2500,
       refunded_amount_cents: 0,
+      currency: 'CAD',
       date: '2026-04-01',
       method: 'check',
       status: 'refunded',
@@ -179,8 +181,35 @@ describe('DonorPortalPage', () => {
     apiMock.getSummary.mockResolvedValue({ ...SUMMARY, donations: [{ ...gift, refunded_amount_cents: 1250 }] });
     await render();
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain('$37.50');
-    expect(text).toContain('$12.50 of $50.00 refunded');
+    expect(text).toContain('CA$37.50');
+    expect(text).toContain('CA$12.50 of CA$50.00 refunded');
+  });
+
+  // money2-6
+  it('shows each gift and pledge in the currency it was charged in', async () => {
+    const [first, second] = SUMMARY.donations;
+    apiMock.getSummary.mockResolvedValue({
+      ...SUMMARY,
+      donations: [
+        { ...first, currency: 'GBP', refunded_amount_cents: 2000 },
+        { ...second, currency: 'EUR' },
+      ],
+      pledges: [{ ...SUMMARY.pledges[0], currency: 'GBP' }],
+    });
+    dialogMock.prompt.mockResolvedValue('30.00');
+    apiMock.setPledgeAmount.mockResolvedValue({ monthly_amount_cents: 3000 });
+    const success = vi.spyOn(TestBed.inject(AlertService), 'showSuccess');
+    await render();
+
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('£30.00');
+    expect(text).toContain('£20.00 of £50.00 refunded');
+    expect(text).toContain('€25.00');
+    expect(text).toContain('£25.00 / month');
+    expect(text).not.toContain('$');
+
+    buttonByText('Change amount').click();
+    await vi.waitFor(() => expect(success).toHaveBeenCalledWith('Your monthly gift is now £30.00.'));
   });
 
   it('never cancels a pledge without the confirm; cancels after it', async () => {

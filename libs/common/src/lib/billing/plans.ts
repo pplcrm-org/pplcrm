@@ -50,8 +50,9 @@
  *    plus a rounding disclaimer ("$24 per month, billed annually as $290") — the checkable
  *    number is the annual total, which is what's actually charged. The website pricing page
  *    defaults to Annual (marketing convention: 2026-07-18); the in-app billing page keeps
- *    Monthly as its default (electoral campaigns end in November — don't nudge existing
- *    customers into prepay). Mid-year bracket GROWTH on an annual subscription is
+ *    Monthly as its default for a first purchase (electoral campaigns end in November — don't
+ *    nudge customers into prepay) and starts on the subscribed interval for a subscriber.
+ *    Mid-year bracket GROWTH on an annual subscription is
  *    invoiced prorated immediately (see backend subscription-sync.ts); downgrades still defer
  *    to renewal on both intervals. Send/usage caps stay MONTHLY regardless of billing interval.
  *

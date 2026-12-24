@@ -77,6 +77,9 @@ export class GoLiveService extends TRPCService<any> {
     this._failedSources().flatMap((source) => STEPS_FROM_SOURCE[source]),
   );
 
+  /** False when the last read of the settings failed: the organization details and the stored progress are then unknown. */
+  public readonly settingsRead = computed(() => !this._failedSources().includes('settings'));
+
   /** A plan is settled once billing reports an active subscription — free or paid. */
   public readonly planDone = computed(() => this._hasPlan());
 
@@ -91,8 +94,10 @@ export class GoLiveService extends TRPCService<any> {
   public readonly phoneDone = computed(() => this._phoneVerified());
 
   /** Sending counts as settled either by configuring it or by saying "not yet" out loud. */
-  public readonly sendingDone = computed(() => {
-    if (this._state().sendsEmail === false) return true;
+  public readonly sendingDone = computed(() => this._state().sendsEmail === false || this.sendingSetUp());
+
+  /** True only when newsletters have an address they can be sent from. */
+  public readonly sendingSetUp = computed(() => {
     const from = (this.snapshot()['communications.default_from_email'] as string) ?? '';
     if (!from.trim()) return false;
     // On the shared domain a reply-to is not optional: without it replies reach us, not them,
@@ -154,7 +159,8 @@ export class GoLiveService extends TRPCService<any> {
 
   public async load(): Promise<void> {
     try {
-      await this.settings.load();
+      // Both callers say themselves which steps could not be read.
+      await this.settings.refresh({ skipErrorHandler: true });
       this.recordSource('settings', true);
     } catch {
       this.recordSource('settings', false);

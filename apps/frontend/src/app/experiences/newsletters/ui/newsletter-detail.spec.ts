@@ -1,6 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NewsletterDetailComponent } from './newsletter-detail';
 import { NewslettersService } from '../services/newsletters-service';
@@ -14,8 +14,8 @@ const mockEmail = {
   status: 'sent',
   subject: 'Spring is here',
   preview_text: 'Photos and totals inside',
-  // Local (zone-less) timestamps so bucket math is deterministic across machines.
-  send_date: new Date('2026-03-01T10:00:00'),
+  // Sent partway through an hour, as real newsletters are.
+  send_date: new Date('2026-03-01T14:30:00Z'),
   last_engagement_at: new Date('2026-03-02T10:00:00'),
   created_at: new Date('2026-02-01T00:00:00'),
   updated_at: new Date('2026-02-15T00:00:00'),
@@ -39,9 +39,9 @@ const mockEmail = {
 
 const mockReport = {
   timeline: [
-    { time: '2026-03-01 10:00', opens: 5, clicks: 1 },
-    { time: '2026-03-01 11:00', opens: 12, clicks: 4 },
-    { time: '2026-03-02 09:00', opens: 2, clicks: 0 },
+    { time: '2026-03-01T14:00:00Z', opens: 5, clicks: 1 },
+    { time: '2026-03-01T15:00:00Z', opens: 12, clicks: 4 },
+    { time: '2026-03-02T13:00:00Z', opens: 2, clicks: 0 },
   ],
   opens_in_24h_pct: 89,
   bounces: {
@@ -114,6 +114,8 @@ describe('NewsletterDetailComponent', () => {
       getReport: vi.fn().mockResolvedValue(mockReport),
       createClickersList: vi.fn(),
       add: vi.fn(),
+      duplicate: vi.fn().mockResolvedValue({ id: '2', name: 'Spring Update (copy)' }),
+      resendToNonOpeners: vi.fn().mockResolvedValue({ id: '3' }),
       send: vi.fn().mockResolvedValue({}),
     };
     mockDialogs = { confirm: vi.fn().mockResolvedValue(true) };
@@ -174,17 +176,17 @@ describe('NewsletterDetailComponent', () => {
     expect(sentence).toContain('hello@riverton.vote');
   });
 
-  it('should compute the five stat tiles with shares and averages', () => {
+  it('should compute the four stat tiles with shares and averages', () => {
     const tiles = component['tiles']();
-    expect(tiles.map((t) => t.label)).toEqual(['Delivered', 'Open rate', 'Click rate', 'Replies', 'Bounces']);
+    expect(tiles.map((t) => t.label)).toEqual(['Delivered', 'Open rate', 'Click rate', 'Bounces']);
     expect(tiles[0]?.value).toBe('480');
     expect(tiles[0]?.sub).toBe('96.0% of 500 sent');
     expect(tiles[1]?.value).toBe('45.7%');
     // Average excludes this send — only "April update" remains.
     expect(tiles[1]?.sub).toContain('avg 40.0%');
     expect(tiles[2]?.sub).toContain('9 unique clickers');
-    expect(tiles[4]?.value).toBe('2');
-    expect(tiles[4]?.sub).toBe('1 hard · 1 soft');
+    expect(tiles[3]?.value).toBe('2');
+    expect(tiles[3]?.sub).toBe('1 hard · 1 soft');
   });
 
   it('should compute funnel rows as shares of the prior stage', () => {
@@ -199,7 +201,8 @@ describe('NewsletterDetailComponent', () => {
   it('should bucket the timeline into 3-hour bars over the first 48 hours', () => {
     const chart = component['engagementChart']();
     expect(chart).toHaveLength(16);
-    // 10:00 and 11:00 land in bucket 0; 23 hours later lands in bucket 7.
+    // The send hour and the hour after it land in bucket 0, whatever the viewer's time zone
+    // (frontend-a-6); 23 hours later lands in bucket 7.
     expect(chart?.[0]?.opens).toBe(17);
     expect(chart?.[0]?.clicks).toBe(5);
     expect(chart?.[7]?.opens).toBe(2);
@@ -302,6 +305,195 @@ describe('NewsletterDetailComponent', () => {
 
       expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('No recipients appear to be left');
       expect(mockNewslettersSvc.send).toHaveBeenCalledWith('7');
+    });
+  });
+
+  // mail2-10: the send adds the original's files to a resend, but its page said there were none.
+  describe('attachments of a resend', () => {
+    const EMPTY_TEXT = 'No files attached to this newsletter.';
+    const file = (id: string, filename: string) => ({ id, filename, size_bytes: 10 });
+    const text = (): string => fixture.nativeElement.textContent;
+    const removeButtons = (): NodeListOf<Element> =>
+      fixture.nativeElement.querySelectorAll('button[title="Remove attachment"]');
+
+    async function open(record: Record<string, unknown>, files: Record<string, unknown[] | Error>): Promise<void> {
+      mockFilesSvc.getAll.mockReset();
+      mockFilesSvc.getAll.mockImplementation(({ entityId }: { entityId: string }) => {
+        const rows = files[entityId] ?? [];
+        return rows instanceof Error ? Promise.reject(rows) : Promise.resolve({ rows, count: rows.length });
+      });
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, ...record });
+      fixture.componentRef.setInput('id', String(record['id']));
+      fixture.detectChanges();
+      // Every request is a resolved promise, so one turn of the timer queue finishes the whole load.
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+
+    it('lists the original’s files without a Remove button', async () => {
+      await open({ id: '20', status: 'draft', resend_of_id: '7' }, { '7': [file('a', 'plan.pdf')] });
+
+      expect(text()).toContain('plan.pdf');
+      expect(text()).toContain('From the original newsletter');
+      expect(text()).not.toContain(EMPTY_TEXT);
+      expect(removeButtons()).toHaveLength(0);
+    });
+
+    it('shows them on a resend that has been sent', async () => {
+      await open({ id: '21', status: 'sent', resend_of_id: '7' }, { '7': [file('a', 'plan.pdf')] });
+      expect(text()).toContain('plan.pdf');
+    });
+
+    it('keeps them listed after another file is attached, and only the new one can be removed', async () => {
+      const files: Record<string, unknown[]> = { '7': [file('a', 'plan.pdf')] };
+      await open({ id: '22', status: 'draft', resend_of_id: '7' }, files);
+      files['22'] = [file('b', 'map.pdf')];
+      await component['onAttachmentSelected']({ target: { files: [new File(['x'], 'map.pdf')], value: '' } } as any);
+      fixture.detectChanges();
+
+      expect(text()).toContain('plan.pdf');
+      expect(text()).toContain('map.pdf');
+      expect(removeButtons()).toHaveLength(1);
+      expect(component['attachments']().map((a) => a.id)).toEqual(['b']);
+    });
+
+    it('says so when the original’s files cannot be loaded', async () => {
+      await open({ id: '23', status: 'draft', resend_of_id: '7' }, { '7': new Error('offline') });
+      expect(text()).toContain('could not be loaded');
+      expect(text()).not.toContain(EMPTY_TEXT);
+    });
+
+    it('makes one request for a newsletter that is not a resend', async () => {
+      await open({ id: '24', status: 'draft', resend_of_id: null }, {});
+      expect(mockFilesSvc.getAll).toHaveBeenCalledTimes(1);
+      expect(text()).toContain(EMPTY_TEXT);
+    });
+  });
+
+  // C4:MAIL-10. Nothing ever counts replies, so the page showed 0 for every newsletter.
+  it('shows and exports no number of replies', async () => {
+    let exported = '';
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+    const blobs = vi.spyOn(globalThis, 'Blob').mockImplementation(function (parts?: BlobPart[]) {
+      exported = String(parts?.[0]);
+      return {} as Blob;
+    });
+    component['exportReportCsv']();
+    blobs.mockRestore();
+    fixture.detectChanges();
+
+    expect(exported).toContain('Unsubscribes');
+    expect(exported).not.toContain('Replies');
+    expect(fixture.nativeElement.textContent).not.toMatch(/\d+ (reply|replies)/);
+  });
+
+  // C4:MAIL-1 and F6:OUT-16. The page rebuilt the newsletter itself: the audience was refused and the
+  // sender was left out. The server copies the stored newsletter now.
+  describe('Duplicate newsletter', () => {
+    it('has the server copy the stored newsletter, and opens the list', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await component['duplicateNewsletter']();
+
+      expect(mockNewslettersSvc.duplicate).toHaveBeenCalledWith('1');
+      expect(mockNewslettersSvc.add).not.toHaveBeenCalled();
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Draft "Spring Update (copy)" created');
+      expect(navigate).toHaveBeenCalledWith(['/newsletters']);
+    });
+
+    it('shows the reason when an exclusion can no longer be applied', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      mockNewslettersSvc.duplicate.mockRejectedValue(new Error('A list you excluded no longer exists.'));
+      await component['duplicateNewsletter']();
+      expect(mockAlerts.showError).toHaveBeenCalledWith('A list you excluded no longer exists.');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  // F6:OUT-10, the same fault on this page.
+  describe('an answer that arrives after the user has moved on', () => {
+    const actions = {
+      duplicate: () => component['duplicateNewsletter'](),
+      createClickersList: () => component['createClickersList'](),
+      resendToNonOpeners: () => {
+        component['resendSubject'].set('A new subject');
+        return component['confirmResend']();
+      },
+    };
+
+    it.each([
+      ['duplicate', 'left the page'],
+      ['createClickersList', 'left the page'],
+      ['resendToNonOpeners', 'left the page'],
+      ['duplicate', 'opened another newsletter'],
+      ['createClickersList', 'opened another newsletter'],
+      ['resendToNonOpeners', 'opened another newsletter'],
+    ] as const)('%s does not open a page when the user has %s', async (action, how) => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      let answer: (value: object) => void = () => undefined;
+      mockNewslettersSvc[action].mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const running = actions[action]();
+      if (how === 'left the page') fixture.destroy();
+      else fixture.componentRef.setInput('id', '8');
+      answer({ id: '5', name: 'Made', members: 3 });
+      await running;
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  // Item 321 of the browser test: the estimated audience was shown as sent mail.
+  describe('what the page says has been sent', () => {
+    const noResults = {
+      ...mockReport,
+      timeline: [],
+      top_links: [],
+      most_engaged: [],
+      unique_clickers: 0,
+      bounces: { total: 0, hard: 0, soft: 0, dropped: 0, rows: [] },
+      unsubscribes: { total: 0, reasons: [] },
+    };
+
+    const open = async (email: Record<string, unknown>) => {
+      mockNewslettersSvc.getReport.mockResolvedValue(noResults);
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, bounce_count: 0, delivered_count: 0, ...email });
+      fixture.componentRef.setInput('id', 'other');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    };
+    const sentRow = () => component['funnel']().find((row) => row.label === 'Sent');
+
+    it.each(['draft', 'scheduled', 'queuing', 'paused', 'failed'])(
+      'is nothing for a %s newsletter that has mailed nobody, whatever the estimate',
+      async (status) => {
+        const text = await open({ status, total_recipients: 3, send_offset: 0 });
+
+        expect(text).toContain('Nothing has been sent yet. Delivery results will appear here.');
+        for (const claim of ['Sent 3', 'of 3 sent', 'Every address accepted', 'Audience at send', 'What was sent']) {
+          expect(text).not.toContain(claim);
+        }
+      },
+    );
+
+    it.each(['sending', 'paused', 'failed'])('is the part reached so far for a %s newsletter', async (status) => {
+      const text = await open({ status, total_recipients: 500, send_offset: 200, delivered_count: 190 });
+
+      expect(sentRow()).toMatchObject({ count: '200', share: '40.0% of 500' });
+      expect(text).toContain('95.0% of 200 sent');
+      expect(text).not.toContain('Every address accepted');
+    });
+
+    it.each([
+      ['sent', { delivered_count: 0 }],
+      ['archived', { delivered_count: 490 }],
+    ])('is everyone for a %s newsletter', async (status, results) => {
+      const text = await open({ status, total_recipients: 500, send_offset: 0, ...results });
+
+      expect(sentRow()).toMatchObject({ count: '500', share: '100%' });
+      expect(text).toContain('Audience at send');
+      expect(text).toContain('What was sent');
     });
   });
 

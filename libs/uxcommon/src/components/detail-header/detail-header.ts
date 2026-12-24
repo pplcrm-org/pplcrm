@@ -13,8 +13,10 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
 @Component({
   selector: 'pc-detail-header',
   imports: [Icon, FormActions, NgTemplateOutlet],
+  // Block, so the vertical spacing a page puts between its sections also applies to this one.
+  host: { class: 'block' },
   template: `
-    <div class="flex flex-col gap-2 rounded-xl border border-base-200 bg-base-100 p-5 shadow-sm">
+    <div class="flex flex-col gap-2 pc-panel p-5">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 items-center gap-3">
           @if (avatarText()) {
@@ -57,7 +59,10 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
              enough that justify-between shrinks BOTH children. The buttons themselves are
              flex-shrink:0 (DaisyUI .btn), so a squeezed cluster does not get narrower buttons —
              it gets buttons hanging out past the card's padding on both sides. -->
-        <div class="flex shrink-0 items-center gap-3 max-sm:justify-end">
+        <div
+          class="flex shrink-0 items-center gap-3 max-sm:flex-wrap max-sm:justify-end"
+          [class.hidden]="hideActions() && !positionLabel()"
+        >
           <!-- "N of M filtered" walk-the-list pager — lives in the header card (design source),
                so J/K navigation is visible next to the actions. Self-hides with no grid context. -->
           @if (positionLabel()) {
@@ -87,19 +92,46 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
               </button>
             </div>
           }
-          <!-- Single source for the action cluster: stamped inline on ≥sm, or inside
-               the overflow menu on mobile where the header has no room for buttons.
-               includeForm lets the mobile branch pull pc-form-actions OUT of the menu:
-               Save/Cancel must stay visible (§2 — never hide the critical path). -->
-          <ng-template #actionCluster let-includeForm="includeForm">
-            <ng-content select="[pc-actions-prefix]"></ng-content>
-            @if (includeForm && showActions()) {
+          <!-- "contents": the buttons stay items of the row above. Hiding them leaves the pager, the
+               only way on through the list for someone without a J key. -->
+          <div [class.contents]="!hideActions()" [class.hidden]="hideActions()">
+            <!-- Single source for the action cluster: stamped inline on ≥sm, or inside
+                 the overflow menu on mobile where the header has no room for buttons.
+                 includeForm lets the mobile branch pull pc-form-actions OUT of the menu:
+                 Save/Cancel must stay visible (§2 — never hide the critical path). -->
+            <ng-template #actionCluster let-includeForm="includeForm">
+              <ng-content select="[pc-actions-prefix]"></ng-content>
+              @if (includeForm && showActions()) {
+                <pc-form-actions
+                  size="sm"
+                  [isLoading]="isLoading()"
+                  [signalForm]="form()"
+                  [disabled]="disabled()"
+                  [saveAlwaysEnabled]="saveAlwaysEnabled()"
+                  [dirtyFieldCount]="dirtyFieldCount()"
+                  [buttonsToShow]="formActionsButtons()"
+                  [btn1Text]="btn1Text()"
+                  [btn1Icon]="btn1Icon()"
+                  [showDelete]="false"
+                  [showCancel]="showCancel()"
+                  (btn1Clicked)="save.emit($event)"
+                ></pc-form-actions>
+              }
+              <ng-content select="[pc-actions-suffix]"></ng-content>
+            </ng-template>
+
+            @if (!isMobile()) {
+              <ng-container [ngTemplateOutlet]="actionCluster" [ngTemplateOutletContext]="{ includeForm: true }" />
+            } @else if (showActions()) {
+              <!-- Mobile: Save/Cancel stay inline — a user must never have to discover
+                   the overflow menu to save their edits. -->
               <pc-form-actions
                 size="sm"
                 [isLoading]="isLoading()"
                 [signalForm]="form()"
                 [disabled]="disabled()"
                 [saveAlwaysEnabled]="saveAlwaysEnabled()"
+                [dirtyFieldCount]="dirtyFieldCount()"
                 [buttonsToShow]="formActionsButtons()"
                 [btn1Text]="btn1Text()"
                 [btn1Icon]="btn1Icon()"
@@ -108,80 +140,59 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 (btn1Clicked)="save.emit($event)"
               ></pc-form-actions>
             }
-            <ng-content select="[pc-actions-suffix]"></ng-content>
-          </ng-template>
-
-          @if (!isMobile()) {
-            <ng-container [ngTemplateOutlet]="actionCluster" [ngTemplateOutletContext]="{ includeForm: true }" />
-          } @else if (showActions()) {
-            <!-- Mobile: Save/Cancel stay inline — a user must never have to discover
-                 the overflow menu to save their edits. -->
-            <pc-form-actions
-              size="sm"
-              [isLoading]="isLoading()"
-              [signalForm]="form()"
-              [disabled]="disabled()"
-              [saveAlwaysEnabled]="saveAlwaysEnabled()"
-              [buttonsToShow]="formActionsButtons()"
-              [btn1Text]="btn1Text()"
-              [btn1Icon]="btn1Icon()"
-              [showDelete]="false"
-              [showCancel]="showCancel()"
-              (btn1Clicked)="save.emit($event)"
-            ></pc-form-actions>
-          }
-          @if (isMobile() || showDelete()) {
-            <!-- Self-hides when the menu would be empty (a page with no actions at all). -->
-            <div class="dropdown dropdown-end [&:not(:has(.dropdown-content_li,.dropdown-content_.btn))]:hidden">
-              @if (isMobile()) {
-                <!-- Labeled trigger on phones: a bare ⋮ does not read as a menu. -->
-                <button
-                  type="button"
-                  tabindex="0"
-                  class="btn btn-outline btn-primary btn-sm gap-1"
-                  aria-label="More actions"
-                >
-                  <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
-                  Actions
-                </button>
-              } @else {
-                <button type="button" tabindex="0" class="btn btn-circle btn-ghost btn-sm" aria-label="More actions">
-                  <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
-                </button>
-              }
-              <div
-                tabindex="0"
-                class="dropdown-content pc-dropdown-sheet z-30 border border-base-200 bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
-              >
+            @if (isMobile() || showDelete()) {
+              <!-- Self-hides when the menu would be empty (a page with no actions at all). -->
+              <div class="dropdown dropdown-end [&:not(:has(.dropdown-content_li,.dropdown-content_.btn))]:hidden">
                 @if (isMobile()) {
-                  <!-- The inline action cluster, restacked as full-width rows. The div[…] rules
-                       unroll pages' own row wrappers (e.g. <div pc-actions-suffix class="flex …">).
-                       min-h-11 + text-sm match the 44px/14px menu rows below so the sheet reads
-                       as one action sheet, not a pile of toolbar buttons. -->
-                  <div
-                    class="flex flex-col items-stretch gap-2 empty:hidden [&_.btn]:w-full [&_.btn]:justify-start [&_.btn]:min-h-11 [&_.btn]:text-sm [&_.dropdown]:w-full [&_pc-form-actions>div]:flex-col [&_div[pc-actions-prefix]]:flex-col [&_div[pc-actions-prefix]]:items-stretch [&_div[pc-actions-suffix]]:flex-col [&_div[pc-actions-suffix]]:items-stretch"
+                  <!-- Labeled trigger on phones: a bare ⋮ does not read as a menu. -->
+                  <button
+                    type="button"
+                    tabindex="0"
+                    class="btn btn-outline btn-primary btn-sm gap-1"
+                    aria-label="More actions"
                   >
-                    <ng-container
-                      [ngTemplateOutlet]="actionCluster"
-                      [ngTemplateOutletContext]="{ includeForm: false }"
-                    />
-                  </div>
+                    <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
+                    Actions
+                  </button>
+                } @else {
+                  <button type="button" tabindex="0" class="btn btn-circle btn-ghost btn-sm" aria-label="More actions">
+                    <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
+                  </button>
                 }
-                <ul class="menu w-full p-0 max-sm:mt-1 max-sm:border-t max-sm:border-base-200 max-sm:pt-1">
-                  <!-- Page-supplied overflow items (e.g. Export vCard, Merge…) render above Delete (§3) -->
-                  <ng-content select="[pc-overflow-extra]"></ng-content>
-                  @if (showDelete()) {
-                    <li>
-                      <button type="button" class="text-error" [disabled]="isLoading()" (click)="delete.emit()">
-                        <pc-icon name="trash" [size]="4"></pc-icon>
-                        {{ deleteText() }}
-                      </button>
-                    </li>
+                <div
+                  tabindex="0"
+                  class="dropdown-content pc-dropdown-sheet z-30 border border-base-200 bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
+                >
+                  @if (isMobile()) {
+                    <!-- The inline action cluster, restacked as full-width rows. The div[…] rules
+                         unroll pages' own row wrappers (e.g. <div pc-actions-suffix class="flex …">).
+                         min-h-11 + text-sm match the 44px/14px menu rows below so the sheet reads
+                         as one action sheet, not a pile of toolbar buttons. -->
+                    <div
+                      class="flex flex-col items-stretch gap-2 empty:hidden [&_.btn]:w-full [&_.btn]:justify-start [&_.btn]:min-h-11 [&_.btn]:text-sm [&_.dropdown]:w-full [&_pc-form-actions>div]:flex-col [&_div[pc-actions-prefix]]:flex-col [&_div[pc-actions-prefix]]:items-stretch [&_div[pc-actions-suffix]]:flex-col [&_div[pc-actions-suffix]]:items-stretch"
+                    >
+                      <ng-container
+                        [ngTemplateOutlet]="actionCluster"
+                        [ngTemplateOutletContext]="{ includeForm: false }"
+                      />
+                    </div>
                   }
-                </ul>
+                  <ul class="menu w-full p-0 max-sm:mt-1 max-sm:border-t max-sm:border-base-200 max-sm:pt-1">
+                    <!-- Page-supplied overflow items (e.g. Export vCard, Merge…) render above Delete (§3) -->
+                    <ng-content select="[pc-overflow-extra]"></ng-content>
+                    @if (showDelete()) {
+                      <li>
+                        <button type="button" class="text-error" [disabled]="isLoading()" (click)="delete.emit()">
+                          <pc-icon name="trash" [size]="4"></pc-icon>
+                          {{ deleteText() }}
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </div>
               </div>
-            </div>
-          }
+            }
+          </div>
         </div>
       </div>
     </div>
@@ -213,6 +224,11 @@ export class DetailHeader {
   public avatarText = input<string | null>(null);
   public isLoading = input.required<boolean>();
   public showActions = input<boolean>(true);
+  /**
+   * Removes every button and the overflow menu: there is no record for them to act on. The pager stays,
+   * because it opens other records.
+   */
+  public hideActions = input<boolean>(false);
   public showDelete = input<boolean>(false);
   /** Forwarded to form-actions. Defaults on for edit forms (used directly);
    * detail-layout overrides it to false for read views. */
@@ -227,7 +243,7 @@ export class DetailHeader {
   public prevLabel = input<string>('Previous record');
   public nextLabel = input<string>('Next record');
 
-  /** When > 0, replaces the subtitle with an amber "Unsaved changes · N fields" line. */
+  /** When > 0, replaces the subtitle with an amber "Unsaved changes · N fields" line and enables Save. */
   public dirtyFieldCount = input<number>(0);
 
   // Delete moved to the overflow menu. Suppressing the third button whenever

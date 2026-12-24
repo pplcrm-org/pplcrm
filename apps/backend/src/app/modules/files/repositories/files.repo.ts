@@ -1,5 +1,6 @@
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { fileOpenableBy, type FileReader } from '../../../lib/file-access';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import type { Selectable, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -19,6 +20,8 @@ export class FilesRepo extends BaseRepository<'files'> {
     input: {
       tenant_id: string;
       options?: QueryParams<any> & { entityType?: string; entityId?: string };
+      /** Only files this caller may open. Absent for background jobs, which read for the workspace. */
+      reader?: FileReader;
     },
     trx?: Transaction<Models>,
   ) {
@@ -28,6 +31,8 @@ export class FilesRepo extends BaseRepository<'files'> {
       .leftJoin('authusers as creator', 'creator.id', 'files.uploaded_by')
       .where('files.tenant_id', '=', input.tenant_id);
 
+    const reader = input.reader;
+    if (reader) query = query.where((eb) => fileOpenableBy(eb as any, reader)) as any;
     if (input.options?.entityType) {
       query = query.where('files.entity_type', '=', input.options.entityType) as any;
     }
@@ -101,9 +106,9 @@ export class FilesRepo extends BaseRepository<'files'> {
     return Number(row?.total || 0);
   }
 
-  public async getLargestFiles(tenantId: string, limit: number) {
+  public async getLargestFiles(tenantId: string, limit: number, reader: FileReader) {
     // Campaigns §15. The file stays in the list for every caller, because it counts towards the
-    // storage total shown above it; only the other campaign's subject line is withheld.
+    // storage total shown above it; only its name and the other campaign's subject line are withheld.
     const campaignId = pinnedCampaignId();
     const isHidden = (newsletterCampaign: unknown): boolean =>
       campaignId !== null && newsletterCampaign != null && String(newsletterCampaign) !== campaignId;
@@ -132,6 +137,7 @@ export class FilesRepo extends BaseRepository<'files'> {
         'newsletters.subject as newsletter_subject',
         'newsletters.campaign_id as newsletter_campaign_id',
         'teams.name as team_name',
+        (eb) => fileOpenableBy(eb as any, reader).as('openable'),
       ])
       // Descending order puts NULL first, so a file with no recorded size would head the list.
       .orderBy('files.size_bytes', (ob) => ob.desc().nullsLast())
@@ -141,7 +147,7 @@ export class FilesRepo extends BaseRepository<'files'> {
 
     return rows.map((row: any) => ({
       id: row.id,
-      filename: row.filename,
+      filename: row.openable ? row.filename : 'A file you do not have access to',
       size_bytes: row.size_bytes,
       entity_type: row.entity_type,
       entity_id: row.entity_id,
@@ -169,22 +175,53 @@ export class FilesRepo extends BaseRepository<'files'> {
   public findBySha256(input: {
     tenant_id: string;
     sha256_hex: string;
+    /** Only a file that belongs to this record. */
+    entity?: { type: string; id: string | null };
+    /** Only a file this caller may open: the row is handed back to them. */
+    reader: FileReader;
   }): Promise<Selectable<Models['files']> | undefined> {
-    return this.db
+    let query = this.db
       .selectFrom('files')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
       .where('sha256_hex', '=', input.sha256_hex)
-      .executeTakeFirst();
+      .where((eb) => fileOpenableBy(eb, input.reader));
+    if (input.entity) {
+      query = query
+        .where('entity_type', '=', input.entity.type)
+        .where('entity_id', input.entity.id === null ? 'is' : '=', input.entity.id);
+    }
+    return query.executeTakeFirst();
   }
 
-  /** The id and blob key of one file in the tenant. */
-  public findStorageKeyById(input: { tenant_id: string; id: string }): Promise<FileStorageKeyRow | undefined> {
+  /** Whether a newsletter is in the given campaign. */
+  public async newsletterInCampaign(input: {
+    tenant_id: string;
+    newsletter_id: string;
+    campaign_id: string;
+  }): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('newsletters')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.newsletter_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /** The id and blob key of one file in the tenant, if this caller may open it. */
+  public findStorageKeyById(input: {
+    tenant_id: string;
+    id: string;
+    reader: FileReader;
+  }): Promise<FileStorageKeyRow | undefined> {
     return this.db
       .selectFrom('files')
       .select(['id', 'storage_key'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .where((eb) => fileOpenableBy(eb, input.reader))
       .executeTakeFirst();
   }
 }

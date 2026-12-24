@@ -1,5 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
+import { fullNameSql } from '../../../lib/full-name';
+import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
 
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
@@ -52,13 +54,13 @@ export class TeamsRepo extends BaseRepository<'teams'> {
             sql<boolean>`(
               LOWER(teams.name) LIKE ${text} OR
               LOWER(COALESCE(teams.description, '')) LIKE ${text} OR
-              LOWER(COALESCE(captain.first_name || ' ' || captain.last_name, '')) LIKE ${text} OR
-              LOWER(COALESCE(lead_user.first_name || ' ' || lead_user.last_name, '')) LIKE ${text}
+              LOWER(${fullNameSql('captain')}) LIKE ${text} OR
+              LOWER(${fullNameSql('lead_user')}) LIKE ${text}
             )`,
           );
         })
         .$if(!!filterModel['name']?.value, (builder) =>
-          builder.where('teams.name', 'ilike', `%${filterModel['name']?.value}%`),
+          builder.where('teams.name', 'ilike', `%${escapeLike(String(filterModel['name']?.value))}%`),
         )
         .$if(!!filterModel['team_captain_id']?.value, (builder) =>
           builder.where('teams.team_captain_id', '=', filterModel['team_captain_id']?.value as string),
@@ -80,8 +82,8 @@ export class TeamsRepo extends BaseRepository<'teams'> {
         'teams.team_captain_id',
         'teams.team_lead_user_id',
         'teams.updated_at',
-        sql`COALESCE(captain.first_name || ' ' || captain.last_name, '')`.as('captain_name'),
-        sql`COALESCE(lead_user.first_name || ' ' || lead_user.last_name, '')`.as('lead_user_name'),
+        fullNameSql('captain').as('captain_name'),
+        fullNameSql('lead_user').as('lead_user_name'),
         sql<number>`COUNT(DISTINCT CASE WHEN volunteer_person.volunteer_status IS NOT NULL THEN map_teams_persons.person_id END)`.as(
           'volunteer_count',
         ),
@@ -107,9 +109,9 @@ export class TeamsRepo extends BaseRepository<'teams'> {
                 sort.sort,
               );
             case 'team_captain_name':
-              return acc.orderBy(sql`COALESCE(captain.first_name || ' ' || captain.last_name, '')`, sort.sort);
+              return acc.orderBy(fullNameSql('captain'), sort.sort);
             case 'team_lead_user_name':
-              return acc.orderBy(sql`COALESCE(lead_user.first_name || ' ' || lead_user.last_name, '')`, sort.sort);
+              return acc.orderBy(fullNameSql('lead_user'), sort.sort);
             default: {
               let col = sort.colId;
               if (typeof col === 'string' && !col.includes('.')) {

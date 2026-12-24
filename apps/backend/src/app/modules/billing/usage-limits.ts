@@ -25,7 +25,8 @@ import { html, joinHtml, type TrustedHtml } from '../../lib/html-escape';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
 import { countEmailableSubscribers } from './subscriber-count';
-import { syncSubscriptionQuantity } from './subscription-sync';
+import { allowanceQuantity } from './paid-quantity';
+import { lowerQuantityBeforeRenewal, syncSubscriptionQuantity } from './subscription-sync';
 
 export { countEmailableSubscribers } from './subscriber-count';
 
@@ -99,9 +100,10 @@ function bytesToGB(bytes: number): number {
 
 /** Dedup key prefix for the "your list has grown" family of bracket alerts, stored in the same
  * `billing.limit_alerts_sent` settings blob as the existing 90/100% resource alerts. */
-const BRACKET_MAX_FLAG = 'bracket_max';
+const BRACKET_FLAG_PREFIX = 'bracket_';
+const BRACKET_MAX_FLAG = `${BRACKET_FLAG_PREFIX}max`;
 function bracketUpFlag(targetQty: number): string {
-  return `bracket_up_${targetQty}`;
+  return `${BRACKET_FLAG_PREFIX}up_${targetQty}`;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
@@ -116,7 +118,16 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
   const planName = (tenant['subscription_plan'] as string) || 'free';
   const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
   const billedQuantity = Number(tenant['subscription_quantity'] ?? 1) || 1;
-  const planLimits = getPlanLimits(planName, billedQuantity);
+  // The limits of what was paid for, which can be more than the size the next renewal will charge.
+  const paidForQuantity = allowanceQuantity(
+    {
+      subscription_quantity: billedQuantity,
+      subscription_paid_quantity: tenant['subscription_paid_quantity'],
+      subscription_paid_until: tenant['subscription_paid_until'],
+    },
+    new Date(),
+  );
+  const planLimits = getPlanLimits(planName, paidForQuantity);
 
   // 1. Count emailable Subscribers.
   // We meter the sendable audience, NOT total contacts — a tenant can store its whole
@@ -190,6 +201,30 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
   }
 
   let settingsChanged = false;
+  /** So that growing past the same bracket again sends a new notice. */
+  const clearBracketFlags = (): void => {
+    for (const key of Object.keys(alertSettings)) {
+      if (key.startsWith(BRACKET_FLAG_PREFIX) && alertSettings[key]) {
+        alertSettings[key] = false;
+        settingsChanged = true;
+      }
+    }
+  };
+  const saveAlertSettings = async (): Promise<void> => {
+    if (!settingsChanged) return;
+    const adminUserId = tenant['admin_id'] ? String(tenant['admin_id']) : '1';
+    await settingsRepo.upsertMany({
+      tenant_id: tenantId,
+      user_id: adminUserId,
+      entries: [
+        {
+          key: 'billing.limit_alerts_sent',
+          value: alertSettings,
+        },
+      ],
+    });
+    settingsChanged = false;
+  };
 
   const resources = [
     {
@@ -261,7 +296,11 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
     }
   }
 
-  // Bracket-quantity notify-then-adjust: only meaningful for purchasable plans with an active
+  // Saved before the bracket step: that step calls Stripe, and a failure there must not lose the
+  // record of the emails above, or every later check would send them again.
+  await saveAlertSettings();
+
+  // Bracket-quantity adjust-then-notify: only meaningful for purchasable plans with an active
   // (or trialing) subscription — free/enterprise tenants have no Stripe quantity to sync.
   //
   // Deferred entirely while demo data is present: the seed contributes ~200 phantom emailable
@@ -281,25 +320,31 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
     const targetQuantity = bracketIndexForSubscribers(plan.key, currentSubscribers);
 
     if (targetQuantity === null) {
-      // Outgrown the tier's top bracket — notify, then clamp the billed quantity to the max
-      // bracket so at least the highest-priced bracket is charged (no unbounded overage).
-      if (!alertSettings[BRACKET_MAX_FLAG]) {
+      // Outgrown the tier's top bracket — clamp the billed quantity to the max bracket so at least
+      // the highest-priced bracket is charged (no unbounded overage), then notify.
+      const clamped = maxQuantity(plan.key);
+      // Already at the top bracket needs no sync, and the notice must still go out.
+      let billedAtTop = true;
+      if (clamped !== billedQuantity && Number.isFinite(clamped)) {
+        billedAtTop = await syncSubscriptionQuantity(tenantId, clamped);
+      }
+      if (billedAtTop && !alertSettings[BRACKET_MAX_FLAG]) {
         alertSettings[BRACKET_MAX_FLAG] = true;
         settingsChanged = true;
         await sendBracketMaxEmail(tenantId, tenant['name'] as string, plan.key, currentSubscribers, adminsList, db);
       }
-      const clamped = maxQuantity(plan.key);
-      if (clamped !== billedQuantity && Number.isFinite(clamped)) {
-        await syncSubscriptionQuantity(tenantId, clamped);
-      }
     } else if (targetQuantity > billedQuantity) {
-      // List grew into a higher bracket — notify, then adjust Stripe immediately. On either
-      // interval the prorated difference for the rest of the current period is invoiced right
-      // away (see subscription-sync.ts) — this also raises the send-time email allowance,
-      // which is keyed to the billed quantity (newsletters/send-guards.ts).
+      // List grew into a higher bracket — adjust Stripe immediately, then notify: the email says the
+      // difference has been charged, so it must not go out when Stripe refused the change or had no
+      // subscription to change. On either interval the prorated difference for the rest of the
+      // current period is invoiced right away (see subscription-sync.ts) — this also raises the
+      // send-time email allowance, which is keyed to the billed quantity (newsletters/send-guards.ts).
       const billingInterval: BillingInterval = tenant['subscription_interval'] === 'year' ? 'year' : 'month';
       const flag = bracketUpFlag(targetQuantity);
-      if (!alertSettings[flag]) {
+      const synced = await syncSubscriptionQuantity(tenantId, targetQuantity);
+      // Growing back to a size this period already paid for is not charged, so there is no notice.
+      const charged = synced && targetQuantity > paidForQuantity;
+      if (charged && !alertSettings[flag]) {
         alertSettings[flag] = true;
         settingsChanged = true;
         await sendBracketUpEmail(
@@ -312,34 +357,17 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
           db,
         );
       }
-      await syncSubscriptionQuantity(tenantId, targetQuantity);
     } else if (targetQuantity < billedQuantity) {
-      // Mid-cycle shrink — do nothing; `invoice.paid` reconciles downgrades at the cycle boundary.
+      // The list shrank. Nothing changes until shortly before the renewal, which must charge the
+      // lower price. The limits stay at the paid size until then.
+      if (await lowerQuantityBeforeRenewal(tenantId, targetQuantity)) clearBracketFlags();
     } else {
-      // Back in step with the billed bracket — clear any stale bracket_* flags so a future
-      // regrowth past the same bracket re-sends the notice.
-      for (const key of Object.keys(alertSettings)) {
-        if (key.startsWith('bracket_') && alertSettings[key]) {
-          alertSettings[key] = false;
-          settingsChanged = true;
-        }
-      }
+      // Back in step with the billed bracket — clear any stale flags.
+      clearBracketFlags();
     }
   }
 
-  if (settingsChanged) {
-    const adminUserId = tenant['admin_id'] ? String(tenant['admin_id']) : '1';
-    await settingsRepo.upsertMany({
-      tenant_id: tenantId,
-      user_id: adminUserId,
-      entries: [
-        {
-          key: 'billing.limit_alerts_sent',
-          value: alertSettings,
-        },
-      ],
-    });
-  }
+  await saveAlertSettings();
 }
 
 async function sendLimitEmail(
@@ -507,14 +535,7 @@ async function getAdmins(
       .selectFrom('authusers')
       .select(['email', 'first_name'])
       .where('tenant_id', '=', tenantId)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Kysely expression builder over a BigInt id filter; see pplcrm-any-exceptions
-      .where((eb: any) =>
-        eb.or([
-          eb('role', '=', 'admin'),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt id vs string-typed column; see pplcrm-any-exceptions
-          eb('id', '=', BigInt(tenantId) as any), // admin fallback
-        ]),
-      )
+      .where('role', 'in', ['owner', 'admin'])
       .where('deletion_scheduled_at', 'is', null)
       .where('deactivated_at', 'is', null)
       .where('deleted_at', 'is', null)
@@ -534,6 +555,9 @@ async function sendToAdmins(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
   _db: Kysely<any>,
 ): Promise<void> {
+  if (admins.length === 0) {
+    logger.warn({ tenantId, subject }, 'No active owner or admin to email about plan usage');
+  }
   for (const admin of admins) {
     if (admin.email) {
       try {

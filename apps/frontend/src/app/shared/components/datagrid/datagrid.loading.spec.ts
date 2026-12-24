@@ -3,6 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -155,6 +156,24 @@ describe('DataGrid loading, typing and deleting', () => {
     });
   });
 
+  // A table cell is as wide as all the columns together, so on a phone the middle of it is out of view.
+  describe('messages about the whole list', () => {
+    const NONE = { rows: [], count: 0 };
+    it.each<[string, () => unknown, Record<string, unknown>]>([
+      ['No people yet', () => svc.getAll.mockResolvedValue(NONE), {}],
+      ['No results match your filters', () => svc.getAll.mockResolvedValue(NONE), { limitToTags: ['vip'] }],
+      ['We couldn’t load your people', () => svc.getAll.mockRejectedValue(new Error('offline')), {}],
+      ['End of list · 3 people', () => svc.getAll.mockResolvedValue({ rows: ROWS, count: 3 }), {}],
+    ])('shows "%s" beside the table, where it stays in view', async (message, answer, inputs) => {
+      answer();
+      await create(inputs);
+      const table = host().querySelector('table');
+      expect((table?.textContent ?? '').replace(/\s+/g, ' ')).not.toContain(message);
+      const beside = Array.from(table?.parentElement?.querySelectorAll(':scope > .sticky.left-0') ?? []);
+      expect(beside.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ')).join()).toContain(message);
+    });
+  });
+
   describe('a load that fails (UXC-5)', () => {
     it('says so instead of "No people yet", and shows the rows after Try again', async () => {
       svc.getAll.mockRejectedValue(new Error('offline'));
@@ -286,6 +305,32 @@ describe('DataGrid loading, typing and deleting', () => {
       expect(text()).toContain('Name 1');
     });
 
+    // frontend2-1: the defaults were saved over the stored layout before it reached the table.
+    it('keeps the saved hidden columns, widths and pins, on screen and in storage', async () => {
+      const key = `pcdg:${window.location.pathname}`;
+      const layout = {
+        visibility: { city: false },
+        sizing: { name: 300, gone: 120 },
+        pinning: { left: ['name', 'gone'], right: [] },
+      };
+      localStorage.setItem(key, JSON.stringify(layout));
+      await create({ colDefs: [...COLUMNS, { field: 'notes', headerName: 'Notes', hide: true }] });
+
+      // `gone` is not a column of this grid; `notes` was added since the layout was saved.
+      const visibility = { name: true, city: false, notes: false };
+      const sizing = { name: 300 };
+      const pinning = { left: ['name'], right: [] };
+      expect(host().querySelector('th[data-col-id="city"]')).toBeNull();
+      expect(host().querySelector('th[data-col-id="notes"]')).toBeNull();
+      expect(host().querySelector<HTMLElement>('th[data-col-id="name"]')?.style.width).toBe('300px');
+      expect(grid.tsTable?.getState()).toMatchObject({
+        columnVisibility: visibility,
+        columnSizing: sizing,
+        columnPinning: pinning,
+      });
+      expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ visibility, sizing, pinning });
+    });
+
     it('fills the pickers when the names arrive', async () => {
       getTagNames.mockImplementation((type: string) => Promise.resolve([`one ${type}`]));
       getLists.mockResolvedValue({ rows: [{ id: '9', name: 'Hosts', object: 'people' }], count: 1 });
@@ -304,5 +349,12 @@ describe('DataGrid loading, typing and deleting', () => {
       expect(requests()).toBe(1);
       expect(lastRequest()).toMatchObject({ searchStr: 'ada' });
     });
+  });
+
+  // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
+  it('offers every list of the workspace in the Lists filter', async () => {
+    getLists.mockImplementation(answerWithManyLists);
+    await create();
+    expect(grid['availableLists']()).toHaveLength(MANY_LISTS);
   });
 });

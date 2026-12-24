@@ -45,9 +45,10 @@ export class GeocodeRetry {
 
   protected async retry(): Promise<void> {
     if (this.sending()) return;
+    const id = this.householdId();
     this.sending.set(true);
     try {
-      const result = await this.households.retryGeocoding(this.householdId());
+      const result = await this.households.retryGeocoding(id);
       if (result.geocoding_status === 'skipped') {
         this.alerts.showWarn('Address lookups need the Movement plan.');
       } else if (result.geocoding_over_limit) {
@@ -55,7 +56,8 @@ export class GeocodeRetry {
       } else {
         this.alerts.showSuccess('Looking up the address again.');
       }
-      this.queued.emit(result);
+      // The page may show another household by now, which keeps its own status.
+      if (this.householdId() === id) this.queued.emit(result);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not look up the address again. Please try again.'));
     } finally {

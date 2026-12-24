@@ -224,6 +224,21 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
     };
   }
 
+  /**
+   * The turf's stored status, held until `trx` ends. A refresh and a retire both take it first, so a
+   * refresh cannot hand requests to an outing that is being retired. Not a full row lock: volunteers'
+   * results keep arriving meanwhile.
+   */
+  public async lockStatus(trx: Transaction<Models>, input: { tenant_id: string; id: string }): Promise<string | null> {
+    const row = await this.getSelect(trx)
+      .select('status')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    return row ? String(row.status) : null;
+  }
+
   private conn(trx?: Transaction<Models>): Kysely<Models> | Transaction<Models> {
     return trx ?? this.db;
   }
@@ -257,6 +272,8 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
    * chose, and the engine already has a defined behaviour for unmatched doors (they cluster
    * together on geography alone). A null `boundary_set_id` means no map applies at all, and every
    * door comes back unbounded.
+   *
+   * A household marked do-not-contact returns no door, so no turf and no outing gets it.
    */
   public async getHouseholdsGeo(
     input: { tenant_id: string; household_ids: string[]; boundary_set_id: string | null },
@@ -272,6 +289,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
           .selectFrom('households')
           .where('tenant_id', '=', input.tenant_id)
           .where('id', 'in', ids)
+          .where('do_not_contact', '=', false)
           .select(['id', 'lat', 'lng'])
           .execute();
         for (const r of rows) {
@@ -290,6 +308,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
         )
         .where('households.tenant_id', '=', input.tenant_id)
         .where('households.id', 'in', ids)
+        .where('households.do_not_contact', '=', false)
         .select(['households.id as id', 'households.lat as lat', 'households.lng as lng', 'hd.name as boundary_name'])
         .execute();
       for (const r of rows) {

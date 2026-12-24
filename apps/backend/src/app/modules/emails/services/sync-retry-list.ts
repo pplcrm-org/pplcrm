@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
 
@@ -206,7 +206,8 @@ async function readMailboxRow(
  *
  * So the run records the row id, the account address and the stored position it started from.
  * Every write is conditional on all three being unchanged — the position being the one this run
- * itself last wrote — and the run checks the same before each folder and page. When anything
+ * itself last wrote — and the run checks the same before each folder and page. A new email is stored
+ * only while the connection is held (see {@link holdConnection}). When anything
  * differs the run stops without an error and without writing: whoever changed the row (a reset, a
  * reconnect, another run that saved first) owns it now, and the next scheduled run starts from what
  * they stored. That is also how two overlapping runs are kept from overwriting each other: the
@@ -255,6 +256,36 @@ export class MailboxSyncRun {
       );
     }
     return current;
+  }
+
+  /**
+   * Whether the connection this run started on still exists, and keep it from being removed until the
+   * transaction `trx` ends. Used where a message is stored: {@link isCurrent} is asked only now and
+   * then, and a disconnect between two of those checks must neither leave behind an email that it
+   * should have removed nor be followed by new ones. The lock allows other updates of the row.
+   */
+  public async holdConnection(trx: Transaction<Models>): Promise<boolean> {
+    const held =
+      this.provider === 'google'
+        ? await trx
+            .selectFrom('google_oauth_tokens')
+            .select('id')
+            .where('tenant_id', '=', this.tenantId)
+            .where('campaign_id', '=', this.campaignId)
+            .where('id', '=', this.row.id)
+            .where('google_email', 'is not distinct from', this.row.account)
+            .forKeyShare()
+            .executeTakeFirst()
+        : await trx
+            .selectFrom('ms_oauth_tokens')
+            .select('id')
+            .where('tenant_id', '=', this.tenantId)
+            .where('campaign_id', '=', this.campaignId)
+            .where('id', '=', this.row.id)
+            .where('ms_email', 'is not distinct from', this.row.account)
+            .forKeyShare()
+            .executeTakeFirst();
+    return !!held;
   }
 
   /**

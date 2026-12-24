@@ -1,5 +1,6 @@
 import { DEFAULT_LINK_SUBDOMAIN } from '@common';
 import { promises as dns } from 'dns';
+import { PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 
 // Live DNS checks run inside a user-clicked "Verify" request. Without a bound, a domain
@@ -76,12 +77,17 @@ interface SgValidateResponse {
   validation_results?: Record<string, { valid?: boolean } | undefined>;
 }
 
+/** False for a missing or malformed key, as in local development. SendGrid is not called then. */
+export function isValidSendgridKey(apiKey?: string): apiKey is string {
+  if (!apiKey) return false;
+  const trimmed = apiKey.trim();
+  // Typical SendGrid API key starts with SG.
+  return trimmed.length > 20 && trimmed.startsWith('SG.');
+}
+
 export class SendGridWhitelabelService {
   private isValidApiKey(apiKey?: string): boolean {
-    if (!apiKey) return false;
-    const trimmed = apiKey.trim();
-    // Typical SendGrid API key starts with SG.
-    return trimmed.length > 20 && trimmed.startsWith('SG.');
+    return isValidSendgridKey(apiKey);
   }
 
   private async request<T = unknown>(
@@ -181,9 +187,14 @@ export class SendGridWhitelabelService {
     } catch (err) {
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
-        '[SendGridWhitelabelService] real API call failed, falling back to mock',
+        '[SendGridWhitelabelService] Create domain authentication failed',
       );
-      return this.createDomainAuthentication(domain, undefined);
+      // Never simulated records here: the user would publish them, and they can never be verified.
+      throw new PreconditionFailedError(
+        'SendGrid did not accept this domain. Nothing was saved. Try again in a few minutes.',
+        undefined,
+        { cause: err },
+      );
     }
   }
 
@@ -243,9 +254,13 @@ export class SendGridWhitelabelService {
     } catch (err) {
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
-        '[SendGridWhitelabelService] real Link Branding API failed, falling back to mock',
+        '[SendGridWhitelabelService] Create link branding failed',
       );
-      return this.createLinkBranding(domain, undefined, undefined, subdomain);
+      throw new PreconditionFailedError(
+        'SendGrid did not accept the branded link record. Nothing was saved. Try again in a few minutes.',
+        undefined,
+        { cause: err },
+      );
     }
   }
 

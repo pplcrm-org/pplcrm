@@ -81,6 +81,27 @@ describe('StripeDonationProcessor.createOneTimeCheckout (Connect direct charge)'
     expect(state.createSession.mock.calls[0]?.[0].metadata.campaignId).toBe('314');
   });
 
+  // X1:FE-02. The emails of the form wait for the payment, so the payment must say which ones.
+  it('carries the emails of the donation form that wait for the payment', async () => {
+    const checkout = {
+      tenantId: '42',
+      userId: '7',
+      personId: '99',
+      amountCents: 5000,
+      address: {},
+      customUrls: { successUrl: 'https://api.example/api/forms/success?checkout_session_id={CHECKOUT_SESSION_ID}' },
+      formMailJobId: '271',
+    };
+    const processor = new StripeDonationProcessor({ accountId: 'acct_42', feePercent: 1 });
+    state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_form' });
+    await processor.createOneTimeCheckout(checkout);
+    expect(state.createSession.mock.calls[0]?.[0].metadata.formMailJobId).toBe('271');
+
+    state.isMockMode = true;
+    const { url } = await processor.createOneTimeCheckout(checkout);
+    expect(new URL(String(url)).searchParams.get('form_mail_job_id')).toBe('271');
+  });
+
   it('charges in the workspace currency', async () => {
     state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_gbp' });
 

@@ -1,7 +1,7 @@
 <div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
   <h3 class="text-lg font-semibold flex items-center gap-2 border-b border-base-200 pb-3">
     <pc-icon name="chart-pie" class="text-primary" [size]="5"></pc-icon>
-    Tax Credit Tiers
+    Tax credit tiers
   </h3>
   <p class="text-xs text-base-content/60">
     Define progressive tax credit brackets. Tax credits are computed automatically based on cumulative donations inside
@@ -12,15 +12,15 @@
   <div class="mt-3">
     <pc-table [columns]="4">
       <ng-container pcTableHead>
-        <th>Bracket Tier</th>
-        <th>Up to Limit</th>
-        <th>Credit Percentage</th>
+        <th>Bracket tier</th>
+        <th>Up to limit</th>
+        <th>Credit percentage</th>
         <th class="text-right w-24">Actions</th>
       </ng-container>
       @for (tier of taxCreditTiers(); track $index) {
       <tr>
         <td class="font-bold text-base-content">Tier {{ $index + 1 }}</td>
-        <td class="font-semibold text-base-content/80">${{ tier.limit.toLocaleString() }}</td>
+        <td class="font-semibold text-base-content/80">{{ money.formatUnits(tier.limit) }}</td>
         <td>
           <span class="badge badge-success gap-1 font-semibold py-2 px-2.5"> {{ formatRatePercent(tier.rate) }}% </span>
         </td>
@@ -36,7 +36,7 @@
       </tr>
       } @empty {
       <tr>
-        <td colspan="4" class="text-center py-6 text-base-content/50 italic">
+        <td colspan="4" class="text-center py-6 text-sm text-base-content/65">
           No tax credit tiers defined yet. Add a tier below to set up credit calculations.
         </td>
       </tr>
@@ -63,14 +63,18 @@
   <div class="card pc-panel p-4 mt-3 flex flex-col sm:flex-row sm:items-end gap-4">
     <!-- Tier Limit -->
     <div class="flex flex-col gap-1.5 w-full sm:flex-1">
-      <label for="new_limit" class="text-xs font-semibold text-base-content/95">Bracket upper limit ($)</label>
+      <label for="new_limit" class="text-xs font-semibold text-base-content/95"
+        >Bracket upper limit ({{ money.currency() }})</label
+      >
       <div class="relative">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold">$</span>
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold"
+          >{{ money.currency() }}</span
+        >
         <input
           id="new_limit"
           type="number"
           placeholder="500"
-          class="input input-bordered focus:input-primary w-full pl-6 bg-base-200/20 text-xs font-semibold no-spinner"
+          class="input input-bordered focus:input-primary w-full pl-12 bg-base-200/20 text-xs font-semibold no-spinner"
           [formField]="newLimitForm"
         />
       </div>

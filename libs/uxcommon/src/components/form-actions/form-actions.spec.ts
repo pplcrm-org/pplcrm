@@ -27,7 +27,7 @@ describe('FormActions', () => {
   const navigate = vi.fn().mockResolvedValue(true);
 
   const saveButton = (): HTMLButtonElement =>
-    fixture.debugElement.query(By.css('button.btn-primary')).nativeElement as HTMLButtonElement;
+    fixture.debugElement.query(By.css('button.btn-primary:not(.btn-outline)')).nativeElement as HTMLButtonElement;
 
   beforeEach(async () => {
     navigate.mockClear();
@@ -64,6 +64,19 @@ describe('FormActions', () => {
     expect(saveButton().disabled).toBe(false);
 
     form.dirty.set(false); // valid but pristine again
+    fixture.detectChanges();
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  // frontend-a-3, frontend-a-4: a page can keep changed parts outside its form, and those need saving too.
+  it('enables Save on a pristine form when the page counts unsaved changes, but never on an invalid one', () => {
+    const form = fakeSignalForm({ dirty: false, invalid: false });
+    fixture.componentRef.setInput('signalForm', form.root);
+    fixture.componentRef.setInput('dirtyFieldCount', 1);
+    fixture.detectChanges();
+    expect(saveButton().disabled).toBe(false);
+
+    form.invalid.set(true);
     fixture.detectChanges();
     expect(saveButton().disabled).toBe(true);
   });
@@ -118,9 +131,9 @@ describe('FormActions', () => {
     component.btn1Clicked.subscribe((done) => emitted.push(done));
     fixture.detectChanges();
 
-    const buttons = fixture.debugElement.queryAll(By.css('button.btn-primary'));
-    expect(buttons).toHaveLength(2); // buttonsToShow defaults to 'three'
-    (buttons[1].nativeElement as HTMLButtonElement).click();
+    // buttonsToShow defaults to 'three'
+    const addMore = fixture.debugElement.query(By.css('button.btn-primary.btn-outline'));
+    (addMore.nativeElement as HTMLButtonElement).click();
     expect(emitted).toHaveLength(1);
 
     emitted[0]();
@@ -144,5 +157,15 @@ describe('FormActions', () => {
     const cancelButton = fixture.debugElement.query(By.css('button.btn-accent')).nativeElement as HTMLButtonElement;
     cancelButton.click();
     expect(navigate).toHaveBeenCalledWith(['../'], { relativeTo: expect.anything() });
+  });
+
+  it('keeps "Save & add more" outlined, so the main button is the only filled one', () => {
+    fixture.componentRef.setInput('buttonsToShow', 'three');
+    fixture.detectChanges();
+    const buttons = fixture.debugElement.queryAll(By.css('button')).map((b) => b.nativeElement as HTMLButtonElement);
+    const filled = buttons.filter((b) => b.classList.contains('btn-primary') && !b.classList.contains('btn-outline'));
+    expect(buttons.some((b) => b.textContent?.includes('add more'))).toBe(true);
+    expect(filled).toHaveLength(1);
+    expect(filled[0].textContent).not.toContain('add more');
   });
 });

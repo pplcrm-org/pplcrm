@@ -1,4 +1,4 @@
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 
 import type {
   AddTurfType,
@@ -14,6 +14,7 @@ import type {
 
 import { TRPCService } from '../../../services/api/trpc-service';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 export type TurfListItem = RouterOutputs['canvassing']['getTurfs'][number];
 export type TurfDetail = RouterOutputs['canvassing']['getTurfDetail'];
@@ -36,6 +37,14 @@ export type TurfLive = RouterOutputs['canvassing']['getTurfLive'];
 
 @Service()
 export class CanvassingService extends TRPCService<unknown> {
+  private readonly campaignContext = inject(CampaignContextService);
+
+  /** Turfs are cut for the selected campaign (§15); the backend falls back to the office context. */
+  private async inSelectedCampaign<T extends { campaign_id?: string }>(input: T): Promise<T> {
+    const campaignId = input.campaign_id ?? (await selectedCampaignId(this.campaignContext));
+    return campaignId ? { ...input, campaign_id: campaignId } : input;
+  }
+
   public getTurfs(): Promise<TurfListItem[]> {
     return this.api.canvassing.getTurfs.query();
   }
@@ -90,18 +99,18 @@ export class CanvassingService extends TRPCService<unknown> {
    * The smart list behind a named universe preset — created on first use,
    * found by its exact name after that. `reused` says which happened.
    */
-  public ensureUniverseList(
+  public async ensureUniverseList(
     input: EnsureUniverseListType,
   ): Promise<{ list_id: string; name: string; reused: boolean }> {
-    return this.api.canvassing.ensureUniverseList.mutate(input);
+    return this.api.canvassing.ensureUniverseList.mutate(await this.inSelectedCampaign(input));
   }
 
-  public previewCut(input: CutTurfsType): Promise<CutPreview> {
-    return this.api.canvassing.previewCut.query(input);
+  public async previewCut(input: CutTurfsType): Promise<CutPreview> {
+    return this.api.canvassing.previewCut.query(await this.inSelectedCampaign(input));
   }
 
-  public cutTurfs(input: CutTurfsType): Promise<CutResult> {
-    return this.api.canvassing.cutTurfs.mutate(input);
+  public async cutTurfs(input: CutTurfsType): Promise<CutResult> {
+    return this.api.canvassing.cutTurfs.mutate(await this.inSelectedCampaign(input));
   }
 
   /**
@@ -132,12 +141,18 @@ export class CanvassingService extends TRPCService<unknown> {
     return this.api.canvassing.removeCanvasser.mutate(input).then(() => undefined);
   }
 
-  public getCompanionSettings(): Promise<RouterOutputs['canvassing']['getCompanionSettings']> {
-    return this.api.canvassing.getCompanionSettings.query(undefined);
+  /** The survey settings of the selected campaign. The settings dialog, the only caller, shows a failure itself. */
+  public async getCompanionSettings(): Promise<RouterOutputs['canvassing']['getCompanionSettings']> {
+    const campaign_id = await selectedCampaignId(this.campaignContext, { silent: true });
+    return this.api.canvassing.getCompanionSettings.query(campaign_id ? { campaign_id } : undefined, {
+      context: { skipErrorHandler: true },
+    });
   }
 
   public updateCompanionSettings(input: UpdateCompanionSettingsType): Promise<void> {
-    return this.api.canvassing.updateCompanionSettings.mutate(input).then(() => undefined);
+    return this.api.canvassing.updateCompanionSettings
+      .mutate(input, { context: { skipErrorHandler: true } })
+      .then(() => undefined);
   }
 
   public retire(turfId: string): Promise<void> {
@@ -154,8 +169,8 @@ export class CanvassingService extends TRPCService<unknown> {
     return this.api.canvassing.refreshFromList.mutate(turfId);
   }
 
-  public addTurf(input: AddTurfType): Promise<{ id: string }> {
-    return this.api.canvassing.addTurf.mutate(input);
+  public async addTurf(input: AddTurfType): Promise<{ id: string }> {
+    return this.api.canvassing.addTurf.mutate(await this.inSelectedCampaign(input));
   }
 
   public updateTurf(id: string, data: UpdateTurfType): Promise<void> {

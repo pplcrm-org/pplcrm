@@ -1,6 +1,13 @@
 import { DestroyRef, computed, inject } from '@angular/core';
 import type { Signal } from '@angular/core';
-import type { CanDeactivateFn } from '@angular/router';
+import {
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationError,
+  Router,
+  type CanDeactivateFn,
+} from '@angular/router';
 import type { FieldTree } from '@angular/forms/signals';
 import { isReplacingDocument } from '../routing/session-end';
 import { ConfirmDialogService } from './shared-dialog.service';
@@ -24,9 +31,40 @@ interface Deactivatable {
   canDeactivate?(): boolean | Promise<boolean>;
 }
 
-/** Route-level guard: lets any edit-page component veto navigation away while it has unsaved changes. */
-export const unsavedChangesGuard: CanDeactivateFn<Deactivatable> = (component) =>
-  component.canDeactivate ? component.canDeactivate() : true;
+/** Pages the user agreed to leave, until that navigation ends. */
+const leaving = new WeakSet<Deactivatable>();
+
+/**
+ * Route-level guard: lets any edit-page component veto navigation away while it has unsaved changes.
+ *
+ * When the next page redirects, the router asks again for the redirect. The user already answered, so
+ * they are not asked twice.
+ */
+export const unsavedChangesGuard: CanDeactivateFn<Deactivatable> = (component) => {
+  if (!component.canDeactivate || leaving.has(component)) return true;
+  const answer = component.canDeactivate();
+  return typeof answer === 'boolean' ? answer : rememberUntilNavigationEnds(component, answer, inject(Router));
+};
+
+async function rememberUntilNavigationEnds(
+  component: Deactivatable,
+  answer: Promise<boolean>,
+  router: Router,
+): Promise<boolean> {
+  const askedFor = router.currentNavigation()?.id;
+  const leave = await answer;
+  if (!leave || askedFor === undefined || router.currentNavigation()?.id !== askedFor) return leave;
+  leaving.add(component);
+  const subscription = router.events.subscribe((event) => {
+    const redirects = event instanceof NavigationCancel && event.code === NavigationCancellationCode.Redirect;
+    const ended =
+      event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError;
+    if (!ended || redirects) return;
+    leaving.delete(component);
+    subscription.unsubscribe();
+  });
+  return leave;
+}
 
 /**
  * Ask the browser to warn before the tab is closed or reloaded while `hasUnsavedWork` is true.

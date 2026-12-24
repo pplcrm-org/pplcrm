@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../../auth/auth-service';
 import { DonationReceiptsService } from '../../../services/api/donation-receipts-service';
@@ -86,6 +87,15 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     expect(text).toContain('The new receipt states CA$40.00.');
   });
 
+  // M1:FIN-08: a partial refund cancelled the receipt, and the bank then rejected that refund.
+  it('does not blame another gift for the cancelled receipt when the refund of this one failed', async () => {
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, refunded_amount: 0, kept_amount: 5000 });
+    const text = await render();
+    expect(text).toContain('was cancelled because an amount on it changed');
+    expect(text).toContain('The new receipt states CA$50.00.');
+    expect(text).not.toMatch(/another gift|refunded/i);
+  });
+
   it('reissues the cancelled acknowledgement', async () => {
     await render();
     const button = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
@@ -113,5 +123,42 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     const text = await render();
     expect(text).toContain('CA$50.00');
     expect(text).not.toMatch(/refunded|reissue/i);
+  });
+
+  // E1:EV-02
+  it('names the donor without a link when the gift has no person', async () => {
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, person_id: null });
+    expect(await render()).toContain('Dana Donor');
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'));
+    expect(links.filter((link) => link.textContent?.includes('Dana Donor'))).toHaveLength(0);
+  });
+
+  // money2-6
+  it('shows the gift in the currency it was charged in, whatever the workspace uses now', async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'CAD' });
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, currency: 'GBP' });
+    const text = await render();
+    expect(text).toContain('£40.00');
+    expect(text).toContain('£10.00 of £50.00 was refunded');
+    expect(text).toContain('The new receipt states £40.00.');
+    expect(text).not.toContain('CA$');
+  });
+
+  // money2-5
+  it('says why the receipt was not emailed', async () => {
+    const reason = 'Not emailed, because this workspace is suspended.';
+    receiptsSvc.listReceipts.mockResolvedValue([
+      {
+        ...oldAcknowledgement,
+        status: 'issued',
+        reissue_required: false,
+        email_failed_at: new Date('2025-03-01T12:00:00Z'),
+        email_error: reason,
+      },
+    ]);
+    const text = await render();
+    expect(text).toContain(reason);
+    expect(text).not.toContain('The email could not be delivered');
+    expect(text).toContain('Download the PDF and send it.');
   });
 });

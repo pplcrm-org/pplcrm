@@ -550,6 +550,37 @@ describe('RichTextEditor toolbar controls', () => {
     expect(pasted([new File(['x'], 'a.jpg', { type: 'image/jpeg' })])).toBe(true);
   });
 
+  // shared2-1: a program such as Excel puts a picture of the copied cells beside their HTML. The
+  // picture was inserted and the text was lost.
+  it.each([
+    ['cells with a picture of them', { 'text/html': '<table><tr><td>Ada</td></tr></table>' }, false],
+    ['an empty table with a picture of it', { 'text/html': '<table><tr><td></td></tr></table>' }, false],
+    ['text beside an image', { 'text/html': '<p>Hi <img src="x"></p>' }, false],
+    ['one image copied in a browser', { 'text/html': '<meta charset="utf-8"><img src="x">' }, true],
+    [
+      'one image wrapped in clipboard comments',
+      { 'text/html': '<!--StartFragment--><img src="x"><!--EndFragment-->' },
+      true,
+    ],
+    ['one image copied in a word processor', { 'text/html': '<p><span><img src="file:///x"></span></p>' }, true],
+    ['an image file with its name as plain text', { 'text/plain': 'photo.png' }, true],
+  ])(
+    'pastes %s: takes the picture only when it is the whole content',
+    (_label, data: Record<string, string>, taken) => {
+      const view = editor().view;
+      const event = new Event('paste');
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          files: [new File(['x'], 'image.png', { type: 'image/png' })],
+          getData: (type: string): string => data[type] ?? '',
+        },
+      });
+      expect(
+        view.someProp('handlePaste', (f) => f(view, event as ClipboardEvent, view.state.doc.slice(0))) ?? false,
+      ).toBe(taken);
+    },
+  );
+
   it('undo and redo buttons in the email toolbar step through edits', async () => {
     fixture.componentInstance.toolbar.set('email');
     await load('<p>Text</p>');

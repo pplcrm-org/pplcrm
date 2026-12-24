@@ -81,6 +81,11 @@ export interface RecordNavHandle {
   nextLabel: Signal<string>;
   goToPrev(): void;
   goToNext(): void;
+  /**
+   * Open the edit page of the record on screen. Pass the id of the loaded record: while the next
+   * one loads, the address already names that next one.
+   */
+  openEdit(onScreenId: string | null): void;
 }
 
 /**
@@ -133,6 +138,10 @@ export function injectRecordNavigation(noun: string, id: Signal<string>): Record
     nextLabel: computed(() => `Next ${noun}`),
     goToPrev: () => goTo('prev'),
     goToNext: () => goTo('next'),
+    openEdit: (onScreenId) => {
+      const commands = onScreenId === null || onScreenId === id() ? ['edit'] : ['..', onScreenId, 'edit'];
+      void router.navigate(commands, { relativeTo: route });
+    },
   };
 }
 

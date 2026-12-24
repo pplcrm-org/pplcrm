@@ -157,7 +157,7 @@ function buildStore(openFolder: string = OPEN_FOLDER) {
     saveDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
     sendEmail: vi.fn().mockResolvedValue(SENT_EMAIL),
     setStatus: vi.fn().mockResolvedValue(undefined),
-    syncEmails: vi.fn().mockResolvedValue({ inserted: 0, failedProviders: [], needsReconnect: false }),
+    syncEmails: vi.fn().mockResolvedValue({ failedProviders: [], needsReconnect: false }),
     api: {
       emails: {
         checkRecipients: { mutate: vi.fn().mockResolvedValue({ doNotContact: [] as string[] }) },
@@ -203,6 +203,31 @@ type Built = ReturnType<typeof buildStore>;
 
 /** The two requests a reload makes. Either one failing is "the reload failed". */
 const RELOAD_STEPS = ['refreshFolder', 'refreshFolderCounts'] as const;
+
+describe('EmailActionsStore while an email is being sent', () => {
+  const closeTab = (): Event => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  // REVIEW12, F3:INB-9: the compose window may close during a send, without a draft, so its own
+  // warning is gone while the text exists only in the running request.
+  it('has the browser ask before the tab closes, and not after the send has ended', async () => {
+    vi.useFakeTimers();
+    const { store, svc } = buildStore();
+    expect(closeTab().defaultPrevented).toBe(false);
+    let refuse: (e: Error) => void = () => undefined;
+    svc.sendEmail.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    const sending = store.sendEmail(COMPOSED).catch(() => undefined);
+    expect(closeTab().defaultPrevented).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    refuse(new Error('no'));
+    await sending;
+    expect(closeTab().defaultPrevented).toBe(false);
+    vi.useRealTimers();
+  });
+});
 
 describe('EmailActionsStore.sendEmail', () => {
   /** Lets the reload that sendEmail started (and does not await) run to its end. */
@@ -457,6 +482,18 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  // inbox-edge-5: the row used to disappear as if the email had been restored.
+  it('restoreFromTrash: keeps the row and shows an error when the server restored nothing', async () => {
+    const { store, state, folders, svc, alerts } = buildStore();
+    svc.restoreFromTrash.mockResolvedValue(0);
+
+    await store.restoreFromTrash(ROW_ID);
+
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
+    expect(state.readEmail(ROW_ID)).toBeDefined();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
   });
 
   describe.each(REMOVALS)('$name', ({ serverCall, run }) => {

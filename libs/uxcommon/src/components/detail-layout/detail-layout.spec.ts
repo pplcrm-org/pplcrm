@@ -112,15 +112,17 @@ describe('DetailLayout', () => {
       expect(fixture.debugElement.query(By.css('.skeleton'))).toBeNull();
     });
 
-    it('shows the not-found alert once the load settled with no record and no error', () => {
+    it('explains a missing record once the load settled, without the red error bar or record actions', () => {
       gate.loaded.set(true);
       fixture.componentRef.setInput('hasRecord', false);
       fixture.componentRef.setInput('notFoundText', 'No such person');
       fixture.detectChanges();
 
-      const alert = fixture.debugElement.query(By.css('.alert-error'));
-      expect(alert).not.toBeNull();
-      expect(alert.nativeElement.textContent).toContain('No such person');
+      expect(fixture.debugElement.query(By.css('pc-empty-state')).nativeElement.textContent).toContain(
+        'No such person',
+      );
+      expect(fixture.debugElement.query(By.css('.alert-error'))).toBeNull();
+      expect(fixture.debugElement.query(By.css('pc-detail-header .hidden button.btn-primary'))).not.toBeNull();
     });
 
     it('prioritizes the skeleton over an error', () => {
@@ -281,6 +283,32 @@ describe('DetailLayout', () => {
       dispatchKey('j', {}, input);
 
       expect(nextSpy).not.toHaveBeenCalled();
+    });
+
+    // F4:SHR-1: the question about this record stayed open while the page moved to the next one.
+    it('ignores the key while a dialog is open', () => {
+      fixture.componentRef.setInput('hasNext', true);
+      fixture.componentRef.setInput('hasPrev', true);
+      fixture.detectChanges();
+
+      const dialog = document.createElement('dialog');
+      const cancel = document.createElement('button');
+      dialog.appendChild(cancel);
+      document.body.appendChild(dialog);
+      appendedElements.push(dialog);
+
+      const moved = vi.fn();
+      component.nextRecord.subscribe(moved);
+      component.prevRecord.subscribe(moved);
+
+      dialog.setAttribute('open', '');
+      dispatchKey('j', {}, cancel);
+      dispatchKey('k');
+      expect(moved).not.toHaveBeenCalled();
+
+      dialog.removeAttribute('open');
+      dispatchKey('j');
+      expect(moved).toHaveBeenCalledTimes(1);
     });
   });
 });

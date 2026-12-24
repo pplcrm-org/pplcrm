@@ -1,8 +1,10 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Router } from '@angular/router';
 import {
   TASK_BOARD_STATUSES,
+  TASK_OPEN_FIRST_SORT,
   TASK_STATUS_LABELS,
   TaskBoardStatus,
   UpdateTaskType,
@@ -17,7 +19,8 @@ import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
-import { type DueDateValue, dueDateKey } from '../services/task-due-date';
+import { type DueDateValue, formatDueDate } from '../services/task-due-date';
+import { taskDetailsLine } from '../services/task-details-line';
 import { computeTaskSla } from '../services/task-sla';
 
 interface BoardTask {
@@ -28,7 +31,8 @@ interface BoardTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
-  details: string | null;
+  /** First line of the description as plain text. */
+  detailsLine: string | null;
   team_name: string | null;
   position: number;
 }
@@ -40,7 +44,7 @@ const BOARD_COL_PREFIX = 'board-col-';
 
 @Component({
   selector: 'pc-tasks-board',
-  imports: [Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
+  imports: [SentenceLabelPipe, Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
   templateUrl: './tasks-board.html',
 })
 export class TasksBoard implements OnInit {
@@ -92,10 +96,12 @@ export class TasksBoard implements OnInit {
             'team_name',
             'position',
           ],
-          // Deterministic board order: manual drag order first, oldest-first tiebreak.
+          // Which tasks fit in the limit: open ones, the top of the columns, the newest. `grouped`
+          // puts the cards of a column in order.
           sortModel: [
+            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
             { colId: 'position', sort: 'asc' },
-            { colId: 'created_at', sort: 'asc' },
+            { colId: 'created_at', sort: 'desc' },
           ],
         }),
         this.userService.getUsers(),
@@ -181,7 +187,7 @@ export class TasksBoard implements OnInit {
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
-      details: (r['details'] as string | null) ?? null,
+      detailsLine: taskDetailsLine(r['details'] as string | null),
       team_name: (r['team_name'] as string | null) ?? null,
       position: r['position'] == null ? 0 : Number(r['position']),
     };
@@ -222,13 +228,11 @@ export class TasksBoard implements OnInit {
   }
 
   protected waitingReason(task: BoardTask): string | null {
-    if (task.status !== 'waiting' || !task.details) return null;
-    const oneLine = task.details.trim().split('\n')[0] ?? '';
-    return oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine || null;
+    return task.status === 'waiting' ? task.detailsLine : null;
   }
 
   protected dateLabel(v: DueDateValue): string {
-    return dueDateKey(v);
+    return formatDueDate(v, { month: 'short', day: 'numeric' });
   }
 
   protected priorityBadgeClass(p?: string | null): string {
@@ -312,7 +316,7 @@ export class TasksBoard implements OnInit {
     this.applyReorder(columnsPayload);
 
     try {
-      await this.svc.reorder(columnsPayload);
+      await (sameColumn ? this.svc.reorder(columnsPayload) : this.svc.reorder(columnsPayload, moved.id));
       this.svc.triggerRefresh();
       this.flashCard(moved.id);
     } catch (err) {

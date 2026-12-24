@@ -65,6 +65,8 @@ export class EditableCellDirective {
   }
 
   protected onClick() {
+    // A click inside the open editor only moves the cursor; the typed text must stay.
+    if (this.isEditing) return;
     const p = this.pcEditable();
     if (typeof p.isEditable === 'function' && !p.isEditable()) return;
     const { row, col, toId, setEditingCell, setEditingValue, getCellValue, getEditingDisplayValue } = p;
@@ -119,7 +121,8 @@ export class EditableCellDirective {
     } else {
       await this.editing.commitSingleCell(p.row, p.col, currentValue);
     }
-    p.setEditingCell(null);
+    // Another cell may have been opened while the save ran. Leave that editor, and its text, alone.
+    if (typeof p.isEditingCell !== 'function' || p.isEditingCell()) p.setEditingCell(null);
     this.isEditing = false;
   }
 }

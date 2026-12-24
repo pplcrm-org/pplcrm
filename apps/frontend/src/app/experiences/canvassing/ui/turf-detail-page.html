@@ -3,13 +3,13 @@
   <!-- Trail (Canvassing / turf name) renders in the navbar breadcrumb strip. -->
 
   <!-- Header -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="card-body gap-4 p-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex flex-col gap-1">
           <p class="pc-eyebrow">Turf</p>
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-bold tracking-tight text-base-content">{{ d.name }}</h1>
+            <h1 class="text-xl font-bold tracking-tight text-base-content">{{ d.name }}</h1>
             <!-- Edit sits next to the thing it edits rather than in the action row, which is
                  already full of turf-wide operations (design §4, one idiom per job). -->
             <button
@@ -55,8 +55,9 @@
             <li><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
             <li><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
             <!-- Only a turf cut from a list can be re-synced with one. Naming the list
-                 in the label is what makes the action legible at all (§2/§3). -->
-            @if (d.mode === 'delivery') {
+                 in the label is what makes the action legible at all (§2/§3). A retired
+                 turf takes no more doors, and is already retired. -->
+            @if (d.status !== 'retired') { @if (d.mode === 'delivery') {
             <li><button type="button" (click)="refreshFromList()">Refresh doors from the request pool</button></li>
             } @else if (d.list_name) {
             <li><button type="button" (click)="refreshFromList()">Refresh doors from {{ d.list_name }}</button></li>
@@ -66,7 +67,7 @@
                 Refresh doors from list
               </button>
             </li>
-            } @if (d.status !== 'retired') {
+            }
             <li><button type="button" class="text-error" (click)="retire()">Retire turf</button></li>
             }
           </pc-row-actions>
@@ -107,8 +108,10 @@
           }
         </div>
         <div>
-          <p class="pc-eyebrow">Cut from list</p>
-          @if (d.list_id) {
+          <p class="pc-eyebrow">{{ isDelivery() ? 'Cut from' : 'Cut from list' }}</p>
+          @if (isDelivery()) {
+          <p class="text-base-content/80">The approved requests</p>
+          } @else if (d.list_id) {
           <a class="text-primary" [routerLink]="['/lists', d.list_id]">{{ d.list_name || 'List' }}</a>
           } @else {
           <p class="text-base-content/50">Built by hand</p>
@@ -129,8 +132,8 @@
             <span class="text-base-content/60"> of {{ d.door_count }} doors attempted</span>
           </p>
           <p class="text-sm text-base-content/60">
-            <span class="font-semibold tabular-nums text-base-content">{{ d.conversations }}</span> conversations · {{
-            contactRatePct() }}% contact rate
+            <span class="font-semibold tabular-nums text-base-content">{{ d.conversations }}</span> conversations @if
+            (!isDelivery()) { · {{ contactRatePct() }}% contact rate }
           </p>
         </div>
         <progress class="progress progress-primary w-full" [value]="progressPct()" max="100"></progress>
@@ -140,7 +143,7 @@
 
   <!-- On this turf now (Live). Renders only for admin/owner with live data; today only. -->
   @if (liveNow().length > 0 || liveEarlier().length > 0) {
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex items-center justify-between p-4 pb-2">
       <h2 class="text-sm font-semibold">On this turf now</h2>
       <span class="text-xs text-base-content/50">Today only · positions clear at midnight</span>
@@ -173,7 +176,7 @@
   }
 
   <!-- Where the doors are -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="card-body gap-2 p-4">
       @if (markers().length > 0) {
       <pc-map
@@ -182,11 +185,12 @@
         [polygons]="polygons()"
         [polylines]="allPolylines()"
         [ariaLabel]="d.name + ' door map'"
+        [fitKey]="d.id"
       ></pc-map>
       <div class="flex flex-wrap gap-3 text-xs text-base-content/70">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span> To walk</span>
         <span class="flex items-center gap-1"
-          ><span class="h-2 w-2 rounded-full bg-info"></span> Knocked, no answer</span
+          ><span class="h-2 w-2 rounded-full bg-info"></span> {{ doorLabel().attempted }}</span
         >
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success"></span> Talked</span>
         <!-- The line is one street's doors in the order they should be walked, and no more
@@ -223,7 +227,7 @@
   </section>
 
   <!-- Canvassers -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex items-center justify-between p-4 pb-2">
       <h2 class="text-sm font-semibold">Canvassers</h2>
       <button type="button" class="link link-primary text-sm" (click)="rosterOpen.set(true)">
@@ -289,7 +293,7 @@
   </section>
 
   <!-- Doors -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
       <h2 class="text-sm font-semibold">Doors</h2>
       <pc-tab-bar
@@ -339,7 +343,7 @@
               }
             </td>
             <td>
-              <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel[door.status] }}</pc-status-badge>
+              <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel()[door.status] }}</pc-status-badge>
             </td>
             <td class="text-sm text-base-content/70">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
@@ -351,7 +355,22 @@
               {{ door.last_knocked_at ? (door.last_knocked_at | pcDate: 'MMM d, h:mm a') : '—' }}
             </td>
           </tr>
-          } @empty {
+          @for (survey of door.survey_notes; track $index) {
+          <tr>
+            <td></td>
+            <td colspan="6" class="text-sm">
+              <p class="text-xs text-base-content/60">
+                Survey of {{ survey.person_name || 'this household' }}@if (survey.canvasser_name) { by {{
+                survey.canvasser_name }}}, {{ survey.recorded_at | pcDate: 'MMM d, h:mm a' }}
+              </p>
+              @if (survey.note) {
+              <p class="whitespace-pre-line break-words">{{ survey.note }}</p>
+              } @if (survey.issues.length > 0) {
+              <p class="text-base-content/70">Issues: {{ survey.issues.join(', ') }}</p>
+              }
+            </td>
+          </tr>
+          } } @empty {
           <tr>
             <td colspan="7" class="py-10 text-center text-sm text-base-content/60">
               @if (doorFilter() === 'all') { @if (d.list_id) { This turf has no doors yet. "Refresh doors from list"
@@ -365,7 +384,7 @@
     </div>
   </section>
 
-  <pc-record-activities [entity]="'turf'" [entityId]="id()" />
+  <pc-record-activities [entity]="'turf'" [entityId]="d.id" />
 
   @if (rosterOpen()) {
   <pc-assign-turf-dialog [turfId]="d.id" [turfName]="d.name" (closed)="onRosterClosed()" />

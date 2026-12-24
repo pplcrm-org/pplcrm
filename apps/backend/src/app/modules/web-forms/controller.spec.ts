@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'crypto';
 import { WebFormsController, WORKSPACE_DAILY_SUBMISSION_LIMIT } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { handleSendWebformNotifications } from '../../jobs/handlers/notifications.handlers';
 import { sql } from 'kysely';
 import { FORM_SUBMISSION_MAX_FIELDS, FORM_SUBMISSION_MAX_VALUE_LENGTH } from '../../../../../../libs/common/src';
 
@@ -190,7 +191,11 @@ describe('WebFormsController Integration', () => {
         first_name: 'Zed',
       });
 
-      const tagged = payloads.find((p: { event_type: string }) => p.event_type === 'person_tag_added');
+      // The form also gives a tag that names its source; the jobs come back in no fixed order.
+      const tagged = payloads.find(
+        (p: { event_type: string; data: { tag_name?: string } }) =>
+          p.event_type === 'person_tag_added' && p.data.tag_name === 'from-form',
+      );
       expect(tagged?.data).toEqual({ person_id: String(person.id), tag_name: 'from-form', tag_type: 'tag' });
     } finally {
       await db.deleteFrom('zapier_subscriptions').where('tenant_id', '=', tenantId).execute();
@@ -421,6 +426,45 @@ describe('WebFormsController Integration', () => {
       .where('form_id', '=', formId)
       .executeTakeFirst();
     expect(submission.answers.notes).toBe('New form signup.');
+  });
+
+  // C6:CORE-2: a visitor's name fills a blank one, which is a rename.
+  it('puts a name that it fills in into the web address of the existing person', async () => {
+    const by = { createdby_id: userId, updatedby_id: userId };
+    const email = 'nameless@example.com';
+    await db
+      .insertInto('persons')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        household_id: householdId,
+        email,
+        public_id: '4T9K2XPM',
+        slug: 'person-4t9k-2xpm',
+        ...by,
+      })
+      .execute();
+    await db
+      .insertInto('web_forms')
+      .values({
+        id: randomUUID(),
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Name form',
+        slug: 'name-fill-form',
+        status: 'published',
+        ...by,
+      })
+      .execute();
+    await controller.submitFormPublic(tenant(), 'name-fill-form', { email, first_name: 'Dee' }, '192.0.2.77');
+
+    const person = await db
+      .selectFrom('persons')
+      .select(['first_name', 'public_id', 'slug'])
+      .where('tenant_id', '=', tenantId)
+      .where('email', '=', email)
+      .executeTakeFirstOrThrow();
+    expect(person).toEqual({ first_name: 'Dee', public_id: '4T9K2XPM', slug: 'dee-4t9k-2xpm' });
   });
 
   // --------------------------------------------------------------------------------------------
@@ -963,6 +1007,29 @@ describe('WebFormsController lifecycle', () => {
       (f) => f.key === 'email',
     );
     expect(email).toMatchObject({ on: true, required: true });
+  });
+
+  // accounts-public-1: the switch was stored in a column that nothing read, so no alert was ever sent.
+  it('"Notify the team" decides whether staff are emailed about a response', async () => {
+    const form = await controller.createForm({ name: 'Alert form', type: 'signup' }, auth() as any);
+    const staffAlerts = async (): Promise<number> => {
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await handleSendWebformNotifications(
+        { type: 'send-webform-notifications', formId: String(form.id), tenantId, email: 'pat@example.com' },
+        db,
+      );
+      const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+      return jobs.filter((job: { payload: { audience?: string } }) => job.payload.audience === 'staff').length;
+    };
+
+    expect(await staffAlerts()).toBe(0);
+    await controller.updateFormLive(form.id, { notify_team_on: true }, auth() as any);
+    expect(await staffAlerts()).toBe(1);
+    // An edit that does not mention the switch leaves it as it is.
+    await controller.updateFormLive(form.id, { name: 'Renamed' }, auth() as any);
+    expect(await staffAlerts()).toBe(1);
+    await controller.updateFormLive(form.id, { notify_team_on: false }, auth() as any);
+    expect(await staffAlerts()).toBe(0);
   });
 
   it('walks publish → unpublish → archive → restore, and restore lands in draft', async () => {

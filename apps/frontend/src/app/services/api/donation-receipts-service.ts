@@ -1,4 +1,4 @@
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import type {
   CancelReceiptType,
   IssueCumulativeReceiptType,
@@ -7,6 +7,7 @@ import type {
   ReissueReceiptType,
   RetryReceiptPdfType,
 } from '@common';
+import { DonationsChangedService } from './donations-changed.service';
 import { TRPCService } from './trpc-service';
 
 /**
@@ -16,20 +17,31 @@ import { TRPCService } from './trpc-service';
  */
 @Service()
 export class DonationReceiptsService extends TRPCService<'donation_receipts'> {
-  public issueReceipt(payload: IssueReceiptType) {
-    return this.api.donationReceipts.issueReceipt.mutate(payload);
+  /** The Donations list shows each gift's receipt, so it must read again after the four actions below. */
+  private readonly donationsChanged = inject(DonationsChangedService);
+
+  public async issueReceipt(payload: IssueReceiptType) {
+    const receipt = await this.api.donationReceipts.issueReceipt.mutate(payload);
+    this.donationsChanged.notify();
+    return receipt;
   }
 
-  public issueCumulativeReceipt(payload: IssueCumulativeReceiptType) {
-    return this.api.donationReceipts.issueCumulativeReceipt.mutate(payload);
+  public async issueCumulativeReceipt(payload: IssueCumulativeReceiptType) {
+    const receipt = await this.api.donationReceipts.issueCumulativeReceipt.mutate(payload);
+    this.donationsChanged.notify();
+    return receipt;
   }
 
-  public cancelReceipt(payload: CancelReceiptType) {
-    return this.api.donationReceipts.cancelReceipt.mutate(payload);
+  public async cancelReceipt(payload: CancelReceiptType) {
+    const receipt = await this.api.donationReceipts.cancelReceipt.mutate(payload);
+    this.donationsChanged.notify();
+    return receipt;
   }
 
-  public reissueReceipt(payload: ReissueReceiptType) {
-    return this.api.donationReceipts.reissueReceipt.mutate(payload);
+  public async reissueReceipt(payload: ReissueReceiptType) {
+    const receipt = await this.api.donationReceipts.reissueReceipt.mutate(payload);
+    this.donationsChanged.notify();
+    return receipt;
   }
 
   /** Queue another PDF render for a receipt whose render failed. Stores the file; sends no email. */

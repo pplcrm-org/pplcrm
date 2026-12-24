@@ -46,7 +46,7 @@ export function isValidTimeZone(timeZone: unknown): timeZone is string {
 }
 
 /** Offset of `timeZone` from UTC at a given instant, in ms (positive = ahead of UTC). */
-function zoneOffsetMs(instantMs: number, timeZone: string): number {
+export function zoneOffsetMs(instantMs: number, timeZone: string): number {
   const parts = formatterFor(timeZone).formatToParts(new Date(instantMs));
   const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
   // Reading the zone's wall clock back as though it were UTC yields the offset directly.
@@ -93,6 +93,59 @@ function instantFromZonedTime(date: ZonedParts, hour: number, minute: number, ti
   return asIfUtc - zoneOffsetMs(firstPass, timeZone);
 }
 
+/** The start and end of the working hours of one calendar day, as instants. */
+interface WorkingWindow {
+  start: number;
+  end: number;
+}
+
+/**
+ * Working windows computed before: zone and hours, then calendar day (as a UTC midnight). A window
+ * never changes, and computing one takes four calls to the date formatter. Without this, counting
+ * hundreds of old records repeated that for every day of every record and blocked the server.
+ */
+const WORKING_WINDOWS = new Map<string, Map<number, WorkingWindow>>();
+
+/** When this many windows are kept, all are dropped and computed again as needed. */
+const MAX_KEPT_WINDOWS = 20_000;
+let keptWindows = 0;
+
+/** The working window of the calendar day `cursor` (a UTC midnight). `kept` is its map in WORKING_WINDOWS. */
+function workingWindow(
+  kept: Map<number, WorkingWindow>,
+  cursor: number,
+  from: { hour: number; minute: number },
+  to: { hour: number; minute: number },
+  timeZone: string,
+): WorkingWindow {
+  let window = kept.get(cursor);
+  if (!window) {
+    const day = new Date(cursor);
+    const date: ZonedParts = { year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate() };
+    window = {
+      start: instantFromZonedTime(date, from.hour, from.minute, timeZone),
+      end: instantFromZonedTime(date, to.hour, to.minute, timeZone),
+    };
+    kept.set(cursor, window);
+    keptWindows++;
+  }
+  return window;
+}
+
+/** The kept windows of one zone and pair of working hours. */
+function keptWindowsFor(key: string): Map<number, WorkingWindow> {
+  if (keptWindows >= MAX_KEPT_WINDOWS) {
+    WORKING_WINDOWS.clear();
+    keptWindows = 0;
+  }
+  let kept = WORKING_WINDOWS.get(key);
+  if (!kept) {
+    kept = new Map();
+    WORKING_WINDOWS.set(key, kept);
+  }
+  return kept;
+}
+
 /**
  * Working (business-hours) milliseconds elapsed between two instants.
  *
@@ -132,20 +185,15 @@ export function calculateWorkingTimeMs(
   let cursor = Date.UTC(firstDay.year, firstDay.month - 1, firstDay.day);
   const lastCursor = Date.UTC(lastDay.year, lastDay.month - 1, lastDay.day);
 
+  const from = { hour: startHour, minute: startMin };
+  const to = { hour: endHour, minute: endMin };
+  const kept = keptWindowsFor(`${zone} ${startHour}:${startMin} ${endHour}:${endMin}`);
   let totalMs = 0;
 
   while (cursor <= lastCursor) {
-    const day = new Date(cursor);
-    if (workingDays.includes(day.getUTCDay())) {
-      const calendarDay: ZonedParts = {
-        year: day.getUTCFullYear(),
-        month: day.getUTCMonth() + 1,
-        day: day.getUTCDate(),
-      };
-      const workStart = instantFromZonedTime(calendarDay, startHour, startMin, zone);
-      const workEnd = instantFromZonedTime(calendarDay, endHour, endMin, zone);
-
-      const overlap = Math.min(endMs, workEnd) - Math.max(startMs, workStart);
+    if (workingDays.includes(new Date(cursor).getUTCDay())) {
+      const work = workingWindow(kept, cursor, from, to, zone);
+      const overlap = Math.min(endMs, work.end) - Math.max(startMs, work.start);
       if (overlap > 0) totalMs += overlap;
     }
 

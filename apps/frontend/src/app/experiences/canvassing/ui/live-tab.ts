@@ -228,12 +228,13 @@ export class CanvassLiveTab {
 
   protected readonly asOf = computed(() => this.live()?.as_of ?? new Date().toISOString());
 
-  /** The newest ping across the crew (open shifts arrive newest-first from the server). */
+  /** The newest ping across the crew. The times are UTC ISO strings, so comparing the text compares the times. */
   protected readonly newestPing = computed<string | null>(() => {
-    for (const c of this.canvassers()) {
-      if (c.last_ping_at) return c.last_ping_at;
+    let newest: string | null = null;
+    for (const { last_ping_at } of this.live()?.canvassers ?? []) {
+      if (last_ping_at && (newest == null || last_ping_at > newest)) newest = last_ping_at;
     }
-    return null;
+    return newest;
   });
 
   // ------------------------------------------------------------- actions ----

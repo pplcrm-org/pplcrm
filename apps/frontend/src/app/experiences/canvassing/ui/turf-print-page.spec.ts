@@ -22,6 +22,7 @@ function door(over: Partial<TurfDoor> & Pick<TurfDoor, 'household_id' | 'street'
     lng: -75.7,
     residents: [],
     status: 'not_yet' as const,
+    survey_notes: [],
     ...over,
   } satisfies TurfDoor;
 }
@@ -213,6 +214,14 @@ describe('TurfPrintPage', () => {
       expect(cells[0]?.[3]).toBe('To walk');
       expect(cells[2]?.[3]).toBe('Talked');
       expect(cells[5]?.[3]).toBe('Knocked, no answer');
+    });
+
+    // C1:FIELD-9: a door where a sign was left was printed as "Knocked, no answer".
+    it('calls a door visited on a delivery turf "Visited"', async () => {
+      svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery' }));
+      await open();
+      const cells = doorRows().map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent?.trim() ?? ''));
+      expect(cells[5]?.[3]).toBe('Visited');
     });
   });
 

@@ -92,6 +92,11 @@ export class EmailList {
   public readonly emails = this.store.emailsInSelectedFolder;
 
   public readonly currentFolderId = computed(() => this.store.currentSelectedFolderId());
+  /** The folder list can be collapsed to icons, so the open folder is named here as well. */
+  protected readonly folderName = computed(() => {
+    const id = this.currentFolderId();
+    return this.store.allFolders().find((folder) => String(folder.id) === String(id))?.name ?? 'Messages';
+  });
 
   protected readonly isLoadingMore = this.store.isLoadingMore;
   protected readonly isFetching = this.store.emailsFetching;
@@ -128,7 +133,9 @@ export class EmailList {
     // before its folder has loaded, and may be older than the first page; neither means "removed".
     let listedSelection: string | null = null;
 
-    // Auto-select the first email when the folder changes or the current selection is removed.
+    // Auto-select the first email when the folder changes or the current selection is removed. An
+    // email that a refresh dropped from the list while the user was reading it stays open: another
+    // email in its place would also empty the comment being typed.
     effect(() => {
       const folderId = this.store.currentSelectedFolderId();
       const emails = this.sortedEmails();
@@ -144,7 +151,7 @@ export class EmailList {
 
       // If the list is empty, clear any existing selection and bail out.
       if (emails.length === 0) {
-        if (selectedId && selectedId === listedSelection) {
+        if (selectedId && selectedId === listedSelection && !this.store.staysOpenUnlisted(selectedId)) {
           // The selected email was removed; clear selection so parent can react.
           this.store.selectEmail(null);
         }
@@ -154,12 +161,14 @@ export class EmailList {
       if (folderId) {
         // Auto-select the first email only if:
         // 1. The folder has changed and no email was chosen in it, OR
-        // 2. The previously selected email is no longer in the list (e.g., deleted or moved).
+        // 2. The previously selected email is no longer in the list and is done with (e.g., deleted or closed).
         const currentSelectionStillExists = selectedId ? emails.some((e) => e.id === selectedId) : false;
 
         if (currentSelectionStillExists) {
           listedSelection = selectedId;
-        } else if (selectedId ? selectedId === listedSelection : folderChanged) {
+        } else if (
+          selectedId ? selectedId === listedSelection && !this.store.staysOpenUnlisted(selectedId) : folderChanged
+        ) {
           // Update the store directly — do NOT emit through emailSelected output, which would
           // trigger the parent's onEmail() and reset mobileView to 'detail' on every init.
           this.store.selectEmail(emails[0]!);
@@ -183,7 +192,7 @@ export class EmailList {
    * already says who owns every row.
    */
   protected rowStatus(email: EmailType): { label: string; tone: RowStatusTone; title?: string } | null {
-    if (this.isFolderTrash()) return { label: 'In Trash', tone: 'neutral' };
+    if (this.isFolderTrash()) return { label: 'In trash', tone: 'neutral' };
     if (OWNER_IMPLIED_FOLDERS.includes(String(this.currentFolderId()))) return null;
     if ((email.status || 'open') === 'closed') return { label: 'Closed', tone: 'neutral' };
     if (!email.assigned_to) return { label: 'Unassigned', tone: 'warning' };
@@ -255,7 +264,7 @@ export class EmailList {
         items: [
           { label: 'Reply', icon: 'reply', action: () => this.handleReply() },
           { label: 'Reply all', icon: 'reply-all', action: () => this.handleReplyAll() },
-          { label: 'Forward', icon: 'forward', iconClass: 'scale-x-[-1]', action: () => this.handleForward() },
+          { label: 'Forward', icon: 'forward', action: () => this.handleForward() },
         ] as ContextMenuItem[],
       },
       // Section 2: Spam & Read

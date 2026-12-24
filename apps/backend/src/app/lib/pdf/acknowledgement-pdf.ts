@@ -1,6 +1,8 @@
 import {
   COLOR_MUTED,
   COLOR_TEXT,
+  FONT_BOLD,
+  FONT_REGULAR,
   PDF_MARGIN,
   formatDateLong,
   formatMoney,
@@ -57,25 +59,33 @@ const METHOD_LABELS: Record<string, string> = {
 const DISCLAIMER = 'This receipt confirms your gift. It is not an official receipt for income tax purposes.';
 
 export function buildAcknowledgementPdf(input: AcknowledgementPdfInput): Promise<Buffer> {
-  return renderPdf((doc) => {
+  const typedTexts = [
+    input.orgName,
+    input.orgAddress,
+    input.donorName,
+    ...input.donorAddressLines,
+    input.method,
+    input.cancelled?.reason,
+  ];
+  return renderPdf(typedTexts, (doc) => {
     if (input.cancelled) watermark(doc, 'CANCELLED');
 
-    doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR_TEXT).text(input.orgName, PDF_MARGIN, PDF_MARGIN);
-    if (input.orgAddress) doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text(input.orgAddress);
+    doc.font(FONT_BOLD).fontSize(15).fillColor(COLOR_TEXT).text(input.orgName, PDF_MARGIN, PDF_MARGIN);
+    if (input.orgAddress) doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text(input.orgAddress);
     doc.moveDown(0.8);
 
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(COLOR_TEXT).text('Donation receipt');
+    doc.font(FONT_BOLD).fontSize(12).fillColor(COLOR_TEXT).text('Donation receipt');
     doc.moveDown(0.2);
-    doc.font('Helvetica').fontSize(9).fillColor(COLOR_MUTED).text(DISCLAIMER);
+    doc.font(FONT_REGULAR).fontSize(9).fillColor(COLOR_MUTED).text(DISCLAIMER);
     doc.moveDown(0.3);
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(COLOR_TEXT).text(`No. ${input.number}`);
+    doc.font(FONT_BOLD).fontSize(10.5).fillColor(COLOR_TEXT).text(`No. ${input.number}`);
     doc.moveDown(0.5);
     horizontalRule(doc);
 
-    doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text('Received from');
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
+    doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text('Received from');
+    doc.font(FONT_BOLD).fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
     for (const line of input.donorAddressLines) {
-      doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT).text(line);
+      doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT).text(line);
     }
     doc.moveDown(0.8);
 
@@ -90,13 +100,13 @@ export function buildAcknowledgementPdf(input: AcknowledgementPdfInput): Promise
     horizontalRule(doc);
     if (input.taxReceiptExpected && !input.cancelled) {
       doc
-        .font('Helvetica')
+        .font(FONT_REGULAR)
         .fontSize(8.5)
         .fillColor(COLOR_MUTED)
         .text(`An official tax receipt for ${input.giftDate.slice(0, 4)} follows after the year ends.`);
     }
     doc
-      .font('Helvetica')
+      .font(FONT_REGULAR)
       .fontSize(8.5)
       .fillColor(COLOR_MUTED)
       .text(`Issued ${formatDateLong(input.issuedAt)} · Thank you for your support.`);

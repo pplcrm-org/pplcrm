@@ -100,7 +100,7 @@
     @if (loaded() && rows().length === 0) {
     <tr>
       <td colspan="7" class="px-6">
-        <pc-empty-state icon="megaphone" [bordered]="false" title="No newsletters in this workspace yet">
+        <pc-empty-state icon="megaphone" [bordered]="false" [title]="noNewslettersText()">
           <a routerLink="add" class="btn btn-primary btn-sm hidden gap-2 sm:inline-flex">
             <pc-icon name="plus" [size]="4"></pc-icon>
             New newsletter

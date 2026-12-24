@@ -4,8 +4,10 @@ import {
   AddWebFormObj,
   FORM_EMAIL_FIELD,
   FORM_STANDARD_CATALOG,
+  FORM_SUBMISSION_MAX_VALUE_LENGTH,
   FORM_TEMPLATES,
   FORM_TYPES,
+  FormSubmissionPayloadObj,
   REDIRECT_URL_ALLOWED_PROTOCOLS,
   UpdateFormObj,
   UpdateWebFormObj,
@@ -219,6 +221,24 @@ describe('isSafeRedirectUrl / safeRedirectUrl', () => {
       expect(isSafeRedirectUrl(value)).toBe(true);
       expect(safeRedirectUrl(value)).toBe(expected);
     });
+  });
+});
+
+describe('FormSubmissionPayloadObj', () => {
+  // C5:FORMS-1, X1:FE-03
+  it('joins several answers to one question, leaving out blank ones', () => {
+    expect(FormSubmissionPayloadObj.parse({ issues: ['Roads', '', null, 'Schools', 3], none: [] })).toEqual({
+      issues: 'Roads, Schools, 3',
+      none: '',
+    });
+  });
+
+  it('refuses several answers that are too long together, and answers that are not text', () => {
+    const half = 'x'.repeat(FORM_SUBMISSION_MAX_VALUE_LENGTH / 2);
+    expect(FormSubmissionPayloadObj.safeParse({ issues: [half, half] }).success).toBe(false);
+    expect(FormSubmissionPayloadObj.safeParse({ issues: [half] }).success).toBe(true);
+    expect(FormSubmissionPayloadObj.safeParse({ issues: { a: 'Roads' } }).success).toBe(false);
+    expect(FormSubmissionPayloadObj.safeParse({ issues: [['Roads']] }).success).toBe(false);
   });
 });
 

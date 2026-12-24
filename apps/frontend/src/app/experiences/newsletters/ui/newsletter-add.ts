@@ -14,11 +14,17 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { SettingsService } from '../../settings/services/settings-service';
 import { NewslettersService } from '../services/newsletters-service';
+import { IMAGE_UPLOADING_MESSAGE, confirmLeaveDuringUpload } from './image-upload-leave';
 import {
+  UNTITLED_NEWSLETTER,
+  cancelledSchedule,
   errorMessage,
   estimatedPeopleLabel,
   extractId,
   payloadFromDraft,
+  scheduleCancelledText,
+  scheduledMoment,
+  scheduledWhenLabel,
   sendableFromAddresses,
 } from './newsletter-add.helpers';
 import {
@@ -73,7 +79,6 @@ export class NewsletterAddComponent implements OnInit {
   private readonly authSvc = inject(AuthService);
   private readonly compose = inject(NewsletterComposeState);
   private readonly confirmDlg = inject(ConfirmDialogService);
-  private readonly dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   private readonly newslettersSvc = inject(NewslettersService);
   private readonly numberFormatter = new Intl.NumberFormat();
   private readonly route = inject(ActivatedRoute);
@@ -143,6 +148,8 @@ export class NewsletterAddComponent implements OnInit {
 
   /** The audience step while it is on screen; it owns the detail inputs the wizard focuses. */
   private readonly audienceStep = viewChild(NewsletterAddAudienceStepComponent);
+  /** The content step while it is on screen; it owns the editor, which may be uploading an image. */
+  private readonly contentStep = viewChild(NewsletterAddContentStepComponent);
   private readonly saveTemplateDialog = viewChild(NewsletterAddSaveTemplateDialogComponent);
 
   protected readonly currentStep = signal<StepIndex>(1);
@@ -155,6 +162,10 @@ export class NewsletterAddComponent implements OnInit {
   protected readonly saving = signal(false);
   /** True from the moment Send is pressed (its confirm dialog included) until the send ends. */
   private readonly sending = signal(false);
+  /** True while a confirmed send is being written. The fields are locked then. */
+  protected readonly sendWriting = signal(false);
+  /** True once the user has left the wizard: an answer that arrives later must not open a page. */
+  private destroyed = false;
   /** True while the leave prompt is open, so autosave does not save what the user may discard. */
   private readonly leaving = signal(false);
   /** The draft write in flight, manual or automatic. Only one runs at a time. */
@@ -240,12 +251,15 @@ export class NewsletterAddComponent implements OnInit {
   });
 
   constructor() {
-    warnBeforeTabCloses(() => this.dirty() || this.inFlight !== null);
+    warnBeforeTabCloses(() => this.dirty() || this.inFlight !== null || this.imageUploading());
     // Every change the user makes (the revision counter) restarts the autosave countdown.
     effect(() => {
       if (this.compose.revision() > 0) untracked(() => this.autosave.changed());
     });
-    inject(DestroyRef).onDestroy(() => this.autosave.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.autosave.dispose();
+    });
   }
 
   public ngOnInit(): void {
@@ -269,6 +283,7 @@ export class NewsletterAddComponent implements OnInit {
    * is the emphasized default, discarding is the de-emphasized escape.
    */
   public async canDeactivate(): Promise<boolean> {
+    if (this.imageUploading() && !(await confirmLeaveDuringUpload(this.confirmDlg))) return false;
     if (!this.dirty()) return true;
     // Once the draft exists on the server (opened from Newsletters, or autosaved), leaving without
     // saving loses only the latest changes, not the draft; the prompt says which.
@@ -292,7 +307,9 @@ export class NewsletterAddComponent implements OnInit {
       this.leaving.set(false);
     }
     // A failed save keeps the user on the wizard with their work intact (the toast says why).
-    if (choice === 'save') return this.persistDraft();
+    // A send or schedule may have ended while the prompt was open. Then nothing is left to save, and saving
+    // again would turn the scheduled newsletter back into a draft.
+    if (choice === 'save') return this.dirty() ? this.persistDraft() : true;
     return choice === 'discard';
   }
 
@@ -304,12 +321,13 @@ export class NewsletterAddComponent implements OnInit {
 
   protected goToStep(targetStep: number): void {
     // Anything already reached is clickable; steps beyond it stay locked (they narrate why via tooltip).
-    if (this.canReachStep(targetStep)) {
+    if (this.canReachStep(targetStep) && !this.mustWaitForImage()) {
       this.setStep(targetStep as StepIndex);
     }
   }
 
   protected handleBack(): void {
+    if (this.mustWaitForImage()) return;
     const step = this.currentStep();
     if (step === 1) {
       this.close();
@@ -319,6 +337,7 @@ export class NewsletterAddComponent implements OnInit {
   }
 
   protected handleNext(): void {
+    if (this.mustWaitForImage()) return;
     const step = this.currentStep();
 
     if (this.currentStepId() === 'audience' && !this.validateDetails()) return;
@@ -326,6 +345,18 @@ export class NewsletterAddComponent implements OnInit {
     if (step >= this.stepIds.length) return;
     this.showFieldErrors.set(false);
     this.setStep((step + 1) as StepIndex);
+  }
+
+  /** True while an image uploads into the design. It is lost if the editor closes before it has finished. */
+  private imageUploading(): boolean {
+    return this.contentStep()?.imageUploading() ?? false;
+  }
+
+  /** Says why the content step cannot be closed yet, when it cannot. */
+  private mustWaitForImage(): boolean {
+    if (!this.imageUploading()) return false;
+    this.alertSvc.showInfo(IMAGE_UPLOADING_MESSAGE);
+    return true;
   }
 
   /** Jump to a step by meaning, not number. */
@@ -341,6 +372,7 @@ export class NewsletterAddComponent implements OnInit {
   }
 
   protected close(): void {
+    if (this.destroyed) return;
     void this.router.navigate(['../'], { relativeTo: this.route });
   }
 
@@ -409,6 +441,7 @@ export class NewsletterAddComponent implements OnInit {
   // --- Save draft -----------------------------------------------------------
 
   protected async saveDraft(): Promise<void> {
+    if (this.mustWaitForImage()) return;
     if (await this.persistDraft()) this.close();
   }
 
@@ -421,7 +454,7 @@ export class NewsletterAddComponent implements OnInit {
     if (this.saving()) return false;
     // Edit mode: never write an empty payload over the draft before hydration lands.
     if (this.isEditing && !this.editLoaded()) return false;
-    const subject = this.regularPayload().subject || 'Untitled draft';
+    const subject = this.regularPayload().subject || UNTITLED_NEWSLETTER;
     const createdNow = this.editId === null;
     this.saving.set(true);
     try {
@@ -431,6 +464,10 @@ export class NewsletterAddComponent implements OnInit {
         return false;
       }
       this.autosave.savedElsewhere();
+      if (outcome.scheduleCancelled) {
+        this.alertSvc.showWarn(scheduleCancelledText(subject));
+        return true;
+      }
       // Edit mode closes onto the draft's own page; create mode closes onto the list.
       const saved = createdNow ? `Saved draft "${subject}". Find it in Newsletters` : `Saved draft "${subject}"`;
       // The server stores one date-and-time value, so half of one cannot be kept. Say so.
@@ -469,9 +506,11 @@ export class NewsletterAddComponent implements OnInit {
   private async writeDraft(mode: 'manual' | 'auto'): Promise<AutosaveOutcome> {
     const silent = mode === 'auto';
     const revision = this.compose.revision();
+    let scheduleCancelled = false;
     try {
       if (this.editId) {
-        await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent });
+        const saved = await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent });
+        scheduleCancelled = cancelledSchedule(saved);
       } else {
         const created = await this.newslettersSvc.add(this.buildPayload('draft'), { silent });
         const id = extractId(created);
@@ -479,7 +518,7 @@ export class NewsletterAddComponent implements OnInit {
       }
       // A change made while the write was in flight is not in it, so it stays unsaved.
       if (this.compose.revision() === revision) this.dirty.set(false);
-      return { ok: true };
+      return { ok: true, scheduleCancelled };
     } catch (err) {
       return { ok: false, reason: this.saveFailureReason(err) };
     }
@@ -535,7 +574,7 @@ export class NewsletterAddComponent implements OnInit {
     const raw = this.regularPayload();
     const scheduled = raw.timingMode === 'schedule';
     const count = this.estimatedAudienceCount();
-    const subject = raw.subject || 'Untitled newsletter';
+    const subject = raw.subject || UNTITLED_NEWSLETTER;
     const whenLabel = scheduled ? this.scheduleWhenLabel() : 'now';
 
     const confirmed = await this.confirmDlg.confirm({
@@ -552,15 +591,19 @@ export class NewsletterAddComponent implements OnInit {
     if (!confirmed) return;
 
     this.saving.set(true);
+    this.sendWriting.set(true);
+    let scheduleCancelled = false;
     try {
       // An autosave that started before Send was pressed finishes first, so its create (if it is
       // one) is not repeated below.
       while (this.inFlight) await this.inFlight;
       let targetId: string | null = this.editId;
+      const revision = this.compose.revision();
+      const payload = this.buildPayload(scheduled ? 'scheduled' : 'draft');
       if (this.editId) {
-        await this.newslettersSvc.update(this.editId, this.buildPayload(scheduled ? 'scheduled' : 'draft'));
+        scheduleCancelled = cancelledSchedule(await this.newslettersSvc.update(this.editId, payload));
       } else {
-        const created = await this.newslettersSvc.add(this.buildPayload(scheduled ? 'scheduled' : 'draft'));
+        const created = await this.newslettersSvc.add(payload);
         targetId = extractId(created);
         // The newsletter now exists. Remember it, so a send that fails below (and any later Save
         // draft) updates this row instead of creating another draft on every retry.
@@ -569,16 +612,30 @@ export class NewsletterAddComponent implements OnInit {
       if (!scheduled && targetId) {
         await this.newslettersSvc.send(targetId);
       }
-      this.dirty.set(false);
+      const changedSince = this.compose.revision() !== revision;
+      if (!changedSince) this.dirty.set(false);
       this.alertSvc.showSuccess(
         scheduled
           ? `Scheduled "${subject}" for ${whenLabel}; it goes out within a few minutes of that time`
           : `Queued "${subject}" to ${this.estimatedPeopleLabel(count)}, sending now`,
       );
+      if (changedSince && !this.destroyed) {
+        // The newsletter just sent or scheduled must not change any more, so the next save creates
+        // a new draft.
+        this.editId = null;
+        this.alertSvc.showInfo(
+          'You changed the newsletter while it was being sent. That change is not in the email. It is still here, and will be saved as a new draft.',
+        );
+        return;
+      }
       this.close();
     } catch (err) {
       this.alertSvc.showError(errorMessage(err, 'We could not send this newsletter. Try again.'));
+      // "Send now" first saves a draft. When the send is then refused, the newsletter has lost its schedule.
+      // Without an answer it may have been sent, so nothing is said about that.
+      if (scheduleCancelled && !isServerUnreachable(err)) this.alertSvc.showWarn(scheduleCancelledText(subject));
     } finally {
+      this.sendWriting.set(false);
       this.saving.set(false);
     }
   }
@@ -589,7 +646,8 @@ export class NewsletterAddComponent implements OnInit {
   private async loadDraft(id: string): Promise<void> {
     const end = this._editLoading.begin();
     try {
-      const record: unknown = await this.newslettersSvc.getById(id);
+      const record: unknown = await this.newslettersSvc.getById(id, { skipErrorHandler: true });
+      if (this.destroyed) return;
       const row = record && typeof record === 'object' ? (record as Record<string, unknown>) : null;
       if (!row) {
         this.alertSvc.showError('We could not find this newsletter.');
@@ -612,6 +670,7 @@ export class NewsletterAddComponent implements OnInit {
       this.editLoaded.set(true);
       this.dirty.set(false);
     } catch (err) {
+      if (this.destroyed) return;
       this.alertSvc.showError(errorMessage(err, 'We could not open this draft. Try again.'));
       this.close();
     } finally {
@@ -666,14 +725,8 @@ export class NewsletterAddComponent implements OnInit {
   }
 
   private scheduleWhenLabel(): string {
-    const date = this.regularPayload().scheduledDate;
-    const time = this.regularPayload().scheduledTime;
-    if (!date) return 'the scheduled time';
-    const parsed = new Date(`${date}T${time || '00:00'}`);
-    if (Number.isNaN(parsed.getTime())) return `${date} ${time}`.trim();
-    return time
-      ? `${this.dateFormatter.format(parsed)} at ${this.timeFormatter.format(parsed)}`
-      : this.dateFormatter.format(parsed);
+    const { scheduledDate, scheduledTime } = this.regularPayload();
+    return scheduledWhenLabel(scheduledDate, scheduledTime) || 'the scheduled time';
   }
 
   private buildPayload(status: 'draft' | 'scheduled'): Parameters<NewslettersService['add']>[0] {
@@ -681,12 +734,10 @@ export class NewsletterAddComponent implements OnInit {
     // A draft keeps the planned date too. That never sends it: the server only fires newsletters
     // whose status is `scheduled`.
     const scheduledAt =
-      raw.timingMode === 'schedule' && raw.scheduledDate && raw.scheduledTime
-        ? new Date(`${raw.scheduledDate}T${raw.scheduledTime}`)
-        : null;
+      raw.timingMode === 'schedule' && raw.scheduledTime ? scheduledMoment(raw.scheduledDate, raw.scheduledTime) : null;
 
     return {
-      name: raw.subject || 'Unnamed Newsletter',
+      name: raw.subject || UNTITLED_NEWSLETTER,
       status,
       subject: raw.subject,
       preview_text: raw.previewText,

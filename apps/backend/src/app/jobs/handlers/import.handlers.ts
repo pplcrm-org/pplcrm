@@ -1,3 +1,4 @@
+import { CsvError } from 'csv-parse';
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 import { env } from '../../../env';
@@ -19,7 +20,7 @@ import { TasksController } from '../../modules/tasks/controller';
 import { IMPORT_STOPPED_MESSAGE, IMPORT_UNREADABLE_MESSAGE, importFailureText } from '../../lib/failure-text';
 import { StorageService } from '../../lib/storage.service';
 import { applyColumnMapping, isSameRecord, openCsvStream, type CsvDelimiter } from '../../lib/csv-import/csv-stream';
-import { toStoredImportRow, type StoredImportRow } from '../../lib/import-rows';
+import { rememberFileRow, toStoredImportRow, type StoredImportRow } from '../../lib/import-rows';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { findUserToNotify } from '../../lib/tenant-members';
 import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
@@ -139,17 +140,21 @@ function verificationHtml(v: EmailVerificationSummary | null): TrustedHtml | '' 
  *    the caller stream-skips that many rows and the processors continue their counters from the
  *    persisted values instead of zero. (This closes the old "a crash partway through the insert
  *    re-imports from the start" gap.)
+ *  - `verifiedOffset` (`data_imports.verified_row_offset`, people imports only): how many of those
+ *    rows also had their email addresses checked. It is behind `resumeOffset` when a run saved rows
+ *    and stopped before its check.
  */
 interface ImportRunState {
   completedAlready: boolean;
   resumeOffset: number;
+  verifiedOffset: number;
   rowCount: number | null;
 }
 
 async function readImportRunState(db: Kysely<Models>, tenantId: string, importId: string): Promise<ImportRunState> {
   const priorState = await db
     .selectFrom('data_imports')
-    .select(['status', 'processed_row_offset', 'row_count'])
+    .select(['status', 'processed_row_offset', 'verified_row_offset', 'row_count'])
     .where('id', '=', importId)
     .where('tenant_id', '=', tenantId)
     .executeTakeFirst();
@@ -159,11 +164,12 @@ async function readImportRunState(db: Kysely<Models>, tenantId: string, importId
       { importId, tenantId },
       'Import job re-ran after it had already completed; skipping so its rows are not written twice',
     );
-    return { completedAlready: true, resumeOffset: 0, rowCount: null };
+    return { completedAlready: true, resumeOffset: 0, verifiedOffset: 0, rowCount: null };
   }
   return {
     completedAlready: false,
     resumeOffset: Number(priorState?.processed_row_offset ?? 0),
+    verifiedOffset: Number(priorState?.verified_row_offset ?? 0),
     rowCount: priorState?.row_count != null ? Number(priorState.row_count) : null,
   };
 }
@@ -520,6 +526,8 @@ function validateMappedCsvRow(
  * here is exactly the set the counting pass already recorded skip reasons for — same mapping,
  * same schema, same file bytes. A resumed run skips the counting pass and passes no delimiter;
  * re-detection over the same bytes is deterministic, so both runs parse the file identically.
+ * Each row is remembered with its number in the file, counted as the counting pass counts, so a
+ * processor's skip reason names the same row the user sees in the file.
  */
 async function* streamValidCsvRows(
   payload: JobPayloadOf<'import_csv'>,
@@ -529,17 +537,21 @@ async function* streamValidCsvRows(
   const { stream } = await storageService.downloadStream(payload.storage_key);
   const opened = await openCsvStream(stream, delimiter);
   let headers: string[] | null = null;
+  let fileRow = 0;
   for await (const record of opened.records) {
     if (headers === null) {
       headers = record;
       continue;
     }
     if (isSameRecord(record, headers)) continue;
+    fileRow += 1;
     const mapped = applyColumnMapping(record, payload.mapping);
     if (Object.keys(mapped).length === 0) continue;
     const parsed = rowSchema.safeParse(mapped);
     if (!parsed.success) continue;
-    yield toStoredImportRow(parsed.data);
+    const row = toStoredImportRow(parsed.data);
+    rememberFileRow(row, fileRow);
+    yield row;
   }
 }
 
@@ -597,15 +609,25 @@ interface BoundedImportFeed {
 /**
  * Skip the first `skip` valid rows (rows earlier runs durably consumed) and feed at most
  * `limit` rows onward. Exiting the inner loop early invokes the source generator's cleanup, so
- * the underlying CSV parser and blob stream are torn down rather than left dangling.
+ * the underlying CSV parser and blob stream are torn down rather than left dangling. `onSkipped`
+ * receives each skipped row with its 0-based position among the valid rows.
  */
-function boundImportFeed(source: AsyncIterable<StoredImportRow>, skip: number, limit: number): BoundedImportFeed {
+function boundImportFeed(
+  source: AsyncIterable<StoredImportRow>,
+  skip: number,
+  limit: number,
+  onSkipped?: (row: StoredImportRow, index: number) => void,
+): BoundedImportFeed {
   let hadMore = false;
   async function* rows(): AsyncGenerator<StoredImportRow, void, undefined> {
     let index = 0;
     let fed = 0;
     for await (const row of source) {
-      if (index++ < skip) continue;
+      const position = index++;
+      if (position < skip) {
+        onSkipped?.(row, position);
+        continue;
+      }
       if (fed >= limit) {
         // This row is beyond the run's budget — the continuation run imports it.
         hadMore = true;
@@ -735,6 +757,9 @@ export async function handleImportCsvJob(
         }
       }
     } catch (err) {
+      // Only the parser can tell that the file itself is bad. Anything else (the storage service, the
+      // network) may work on the next try, so the worker runs the job again.
+      if (!(err instanceof CsvError)) throw err;
       logger.error(
         { err, importId: payload.import_id, tenantId: payload.tenant_id },
         'Uploaded import file could not be parsed as CSV',
@@ -767,10 +792,21 @@ export async function handleImportCsvJob(
   // PASS 2 — stream the valid rows into the unchanged per-entity chunk processors: skip what
   // earlier runs durably consumed, feed at most this run's budget. On resume the pre-skips are
   // already inside the persisted counters, so the base contribution must be zero.
+  //
+  // Persons only: the email columns are collected while the rows stream past, so the check after
+  // the import needs no third pass over the file. A run that stopped after saving rows but before
+  // its check left them unchecked, so the skipped rows past the verified offset are collected too.
+  const emailRows: Array<{ email?: string; email2?: string }> = [];
+  const collectEmail = (row: StoredImportRow): void => {
+    if (row['email'] || row['email2']) emailRows.push({ email: row['email'], email2: row['email2'] });
+  };
   const feed = boundImportFeed(
     streamValidCsvRows(payload, rowSchema, delimiter),
     runState.resumeOffset,
     options?.rowsPerRun ?? IMPORT_ROWS_PER_RUN,
+    (row, index) => {
+      if (payload.source === 'persons' && index >= runState.verifiedOffset) collectEmail(row);
+    },
   );
   const skippedBase = resuming ? 0 : preSkipped;
   let verification: EmailVerificationSummary | null = null;
@@ -801,14 +837,13 @@ export async function handleImportCsvJob(
       feed.rows,
     );
   } else {
-    // Persons. Collect just the email columns while the rows stream past, so the post-import
-    // verification doesn't need a third pass over the file.
-    const emailRows: Array<{ email?: string; email2?: string }> = [];
+    let consumedThrough = runState.resumeOffset;
     async function* collectEmails(
       source: AsyncIterable<StoredImportRow>,
     ): AsyncGenerator<StoredImportRow, void, undefined> {
       for await (const row of source) {
-        if (row['email'] || row['email2']) emailRows.push({ email: row['email'], email2: row['email2'] });
+        consumedThrough += 1;
+        collectEmail(row);
         yield row;
       }
     }
@@ -831,14 +866,20 @@ export async function handleImportCsvJob(
       },
     );
 
-    // Verifies the emails THIS execution fed (suppression inserts are additive + idempotent).
-    // On a continued/resumed import each run checks its own segment, and
+    // Verifies the emails of every row saved since the last completed check: the rows THIS
+    // execution fed, and those an interrupted run saved without checking. It stores the new
+    // verified offset with the numbers, so no segment is missed or counted twice.
     // runImportEmailVerification MERGES each segment's numbers into the stored summary —
     // multi-segment runs are normal at the 100,000-row cap, and the completion email must
     // report the whole file, not the last segment.
     verification = await runImportEmailVerification(
       db,
-      { tenant_id: payload.tenant_id, import_id: payload.import_id, user_id: payload.user_id },
+      {
+        tenant_id: payload.tenant_id,
+        import_id: payload.import_id,
+        user_id: payload.user_id,
+        verified_through_row: consumedThrough,
+      },
       emailRows,
     );
   }

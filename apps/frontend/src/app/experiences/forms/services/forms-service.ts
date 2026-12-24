@@ -13,7 +13,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 /** A form as consumed by the new Forms experience (fields normalized to objects by the server). */
 export interface FormDetail {
@@ -49,14 +49,20 @@ export interface FormSubmissionRow {
   created_at: Date | string;
 }
 
+/** For the calls whose failure every page that makes one shows itself. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 @Service()
 export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType | UpdateWebFormType> {
   protected override readonly endpointName = 'webForms';
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  public add(row: AddWebFormType) {
-    return this.api.webForms.add.mutate(row);
+  public async add(row: AddWebFormType) {
+    // A donation page raises money for the campaign the user is working in (§15): its gifts, consent
+    // and contribution limits are that campaign's. The backend falls back to the office.
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+    return this.api.webForms.add.mutate(campaignId ? { ...row, campaign_id: campaignId } : row, CALLER_SHOWS_FAILURE);
   }
 
   public addMany(_rows: AddWebFormType[]) {
@@ -77,9 +83,10 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
 
   public async getAll(options?: getAllOptionsType) {
     // Campaigns §15 — the forms page shows the active context's forms.
-    const campaignId = this.campaignContext.activeCampaignId();
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext);
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
-    const result = await this.api.webForms.getAllWithCounts.query(scoped, { signal: this.ac.signal });
+    const result = await this.api.webForms.getAllWithCounts.query(scoped, { signal });
     const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));
     const count = result?.count != null ? Number(result.count) : rows.length;
     return { rows, count };
@@ -89,8 +96,10 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public async getById(id: string) {
-    const record = await this.api.webForms.getById.query(id);
+  public async getById(id: string, context?: { skipErrorHandler: boolean }) {
+    const record = await (context
+      ? this.api.webForms.getById.query(id, { context })
+      : this.api.webForms.getById.query(id));
     return this.normalize(record);
   }
 
@@ -99,58 +108,64 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
   }
 
   public update(id: string, data: UpdateWebFormType) {
-    return this.api.webForms.update.mutate({ id, data });
+    return this.api.webForms.update.mutate({ id, data }, CALLER_SHOWS_FAILURE);
   }
 
   public getSubmissionsCount(id: string): Promise<number> {
-    return this.api.webForms.getSubmissionsCount.query(id);
+    return this.api.webForms.getSubmissionsCount.query(id, CALLER_SHOWS_FAILURE);
   }
 
   // --- North Star lifecycle endpoints (new Forms experience) ---
 
-  public listForms(): Promise<FormDetail[]> {
-    return this.api.webForms.list.query(undefined, { signal: this.ac.signal }) as Promise<FormDetail[]>;
+  /** Campaigns §15 — the forms and donation pages of the active context. */
+  public async listForms(): Promise<FormDetail[]> {
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+    return this.api.webForms.list.query(campaignId ? { campaignId } : undefined, {
+      signal,
+      ...CALLER_SHOWS_FAILURE,
+    }) as Promise<FormDetail[]>;
   }
 
   public getForEdit(id: string): Promise<FormDetail> {
     return this.api.webForms.getForEdit.query(id) as Promise<FormDetail>;
   }
 
-  public createForm(input: CreateFormType): Promise<FormDetail> {
-    const campaignId = this.campaignContext.activeCampaignId();
+  public async createForm(input: CreateFormType): Promise<FormDetail> {
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const stamped = campaignId ? { ...input, campaign_id: campaignId } : input;
-    return this.api.webForms.create.mutate(stamped) as Promise<FormDetail>;
+    return this.api.webForms.create.mutate(stamped, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public updateLive(id: string, data: UpdateFormType): Promise<FormDetail> {
-    return this.api.webForms.updateLive.mutate({ id, data }) as Promise<FormDetail>;
+    return this.api.webForms.updateLive.mutate({ id, data }, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public publish(id: string): Promise<FormDetail> {
-    return this.api.webForms.publish.mutate(id) as Promise<FormDetail>;
+    return this.api.webForms.publish.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public unpublish(id: string): Promise<FormDetail> {
-    return this.api.webForms.unpublish.mutate(id) as Promise<FormDetail>;
+    return this.api.webForms.unpublish.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public archive(id: string): Promise<FormDetail> {
-    return this.api.webForms.archive.mutate(id) as Promise<FormDetail>;
+    return this.api.webForms.archive.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public restore(id: string): Promise<FormDetail> {
-    return this.api.webForms.restore.mutate(id) as Promise<FormDetail>;
+    return this.api.webForms.restore.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public deleteDraft(id: string): Promise<unknown> {
-    return this.api.webForms.deleteDraft.mutate(id);
+    return this.api.webForms.deleteDraft.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   public getSubmissions(
     id: string,
     cursor?: number,
   ): Promise<{ items: FormSubmissionRow[]; total: number; nextCursor: number | null }> {
-    return this.api.webForms.submissions.query({ id, cursor }) as Promise<{
+    return this.api.webForms.submissions.query({ id, cursor }, CALLER_SHOWS_FAILURE) as Promise<{
       items: FormSubmissionRow[];
       total: number;
       nextCursor: number | null;

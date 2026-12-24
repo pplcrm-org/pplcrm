@@ -39,7 +39,7 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
   imports: [Icon, RouterLink],
   template: `
     @if (visible()) {
-      <div class="animate-drop card mb-5 border border-base-200 bg-base-100 shadow-sm">
+      <div class="pc-panel animate-drop card mb-5">
         <div class="card-body gap-3 p-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="pc-eyebrow">

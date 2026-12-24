@@ -59,7 +59,7 @@
         }
       </div>
       } @if (isSearching() && donorSearch().length > 0) {
-      <span class="text-xs text-base-content/40 italic">Searching...</span>
+      <span class="text-xs text-base-content/65">Searching...</span>
       } @if (donorInvalid()) {
       <p class="text-xs text-error mt-1 flex items-center gap-1">
         <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
@@ -217,7 +217,8 @@
 
     <p class="text-xs text-base-content/50 flex items-start gap-1.5">
       <pc-icon name="information-circle" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>
-      Receipts follow your Workspace settings → Donations configuration (auto-issue or manual).
+      If the donor has an email address on file, they are emailed a donation receipt when you save. Official tax
+      receipts are separate: the year-end run issues them, or you issue one from the gift’s page.
     </p>
   </form>
 

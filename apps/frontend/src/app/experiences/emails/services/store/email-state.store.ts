@@ -1,8 +1,9 @@
 import { computed, signal, Service, linkedSignal } from '@angular/core';
 
-import { ALL_FOLDERS, ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
+import { ALL_FOLDERS, SPECIAL_FOLDERS, ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { answerFieldsOf } from '../answer-marker';
+import { type EmailPatch, type LocalChange, LocalEmailChanges } from './local-email-changes';
 
 @Service()
 export class EmailStateStore {
@@ -51,6 +52,12 @@ export class EmailStateStore {
 
   public readonly mobilePanelView = signal<'folders' | 'list' | 'detail'>('folders');
 
+  /** The user's changes that the server has not answered, or saved after a list was requested. */
+  private readonly changes = new LocalEmailChanges();
+
+  /** Who each email was assigned to when a list last named it. */
+  private readonly listedAssignee = new Map<string, string | undefined>();
+
   public togglePersonRail(): void {
     this.personRailCollapsed.update((v) => !v);
   }
@@ -98,6 +105,55 @@ export class EmailStateStore {
     return prev;
   }
 
+  /** Shows a change of the user at once. Undefined when the email is not loaded. */
+  public beginChange(emailKey: string, patch: EmailPatch): LocalChange | undefined {
+    const before = this.readEmail(emailKey);
+    if (!before) return undefined;
+    const change = this.changes.begin(before, patch);
+    this.patchEmail(emailKey, patch);
+    return change;
+  }
+
+  /** Records the server's answer to a change. A refused change takes back only its own value. */
+  public settleChange(change: LocalChange, accepted: boolean): void {
+    const show = this.changes.settle(change, accepted);
+    if (Object.keys(show).length > 0) this.patchEmail(change.emailId, show);
+  }
+
+  /** Read this before requesting a list, and pass it to {@link setEmailsForFolder} with the rows. */
+  public listRequestTime(): number {
+    return this.changes.now();
+  }
+
+  /**
+   * How many of the folder's loaded emails the server still lists there. An email the user has just
+   * assigned, for example, stays on screen in Unassigned, but the server no longer counts it, so the
+   * next page starts that much earlier.
+   */
+  public countStillListed(folderId: string): number {
+    const byAssignee = folderId === SPECIAL_FOLDERS.UNASSIGNED || folderId === SPECIAL_FOLDERS.ASSIGNED_TO_ME;
+    const emails = this.emailsById();
+    return (this.emailIdsByFolderId()[folderId] ?? []).filter((id) => {
+      const email = emails[id];
+      if (!email || !statusFitsFolder(email, folderId)) return false;
+      return !byAssignee || email.assigned_to === this.listedAssignee.get(id);
+    }).length;
+  }
+
+  /**
+   * True when the selected email stays open although the open folder no longer lists it: it was
+   * assigned, or it changed in the mailbox or in another browser, while the user was reading it. An
+   * email the user closed, reopened or unstarred out of the folder is finished there, and one that
+   * was deleted or moved is no longer loaded.
+   */
+  public staysOpenUnlisted(emailKey: string): boolean {
+    const folderId = this.activeFolderId();
+    // In Drafts the id names a draft, and a draft that is not listed any more has been sent or deleted.
+    if (!folderId || folderId === ALL_FOLDERS.DRAFTS) return false;
+    const email = this.readEmail(emailKey);
+    return !!email && statusFitsFolder(email, folderId);
+  }
+
   public readEmail(emailKey: string): EmailType | undefined {
     return this.emailsById()[emailKey];
   }
@@ -142,7 +198,16 @@ export class EmailStateStore {
     this.selectEmail(null);
   }
 
-  public setEmailsForFolder(folderId: string, serverEmails: ServerEmail[], append = false): void {
+  /**
+   * @param requestedAt {@link listRequestTime} from before the request. A field the user changed
+   * after it keeps its value on screen: the server read the row before that change.
+   */
+  public setEmailsForFolder(
+    folderId: string,
+    serverEmails: ServerEmail[],
+    append = false,
+    requestedAt = this.listRequestTime(),
+  ): void {
     const ids: string[] = [];
     const flagsMap: Record<string, boolean> = {}; // collect booleans while we normalize rows
 
@@ -177,7 +242,9 @@ export class EmailStateStore {
           ...answerFieldsOf(s),
         };
 
-        next[id] = e;
+        this.listedAssignee.set(id, e.assigned_to);
+        const onScreen = map[id];
+        next[id] = onScreen ? { ...e, ...this.changes.keepNewer(onScreen, requestedAt) } : e;
       }
       return next;
     });
@@ -211,6 +278,25 @@ export class EmailStateStore {
 }
 
 export type EmailId = string | number;
+
+/**
+ * Whether an email's status and star fit a triage folder (the server's `buildFolderPredicate`). A
+ * folder that is not named here lists every email filed in it.
+ */
+function statusFitsFolder(email: EmailType, folderId: string): boolean {
+  switch (folderId) {
+    case SPECIAL_FOLDERS.CLOSED:
+      return email.status === 'closed';
+    case SPECIAL_FOLDERS.FAVOURITES:
+      return email.status === 'open' && email.is_favourite;
+    case SPECIAL_FOLDERS.ALL_OPEN:
+    case SPECIAL_FOLDERS.ASSIGNED_TO_ME:
+    case SPECIAL_FOLDERS.UNASSIGNED:
+      return email.status === 'open';
+    default:
+      return true;
+  }
+}
 
 function deriveHasAndCount(s: ServerEmail): { has: boolean; count: number } {
   if (typeof s.has_attachment === 'boolean') {

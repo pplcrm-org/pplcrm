@@ -43,7 +43,7 @@
   }
 
   <!-- Where donations are processed / where donor payment data is stored -->
-  <div class="alert alert-info shadow-sm">
+  <div class="alert border border-info/30 bg-info/10 text-base-content">
     <pc-icon name="information-circle" [size]="5"></pc-icon>
     <div>
       <span class="font-bold">{{ processingNotice().heading }}</span>
@@ -58,7 +58,7 @@
   </p>
 
   @if (stripeStatus()?.isMockMode) {
-  <div class="alert alert-info text-xs shadow-sm">
+  <div class="alert border border-info/30 bg-info/10 text-base-content text-xs">
     <pc-icon name="information-circle" [size]="5"></pc-icon>
     <span>
       No platform Stripe key is configured, so donations run in mock mode — checkout produces simulated sessions and no
@@ -125,7 +125,7 @@
   </div>
   } @else if (!stripeStatus()?.chargesEnabled) {
   <!-- Onboarding started but not finished — charges stay disabled until Stripe verifies -->
-  <div class="alert alert-warning shadow-sm">
+  <div class="alert border border-warning/30 bg-warning/10 text-base-content">
     <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
     <div class="flex-1">
       <span class="font-bold">Finish your Stripe onboarding</span>

@@ -33,6 +33,16 @@ function sendFailureMessage(status: number): string {
   return `The email was not sent (error ${status}). Please try again.`;
 }
 
+/** The same for a draft that could not be saved. */
+function draftFailureMessage(status: number): string {
+  if (status === HTTP_PAYLOAD_TOO_LARGE) {
+    return 'The draft was not saved: the message is too large. Remove some pictures and try again.';
+  }
+  if (status === HTTP_UNAUTHORIZED) return 'The draft was not saved because your session has ended. Sign in again.';
+  if (status >= 500) return 'The draft was not saved because the server did not respond properly. Please try again.';
+  return `The draft was not saved (error ${status}). Please try again.`;
+}
+
 function parseJsonOrNull(text: string): unknown {
   if (!text) return null;
   try {
@@ -69,6 +79,15 @@ export async function readSendResponse(res: Response): Promise<EmailType> {
   throw new Error(res.ok ? sendFailureMessage(res.status) : (restErrorText(body) ?? sendFailureMessage(res.status)));
 }
 
+/** The saved draft's id, or a plain Error with a message the user can read (see readSendResponse). */
+async function readDraftResponse(res: Response): Promise<{ id: string }> {
+  const body = parseJsonOrNull(await res.text());
+  if (jsend.isSuccess<{ id: string }>(body)) return body.data;
+  if (jsend.isError(body) && body.message) throw new Error(body.message);
+  const reason = jsend.isFail(body) ? body.data['message'] : restErrorText(body);
+  throw new Error(typeof reason === 'string' && reason ? reason : draftFailureMessage(res.status));
+}
+
 function draftIdIn(data: unknown): string | null {
   if (typeof data !== 'object' || data === null) return null;
   const id = (data as Record<string, unknown>)['draftId'];
@@ -85,6 +104,15 @@ export function draftIdOfSendError(error: unknown): string | null {
 export interface DisconnectedMailbox {
   provider: 'Google' | 'Microsoft';
   address: string | null;
+}
+
+/** Where the sync of one connected mailbox stands. */
+export interface MailboxSyncState {
+  provider: DisconnectedMailbox['provider'];
+  syncing: boolean;
+  /** The last sync failed, and none has succeeded since. */
+  failed: boolean;
+  needsReconnect: boolean;
 }
 
 @Service()
@@ -124,8 +152,9 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.assign.mutate({ id, user_id, assigned_to_name: assigned_to_name ?? undefined });
   }
 
-  public delete(id: string) {
-    return this.api.emails.delete.mutate(id, { context: { skipErrorHandler: true } });
+  /** Moves an email to Trash. With `permanent`, an email that is in Trash is deleted for good. */
+  public delete(id: string, permanent: boolean) {
+    return this.api.emails.delete.mutate(permanent ? { id, permanent } : id, { context: { skipErrorHandler: true } });
   }
 
   public deleteComment(email_id: string, comment_id: string) {
@@ -136,6 +165,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.deleteDraft.mutate({ id });
   }
 
+  /** Moves emails to Trash. */
   public deleteMany(ids: string[]) {
     return this.api.emails.deleteMany.mutate(ids);
   }
@@ -210,17 +240,22 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.moveToFolder.mutate({ id, folderId });
   }
 
-  public async saveDraft(input: DraftPayload) {
-    const campaignId = await this.campaignId();
-    return this.api.emails.saveDraft.mutate({ ...input, campaignId });
+  /** Saves through a REST route: pasted pictures are part of the HTML, and tRPC bodies are limited to 1 MiB. */
+  public async saveDraft(input: DraftPayload): Promise<{ id: string }> {
+    const fd = new FormData();
+    fd.set('campaignId', await this.campaignId());
+    if (input.id) fd.set('id', input.id);
+    fd.set('to', JSON.stringify(input.to));
+    fd.set('cc', JSON.stringify(input.cc));
+    fd.set('bcc', JSON.stringify(input.bcc));
+    fd.set('subject', input.subject);
+    fd.set('html', input.html);
+    // Null clears the answered email; left out, the draft keeps the one it has.
+    if (input.answering !== undefined) fd.set('answering', JSON.stringify(input.answering));
+    return readDraftResponse(await this.postForm('drafts', fd));
   }
 
-  /**
-   * Sends an email through the REST route (it carries file uploads, which tRPC does not). That
-   * route sits outside the tRPC client, so it does not get the client's token renewal on its own:
-   * an expired token is renewed first, and a 401 is renewed and retried once, the way the tRPC
-   * link does it. Retrying is safe: the route checks the token before it does anything else.
-   */
+  /** Sends an email through the REST route (it carries file uploads, which tRPC does not). */
   public async sendEmail(input: ComposePayload): Promise<EmailType> {
     const campaignId = await this.campaignId();
     const fd = new FormData();
@@ -241,21 +276,27 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       fd.set('forwardOfEmailId', input.forwardOfEmailId);
     }
     input.attachments.forEach((f) => fd.append('attachments', f, f.name));
+    return readSendResponse(await this.postForm('send', fd));
+  }
 
+  /**
+   * Posts a form to one of the inbox's REST routes. They sit outside the tRPC client, so they do
+   * not get the client's token renewal on their own: an expired token is renewed first, and a 401 is
+   * renewed and retried once, the way the tRPC link does it. Retrying is safe: the routes check the
+   * token before they do anything else.
+   */
+  private async postForm(route: 'send' | 'drafts', body: FormData): Promise<Response> {
+    const post = (token: string | null): Promise<Response> => {
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      return fetch(`${environment.apiUrl}/api/emails/${route}`, { method: 'POST', body, headers });
+    };
     let token = this.tokenService.getAuthToken();
     if (token && isTokenExpired(token)) token = await this.renewAuthToken();
 
-    let res = await this.postSend(fd, token);
-    if (res.status === HTTP_UNAUTHORIZED) {
-      const renewed = await this.renewAuthToken();
-      if (renewed && renewed !== token) res = await this.postSend(fd, renewed);
-    }
-    return readSendResponse(res);
-  }
-
-  private postSend(body: FormData, token: string | null): Promise<Response> {
-    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    return fetch(`${environment.apiUrl}/api/emails/send`, { method: 'POST', body, headers });
+    const res = await post(token);
+    if (res.status !== HTTP_UNAUTHORIZED) return res;
+    const renewed = await this.renewAuthToken();
+    return renewed && renewed !== token ? post(renewed) : res;
   }
 
   /**
@@ -285,15 +326,15 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   }
 
   /**
-   * Run a manual sync for every connected provider. Per-provider failures are RETURNED, not
+   * Start a manual sync for every connected provider. The server only queues it, so how it went
+   * comes from {@link getMailboxSyncStates}. Per-provider failures are RETURNED, not
    * swallowed: this method used to catch them into console.error and return a success-shaped
    * value, so a user whose only mailbox failed to sync was shown "Inbox synced. No new emails".
    * `needsReconnect` is true when a failure was the backend's 412 (nothing connected / token
    * refresh failed) — the caller offers the Settings page instead of a retry.
    */
-  public async syncEmails(): Promise<{ inserted: number; failedProviders: string[]; needsReconnect: boolean }> {
+  public async syncEmails(): Promise<{ failedProviders: string[]; needsReconnect: boolean }> {
     const campaignId = await this.campaignId();
-    let inserted = 0;
     let msConnected = false;
     let googleConnected = false;
     const failedProviders: string[] = [];
@@ -304,10 +345,10 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       const msStatus = await this.api.msSync.getConnectionStatus.query({ campaignId });
       if (msStatus?.connected) {
         msConnected = true;
-        const msResult = await (
-          this.api.msSync.syncNow.mutate as unknown as (input: any, opts?: any) => Promise<{ inserted: number }>
-        )({ campaignId }, { context: { skipErrorHandler: true } });
-        inserted += msResult.inserted;
+        await (this.api.msSync.syncNow.mutate as unknown as (input: any, opts?: any) => Promise<{ inserted: number }>)(
+          { campaignId },
+          { context: { skipErrorHandler: true } },
+        );
       }
     } catch (e) {
       console.error('MS sync failed:', e);
@@ -323,10 +364,9 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       const googleStatus = await this.api.googleSync.getConnectionStatus.query({ campaignId });
       if (googleStatus?.connected) {
         googleConnected = true;
-        const googleResult = await (
+        await (
           this.api.googleSync.syncNow.mutate as unknown as (input: any, opts?: any) => Promise<{ inserted: number }>
         )({ campaignId }, { context: { skipErrorHandler: true } });
-        inserted += googleResult.inserted;
       }
     } catch (e) {
       console.error('Google sync failed:', e);
@@ -340,7 +380,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       throw new Error('No email accounts connected');
     }
 
-    return { inserted, failedProviders, needsReconnect };
+    return { failedProviders, needsReconnect };
   }
 
   public async getConnectionStatus() {
@@ -387,21 +427,28 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return addresses;
   }
 
-  public async isAnySyncing(): Promise<boolean> {
+  /** The sync state of each connected mailbox, or null when a status could not be read. */
+  public async getMailboxSyncStates(): Promise<MailboxSyncState[] | null> {
     const campaignId = await this.campaignId();
-    let isSyncing = false;
+    const options = { context: { skipErrorHandler: true } };
     try {
-      const msStatus = await this.api.msSync.getConnectionStatus.query({ campaignId });
-      if (msStatus?.syncing) isSyncing = true;
-    } catch (_e) {
-      // ignore
+      const [google, ms] = await Promise.all([
+        this.api.googleSync.getConnectionStatus.query({ campaignId }, options),
+        this.api.msSync.getConnectionStatus.query({ campaignId }, options),
+      ]);
+      return [
+        { provider: 'Google' as const, status: google },
+        { provider: 'Microsoft' as const, status: ms },
+      ]
+        .filter(({ status }) => status.connected)
+        .map(({ provider, status }) => ({
+          provider,
+          syncing: status.syncing,
+          failed: !!status.lastSyncError,
+          needsReconnect: status.needsReconnect,
+        }));
+    } catch {
+      return null;
     }
-    try {
-      const googleStatus = await this.api.googleSync.getConnectionStatus.query({ campaignId });
-      if (googleStatus?.syncing) isSyncing = true;
-    } catch (_e) {
-      // ignore
-    }
-    return isSyncing;
   }
 }

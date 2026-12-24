@@ -99,8 +99,10 @@ export class AuthVerificationService extends AuthServiceBase {
         // Invalidate all active sessions for this user
         const u = await trx
           .selectFrom('authusers')
-          .select(['id', 'tenant_id'])
+          .select(['id', 'tenant_id', 'previous_email', 'previous_role'])
           .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
+          // The user's row before the sessions, like AuthUsersRepo.lockForNewSession.
+          .forUpdate()
           .executeTakeFirst();
         let passkeysRemoved = false;
         if (u) {
@@ -120,6 +122,20 @@ export class AuthVerificationService extends AuthServiceBase {
         if (result.numUpdatedRows === BigInt(0)) {
           // Another request used the code after the lookup above.
           throw new PreconditionFailedError('Invalid or expired password reset link.');
+        }
+
+        // The code was mailed to the new address of a pending email change, so it confirms that address
+        // like the verification link does (see verifyEmail), whose own code the reset replaced.
+        if (u?.previous_email) {
+          await trx
+            .updateTable('authusers')
+            .set({
+              role: isAuthRole(u.previous_role) ? u.previous_role : DEFAULT_AUTH_ROLE,
+              previous_email: null,
+              previous_role: null,
+            })
+            .where('id', '=', u.id)
+            .execute();
         }
 
         const passkeyNote = passkeysRemoved
@@ -216,16 +232,17 @@ export class AuthVerificationService extends AuthServiceBase {
 
       if (user.previous_email) {
         // Email change confirmation: restore role and clear pending state.
-        // Invalidate all existing sessions — an old-email session token
+        // Every session is ended below — an old-email session token
         // should not remain valid after the address has been changed.
         // previous_role is nullable; never restore a null role (see DEFAULT_AUTH_ROLE).
         updateData['role'] = isAuthRole(user.previous_role) ? user.previous_role : DEFAULT_AUTH_ROLE;
         updateData['previous_email'] = null;
         updateData['previous_role'] = null;
-        await trx.deleteFrom('sessions').where('user_id', '=', user.id).execute();
       }
 
       await trx.updateTable('authusers').set(updateData).where('id', '=', user.id).execute();
+      // After the user's row, like AuthUsersRepo.lockForNewSession.
+      if (user.previous_email) await trx.deleteFrom('sessions').where('user_id', '=', user.id).execute();
     });
 
     return { success: true };

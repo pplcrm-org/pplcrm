@@ -13,6 +13,9 @@ import type { ReceiptSettingsService } from './receipt-settings.service';
 import type { ReceiptLookupsService } from './receipt-lookups.service';
 import type { ReceiptIssuanceService } from './receipt-issuance.service';
 
+/** Why the amount kept of a gift is no longer what its receipts say. */
+export type KeptAmountChange = 'partly refunded' | 'partly charged back' | 'kept after a refund failed';
+
 export class ReceiptCancellationService extends ReceiptsService {
   constructor(
     deps: ReceiptsDeps,
@@ -81,14 +84,6 @@ export class ReceiptCancellationService extends ReceiptsService {
       throw new BadRequestError('Give a short reason — it is recorded on the cancelled receipt.');
     }
 
-    const campaign = await this.lookups.loadCampaignFacts(tenantId, predecessor.campaign_id);
-    const { settings } = await this.settings.assertIssuable(tenantId, campaign);
-    if (settings.regime !== predecessor.regime) {
-      throw new PreconditionFailedError(
-        'The workspace regime changed since this receipt was issued. Cancel it and issue a fresh receipt instead.',
-      );
-    }
-
     const items = await this.getRepo().getItems(tenantId, receiptId);
     const donationIds = items.map((i) => i.donation_id);
     const donations = donationIds.length ? await this.donationsRepo.listDonationsByIds(tenantId, donationIds) : [];
@@ -97,8 +92,22 @@ export class ReceiptCancellationService extends ReceiptsService {
       throw new PreconditionFailedError('Every gift on this receipt was refunded — there is nothing left to reissue.');
     }
 
+    // A cumulative receipt stores no campaign of its own; the gifts it covers say which rules apply.
+    const campaign =
+      predecessor.kind === 'cumulative'
+        ? await this.lookups.cumulativeCampaignFacts(tenantId, surviving)
+        : await this.lookups.loadCampaignFacts(tenantId, predecessor.campaign_id);
+    const { settings } = await this.settings.assertIssuable(tenantId, campaign);
+    if (settings.regime !== predecessor.regime) {
+      throw new PreconditionFailedError(
+        'The workspace regime changed since this receipt was issued. Cancel it and issue a fresh receipt instead.',
+      );
+    }
+
     const perGiftDonation = predecessor.kind === 'per_gift' ? surviving[0] : null;
-    const { donor, hasAddress } = await this.lookups.resolveDonor(tenantId, predecessor.person_id, perGiftDonation);
+    const { donor, hasAddress } = perGiftDonation
+      ? await this.lookups.resolveDonor(tenantId, predecessor.person_id, perGiftDonation)
+      : await this.lookups.resolveDonorForGifts(tenantId, predecessor.person_id, () => Promise.resolve(surviving));
     if (!donor || !hasAddress) {
       throw new PreconditionFailedError(
         'This donor has no mailing address on file. Add one to their household, then reissue.',
@@ -217,7 +226,7 @@ export class ReceiptCancellationService extends ReceiptsService {
   // ── Refund hooks (called from DonationsController, same transaction) ────────────────────────
 
   /**
-   * Part of a gift was refunded: every document covering it states the old amount, so all are
+   * The amount kept of a gift changed: every document covering it states the old amount, so all are
    * cancelled. Numbered ones are flagged for staff to reissue for the amount kept; a year-end
    * statement comes back on the next run, as it does after a full refund.
    */
@@ -226,6 +235,8 @@ export class ReceiptCancellationService extends ReceiptsService {
     tenantId: string,
     userId: string,
     donationId: string,
+    /** What happened to the gift. Printed in the reason for the cancellation. */
+    change: KeptAmountChange = 'partly refunded',
   ): Promise<void> {
     const live = await this.getRepo().getLiveReceiptsForDonation(tenantId, donationId, trx);
     for (const receipt of live) {
@@ -234,12 +245,12 @@ export class ReceiptCancellationService extends ReceiptsService {
         tenantId,
         receipt.id,
         userId,
-        reissueRequired ? 'Donation partly refunded — reissue required' : 'A covered donation was partly refunded',
+        reissueRequired ? `Donation ${change} — reissue required` : `A covered donation was ${change}`,
         { reissueRequired, trx },
       );
       logger.info(
-        { tenantId, receiptId: receipt.id, kind: receipt.kind, donationId },
-        'Cancelled receipt because a covered donation was partly refunded',
+        { tenantId, receiptId: receipt.id, kind: receipt.kind, donationId, change },
+        'Cancelled receipt because the amount kept of a covered donation changed',
       );
     }
   }
@@ -247,8 +258,8 @@ export class ReceiptCancellationService extends ReceiptsService {
   /**
    * A gift was refunded or charged back: no document covering it may stand. Acknowledgements and
    * per-gift receipts cancel outright; cumulative receipts cancel AND flag reissue_required (an
-   * immutable receipt cannot shrink — a human confirms the corrected total via reissue); statements
-   * cancel and come back on the next batch rerun.
+   * immutable receipt cannot shrink — a human confirms the corrected total via reissue), unless a
+   * refund left no gift to reissue it for; statements cancel and come back on the next batch rerun.
    *
    * The acknowledgement is included on purpose. It says a gift was received, which stops being true
    * the moment the money goes back, and it is the one document the donor is guaranteed to hold.
@@ -260,17 +271,14 @@ export class ReceiptCancellationService extends ReceiptsService {
     donationId: string,
     verb: 'refunded' | 'disputed (chargeback)',
   ): Promise<void> {
-    // Documents already cancelled by an earlier partial refund no longer need a replacement.
-    if (verb === 'refunded') await this.getRepo().clearSettledReissueFlags(trx, tenantId, [donationId]);
     const live = await this.getRepo().getLiveReceiptsForDonation(tenantId, donationId, trx);
     for (const receipt of live) {
       const isCumulative = receipt.kind === 'cumulative';
+      // Printed on the cancelled document. It does not ask for a reissue: no gift may be left for one.
       const reason =
         receipt.kind === 'per_gift' || receipt.kind === 'acknowledgement'
           ? `Donation ${verb}`
-          : isCumulative
-            ? `A covered donation was ${verb} — reissue required`
-            : `A covered donation was ${verb}`;
+          : `A covered donation was ${verb}`;
       await this.getRepo().cancelReceipt(tenantId, receipt.id, userId, reason, {
         reissueRequired: isCumulative,
         trx,
@@ -280,5 +288,9 @@ export class ReceiptCancellationService extends ReceiptsService {
         'Cancelled receipt because a covered donation was reversed',
       );
     }
+    // With no other gift left on it, a document needs no replacement, whether it was cancelled here or
+    // by an earlier partial refund. An open chargeback, on this gift or another, can still be won, so
+    // there the flag stays.
+    if (verb === 'refunded') await this.getRepo().clearSettledReissueFlags(trx, tenantId, [donationId]);
   }
 }

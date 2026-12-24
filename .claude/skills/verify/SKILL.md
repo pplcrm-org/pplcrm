@@ -119,6 +119,6 @@ quick create path (e.g. a **sent** newsletter for the report page), insert direc
 
 - Detail pages: navbar crumb trail (first crumb = back), record pager "N of M" only after
   opening from a **datagrid** (tasks list is bespoke — no handoff, pager hidden by design).
-- Not-found states: `/tasks/999999999`, `/newsletters/999999` — layout renders the alert;
-  header action buttons must be gated on the record existing.
+- Not-found states: `/tasks/999999999`, `/newsletters/999999` — the layout renders an
+  empty state with a link back to the list, and hides the header's buttons.
 - Screenshots at 1440×900 into the session scratchpad.

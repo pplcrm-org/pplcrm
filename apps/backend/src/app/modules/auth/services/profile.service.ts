@@ -203,23 +203,16 @@ export class AuthProfileService extends AuthServiceBase {
 
   /** Merge a patch into the stored tour state, leaving every other preference untouched. */
   public async setTourState(auth: IAuthKeyPayload, patch: Partial<TourStateType>): Promise<TourStateType> {
-    const profile = await this.profiles.getOneByAuthId(auth.user_id);
-    if (!profile) {
-      // No profile row yet (a user who has never saved one). Tour progress is a convenience, not
-      // a reason to create a profile as a side effect, so report the merged value without storing.
-      return TourStateObj.parse(patch);
-    }
-
-    const existing = (parseProfilePreferences(profile.preferences) as Record<string, unknown> | null) ?? {};
-    const next = TourStateObj.parse({ ...TourStateObj.parse(existing['tour'] ?? {}), ...patch });
-
-    await this.profiles.update({
-      tenant_id: auth.tenant_id,
-      id: String(profile.id),
-      row: { preferences: JSON.stringify({ ...existing, tour: next }) } as OperationDataType<'profiles', 'update'>,
-    });
-
-    return next;
+    const stored = await this.profiles.changePreferences(
+      { tenant_id: auth.tenant_id, auth_id: auth.user_id, updatedby_id: auth.user_id },
+      (current) => ({
+        ...current,
+        tour: TourStateObj.parse({ ...TourStateObj.parse(current['tour'] ?? {}), ...patch }),
+      }),
+    );
+    // No profile row yet (a user who has never saved one). Tour progress is a convenience, not
+    // a reason to create a profile as a side effect, so report the merged value without storing.
+    return TourStateObj.parse(stored ? stored['tour'] : patch);
   }
 
   public async deleteAvatar(auth: IAuthKeyPayload) {
@@ -404,16 +397,21 @@ export class AuthProfileService extends AuthServiceBase {
         row['verified'] = false;
 
         if (isOwnEmailChange) {
-          row['previous_email'] = existingUser.email;
-          row['previous_role'] = existingUser.role;
+          // A change that is still waiting has already parked the confirmed address and the real
+          // role; the row itself now holds the unconfirmed address and the viewer role.
+          if (!existingUser.previous_email) {
+            row['previous_email'] = existingUser.email;
+            row['previous_role'] = existingUser.role;
+          }
           row['role'] = 'viewer';
         }
       }
     }
     if (data.first_name !== undefined) row['first_name'] = data.first_name;
     if (data.last_name !== undefined) row['last_name'] = data.last_name ?? '';
-    // Validated as a real role above — never coalesce to null here.
-    if (data.role !== undefined) row['role'] = data.role;
+    // Validated as a real role above — never coalesce to null here. Only a real change is written: an
+    // unchanged role sent with an own email change must not undo the viewer role set above.
+    if (isRoleChange) row['role'] = data.role;
     // Confirming a pending email change restores previous_role, which would undo this decision.
     if (isRoleChange && existingUser.previous_email) row['previous_role'] = data.role;
     // Campaigns §15 — campaign assignment is an admin/owner decision; users never
@@ -428,7 +426,6 @@ export class AuthProfileService extends AuthServiceBase {
         row['campaign_id'] = await this.userAdmin.resolveAssignableCampaignId(auth.tenant_id, nextAssignment);
       }
     }
-    if (data.verified !== undefined) row['verified'] = data.verified;
     // Own account only (refused above for anybody else), and only when it differs from the value the
     // proof was decided on.
     if (isTwoFactorChange) {
@@ -444,6 +441,8 @@ export class AuthProfileService extends AuthServiceBase {
       updated = await this.getRepo()
         .transaction()
         .execute(async (trx) => {
+          if (isRoleChange) await this.userAdmin.lockForStaffChange(auth, existingUser, trx);
+
           const result = await this.getRepo().update(
             {
               tenant_id: auth.tenant_id,
@@ -455,7 +454,7 @@ export class AuthProfileService extends AuthServiceBase {
           if (!result) throw new InternalError('Update failed');
           const updatedUser = result as unknown as AuthUsersType;
 
-          await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, true, userId);
+          await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, userId);
 
           if (row['email']) {
             const oldEmail = existingUser.email;
@@ -572,10 +571,12 @@ export class AuthProfileService extends AuthServiceBase {
     // Blob key of the previous avatar, deleted only after the transaction commits — see below.
     let replacedAvatarKey: string | null = null;
 
-    await this.getRepo()
+    const saveAvatar = this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
-        const existingProfile = await this.profiles.getOneByAuthId(auth.user_id);
+        // Through trx: a second connection here made uploads at the same moment wait for each other
+        // until every connection of the pool was taken.
+        const existingProfile = await this.profiles.getOneByAuthId(auth.user_id, undefined, trx);
         const previousAvatarFileId = existingProfile?.avatar_file_id ? String(existingProfile.avatar_file_id) : null;
 
         // Insert new file record
@@ -608,6 +609,9 @@ export class AuthProfileService extends AuthServiceBase {
           await trx
             .insertInto('profiles')
             .values({
+              // A profile has the id of its user everywhere. The column's own sequence would sooner or
+              // later give out an id that another user's profile has.
+              id: auth.user_id,
               tenant_id: auth.tenant_id,
               auth_id: auth.user_id,
               avatar_file_id: fileId,
@@ -633,6 +637,15 @@ export class AuthProfileService extends AuthServiceBase {
           }
         }
       });
+    try {
+      await saveAvatar;
+    } catch (err) {
+      // No row points at the new photo, so nothing else would ever delete it.
+      await this.storage.delete(storageKey).catch((deleteErr: unknown) => {
+        logger.error({ err: deleteErr, storageKey }, 'Failed to delete the photo of a failed avatar upload');
+      });
+      throw err;
+    }
 
     // Blob delete only after commit: a rolled-back transaction must never leave the row pointing
     // at a blob that is already gone. The reverse failure just leaks bytes.
@@ -649,21 +662,7 @@ export class AuthProfileService extends AuthServiceBase {
 
   private async syncProfile(auth: IAuthKeyPayload, authUserId: string, data: UpdateAuthUserType) {
     const existingProfile = (await this.profiles.getOneByAuthId(authUserId)) as Models['profiles'] | undefined;
-    const profileId = existingProfile?.id != null ? String(existingProfile.id) : authUserId;
-
-    let finalPreferences: Record<string, unknown> | null = existingProfile?.preferences
-      ? ((parseProfilePreferences(existingProfile.preferences) as Record<string, unknown> | null) ?? null)
-      : null;
-
-    if (data.notification_preferences) {
-      finalPreferences = {
-        ...(finalPreferences || {}),
-        notifications: {
-          ...(((finalPreferences || {})['notifications'] as Record<string, unknown>) || {}),
-          ...data.notification_preferences,
-        },
-      };
-    }
+    const notifications = data.notification_preferences;
 
     if (existingProfile) {
       const row: Record<string, unknown> = {
@@ -677,12 +676,17 @@ export class AuthProfileService extends AuthServiceBase {
       if (data.mobile !== undefined) {
         row['mobile'] = data.mobile ?? null;
       }
-      if (finalPreferences !== null) {
-        row['preferences'] = JSON.stringify(finalPreferences);
+      if (data.last_name !== undefined || data.mobile !== undefined) {
+        await this.profiles.update({ tenant_id: auth.tenant_id, id: String(existingProfile.id), row });
       }
-
-      if (data.last_name !== undefined || data.mobile !== undefined || data.notification_preferences !== undefined) {
-        await this.profiles.update({ tenant_id: auth.tenant_id, id: profileId, row });
+      if (notifications) {
+        await this.profiles.changePreferences(
+          { tenant_id: auth.tenant_id, auth_id: authUserId, updatedby_id: auth.user_id },
+          (current) => ({
+            ...current,
+            notifications: { ...(current['notifications'] as Record<string, unknown> | undefined), ...notifications },
+          }),
+        );
       }
       return;
     }
@@ -693,7 +697,7 @@ export class AuthProfileService extends AuthServiceBase {
       auth_id: authUserId,
       last_name: data.last_name ?? null,
       mobile: data.mobile ?? null,
-      preferences: finalPreferences ? JSON.stringify(finalPreferences) : null,
+      preferences: notifications ? JSON.stringify({ notifications }) : null,
       createdby_id: auth.user_id,
       updatedby_id: auth.user_id,
     } as OperationDataType<'profiles', 'insert'>;

@@ -15,6 +15,13 @@ import { type TurfCanvasser, generateTurfToken } from '../repositories/turf-assi
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 
+/** Its doors may have been cut into other turfs since, so sending someone would double them up. */
+function refuseRetired(status: string | null): void {
+  if (status === 'retired') {
+    throw new BadRequestError('A retired turf cannot be assigned. Cut new turfs for its doors instead.');
+  }
+}
+
 /** Assigning volunteers to a turf, and adding, changing and retiring turfs. */
 export class TurfAssignmentService extends CanvassingService {
   constructor(
@@ -32,10 +39,7 @@ export class TurfAssignmentService extends CanvassingService {
   ): Promise<{ token: string; sent: VolunteerLinkSendResult }> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: input.turf_id });
     if (!turf) throw new NotFoundError('Turf not found');
-    // Its doors may have been cut into other turfs since, so sending someone would double them up.
-    if (turf.status === 'retired') {
-      throw new BadRequestError('A retired turf cannot be assigned. Cut new turfs for its doors instead.');
-    }
+    refuseRetired(turf.status);
     // A link into an archived campaign does not open, so none is sent.
     if (turf.campaign_id != null) {
       await this.campaignsRepo.assertWritable({ tenant_id: auth.tenant_id, campaign_id: String(turf.campaign_id) });
@@ -67,6 +71,8 @@ export class TurfAssignmentService extends CanvassingService {
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
+        // It may have been retired since the check above; from here on a retirement waits for this.
+        refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: input.turf_id }));
         // Retire only THIS volunteer's previous link on this turf, not everyone's:
         // several volunteers can walk one turf together, so assigning a second
         // person must add them to the roster rather than evict the first.
@@ -186,6 +192,8 @@ export class TurfAssignmentService extends CanvassingService {
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
+        // First, so a refresh running now finishes before its requests are released below.
+        await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turfId });
         await this.assignments.revokeForTurf(
           { tenant_id: auth.tenant_id, turf_id: turfId, user_id: auth.user_id },
           trx,
@@ -245,14 +253,8 @@ export class TurfAssignmentService extends CanvassingService {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id });
     if (!turf) throw new NotFoundError('Turf not found');
 
-    // Its doors may have been cut into other turfs since, and its volunteers' links were withdrawn.
-    if (turf.status === 'retired' && input.status != null && input.status !== 'retired') {
-      throw new BadRequestError('A retired turf cannot be put back into use. Cut new turfs for its doors instead.');
-    }
-
     const row = {
       ...(input.name != null ? { name: input.name } : {}),
-      ...(input.status != null ? { status: input.status } : {}),
       ...(input.notes !== undefined ? { notes: input.notes } : {}),
       updatedby_id: auth.user_id,
       updated_at: new Date(),

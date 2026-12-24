@@ -26,8 +26,8 @@ export class SettingsTenantRepo extends BaseRepository<'tenants'> {
     super('tenants');
   }
 
-  public findSlug(tenantId: string): Promise<Pick<TenantRow, 'slug'> | undefined> {
-    return this.db.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst();
+  public findIdentity(tenantId: string): Promise<Pick<TenantRow, 'slug' | 'name'> | undefined> {
+    return this.db.selectFrom('tenants').select(['slug', 'name']).where('id', '=', tenantId).executeTakeFirst();
   }
 
   public findPhoneStatus(tenantId: string): Promise<TenantPhoneStatusRow | undefined> {

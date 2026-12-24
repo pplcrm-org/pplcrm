@@ -116,7 +116,7 @@ test.describe('Authenticated journey (real backend)', () => {
     await page.goto('/signin');
     await page.getByLabel('Email').fill(EMAIL);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByText('Enter your password')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel('Password')).toBeVisible({ timeout: 30_000 });
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
 

@@ -58,6 +58,8 @@ describe('geocodeAndMapHousehold', () => {
     };
 
     dbMock = {
+      isTransaction: true,
+      forUpdate: vi.fn().mockReturnThis(),
       selectFrom: vi.fn().mockReturnThis(),
       selectAll: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

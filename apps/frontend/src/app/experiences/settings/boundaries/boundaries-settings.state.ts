@@ -1,4 +1,4 @@
-import { Injectable, type Signal, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, type Signal, computed, inject, signal } from '@angular/core';
 import {
   BOUNDARY_MAX_SETS_PER_TENANT,
   BOUNDARY_ROLES,
@@ -26,6 +26,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { PcMap } from '@uxcommon/components/map/map';
 import type { PcLatLng, PcMapPolygonEdit, PcMapViewport } from '@uxcommon/components/map/map-types';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
@@ -168,6 +169,11 @@ export class BoundariesPageState {
    */
   public wantedFrame: PcLatLng[] | null = null;
 
+  /** Requests about the open map. When another map is open by the time one answers, the answer is ignored. */
+  private readonly openGuard = createRequestGuard(inject(DestroyRef));
+  private readonly featuresGuard = createRequestGuard(inject(DestroyRef));
+  private readonly validationGuard = createRequestGuard(inject(DestroyRef));
+
   /** Drawing mode: map clicks place vertices and saved areas grow draggable handles. */
   public readonly drawing = signal(false);
   /** A shape traced but not yet named. It stays drawn on the map until it is saved or discarded. */
@@ -257,16 +263,18 @@ export class BoundariesPageState {
   }
 
   private async loadFeatures(setId: string): Promise<void> {
+    const isCurrent = this.featuresGuard.begin();
     const end = this._loading.begin();
     try {
       const result = await this.boundaries.listFeatures(setId);
+      if (!isCurrent()) return;
       this.features.set(result.features);
       this.featuresTotal.set(result.total);
       this.featuresTruncated.set(result.truncated);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load the areas in this map.'));
+      if (isCurrent()) this.alerts.showError(getUserErrorMessage(err, 'Could not load the areas in this map.'));
     } finally {
-      this.featuresLoaded.set(true);
+      if (isCurrent()) this.featuresLoaded.set(true);
       end();
     }
   }
@@ -361,14 +369,18 @@ export class BoundariesPageState {
   }
 
   public async refreshValidation(setId: string): Promise<void> {
+    const isCurrent = this.validationGuard.begin();
     this.validating.set(true);
     try {
-      this.validation.set(await this.boundaries.validate(setId));
+      const validation = await this.boundaries.validate(setId);
+      if (!isCurrent()) return;
+      this.validation.set(validation);
       this.validationStale.set(false);
     } catch (err) {
+      if (!isCurrent()) return;
       this.alerts.showError(getUserErrorMessage(err, 'Could not check this map against your households.'));
     } finally {
-      this.validating.set(false);
+      if (isCurrent()) this.validating.set(false);
     }
   }
 
@@ -379,6 +391,7 @@ export class BoundariesPageState {
     // A reshape still waiting out its idle timer must be saved before the state it needs
     // (the feature list, the active set id) is cleared, or the visible edit would vanish silently.
     await this.flushShapeEdits();
+    this.dropOpenMapRequests();
     this.mode.set('list');
     this.activeSetId.set(null);
     this.features.set([]);
@@ -396,6 +409,19 @@ export class BoundariesPageState {
     this.wantedFrame = null;
   }
 
+  /** Ignore the answers still to come about the map that was open until now. */
+  private dropOpenMapRequests(): void {
+    this.openGuard.begin();
+    this.featuresGuard.begin();
+    this.validationGuard.begin();
+    this.validating.set(false);
+  }
+
+  /** The map on screen changed: the numbers counted for it are out of date. Another map keeps its own. */
+  public markValidationStale(setId: string): void {
+    if (this.activeSetId() === setId) this.validationStale.set(true);
+  }
+
   /** Forget a pending pan and ignore whatever is already in flight for it. */
   public cancelViewportRefresh(): void {
     if (this.viewportTimer) {
@@ -407,6 +433,8 @@ export class BoundariesPageState {
   }
 
   public async openMap(set: BoundarySetRowType): Promise<void> {
+    this.dropOpenMapRequests();
+    const isStillOpen = this.openGuard.begin();
     this.activeSetId.set(set.id);
     this.features.set([]);
     this.featuresLoaded.set(false);
@@ -422,6 +450,7 @@ export class BoundariesPageState {
     // No rectangle on this first read: the map has not framed itself yet, so the answer covers the
     // whole workspace and comes back as density groups when there are too many doors to pin.
     await Promise.all([this.loadFeatures(set.id), this.loadPins(null)]);
+    if (!isStillOpen()) return;
     // Frame what was just loaded. Everything after this point moves the map only when asked to.
     this.focusEverything();
     await this.refreshValidation(set.id);
@@ -547,14 +576,14 @@ export class BoundariesPageState {
         // The saved shape moves households between areas, so the fit numbers on screen are now for
         // the old shape. They are re-counted on request rather than after every drag: the count
         // walks every located household against every area. See `validationStale`.
-        this.validationStale.set(true);
+        if (setId) this.markValidationStale(setId);
       }
       // A refused change would otherwise stay drawn, showing a shape the server never accepted.
-      if (diverged && setId) await this.loadFeatures(setId);
+      if (diverged && setId && setId === this.activeSetId()) await this.loadFeatures(setId);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not save the new shape.'));
       // The screen and the server have diverged, so re-read rather than leave a shape that is a lie.
-      if (setId) await this.loadFeatures(setId);
+      if (setId && setId === this.activeSetId()) await this.loadFeatures(setId);
     } finally {
       this.savingShape.set(false);
     }
@@ -564,6 +593,12 @@ export class BoundariesPageState {
 
   public replaceFeature(updated: BoundaryFeatureRowType): void {
     this.features.update((features) => features.map((existing) => (existing.id === updated.id ? updated : existing)));
+  }
+
+  /** Show a newly saved area, if the map it belongs to is (still) the open one. */
+  public addSavedFeature(setId: string, created: BoundaryFeatureRowType): void {
+    if (this.activeSetId() !== setId) return;
+    this.features.update((features) => [...features.filter((existing) => existing.id !== created.id), created]);
   }
 
   public bumpSetFeatureCount(setId: string, delta: number): void {

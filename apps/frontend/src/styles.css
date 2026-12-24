@@ -98,15 +98,36 @@ body {
   background: color-mix(in srgb, var(--color-base-content) 30%, transparent);
 }
 
-.bg-image {
-  /* The auth card's text is near-white and its only contrast comes from this
-     photo, so the colour is the safety net: if the image is slow, blocked, or
-     missing, the form still has a dark ground instead of white-on-white. */
-  background-color: #1f2a37;
-  background-image: url('assets/bg.webp');
-  background-size: cover; /* scale to cover entire container */
-  background-position: center; /* keep it centered */
-  background-repeat: no-repeat; /* prevent tiling */
+/* The signed-out pages: the marketing home page's blue and teal wash with its fine dot grid
+   (.hero-canvas in apps/website/src/styles.css), so a visitor moving from pplcrm.com to
+   sign-up sees one brand. Always used inside data-theme="light" (auth-layout.ts). */
+.pc-auth-canvas {
+  background-color: var(--color-base-100);
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--color-base-content) 9%, transparent) 1px, transparent 1px),
+    radial-gradient(
+      ellipse 62rem 30rem at 50% 12%,
+      color-mix(in srgb, var(--color-primary) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 44rem 26rem at 92% 30%,
+      color-mix(in srgb, var(--color-secondary) 18%, transparent),
+      transparent 72%
+    );
+  background-size:
+    24px 24px,
+    auto,
+    auto;
+}
+
+.pc-auth-card {
+  border: 1px solid var(--color-panel-line);
+  border-radius: 1rem;
+  background-color: var(--color-base-100);
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 24px 60px -24px rgb(15 42 72 / 0.28);
 }
 
 /* AG Grid legacy themes removed */
@@ -345,7 +366,7 @@ body {
   /* The bordered, rounded container every table sits inside. */
   .pc-table-shell {
     overflow-x: auto;
-    border: 1px solid var(--color-base-300);
+    border: 1px solid var(--color-panel-line);
     border-radius: var(--pc-table-radius);
     background-color: var(--color-base-100);
   }
@@ -359,7 +380,7 @@ body {
     letter-spacing: var(--pc-table-header-tracking);
     text-transform: uppercase;
     font-weight: 500;
-    color: color-mix(in oklch, var(--color-base-content) 50%, transparent);
+    color: color-mix(in srgb, var(--color-base-content) 68%, transparent);
   }
   .pc-table :where(th, td) {
     padding-block: var(--pc-table-cell-py);
@@ -383,7 +404,7 @@ body {
 /* Hairline border helper — pairs with any border-width utility to paint the
    app-wide line color (design §5). Use as `class="border-b border-line"`. */
 @utility border-line {
-  border-color: var(--color-line);
+  border-color: var(--color-panel-line);
 }
 
 /* Minimum comfortable touch target — 44×44px per the mobile guideline (§1.1 /
@@ -396,7 +417,7 @@ body {
 }
 
 /* Micro-caps "eyebrow" — THE one kicker/section-label style (UX-GUIDELINES §8:
-   10–11.5px / 500–600 / uppercase / .04–.09em / base-content 45–55%). Pinned
+   10–11.5px / 500–600 / uppercase / .04–.09em / base-content 68%). Pinned
    here so the ~40 hand-rolled tracking/opacity/size variants collapse to one
    class; pair with a margin utility only (`class="pc-eyebrow mb-2"`). */
 @utility pc-eyebrow {
@@ -405,18 +426,18 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: color-mix(in oklch, var(--color-base-content) 55%, transparent);
+  color: color-mix(in srgb, var(--color-base-content) 68%, transparent); /* 5.2:1 on white */
 }
 
 /* The one panel/card shell — THE house container recipe (rounded-xl, hairline
-   base-200 border, base-100 surface, soft shadow). Pinned so the ~59 inlined
+   panel-line border, base-100 surface, soft shadow). Pinned so the ~59 inlined
    `rounded-* border border-base-* bg-base-100 shadow-*` copies collapse to one
    class; pair with padding/spacing utilities only (`class="pc-panel p-5"`). */
 @utility pc-panel {
   border-radius: 0.75rem; /* rounded-xl */
-  border: 1px solid var(--color-base-200);
+  border: 1px solid var(--color-panel-line);
   background-color: var(--color-base-100);
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); /* shadow-sm */
+  box-shadow: var(--panel-shadow);
 }
 
 /* Bottom sheet below sm (UX-GUIDELINES §4: touch pickers = bottom sheet, 44px
@@ -776,5 +797,62 @@ body {
 
   @page {
     margin: 12mm;
+  }
+}
+
+/* ── Readable feedback colours ─────────────────────────────────────────────
+   Last in the file on purpose: these share the utilities layer with Tailwind's generated
+   classes, so at equal specificity the later rule wins. Fills (bg-success, progress bars,
+   map pins) keep the theme colours; only words, small icons and tinted labels change. */
+@layer utilities {
+  .text-success {
+    color: var(--color-success-text);
+  }
+  .text-warning {
+    color: var(--color-warning-text);
+  }
+  .text-info {
+    color: var(--color-info-text);
+  }
+
+  .badge-success {
+    --badge-ink: var(--color-success-text);
+  }
+  .badge-warning {
+    --badge-ink: var(--color-warning-text);
+  }
+  .badge-info {
+    --badge-ink: var(--color-info-text);
+  }
+  .badge-error {
+    --badge-ink: var(--color-error-text);
+  }
+  /* Light tint, readable text, thin outline: the one look for a label that reports a state. */
+  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error) {
+    color: var(--badge-ink);
+  }
+  .badge:is(.badge-success, .badge-warning, .badge-info, .badge-error):not(.badge-outline, .badge-soft) {
+    background-color: color-mix(in srgb, var(--badge-color) 14%, var(--color-base-100));
+    border-color: color-mix(in srgb, var(--badge-color) 30%, var(--color-base-100));
+  }
+  .badge:is(.badge-neutral, .badge-ghost):not(.badge-outline) {
+    background-color: color-mix(in srgb, var(--color-base-content) 7%, var(--color-base-100));
+    border-color: transparent;
+  }
+  .badge-neutral:not(.badge-outline) {
+    color: color-mix(in srgb, var(--color-base-content) 80%, transparent);
+  }
+
+  .btn-outline:is(.btn-success, .btn-warning, .btn-info):not(:hover, :disabled, .btn-disabled, .btn-active) {
+    color: var(--btn-ink);
+  }
+  .btn-success {
+    --btn-ink: var(--color-success-text);
+  }
+  .btn-warning {
+    --btn-ink: var(--color-warning-text);
+  }
+  .btn-info {
+    --btn-ink: var(--color-info-text);
   }
 }

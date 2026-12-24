@@ -5,10 +5,16 @@ import type { Transaction } from 'kysely';
 import { env } from '../../../../env';
 import { createVerifier } from 'fast-jwt';
 import { publicOrgName, type PublicTenant } from '../../../lib/public-tenant';
+import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { DonationsService } from '../../donations/services/donations.service';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
-import { mayThankSubmitter, requireSubmissionEmail } from '../../../lib/public-submission';
+import {
+  maySendConfirmationLink,
+  mayThankSubmitter,
+  PublicPageClosedError,
+  requireSubmissionEmail,
+} from '../../../lib/public-submission';
 import { isRateLimited } from '../../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
 import { assertPlanFeature } from '../../../lib/plan-gate';
@@ -20,13 +26,13 @@ import {
   assertRequiredFieldsPresent,
   gatherContactFields,
   HONEYPOT_FIELD,
+  isDonationType,
   isRecord,
   isYardSignRequested,
   keepConfiguredAnswers,
   parseConfiguredFields,
   parseDonationAmount,
   parseDonationDonorFields,
-  readSubmittedAddress,
   shapeSubmissionBody,
   type SubmissionContact,
   type SubmissionPayload,
@@ -34,12 +40,12 @@ import {
 import {
   addToTargetLists,
   applyFormTags,
-  findOrCreateAddressHousehold,
   linkOrCreatePerson,
   type PublishedForm,
   recordFormConsent,
   recordSubmissionAndQueueEmails,
 } from './public-submission.writes';
+import { readSubmittedAddress } from '../../households/submitted-address';
 
 // Sliding-window per-IP submission limit. Counters live in the shared limiter (lib/rate-limiter),
 // which sweeps stale keys; see the single-instance caveat documented there.
@@ -91,9 +97,13 @@ interface SubmissionWrite {
   email: string;
   contact: SubmissionContact;
   thankSubmitter: boolean;
+  /** Whether a double opt-in link may still be emailed to this address today. */
+  mayConfirm: boolean;
 }
 
 export class PublicSubmissionService extends WebFormsService {
+  private readonly campaignsRepo = new CampaignsRepo();
+
   /**
    * Tenant-scoped lookup for the server-rendered public donation page (/api/forms/d/:slug).
    * Only donation-type forms resolve here — standard forms live on the /f/:slug SPA page.
@@ -104,6 +114,28 @@ export class PublicSubmissionService extends WebFormsService {
       return undefined;
     }
     return form;
+  }
+
+  /** Whether the form takes nothing more because its campaign is archived. In `trx` the answer holds until it ends. */
+  public isCampaignArchived(
+    form: { tenant_id: string; campaign_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    return this.campaignsRepo.isArchived(
+      { tenant_id: String(form.tenant_id), campaign_id: String(form.campaign_id) },
+      trx,
+    );
+  }
+
+  /** Refuses a submission to a form of an archived campaign. */
+  private async assertCampaignOpen(form: PublishedForm, trx?: Transaction<Models>): Promise<void> {
+    if (!(await this.isCampaignArchived(form, trx))) return;
+    throw isDonationType(form.form_type)
+      ? new PublicPageClosedError(
+          'This donation page is closed',
+          'Your gift was not submitted and you have not been charged.',
+        )
+      : new PublicPageClosedError('This form is closed', 'Your response was not saved.');
   }
 
   /**
@@ -232,20 +264,42 @@ export class PublicSubmissionService extends WebFormsService {
     await this.countAcceptedSubmission(tenantId, opts);
     const contact = gatherContactFields(payload);
 
-    // Counted before the transaction, which must not wait for a second database connection. An
+    // Both counted before the transaction, which must not wait for a second database connection. An
     // integration with the workspace's own key is trusted, as with the limits above.
-    const thankSubmitter = opts?.skipIpRateLimit === true || (await mayThankSubmitter(tenantId, email));
+    const trusted = opts?.skipIpRateLimit === true;
+    // A donation form thanks only for a payment, which nobody makes to fill someone's inbox. So a payment
+    // page that is opened and left does not use up the emails this person can still get today.
+    const thankSubmitter = trusted || isDonationType(form.form_type) || (await mayThankSubmitter(tenantId, email));
+    const mayConfirm = trusted || (await maySendConfirmationLink(tenantId, email));
 
     // 11. Find or Create person & apply merges/tags
-    const { resolvedPersonId, resolvedCreatorId } = await this.getRepo()
+    const { resolvedPersonId, resolvedCreatorId, formMailJobId } = await this.getRepo()
       .transaction()
       .execute((trx: Transaction<Models>) =>
-        this.writeSubmission(trx, { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter }),
+        this.writeSubmission(trx, {
+          tenantId,
+          form,
+          formId,
+          fieldArray,
+          payload,
+          email,
+          contact,
+          thankSubmitter,
+          mayConfirm,
+        }),
       );
 
     // 12. If donation/recurring form, initialize checkout session after transactional writes commit
     if (form.form_type === 'donation' || form.form_type === 'recurring_donation') {
-      return this.startDonationCheckout({ form, tenant, tenantId, resolvedPersonId, resolvedCreatorId, donation });
+      return this.startDonationCheckout({
+        form,
+        tenant,
+        tenantId,
+        resolvedPersonId,
+        resolvedCreatorId,
+        formMailJobId,
+        donation,
+      });
     }
 
     // 13. A standard form answers with its own redirect, if it has a safe one.
@@ -266,12 +320,16 @@ export class PublicSubmissionService extends WebFormsService {
     }
   }
 
-  /** Stage 3. The workspace's form with this slug. Throws `NotFoundError` when it is missing or not published. */
+  /**
+   * Stage 3. The workspace's form with this slug. Throws `NotFoundError` when it is missing or not
+   * published, and `PublicPageClosedError` when its campaign is archived.
+   */
   private async loadPublishedForm(tenantId: string, slug: string): Promise<PublishedForm> {
     const form = await this.getRepo().getBySlugPublic(tenantId, slug);
     if (!form || form.status !== 'published') {
       throw new NotFoundError('Web form not found or inactive.');
     }
+    await this.assertCampaignOpen(form);
     return form;
   }
 
@@ -370,23 +428,26 @@ export class PublicSubmissionService extends WebFormsService {
    * Stage 11, the whole body of the submission transaction; must run inside it with its `trx`.
    * In order: the person (found or created, with a household for a new one), consent, the
    * yard-sign request, tags, lists, then the submission's own records and the email job. The
-   * steps are in public-submission.writes.ts. Returns the person and the form's creator, which the
-   * donation checkout needs after the commit.
+   * steps are in public-submission.writes.ts. Returns the person, the form's creator and the job
+   * whose emails wait for the payment, which the donation checkout needs after the commit.
    */
   private async writeSubmission(
     trx: Transaction<Models>,
     input: SubmissionWrite,
-  ): Promise<{ resolvedPersonId: string; resolvedCreatorId: string }> {
-    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter } = input;
+  ): Promise<{ resolvedPersonId: string; resolvedCreatorId: string; formMailJobId: string | null }> {
+    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter, mayConfirm } = input;
+    // Asked again, because the campaign may have been archived since the form was loaded. Before anything
+    // else in this transaction, as `holdWritable` asks.
+    await this.assertCampaignOpen(form, trx);
     const tenantRow = await this.submissionRepo.findTenantPlaceholderHousehold(trx, tenantId);
 
-    const householdId = tenantRow?.placeholder_household_id;
+    const placeholderHouseholdId = tenantRow?.placeholder_household_id;
     // Use the form's creator as the actor — they are the person who
     // configured this form, which is the most correct attribution for
     // contacts and data created via public submissions.
     const creatorId = String(form.createdby_id);
 
-    if (!householdId) {
+    if (!placeholderHouseholdId) {
       throw new Error('Tenant placeholder household is not configured.');
     }
 
@@ -400,39 +461,14 @@ export class PublicSubmissionService extends WebFormsService {
     // counted once they confirm via the emailed link (see confirm-subscription route).
     const doubleOptIn = await this.isDoubleOptInEnabled(tenantId, trx);
 
-    let finalHouseholdId = householdId;
-
-    const address = readSubmittedAddress(payload);
-
-    // Look the person up BEFORE resolving a household, because whether a household is created
-    // at all now depends on the answer. Matching an existing contact by email is a LINK, not
-    // permission to edit them: an anonymous submission must never move someone who is already
-    // in this workspace to an address a stranger typed. A household is therefore created and
-    // attached only for a genuinely new person — the case this code exists for.
-    const existing = await this.submissionRepo.findPersonByEmail(trx, {
-      tenant_id: tenantId,
-      lowercase_email: email.toLowerCase(),
-    });
-
-    if (!existing && address.hasAddress) {
-      finalHouseholdId = await findOrCreateAddressHousehold(trx, this.submissionRepo, {
-        tenantId,
-        campaignId,
-        creatorId,
-        address,
-        fallbackHouseholdId: householdId,
-      });
-    }
-
-    const personId = await linkOrCreatePerson(trx, this.submissionRepo, {
-      existing,
+    const { personId, householdId } = await linkOrCreatePerson(trx, this.submissionRepo, {
       tenantId,
       campaignId,
-      finalHouseholdId,
+      placeholderHouseholdId,
       creatorId,
       email,
       contact,
-      doubleOptIn,
+      address: readSubmittedAddress(payload),
     });
 
     await recordFormConsent(trx, this.submissionRepo, {
@@ -440,7 +476,9 @@ export class PublicSubmissionService extends WebFormsService {
       campaignId,
       personId,
       email,
+      firstName: contact.firstName,
       doubleOptIn,
+      mayConfirm,
       creatorId,
     });
 
@@ -453,8 +491,8 @@ export class PublicSubmissionService extends WebFormsService {
         tenantId,
         campaignId,
         personId,
-        householdId: existing ? String(existing.household_id ?? '') : finalHouseholdId,
-        placeholderHouseholdId: String(householdId),
+        householdId,
+        placeholderHouseholdId: String(placeholderHouseholdId),
         webFormId: formId,
         creatorId,
       });
@@ -466,7 +504,7 @@ export class PublicSubmissionService extends WebFormsService {
       { repo: this.getRepo(), submissionRepo: this.submissionRepo },
       { tenantId, formId, personId, creatorId },
     );
-    await recordSubmissionAndQueueEmails(trx, this.submissionRepo, {
+    const formMailJobId = await recordSubmissionAndQueueEmails(trx, this.submissionRepo, {
       form,
       tenantId,
       formId,
@@ -478,7 +516,7 @@ export class PublicSubmissionService extends WebFormsService {
       thankSubmitter,
     });
 
-    return { resolvedPersonId: personId, resolvedCreatorId: creatorId };
+    return { resolvedPersonId: personId, resolvedCreatorId: creatorId, formMailJobId };
   }
 
   /**
@@ -491,15 +529,22 @@ export class PublicSubmissionService extends WebFormsService {
     tenantId: string;
     resolvedPersonId: string;
     resolvedCreatorId: string;
+    formMailJobId: string | null;
     donation: DonationTerms;
   }): Promise<{ redirect_url?: string | null }> {
-    const { form, tenant, tenantId, resolvedPersonId, resolvedCreatorId } = args;
+    const { form, tenant, tenantId, resolvedPersonId, resolvedCreatorId, formMailJobId } = args;
     const { donationCents, country, state } = args.donation;
     // The gift is recorded under the form's campaign once Stripe reports the payment.
-    const publicForm = { campaignId: form.campaign_id != null ? String(form.campaign_id) : null };
+    const publicForm = {
+      campaignId: form.campaign_id != null ? String(form.campaign_id) : null,
+      formMailJobId,
+    };
     const donations = new DonationsService();
-    const successUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/success?checkout_session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/d/${form.slug}?t=${encodeURIComponent(tenant.slug)}&checkout_cancel=true`;
+    const publicForms = `${env.apiUrl.replace(/\/$/, '')}/api/forms`;
+    const workspace = `t=${encodeURIComponent(tenant.slug)}`;
+    // Names the form, so that page can send the donor on to the thank-you address saved on it.
+    const successUrl = `${publicForms}/success?checkout_session_id={CHECKOUT_SESSION_ID}&form=${encodeURIComponent(form.slug)}&${workspace}`;
+    const cancelUrl = `${publicForms}/d/${form.slug}?${workspace}&checkout_cancel=true`;
 
     if (form.form_type === 'donation') {
       const checkoutInit = await donations.createCheckoutSession(
@@ -526,7 +571,8 @@ export class PublicSubmissionService extends WebFormsService {
 
   /**
    * Confirms a pending double opt-in subscription from a signed link. Public (unauthenticated) — the
-   * token carries the tenant and person identity. Idempotent: an already-confirmed person stays confirmed.
+   * token carries the workspace and the address it was sent to. Idempotent: an already-confirmed person stays
+   * confirmed.
    */
   public async confirmSubscription(token: string): Promise<{ success: boolean }> {
     const key = process.env['SHARED_SECRET'] || env.sharedSecret;
@@ -547,37 +593,51 @@ export class PublicSubmissionService extends WebFormsService {
       !isRecord(payload) ||
       payload['purpose'] !== 'confirm-subscription' ||
       !payload['tenant_id'] ||
-      !payload['person_id']
+      typeof payload['email'] !== 'string' ||
+      !payload['email'].trim()
     ) {
       throw new BadRequestError('This confirmation link is invalid. Open the full link in your email.');
     }
 
+    const tenantId = String(payload['tenant_id']);
+    // The address decides, not the person the link was made for. Staff may have merged that contact into
+    // another one since: the consent then waits on whoever has the address now. Newsletters go to the
+    // address on the person, so confirming a person who has another one would subscribe an address that
+    // nobody confirmed.
+    const holder = await this.submissionRepo.findPersonIdByEmail({
+      tenant_id: tenantId,
+      lowercase_email: payload['email'].trim().toLowerCase(),
+    });
+    if (holder && (await this.confirmPerson(tenantId, String(holder.id)))) return { success: true };
+
+    throw new BadRequestError('This link no longer matches a subscription. To receive these emails, sign up again.');
+  }
+
+  /**
+   * Turns the pending subscriptions of one person into subscribed ones. Returns whether the person is
+   * subscribed now, so a link that is opened twice succeeds twice, and one whose person is gone or
+   * has unsubscribed since does not claim to.
+   */
+  private async confirmPerson(tenantId: string, personId: string): Promise<boolean> {
     // Double opt-in confirmed: every pending subscription for this person
     // becomes subscribed (§15). Deliberately allowed even if the campaign has
     // since been archived — the confirmation belongs to when the link was sent.
-    const updateResult = await this.submissionRepo.confirmPendingSubscriptions({
-      tenant_id: String(payload['tenant_id']),
-      person_id: String(payload['person_id']),
+    const confirmed = await this.submissionRepo.confirmPendingSubscriptions({
+      tenant_id: tenantId,
+      person_id: personId,
     });
+    if (confirmed === 0) return this.submissionRepo.isSubscribed({ tenant_id: tenantId, person_id: personId });
 
     // REVIEW4 T1-2: pending → subscribed is the real signup moment for double-opt-in tenants —
     // fire the new_subscriber automations. Best-effort: the consent write above is already
     // committed, so an enrollment failure must not fail the confirmation. A re-click updates
     // zero rows and fires nothing.
-    if (Number(updateResult.numUpdatedRows) > 0) {
-      try {
-        await emitDomainEvent({
-          type: 'person.subscription_changed',
-          tenantId: String(payload['tenant_id']),
-          personId: String(payload['person_id']),
-          status: 'subscribed',
-        });
-      } catch (err) {
-        logger.error({ err }, 'Failed to trigger new_subscriber workflow after double opt-in confirmation');
-      }
+    try {
+      await emitDomainEvent({ type: 'person.subscription_changed', tenantId, personId, status: 'subscribed' });
+    } catch (err) {
+      logger.error({ err }, 'Failed to trigger new_subscriber workflow after double opt-in confirmation');
     }
-
-    return { success: true };
+    return true;
   }
 
   private async isDoubleOptInEnabled(tenantId: string, trx: Transaction<Models>): Promise<boolean> {
@@ -613,8 +673,8 @@ export class PublicSubmissionService extends WebFormsService {
 
   /**
    * Public config for the unauthenticated /f/:slug page. Returns only what the public page renders,
-   * plus the org name; closed (unpublished/archived) forms return a status the page shows as a
-   * "closed" card. Throws NOT_FOUND when the slug doesn't exist at all.
+   * plus the org name; closed forms (unpublished, archived, or of an archived campaign) return a status
+   * the page shows as a "closed" card. Throws NOT_FOUND when the slug doesn't exist at all.
    */
   public async getPublicFormBySlug(slug: string, tenantId: string) {
     const form = await this.getRepo().getBySlugPublic(tenantId, slug);
@@ -624,7 +684,7 @@ export class PublicSubmissionService extends WebFormsService {
       throw new NotFoundError('Form not found.');
     }
     const orgName = await publicOrgName(String(form.tenant_id));
-    if (form.status !== 'published') {
+    if (form.status !== 'published' || (await this.isCampaignArchived(form))) {
       return { status: 'closed' as const, orgName, name: String(form.name) };
     }
     const normalized = normalizeForm(form) as {

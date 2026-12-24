@@ -43,6 +43,15 @@ export class SignInPage implements OnInit, OnDestroy {
   protected readonly emailFor2FA = signal<string>('');
   protected readonly pendingEmail = signal<string>('');
   protected readonly rateLimitSecondsLeft = signal<number>(0);
+  /** The passkey steps carry their own heading beside the icon, so the frame shows none for them. */
+  protected readonly heading = computed(() => {
+    const step = this.step();
+    if (step === '2fa') return 'Check your email';
+    return step === 'email' || step === 'password' ? 'Sign in to pplCRM' : undefined;
+  });
+  protected readonly subheading = computed(() =>
+    this.step() === '2fa' ? 'We sent you a 6-digit code.' : 'Welcome back.',
+  );
   protected readonly rateLimitMins = computed(() => Math.floor(this.rateLimitSecondsLeft() / 60));
   protected readonly rateLimitRemSecs = computed(() => this.rateLimitSecondsLeft() % 60);
   protected readonly resending = signal<boolean>(false);

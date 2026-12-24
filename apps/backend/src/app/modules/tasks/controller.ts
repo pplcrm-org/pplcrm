@@ -20,7 +20,7 @@ import { notificationEnabled } from '../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../lib/tenant-members';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
-import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
+import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { importRowsFailureText } from '../../lib/failure-text';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
@@ -297,9 +297,11 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
 
   /**
    * Board drag-and-drop persistence (spec §4). Re-seats one or two board columns
-   * in a single transaction: every listed id gets `position = index`, and its
-   * `status` is set to the column it now lives in. Ids are verified to belong to
-   * the tenant first (a foreign or unknown id rejects the whole drop).
+   * in a single transaction: every listed id gets `position = index`, and the card
+   * that was dragged to another column (`moved_id`) gets that column's `status`. A
+   * listed card that is no longer in its column was moved, finished or archived by
+   * somebody else since the sender's page loaded: it is left as it is. Ids are verified
+   * to belong to the tenant first (a foreign or unknown id rejects the whole drop).
    *
    * `completed_at` note: the single-task update path (`updateTask` → BaseController)
    * has NO automatic completed_at behavior — it only writes completed_at when the
@@ -307,7 +309,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
    * status change here (including to/from `done`) intentionally writes no
    * completed_at, matching the chevron/setStatus path exactly. The one real status
    * side effect the single-write path has is the activity-log entry, which we
-   * replicate below for each card whose status actually changed.
+   * replicate below when the dragged card's status actually changed.
    */
   public async reorderTasks(auth: IAuthKeyPayload, input: ReorderTasksType) {
     const allIds = input.columns.flatMap((c) => c.ids);
@@ -319,16 +321,21 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         if (!byId.has(String(id))) throw new NotFoundError('One or more tasks were not found');
       }
 
+      let updated = 0;
       for (const col of input.columns) {
-        let index = 0;
-        for (const id of col.ids) {
+        for (const [index, id] of col.ids.entries()) {
+          const before = byId.get(String(id));
+          const statusDiffers = before?.status !== col.status;
+          const moved = id === input.moved_id;
+          if (statusDiffers && !moved) continue;
+
           await repo.setBoardPosition(
-            { tenant_id: auth.tenant_id, id, position: index, status: col.status, user_id: auth.user_id },
+            { tenant_id: auth.tenant_id, id, position: index, status: col.status, moved, user_id: auth.user_id },
             trx,
           );
+          updated += 1;
 
-          const before = byId.get(String(id));
-          if (before && before.status !== col.status) {
+          if (before && statusDiffers) {
             await this.userActivity.log(
               {
                 tenant_id: auth.tenant_id,
@@ -345,11 +352,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               trx,
             );
           }
-          index += 1;
         }
       }
 
-      return { ok: true as const, updated: allIds.length };
+      return { ok: true as const, updated };
     });
   }
 
@@ -497,21 +503,24 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     // Map names to users for assigned_to
     const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
 
-    const userMap = new Map<string, string>();
+    // Ids and email addresses name one user each and win over any name.
+    const userIdByIdOrEmail = new Map<string, string>();
+    // Names can be shared: null marks one that more than one user has, which assigns to nobody.
+    const userIdByName = new Map<string, string | null>();
     for (const u of users) {
       const idStr = String(u.id);
-      userMap.set(idStr, idStr);
-      if (u.email) userMap.set(u.email.toLowerCase().trim(), idStr);
-      if (u.first_name) {
-        userMap.set(u.first_name.toLowerCase().trim(), idStr);
-        if (u.last_name) {
-          userMap.set(`${u.first_name.toLowerCase().trim()} ${u.last_name.toLowerCase().trim()}`, idStr);
-        }
+      userIdByIdOrEmail.set(idStr, idStr);
+      if (u.email) userIdByIdOrEmail.set(u.email.toLowerCase().trim(), idStr);
+      const firstName = u.first_name?.toLowerCase().trim();
+      if (!firstName) continue;
+      const lastName = u.last_name?.toLowerCase().trim();
+      for (const name of lastName ? [firstName, `${firstName} ${lastName}`] : [firstName]) {
+        const holder = userIdByName.get(name);
+        userIdByName.set(name, holder === undefined || holder === idStr ? idStr : null);
       }
     }
 
     for await (const chunk of chunkRows(rows, IMPORT_CHUNK_SIZE)) {
-      // 1-based position of this chunk's first row in the file, so a lost row can be named.
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Normalize and filter valid rows upfront
@@ -519,7 +528,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       // Index-aligned with taskRows: the file position each pending insert came from.
       const taskRowNumbers: number[] = [];
       for (const [chunkIdx, raw] of chunk.entries()) {
-        const rowNumber = chunkStartRow + chunkIdx + 1;
+        const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
         if (!raw['name'] || !raw['name'].trim()) {
           results.skipped += 1;
           continue;
@@ -540,8 +549,22 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         }
 
         let assigned_to: string | null = null;
-        if (raw['assigned_to']) {
-          assigned_to = userMap.get(raw['assigned_to'].toLowerCase().trim()) ?? null;
+        const assigneeCell = raw['assigned_to']?.trim();
+        if (assigneeCell) {
+          const key = assigneeCell.toLowerCase();
+          const byName = userIdByName.get(key);
+          assigned_to = userIdByIdOrEmail.get(key) ?? byName ?? null;
+          if (assigned_to === null && skipReasons.length < SKIP_REASONS_CAP) {
+            // The task is still imported, so say why nobody has it (same as the due date below).
+            const why =
+              byName === null
+                ? `the assignee "${assigneeCell}" matches more than one person`
+                : `no active user matches the assignee "${assigneeCell}"`;
+            skipReasons.push({
+              row: rowNumber,
+              reason: `Row ${rowNumber}: ${why}; the task was imported without an assignee`,
+            });
+          }
         }
 
         let due_at: Date | null = null;

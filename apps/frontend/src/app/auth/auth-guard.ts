@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { CanActivateFn } from '@angular/router';
-import { Router } from '@angular/router';
+import { RedirectCommand, Router } from '@angular/router';
 
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 
@@ -9,7 +9,13 @@ export const authGuard: CanActivateFn = () => {
   const router = inject(Router);
   const user = auth.getUser();
 
-  if (!user) return router.navigateByUrl('/signin');
+  if (!user) {
+    // The address bar keeps the page that was asked for, so Retry can reload it.
+    if (auth.isSessionUnknown()) {
+      return new RedirectCommand(router.parseUrl('/unavailable'), { skipLocationChange: true });
+    }
+    return router.navigateByUrl('/signin');
+  }
 
   if (!user.email_verified) {
     return router.navigateByUrl(`/signin?verificationPending=true&email=${encodeURIComponent(user.email)}`);

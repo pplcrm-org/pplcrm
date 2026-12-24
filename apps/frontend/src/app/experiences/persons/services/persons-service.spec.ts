@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { MAX_BULK_IDS } from '@common';
+import { MAX_BULK_IDS, MAX_QUERY_IDS } from '@common';
 import { PartialBulkError } from '../../../services/api/api-error';
 import { COMPANION_MERGE_CHECK_FAILED, PersonsService, companionAccessMergeWarning } from './persons-service';
 
@@ -19,6 +19,7 @@ describe('PersonsService', () => {
         detachTag: { mutate: vi.fn() },
         getAllWithAddress: { query: vi.fn() },
         getByHouseholdId: { query: vi.fn() },
+        getIdsInHouseholds: { query: vi.fn() },
         getByCompanyId: { query: vi.fn() },
         countByCompanyId: { query: vi.fn() },
         getById: { query: vi.fn() },
@@ -41,11 +42,12 @@ describe('PersonsService', () => {
     (service as any).api = mockApi;
     (service as any).ac = new AbortController();
     (service as any).endpointName = 'persons';
+    (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => null };
   });
 
   it('queues an export in the active campaign, like the grid reads', async () => {
     mockApi.exports = { queue: { mutate: vi.fn().mockResolvedValue({ id: '1' }) } };
-    (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+    (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
 
     await service.queueExport({ entity: 'persons', options: { tags: ['donor'] } });
 
@@ -181,6 +183,34 @@ describe('PersonsService', () => {
     });
   });
 
+  // F4:GRID-3. "Select all matching" can hold 50,000 households; a query's address cannot.
+  describe('getIdsInHouseholds', () => {
+    it('asks in turns that fit in a request address, and joins the answers', async () => {
+      const ids = Array.from({ length: MAX_QUERY_IDS + 1 }, (_, i) => `${i}`);
+      mockApi.persons.getIdsInHouseholds.query.mockImplementation((chunk: string[]) =>
+        Promise.resolve([{ id: `p${chunk[0]}`, household_id: chunk[0] }]),
+      );
+
+      const people = await service.getIdsInHouseholds(ids);
+
+      expect(mockApi.persons.getIdsInHouseholds.query.mock.calls.map(([c]: [string[]]) => c.length)).toEqual([
+        MAX_QUERY_IDS,
+        1,
+      ]);
+      expect(people).toEqual([
+        { id: 'p0', household_id: '0' },
+        { id: `p${MAX_QUERY_IDS}`, household_id: `${MAX_QUERY_IDS}` },
+      ]);
+    });
+
+    it('fails when any turn fails, so a part is never taken for the whole answer', async () => {
+      const ids = Array.from({ length: MAX_QUERY_IDS + 1 }, (_, i) => `${i}`);
+      mockApi.persons.getIdsInHouseholds.query.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
+
+      await expect(service.getIdsInHouseholds(ids)).rejects.toThrow('offline');
+    });
+  });
+
   describe('getAllArchived', () => {
     it('always resolves with an empty result (archives unsupported)', async () => {
       const result = await service.getAllArchived();
@@ -255,7 +285,7 @@ describe('PersonsService', () => {
 
   describe('campaign scoping (§15)', () => {
     it('stamps the active campaign into getAllWithAddress reads', async () => {
-      (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+      (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
       mockApi.persons.getAllWithAddress.query.mockResolvedValue({ rows: [], count: 0 });
 
       await service.getAllWithAddress({ startRow: 0, endRow: 25 } as any);
@@ -267,7 +297,7 @@ describe('PersonsService', () => {
     });
 
     it('leaves reads unscoped when no campaign is active', async () => {
-      (service as any).campaignContext = { activeCampaignId: () => null };
+      (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => null };
       mockApi.persons.getAllWithAddress.query.mockResolvedValue({ rows: [], count: 0 });
 
       await service.getAllWithAddress({ startRow: 0, endRow: 25 } as any);

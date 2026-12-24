@@ -3,17 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
 
-import {
-  doorStatus,
-  doorStatusLabel,
-  hasVoted,
-  householdStance,
-  isAttempted,
-  livingResidents,
-  residentSummary,
-} from './canvass-derive';
+import { hasVoted, householdStance, isAttempted, livingResidents, residentSummary } from './canvass-derive';
 import { CanvassStore } from './canvass-store';
-import { stanceStyle, statusBadgeClass, type StanceStyle } from './canvass-ui';
+import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './canvass-ui';
 
 /**
  * The units inside one apartment building.
@@ -132,11 +124,11 @@ export class CanvassBuilding {
   }
 
   protected chipClass(h: CompanionHousehold): string {
-    return statusBadgeClass(doorStatus(h));
+    return doorChipClass(h, this.store.mode());
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    return doorStatusLabel(doorStatus(h));
+    return doorChipLabel(h, this.store.mode());
   }
 
   protected open(householdId: string): void {

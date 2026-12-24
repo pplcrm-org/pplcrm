@@ -5,10 +5,9 @@ import { StorageService } from '../../lib/storage.service';
 import { ConflictError } from '../../errors/app-errors';
 
 // Deleting a file from the Files page removes the row and the stored blob. Uploads are
-// sha256-deduped, so that row can be the same one an email attachment, a profile photo or a
-// person record resolves to — and five of the seven columns that hold a files.id have no foreign
-// key, so nothing in Postgres objects. These tests pin the refusal, and pin that a file nothing
-// uses is still genuinely deleted.
+// sha256-deduped, so that row can be the same one an email attachment or a profile photo resolves
+// to — and some of the columns that hold a files.id have no foreign key, so nothing in Postgres
+// objects. These tests pin the refusal, and pin that a file nothing uses is still genuinely deleted.
 describe('FilesController delete — cross-feature references', () => {
   const controller = new FilesController();
   const db = (BaseRepository as any)._db;
@@ -58,7 +57,9 @@ describe('FilesController delete — cross-feature references', () => {
     await db.deleteFrom('email_attachments').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
-    await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
+    for (const table of ['persons', 'households', 'companies', 'tasks', 'files']) {
+      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+    }
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -148,6 +149,31 @@ describe('FilesController delete — cross-feature references', () => {
     expect(await fileExists(fileId)).toBe(false);
     expect(storageDeleteSpy).toHaveBeenCalledWith(storageKey);
   });
+
+  // D4:4. The file_id of these four holds the number of the import that created the record. Read as the
+  // number of a file, it kept an unused file with the same number from being deleted.
+  it.each(['persons', 'households', 'companies', 'tasks'])(
+    'deletes an unused file whose number is that of an import of %s',
+    async (table) => {
+      const fileId = await seedFile(`uploads/${tenantId}/${rand()}_logo.png`);
+      const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+      const scoped = { ...by, campaign_id: campaignId };
+      const home = await db.insertInto('households').values(scoped).returning('id').executeTakeFirstOrThrow();
+      const record: Record<string, object> = {
+        persons: { ...scoped, household_id: home.id, first_name: 'Imported' },
+        households: scoped,
+        companies: { ...by, name: 'Imported' },
+        tasks: { ...by, name: 'Imported', status: 'todo' },
+      };
+      await db
+        .insertInto(table)
+        .values({ ...record[table], file_id: fileId })
+        .execute();
+
+      expect(await controller.delete(tenantId, fileId, userId)).toBeTruthy();
+      expect(await fileExists(fileId)).toBe(false);
+    },
+  );
 
   it('deletes a newsletter image, because this endpoint is how the newsletter editor removes it', async () => {
     // The entity_type ownership tag must not block the owner's own delete: newsletter-detail.ts

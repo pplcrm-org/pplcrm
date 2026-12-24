@@ -2,10 +2,12 @@ import { createSigner } from 'fast-jwt';
 import type { Transaction } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { generateToken, hashToken } from '../../lib/token-hash';
+import { AuthUsersRepo } from './repositories/authusers.repo';
 import { SessionsRepo } from './repositories/sessions.repo';
-import { InternalError, ServerMisconfigError } from '../../errors/app-errors';
+import { InternalError, ServerMisconfigError, UnauthorizedError } from '../../errors/app-errors';
 
 const sessions = new SessionsRepo();
+const users = new AuthUsersRepo();
 
 const REMEMBER_ME_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const SESSION_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -23,6 +25,12 @@ export async function createTokens(
   },
   trx?: Transaction<Models>,
 ): Promise<{ auth_token: string; refresh_token: string; refresh_expires_at: Date | null }> {
+  if (!trx) return sessions.transaction().execute((own) => createTokens(input, own));
+
+  if (!(await users.lockForNewSession({ user_id: input.user_id, tenant_id: input.tenant_id }, trx))) {
+    throw new UnauthorizedError();
+  }
+
   if (input.oldSession) await sessions.deleteBySessionId(input.oldSession, trx);
 
   const plainSessionId = generateToken();

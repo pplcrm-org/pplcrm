@@ -24,6 +24,10 @@ function keepNewer(fact: 'support' | 'voting', columns: readonly string[], recor
  * (campaign, person). No row / NULL field = Unknown. Upserts touch only the
  * fields the caller provided — a knock that records support must not wipe an
  * earlier voting status, and vice versa.
+ *
+ * A reset to Unknown stores who did it, how and when, like any other value, so that an older answer
+ * from a phone that was offline does not replace it. `*_recorded_at` therefore does not mean that
+ * there is an answer: only the value itself does.
  */
 export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_facts'> {
   constructor() {
@@ -57,17 +61,17 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
     const supportFields = hasSupport
       ? {
           support_level: input.support_level,
-          support_source: input.support_level == null ? null : input.source,
-          support_recorded_by: input.support_level == null ? null : input.user_id,
-          support_recorded_at: input.support_level == null ? null : recordedAt,
+          support_source: input.source,
+          support_recorded_by: input.user_id,
+          support_recorded_at: recordedAt,
         }
       : {};
     const votingFields = hasVoting
       ? {
           voting_status: input.voting_status,
-          voting_source: input.voting_status == null ? null : input.source,
-          voting_recorded_by: input.voting_status == null ? null : input.user_id,
-          voting_recorded_at: input.voting_status == null ? null : recordedAt,
+          voting_source: input.source,
+          voting_recorded_by: input.user_id,
+          voting_recorded_at: recordedAt,
         }
       : {};
 

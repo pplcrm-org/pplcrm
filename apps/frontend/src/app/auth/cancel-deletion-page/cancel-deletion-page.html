@@ -2,7 +2,7 @@
   @if (isLoading()) {
   <div class="flex flex-col items-center justify-center py-6 space-y-4">
     <span class="loading loading-spinner loading-lg text-primary"></span>
-    <p class="text-sm font-medium text-neutral-100">Processing…</p>
+    <p class="text-sm font-medium">Processing…</p>
   </div>
 
   } @else if (isTokenFlow()) {
@@ -14,12 +14,12 @@
       <pc-icon [size]="6" name="check-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Deletion cancelled</h2>
-      <p class="text-sm text-neutral-300">
+      <h2 class="text-xl font-bold tracking-tight">Deletion cancelled</h2>
+      <p class="text-sm text-base-content/70">
         Your account deletion has been cancelled. All your data is safe and your account remains active.
       </p>
     </div>
-    <a class="btn btn-primary w-full" routerLink="/signin">Sign In</a>
+    <a class="btn btn-primary w-full" routerLink="/signin">Sign in</a>
   </div>
   } @case ('retry') {
   <div class="space-y-6 py-4 text-center">
@@ -27,8 +27,8 @@
       <pc-icon [size]="6" name="exclamation-triangle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Something went wrong</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Something went wrong</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
     <button type="button" class="btn btn-primary w-full" (click)="cancelViaToken()">Try again</button>
   </div>
@@ -38,28 +38,28 @@
       <pc-icon [size]="6" name="exclamation-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Unable to cancel</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Unable to cancel</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
-    <a class="btn btn-primary w-full" routerLink="/signin">Go to Sign In</a>
+    <a class="btn btn-primary w-full" routerLink="/signin">Go to sign in</a>
   </div>
   } } } @else {
 
   <!-- LOGGED-IN FLOW: account is pending deletion, user just signed in -->
   <div class="space-y-6 py-4">
     <div class="flex items-center gap-3">
-      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-error text-white">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-error text-error-content">
         <pc-icon [size]="5" name="exclamation-triangle" />
       </div>
       <div>
-        <h2 class="text-lg font-bold tracking-tight text-neutral-100">Account scheduled for deletion</h2>
-        <p class="text-xs text-white">
+        <h2 class="text-lg font-bold tracking-tight">Account scheduled for deletion</h2>
+        <p class="text-xs">
           @if (deletionDate) { Deletion date: {{ deletionDate | date : 'medium' }} } @else { Deletion is pending. }
         </p>
       </div>
     </div>
 
-    <p class="text-sm text-white">
+    <p class="text-sm">
       This organization and all of its data (contacts, emails, campaigns, users, and settings) will be permanently and
       irreversibly deleted. Once gone, the data cannot be recovered.
     </p>

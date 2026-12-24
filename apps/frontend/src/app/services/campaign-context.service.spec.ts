@@ -3,7 +3,7 @@ import { Router, RouteReuseStrategy } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CustomRouteReuseStrategy } from '../routing/route-reuse-strategy';
-import { CampaignContextService } from './campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from './campaign-context.service';
 import { ErrorService } from './error.service';
 import { TokenService } from './api/token-service';
 
@@ -148,6 +148,180 @@ describe('CampaignContextService', () => {
 
       expect(service.activeCampaignId()).toBe('c1');
     });
+  });
+
+  /** Requests answered by hand, so a test decides which one the server answers first. */
+  describe('campaign changes that overlap', () => {
+    type Answer = { resolve: (value?: unknown) => void; reject: (error: Error) => void };
+    let switches: Record<string, Answer>;
+    let refreshes: Answer[];
+    let clear: ReturnType<typeof vi.spyOn>;
+
+    const context = (id: string | null) => ({ campaigns: CAMPAIGNS, active_campaign_id: id });
+
+    beforeEach(async () => {
+      await service.ensureLoaded();
+      switches = {};
+      refreshes = [];
+      mockApi.campaigns.setActiveCampaign.mutate = vi.fn(
+        (id: string) => new Promise((resolve, reject) => (switches[id] = { resolve, reject })),
+      );
+      mockApi.campaigns.getContext.query = vi.fn(
+        () => new Promise((resolve, reject) => refreshes.push({ resolve, reject })),
+      );
+      clear = vi.spyOn(TestBed.inject(CustomRouteReuseStrategy), 'clearAllHandlers');
+    });
+
+    // S7:UI-8
+    it('stays on the newer campaign when an older switch fails after it was saved', async () => {
+      const older = service.setActive('c2');
+      const newer = service.setActive('c3');
+      switches['c3']?.resolve();
+      await newer;
+      switches['c2']?.reject(new Error('network'));
+      await expect(older).rejects.toThrow('network');
+      expect(service.activeCampaignId()).toBe('c3');
+    });
+
+    // S7:UI-8
+    it('stays on the newer campaign when an older switch fails while the newer one is still being saved', async () => {
+      const older = service.setActive('c2');
+      const newer = service.setActive('c3');
+      switches['c2']?.reject(new Error('network'));
+      await expect(older).rejects.toThrow('network');
+      expect(service.activeCampaignId()).toBe('c3');
+      switches['c3']?.resolve();
+      await newer;
+      expect(service.activeCampaignId()).toBe('c3');
+    });
+
+    // S7:UI-8
+    it('goes back to the campaign the server has when two switches fail', async () => {
+      const older = service.setActive('c2');
+      const newer = service.setActive('c3');
+      switches['c2']?.reject(new Error('network'));
+      switches['c3']?.reject(new Error('network'));
+      await Promise.allSettled([older, newer]);
+      expect(service.activeCampaignId()).toBe('c1');
+    });
+
+    // S7:UI-8
+    it('shows the older campaign when it was saved and the newer switch failed', async () => {
+      const older = service.setActive('c2');
+      const newer = service.setActive('c3');
+      switches['c3']?.reject(new Error('network'));
+      await expect(newer).rejects.toThrow('network');
+      switches['c2']?.resolve();
+      await older;
+      expect(service.activeCampaignId()).toBe('c2');
+    });
+
+    // F4:SHR-7
+    it('keeps the campaign of a switch when a refresh sent before it answers after it', async () => {
+      const refreshing = service.refresh();
+      const switching = service.setActive('c2');
+      switches['c2']?.resolve();
+      await switching;
+      refreshes[0]?.resolve(context('c1'));
+      await refreshing;
+      expect(service.activeCampaignId()).toBe('c2');
+    });
+
+    // F4:SHR-7: the server can answer the refresh before it has stored the switch.
+    it.each(['before', 'after'])(
+      'keeps the campaign of a switch when a refresh sent while it was being saved answers %s it is saved',
+      async (order) => {
+        const switching = service.setActive('c2');
+        const refreshing = service.refresh();
+        if (order === 'before') {
+          refreshes[0]?.resolve(context('c1'));
+          await refreshing;
+          expect(service.activeCampaignId()).toBe('c2');
+        }
+        switches['c2']?.resolve();
+        await switching;
+        refreshes[0]?.resolve(context('c1'));
+        await refreshing;
+        expect(service.activeCampaignId()).toBe('c2');
+      },
+    );
+
+    it('goes back to the campaign a refresh reported while the switch that failed was running', async () => {
+      const switching = service.setActive('c2');
+      const refreshing = service.refresh();
+      refreshes[0]?.resolve(context('c3')); // chosen on another device
+      await refreshing;
+      switches['c2']?.reject(new Error('network'));
+      await expect(switching).rejects.toThrow('network');
+      expect(service.activeCampaignId()).toBe('c3');
+    });
+
+    it('takes the campaign list of a refresh even when a switch decides which campaign is selected', async () => {
+      const switching = service.setActive('c2');
+      const refreshing = service.refresh();
+      refreshes[0]?.resolve({ campaigns: CAMPAIGNS.slice(0, 2), active_campaign_id: 'c1' });
+      await refreshing;
+      expect(service.campaigns()).toHaveLength(2);
+      switches['c2']?.resolve();
+      await switching;
+    });
+
+    // F4:SHR-7
+    it('drops kept list pages when a refresh changes the campaign, and keeps them when it does not', async () => {
+      const same = service.refresh();
+      refreshes[0]?.resolve(context('c1'));
+      await same;
+      expect(clear).not.toHaveBeenCalled();
+
+      const other = service.refresh();
+      refreshes[1]?.resolve(context('c2'));
+      await other;
+      expect(service.activeCampaignId()).toBe('c2');
+      expect(clear).toHaveBeenCalledTimes(1);
+    });
+
+    // F4:SHR-7: a refresh changes the campaign too, so an older one must not undo a newer one.
+    it('ignores a refresh that answers after a newer one', async () => {
+      const older = service.refresh();
+      const newer = service.refresh();
+      refreshes[1]?.resolve({ campaigns: CAMPAIGNS.slice(0, 2), active_campaign_id: 'c2' });
+      await newer;
+      refreshes[0]?.resolve(context('c1'));
+      await older;
+      expect(service.activeCampaignId()).toBe('c2');
+      expect(service.campaigns()).toHaveLength(2);
+    });
+
+    it('takes the answer of an older refresh when the newer one failed', async () => {
+      const older = service.refresh();
+      const newer = service.refresh();
+      refreshes[1]?.reject(new Error('network'));
+      await expect(newer).rejects.toThrow('network');
+      refreshes[0]?.resolve(context('c2'));
+      await older;
+      expect(service.activeCampaignId()).toBe('c2');
+    });
+
+    it('gives a request the campaign being switched to, without waiting for the switch to be saved', async () => {
+      const switching = service.setActive('c2');
+      await expect(selectedCampaignId(service)).resolves.toBe('c2');
+      switches['c2']?.resolve();
+      await switching;
+      await expect(selectedCampaignId(service)).resolves.toBe('c2');
+    });
+  });
+
+  it('selects the campaign the server has when a switch made before the first load fails', async () => {
+    const failure = new Error('network');
+    let fail: () => void = () => undefined;
+    mockApi.campaigns.setActiveCampaign.mutate.mockReturnValue(
+      new Promise((_resolve, reject) => (fail = () => reject(failure))),
+    );
+    const switching = service.setActive('c2');
+    await expect(selectedCampaignId(service)).resolves.toBe('c2');
+    fail();
+    await expect(switching).rejects.toBe(failure);
+    await expect(selectedCampaignId(service)).resolves.toBe('c1');
   });
 
   describe('derived context state', () => {

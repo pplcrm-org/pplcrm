@@ -91,7 +91,8 @@ export class SessionsRepo extends BaseRepository<'sessions'> {
    * deletes anything, plus whether that row is the caller's own session (so the caller can clear
    * its refresh cookie instead of leaving a cookie behind that points at a deleted row).
    *
-   * Tenant-scoped; returns undefined when no such row exists in this workspace. As with the list
+   * Tenant-scoped; returns undefined when no such row exists in this workspace, or when a renewal has
+   * replaced it: ending the replaced row would leave the device signed in. As with the list
    * above, the `session_id` hash is compared in SQL and never selected.
    */
   public getOwnershipById(id: string, tenant_id: string, currentSessionHash: string, trx?: Transaction<Models>) {
@@ -99,6 +100,7 @@ export class SessionsRepo extends BaseRepository<'sessions'> {
       .select((eb) => ['user_id', eb('session_id', '=', currentSessionHash).as('is_current')])
       .where('id', '=', id)
       .where('tenant_id', '=', tenant_id)
+      .where('status', '=', 'active')
       .executeTakeFirst();
   }
 
@@ -148,6 +150,16 @@ export class SessionsRepo extends BaseRepository<'sessions'> {
       .where('status', '=', 'rotated')
       .where('last_used_at', '<', cutoff)
       .executeTakeFirst();
+  }
+
+  /** Whether this session row still exists, in any status. It is gone once somebody ended the session. */
+  public async existsById(id: string, tenant_id: string, trx?: Transaction<Models>): Promise<boolean> {
+    const row = await this.getSelect(trx)
+      .select('id')
+      .where('id', '=', id)
+      .where('tenant_id', '=', tenant_id)
+      .executeTakeFirst();
+    return row != null;
   }
 
   /** Mark a session as rotated (refresh-token rotation). The row becomes invisible to the auth

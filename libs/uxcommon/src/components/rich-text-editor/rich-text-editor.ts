@@ -78,6 +78,19 @@ export function isInlineImageFile(file: File): boolean {
 export function isOverEditorBody(event: Event): boolean {
   return event.target instanceof Element && event.target.closest('.ProseMirror') !== null;
 }
+
+/**
+ * True when pasted HTML holds anything besides one picture. A program such as Excel puts a picture
+ * of the copied cells beside their HTML; the HTML is then what the user means to paste. Plain text
+ * is not looked at: copying an image file can put its name there.
+ */
+function hasContentBesidesOneImage(html: string): boolean {
+  if (!html) return false;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  if (body.textContent.trim() !== '' || body.querySelector('table')) return true;
+  return body.querySelectorAll('img').length !== 1;
+}
+
 const UNDO_DEPTH = 200;
 const UNDO_GROUP_DELAY_MS = 500;
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
@@ -450,6 +463,7 @@ export class RichTextEditor {
           return false;
         },
         handlePaste: (_view: EditorView, event: ClipboardEvent) =>
+          !hasContentBesidesOneImage(event.clipboardData?.getData('text/html') ?? '') &&
           this.takeImageFiles(Array.from(event.clipboardData?.files ?? [])),
         handleDrop: (_view: EditorView, event: DragEvent) =>
           this.takeImageFiles(Array.from(event.dataTransfer?.files ?? [])),

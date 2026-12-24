@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 
 import { MAX_IMPORT_FILE_BYTES, importRowLimitFor } from '@common';
+import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { AuthService } from '../../../auth/auth-service';
+import { NoReplyError } from '../../../services/api/api-error';
 import { ImportWizard } from './import-wizard';
 import { ImportsService } from '../services/imports-service';
 import { CompaniesService } from '../../companies/services/companies-service';
@@ -278,6 +281,14 @@ describe('ImportWizard', () => {
     ]);
   });
 
+  // C2:ADMIN-3
+  it('reads a file that was exported from here without the apostrophe an export puts before a +', async () => {
+    await createComponent();
+    await uploadFile("First Name,Mobile\nAmira,'+1 416 555 0100\n");
+
+    expect(component['mappedRows']()).toEqual([{ first_name: 'Amira', mobile: '+1 416 555 0100' }]);
+  });
+
   it('flags malformed emails as bad-email rows for the Review step', async () => {
     await createComponent();
     await uploadFile('First Name,Email\nAmira,amira@example.com\nBad,not-an-email\n');
@@ -388,6 +399,21 @@ describe('ImportWizard', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports']);
   });
 
+  // F1:ADM-11: the import runs, whatever becomes of the page change.
+  it('does not call a large import failed when the imports page cannot be opened', async () => {
+    mockRouter.navigate.mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
+    await createComponent();
+    await uploadSampleFile(PREVIEW_MODE_SIZE);
+    component['step'].set('confirm');
+
+    await component['runImport']();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).not.toContain('Try again');
+    expect(text).toContain('Imported 2 people');
+  });
+
   it('keeps the inline wait-and-complete flow for a small fully-parsed file', async () => {
     await createComponent();
     await uploadSampleFile();
@@ -398,6 +424,61 @@ describe('ImportWizard', () => {
     expect(mockImportsSvc.list).toHaveBeenCalled();
     expect(mockRouter.navigate).not.toHaveBeenCalledWith(['/imports']);
     expect(component['run']()).toEqual(expect.objectContaining({ status: 'done' }));
+  });
+
+  // frontend-a-12: leaving the page used to stop only a timer that was already set.
+  describe('after the page is left', () => {
+    /** A promise the test settles by hand. */
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => undefined;
+      let reject: (reason: Error) => void = () => undefined;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it.each(['resolves', 'rejects'])('asks for no more progress when the pending request %s', async (outcome) => {
+      const pending = deferred<unknown[]>();
+      mockImportsSvc.list.mockReturnValue(pending.promise);
+      await createComponent();
+      await uploadSampleFile();
+      vi.useFakeTimers();
+      const running = component['runImport']();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockImportsSvc.list).toHaveBeenCalledTimes(1);
+
+      fixture.destroy();
+      if (outcome === 'resolves') pending.resolve([{ id: 'imp-1', status: 'processing' }]);
+      else pending.reject(new Error('offline'));
+      await running;
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(mockImportsSvc.list).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['small', undefined],
+      ['large', PREVIEW_MODE_SIZE],
+    ])('starts the import of a %s file but neither polls nor navigates', async (_size, bytes) => {
+      const upload = deferred<{ ok: boolean; status: number }>();
+      fetchMock.mockReturnValue(upload.promise);
+      await createComponent();
+      await uploadSampleFile(bytes);
+      const running = component['runImport']();
+      await flushAsync();
+
+      fixture.destroy();
+      upload.resolve({ ok: true, status: 201 });
+      await running;
+
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+      expect(mockImportsSvc.list).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
   });
 
   it('cuts the preview slice at a record boundary, never inside an open quoted field', async () => {
@@ -496,6 +577,19 @@ describe('ImportWizard', () => {
     );
   });
 
+  // P2:FE-7: the People page stays in memory and does not know about the import.
+  it.each(['completed', 'failed'])('reloads the People page after an import that %s', async (status) => {
+    mockPersonsSvc.triggerRefresh = vi.fn();
+    mockHouseholdsSvc.triggerRefresh = vi.fn();
+    mockCompaniesSvc.triggerRefresh = vi.fn();
+    mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status, source: 'persons' }]);
+    await createComponent();
+    await uploadSampleFile();
+    await component['runImport']();
+
+    expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it('reports an error state when the import mutation rejects', async () => {
     await createComponent();
     await uploadSampleFile();
@@ -513,5 +607,233 @@ describe('ImportWizard', () => {
 
     component['backToHistory']();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/imports']);
+  });
+
+  // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
+  it('suggests the names of every static list of people', async () => {
+    mockListsSvc.getAll.mockImplementation(answerWithManyLists);
+    await createComponent();
+    await component['loadExistingListNames']();
+    expect(component['existingListNames']()).toHaveLength(MANY_LISTS);
+  });
+
+  describe('clicking through the steps', () => {
+    const MATCH = [{ email: 'amira@example.com', person_id: '7', name: 'Amira', slug: null }];
+    const NO_DUPLICATES = 'No duplicate emails and no email problems found in this file.';
+    /** Past the two minutes the page waits before it says that the import takes long. */
+    const LONGER_THAN_TWO_MINUTES = 125_000;
+
+    afterEach(() => vi.useRealTimers());
+
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const pageText = (): string => (page().textContent ?? '').replace(/\s+/g, ' ');
+
+    async function settle(): Promise<void> {
+      if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+      else await flushAsync();
+      fixture.detectChanges();
+    }
+
+    function findButton(part: string): HTMLButtonElement | undefined {
+      return Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.includes(part));
+    }
+
+    async function clickButton(part: string): Promise<void> {
+      const button = findButton(part);
+      if (!button) throw new Error(`No button "${part}".`);
+      button.click();
+      await settle();
+    }
+
+    /** Clicks the numbered circle itself, which is there whether or not the step can be opened. */
+    async function clickCircle(label: string): Promise<void> {
+      const circle = Array.from(page().querySelectorAll<HTMLElement>('li.step')).find(
+        (li) => li.textContent?.trim() === label,
+      );
+      if (!circle) throw new Error(`No step "${label}".`);
+      circle.click();
+      await settle();
+    }
+
+    async function openMapStep(): Promise<void> {
+      await createComponent();
+      await uploadSampleFile();
+      fixture.detectChanges();
+      await clickButton('Continue to column mapping');
+    }
+
+    async function startImport(): Promise<void> {
+      await openMapStep();
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      vi.useFakeTimers();
+      await clickButton('Import 2');
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+    }
+
+    // F1:ADM-3
+    it.each([
+      ['Continue to review', () => clickButton('Continue to review')],
+      ['the Review circle', () => clickCircle('Review')],
+    ])('checks the file for duplicates when Review is opened with %s', async (_way, openReview) => {
+      mockPersonsSvc.checkDuplicateEmails.mockResolvedValue(MATCH);
+      await openMapStep();
+      await openReview();
+      expect(pageText()).not.toContain(NO_DUPLICATES);
+      expect(pageText()).toContain('1 rows match people you already have');
+    });
+
+    // F1:ADM-3
+    it('says that there are no duplicates only after the check has answered', async () => {
+      let answer: (matches: unknown[]) => void = () => undefined;
+      mockPersonsSvc.checkDuplicateEmails.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await openMapStep();
+      await clickCircle('Review');
+      expect(pageText()).not.toContain(NO_DUPLICATES);
+      expect(findButton('Continue to import')?.disabled ?? true).toBe(true);
+
+      answer([]);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(pageText()).toContain(NO_DUPLICATES);
+      });
+      expect(findButton('Continue to import')?.disabled).toBe(false);
+    });
+
+    // F1:ADM-3
+    it('keeps the result of the newest check when an older one answers later', async () => {
+      let answerFirst: (matches: unknown[]) => void = () => undefined;
+      mockPersonsSvc.checkDuplicateEmails
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockResolvedValueOnce(MATCH);
+      await openMapStep();
+      await clickCircle('Review');
+      await clickCircle('Map columns');
+      await clickCircle('Review');
+      answerFirst([]);
+      await settle();
+      expect(component['duplicateMatches']()).toEqual(MATCH);
+    });
+
+    // F1:ADM-2
+    it('imports a second file that is chosen through the step circles', async () => {
+      await openMapStep();
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      await clickButton('Import 2');
+      expect(pageText()).toContain('Imported 2 people');
+
+      await clickCircle('Upload');
+      await clickButton('Choose another file');
+      await uploadFile('First Name,Email\nZed,zed@example.com\n');
+      fixture.detectChanges();
+      await clickButton('Continue to column mapping');
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      expect(pageText()).not.toContain('Imported 2 people');
+      await clickButton('Import 1');
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(2);
+    });
+
+    // F1:ADM-2
+    it('does not show the result of one record type under another', async () => {
+      await openMapStep();
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      await clickButton('Import 2');
+      component['setEntity']('households');
+      expect(component['run']()).toEqual({ status: 'idle' });
+    });
+
+    // F1:ADM-11
+    it.each([
+      ['is still running', () => mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status: 'processing' }])],
+      ['cannot be asked about', () => mockImportsSvc.list.mockRejectedValue(new Error('offline'))],
+    ])('does not offer to run an import again that %s after two minutes', async (_state, answer) => {
+      const finished = await mockImportsSvc.list();
+      answer();
+      await startImport();
+      await vi.advanceTimersByTimeAsync(LONGER_THAN_TWO_MINUTES);
+      fixture.detectChanges();
+
+      expect(findButton('Try again')).toBeUndefined();
+      expect(page().querySelector('.alert-error')).toBeNull();
+      expect(pageText()).toContain('This import has not finished yet');
+      expect(findButton('Go to import history')).toBeDefined();
+      // No way back to the steps where the same file can be sent once more.
+      for (const label of ['Upload', 'Map columns', 'Review']) await clickCircle(label);
+      expect(component['step']()).toBe('confirm');
+      await component['runImport']();
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+
+      // The page still shows how it ends.
+      mockImportsSvc.list.mockResolvedValue(finished);
+      await vi.advanceTimersByTimeAsync(10_000);
+      fixture.detectChanges();
+      expect(pageText()).toContain('Imported 2 people');
+    });
+
+    // F1:ADM-11
+    it('does not let the file be chosen again while its import runs', async () => {
+      mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status: 'processing' }]);
+      await startImport();
+      await clickCircle('Upload');
+      expect(component['step']()).toBe('confirm');
+      expect(pageText()).toContain('Importing 2 rows');
+    });
+
+    // F1:ADM-11: when the answer to the start is lost, the import can be running.
+    it('does not offer to import the file again when nobody knows whether the import started', async () => {
+      const failure = TRPCClientError.from(new Error('Failed to fetch'));
+      mockPersonsSvc.import.mockRejectedValue(new NoReplyError('We couldn’t confirm that this went through.', failure));
+      await startImport();
+      expect(findButton('Try again')).toBeUndefined();
+      expect(pageText()).toContain('This import may have started');
+      expect(findButton('Go to import history')).toBeDefined();
+      await clickCircle('Upload');
+      expect(component['step']()).toBe('confirm');
+      await component['runImport']();
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+    });
+
+    it('control: the file can be sent again when the connection was lost before the import was asked for', async () => {
+      const failure = TRPCClientError.from(new Error('Failed to fetch'));
+      mockImportsSvc.getUploadUrl.mockRejectedValueOnce(new NoReplyError('We can’t reach pplCRM.', failure));
+      await openMapStep();
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      await clickButton('Import 2');
+      expect(mockPersonsSvc.import).not.toHaveBeenCalled();
+      await clickButton('Try again');
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops asking about a long import when the page is left', async () => {
+      mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status: 'processing' }]);
+      await startImport();
+      await vi.advanceTimersByTimeAsync(LONGER_THAN_TWO_MINUTES);
+      fixture.destroy();
+      // ImportWatchService goes on until the import ends, once every 15 seconds. The page asked every 5.
+      const asked = mockImportsSvc.list.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(LONGER_THAN_TWO_MINUTES);
+      expect(mockImportsSvc.list.mock.calls.length - asked).toBeLessThanOrEqual(LONGER_THAN_TWO_MINUTES / 15_000);
+    });
+
+    // It asks for as long as the import runs, so without a connection a message would come every few seconds.
+    it('asks about the import without a message for each request that fails', async () => {
+      mockImportsSvc.list.mockRejectedValue(new Error('offline'));
+      await startImport();
+      await vi.advanceTimersByTimeAsync(LONGER_THAN_TWO_MINUTES);
+      const loud = mockImportsSvc.list.mock.calls.filter(([options]: { silent?: boolean }[]) => !options?.silent);
+      expect(loud).toEqual([]);
+    });
+
+    it('control: an import that really failed can be tried again', async () => {
+      mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status: 'failed', errorMessage: 'Too many rows' }]);
+      await startImport();
+      expect(pageText()).toContain('Too many rows');
+      await clickButton('Try again');
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(2);
+    });
   });
 });

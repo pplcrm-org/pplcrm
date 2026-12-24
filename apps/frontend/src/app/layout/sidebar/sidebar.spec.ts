@@ -6,6 +6,7 @@ import { SidebarItems, type ISidebarItem } from './sidebar-items';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../auth/auth-service';
+import { CampaignContextService } from '../../services/campaign-context.service';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { DuplicatesService } from '@experiences/duplicates/services/duplicates-service';
 import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
@@ -296,6 +297,7 @@ describe('Sidebar Component', () => {
 
     let user: WritableSignal<TestUser | null>;
     let storeCount: WritableSignal<number | null>;
+    let activeCampaignId: WritableSignal<string | null>;
     let countAssignedOpen: ReturnType<typeof vi.fn>;
     let alerts: { showError: ReturnType<typeof vi.fn>; showInfo: ReturnType<typeof vi.fn> };
     let inbox: ComponentFixture<Sidebar>;
@@ -307,6 +309,7 @@ describe('Sidebar Component', () => {
       setLargeScreen(false);
       user = signal(initialUser);
       storeCount = signal(null);
+      activeCampaignId = signal(null);
       alerts = { showError: vi.fn(), showInfo: vi.fn() };
       TestBed.configureTestingModule({
         imports: [Sidebar],
@@ -322,6 +325,7 @@ describe('Sidebar Component', () => {
           },
           { provide: EmailsService, useValue: { countAssignedOpen } },
           { provide: EmailFoldersStore, useValue: { assignedOpenCount: storeCount } },
+          { provide: CampaignContextService, useValue: { activeCampaignId } },
           { provide: SettingsService, useValue: { snapshotSignal: signal({}), upsert: vi.fn() } },
           { provide: AlertService, useValue: alerts },
           provideRouter([]),
@@ -487,5 +491,90 @@ describe('Sidebar Component', () => {
       await settle();
       expect(inboxBadge()).toBe('2');
     });
+
+    // S7:UI-5, F3:INB-8
+    it('counts again when another campaign is selected, and shows no number until the answer arrives', async () => {
+      build(GRASSROOTS);
+      await settle();
+      activeCampaignId.set('office'); // The first load finished: the count already asked for is for this campaign.
+      await settle();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBe('4');
+
+      const election = deferred();
+      countAssignedOpen.mockReturnValueOnce(election.promise);
+      activeCampaignId.set('election');
+      inbox.detectChanges();
+      inbox.detectChanges();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(2);
+      expect(inboxBadge()).toBeNull();
+
+      election.resolve(1);
+      await settle();
+      expect(inboxBadge()).toBe('1');
+    });
+
+    it('ignores the count of the campaign selected before when it arrives last', async () => {
+      const office = deferred();
+      countAssignedOpen.mockReturnValueOnce(office.promise).mockResolvedValueOnce(1);
+      build(GRASSROOTS);
+      activeCampaignId.set('office');
+      inbox.detectChanges();
+      activeCampaignId.set('election');
+      inbox.detectChanges();
+      office.resolve(4);
+      await settle();
+      expect(inboxBadge()).toBe('1');
+    });
+
+    it('does not request the count for another campaign on a plan without the inbox', async () => {
+      build(FREE);
+      activeCampaignId.set('office');
+      await settle();
+      activeCampaignId.set('election');
+      await settle();
+      expect(countAssignedOpen).not.toHaveBeenCalled();
+    });
+  });
+
+  // The count is of the selected campaign's requests, so the number of the campaign that was selected
+  // before must not stay beside Canvassing. (S1:SCOPE-2)
+  it('counts the ready delivery requests again when another campaign is selected, and not before', async () => {
+    const activeCampaignId = signal<string | null>(null);
+    const answers: Array<(count: number) => void> = [];
+    const getReadyCount = vi.fn(() => new Promise<number>((resolve) => answers.push(resolve)));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Sidebar],
+      providers: [
+        { provide: SidebarService, useValue: mockSidebarSvc },
+        { provide: AuthService, useValue: mockAuthService },
+        { provide: TasksService, useValue: mockTasksSvc },
+        { provide: DuplicatesService, useValue: { countQueue: vi.fn().mockResolvedValue(0) } },
+        { provide: DeliveriesRequestsService, useValue: { getReadyCount } },
+        {
+          provide: VolunteerAccessService,
+          useValue: { pendingApprovals: signal(null), refreshPendingCount: vi.fn().mockResolvedValue(undefined) },
+        },
+        { provide: EmailFoldersStore, useValue: { assignedOpenCount: signal(null) } },
+        { provide: CampaignContextService, useValue: { activeCampaignId } },
+        provideRouter([]),
+      ],
+    });
+    const sidebar = TestBed.createComponent(Sidebar);
+    sidebar.detectChanges();
+    activeCampaignId.set('1'); // The first load finished: the count already asked for is for this campaign.
+    sidebar.detectChanges();
+    expect(getReadyCount).toHaveBeenCalledTimes(1);
+
+    activeCampaignId.set('2');
+    sidebar.detectChanges();
+    expect(getReadyCount).toHaveBeenCalledTimes(2);
+
+    answers[1]?.(3);
+    answers[0]?.(8); // The answer for the campaign that was selected before arrives last.
+    await vi.waitFor(() => expect(sidebar.componentInstance['deliveriesReadyCount']()).toBe(3));
+    await sidebar.whenStable();
+    expect(sidebar.componentInstance['deliveriesReadyCount']()).toBe(3);
   });
 });

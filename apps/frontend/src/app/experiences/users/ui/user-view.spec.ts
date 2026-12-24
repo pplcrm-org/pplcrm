@@ -112,6 +112,38 @@ describe('UserViewComponent (merged view + edit)', () => {
     expect(mockUsersSvc.triggerRefresh).toHaveBeenCalled();
   });
 
+  // F1:ADM-9
+  it('keeps text typed while the save is running', async () => {
+    const type = (label: string, value: string) => {
+      const fields: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('pc-input'));
+      const box = fields.find((f) => f.textContent?.includes(label))?.querySelector('input');
+      if (!box) throw new Error(`No field "${label}".`);
+      box.value = value;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    let answer: () => void = () => undefined;
+    mockUsersSvc.update.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    mockUsersSvc.getById.mockResolvedValue(userDetail({ first_name: 'Jonathan' }));
+    type('First name', 'Jonathan');
+    const saving = component['save']();
+    fixture.detectChanges();
+    type('Last name', 'Doherty');
+    answer();
+    await saving;
+
+    expect(component['payload']()).toMatchObject({ first_name: 'Jonathan', last_name: 'Doherty' });
+    expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+
+    mockUsersSvc.getById.mockResolvedValue(userDetail({ first_name: 'Jonathan', last_name: 'Doherty' }));
+    await component['save']();
+    expect(mockUsersSvc.update).toHaveBeenLastCalledWith('user-123', {
+      first_name: 'Jonathan',
+      last_name: 'Doherty',
+    });
+    expect(component['form']().dirty()).toBe(false);
+  });
+
   // Finding AUTH-1: only the account holder changes a sign-in email; an admin or owner may only
   // correct the address on an invitation that was never accepted, and not an admin's or owner's.
   // The server refuses anything else; the page locks the field and says why.
@@ -265,5 +297,178 @@ describe('UserViewComponent (merged view + edit)', () => {
     expect(component['canDelete']()).toBe(false);
     expect(component['showDeactivateAction']()).toBe(false);
     expect(component['roleLock']()).toBe("Only an owner can change an owner's role");
+  });
+
+  // F4:SHR-1: J or K moved on under the open question, and the next user was deleted.
+  describe('when the record changes', () => {
+    const loadNext = async (load: Promise<unknown>) => {
+      mockUsersSvc.getById.mockReturnValueOnce(load);
+      fixture.componentRef.setInput('id', 'user-456');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('deletes the user the question was asked about', async () => {
+      await fixture.whenStable();
+      let answer: (yes: boolean) => void = () => undefined;
+      mockDialogSvc.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      mockUsersSvc.delete.mockResolvedValue(true);
+      const deleting = component['deleteUser']();
+      await loadNext(Promise.resolve({ ...component['detail'](), id: 'user-456' }));
+      expect(component['detail']()?.id).toBe('user-456');
+      answer(true);
+      await deleting;
+      expect(mockUsersSvc.delete.mock.calls).toEqual([['user-123']]);
+    });
+
+    it('takes the previous user off the screen when the next one cannot be loaded', async () => {
+      await fixture.whenStable();
+      await loadNext(Promise.reject(new Error('network')));
+      expect(component['detail']()).toBeNull();
+      await component['deleteUser']();
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockUsersSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('saves names and access changes to the user on screen while the next one loads', async () => {
+      mockUsersSvc.getById.mockReturnValueOnce(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', 'user-456');
+      fixture.detectChanges();
+      component['payload'].update((p) => ({ ...p, first_name: 'Johnny' }));
+      await component['save']();
+      await component['deactivateUser']();
+      await component['triggerPasswordReset']();
+      expect(mockUsersSvc.update.mock.calls[0][0]).toBe('user-123');
+      expect(mockUsersSvc.deactivate.mock.calls).toEqual([['user-123']]);
+      expect(mockUsersSvc.adminTriggerPasswordReset.mock.calls).toEqual([['user-123']]);
+    });
+
+    // F1:ADM-9: only the user whose save was running keeps the text typed meanwhile.
+    it('does not carry text typed during a save over to the next user', async () => {
+      let answer: () => void = () => undefined;
+      mockUsersSvc.update.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+      const saving = component['save']();
+      component['form'].last_name().value.set('Doherty');
+      component['form'].last_name().markAsDirty();
+      const next = userDetail({ id: 'user-456', first_name: 'Jane' });
+      mockUsersSvc.getById.mockResolvedValue(next);
+      fixture.componentRef.setInput('id', 'user-456');
+      answer();
+      await saving;
+      await fixture.whenStable();
+      expect(component['payload']()).toMatchObject({ first_name: 'Jane', last_name: 'Doe' });
+      expect(component['form']().dirty()).toBe(false);
+    });
+
+    // The page has moved on when the answer arrives.
+    const JANE = userDetail({ id: 'user-456', first_name: 'Jane', email: 'jane@example.com', role: 'viewer' });
+    const slow = () => {
+      let resolve: () => void = () => undefined;
+      let reject: (e: unknown) => void = () => undefined;
+      const promise = new Promise<void>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    it('names the user a password link was sent to, not the one now on screen', async () => {
+      const request = slow();
+      mockUsersSvc.adminTriggerPasswordReset.mockReturnValueOnce(request.promise);
+      const sending = component['triggerPasswordReset']();
+      await loadNext(Promise.resolve(JANE));
+      request.resolve();
+      await sending;
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Password reset email sent to john@example.com');
+    });
+
+    it('shows neither the refused role nor a failed save of the previous user on the next one', async () => {
+      const role = slow();
+      const save = slow();
+      mockUsersSvc.update.mockReturnValueOnce(role.promise).mockReturnValueOnce(save.promise);
+      const control = { value: 'admin' };
+      const changing = component['changeRole']({ target: control } as unknown as Event);
+      const saving = component['save']();
+      await loadNext(Promise.resolve(JANE));
+      control.value = 'viewer';
+      role.reject(new Error('refused'));
+      save.reject(new Error('refused'));
+      await Promise.all([changing, saving]);
+      expect(component['displayName']()).toBe('Jane Doe');
+      expect(control.value).toBe('viewer');
+      expect(component['error']()).toBeNull();
+    });
+  });
+
+  describe('a refused save, and leaving after a delete', () => {
+    const fieldCount = (): number => fixture.nativeElement.querySelectorAll('pc-input input').length;
+
+    function typeFirstName(value: string): void {
+      component['form'].first_name().value.set(value);
+      component['form'].first_name().markAsDirty();
+    }
+
+    // F1:ADM-5
+    it('keeps the form and its edits on screen after a refused save', async () => {
+      expect(fieldCount()).toBeGreaterThan(0);
+      mockUsersSvc.update.mockRejectedValue(new Error('Could not reach the server'));
+      typeFirstName('Jonathan');
+      expect(await component['save']()).toBe(false);
+      fixture.detectChanges();
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Could not reach the server');
+      expect(fieldCount()).toBeGreaterThan(0);
+      expect(component['payload']().first_name).toBe('Jonathan');
+      expect(component['form']().dirty()).toBe(true);
+
+      mockUsersSvc.update.mockResolvedValue({});
+      expect(await component['save']()).toBe(true);
+    });
+
+    // F1:ADM-5: the answer that follows a save can fail as well.
+    it('keeps the form on screen when the saved user cannot be read again', async () => {
+      mockUsersSvc.getById.mockRejectedValue(new Error('Could not reach the server'));
+      typeFirstName('Jonathan');
+      await component['save']();
+      fixture.detectChanges();
+      expect(mockUsersSvc.update).toHaveBeenCalledTimes(1);
+      expect(fieldCount()).toBeGreaterThan(0);
+    });
+
+    /** The questions asked by the route's leave check, which the router runs during `navigate`. */
+    async function questionsAfterDelete(): Promise<number> {
+      mockUsersSvc.delete.mockResolvedValue(true);
+      const choose = vi.fn().mockResolvedValue('discard');
+      mockDialogSvc.choose = choose;
+      mockRouter.navigate.mockImplementation(() => component.canDeactivate());
+      await component['deleteUser']();
+      expect(mockUsersSvc.delete).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/users']);
+      return choose.mock.calls.length;
+    }
+
+    // F1:ADM-12
+    it('asks nothing about unsaved edits of a user who was just deleted', async () => {
+      typeFirstName('Jonathan');
+      expect(await questionsAfterDelete()).toBe(0);
+    });
+
+    // The deleted user is not the one on screen any more, so these edits belong to someone else.
+    it('still asks about edits of another user who came on screen meanwhile', async () => {
+      mockUsersSvc.delete.mockImplementation(async () => {
+        mockUsersSvc.getById.mockResolvedValue(userDetail({ id: 'user-456', first_name: 'Jane' }));
+        fixture.componentRef.setInput('id', 'user-456');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component['detail']()?.id).toBe('user-456');
+        typeFirstName('Janet');
+        return true;
+      });
+      const choose = vi.fn().mockResolvedValue('discard');
+      mockDialogSvc.choose = choose;
+      mockRouter.navigate.mockImplementation(() => component.canDeactivate());
+      await component['deleteUser']();
+      expect(choose).toHaveBeenCalledTimes(1);
+    });
   });
 });

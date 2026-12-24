@@ -180,7 +180,12 @@ export class UsersPageComponent implements OnInit {
     parts.push(statusBits.join(', '));
     parts.push(`${this.adminCount()} admin${this.adminCount() === 1 ? '' : 's'}`);
     const usage = this.seatUsage();
-    if (usage) parts.push(`${usage.seatsUsed} of ${usage.seatLimit} seats on the ${this.planLabel()} plan`);
+    if (usage) {
+      const seats = Number.isFinite(usage.seatLimit)
+        ? `${usage.seatsUsed} of ${usage.seatLimit} seats`
+        : 'unlimited seats';
+      parts.push(`${seats} on the ${this.planLabel()} plan`);
+    }
     return parts.join(' · ');
   });
 

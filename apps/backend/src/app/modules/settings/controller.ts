@@ -5,13 +5,14 @@ import type { IAuthKeyPayload, ReauthProofType, SettingsEntryType } from '../../
 import { BaseController } from '../../lib/base.controller';
 import { sharedSendingAddressFor } from '../../lib/mail/shared-sending-domain';
 import {
-  type FromAddressPolicy,
   isSendableFromAddress,
-  toVerifiedDomains,
+  loadFromAddressPolicy,
   unsendableFromAddressMessage,
 } from '../../lib/mail/from-address-policy';
 import { assertReauthenticated } from '../auth/reauth';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
+import { WORKSPACE_CURRENCY_SETTING } from '../../lib/workspace-currency';
+import { assertGiftCurrencyMayChange } from '../donations/gift-currency';
 import {
   STRIPE_ACCOUNT_ID_KEY,
   STRIPE_ACCOUNT_STATUS_KEY,
@@ -82,8 +83,15 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     // tenant slug plus server config, neither of which the client can see, and it has to appear
     // alongside the verified addresses so the From picker can offer exactly what the save
     // validation and the send guard will accept. Null when the feature is off.
-    const tenant = await this.tenantRepo.findSlug(auth.tenant_id);
+    const tenant = await this.tenantRepo.findIdentity(auth.tenant_id);
     snapshot[PLATFORM_FROM_EMAIL_KEY] = sharedSendingAddressFor(tenant?.slug ?? null);
+
+    // Signup stores the name on the workspace and writes no setting. Public pages already fall back
+    // to it (publicOrgName), so the settings page must not show an empty box for the same name.
+    const storedName = snapshot['organization.name'];
+    if (tenant?.name && !(typeof storedName === 'string' && storedName.trim())) {
+      snapshot['organization.name'] = tenant.name;
+    }
 
     return snapshot;
   }
@@ -119,8 +127,9 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
         // DOMAIN. Accepting a verified Gmail here produced the worst possible shape: configured,
         // verified, and then refused at the moment of sending. Refuse it at the point of choice
         // instead, and name both real ways forward.
-        if (val && !isSendableFromAddress(val, await this.fromAddressPolicy(auth.tenant_id, snapshot))) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: unsendableFromAddressMessage(val) });
+        const policy = await loadFromAddressPolicy(this.getRepo().db, auth.tenant_id);
+        if (val && !isSendableFromAddress(val, policy)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: unsendableFromAddressMessage(val, policy) });
         }
       }
 
@@ -135,7 +144,11 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       }
     }
 
-    // 3. Turning off two-factor for the whole workspace needs the password or a passkey again. Last,
+    // 3. Gifts and the contribution limit are in the workspace currency, so it stays while there are gifts.
+    const currencyEntry = entries.find((entry) => entry.key === WORKSPACE_CURRENCY_SETTING);
+    if (currencyEntry) await assertGiftCurrencyMayChange(this.getRepo(), auth.tenant_id, currencyEntry.value);
+
+    // 4. Turning off two-factor for the whole workspace needs the password or a passkey again. Last,
     //    so that a save refused for another reason does not use up a passkey answer.
     await this.assertMayChangeMfaRequirement(auth, entries, reauth);
 
@@ -162,19 +175,6 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     const stored = await this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: MFA_REQUIRED_SETTING_KEY });
     if (stored?.value !== true) return;
     await assertReauthenticated(auth, 'turn-off-workspace-two-factor', reauth);
-  }
-
-  /**
-   * The tenant facts the shared From-address rule needs (`lib/mail/from-address-policy.ts`): its
-   * slug, which fixes its own address on the platform sending domain, and its verified-domain list.
-   * The domain list is taken from the snapshot the caller already loaded rather than re-queried.
-   */
-  private async fromAddressPolicy(tenant_id: string, snapshot: Record<string, unknown>): Promise<FromAddressPolicy> {
-    const tenant = await this.tenantRepo.findSlug(tenant_id);
-    return {
-      slug: tenant?.slug ?? null,
-      verifiedDomains: toVerifiedDomains(snapshot['communications.verified_domains']),
-    };
   }
 
   public getPhoneVerificationStatus(auth: IAuthKeyPayload) {

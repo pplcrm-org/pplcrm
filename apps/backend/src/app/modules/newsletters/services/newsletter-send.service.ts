@@ -1,7 +1,9 @@
 import type { IAuthKeyPayload, PreflightResult, RunPreflightType } from '../../../../../../../libs/common/src';
+import { hasUnfinishedRule } from '../../../../../../../libs/common/src';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
+import { readSegmentNames, shortName } from '../../../lib/newsletter-audience';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import {
   isSendableFromAddress,
@@ -17,6 +19,7 @@ import {
   resolveMergeSubstitutions,
 } from '../../../lib/mail/newsletter-render';
 import { countEmailableSubscribers } from '../../billing/subscriber-count';
+import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { assertNotDemoMode } from '../../demo/demo-guard';
 import { newsletterPreflight } from '../preflight.service';
 import {
@@ -29,6 +32,12 @@ import {
   sentEmailsSince,
   subscriberCapMessage,
 } from '../send-guards';
+import {
+  lostExclusionsMessage,
+  notPeopleListsMessage,
+  readTargetListIds,
+  unfinishedListsMessage,
+} from '../target-lists';
 import { NewsletterService } from './newsletter-service.base';
 import { markNewsletterImagesSent } from '../../../lib/newsletter-images';
 
@@ -47,6 +56,15 @@ export interface SendTestEmailInput {
   fromEmail?: string;
 }
 
+export interface SendNewsletterCallOptions {
+  /**
+   * Passed by the scheduled-newsletters cron only: send only while the newsletter is still scheduled
+   * for this time or earlier. The cron reads the due rows in one go and works through them, so a user
+   * may have cancelled or moved the schedule since. "Send now" and "Resume" send from other states.
+   */
+  onlyIfDueAt?: Date;
+}
+
 /** What the composer's Review step shows before send. `cap: null` = unlimited (enterprise). */
 export interface SendQuota {
   cap: number | null;
@@ -61,6 +79,8 @@ export interface SendQuota {
 }
 
 export class NewsletterSendService extends NewsletterService {
+  private readonly campaignsRepo = new CampaignsRepo();
+
   public async buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>): Promise<any> {
     let includeTags: string[] = [];
     let excludeTags: string[] = [];
@@ -135,18 +155,50 @@ export class NewsletterSendService extends NewsletterService {
     return new ListsController().refreshSmartPeopleLists(tenant_id, ids, userId);
   }
 
-  public async sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
+  public async sendNewsletter(
+    tenant_id: string,
+    id: string,
+    userId: string,
+    options: SendNewsletterCallOptions = {},
+  ): Promise<any> {
+    const { onlyIfDueAt } = options;
     // Sending is locked during the demo test drive (no plan yet, no sender identity).
     await assertNotDemoMode(this.getRepo().db, tenant_id);
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) {
       throw new NotFoundError('Newsletter not found');
     }
+    if (onlyIfDueAt) {
+      const sendDate = newsletter['send_date'];
+      const isDue = sendDate != null && new Date(sendDate as Date | string) <= onlyIfDueAt;
+      if (newsletter['status'] !== 'scheduled' || !isDue) {
+        throw new ConflictError('This newsletter is no longer due to be sent');
+      }
+    }
     if (newsletter['status'] === 'sent' || newsletter['status'] === 'queuing' || newsletter['status'] === 'sending') {
       throw new BadRequestError('Newsletter has already been sent or is currently sending');
     }
     if (newsletter['status'] === 'archived') {
       throw new BadRequestError('This newsletter is archived, so it cannot be sent');
+    }
+    const campaign = { tenant_id, campaign_id: String(newsletter['campaign_id']) };
+    await this.campaignsRepo.assertWritable(campaign);
+
+    // A newsletter paused partway goes on with the audience it started with.
+    if (newsletter['status'] !== 'paused') {
+      const notPeople = await this.getRepo().findTargetListsNotOfPeople({ tenant_id, newsletter_id: id });
+      if (notPeople.length > 0) {
+        throw new BadRequestError(notPeopleListsMessage(notPeople.map((list) => list.name)));
+      }
+      // A resend goes only to people who received the original.
+      if (newsletter['resend_of_id'] == null) {
+        const included = await this.getRepo().findIncludedSmartLists({ tenant_id, newsletter_id: id });
+        const unfinished = included.filter((list) => hasUnfinishedRule(list.definition));
+        if (unfinished.length > 0) {
+          throw new BadRequestError(unfinishedListsMessage(unfinished.map((list) => list.name)));
+        }
+      }
+      await this.assertExclusionsExist(tenant_id, newsletter);
     }
 
     const db = this.getRepo().db;
@@ -210,7 +262,7 @@ export class NewsletterSendService extends NewsletterService {
       if (!isSendableFromAddress(storedFromEmail, policy)) {
         throw new ForbiddenError(
           `${storedFromEmail} cannot be the From address for this newsletter. ` +
-            `${unsendableFromAddressMessage(storedFromEmail)} You can also clear the From address on this ` +
+            `${unsendableFromAddressMessage(storedFromEmail, policy)} You can also clear the From address on this ` +
             `newsletter to send from your workspace default instead.`,
         );
       }
@@ -224,6 +276,8 @@ export class NewsletterSendService extends NewsletterService {
     // transaction also upholds the outbox rule: a crash between them can't strand the newsletter in
     // `queuing` with no job to run it.
     const claimed = await db.transaction().execute(async (trx) => {
+      // Asked again, because the campaign may have been archived since the check above.
+      await this.campaignsRepo.holdWritable(campaign, trx);
       const row = await this.getRepo().claimForSending(
         {
           tenant_id,
@@ -233,6 +287,7 @@ export class NewsletterSendService extends NewsletterService {
           delivered_count: resumeDelivered,
           send_offset: resumeOffset,
           send_cursor: resumeCursor,
+          only_if_due_at: onlyIfDueAt,
         },
         trx,
       );
@@ -255,15 +310,41 @@ export class NewsletterSendService extends NewsletterService {
     });
 
     if (!claimed) {
-      // Another request claimed or archived it between our status read and the conditional update.
-      throw new ConflictError('Newsletter has already been sent, is currently sending or is archived');
+      // Another request claimed, archived or (for a scheduled send) rescheduled it between our status
+      // read and the conditional update.
+      throw new ConflictError(
+        onlyIfDueAt
+          ? 'This newsletter is no longer due to be sent'
+          : 'Newsletter has already been sent, is currently sending or is archived',
+      );
     }
 
     return claimed;
   }
 
+  /**
+   * Refuses to send a newsletter that excludes a tag, an issue or a list that no longer exists: the
+   * exclusion matches nobody, so the people it kept out would be mailed. Deletions are refused while a
+   * newsletter excludes something, but an older newsletter, or one saved from a tab that was open during
+   * a rename, can still hold such a name. A resend is not checked: it only goes to people the original
+   * was sent to, and that left them out.
+   */
+  private async assertExclusionsExist(tenant_id: string, newsletter: Record<string, unknown>): Promise<void> {
+    if (newsletter['resend_of_id'] != null) return;
+    // map_newsletters_lists loses the row of a deleted list; the target_lists column still has its id.
+    const listIds = readTargetListIds(newsletter['target_lists']).exclude.filter((id) => /^\d+$/.test(id));
+    const lost = await this.getRepo().findLostExclusions({
+      tenant_id,
+      names: [...new Set(readSegmentNames(newsletter['segments']).exclude)],
+      list_ids: [...new Set(listIds)],
+    });
+    if (lost.names.length + lost.list_ids.length > 0) {
+      throw new BadRequestError(lostExclusionsMessage(lost.names, lost.list_ids.length));
+    }
+  }
+
   /** Take a `scheduled` newsletter off the calendar: back to draft, send_date cleared. The
-   * scheduled-newsletters cron only fires rows still in `scheduled`, so this is the whole
+   * scheduled-newsletters cron only claims rows still `scheduled` and due, so this is the whole
    * cancellation — there is no queued job to hunt down. */
   public async cancelSchedule(tenant_id: string, id: string, userId: string): Promise<void> {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
@@ -328,10 +409,32 @@ export class NewsletterSendService extends NewsletterService {
     const previewQuery = await this.buildRecipientQuery(tenant_id, { ...original, resend_of_id: id });
     const previewCount = await this.getRepo().countDistinctRecipientEmails(previewQuery, null);
     if (Number(previewCount?.count || 0) === 0) {
+      // Older newsletters were sent before their recipients were saved. The current list is no
+      // substitute: it may hold people who never received the original.
+      const known = await this.getRepo().countKnownRecipients({ tenant_id, newsletter_id: id });
       throw new BadRequestError(
-        'Everyone who received this newsletter opened or clicked it. There is no one to resend to.',
+        known === 0 || known < Number(original['delivered_count'] ?? 0)
+          ? 'We no longer have the full list of who received this newsletter. ' +
+              'To write to the same audience again, duplicate it and send the copy.'
+          : 'Everyone who received this newsletter opened or clicked it, or can no longer be emailed. ' +
+              'There is no one to resend to.',
       );
     }
+    // Newsletters sent before lists of households were refused may still have one. Including it reached
+    // nobody, so the copy goes without it. Excluding it kept nobody out, which the sender must know.
+    const notPeople = await this.getRepo().findTargetListsNotOfPeople({ tenant_id, newsletter_id: id });
+    const excluded = notPeople.find((list) => list.mode === 'exclude');
+    if (excluded) {
+      throw new BadRequestError(
+        'This newsletter cannot be resent. Write a new one, and exclude a list of people. This one excludes ' +
+          `${shortName(excluded.name)}, a list of households. That kept nobody out, so a resend would reach those ` +
+          'people again.',
+      );
+    }
+    const notPeopleIds = new Set(notPeople.map((list) => String(list.id)));
+    const targets = (await this.getRepo().findTargetListModes({ tenant_id, newsletter_id: id })).filter(
+      (target) => !notPeopleIds.has(String(target.list_id)),
+    );
 
     const asJsonString = (v: unknown): string | null =>
       v == null ? null : typeof v === 'string' ? v : JSON.stringify(v);
@@ -351,7 +454,10 @@ export class NewsletterSendService extends NewsletterService {
       // The follow-up must come from the same sender the original did (null = workspace default).
       from_name: str(original['from_name']),
       from_email: str(original['from_email']),
-      target_lists: asJsonString(original['target_lists']),
+      target_lists: JSON.stringify({
+        include: targets.filter((t) => t.mode === 'include').map((t) => String(t.list_id)),
+        exclude: targets.filter((t) => t.mode === 'exclude').map((t) => String(t.list_id)),
+      }),
       segments: asJsonString(original['segments']),
       createdby_id: userId,
       updatedby_id: userId,
@@ -469,7 +575,7 @@ export class NewsletterSendService extends NewsletterService {
       const policy = await loadFromAddressPolicy(db, tenant_id);
       if (!isSendableFromAddress(requestedFrom, policy)) {
         throw new ForbiddenError(
-          `${input.fromEmail} cannot be the From address. ${unsendableFromAddressMessage(requestedFrom)}`,
+          `${input.fromEmail} cannot be the From address. ${unsendableFromAddressMessage(requestedFrom, policy)}`,
         );
       }
     }
@@ -484,7 +590,9 @@ export class NewsletterSendService extends NewsletterService {
     // block-JSON stripped, relative images made absolute, merge tokens resolved (to their fallbacks
     // here, since a test address carries no person record).
     const html = renderNewsletterHtml(input.html, { baseUrl: env.appUrl, previewText: null });
-    const mergeTokens = extractMergeTokens(input.subject, html, input.text);
+    // The same multipart guarantee as the real send: derive the text part when none was written.
+    const text = input.text || htmlToPlainText(html);
+    const mergeTokens = extractMergeTokens(input.subject, html, text);
     const substitutions = mergeTokens.length ? resolveMergeSubstitutions(mergeTokens, { email: input.to }) : undefined;
 
     const mailSvc = new NewsletterEmailService();
@@ -495,8 +603,7 @@ export class NewsletterSendService extends NewsletterService {
       recipients: [{ email: input.to, substitutions }],
       subject: markTextTokens(input.subject),
       html,
-      // Same multipart guarantee as the real send: derive the text part when none was written.
-      text: markTextTokens(input.text || htmlToPlainText(html)),
+      text: markTextTokens(text),
       sendgridApiKey,
       subuserUsername,
     });

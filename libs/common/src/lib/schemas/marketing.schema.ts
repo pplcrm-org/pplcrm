@@ -15,8 +15,10 @@ export const MarketingEmailObj = z.object({
   subject: z.string().nullable().optional(),
   preview_text: z.string().nullable().optional(),
   audience_description: z.string().nullable().optional(),
-  target_lists: z.string().nullable().optional(),
-  segments: z.string().nullable().optional(),
+  /** Saved as JSON text, but read back as an object ({ include, exclude }); older rows hold other shapes. */
+  target_lists: z.unknown(),
+  /** The included and excluded tag and issue names, stored like `target_lists`. */
+  segments: z.unknown(),
   total_recipients: z.number().int().nonnegative(),
   /** How many of total_recipients an unfinished send has passed; null once it is finished. */
   send_offset: z.number().int().nonnegative().nullable().optional(),
@@ -28,7 +30,6 @@ export const MarketingEmailObj = z.object({
   unique_clicks: z.number().int().nonnegative(),
   unsubscribe_count: z.number().int().nonnegative(),
   spam_complaint_count: z.number().int().nonnegative(),
-  reply_count: z.number().int().nonnegative(),
   send_date: z.coerce.date().nullable(),
   last_engagement_at: z.coerce.date().nullable().optional(),
   summary: z.string().nullable().optional(),
@@ -72,8 +73,8 @@ export const AddMarketingEmailObj = z.object({
   /** The composer's audience estimate at save time; the send job overwrites it with the real count. */
   total_recipients: z.number().int().nonnegative().default(0).optional(),
   // Delivery and engagement statistics (delivered_count, bounce_count, open_rate, click_rate,
-  // unique_opens, unique_clicks, unsubscribe_count, spam_complaint_count, reply_count,
-  // last_engagement_at, top_links) are deliberately absent: only the send job and the provider
+  // unique_opens, unique_clicks, unsubscribe_count, spam_complaint_count, last_engagement_at,
+  // top_links) are deliberately absent: only the send job and the provider
   // webhook write them. A client that sends them has them dropped by z.object's key stripping.
   send_date: z.coerce.date().nullable().optional(),
   summary: z.string().nullable().optional(),
@@ -151,6 +152,7 @@ export const NewsletterReportObj = z.object({
   /** Hourly opens/clicks buckets from raw events (empty once events are pruned). */
   timeline: z.array(
     z.object({
+      /** Start of the hour in UTC, as ISO text. */
       time: z.string(),
       opens: z.number().int().nonnegative(),
       clicks: z.number().int().nonnegative(),

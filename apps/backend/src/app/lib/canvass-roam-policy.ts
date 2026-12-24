@@ -19,8 +19,8 @@ const CAMPAIGN: CanvassRoamPolicy = 'campaign';
 /**
  * The workspace roam policy.
  *
- * Defaults to `campaign`, unlike `volunteer_links_expire` next door which defaults to the
- * restrictive option. The reasoning is different: link expiry limits a *bearer credential*
+ * Defaults to `campaign`, while turf links always expire (volunteer-link-policy.ts). The
+ * reasoning is different: link expiry limits a *bearer credential*
  * that may sit in someone's SMS history forever, whereas roaming is bounded by an admin's
  * explicit approval of a named person and by their campaign. Approval is the trust
  * decision; which turf they walk is planning.

@@ -69,8 +69,25 @@ export class DonationsSettingsComponent implements OnInit {
     void this.state.loadOnInit();
   }
 
+  /** The browser would resolve the link's `#` address against `<base href="/">` and leave this page. */
+  protected showResidencyCard(event: Event): void {
+    event.preventDefault();
+    const card = document.getElementById('residency-restrictions-card');
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView();
+  }
+
   protected reset(): void {
     this.state.reset();
+  }
+
+  /** Read by the settings page before it lets the user leave. */
+  public hasUnsavedChanges(): boolean {
+    return this.state.hasUnsavedChanges();
+  }
+
+  public discardChanges(): void {
+    this.state.discardChanges();
   }
 
   protected save(): Promise<void> {

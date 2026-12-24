@@ -1124,6 +1124,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'owner',
     daysAgo: 4,
+    replied: { by: 'u-pastor', daysAgo: 3 },
     body_html:
       '<p>I have asked everyone I can ask without it being awkward. Still two short for September.</p>' +
       '<p>Could it go in the newsletter with a proper ask rather than a line at the bottom? People say yes to a ' +
@@ -1137,6 +1138,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'closed',
     assignTo: 'owner',
     daysAgo: 7,
+    replied: { by: 'owner', daysAgo: 6 },
     body_html:
       '<p>June and I have been through it. One month of rent, and they have not asked before.</p>' +
       '<p>The fund can carry it without touching the reserve. We would like to say yes at Tuesday’s meeting unless ' +
@@ -1219,6 +1221,8 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-care',
     daysAgo: 2,
+    replied: { by: 'u-care', daysAgo: 1 },
+    forwarded: { by: 'u-care', daysAgo: 1 },
     attachments: ['meal-train-rota'],
     body_html:
       '<p>Wednesday and Sunday are open and I have run out of people I can ask twice. Rota attached.</p>' +
@@ -1245,6 +1249,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-pastor',
     daysAgo: 3,
+    forwarded: { by: 'u-pastor', daysAgo: 2 },
     body_html:
       '<p>Twenty-six last week in a room that seats eighteen comfortably. Nobody has complained, which is the only reason I have not raised it before.</p>' +
       '<p>Either we move to the hall or we split into two evenings. I would rather split, but that needs another adult.</p>' +
@@ -1305,7 +1310,58 @@ const EMAILS: DemoEmailDef[] = [
       '<p>Either is fine. A one-line reply settles it.</p><p>Gordon</p>',
   },
 
+  {
+    folder: 'sent',
+    person: 'june-benning',
+    subject: 'Re: Martha’s meals — two gaps next week',
+    preview_text: 'I will take Wednesday, and I am asking Lise about Sunday —',
+    status: 'open',
+    assignTo: 'u-care',
+    daysAgo: 1,
+    body_html:
+      '<p>June,</p><p>I will take Wednesday, and I will stay and eat with her. I am asking Lise about Sunday.</p>' +
+      '<p>Naomi</p>',
+  },
+
+  // Passed on to someone else. The original carries the `forwarded` marker for it.
+  {
+    folder: 'sent',
+    person: 'lise-doucette',
+    subject: 'Fwd: Martha’s meals — two gaps next week',
+    preview_text: 'Could you take Sunday? It is the company more than the food —',
+    status: 'open',
+    assignTo: 'u-care',
+    daysAgo: 1,
+    body_html:
+      '<p>Lise,</p><p>Could you take Sunday for Martha? June’s note is below.</p><p>Naomi</p>' +
+      '<blockquote><p>It is the company more than the food, and she eats better when someone sits down.</p><p>June</p></blockquote>',
+  },
+  {
+    folder: 'sent',
+    person: 'joseph-kimani',
+    subject: 'Fwd: Friday youth — we are over the room',
+    preview_text: 'Is the hall free on Fridays, or does the cooking team need it? —',
+    status: 'open',
+    assignTo: 'u-pastor',
+    daysAgo: 2,
+    body_html:
+      '<p>Joseph,</p><p>Is the hall free on Fridays, or does the cooking team need it? David’s note is below.</p><p>Rachel</p>' +
+      '<blockquote><p>Either we move to the hall or we split into two evenings.</p><p>David</p></blockquote>',
+  },
+
   // Finished.
+  {
+    folder: 'sent',
+    person: 'harold-benning',
+    subject: 'Re: Benevolence — the Nwosu request',
+    preview_text: 'No reason not to. Please take it to the meeting on Tuesday —',
+    status: 'closed',
+    assignTo: 'owner',
+    daysAgo: 6,
+    body_html:
+      '<p>Harold,</p><p>I see no reason not to. Please take it to the meeting on Tuesday with my support.</p>' +
+      '<p>Thank you both for going through it so carefully.</p>',
+  },
   {
     folder: 'inbox',
     person: 'martha-sinclair',

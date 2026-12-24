@@ -3,12 +3,11 @@ import type { Transaction } from 'kysely';
 
 import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { ConflictError } from '../../../errors/app-errors';
+import { BadRequestError, ConflictError } from '../../../errors/app-errors';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../../lib/import-rows';
 import { backfillMissingSlugs } from '../../../lib/slug';
 import { backfillPersonPublicIds } from '../../../lib/person-public-id';
 import { resolveCampaignPin } from '../../../lib/campaign-pin';
-import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { logger } from '../../../logger';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -34,12 +33,15 @@ import {
   createMissingHouseholds,
   fillBlankFieldsOfMatchedPersons,
   findExistingHouseholdsByAddress,
+  findMergesThatAddAnAddress,
   insertPersons,
   insertPersonTagMaps,
   queueAutomationTriggers,
   resolveBlankHousehold,
   resolveCompanies,
+  rowsThatUseTheirCompany,
   splitByExistingEmail,
+  stillExisting,
   writeElectoralAreas,
 } from './persons-import.writes';
 
@@ -82,6 +84,8 @@ export interface PersonsUploadImportInput {
   tags?: string[];
   duplicate_decision?: 'merge' | 'skip' | 'import_new';
   list_name?: string;
+  /** The campaign the import is for; the caller's own, or the office context, when absent (Campaigns §15). */
+  campaign_id?: string;
 }
 
 export class PersonsImportService extends PersonsServiceBase {
@@ -90,8 +94,13 @@ export class PersonsImportService extends PersonsServiceBase {
    * `import_csv` job — the file is already in blob storage, so nothing row-shaped happens here.
    */
   private async importFromUpload(input: PersonsUploadImportInput, auth: IAuthKeyPayload) {
-    // An Editor's import belongs to the campaign they work in, so the list it creates is one they can open.
-    const campaign_id = pinnedCampaignId() ?? ((await this.currentCampaign.getCurrentCampaignId(auth)) as string);
+    // An import belongs to the campaign the user works in, so the list it creates is one they can open.
+    // An Admin works in the campaign selected in the browser, which the request names.
+    const campaign_id = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: input.campaign_id,
+    });
+    await this.assertListNameUsable(auth.tenant_id, campaign_id, input.list_name);
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
     const autoTag = `Imported-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -124,6 +133,26 @@ export class PersonsImportService extends PersonsServiceBase {
       campaign_id,
       status: 'pending',
     };
+  }
+
+  /**
+   * Refuses a list name that a smart list or a household list of the campaign already has. Imported
+   * people cannot be added to either, and a second list cannot take the name.
+   */
+  private async assertListNameUsable(
+    tenant_id: string,
+    campaign_id: string,
+    listName: string | undefined,
+  ): Promise<void> {
+    const name = listName?.trim();
+    if (!name || !campaign_id) return;
+    const sameName = await this.listsRepo.findByNameInCampaign({ tenant_id, campaign_id, name });
+    const taken = sameName[0];
+    if (!taken || sameName.some((list) => list.object === 'people' && !list.is_dynamic)) return;
+    const kind = taken.object === 'people' ? 'smart list' : 'household list';
+    throw new BadRequestError(
+      `"${taken.name}" is already the name of a ${kind}, and imported people cannot be added to it. Choose another list name.`,
+    );
   }
 
   /**
@@ -390,7 +419,7 @@ export class PersonsImportService extends PersonsServiceBase {
       skipReasons.push(...outcome.chunkSkipReasons);
       if (outcome.blankHouseholdId) run.cachedBlankHouseholdId = outcome.blankHouseholdId;
       for (const [lowerName, companyId] of outcome.companyIdByName) companyIdByName.set(lowerName, companyId);
-      if (!run.autoTagId && outcome.autoTagId) run.autoTagId = outcome.autoTagId;
+      if (outcome.autoTagId) run.autoTagId = outcome.autoTagId;
       if (outcome.staticListId) run.staticListId = outcome.staticListId;
       return true;
     } catch (err: unknown) {
@@ -438,23 +467,49 @@ export class PersonsImportService extends PersonsServiceBase {
     const tally: ChunkTally = { householdsCreatedDelta: 0, skippedDelta: 0, chunkSkipReasons: [] };
     const { chunkSkipReasons } = tally;
 
-    localBlankHouseholdId = await resolveBlankHousehold(trx, ctx, validEntries, localBlankHouseholdId, tally);
-    const fpCache = await findExistingHouseholdsByAddress(trx, ctx, validEntries);
-    await createMissingHouseholds(trx, ctx, validEntries, fpCache, tally);
-    await writeElectoralAreas(trx, ctx, validEntries, fpCache);
+    // Decide what happens to each row before creating anything for it, so a skipped row leaves no
+    // empty household, company or tag behind.
+    const { mergeEntries, insertEntries } = await splitByExistingEmail(trx, ctx, validEntries, skipReasons, tally);
+    const attemptEntries = dropWithinFileDuplicates(insertEntries, skipReasons, tally);
+    const keptEntries = [...attemptEntries, ...mergeEntries.map((m) => m.entry)];
+    const moves = await findMergesThatAddAnAddress(trx, ctx, mergeEntries);
 
-    const localCompanyIdByName = await resolveCompanies(trx, ctx, validEntries, run.companyIdByName);
-    const companyIdFor = (entry: (typeof validEntries)[number]): string | null => {
+    localBlankHouseholdId = await resolveBlankHousehold(trx, ctx, attemptEntries, localBlankHouseholdId, tally);
+    const householdIdByKey = await findExistingHouseholdsByAddress(trx, ctx, validEntries);
+    const housedEntries = [...attemptEntries, ...[...moves.values()].map((m) => m.entry)];
+    await createMissingHouseholds(trx, ctx, housedEntries, householdIdByKey, tally);
+    // Every row, skipped ones included: an area is a fact about an address already on file.
+    await writeElectoralAreas(trx, ctx, validEntries, householdIdByKey);
+
+    const localCompanyIdByName = await resolveCompanies(
+      trx,
+      ctx,
+      rowsThatUseTheirCompany(attemptEntries, mergeEntries),
+      run.companyIdByName,
+    );
+    const companyIdFor = (entry: ValidEntry): string | null => {
       const name = entry.sanitized.company;
       return name ? (localCompanyIdByName.get(name.toLowerCase()) ?? null) : null;
     };
 
-    const { mergeEntries, insertEntries } = await splitByExistingEmail(trx, ctx, validEntries, skipReasons, tally);
-    const attemptEntries = dropWithinFileDuplicates(insertEntries, skipReasons, tally);
-    const insertedPersons = await insertPersons(trx, ctx, attemptEntries, localBlankHouseholdId, fpCache, companyIdFor);
-    const mergedPersonIds = await fillBlankFieldsOfMatchedPersons(trx, ctx, mergeEntries, companyIdFor);
+    const insertedPersons = await insertPersons(
+      trx,
+      ctx,
+      attemptEntries,
+      localBlankHouseholdId,
+      householdIdByKey,
+      companyIdFor,
+    );
+    const mergedPersonIds = await fillBlankFieldsOfMatchedPersons(
+      trx,
+      ctx,
+      mergeEntries,
+      companyIdFor,
+      moves,
+      householdIdByKey,
+    );
 
-    const tagged = await this.upsertChunkTags(trx, ctx, validEntries, localAutoTagId);
+    const tagged = await this.upsertChunkTags(trx, ctx, keptEntries, localAutoTagId);
     const { tagRecords } = tagged;
     localAutoTagId = tagged.localAutoTagId;
     const personTags = pairPersonsWithTags({
@@ -532,13 +587,14 @@ export class PersonsImportService extends PersonsServiceBase {
 
   /**
    * Chunk step 4. Finds or creates each tag the chunk uses, once per distinct name. Returns the tag
-   * records and the import's own tag id, which is `knownAutoTagId` unless that was empty and this
-   * chunk resolved the tag. Must run inside the chunk's transaction.
+   * records and the import's own tag id. That id is read again for each chunk, because staff can
+   * delete the tag between two chunks; `knownAutoTagId` is the answer only when the import has no tag
+   * of its own. Must run inside the chunk's transaction.
    */
   private async upsertChunkTags(
     trx: Transaction<Models>,
     ctx: PersonsImportContext,
-    validEntries: ValidEntry[],
+    keptEntries: ValidEntry[],
     knownAutoTagId: string | null,
   ): Promise<{ tagRecords: TagRecord[]; localAutoTagId: string | null }> {
     const { tenant_id, user_id, tags, autoTag } = ctx;
@@ -547,7 +603,7 @@ export class PersonsImportService extends PersonsServiceBase {
     // the batch-level tags plus every name from a mapped Tags column,
     // deduplicated case-insensitively (first casing wins).
     const uniqueTagNames = new Map<string, string>(); // lower(name) -> original casing
-    for (const name of [...tags, ...validEntries.flatMap((e) => e.sanitized.tags)]) {
+    for (const name of [...tags, ...keptEntries.flatMap((e) => e.sanitized.tags)]) {
       if (!uniqueTagNames.has(name.toLowerCase())) uniqueTagNames.set(name.toLowerCase(), name);
     }
     const tagIdByLowerName = new Map<string, string>();
@@ -560,7 +616,7 @@ export class PersonsImportService extends PersonsServiceBase {
         updatedby_id: user_id,
       } as OperationDataType<'tags', 'insert'>;
       const tag = await this.tagsRepo.addOrGet({ row, onConflictColumn: 'name' }, trx);
-      if (name === autoTag && tag?.id != null && !localAutoTagId) localAutoTagId = String(tag.id);
+      if (name === autoTag && tag?.id != null) localAutoTagId = String(tag.id);
       if (tag?.id) {
         tagRecords.push({ name, id: String(tag.id) });
         tagIdByLowerName.set(name.toLowerCase(), String(tag.id));
@@ -584,7 +640,7 @@ export class PersonsImportService extends PersonsServiceBase {
     const advanced = await this.importsRepo.db
       .updateTable('data_imports')
       .set({
-        tag_id: run.autoTagId,
+        // Not tag_id: a committed chunk has stored it, and the tag may have been deleted since.
         inserted_count: results.inserted,
         error_count: results.errors,
         skipped_count: skippedBase + results.skipped,
@@ -694,7 +750,8 @@ export class PersonsImportService extends PersonsServiceBase {
 
   /**
    * Find-or-create a static people list by exact, case-insensitive name and add the given person
-   * ids to it (spec §17 "add everyone to a static list"). Called once per committed import chunk,
+   * ids to it (spec §17 "add everyone to a static list"). The list of the campaign a new one would
+   * be created in is preferred over another campaign's. Called once per committed import chunk,
    * inside that chunk's transaction, so a crash can never lose a committed chunk's memberships
    * and a rolled-back chunk leaves no list behind. Returns the list id so the caller can cache it
    * across chunks (`knownListId` skips the find-or-create on every chunk after the first).
@@ -711,7 +768,9 @@ export class PersonsImportService extends PersonsServiceBase {
     const trimmedName = listName.trim();
     if (!trimmedName) return null;
 
-    let listId = knownListId ?? undefined;
+    // Staff can delete the list between two chunks. It is then found by name or made again.
+    const listExists = knownListId && (await stillExisting(trx, 'lists', tenant_id, [knownListId])).has(knownListId);
+    let listId = listExists ? knownListId : undefined;
     let listCampaignId = campaign_id;
     if (!listId) {
       // Campaigns §15 — this runs in the import job, where no campaign is bound to the context, so ask
@@ -733,7 +792,11 @@ export class PersonsImportService extends PersonsServiceBase {
         .where('tenant_id', '=', tenant_id)
         .where(sql`lower(name)`, '=', trimmedName.toLowerCase())
         .where('object', '=', 'people')
+        .where('is_dynamic', '=', false)
         .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
+        .$if(!!listCampaignId, (qb) => qb.orderBy(sql`campaign_id = ${listCampaignId}`, 'desc'))
+        .orderBy('id')
+        .limit(1)
         .executeTakeFirst();
       if (existingList?.id != null) listId = String(existingList.id);
     }
@@ -743,24 +806,40 @@ export class PersonsImportService extends PersonsServiceBase {
       // a new list can only be created when the import runs under a campaign. Without one the
       // members can still join an existing list found by name above.
       if (!listCampaignId) return null;
-      const created = await this.listsRepo.add(
-        {
-          row: {
-            tenant_id,
-            campaign_id: listCampaignId,
-            name: trimmedName,
-            description: `Created by the CSV import wizard on ${new Date().toLocaleDateString()}.`,
-            object: 'people',
-            is_dynamic: false,
-            definition: null,
-            status: 'idle',
-            createdby_id: user_id,
-            updatedby_id: user_id,
-          } as OperationDataType<'lists', 'insert'>,
-        },
-        trx,
-      );
-      if (created?.id != null) listId = String(created.id);
+      // The request refuses a name that a smart list or a household list has, but one may have
+      // taken it since. The unique (tenant, campaign, name) index would then fail every chunk, so
+      // use the next free name, or the static list an earlier run already made under it.
+      let name = trimmedName;
+      for (let attempt = 1; ; attempt++) {
+        const sameName = await this.listsRepo.findByNameInCampaign(
+          { tenant_id, campaign_id: listCampaignId, name },
+          trx,
+        );
+        const usable = sameName.find((list) => list.object === 'people' && !list.is_dynamic);
+        if (usable) listId = String(usable.id);
+        if (usable || sameName.length === 0) break;
+        name = attempt === 1 ? `${trimmedName} (import)` : `${trimmedName} (import ${attempt})`;
+      }
+      if (!listId) {
+        const created = await this.listsRepo.add(
+          {
+            row: {
+              tenant_id,
+              campaign_id: listCampaignId,
+              name,
+              description: `Created by the CSV import wizard on ${new Date().toLocaleDateString()}.`,
+              object: 'people',
+              is_dynamic: false,
+              definition: null,
+              status: 'idle',
+              createdby_id: user_id,
+              updatedby_id: user_id,
+            } as OperationDataType<'lists', 'insert'>,
+          },
+          trx,
+        );
+        if (created?.id != null) listId = String(created.id);
+      }
     }
     if (!listId) return null;
 

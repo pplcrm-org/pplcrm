@@ -5,17 +5,17 @@
   entityRoute="households"
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
+  [loadFailed]="loadFailed()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
   [sweepSentence]="sweepSentence()"
   (next)="nextPage()"
   (prev)="prevPage()"
+  (retry)="loadDuplicates()"
 >
-  @for (group of groups(); track group; let gIdx = $index) {
-  <div
-    class="card bg-base-100 border border-base-300 shadow-xl overflow-hidden hover:border-primary/30 transition-all duration-200"
-  >
+  @for (group of groups(); track group.groupKey; let gIdx = $index) {
+  <div class="card pc-panel overflow-hidden">
     <div class="bg-base-200/50 px-6 py-4 border-b border-base-300 flex justify-between items-center">
       <div class="flex items-center gap-2">
         <span class="badge badge-warning badge-sm">Warning</span>

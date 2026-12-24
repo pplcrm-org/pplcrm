@@ -148,7 +148,17 @@ export class DataGridActionsService {
 
     // --- "Displayed rows" path: synchronous, in-memory, direct download ---
     if (!deps.getTableForExport) return;
+    this.downloadTable({ ...deps, getTableForExport: deps.getTableForExport });
+  }
 
+  /** Writes rows the browser already holds to a file, and records it in the Exports history. */
+  public downloadTable(deps: {
+    alertSvc: AlertService;
+    config: DataGridConfig;
+    getTableForExport: () => GridExportTable;
+    logInstantExport?: (rowCount: number) => void;
+  }): void {
+    const { messages } = deps.config;
     try {
       const { columns, rows } = deps.getTableForExport();
       if (!rows.length) {

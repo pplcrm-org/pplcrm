@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { sql } from 'kysely';
+import { MERGE_FILLED_FIELDS } from './persons-merge.repo';
 import { PersonsRepo } from './persons.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { CompaniesRepo } from '../../companies/repositories/companies.repo';
@@ -345,6 +347,28 @@ describe('PersonsRepo Integration', () => {
     expect(addressGroup.persons.map((p: any) => p.id)).toContain(p4.id);
   });
 
+  // C2:ADMIN-4: the merge page can only warn about the values it is given.
+  it('sends every value that a merge would delete with each possible duplicate', async () => {
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    const company = await db
+      .insertInto('companies')
+      .values({ ...audit, name: 'Acme' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const person = { ...audit, campaign_id: campaignId, household_id: householdId, first_name: 'Mia', last_name: 'O' };
+    await repo.add({ row: { ...person, email2: 'mia.work@example.com', notes: 'n', company_id: company.id } });
+    await repo.add({ row: { ...person, linkedin: 'in/mia' } });
+    await new DuplicateMaintenanceService().recomputeAllDuplicates(tenantId);
+
+    const { groups } = await repo.getPotentialDuplicates(tenantId);
+    const persons = (groups as { persons: Record<string, unknown>[] }[])[0]?.persons ?? [];
+
+    expect(persons).toHaveLength(2);
+    for (const field of MERGE_FILLED_FIELDS) expect(persons[0]).toHaveProperty(field);
+    expect(persons.find((p) => p['email2'] === 'mia.work@example.com')).toMatchObject({ company_name: 'Acme' });
+    expect(persons.find((p) => p['linkedin'] === 'in/mia')).toMatchObject({ company_name: null });
+  });
+
   it('should transactionally merge source person into target person', async () => {
     const target = await repo.add({
       row: {
@@ -416,6 +440,71 @@ describe('PersonsRepo Integration', () => {
 
     const checkSource = await repo.getOneBy('id', { tenant_id: tenantId, value: source.id });
     expect(checkSource).toBeUndefined();
+  });
+
+  describe('the profile fields a merge fills in', () => {
+    const DECEASED_AT = new Date('2026-03-04T00:00:00.000Z');
+
+    async function mergeProfiles(target: object, source: object): Promise<Record<string, unknown>> {
+      const base = {
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        household_id: householdId,
+        first_name: 'Same',
+        last_name: 'Person',
+        createdby_id: userId,
+        updatedby_id: userId,
+      };
+      const kept = await repo.add({ row: { ...base, ...target } });
+      const removed = await repo.add({ row: { ...base, ...source } });
+      await repo.mergePersons({ tenant_id: tenantId, target_id: kept.id, source_id: removed.id, user_id: userId });
+      return db
+        .selectFrom('persons')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', kept.id)
+        .executeTakeFirstOrThrow();
+    }
+
+    it('takes every blank profile field from the removed record', async () => {
+      const profile = {
+        volunteer_status: 'active',
+        staff_status: 'former',
+        deceased_at: DECEASED_AT,
+        senior: true,
+        linkedin: 'https://linkedin.com/in/same',
+        twitter: '@same',
+        facebook: 'same.person',
+        instagram: 'same_person',
+        assigned_to: userId,
+        preferred_contact: 'phone',
+      };
+      expect(await mergeProfiles({}, profile)).toMatchObject(profile);
+    });
+
+    it('keeps the kept record’s own values, including an explicit "not a senior"', async () => {
+      const merged = await mergeProfiles(
+        { volunteer_status: 'inactive', senior: false },
+        { volunteer_status: 'active', senior: true },
+      );
+      expect(merged).toMatchObject({ volunteer_status: 'inactive', senior: false });
+    });
+
+    it('knows every column of the persons table', async () => {
+      // Columns a merge does not simply fill in, and why.
+      const notFilledIn = [
+        // Identity and bookkeeping of the kept row.
+        ...['id', 'tenant_id', 'public_id', 'slug', 'created_at', 'createdby_id', 'updated_at', 'updatedby_id'],
+        // Where the kept row was first captured, and the import that created it.
+        ...['campaign_id', 'file_id'],
+        // Carried over by rules of their own.
+        ...['household_id', 'do_not_contact', 'do_not_contact_channels'],
+      ];
+      const { rows } = await sql<{ column_name: string }>`
+        SELECT column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'persons'`.execute(db);
+      expect(rows.map((row) => row.column_name).sort()).toEqual([...MERGE_FILLED_FIELDS, ...notFilledIn].sort());
+    });
   });
 
   // Regression: the email is copied while the source row still exists inside the merge

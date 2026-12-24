@@ -53,16 +53,16 @@ export function quickActionsFor(mode: TurfMode): { id: QuickActionId; label: str
 
 /**
  * Quick actions live on doors still owed a visit; a DNC door records nothing at all.
- * A delivery row keys off its delivery state instead — DNC does not bar it, because
- * the household asked for what is being dropped off.
+ * A delivery row keys off its delivery state too. Its door is do-not-contact only when the
+ * whole household asked for that, which is a later wish than the request being delivered.
  */
 export function showQuickActionsFor(mode: TurfMode, h: CompanionHousehold): boolean {
-  if (mode === 'delivery') return h.delivery_status === 'pending';
+  if (mode === 'delivery') return h.delivery_status === 'pending' && !h.dnc;
   return !h.dnc && !isAttempted(h);
 }
 
 /**
- * Perform a row's one-tap outcome, with the confirmation toast. Actions that need more
+ * Perform a row's one-tap outcome, with the confirmation toast when it was recorded. Actions that need more
  * from the volunteer (whose ballot, why undeliverable) open the door screen instead of
  * guessing — the store's view signal is the navigation.
  */
@@ -81,8 +81,7 @@ export function performQuickAction(
       store.view.set({ kind: 'household', household_id: h.id });
       return;
     case 'not_home':
-      store.doorOutcome(h.id, 'no_answer');
-      alerts.showSuccess('Marked "Nobody home"');
+      if (store.doorOutcome(h.id, 'no_answer')) alerts.showSuccess('Marked "Nobody home"');
       return;
     case 'supporter':
       quickStance(store, alerts, h, 'supporter', 'supporter');
@@ -95,7 +94,7 @@ export function performQuickAction(
       return;
     case 'reminded': {
       const target = quickTargetId(h);
-      store.quickSurvey(h.id, target, 'supporter');
+      if (!store.quickSurvey(h.id, target, 'supporter')) return;
       alerts.showSuccess(target ? `Reminded ${targetName(h, target)} to vote` : 'Reminded the household to vote');
       return;
     }
@@ -108,8 +107,7 @@ export function performQuickAction(
         store.view.set({ kind: 'household', household_id: h.id });
         return;
       }
-      store.quickSurvey(h.id, target, 'already_voted');
-      alerts.showSuccess('Marked "Already voted"');
+      if (store.quickSurvey(h.id, target, 'already_voted')) alerts.showSuccess('Marked "Already voted"');
       return;
     }
     default: {
@@ -134,7 +132,7 @@ function quickStance(
   word: string,
 ): void {
   const target = quickTargetId(h);
-  store.quickSurvey(h.id, target, support);
+  if (!store.quickSurvey(h.id, target, support)) return;
   alerts.showSuccess(
     target
       ? `Marked ${targetName(h, target)} ${word}`

@@ -13,6 +13,7 @@ import { hashToken } from '../../../lib/token-hash';
 import { logger } from '../../../logger';
 import { assertPlanSelected } from '../../demo/demo-guard';
 import { phoneVerificationRequired } from '../../newsletters/send-guards';
+import { lockDomainList } from '../sending-domain-claims';
 import { SettingsService } from './settings-service.base';
 import {
   sweepVerificationThrottles,
@@ -22,6 +23,7 @@ import {
 
 const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
 const PHONE_CODE_MAX_ATTEMPTS = 5;
+const VERIFIED_EMAILS_KEY = 'communications.verified_emails';
 
 /** Sender verification: the sending phone (SMS code) and single sender email addresses. */
 export class SenderVerificationService extends SettingsService {
@@ -216,28 +218,28 @@ export class SenderVerificationService extends SettingsService {
       const tenantId = String(payload.tenant_id);
       const email = String(payload.email).toLowerCase().trim();
 
-      const row = await this.getRepo().getByKey({
-        tenant_id: tenantId,
-        key: 'communications.verified_emails',
-      });
+      const tenant = await this.tenantRepo.findAdminId(tenantId);
+      const adminId = tenant?.admin_id ? String(tenant.admin_id) : '1';
 
-      let currentList: string[] = [];
-      if (row && Array.isArray(row.value)) {
-        currentList = row.value.map((e) => String(e).toLowerCase().trim());
-      }
+      await this.getRepo()
+        .transaction()
+        .execute(async (trx) => {
+          // The list is one setting, so it must not change between the read and the write. This is the
+          // lock that removing a sending domain also takes before it changes this list.
+          await lockDomainList(trx, tenantId);
+          const [row] = await this.getRepo().findByKeys(tenantId, [VERIFIED_EMAILS_KEY], trx);
+          const currentList = Array.isArray(row?.value) ? row.value.map((e) => String(e).toLowerCase().trim()) : [];
+          if (currentList.includes(email)) return;
 
-      if (!currentList.includes(email)) {
-        currentList.push(email);
-
-        const tenant = await this.tenantRepo.findAdminId(tenantId);
-        const adminId = tenant?.admin_id ? String(tenant.admin_id) : '1';
-
-        await this.getRepo().upsertMany({
-          tenant_id: tenantId,
-          user_id: adminId,
-          entries: [{ key: 'communications.verified_emails', value: currentList }],
+          await this.getRepo().upsertMany(
+            {
+              tenant_id: tenantId,
+              user_id: adminId,
+              entries: [{ key: VERIFIED_EMAILS_KEY, value: [...currentList, email] }],
+            },
+            trx,
+          );
         });
-      }
 
       return { success: true, email };
     } catch (err) {

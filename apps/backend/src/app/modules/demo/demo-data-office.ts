@@ -288,7 +288,9 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     subject: 'Sidewalk on James Street is still a tripping hazard',
     preview_text: 'The slab outside 468 has lifted again and my neighbour went down on it last week…',
     status: 'open',
+    assignTo: 'owner',
     daysAgo: 2,
+    replied: { by: 'owner', daysAgo: 1 },
     is_favourite: true,
     attachments: ['sidewalk-hazard'],
     body_html:
@@ -335,6 +337,7 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-emma',
     daysAgo: 3,
+    replied: { by: 'u-emma', daysAgo: 1 },
     attachments: ['westboro-circulation'],
     body_html:
       '<p>Hello,</p><p>Our association newsletter goes to about 900 households in Westboro. Would you be open to trading a short update from the office next month?</p><p>Our last three months of circulation are attached.</p><p>Fatima</p>',
@@ -358,6 +361,8 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     status: 'closed',
     assignTo: 'owner',
     daysAgo: 15,
+    replied: { by: 'owner', daysAgo: 14 },
+    forwarded: { by: 'owner', daysAgo: 13 },
     body_html:
       '<p>Hello,</p><p>Following up from the cleanup — the board reviews community partnerships quarterly, and the next window opens in three weeks. I can walk you through the process.</p><p>Grace</p>',
   },
@@ -406,6 +411,7 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-carlos',
     daysAgo: 2,
+    replied: { by: 'u-carlos', daysAgo: 1 },
     body_html:
       '<p>The audit was in March and nothing has changed on the ground since. The corner by the alley is the one that matters — people cut through it after the bus.</p>' +
       '<p>Is there a result from the audit I can read?</p><p>Liam</p>',
@@ -430,6 +436,7 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-emma',
     daysAgo: 2,
+    forwarded: { by: 'u-emma', daysAgo: 1 },
     attachments: ['consultation-notice-proof'],
     body_html:
       '<p>Hi,</p><p>Proof attached. The date is the one thing I cannot check for you — please read it twice.</p>' +
@@ -485,6 +492,32 @@ export const OFFICE_EMAILS: DemoEmailDef[] = [
     body_html:
       '<p>Fatima,</p><p>Yes. Two hundred and fifty words and a photo from us, and we will run the same from you in the June ward update.</p>' +
       '<p>What is your cut-off date? Ours is the 18th and we have never once met it.</p>',
+  },
+
+  // Passed on to someone else. The original carries the `forwarded` marker for it.
+  {
+    folder: 'sent',
+    person: 'julie-lavoie',
+    subject: 'Fwd: Proof for the 250 consultation notices',
+    preview_text: 'This is the notice for your two streets. Could you check the date as well?…',
+    status: 'open',
+    assignTo: 'u-emma',
+    daysAgo: 1,
+    body_html:
+      '<p>Hi Julie,</p><p>This is the notice for your two streets. Could you check the date as well before I approve it? Marcus’s note is below.</p><p>Emma</p>' +
+      '<blockquote><p>The date is the one thing I cannot check for you — please read it twice.</p><p>Marcus<br>Hintonburg Print Co.</p></blockquote>',
+  },
+  {
+    folder: 'sent',
+    person: 'michelle-thibault',
+    subject: 'Fwd: Riverkeepers — shoreline cleanup partnership',
+    preview_text: 'You dealt with their board last term. Is there anything we should know first?…',
+    status: 'closed',
+    assignTo: 'owner',
+    daysAgo: 13,
+    body_html:
+      '<p>Michelle,</p><p>You dealt with their board last term. Is there anything we should know before we send the forms? Grace’s note is below.</p>' +
+      '<blockquote><p>The board reviews community partnerships quarterly, and the next window opens in three weeks.</p><p>Grace</p></blockquote>',
   },
 
   // Closed cases.

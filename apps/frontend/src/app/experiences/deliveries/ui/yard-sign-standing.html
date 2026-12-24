@@ -18,7 +18,8 @@
     @if (!request()) {
     <option value="" i18n>None requested</option>
     } @for (status of statuses; track status) {
-    <option [value]="status">{{ labels[status] }}</option>
+    <!-- [selected], because the select's own value is written before these options exist. -->
+    <option [value]="status" [selected]="status === request()?.status">{{ labels[status] }}</option>
     }
   </select>
   @if (blockedByOtherCampaign()) {

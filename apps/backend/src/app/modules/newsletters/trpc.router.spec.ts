@@ -166,6 +166,18 @@ describe('NewslettersRouter', () => {
     await expect(caller.getReport('bad-id')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  // C4:MAIL-1 (plan item 53)
+  it('should call duplicate with tenant_id, id and user_id', async () => {
+    const copy = { id: '8', name: 'Spring Update (copy)' };
+    const spy = vi.spyOn(NewslettersController.prototype, 'duplicate').mockResolvedValue(copy);
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    const result = await caller.duplicate('3');
+
+    expect(spy).toHaveBeenCalledWith('1', '3', '1');
+    expect(result).toEqual(copy);
+  });
+
   it('should call createClickersList with the auth payload and id', async () => {
     const mockList = { id: '7', name: 'Clicked · Spring Update', members: 12 };
     const spy = vi.spyOn(NewslettersController.prototype, 'createClickersList').mockResolvedValue(mockList as any);

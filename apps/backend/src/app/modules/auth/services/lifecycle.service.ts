@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
+import type { Transaction } from 'kysely';
 import { WORKSPACE_DELETION_GRACE_DAYS } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../../libs/common/src';
-import type { AuthUsersType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { AuthUsersType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { html } from '../../../lib/html-escape';
@@ -29,7 +30,11 @@ export class AuthLifecycleService extends AuthServiceBase {
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        await trx.updateTable('authusers').set({ deletion_scheduled_at: null }).where('id', '=', authUser.id).execute();
+        const restored = await this.getRepo().cancelScheduledDeletion(
+          { user_id: auth.user_id, tenant_id: auth.tenant_id },
+          trx,
+        );
+        if (!restored) throw new NotFoundError('This account has already been deleted.');
 
         await this.mailService.enqueueMail(
           {
@@ -62,12 +67,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       throw new BadRequestError('The deletion window has already passed and data has been removed.');
     }
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(auth.tenant_id);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', auth.tenant_id).execute();
@@ -123,12 +123,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       throw new BadRequestError('The deletion window has already passed and data has been removed.');
     }
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', tenantId)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(tenantId);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', tenantId).execute();
@@ -195,12 +190,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     if (!tenant) throw new NotFoundError('Tenant not found');
     if (tenant.paused_at) throw new BadRequestError('Account is already paused.');
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findCaller(auth);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ paused_at: new Date() }).where('id', '=', auth.tenant_id).execute();
@@ -243,12 +233,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     if (!tenant) throw new NotFoundError('Tenant not found');
     if (!tenant.paused_at) throw new BadRequestError('Account is not paused.');
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(auth.tenant_id);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ paused_at: null }).where('id', '=', auth.tenant_id).execute();
@@ -279,13 +264,15 @@ export class AuthLifecycleService extends AuthServiceBase {
     const deletionDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await repo.transaction().execute(async (trx) => {
+      await this.assertAnotherUserCanSignIn(auth.tenant_id, String(authUser.id), trx);
+
       await trx
         .updateTable('authusers')
         .set({ deletion_scheduled_at: deletionDate })
         .where('id', '=', authUser.id)
         .execute();
 
-      await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, false, String(authUser.id));
+      await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, String(authUser.id));
 
       await this.mailService.enqueueMail(
         {
@@ -317,6 +304,38 @@ export class AuthLifecycleService extends AuthServiceBase {
     return { success: true, deletion_scheduled_at: deletionDate };
   }
 
+  /**
+   * Refuses when nobody else could open the workspace once this user is gone. The tenant row is
+   * locked, so two users who schedule their deletion at the same moment cannot both pass. In demo
+   * mode every other user is a sample with a password nobody knows, and invitations are blocked.
+   *
+   * NO KEY UPDATE, like AuthUserAdminService.lockForStaffChange: a renewal holds the user's row while it
+   * inserts a session, which refers to the workspace. With FOR UPDATE the two would wait for each other.
+   */
+  private async assertAnotherUserCanSignIn(tenantId: string, userId: string, trx: Transaction<Models>): Promise<void> {
+    const tenant = await trx
+      .selectFrom('tenants')
+      .select('demo_mode_at')
+      .where('id', '=', tenantId)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    const other = await trx
+      .selectFrom('authusers')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '!=', userId)
+      .where('deletion_scheduled_at', 'is', null)
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .limit(1)
+      .executeTakeFirst();
+    if (tenant?.demo_mode_at != null || !other) {
+      throw new BadRequestError(
+        'You are the only person who can sign in to this workspace. Delete the workspace instead of your account.',
+      );
+    }
+  }
+
   public async scheduleTenantDeletion(auth: IAuthKeyPayload, reauth?: ReauthProofType) {
     const db = this.getRepo().db;
 
@@ -331,12 +350,7 @@ export class AuthLifecycleService extends AuthServiceBase {
 
     await assertReauthenticated(auth, 'delete-workspace', reauth);
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findCaller(auth);
 
     const deletionDate = new Date(Date.now() + WORKSPACE_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000);
     const cancelToken = this.makeDeletionCancelToken(String(auth.tenant_id));
@@ -392,5 +406,29 @@ export class AuthLifecycleService extends AuthServiceBase {
     });
 
     return { success: true };
+  }
+
+  /** The owner who made the request, for the emails about something only an owner can do. */
+  private findCaller(auth: IAuthKeyPayload) {
+    return this.getRepo()
+      .db.selectFrom('authusers')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', auth.tenant_id)
+      .where('id', '=', auth.user_id)
+      .executeTakeFirst();
+  }
+
+  /** The longest-standing owner who can still sign in, for requests that an owner need not have made. */
+  private findActiveOwner(tenantId: string) {
+    return this.getRepo()
+      .db.selectFrom('authusers')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', tenantId)
+      .where('role', '=', 'owner')
+      .where('deleted_at', 'is', null)
+      .where('deactivated_at', 'is', null)
+      .orderBy('id')
+      .limit(1)
+      .executeTakeFirst();
   }
 }

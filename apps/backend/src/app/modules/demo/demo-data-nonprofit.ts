@@ -941,6 +941,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'owner',
     daysAgo: 3,
+    replied: { by: 'u-giving', daysAgo: 2 },
     body_html:
       '<p>Alan and I would like to do the same as last December, and a little more if the winter drive needs it.</p>' +
       '<p>Please do call rather than email — I miss things in here. The number you have is right.</p>' +
@@ -954,6 +955,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'closed',
     assignTo: 'u-volunteers',
     daysAgo: 6,
+    replied: { by: 'u-volunteers', daysAgo: 5 },
     attachments: ['service-hours-form'],
     body_html:
       '<p>My school needs this signed on your letterhead by the end of the month — scan attached. I think I am at ' +
@@ -1048,6 +1050,8 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-programs',
     daysAgo: 3,
+    replied: { by: 'u-programs', daysAgo: 2 },
+    forwarded: { by: 'u-programs', daysAgo: 2 },
     body_html:
       '<p>Six confirmed and two slots still open. One of the six needs Arabic — is Sara able to be there, or should I bring someone?</p>' +
       '<p>If the last two slots go unfilled, I would rather give the time to the Yusuf paperwork than sit idle.</p>' +
@@ -1061,6 +1065,7 @@ const EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-volunteers',
     daysAgo: 4,
+    forwarded: { by: 'u-volunteers', daysAgo: 3 },
     body_html:
       '<p>Appointment at the health centre on Thursday and the bus back is not reliable.</p>' +
       '<p>Anything after three is fine. Please do not leave it in the porch — last time the box was wet through by the evening.</p>' +
@@ -1121,7 +1126,58 @@ const EMAILS: DemoEmailDef[] = [
       '<p>Curtis</p>',
   },
 
+  {
+    folder: 'sent',
+    person: 'wei-zhang',
+    subject: 'Re: Clinic on the 14th — six booked, room for two',
+    preview_text: 'I am asking Sara now. If the two slots stay open, use them for the Yusuf paperwork —',
+    status: 'open',
+    assignTo: 'u-programs',
+    daysAgo: 2,
+    body_html:
+      '<p>Wei,</p><p>Sara does not speak Arabic, but I am asking her who does, so please do not book anyone yet.</p>' +
+      '<p>If the two slots stay open, use them for the Yusuf paperwork.</p><p>Dana</p>',
+  },
+
+  // Passed on to someone else. The original carries the `forwarded` marker for it.
+  {
+    folder: 'sent',
+    person: 'sara-okonkwo',
+    subject: 'Fwd: Clinic on the 14th — six booked, room for two',
+    preview_text: 'One person at the clinic needs Arabic. Do you know someone who could interpret? —',
+    status: 'open',
+    assignTo: 'u-programs',
+    daysAgo: 2,
+    body_html:
+      '<p>Hi Sara,</p><p>One person at the clinic on the 14th needs Arabic. Do you know someone who could interpret? Wei’s note is below.</p><p>Dana</p>' +
+      '<blockquote><p>One of the six needs Arabic — is Sara able to be there, or should I bring someone?</p><p>Wei</p></blockquote>',
+  },
+  {
+    folder: 'sent',
+    person: 'jess-lam',
+    subject: 'Fwd: Thursday delivery — I will be out until three',
+    preview_text: 'Please make Dorothy the last stop on Thursday, after three —',
+    status: 'open',
+    assignTo: 'u-volunteers',
+    daysAgo: 3,
+    body_html:
+      '<p>Jess,</p><p>Please make Dorothy the last stop on Thursday, after three. Her note is below.</p><p>Curtis</p>' +
+      '<blockquote><p>Anything after three is fine. Please do not leave it in the porch.</p><p>Dorothy</p></blockquote>',
+  },
+
   // Finished.
+  {
+    folder: 'sent',
+    person: 'holly-tran',
+    subject: 'Re: Community service hours form',
+    preview_text: 'Signed and on letterhead. The sheet says 26 hours, as you thought —',
+    status: 'closed',
+    assignTo: 'u-volunteers',
+    daysAgo: 5,
+    body_html:
+      '<p>Holly,</p><p>It is signed and on our letterhead, ready for you to pick up on Saturday. The sheet says 26 hours, as you thought.</p>' +
+      '<p>Curtis</p>',
+  },
   {
     folder: 'inbox',
     person: 'joyce-nakamura',

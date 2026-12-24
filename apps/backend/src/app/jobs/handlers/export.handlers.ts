@@ -5,6 +5,7 @@ import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import type { AnyQB } from '../../lib/base.repo';
+import { escapeLike } from '../../lib/like-escape';
 import { ExportsRepo } from '../../modules/exports/repositories/exports.repo';
 import { CsvTransformStream } from '../../lib/csv-stream';
 import { exportFailureText } from '../../lib/failure-text';
@@ -194,22 +195,27 @@ async function* matchingIdBatches(
   }
 }
 
+/** The ids of an export of selected rows, each once, in batches the size of the other source's. */
+function* selectedIdBatches(selectedIds: readonly string[]): Generator<string[]> {
+  const ids = [...new Set(selectedIds)];
+  for (let i = 0; i < ids.length; i += FULL_SCAN_BATCH_SIZE) yield ids.slice(i, i + FULL_SCAN_BATCH_SIZE);
+}
+
 /**
- * The rows of a FILTERED export, in bounded batches: the entity's grid query picks WHICH ids
- * match (exactly the filters the grid showed), and the export's allow-listed column query then
- * reads those rows by id. Peak memory is one batch of rows, never the table. Row order follows
+ * The rows of a FILTERED export, or of one of selected rows, in bounded batches. The ids come from
+ * the entity's grid query (exactly the filters the grid showed) or from the selection, and the
+ * export's allow-listed column query then reads those rows by id. That query holds the workspace,
+ * campaign and archive limits, so an id in a selection opens nothing the requester may not read.
+ * Peak memory is one batch of rows, never the table. Row order follows
  * the id batches, so a filtered file is ordered by the entity query's scan order rather than the
  * saved grid sort — correct rows over cosmetic order.
  */
-async function* rowsMatchingGridFilters(
+async function* rowsWithIds(
   db: Kysely<Models>,
   columnQuery: AnyQB,
-  table: string,
-  entity: string | null | undefined,
-  tenantId: string,
-  opts: ExportJobOptions,
+  idBatches: AsyncIterable<string[]> | Iterable<string[]>,
 ): AsyncGenerator<Record<string, unknown>> {
-  for await (const ids of matchingIdBatches(db, table, entity, tenantId, opts)) {
+  for await (const ids of idBatches) {
     const rows = await executeWithStatementTimeout<Record<string, unknown>>(
       db,
       LONG_STATEMENT_TIMEOUT_MS,
@@ -355,7 +361,7 @@ async function buildExportQuery(
       query = query.where('user_activity.activity', '=', opts.activity);
     }
     if (opts.searchStr) {
-      const search = `%${opts.searchStr.trim().toLowerCase()}%`;
+      const search = `%${escapeLike(opts.searchStr.trim().toLowerCase())}%`;
       query = query.where((eb: ExpressionBuilder<Models, 'user_activity' | 'authusers'>) =>
         eb.or([
           eb('authusers.first_name', 'ilike', search),
@@ -501,21 +507,33 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
       return;
     }
 
-    // Two row sources, one CSV pipeline. Unfiltered exports stream the table with a
-    // pg-cursor (less the rows PAGE_CONDITIONS leaves out). Filtered exports delegate row
-    // selection to the entity's own grid query in bounded batches (see rowsMatchingGridFilters) so the file contains exactly the
-    // rows the grid was showing. The column list is always non-empty, so csv-stream never falls
-    // back to deriving the header from the first row's keys.
-    const useGridFilters = table !== 'user_activity' && hasGridFilters(opts);
+    // Three row sources, one CSV pipeline. Unfiltered exports stream the table with a pg-cursor (less
+    // the rows PAGE_CONDITIONS leaves out). Filtered exports delegate row selection to the entity's
+    // own grid query in bounded batches, so the file contains exactly the rows the grid was showing.
+    // An export of selected rows takes the ids from the request (see rowsWithIds for both). The
+    // column list is always non-empty, so csv-stream never falls back to deriving the header from
+    // the first row's keys.
+    const selectedIds = payload.selected_ids;
+    // The activity log has no rows to tick. Refused, because its export would hold the whole log.
+    if (selectedIds && table === 'user_activity') throw new Error('The activity log has no selection to export');
+    const readsByIds = selectedIds != null || (table !== 'user_activity' && hasGridFilters(opts));
     const writeCsv = async (source: Kysely<Models>): Promise<number> => {
       let query = await buildExportQuery(source, payload, table, csvColumns);
-      if (useGridFilters && !csvColumns.includes('id')) {
-        // The filtered path matches column rows back to their id batch; select the id even when
+      if (readsByIds && !csvColumns.includes('id')) {
+        // This path matches column rows back to their id batch; select the id even when
         // the CSV omits it (CsvTransformStream writes only the header's columns).
         query = query.select('id');
       }
-      const rowSource = useGridFilters
-        ? Readable.from(rowsMatchingGridFilters(source, query, table, payload.entity, tenantId, opts))
+      const rowSource = readsByIds
+        ? Readable.from(
+            rowsWithIds(
+              source,
+              query,
+              selectedIds
+                ? selectedIdBatches(selectedIds)
+                : matchingIdBatches(source, table, payload.entity, tenantId, opts),
+            ),
+          )
         : Readable.from(query.stream());
       const csvStream = new CsvTransformStream(csvColumns);
       // pipe() passes on rows but not errors. Unhandled, a failed query stops the whole process.
@@ -530,7 +548,7 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     };
     // The unfiltered query stays open until its last row is uploaded, and Postgres counts all of
     // that time, so it needs the longest limit. Filtered batches are separate short queries.
-    const count = useGridFilters
+    const count = readsByIds
       ? await writeCsv(db)
       : await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, writeCsv);
 

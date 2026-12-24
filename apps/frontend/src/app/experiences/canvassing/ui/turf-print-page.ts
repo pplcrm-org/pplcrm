@@ -30,6 +30,9 @@ const DOOR_WORD: Record<DoorStatus, string> = {
   not_yet: 'To walk',
 };
 
+/** On a delivery turf a visit leaves a sign or flyer, so it is not an unanswered knock. */
+const DELIVERY_DOOR_WORD: Record<DoorStatus, string> = { ...DOOR_WORD, attempted: 'Visited' };
+
 /** Auto-minted print codes live 30 days — long enough for a canvass wave, never permanent (REVIEW7 E1). */
 const PRINT_JOIN_CODE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -192,7 +195,7 @@ export class TurfPrintPage {
   /** Flips when the Google image 403s or times out; the overlay then stands alone. */
   protected readonly basemapFailed = signal(false);
   protected readonly crossArm = CROSS_ARM;
-  protected readonly doorWord = DOOR_WORD;
+  protected readonly doorWord = computed(() => (this.detail()?.mode === 'delivery' ? DELIVERY_DOOR_WORD : DOOR_WORD));
 
   constructor() {
     // Load once the router has bound the required `id` input — reading it in the

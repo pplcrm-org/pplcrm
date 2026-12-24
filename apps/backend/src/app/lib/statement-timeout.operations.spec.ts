@@ -58,6 +58,7 @@ import { DB_TEST_LOCKS, useExclusiveDbLock } from './test-utils/exclusive-db-loc
 
 // The retention sweep deletes from the whole job queue by age.
 useExclusiveDbLock(DB_TEST_LOCKS.BACKGROUND_JOB_QUEUE);
+useExclusiveDbLock(DB_TEST_LOCKS.SCHEDULED_DELETIONS);
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 const DEFAULT = '1min';

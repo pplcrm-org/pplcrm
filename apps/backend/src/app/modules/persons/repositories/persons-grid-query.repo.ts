@@ -31,6 +31,7 @@ const SORTABLE_PERSON_COLUMNS: readonly string[] = [
   'last_name',
   'email',
   'mobile',
+  'home_phone',
   'notes',
   'household_id',
   'company_id',
@@ -51,7 +52,6 @@ const SORTABLE_PERSON_HOUSEHOLD_COLUMNS: readonly string[] = [
   'country',
   'zip',
   'state',
-  'home_phone',
   'city',
   'street1',
   'street2',
@@ -398,6 +398,12 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       }
 
       // Apply advanced query builder filters if present
+      const tagLookup = {
+        mapTable: 'map_peoples_tags',
+        ownerColumn: 'person_id',
+        recordRef: 'persons.id',
+        tenantId,
+      } as const;
       const columnMapping = {
         first_name: { col: 'persons.first_name' },
         last_name: { col: 'persons.last_name' },
@@ -410,9 +416,9 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         street1: { col: 'households.street1' },
         street_num: { col: 'households.street_num::text', isCast: true },
         zip: { col: 'households.zip' },
-        tag: { col: 'tags.name' },
-        tags: { col: 'tags.name' },
-        issues: { col: 'tags.name' },
+        tag: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        tags: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        issues: { tagLookup: { ...tagLookup, type: 'issue' as const } },
         company_name: { col: 'companies.name' },
         notes: { col: 'persons.notes' },
         country: { col: 'households.country' },
@@ -525,7 +531,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'households.country',
         'households.zip',
         'households.state',
-        'households.home_phone',
+        'persons.home_phone',
         'households.city',
         'households.street1',
         'households.street2',
@@ -560,7 +566,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         ...(needsStats ? PERSON_STATS_REFS : []),
         // Whether this person's household is in the campaign's own territory. Reads the household
         // joined above, so a person with no household answers 'unknown' rather than a wrong 'no'.
-        seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt),
+        seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons),
         sql<string[]>`coalesce(array_remove(array_agg(CASE WHEN tags.type = 'tag' THEN tags.name END), null), '{}')`.as(
           'tags',
         ),
@@ -586,7 +592,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'households.country',
         'households.zip',
         'households.state',
-        'households.home_phone',
+        'persons.home_phone',
         'households.city',
         'households.street1',
         'households.street2',

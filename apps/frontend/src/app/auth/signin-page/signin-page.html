@@ -1,4 +1,4 @@
-<pc-auth-layout>
+<pc-auth-layout [heading]="heading()" [subheading]="subheading()">
   @if (rateLimitSecondsLeft() > 0) {
   <div class="alert alert-error text-sm mb-4">
     <pc-icon name="exclamation-circle" [size]="5" class="shrink-0"></pc-icon>
@@ -21,7 +21,7 @@
     </div>
   </div>
   } @switch (step()) { @case ('email') {
-  <label class="label text-neutral-100">Enter your email to sign in</label>
+  <label class="label mb-1 font-semibold text-base-content">Email</label>
   <form (submit)="continueWithEmail($event)" novalidate>
     <div class="space-y-3">
       <label class="input w-full validator">
@@ -37,15 +37,15 @@
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">
           @if (isLoading()) {
-          <span class="loading loading-spinner loading-lg text-primary"></span>
+          <span class="loading loading-spinner loading-sm"></span>
           } @else { Continue }
         </button>
       </div>
     </div>
   </form>
-  <div class="text-neutral-100 pt-4 text-center">
+  <div class="pt-4 text-center">
     New to pplCRM?
-    <a routerLink="/signup" class="link link-hover font-medium">Create an account</a>
+    <a routerLink="/signup" class="link link-primary link-hover font-medium">Create an account</a>
   </div>
   } @case ('passkey') {
   <div class="flex flex-col items-center text-center gap-5 py-4">
@@ -53,10 +53,10 @@
       <pc-icon name="lock-closed" [size]="10" class="text-primary"></pc-icon>
     </div>
     <div class="space-y-1">
-      <h2 class="text-lg font-semibold text-neutral-100">Sign in with passkey</h2>
-      <p class="text-sm text-white">{{ emailData().email }}</p>
+      <h2 class="text-lg font-semibold">Sign in with passkey</h2>
+      <p class="text-sm">{{ emailData().email }}</p>
       @if (isLoading()) {
-      <p class="text-xs text-neutral-500 pt-1">Waiting for your passkey…</p>
+      <p class="text-xs text-base-content/70 pt-1">Waiting for your passkey…</p>
       }
     </div>
     <div class="flex flex-col gap-3 w-full pt-2">
@@ -70,22 +70,12 @@
         <span class="loading loading-spinner loading-sm"></span>
         } @else {
         <pc-icon name="lock-closed" [size]="4"></pc-icon>
-        } Sign in with Passkey
+        } Sign in with passkey
       </button>
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm text-white hover:text-neutral-100"
-        (click)="usePasswordInstead()"
-        [disabled]="isLoading()"
-      >
+      <button type="button" class="btn btn-ghost btn-sm" (click)="usePasswordInstead()" [disabled]="isLoading()">
         Use password instead
       </button>
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm text-white hover:text-neutral-100"
-        (click)="goBackToEmail()"
-        [disabled]="isLoading()"
-      >
+      <button type="button" class="btn btn-ghost btn-sm" (click)="goBackToEmail()" [disabled]="isLoading()">
         Back
       </button>
     </div>
@@ -97,16 +87,17 @@
     and there is nothing for the user to fix, so this narrates the wait instead of raising an
     alarm. It ends with a real next step rather than a dead end.
   -->
-  <div class="alert text-sm mb-4 bg-sky-950/40 border-sky-500/40 text-sky-100">
+  <div class="mb-4 rounded-xl border border-info/40 bg-info/10 p-4 text-sm">
     <div class="flex flex-col gap-2 w-full">
       <div class="flex items-center gap-2 font-semibold">
-        <pc-icon name="clock" [size]="5"></pc-icon>
+        <pc-icon name="clock" [size]="5" class="text-info"></pc-icon>
         <span>Waiting for approval</span>
       </div>
-      <p class="text-xs text-sky-100/80">{{ approvalPendingMessage }}</p>
+      <p class="text-xs text-base-content/70">{{ approvalPendingMessage }}</p>
       @if (pendingEmail()) {
-      <p class="text-xs text-sky-100/80">
-        We will write to <strong class="text-sky-50">{{ pendingEmail() }}</strong> as soon as your workspace is open.
+      <p class="text-xs text-base-content/70">
+        We will write to <strong class="text-base-content">{{ pendingEmail() }}</strong> as soon as your workspace is
+        open.
       </p>
       }
       <!--
@@ -115,25 +106,25 @@
         workspace was opened.
       -->
       <div class="flex flex-wrap gap-2 mt-1">
-        <button type="button" class="btn btn-xs btn-outline btn-info" (click)="dismissApprovalNotice()">
+        <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="dismissApprovalNotice()">
           Try signing in
         </button>
-        <a href="mailto:hello@pplcrm.com?subject=pplCRM beta access" class="btn btn-xs btn-ghost text-sky-100">
+        <a href="mailto:hello@pplcrm.com?subject=pplCRM beta access" class="btn btn-xs btn-ghost">
           Ask about your workspace
         </a>
       </div>
     </div>
   </div>
   } @else if (verificationPending()) {
-  <div class="alert alert-warning text-sm mb-4 bg-amber-950/40 border-amber-500/40 text-amber-200">
+  <div class="mb-4 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm">
     <div class="flex flex-col gap-2 w-full">
       <div class="flex items-center gap-2 font-semibold">
         <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
         <span>Verification pending</span>
       </div>
-      <p class="text-xs text-amber-200/80">
-        A verification link was sent to <strong class="text-amber-100">{{ pendingEmail() }}</strong>. Please check your
-        inbox.
+      <p class="text-xs text-base-content/70">
+        A verification link was sent to <strong class="text-base-content">{{ pendingEmail() }}</strong>. Please check
+        your inbox.
       </p>
       <button
         class="btn btn-xs btn-outline btn-warning mt-1 w-fit"
@@ -142,22 +133,22 @@
         [disabled]="resending() || resendCooldownSeconds() > 0"
       >
         @if (resending()) { Sending... } @else if (resendCooldownSeconds() > 0) { Resend in @if (resendCooldownMins() >
-        0) { {{ resendCooldownMins() }}m } {{ resendCooldownRemSecs() }}s } @else { Resend Verification Email }
+        0) { {{ resendCooldownMins() }}m } {{ resendCooldownRemSecs() }}s } @else { Resend verification email }
       </button>
     </div>
   </div>
   }
 
   <div class="flex items-center gap-2 text-sm mb-3">
-    <pc-icon [size]="4" name="at-symbol" class="text-white shrink-0" />
-    <span class="text-neutral-200 truncate">{{ emailData().email }}</span>
-    <button type="button" class="link link-hover text-xs text-white ml-auto shrink-0" (click)="goBackToEmail()">
+    <pc-icon [size]="4" name="at-symbol" class="shrink-0" />
+    <span class="truncate">{{ emailData().email }}</span>
+    <button type="button" class="link link-primary link-hover text-xs ml-auto shrink-0" (click)="goBackToEmail()">
       Change
     </button>
   </div>
 
   @if (!verificationPending() && !approvalPending()) {
-  <label class="label text-neutral-100">Enter your password</label>
+  <label class="label mb-1 font-semibold text-base-content">Password</label>
   <form (submit)="signIn($event)" novalidate>
     <div class="space-y-3">
       <label class="input w-full validator">
@@ -181,24 +172,24 @@
             [checked]="persistence()"
             (change)="togglePersistence($event.target)"
           />
-          <label for="remember_me" class="ml-2 block text-sm text-neutral-100">Remember me</label>
+          <label for="remember_me" class="ml-2 block text-sm">Remember me</label>
         </div>
         <div class="text-sm">
-          <a routerLink="/resetpassword" class="link link-hover text-neutral-100">Forgot your password?</a>
+          <a routerLink="/resetpassword" class="link link-primary link-hover">Forgot your password?</a>
         </div>
       </div>
 
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">
           @if (isLoading()) {
-          <span class="loading loading-spinner loading-lg text-primary"></span>
+          <span class="loading loading-spinner loading-sm"></span>
           } @else { Sign in }
         </button>
       </div>
     </div>
   </form>
   } } @case ('2fa') {
-  <label class="label text-neutral-100">Enter the 6-digit verification code sent to your email</label>
+  <label class="label mb-1 font-semibold text-base-content">Verification code</label>
   <form (submit)="verify2FA($event)" novalidate>
     <div class="space-y-3">
       <label class="input w-full validator">
@@ -207,7 +198,7 @@
           type="text"
           placeholder="6-digit code"
           [formField]="otpForm.code"
-          aria-label="Verification Code"
+          aria-label="Verification code"
           autocomplete="one-time-code"
         />
       </label>
@@ -215,14 +206,14 @@
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">
           @if (isLoading()) {
-          <span class="loading loading-spinner loading-lg text-primary"></span>
+          <span class="loading loading-spinner loading-sm"></span>
           } @else { Verify code }
         </button>
       </div>
 
       <div class="text-center pt-2">
-        <button type="button" class="link link-hover text-sm text-neutral-100" (click)="goBackToEmail()">
-          Back to Sign In
+        <button type="button" class="link link-primary link-hover text-sm" (click)="goBackToEmail()">
+          Back to sign in
         </button>
       </div>
     </div>
@@ -233,8 +224,8 @@
       <pc-icon name="lock-closed" [size]="10" class="text-primary"></pc-icon>
     </div>
     <div class="space-y-2">
-      <h2 class="text-lg font-semibold text-neutral-100">Sign in faster with a passkey</h2>
-      <p class="text-sm text-white">
+      <h2 class="text-lg font-semibold">Sign in faster with a passkey</h2>
+      <p class="text-sm">
         Passkeys use your device's biometrics or PIN. No password needed. Set one up now for quicker, more secure
         sign-ins.
       </p>
@@ -245,11 +236,9 @@
         <span class="loading loading-spinner loading-sm"></span>
         } @else {
         <pc-icon name="lock-closed" [size]="4"></pc-icon>
-        } Set Up Passkey
+        } Set up passkey
       </button>
-      <button type="button" class="btn btn-ghost btn-sm text-white hover:text-neutral-100" (click)="skipPasskeySetup()">
-        Skip for now
-      </button>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="skipPasskeySetup()">Skip for now</button>
     </div>
   </div>
   } }

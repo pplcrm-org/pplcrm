@@ -310,7 +310,25 @@ describe('donor-portal job handlers', () => {
       const message = sendMail.mock.calls[0][0] as unknown as Record<string, unknown>;
       expect(message['to']).toBe(`admin-${seed.userId}@example.com`);
       expect(String(message['text'])).toContain('Dana Donor');
-      expect(String(message['text'])).toContain('$25/month');
+      expect(String(message['text'])).toContain('CA$25.00/month');
+    });
+
+    // money2-6
+    it('states the amount in the currency of the pledge', async () => {
+      const pledgeId = await addPledge(await addPerson({ first_name: 'Dana', last_name: 'Donor' }));
+      await db
+        .updateTable('donation_pledges')
+        .set({ currency: 'GBP' })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', pledgeId)
+        .execute();
+
+      await handleNotifyDonorPledgeCancelled(
+        { type: 'notify-donor-pledge-cancelled', tenant_id: seed.tenantId, pledge_id: pledgeId, source: 'portal' },
+        db,
+      );
+
+      expect(sentMail().text).toContain('their £25.00/month gift');
     });
 
     /**
@@ -334,7 +352,7 @@ describe('donor-portal job handlers', () => {
           db,
         );
 
-        const summary = 'Donor cancelled their $25/month gift from their giving portal.';
+        const summary = 'Donor cancelled their CA$25.00/month gift from their giving portal.';
         const mail = sentMail();
         expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
         expect(mail.html).toContain(`<p>${escaped} ${summary}</p>`);

@@ -7,7 +7,8 @@ import { ConfirmDialogService } from './shared-dialog.service';
 import { injectUnsavedChanges, unsavedChangesGuard, type UnsavedChangesHandle } from './unsaved-changes-guard';
 
 describe('unsavedChangesGuard', () => {
-  const run = (component: unknown) => (unsavedChangesGuard as any)(component, {}, {}, {});
+  const run = (component: unknown) =>
+    TestBed.runInInjectionContext(() => (unsavedChangesGuard as any)(component, {}, {}, {}));
 
   it('allows navigation when the component has no canDeactivate hook', () => {
     expect(run({})).toBe(true);

@@ -30,9 +30,9 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Use a CSV with a header row. Column names like “First name”, “Email”, “Phone”, “Company”, or “Tags” are preselected automatically on the mapping step.',
-          'For people: a **Company** column links each person to a company, creating the company if no existing one matches its name. Addresses do the same for households. A **Tags** column applies its comma-separated tags to just that person.',
+          'For people: a **Company** column links each person to a company, creating the company if no existing one matches its name. Addresses do the same for households. A row that names a town or postal code but no street gives a new person a household of their own. A **Tags** column applies its comma-separated tags to just that person.',
           'Each file must be **50 MB** or smaller. Check the upload screen for your plan’s row limit. Split larger files into batches. If you exceed the row limit, no records are saved. Small files are rejected during upload. For large files, check import history for the failed import, row count and limit.',
-          'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, and new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes.',
+          'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, unless the address has no street, and new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes.',
           'A households file that already names each row’s district, ward or precinct can bring those in too, with no lookup and no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
           'Both UTF-8 and Excel-exported CSVs work as-is.',
         ],
@@ -54,12 +54,12 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Review',
             detail:
-              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. For other record types, review the totals and reasons for skipped rows.',
+              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
           },
           {
             title: 'Import',
             detail:
-              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported records**, **Import another file** or **Back to import history** when it finishes.',
+              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported records**, **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
           },
         ],
       },
@@ -69,9 +69,9 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           'Spot-check a few records against the source file.',
           'If you chose "import as new anyway" for any matched duplicates, run the [Duplicates](/duplicates) finder to reconcile them when convenient.',
-          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows or rows lost to a chunk error.',
+          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows, rows lost to a chunk error, or tasks imported without the due date or assignee in the file. The row numbers are the rows of your file, not counting the header.',
           'An import or export that fails shows a short plain reason in its row. If the cause was a fault on our side, the row says so in general terms; run it again, and contact support if it keeps failing.',
-          'An import started by an Editor belongs to the campaign they work in, and so does a list they add the imported people to. If the imported people also have records in a campaign you cannot open, the delete dialog says so without naming it, and its counts cover only your own campaign.',
+          'An import belongs to the campaign you are working in, and so does a new list that it creates: for administrators and owners, the campaign selected under [Workspace → Campaigns](/workspace/campaigns). If the imported people also have records in a campaign you cannot open, the delete dialog says so without naming it, and its counts cover only your own campaign.',
           'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first. It is also refused while any of them has a monthly gift that is still running, because their card would still be charged. If you also delete the households, one where somebody from outside the import lives is kept. If any of the deleted people were volunteers, their Canvass Companion access ends at once.',
         ],
       },
@@ -120,7 +120,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is.',
+        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is: the import takes that apostrophe off.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
@@ -165,7 +165,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Compare the records',
             detail:
-              'Each pair is marked **High confidence** or **Possible match**. Check why the records matched, such as a shared email address, then compare the fields that differ side by side.',
+              'Each pair is marked **High confidence** or **Possible match**. Check why the records matched, such as a shared email address, then compare the two records side by side. For a pair of people, the line under the table names each value that the merge would delete, such as a different home phone or different notes.',
           },
           {
             title: 'Decide whether to merge',
@@ -186,11 +186,23 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If the two people live at different addresses, the merged person stays at the kept record’s address. The other household is removed if nobody lives there any more, unless it has delivery requests, a place in a turf or door knocks.',
+        text: 'If the two people live at different addresses, the merged person stays at the kept record’s address. If the kept record has no address, the merged person takes the removed record’s. The other household is removed if nobody lives there any more, unless it has delivery requests, a place in a turf, door knocks or a do-not-contact mark.',
+      },
+      {
+        kind: 'p',
+        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record.',
       },
       {
         kind: 'p',
         text: 'If both people have a support level or a voting status in the same campaign, the kept record’s value stays. Where the kept record has none, the merged person gets the value from the removed record.',
+      },
+      {
+        kind: 'p',
+        text: 'If you had already run the year-end documents, merging two donors can cancel their giving summaries, because a summary must list the gifts of both. Run the year again to write a new one. Official tax receipts are never cancelled by a merge. See [Donation receipts and giving statements](/help/donation-receipts).',
+      },
+      {
+        kind: 'p',
+        text: 'When a merge gives a household a new address, its place on the map is updated too. If both households have an open request for a yard sign or a flyer, the kept household’s request stays open and the other one is declined. If the declined request was out for delivery, the kept request takes its place, unless it is out for delivery itself.',
       },
       {
         kind: 'p',
@@ -259,6 +271,10 @@ export const DATA_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Each mapped column becomes one boundary set in your workspace — a named map with a declared role — and each row’s value becomes that household’s area name inside it. A file carrying `CD`, `LD` and `Precinct` columns produces three sets and three area names per household, and none of them overwrites another. See [Boundary maps](/help/district-boundaries).',
+      },
+      {
+        kind: 'p',
+        text: 'If you already have a published, uploaded or drawn map for the same office, your campaign’s main area column keeps using that map. The imported names get a column of their own.',
       },
       {
         kind: 'p',

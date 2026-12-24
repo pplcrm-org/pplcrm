@@ -227,6 +227,17 @@ describe('WorkflowsRouter', () => {
     expect(result).toEqual(mockEnrollments);
   });
 
+  it('should call getEnrollmentCounts with tenant_id and workflowId', async () => {
+    const spy = vi
+      .spyOn(WorkflowsController.prototype, 'getEnrollmentCounts')
+      .mockResolvedValue({ total: 120, active: 80 });
+
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+
+    expect(await caller.getEnrollmentCounts('2')).toEqual({ total: 120, active: 80 });
+    expect(spy).toHaveBeenCalledWith('1', '2');
+  });
+
   it('should call enrollPerson with tenant_id, personId, workflowId, and user_id', async () => {
     const mockEnrollment = { id: '9', status: 'active' };
     const spy = vi.spyOn(WorkflowsController.prototype, 'enrollPerson').mockResolvedValue(mockEnrollment as any);

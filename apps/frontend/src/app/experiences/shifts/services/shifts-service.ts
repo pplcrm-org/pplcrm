@@ -41,8 +41,8 @@ export class ShiftsService extends AbstractAPIService<'volunteer_events', Update
     return this.api.volunteer.getAll.query({ ...options, includeArchived: true }, { signal: this.ac.signal });
   }
 
-  public getById(id: string) {
-    return this.api.volunteer.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.volunteer.getById.query(id, { context }) : this.api.volunteer.getById.query(id);
   }
 
   public getTags(_id: string) {

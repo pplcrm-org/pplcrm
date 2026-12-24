@@ -6,6 +6,8 @@ import fp from 'fastify-plugin';
 
 import { AppError } from '../errors/app-errors';
 
+const REFUSAL_MESSAGE = 'The request could not be accepted';
+
 async function jsendPlugin(app: FastifyInstance) {
   // Reply helpers
   app.decorateReply('jsendSuccess', function (this: FastifyReply, data: unknown, meta?: Record<string, unknown>) {
@@ -56,11 +58,31 @@ async function jsendPlugin(app: FastifyInstance) {
       return reply.code(status).send(jsend.fail({ code: err.code, message: err.message }));
     }
 
+    // Fastify's own refusals (body too large, malformed JSON, unsupported media type, upload limits).
+    // Only Fastify's: an error from a provider SDK can carry a statusCode too, and passing on
+    // Stripe's 401 would sign the user out.
+    const refusal = fastifyRefusalStatus(err);
+    if (refusal !== undefined) {
+      return reply.code(refusal).send(jsend.fail({ code: 'REQUEST_REFUSED', message: REFUSAL_MESSAGE }));
+    }
+
     // Unknown -> generic internal
     // The request's own logger, so the line carries `reqId`: the id in the `x-request-id` header.
     req.log.error({ err }, 'Unhandled error');
     return reply.code(500).send(jsend.error('Internal Server Error'));
   });
+
+  app.setNotFoundHandler((_req: FastifyRequest, reply: FastifyReply) =>
+    reply.code(404).send(jsend.fail({ code: 'NOT_FOUND', message: 'Not found' })),
+  );
+}
+
+/** The 4xx status of an error Fastify or one of its plugins raised itself, otherwise undefined. */
+function fastifyRefusalStatus(err: Error): number | undefined {
+  const code = 'code' in err ? err.code : undefined;
+  const status = 'statusCode' in err ? err.statusCode : undefined;
+  if (typeof code !== 'string' || !code.startsWith('FST_')) return undefined;
+  return typeof status === 'number' && status >= 400 && status < 500 ? status : undefined;
 }
 
 function statusFromTRPC(code: TRPCError['code']): number {

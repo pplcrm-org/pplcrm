@@ -1,5 +1,6 @@
 import type { ReferenceExpression, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
+import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
@@ -35,8 +36,8 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
    * included here too so the list is unified, but the frontend routes clicks on them to their own
    * /donation-pages (Stripe) editor rather than the living-funnel inline editor.
    */
-  public async listForms(tenantId: string): Promise<Record<string, unknown>[]> {
-    const campaignId = this.campaignPin();
+  public async listForms(tenantId: string, options?: { campaignId?: string }): Promise<Record<string, unknown>[]> {
+    const campaignId = this.campaignScope(options);
     return (
       this.getSelect()
         .selectAll('web_forms')
@@ -100,20 +101,39 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
     trx: Transaction<Models>,
     input: { tenant_id: string; web_form_id: string },
   ): Promise<Pick<Selectable<Models['map_web_forms_lists']>, 'list_id'>[]> {
-    return trx
-      .selectFrom('map_web_forms_lists')
-      .select('list_id')
+    return (
+      trx
+        .selectFrom('map_web_forms_lists')
+        .select('list_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('web_form_id', '=', input.web_form_id)
+        // One order, so that two submissions of one person cannot wait for each other.
+        .orderBy('list_id')
+        .execute()
+    );
+  }
+
+  /**
+   * Hold a form until the transaction ends, so that two staff members who save it at the same moment
+   * replace its lists one after the other. Submissions are not held up: the weaker lock lets them
+   * refer to the form. Does nothing when the form is gone.
+   */
+  public async lockForm(trx: Transaction<Models>, input: { tenant_id: string; id: string }): Promise<void> {
+    await trx
+      .selectFrom('web_forms')
+      .select('id')
       .where('tenant_id', '=', input.tenant_id)
-      .where('web_form_id', '=', input.web_form_id)
+      .where('id', '=', input.id)
+      .forNoKeyUpdate()
       .execute();
   }
 
   /** Which of these list ids are lists of the workspace. `ids` must not be empty. */
-  public async findLiveListIds(input: {
-    tenant_id: string;
-    ids: string[];
-  }): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
-    return this.db
+  public async findLiveListIds(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; ids: string[] },
+  ): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
+    return trx
       .selectFrom('lists')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
@@ -122,8 +142,11 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
   }
 
   /** Remove every target list of a form. */
-  public async deleteTargetLists(input: { tenant_id: string; web_form_id: string }): Promise<void> {
-    await this.db
+  public async deleteTargetLists(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; web_form_id: string },
+  ): Promise<void> {
+    await trx
       .deleteFrom('map_web_forms_lists')
       .where('tenant_id', '=', input.tenant_id)
       .where('web_form_id', '=', input.web_form_id)
@@ -131,13 +154,11 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
   }
 
   /** Give a form these target lists. `list_ids` must not be empty. */
-  public async insertTargetLists(input: {
-    tenant_id: string;
-    web_form_id: string;
-    list_ids: string[];
-    user_id: string;
-  }): Promise<void> {
-    await this.db
+  public async insertTargetLists(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; web_form_id: string; list_ids: string[]; user_id: string },
+  ): Promise<void> {
+    await trx
       .insertInto('map_web_forms_lists')
       .values(
         input.list_ids.map((list_id) => ({
@@ -180,9 +201,11 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
           )`,
           );
         })
-        .$if(!!filterModel['name']?.value, (q) => q.where('web_forms.name', 'ilike', `%${filterModel['name']?.value}%`))
+        .$if(!!filterModel['name']?.value, (q) =>
+          q.where('web_forms.name', 'ilike', `%${escapeLike(String(filterModel['name']?.value))}%`),
+        )
         .$if(!!filterModel['description']?.value, (q) =>
-          q.where('web_forms.description', 'ilike', `%${filterModel['description']?.value}%`),
+          q.where('web_forms.description', 'ilike', `%${escapeLike(String(filterModel['description']?.value))}%`),
         )
         .$if(!!filterModel['status']?.value, (q) => q.where('web_forms.status', '=', filterModel['status']?.value));
 

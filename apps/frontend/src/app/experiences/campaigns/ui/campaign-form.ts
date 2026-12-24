@@ -109,6 +109,16 @@ const MULTI_MEMBER_JURISDICTIONS: readonly JurisdictionId[] = ['us_state', 'us_l
  */
 const AREA_SUGGESTION_LIMIT = 8;
 
+interface SeatArea {
+  name: string;
+  set_id: string | null;
+}
+
+/** The same text for the same areas, whatever order they were chosen in. */
+function areasKey(areas: readonly SeatArea[]): string {
+  return JSON.stringify(areas.map((area) => JSON.stringify([area.name, area.set_id])).sort());
+}
+
 /**
  * Campaigns §15 — create/edit. New campaigns are always elections: the office
  * context is permanent and created at signup, so there is never a second one.
@@ -193,7 +203,19 @@ export class CampaignFormComponent implements OnInit {
     validateStandardSchema(p, () => CampaignFormSchema);
   });
 
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  /** The areas this campaign represents (see below). `set_id` is the map a name came from, null when typed. */
+  protected readonly seatAreas = signal<SeatArea[]>([]);
+  /** The areas as last read or saved; they are chosen in a list of their own, not in the form. */
+  private readonly savedAreas = signal<readonly SeatArea[]>([]);
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() => {
+      // Until the stored areas are read, a save leaves them out, so there is nothing to save.
+      if (!this.isNew() && !this.areasLoaded()) return [];
+      return areasKey(this.seatAreas()) === areasKey(this.savedAreas()) ? [] : ['represented areas'];
+    }),
+  );
 
   /** Every jurisdiction the picker offers, each with the one sentence that explains it. */
   protected readonly jurisdictionOptions = JURISDICTION_IDS.map((id) => JURISDICTIONS[id]);
@@ -235,8 +257,6 @@ export class CampaignFormComponent implements OnInit {
   // the city and the areas say the ward. Several areas because one seat can be elected by several —
   // a regional councillor by two wards — and a door in any of them is in their territory.
 
-  /** The areas chosen so far. `set_id` records the map a name came from, null when it was typed. */
-  protected readonly seatAreas = signal<{ name: string; set_id: string | null }[]>([]);
   /** Names offered by whichever map covers this office. Empty is ordinary: most wards have no map. */
   protected readonly areaSuggestions = signal<SeatAreaSuggestionType[]>([]);
   protected readonly loadingAreaSuggestions = signal(false);
@@ -252,6 +272,9 @@ export class CampaignFormComponent implements OnInit {
    * untouched. A brand-new campaign has nothing to read, so it starts out free to send the list.
    */
   private readonly areasLoaded = signal(false);
+
+  /** The campaign a "new" form has already created, so that saving it again changes that campaign. */
+  private createdId: string | undefined;
 
   /** True when reading the stored areas failed, which the areas block says out loud. */
   protected readonly areasLoadFailed = signal(false);
@@ -403,11 +426,12 @@ export class CampaignFormComponent implements OnInit {
     if (this.form().invalid()) return false;
 
     const raw = this.payload();
+    const existingId = this.id() ?? this.createdId;
     this.saving.set(true);
     this.error.set(null);
 
     try {
-      if (this.isNew()) {
+      if (!existingId) {
         const payload: AddCampaignType = {
           name: raw.name.trim(),
           description: raw.description.trim() || null,
@@ -420,10 +444,13 @@ export class CampaignFormComponent implements OnInit {
           ...this.officeFields(true),
         };
         const result: CampaignDetail = await this.campaignsSvc.add(payload);
+        const createdId = (result as Record<string, unknown> | null)?.['id'];
+        this.createdId = createdId == null ? undefined : String(createdId);
         this.campaignsSvc.triggerRefresh();
-        await this.context.refresh();
         this.detail.set(result);
         this.form().reset();
+        this.savedAreas.set(this.seatAreas());
+        await this.refreshCampaignContext();
         this.alerts.showSuccess('Campaign created');
         if (typeof done === 'function') done();
         else if (!stayPut) await this.router.navigate(['/workspace/campaigns']);
@@ -440,18 +467,20 @@ export class CampaignFormComponent implements OnInit {
           // The areas ride along only once the stored ones have been read back. Until then the
           // list on screen is not this campaign's answer, and sending it would replace the stored
           // areas with it. Once it has been read, the list is sent even when it is empty, because
-          // an emptied list is a real answer: the user removed every area.
-          ...(this.isElectoral() ? this.officeFields(this.areasLoaded()) : {}),
+          // an emptied list is a real answer: the user removed every area. A form that created the
+          // campaign itself has always known its areas.
+          ...(this.isElectoral() ? this.officeFields(this.isNew() || this.areasLoaded()) : {}),
         };
-        const result = await this.campaignsSvc.update(this.id()!, payload);
+        const result = await this.campaignsSvc.update(existingId, payload);
         this.campaignsSvc.triggerRefresh();
-        await this.context.refresh();
         this.detail.set(result);
+        this.savedAreas.set(this.seatAreas());
         this.setForm(result);
         this.form().reset();
+        await this.refreshCampaignContext();
         this.alerts.showSuccess('Campaign updated');
         if (typeof done === 'function') done();
-        else if (!stayPut) await this.router.navigate(['/workspace/campaigns', this.id()]);
+        else if (!stayPut) await this.router.navigate(['/workspace/campaigns', existingId]);
       }
       return true;
     } catch (err) {
@@ -461,6 +490,20 @@ export class CampaignFormComponent implements OnInit {
       return false;
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /**
+   * Read the campaign list again, so the switcher and the labels show the saved campaign.
+   *
+   * The campaign is already stored by then, so a failure must not be reported as a failed save. The
+   * app-wide error message reports it, and the list is read again the next time the app is opened.
+   */
+  private async refreshCampaignContext(): Promise<void> {
+    try {
+      await this.context.refresh();
+    } catch {
+      // Reported by the app-wide error message; see above.
     }
   }
 
@@ -637,7 +680,9 @@ export class CampaignFormComponent implements OnInit {
     void this.campaignsSvc
       .getAreas(campaignId)
       .then((areas) => {
-        this.seatAreas.set(areas.map((area) => ({ name: area.name, set_id: area.set_id })));
+        const stored = areas.map((area) => ({ name: area.name, set_id: area.set_id }));
+        this.seatAreas.set(stored);
+        this.savedAreas.set(stored);
         this.areasLoaded.set(true);
       })
       .catch(() => {

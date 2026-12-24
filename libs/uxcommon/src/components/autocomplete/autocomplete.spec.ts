@@ -142,4 +142,79 @@ describe('AutoComplete Component', () => {
 
     expect(component['hideAutoComplete']()).toBe(false);
   });
+
+  // F4:SHR-5
+  describe('answers and timers that come late', () => {
+    let input: HTMLInputElement;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      document.body.appendChild(fixture.nativeElement);
+      input = fixture.nativeElement.querySelector('input');
+      mockFilterSvc.filter.mockImplementation((key: string) => Promise.resolve([`${key}-match`]));
+      input.focus();
+    });
+
+    function type(text: string): void {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+
+    function suggestions(): (string | undefined)[] {
+      fixture.detectChanges();
+      return [...fixture.nativeElement.querySelectorAll('li')].map((item: HTMLElement) => item.textContent?.trim());
+    }
+
+    it.each(['Enter', ','])('suggests nothing after %s has added the tag, though a search was due', async (key) => {
+      type('vol');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS - 1);
+      input.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
+      expect(suggestions()).toEqual([]);
+      expect(mockFilterSvc.filter).not.toHaveBeenCalled();
+    });
+
+    it('suggests nothing after Enter has added the tag, though a search was running', async () => {
+      mockFilterSvc.filter.mockImplementation(answerAfter(() => 100));
+      type('vol');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
+      input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(suggestions()).toEqual([]);
+    });
+
+    it('keeps the suggestions for the newest text when an older answer arrives last', async () => {
+      mockFilterSvc.filter.mockImplementation(answerAfter((key) => (key === 'vo' ? 1000 : 50)));
+      type('vo');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
+      type('volunteer');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS + 50);
+      expect(suggestions()).toEqual(['Volunteer-match']);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(suggestions()).toEqual(['Volunteer-match']);
+    });
+
+    it('suggests nothing for a field that was emptied while a search was running', async () => {
+      mockFilterSvc.filter.mockImplementation(answerAfter(() => 1000));
+      type('vo');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
+      type('');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(suggestions()).toEqual([]);
+    });
+
+    it('shows the suggestions when focus leaves and comes back at once', async () => {
+      input.blur();
+      input.parentElement?.click(); // a click on the padding of the field puts focus back
+      expect(document.activeElement).toBe(input);
+      await vi.advanceTimersByTimeAsync(BLUR_HIDE_DELAY_MS);
+      type('vol');
+      await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
+      expect(suggestions()).toEqual(['Vol-match']);
+    });
+  });
 });
+
+function answerAfter(delay: (key: string) => number): (key: string) => Promise<string[]> {
+  return (key) => new Promise((resolve) => setTimeout(() => resolve([`${key}-match`]), delay(key)));
+}

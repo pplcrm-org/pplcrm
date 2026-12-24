@@ -51,7 +51,8 @@ export class ReportBugDialog {
 
   protected onClosed(): void {
     this.dialogSvc.close();
-    this.resetForm();
+    // Closing does not stop a report that is being sent. Its text stays, in case the sending fails.
+    if (!this.submitting()) this.resetForm();
   }
 
   protected onScreenshotChange(files: FileList | null): void {
@@ -76,6 +77,13 @@ export class ReportBugDialog {
     this.descriptionForm().markAsTouched();
     if (this.descriptionForm().invalid()) return;
 
+    // Read before the upload: the dialog can be closed, and another page opened, while it runs.
+    const report = {
+      description: this.description(),
+      page_url: this.router.url,
+      user_agent: navigator.userAgent,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    };
     this.submitting.set(true);
     const end = this._loading.begin();
     try {
@@ -88,13 +96,7 @@ export class ReportBugDialog {
         screenshotFileId = hasId(uploaded) ? String(uploaded.id) : null;
       }
 
-      const { id } = await this.bugReportsSvc.report({
-        description: this.description(),
-        page_url: this.router.url,
-        user_agent: navigator.userAgent,
-        viewport: `${window.innerWidth}x${window.innerHeight}`,
-        screenshot_file_id: screenshotFileId,
-      });
+      const { id } = await this.bugReportsSvc.report({ ...report, screenshot_file_id: screenshotFileId });
 
       this.alertSvc.showSuccess(`Thanks for the report. Reference BR-${id}. Our team will take a look.`);
       this.dialogSvc.close();

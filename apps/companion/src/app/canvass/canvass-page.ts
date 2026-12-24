@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 
 import { Icon } from '@icons/icon';
@@ -5,6 +6,7 @@ import { Icon } from '@icons/icon';
 import { CompanionGate } from '../gate/companion-gate';
 import { noSignalText } from '../offline/offline-text';
 import { CanvassBuilding } from './canvass-building';
+import { CanvassHeldResults } from './canvass-held-results';
 import { CanvassHousehold } from './canvass-household';
 import { CanvassLanding } from './canvass-landing';
 import { CanvassList } from './canvass-list';
@@ -34,6 +36,7 @@ type TabId = 'list' | 'map' | 'me';
   imports: [
     CompanionGate,
     CanvassBuilding,
+    CanvassHeldResults,
     CanvassHousehold,
     CanvassLanding,
     CanvassList,
@@ -45,8 +48,20 @@ type TabId = 'list' | 'map' | 'me';
     DriveList,
     GotvHousehold,
     Icon,
+    NgTemplateOutlet,
   ],
   template: `
+    <!-- For the screens without tabs: a closed turf must not hide the results recorded on it. -->
+    <ng-template #unsent>
+      @if (store.queue().length > 0 && (store.online() || store.view().kind === 'picker')) {
+        <p class="text-sm text-base-content/70" role="status">
+          {{ store.queue().length }} {{ store.queue().length === 1 ? 'result is' : 'results are' }} waiting to be sent.
+        </p>
+      }
+      @if (store.blocked().length > 0) {
+        <pc-canvass-held-results class="w-full" [heading]="heldHeading()"></pc-canvass-held-results>
+      }
+    </ng-template>
     <pc-companion-gate
       [kind]="token() ? 'turf' : 'session'"
       [token]="token() ?? null"
@@ -78,6 +93,9 @@ type TabId = 'list' | 'map' | 'me';
       @else if (store.view().kind === 'picker') {
         <div class="mx-auto flex min-h-screen w-full max-w-md flex-col">
           <pc-canvass-turf-picker></pc-canvass-turf-picker>
+          <div class="flex flex-col gap-3 px-4 pb-4">
+            <ng-container [ngTemplateOutlet]="unsent"></ng-container>
+          </div>
         </div>
       } @else if (store.loadError() && !store.payload()) {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
@@ -91,6 +109,7 @@ type TabId = 'list' | 'map' | 'me';
           <!-- A turf can be handed to someone else mid-shift. Ending at a dead end would
                be the wrong answer when they may well be on other turfs. -->
           <button type="button" class="btn btn-outline btn-primary" (click)="openPicker()">Choose another turf</button>
+          <ng-container [ngTemplateOutlet]="unsent"></ng-container>
         </div>
       } @else if (!store.payload()) {
         <div class="flex min-h-screen items-center justify-center">
@@ -233,6 +252,12 @@ export class CanvassPage {
   protected readonly store = inject(CanvassStore);
   /** Read once, for the screens before a turf opens. After that the store has the live count. */
   protected readonly storedResults = this.store.storedResultCount();
+  protected readonly heldHeading = computed(() => {
+    const held = this.store.blocked().length;
+    return held === 1
+      ? "1 result couldn't sync. It is still on this phone."
+      : `${held} results couldn't sync. They are still on this phone.`;
+  });
   protected readonly noSignal = computed(() => noSignalText(this.store.queue().length));
   protected readonly openOffline = (): boolean => this.store.canOpenOffline(this.token() ?? null, this.turf() ?? null);
 

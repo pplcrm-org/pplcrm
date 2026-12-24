@@ -132,8 +132,9 @@ export class DonationViewComponent {
     });
   }
 
+  /** In the currency the gift was charged in. */
   protected formatCurrency(cents: number | null | undefined): string {
-    return this.money.format(cents);
+    return this.money.format(cents, this.donation()?.currency);
   }
 
   protected methodLabel(method: string): string {
@@ -250,7 +251,7 @@ export class DonationViewComponent {
         : `Receipt-${receipt.receipt_number ?? receipt.id}.pdf`;
     void downloadWithAuthHeader(
       `${environment.apiUrl}/api/files/download/${receipt.file_id}`,
-      this.tokenSvc.getAuthToken(),
+      this.tokenSvc,
       filename,
     ).catch((err: unknown) => {
       console.error('Download failed', err);

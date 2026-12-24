@@ -3,6 +3,12 @@ import { Component, computed, inject, input, signal, effect, linkedSignal, resou
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+import { createRequestGuard } from '@uxcommon/request-guard';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { connectionText } from '../../connection-text';
+import { isEventTimeField } from '../../event-time-fields';
+
+type ActivityRows = Awaited<ReturnType<ActivityService['getActivities']>>['rows'];
 
 @Component({
   selector: 'pc-record-activities',
@@ -15,6 +21,7 @@ import { ActivityService } from '@experiences/activity/services/activity.service
 })
 export class RecordActivities {
   private readonly activitySvc = inject(ActivityService);
+  private readonly dates = inject(DateFormatService);
 
   public entity = input.required<string>();
   public entityId = input.required<string>();
@@ -23,30 +30,23 @@ export class RecordActivities {
   protected readonly hasMore = signal(false);
   protected readonly pageSize = 10;
 
+  /** Where the last page that arrived starts. A page that failed does not move it, so it is asked for again. */
   protected readonly offset = linkedSignal({
     source: () => ({ entity: this.entity(), entityId: this.entityId() }),
     computation: () => 0,
   });
 
+  /** The first page only; `loadMore` adds the later ones to `activities`. */
   protected readonly activitiesResource = resource({
-    params: () => ({
-      entity: this.entity(),
-      entityId: this.entityId(),
-      offset: this.offset(),
-    }),
-    loader: async ({ params }) => {
-      if (!params.entity || !params.entityId) {
-        return { rows: [] } as any;
-      }
-      return (await this.activitySvc.getActivities(params.entity, params.entityId, {
-        startRow: params.offset,
-        endRow: params.offset + this.pageSize,
-      })) as any;
-    },
+    params: () => ({ entity: this.entity(), entityId: this.entityId() }),
+    loader: ({ params }) => this.fetchPage(params.entity, params.entityId, 0),
   });
 
-  protected readonly isLoading = computed(() => this.activitiesResource.isLoading() && this.offset() === 0);
-  protected readonly isLoadingMore = computed(() => this.activitiesResource.isLoading() && this.offset() > 0);
+  private readonly loadMoreGuard = createRequestGuard();
+
+  protected readonly isLoading = computed(() => this.activitiesResource.isLoading());
+  protected readonly isLoadingMore = signal(false);
+  protected readonly loadFailed = computed(() => this.activitiesResource.status() === 'error');
   protected readonly activityCount = computed(() => this.activities().length);
 
   constructor() {
@@ -57,36 +57,61 @@ export class RecordActivities {
       untracked(() => {
         this.activities.set([]);
         this.hasMore.set(false);
+        this.dropRunningLoadMore();
       });
     });
 
     effect(() => {
-      const res = this.activitiesResource.value() as any;
-      if (res) {
-        const newRows = res.rows || [];
-        if (this.offset() === 0) {
-          this.activities.set(newRows);
-        } else {
-          this.activities.update((curr) => {
-            const existingIds = new Set(curr.map((r: any) => r.id));
-            const filteredNew = newRows.filter((r: any) => !existingIds.has(r.id));
-            return [...curr, ...filteredNew];
-          });
-        }
-        this.hasMore.set(newRows.length === this.pageSize);
-      }
+      // hasValue(): reading the value of a failed request throws, which stopped this page from being drawn.
+      if (!this.activitiesResource.hasValue()) return;
+      const rows = this.activitiesResource.value();
+      this.activities.set(rows);
+      this.hasMore.set(rows.length === this.pageSize);
     });
   }
 
-  public loadActivities(replace = true): void {
-    if (replace) {
-      this.offset.set(0);
-    }
+  /** Load the feed again from its first page. */
+  public loadActivities(): void {
+    this.dropRunningLoadMore();
+    this.offset.set(0);
     this.activitiesResource.reload();
   }
 
-  protected loadMore(): void {
-    this.offset.update((c) => c + this.pageSize);
+  protected async loadMore(): Promise<void> {
+    if (this.isLoadingMore()) return;
+    const isCurrent = this.loadMoreGuard.begin();
+    const start = this.offset() + this.pageSize;
+    this.isLoadingMore.set(true);
+    try {
+      const rows = await this.fetchPage(this.entity(), this.entityId(), start);
+      if (!isCurrent()) return;
+      this.offset.set(start);
+      this.activities.update((curr) => {
+        const existingIds = new Set(curr.map((r) => r.id));
+        return [...curr, ...rows.filter((r) => !existingIds.has(r.id))];
+      });
+      this.hasMore.set(rows.length === this.pageSize);
+    } catch (err) {
+      // The request itself already showed a message; the button stays, to try again.
+      console.error('Failed to load more activities', err);
+    } finally {
+      if (isCurrent()) this.isLoadingMore.set(false);
+    }
+  }
+
+  /** The rows on their way belong to a feed that is being replaced. */
+  private dropRunningLoadMore(): void {
+    this.loadMoreGuard.begin();
+    this.isLoadingMore.set(false);
+  }
+
+  private async fetchPage(entity: string, entityId: string, startRow: number): Promise<ActivityRows> {
+    if (!entity || !entityId) return [];
+    const page = await this.activitySvc.getActivities(entity, entityId, {
+      startRow,
+      endRow: startRow + this.pageSize,
+    });
+    return page?.rows ?? [];
   }
 
   protected getActivityIcon(activity: string): PcIconNameType {
@@ -159,8 +184,9 @@ export class RecordActivities {
     }
   }
 
-  private formatValue(val: any): string {
+  private formatValue(field: string, val: any): string {
     if (val === null || val === undefined || val === '') return 'none';
+    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -184,8 +210,8 @@ export class RecordActivities {
       for (const key of keys) {
         const change = changes[key];
         const fieldName = key.replace(/_/g, ' ');
-        const fromVal = this.formatValue(change.from);
-        const toVal = this.formatValue(change.to);
+        const fromVal = this.formatValue(key, change.from);
+        const toVal = this.formatValue(key, change.to);
         parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
       }
       return ` (changed ${parts.join(', ')})`;
@@ -249,6 +275,9 @@ export class RecordActivities {
         if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
           return `detached tag "${meta['name']}" from this ${ent}`;
         }
+        if (meta['action'] === 'clear_do_not_contact') {
+          return `removed the do-not-contact mark from this ${ent}`;
+        }
         if (meta['action'] === 'status_update') {
           return `updated the status of this ${ent}`;
         }
@@ -293,11 +322,15 @@ export class RecordActivities {
       case 'export':
         return `exported ${ent} data${qty}`;
       case 'assign': {
+        const connection = connectionText(meta);
+        if (connection) return `connected this ${ent} to ${connection}`;
         const assignee = meta['assigned_to_name'] ?? 'someone';
         return `assigned this ${ent} to ${assignee}`;
       }
-      case 'unassign':
-        return `unassigned this ${ent}`;
+      case 'unassign': {
+        const connection = connectionText(meta);
+        return connection ? `removed the connection to ${connection}` : `unassigned this ${ent}`;
+      }
       case 'close':
         return `closed this ${ent}`;
       case 'reopen':

@@ -45,6 +45,19 @@ export class CampaignContextService extends TRPCService<unknown> {
   private readonly _activeId = signal<string | null>(null);
   private readonly _loaded = signal(false);
   private readonly pageCache = inject(RouteReuseStrategy);
+  /** The first load while it is running, so requests that wait for it at the same time share one. */
+  private firstLoad: Promise<void> | null = null;
+
+  /** The campaign the server has stored, as far as this app knows: a failed switch goes back to it. */
+  private savedId: string | null = null;
+  /** The number of the switch that stored {@link savedId}; 0 until one was stored. */
+  private savedSwitch = 0;
+  /** Numbers the switches. The newest one decides which campaign is selected. */
+  private newestSwitch = 0;
+  private runningSwitches = 0;
+  /** Numbers the loads of the context, so an answer that a newer one overtook is dropped. */
+  private newestLoad = 0;
+  private appliedLoad = 0;
 
   public readonly campaigns = computed(() => this._campaigns());
   public readonly loaded = computed(() => this._loaded());
@@ -137,36 +150,74 @@ export class CampaignContextService extends TRPCService<unknown> {
     subdivisionLabelPluralFor(this.activeJurisdiction(), this.activeRegion()),
   );
 
-  /** Idempotent initial load; safe to call from any component that needs context. */
-  public async ensureLoaded(): Promise<void> {
+  /**
+   * Idempotent initial load; safe to call from any component that needs context.
+   *
+   * `silent` leaves a failure to the caller instead of the app-wide error message.
+   */
+  public async ensureLoaded(options?: { silent?: boolean }): Promise<void> {
     if (this._loaded()) return;
-    await this.refresh();
+    if (options?.silent) return this.load({ context: { skipErrorHandler: true } });
+    this.firstLoad ??= this.load().finally(() => (this.firstLoad = null));
+    await this.firstLoad;
   }
 
   /** Re-fetch after campaigns are created/edited/archived. */
-  public async refresh(): Promise<void> {
-    const ctx = await this.api.campaigns.getContext.query();
+  public refresh(): Promise<void> {
+    return this.load();
+  }
+
+  private async load(callOptions?: { context: { skipErrorHandler: boolean } }): Promise<void> {
+    const number = ++this.newestLoad;
+    const savedBefore = this.savedSwitch;
+    const ctx = await this.api.campaigns.getContext.query(undefined, callOptions);
+    if (number < this.appliedLoad) return;
+    this.appliedLoad = number;
     this._campaigns.set(ctx.campaigns);
-    this._activeId.set(ctx.active_campaign_id);
+    // The server may have answered before it stored a switch that was saved meanwhile.
+    if (savedBefore === this.savedSwitch) this.savedId = ctx.active_campaign_id;
+    // A switch that is still being saved selects the campaign itself when it ends.
+    if (this.runningSwitches === 0) this.select(this.savedId);
     this._loaded.set(true);
   }
 
   /** Optimistically switch context, then persist the preference server-side. */
   public async setActive(id: string): Promise<void> {
-    const previous = this._activeId();
-    if (previous === id) return;
-    this.changeActive(id);
+    if (this._activeId() === id) return;
+    const number = ++this.newestSwitch;
+    this.runningSwitches++;
+    this.select(id);
     try {
       await this.api.campaigns.setActiveCampaign.mutate(id);
-    } catch (err) {
-      this.changeActive(previous);
-      throw err;
+      if (number > this.savedSwitch) {
+        this.savedSwitch = number;
+        this.savedId = id;
+      }
+    } finally {
+      this.runningSwitches--;
+      // An older switch must not change what a newer one, still being saved, has selected.
+      if (number === this.newestSwitch || this.runningSwitches === 0) this.select(this.savedId);
     }
   }
 
-  /** List pages kept in memory show the campaign they were loaded for, so none may outlive a switch. */
-  private changeActive(id: string | null): void {
+  /** List pages kept in memory show the campaign they were loaded for, so none may outlive a change. */
+  private select(id: string | null): void {
+    if (this._activeId() === id) return;
     this._activeId.set(id);
     if (this.pageCache instanceof CustomRouteReuseStrategy) this.pageCache.clearAllHandlers();
   }
+}
+
+/**
+ * The selected campaign for a request that creates or lists the records of one campaign, or undefined
+ * when the workspace has none. It waits for the context to load: a page opened directly sends its
+ * requests before anything else has loaded it, and the server files a record that names no campaign
+ * under the office.
+ */
+export async function selectedCampaignId(
+  context: Pick<CampaignContextService, 'ensureLoaded' | 'activeCampaignId'>,
+  options?: { silent?: boolean },
+): Promise<string | undefined> {
+  await context.ensureLoaded(options);
+  return context.activeCampaignId() ?? undefined;
 }

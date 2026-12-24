@@ -207,14 +207,13 @@ export class CanvassTurfPicker {
   }
 
   /**
-   * "Nothing available" has two very different causes, and saying the wrong one sends
-   * the volunteer to the wrong place: nothing has been cut yet (wait), versus every
-   * other turf already has someone on it (ask where to help).
+   * The list is empty when nothing has been cut, when every other turf is already theirs, or
+   * when the campaign has ended. The payload doesn't say which, so the text names no cause.
    */
   protected noneAvailableReason(c: CompanionTurfChoices): string {
     return c.mine.length === 0
-      ? "There aren't any turfs to walk yet. Your organizer cuts them from a list, and they'll show up here."
-      : 'Every other turf in your campaign already has someone on it. Ask your organizer where to help.';
+      ? "There aren't any turfs you can pick right now. Ask your organizer where to help."
+      : "There aren't any other turfs you can pick right now. Ask your organizer where to help.";
   }
 
   /**

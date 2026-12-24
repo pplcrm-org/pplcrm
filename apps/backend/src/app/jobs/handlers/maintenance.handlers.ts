@@ -116,6 +116,8 @@ const DETACHED_EMAIL_RETENTION_DAYS = 90;
  * `pplcrm-website-claims` skill.
  */
 const IMPORT_SOURCE_FILE_RETENTION_DAYS = 90;
+/** Where the browser uploads to; the next part of the key is the workspace's id. */
+const UPLOAD_KEY_PREFIXES = ['imports/source/', 'uploads/'] as const;
 /**
  * Automation run history (workflow_runs). The /automations page counts 30 days and shows the most
  * recent run; the abuse tripwires read a shorter rolling window; nothing user-facing reads older
@@ -283,6 +285,54 @@ export async function pruneExpiredImportSourceFiles(db: Kysely<Models>): Promise
   }
 
   return { rows: rowsCleared, blobFailures };
+}
+
+/**
+ * Whether a row names the uploaded file at `storageKey`. An import names it from the moment it is
+ * queued, whatever its status, and every other upload is used through its `files` row.
+ */
+async function isUploadUsed(db: Kysely<Models>, tenantId: string, storageKey: string): Promise<boolean> {
+  const dataImport = await db
+    .selectFrom('data_imports')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('source_file_key', '=', storageKey)
+    .limit(1)
+    .executeTakeFirst();
+  if (dataImport) return true;
+  const file = await db
+    .selectFrom('files')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('storage_key', '=', storageKey)
+    .limit(1)
+    .executeTakeFirst();
+  return file !== undefined;
+}
+
+/**
+ * Delete a file that was uploaded and then never used, because the import or the registration that
+ * should have followed never came. Queued when the upload address is given out, for a day later (see
+ * lib/jobs/unused-upload-queue.ts). The sweeps above find files through the rows that name them, so
+ * they cannot find this one. A file that was never uploaded at all counts as deleted.
+ */
+export async function handleDeleteUnusedUpload(
+  payload: JobPayloadOf<'delete-unused-upload'>,
+  db: Kysely<Models>,
+): Promise<void> {
+  const { upload_tenant_id: tenantId, storage_key: storageKey } = payload;
+  if (!UPLOAD_KEY_PREFIXES.some((prefix) => storageKey.startsWith(`${prefix}${tenantId}/`))) {
+    logger.warn({ tenantId, storageKey }, 'Skipping an unused upload outside the uploads of its workspace');
+    return;
+  }
+  if (await isUploadUsed(db, tenantId, storageKey)) return;
+
+  try {
+    await new StorageService().delete(storageKey);
+  } catch (err) {
+    logger.warn({ err, tenantId, storageKey }, 'An unused upload could not be deleted');
+    throw new OutsideServiceError(`The unused upload ${storageKey} was not deleted`);
+  }
 }
 
 /**
@@ -591,48 +641,53 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
   await scheduleNextRun(db, 'prune_retention', CRON_JOBS.prune_retention);
 }
 
+/** The records whose changes can make or remove a possible duplicate. */
+const DUPLICATE_CHECKED_TABLES = ['persons', 'households', 'companies'] as const;
+
+/**
+ * Workspaces that were never checked for duplicates, or changed since their last check began. Counting
+ * from its beginning, and only when it succeeded (`tenants.duplicates_checked_at`), means that a
+ * failed check is repeated and a record saved during a check is not missed.
+ */
+async function findTenantsToCheckForDuplicates(db: Kysely<Models>): Promise<string[]> {
+  const rows = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+    trx
+      .selectFrom('tenants')
+      .select('tenants.id')
+      .where((eb) =>
+        eb.or([
+          eb('tenants.duplicates_checked_at', 'is', null),
+          ...DUPLICATE_CHECKED_TABLES.map(
+            (table) => sql<boolean>`EXISTS (
+              SELECT 1 FROM ${sql.table(table)} AS changed
+               WHERE changed.tenant_id = tenants.id AND changed.updated_at > tenants.duplicates_checked_at)`,
+          ),
+        ]),
+      )
+      .orderBy('tenants.id')
+      .execute(),
+  );
+  return rows.map((row) => String(row.id));
+}
+
+/** The time by the database's clock, which also dates every change to a record. */
+async function databaseNow(db: Kysely<Models>): Promise<Date> {
+  const { rows } = await sql<{ now: Date }>`SELECT now() AS now`.execute(db);
+  const now = rows[0]?.now;
+  if (!now) throw new Error('The database returned no time');
+  return now;
+}
+
 export async function handleRecomputeAllDuplicates(db: Kysely<Models>): Promise<void> {
-  const lastJob = await db
-    .selectFrom('background_jobs')
-    .select(['updated_at'])
-    .where('status', '=', 'completed')
-    .where(sql`payload->>'type'`, '=', 'recompute_all_duplicates')
-    .orderBy('updated_at', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-
-  const tenants = await db.selectFrom('tenants').select('id').execute();
   const maintenanceSvc = new DuplicateMaintenanceService();
-  const lastRunTime = lastJob?.updated_at ? new Date(lastJob.updated_at) : null;
 
-  // Collapse the old "did anything change" probe — 3 queries × every tenant — into 3 queries
-  // total, run once, each returning the distinct tenants with a row changed since the last run.
-  // `null` means "no prior run", i.e. recompute unconditionally for every tenant (original
-  // behavior when lastRunTime was falsy).
-  let tenantsToRecompute: Set<string> | null = null;
-  if (lastRunTime) {
-    tenantsToRecompute = new Set<string>();
-    for (const table of ['persons', 'households', 'companies'] as const) {
-      const changedTenants = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        // NOTE: unscoped by design — this cron probe returns only the DISTINCT tenant_ids with a
-        // row changed since the last sweep (no business data), to decide which tenants to recompute.
-        // eslint-disable-next-line local/no-unscoped-db-query
-        trx.selectFrom(table).select('tenant_id').where('updated_at', '>', lastRunTime).groupBy('tenant_id').execute(),
-      );
-      for (const row of changedTenants) {
-        tenantsToRecompute.add(String(row.tenant_id));
-      }
-    }
-  }
-
-  for (const tenant of tenants) {
-    const tenantId = String(tenant.id);
-    if (tenantsToRecompute && !tenantsToRecompute.has(tenantId)) continue;
-
+  for (const tenantId of await findTenantsToCheckForDuplicates(db)) {
     try {
+      const startedAt = await databaseNow(db);
       await maintenanceSvc.recomputeAllDuplicates(tenantId);
+      await db.updateTable('tenants').set({ duplicates_checked_at: startedAt }).where('id', '=', tenantId).execute();
     } catch (tenantErr) {
-      logger.error({ err: tenantErr }, `Failed to recompute duplicates for tenant ${tenant.id}`);
+      logger.error({ err: tenantErr }, `Failed to recompute duplicates for tenant ${tenantId}`);
     }
   }
 

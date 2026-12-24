@@ -286,6 +286,43 @@ describe('AuthController.updateUser - owner protection', () => {
       expect(mail.mock.calls.map(([options]) => options.to)).toEqual([next, admin.email]);
     });
 
+    // Bug sweep records2-8: sending the current role and verified flag back wrote both over the reset.
+    it('sending the current role and verified flag with an own email change does not keep them', async () => {
+      const next = nextEmail();
+
+      await controller.updateUser(asAdmin(), admin.id, { email: next, verified: true, role: 'admin' }, PASSWORD_PROOF);
+
+      const after = await readUser(admin.id);
+      expect(after.email).toBe(next);
+      expect(after.verified).toBe(false);
+      expect(after.role).toBe('viewer');
+      expect(after.previous_email).toBe(admin.email);
+      expect(after.previous_role).toBe('admin');
+    });
+
+    it('a real role change on another user is still saved', async () => {
+      await controller.updateUser(asOwner(), admin.id, { role: 'user', verified: true });
+      const after = await readUser(admin.id);
+      expect(after.role).toBe('user');
+      expect(after.verified).toBe(true);
+    });
+
+    // Somebody who mistyped the new address corrects it before confirming. The second change used to
+    // park the unconfirmed address and the temporary viewer role, so they stayed a viewer for good.
+    it('correcting a pending email change keeps the real address and role parked', async () => {
+      const mistyped = nextEmail();
+      const corrected = nextEmail();
+      await controller.updateUser(asOwner(), owner.id, { email: mistyped }, PASSWORD_PROOF);
+      await controller.updateUser(asOwner(), owner.id, { email: corrected }, PASSWORD_PROOF);
+
+      const after = await readUser(owner.id);
+      expect(after.email).toBe(corrected);
+      expect(after.verified).toBe(false);
+      expect(after.role).toBe('viewer');
+      expect(after.previous_email).toBe(owner.email);
+      expect(after.previous_role).toBe('owner');
+    });
+
     // The user page sends the whole identity form, email included, on every save.
     it.each([
       ['the same address', (email: string) => email],

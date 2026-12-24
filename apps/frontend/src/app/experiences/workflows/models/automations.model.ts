@@ -4,7 +4,7 @@ import type { QueryBuilderGroupNode, QueryBuilderRuleNode } from '@common';
 
 // Spec §16 — the trigger cards of the picker, in the spec's order (the spec's original twelve
 // plus the field-ops and date cards added 2026-08-20). Copy (title + description) is lifted to
-// match the spec; the three shown verbatim in the mockup are marked.
+// match the spec; the one shown verbatim in the mockup is marked.
 export interface TriggerCardMeta {
   type: WorkflowTriggerType;
   icon: PcIconNameType;
@@ -33,14 +33,14 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
     type: 'contact_created',
     icon: 'add-users',
     title: 'Person created',
-    // Verbatim (mockup).
-    description: 'A welcome series for every new contact, however they arrive: form, import or manual add.',
+    description:
+      'A welcome series for every new contact, however they arrive: a form, an event or volunteer sign-up, an import, a manual add, a volunteer at the door or a volunteer link.',
   },
   {
     type: 'tag_added',
     icon: 'add-label',
     title: 'Tag added',
-    description: 'Runs the moment a specific tag lands on a contact.',
+    description: 'Runs when a contact gets a tag they did not have, also when another automation adds it.',
   },
   {
     type: 'list_joined',
@@ -64,7 +64,7 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
     type: 'volunteer_shift_status',
     icon: 'add-volunteer',
     title: 'Volunteer shift status',
-    description: 'Runs when a volunteer shift changes: signed up, attended or no-show.',
+    description: 'Runs when a volunteer shift is marked attended, no-show or cancelled.',
   },
   {
     type: 'task_sla_breach',

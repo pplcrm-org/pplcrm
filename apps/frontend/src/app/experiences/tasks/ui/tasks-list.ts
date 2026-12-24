@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -6,7 +7,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
-import { UpdateTaskType } from '../../../../../../../libs/common/src';
+import { TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
@@ -20,6 +21,7 @@ import {
   formatDueDate,
   localDateKey,
 } from '../services/task-due-date';
+import { taskDetailsLine } from '../services/task-details-line';
 import { computeTaskSla } from '../services/task-sla';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
@@ -33,13 +35,14 @@ interface ListTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
-  details: string | null;
+  /** First line of the description as plain text. */
+  detailsLine: string | null;
 }
 
 const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warning' | 'info' | 'neutral' }> = {
   overdue: { label: 'Overdue', tone: 'error' },
-  today: { label: 'Due Today', tone: 'warning' },
-  upcoming: { label: 'Coming Up', tone: 'info' },
+  today: { label: 'Due today', tone: 'warning' },
+  upcoming: { label: 'Coming up', tone: 'info' },
   none: { label: 'No due date', tone: 'neutral' },
   done: { label: 'Done', tone: 'neutral' },
 };
@@ -51,7 +54,7 @@ const DAYS_PER_WEEK = 7;
 
 @Component({
   selector: 'pc-tasks-list',
-  imports: [Icon, TabBar],
+  imports: [SentenceLabelPipe, Icon, TabBar],
   templateUrl: './tasks-list.html',
 })
 export class TasksList implements OnInit {
@@ -90,6 +93,11 @@ export class TasksList implements OnInit {
         this.svc.getAll({
           limit: 1000,
           columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
+          // Which tasks fit in the limit. The list itself is in the order the tasks were made.
+          sortModel: [
+            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+            { colId: 'created_at', sort: 'desc' },
+          ],
         }),
         this.userService.getUsers(),
         this.svc.getSummaryCounts(),
@@ -99,7 +107,9 @@ export class TasksList implements OnInit {
       this.counts.set(counts);
 
       const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      this.tasks.set(rows.map((r) => this.toListTask(r)));
+      this.tasks.set(
+        rows.map((r) => this.toListTask(r)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
+      );
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.flashNewTask();
     },
@@ -193,7 +203,7 @@ export class TasksList implements OnInit {
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
-      details: (r['details'] as string | null) ?? null,
+      detailsLine: taskDetailsLine(r['details'] as string | null),
     };
   }
 
@@ -226,9 +236,7 @@ export class TasksList implements OnInit {
   }
 
   protected waitingReason(t: ListTask): string | null {
-    if (t.status !== 'waiting' || !t.details) return null;
-    const oneLine = t.details.trim().split('\n')[0] ?? '';
-    return oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine || null;
+    return t.status === 'waiting' ? t.detailsLine : null;
   }
 
   /** Short scan-friendly badge for the list row; the full honest breakdown still lives on the detail page (task-view). */

@@ -17,8 +17,12 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 
 export type DomainEventDb = Kysely<Models> | Transaction<Models>;
 
-/** Where a person or a tag came from: the app and the API (`crm`), or one of the public pages. */
-export type DomainEventOrigin = 'crm' | 'event_registration' | 'volunteer_signup' | 'web_form';
+/**
+ * Where a person or a tag came from: the app and the API (`crm`), the volunteer phone app at a door
+ * (`canvassing`), a volunteer link (`volunteer_link`), or one of the public pages.
+ */
+export type DomainEventOrigin =
+  'canvassing' | 'crm' | 'event_registration' | 'volunteer_link' | 'volunteer_signup' | 'web_form';
 
 interface PersonEvent {
   personId: string;
@@ -29,6 +33,18 @@ export type DomainEvent =
   /** `person` is the stored row, when the emitter has it. */
   | (PersonEvent & { origin: DomainEventOrigin; person?: Record<string, unknown>; type: 'person.created' })
   | (PersonEvent & { person: Record<string, unknown>; type: 'person.updated' })
+  /**
+   * A person who has just been created on a public event page or volunteer page gave an address
+   * (`address` holds the parts they typed). Never announced for a contact who was there already: anyone
+   * can type their email address, so their household must not change. Announce it in the transaction
+   * that created the person, before `person.created`.
+   */
+  | (PersonEvent & {
+      address: Readonly<Record<string, string>>;
+      campaignId: string;
+      type: 'person.address_submitted';
+      userId: string;
+    })
   /** One event for the whole action, so that deleting 2,000 people is not announced 2,000 times. */
   | {
       people: Array<{ email: string | null; first_name: string | null; id: string; last_name: string | null }>;
@@ -42,8 +58,13 @@ export type DomainEvent =
       tagType?: string;
       type: 'person.tag_added';
     })
-  /** One tag added to many people at once. `personIds` holds only those who did not have it yet. */
+  /**
+   * One tag added to many people at once, or by an automation step. `personIds` holds only those who
+   * did not have it yet. Automations are started later by a background job.
+   */
   | {
+      /** The automation whose step added the tag. The tag does not start that same automation. */
+      byWorkflowId?: string;
       personIds: string[];
       tagId: string;
       tagName: string;
@@ -57,8 +78,11 @@ export type DomainEvent =
   | (PersonEvent & { eventId: string; type: 'volunteer.signed_up' })
   | (PersonEvent & { status: string; type: 'volunteer.shift_status_changed' })
   | (PersonEvent & { eventId: string; type: 'event.registered' })
-  /** A donor's first gift. Later gifts announce nothing. */
-  | (PersonEvent & { type: 'donation.first_gift_recorded' })
+  /**
+   * A donor's first gift. Later gifts announce nothing. Announced by a background job, which can run
+   * twice: `triggerKey` is the same both times.
+   */
+  | (PersonEvent & { triggerKey?: string; type: 'donation.first_gift_recorded' })
   | (PersonEvent & { stripeEventType: string; type: 'payment.event' })
   | (PersonEvent & { formId: string; type: 'web_form.submitted' })
   | (PersonEvent & { type: 'sign.delivered' });

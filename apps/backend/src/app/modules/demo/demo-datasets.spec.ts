@@ -398,9 +398,37 @@ describe('demo datasets', () => {
           ...dataset.emails.flatMap((e): [string, string][] =>
             e.assignTo && e.assignTo !== 'owner' ? [[`email "${e.subject}"`, e.assignTo]] : [],
           ),
+          ...dataset.emails.flatMap((e): [string, string][] =>
+            [e.replied, e.forwarded].flatMap((a): [string, string][] =>
+              a && a.by !== 'owner' ? [[`answer to "${e.subject}"`, a.by]] : [],
+            ),
+          ),
         ];
         for (const [where, key] of assignees) {
           expect(users.has(key), `${where} is assigned to unknown teammate "${key}"`).toBe(true);
+        }
+      });
+
+      /**
+       * A reply marker with no reply in Sent (or a reply in Sent whose original looks unanswered)
+       * is a contradiction the reader can see by opening the other folder.
+       */
+      it('marks an inbound email as replied to or forwarded exactly when Sent holds that message', () => {
+        const inbox = dataset.emails.filter((e) => e.folder === 'inbox');
+        const sent = dataset.emails.filter((e) => e.folder === 'sent');
+        expect(inbox.some((e) => e.replied && !e.forwarded)).toBe(true);
+        expect(inbox.some((e) => e.forwarded && !e.replied)).toBe(true);
+        expect(inbox.some((e) => e.replied && e.forwarded)).toBe(true);
+        expect(sent.filter((e) => e.replied || e.forwarded)).toEqual([]);
+
+        for (const e of inbox) {
+          const reply = sent.find((s) => s.subject === `Re: ${e.subject}` && s.person === e.person);
+          const forward = sent.find((s) => s.subject === `Fwd: ${e.subject}`);
+          expect(e.replied?.daysAgo, `reply to "${e.subject}"`).toBe(reply?.daysAgo);
+          expect(e.forwarded?.daysAgo, `forward of "${e.subject}"`).toBe(forward?.daysAgo);
+          for (const answer of [e.replied, e.forwarded]) {
+            if (answer) expect(answer.daysAgo, `"${e.subject}" answered after it arrived`).toBeLessThan(e.daysAgo);
+          }
         }
       });
 

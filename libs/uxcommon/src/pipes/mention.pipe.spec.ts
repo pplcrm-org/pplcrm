@@ -24,6 +24,26 @@ describe('MentionifyPipe', () => {
     expect(pipe.transform('"@ann"', users)).toContain('&quot;<span data-mention="1"');
   });
 
+  // Sweep finding mail-jobs-8.
+  it('marks up names with a space, an accent or an apostrophe, and a name before a full stop', () => {
+    const people = ['Mary', 'Mary Ann', 'José', "O'Brien"].map(
+      (first_name, i) => ({ id: String(i), first_name, email: `user${i}@example.com` }) as IAuthUser,
+    );
+    const mark = (name: string): string =>
+      `<span data-mention="1" class="inline font-bold hover:cursor-pointer">@${name}</span>`;
+
+    expect(pipe.transform("@mary ann, @josé and @o'brien.", people)).toBe(
+      `${mark('Mary Ann')}, ${mark('José')} and ${mark('O&#39;Brien')}.`,
+    );
+    expect(pipe.transform('line\n@José', people)).toBe(`line ${mark('José')}`);
+  });
+
+  it('keeps markup around a mention escaped', () => {
+    expect(pipe.transform('<img src=x>@ann<img src=y>', users)).toBe(
+      '&lt;img src=x&gt;<span data-mention="1" class="inline font-bold hover:cursor-pointer">@Ann</span>&lt;img src=y&gt;',
+    );
+  });
+
   it('leaves unknown mentions and ampersands as escaped text, and turns newlines into <br>', () => {
     expect(pipe.transform('a & b\n@nobody', users)).toBe('a &amp; b @nobody');
     expect(pipe.transform('line1\nline2', users)).toBe('line1<br>line2');

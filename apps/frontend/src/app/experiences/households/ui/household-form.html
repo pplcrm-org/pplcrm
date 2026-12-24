@@ -5,7 +5,7 @@
     <div class="alert alert-warning mb-6 shadow rounded-lg flex gap-3">
       <pc-icon name="exclamation-triangle" class="shrink-0" [size]="5"></pc-icon>
       <div class="flex flex-col">
-        <span class="font-bold">System Placeholder Household</span>
+        <span class="font-bold">System placeholder household</span>
         <span class="text-xs"
           >This household is a permanent placeholder for people with no address and cannot be edited.</span
         >
@@ -18,8 +18,9 @@
       [crumbs]="crumbs()"
       [form]="form"
       [isLoading]="isLoading() || saving()"
-      [buttonsToShow]="household()?.id ? 'two' : 'three'"
-      [btn1Text]="household()?.id ? 'Save household' : 'Create household'"
+      [buttonsToShow]="isNewMode() ? 'three' : 'two'"
+      [btn1Text]="isNewMode() ? 'Create household' : 'Save household'"
+      [hideActions]="loadFailed()"
       [showDelete]="!isNewMode()"
       [dirtyFieldCount]="unsavedChanges.dirtyCount()"
       deleteText="Delete household"
@@ -29,10 +30,19 @@
 
     <progress class="progress mt-6 w-full" [class.hidden]="!isLoading()"></progress>
 
+    @if (loadFailed()) {
+    <div class="pc-panel mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">This household could not be loaded.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
+    </div>
+    } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->
       <form (submit)="$event.preventDefault()" class="flex flex-col gap-6 lg:col-span-2">
-        <fieldset [disabled]="isLoading() || (household()?.is_placeholder ?? false)" class="flex flex-col gap-6">
+        <fieldset
+          [disabled]="isLoading() || waitingForRecord() || (household()?.is_placeholder ?? false)"
+          class="flex flex-col gap-6"
+        >
           <!-- Segmentation (tags & issues) — first section, standalone card -->
           <pc-card>
             <h3 class="block pc-eyebrow">Segmentation</h3>
@@ -85,6 +95,8 @@
             <div class="flex flex-col gap-2">
               <label class="pl-1 text-xs font-semibold text-base-content/70">Search address</label>
               <pc-address-autocomplete
+                [value]="addressSearch()"
+                (textChange)="addressSearch.set($event)"
                 (addressSelected)="handleAddressChange($event)"
                 [disabled]="isLoading() || (household()?.is_placeholder ?? false)"
               ></pc-address-autocomplete>
@@ -194,7 +206,6 @@
         }
       </div>
     </div>
-
-    }
+    } }
   </div>
 </div>

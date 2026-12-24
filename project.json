@@ -4,7 +4,15 @@
   "targets": {
     "test": {
       "executor": "nx:noop",
-      "dependsOn": ["frontend:test", "backend:test", "uxcommon:test", "common:test", "companion:test", "website:test"]
+      "dependsOn": [
+        "frontend:test",
+        "backend:test",
+        "uxcommon:test",
+        "common:test",
+        "companion:test",
+        "website:test",
+        "edge-workers:test"
+      ]
     }
   }
 }

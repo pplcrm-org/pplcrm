@@ -195,6 +195,46 @@ describe('person public_id end-to-end against the real DB', () => {
     expect(extractPublicIdFromSlug(String(slug))).toBe(created['public_id']);
   });
 
+  // C6:CORE-2: the record page saves through the service, which left the old name in the web address.
+  it('puts the new name in the web address after a rename and keeps the public_id', async () => {
+    const created = (await service.addPerson(
+      { first_name: 'Oldname', last_name: 'Bloggs', household_id: householdId } as never,
+      auth,
+    )) as Record<string, unknown>;
+    const id = String(created['id']);
+    const stored = async (): Promise<Record<string, unknown>> =>
+      db.selectFrom('persons').select(['slug', 'public_id']).where('id', '=', id).executeTakeFirstOrThrow();
+
+    await service.updatePerson(id, { first_name: 'Newname' } as never, auth);
+    const renamed = await stored();
+    expect(renamed['slug']).toMatch(/^newname-[0-9a-z]{4}-[0-9a-z]{4}$/);
+    expect(renamed['public_id']).toBe(created['public_id']);
+    expect(extractPublicIdFromSlug(String(renamed['slug']))).toBe(created['public_id']);
+
+    // The last name takes over when the first name is emptied; another field leaves the address alone.
+    await service.updatePerson(id, { first_name: '' } as never, auth);
+    expect((await stored())['slug']).toMatch(/^bloggs-/);
+    await service.updatePerson(id, { notes: 'Side door' } as never, auth);
+    expect((await stored())['slug']).toMatch(/^bloggs-/);
+  });
+
+  it('puts the name that a merge fills in into the web address of the person kept', async () => {
+    const add = async (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+      (await service.addPerson({ ...data, household_id: householdId } as never, auth)) as Record<string, unknown>;
+    const kept = await add({ email: 'kept@example.com' });
+    const removed = await add({ first_name: 'Amira', last_name: 'Hassan' });
+    await service.mergePersons({ target_id: String(kept['id']), source_id: String(removed['id']) }, auth);
+
+    const row = await db
+      .selectFrom('persons')
+      .select(['slug', 'public_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', kept['id'])
+      .executeTakeFirstOrThrow();
+    expect(row.slug).toMatch(/^amira-/);
+    expect(row.public_id).toBe(kept['public_id']);
+  });
+
   it('resolves by the display slug, a bare id (any case), and rejects garbage', async () => {
     const created = (await service.addPerson(
       { first_name: 'Amira', last_name: 'Hassan', household_id: householdId } as never,

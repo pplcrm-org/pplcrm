@@ -209,7 +209,6 @@ export const EXPORT_TABLE_COLUMNS: Record<string, readonly string[]> = {
     'unique_clicks',
     'unsubscribe_count',
     'spam_complaint_count',
-    'reply_count',
     'send_date',
     'last_engagement_at',
     'resend_of_id',

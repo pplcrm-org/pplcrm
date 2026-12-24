@@ -101,3 +101,20 @@ export function buildPersonSlug(
   const id = publicId.toLowerCase();
   return `${name}-${id.slice(0, 4)}-${id.slice(4, PUBLIC_ID_LENGTH)}`;
 }
+
+/**
+ * The `slug` to store with an update that names a person, or nothing when the update leaves the name
+ * alone. The public_id never changes, so old addresses keep working. A person without a public_id has
+ * no address yet: the import's last step gives them one, made from their name at that moment.
+ */
+export function slugAfterRename(
+  update: { first_name?: unknown; last_name?: unknown },
+  stored: Readonly<Record<string, unknown>> | null | undefined,
+): { slug?: string } {
+  const publicId = stored?.['public_id'];
+  if (typeof publicId !== 'string' || !publicId) return {};
+  if (update.first_name === undefined && update.last_name === undefined) return {};
+  const nameAfter = (key: 'first_name' | 'last_name'): string =>
+    String((update[key] === undefined ? stored?.[key] : update[key]) ?? '');
+  return { slug: buildPersonSlug(nameAfter('first_name'), nameAfter('last_name'), publicId) };
+}

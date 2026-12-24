@@ -3,6 +3,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 
 import { ComposePayload, DraftPayload } from '../../ui/email-compose/email-compose';
 import { EmailsService, draftIdOfSendError } from '../emails-service';
@@ -10,6 +11,7 @@ import { answerPatchOf, answeredOriginalOf } from '../answer-marker';
 import { EmailCacheStore } from './email-cache.store';
 import { EmailFoldersStore } from './email-folders.store';
 import { type EmailId, EmailStateStore } from './email-state.store';
+import type { EmailPatch } from './local-email-changes';
 import { ALL_FOLDERS, EmailStatus } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailDraftType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import type { MovableFolderId } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
@@ -71,6 +73,11 @@ export class EmailActionsStore {
    * draft has to be the one that arrives last.
    */
   private postSendRefresh: Promise<void> = Promise.resolve();
+
+  constructor() {
+    // The compose window may close during a send, and then the text exists only in the request.
+    warnBeforeTabCloses(() => this.sendingCount() > 0);
+  }
 
   public async addComment(emailId: EmailId, authorId: string, commentText: string): Promise<any> {
     const created = await this.svc.addComment(String(emailId), authorId, commentText);
@@ -137,10 +144,11 @@ export class EmailActionsStore {
     });
   }
 
-  public async deleteEmail(emailId: EmailId): Promise<void> {
+  /** @param opts.permanent deletes an email that is in Trash for good; otherwise it moves to Trash. */
+  public async deleteEmail(emailId: EmailId, opts?: { permanent: boolean }): Promise<void> {
     const key = String(emailId);
     try {
-      await this.svc.delete(key);
+      await this.svc.delete(key, opts?.permanent ?? false);
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'We couldn’t delete this email.'));
       throw e;
@@ -156,11 +164,17 @@ export class EmailActionsStore {
 
   public async restoreFromTrash(emailId: EmailId): Promise<void> {
     const key = String(emailId);
+    let restored: number;
     try {
-      await this.svc.restoreFromTrash([key]);
+      restored = await this.svc.restoreFromTrash([key]);
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not restore the email. Please try again.'));
       throw e;
+    }
+    if (restored === 0) {
+      // Nothing moved, so the row stays. Not a rejection: the message has been shown.
+      this.alerts.showError('The email could not be restored. Refresh the folder to see where it is now.');
+      return;
     }
     this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
     this.cache.invalidateActivities(key);
@@ -350,12 +364,12 @@ export class EmailActionsStore {
 
   private async updateProperty(
     emailKey: string,
-    patch: Partial<EmailType>,
+    patch: EmailPatch,
     serverCall: () => Promise<unknown>,
     opts?: { refreshFolder?: boolean; refreshCounts?: boolean; writesActivity?: boolean },
   ): Promise<void> {
-    const prev = this.state.patchEmail(emailKey, patch);
-    if (!prev) {
+    const change = this.state.beginChange(emailKey, patch);
+    if (!change) {
       console.warn(`Email ${emailKey} not found in store`);
       return;
     }
@@ -363,9 +377,10 @@ export class EmailActionsStore {
     try {
       await serverCall();
     } catch (e) {
-      this.state.replaceEmail(emailKey, prev);
+      this.state.settleChange(change, false);
       throw e;
     }
+    this.state.settleChange(change, true);
     // Assigning and closing write to the email's activity list; marking read does not.
     if (opts?.writesActivity ?? true) this.cache.invalidateActivities(emailKey);
     // The server has the new value, so the row keeps it whatever the reload does (RX-7, REVIEW8.md:

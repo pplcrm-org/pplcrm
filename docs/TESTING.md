@@ -17,9 +17,10 @@ Adopted 2026-12-17 from the test audit recorded in `REVIEW11.md`.
 | `common`       | Vitest                 | Pure functions and Zod schemas               | Yes                                    |
 | `uxcommon`     | Vitest, jsdom, TestBed | Components in isolation                      | Yes                                    |
 | `website`      | Vitest                 | Content integrity                            | No                                     |
+| `edge-workers` | Vitest, `node`         | The three Cloudflare Workers in `infra/`     | No                                     |
 | `frontend-e2e` | Playwright             | Real frontend + real backend + real Postgres | n/a                                    |
 
-Run everything with `npx nx test` (all six unit projects). Each project's thresholds are in its own
+Run everything with `npx nx test` (all seven unit projects). Each project's thresholds are in its own
 `vite.config`.
 
 ## 2. Which layer a test belongs in
@@ -50,6 +51,10 @@ only checks "the controller was called" is a pass-through and should not be writ
   a comment. A fix without a test needs a written reason in the commit message.
 - **New tRPC procedure:** an entry in the permission matrix (the suite fails until it has one) and a
   schema boundary test if it takes input.
+- **New REST address:** an entry in `fastify.server.rest-access.spec.ts` under the rule that protects
+  it (the suite fails until it has one), and a denial test for that rule.
+- **New reference to an uploaded file** (a column holding a `files` id): a case in
+  `lib/file-access.spec.ts`, so someone limited to one campaign cannot fetch another campaign's file.
 - **New table or column carrying tenant or campaign data:** a cross-tenant denial case in
   `lib/tenant-isolation-api.spec.ts` and, if campaign-scoped, a case in
   `lib/campaign-isolation-api.spec.ts`.
@@ -67,6 +72,9 @@ only checks "the controller was called" is a pass-through and should not be writ
   procedure by name and checks the real root router against those lists in both directions. Adding
   a procedure, or changing its gate, fails the suite until the list is updated in the same change.
   Review that diff as a permission change, because it is one.
+- `fastify.server.rest-access.spec.ts` does the same for every address outside tRPC: each is listed
+  under what it requires (staff sign-in, volunteer device, API key, signed event, link code or
+  nothing), and is called without it to check that it refuses.
 - `UNAUTHORIZED` (401) means "not signed in" and signs the user out on the client; every permission
   denial is `FORBIDDEN` (403). Both directions are tested (`fastify.server.spec.ts`,
   `error.service.forbidden.spec.ts`, `trpc-refreshlink.forbidden.spec.ts`). A new denial path needs
@@ -165,8 +173,9 @@ not been made (for example "should there be a maximum gift size"); record those 
 ## 9. End-to-end tests
 
 Playwright is reserved for what no lower layer can observe: sign-in and session renewal in a real
-browser, the route guard, one create-edit-reload journey against the real backend, and the public
-form to CRM path. Keep the list short. An end-to-end case that repeats a component spec with a
+browser, the route guard, sign-up to first use, and the four journeys in `core-journeys.spec.ts`
+(public form to CRM, someone limited to one campaign, a newsletter send, a donation). Those four seed
+their workspace with `support/workspace.ts` instead of signing up. Keep the list short. An end-to-end case that repeats a component spec with a
 stubbed backend should be deleted in favour of the component spec. Select elements by role or
 label, never by CSS class.
 
@@ -205,6 +214,7 @@ Measured 2026-12-17 on a developer laptop; CI is slower.
 | `backend`                                    | 90 s                   | about 45 s                                       |
 | `frontend`                                   | 45 s                   | about 15 s                                       |
 | `common`, `uxcommon`, `companion`, `website` | 10 s each              | under 3 s each                                   |
+| `edge-workers`                               | 10 s                   | under 3 s (measured 2026-12-22)                  |
 | CI `test` job                                | 10 min (hard limit 25) | about 6 min                                      |
 | CI `e2e` job                                 | 8 min (hard limit 30)  | about 3 min                                      |
 | A single spec file                           | 10 s                   | four backend files exceed it (see `REVIEW11.md`) |

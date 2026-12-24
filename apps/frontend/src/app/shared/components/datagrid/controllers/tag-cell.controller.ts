@@ -53,7 +53,7 @@ export class TagCellController {
       this.alertSvc.showSuccess(`Added ${tag} to ${ids.length} ${this.grid.nounFor(ids.length)}.`);
       this.cancelBulkTag();
       void this.dgTagOptionsSvc.invalidate('tag');
-      await this.grid.loadPage(this.grid.pageIndex());
+      await this.grid.reloadAfterChange();
     } catch (err) {
       console.error('Bulk tag failed', err);
       this.alertSvc.showError(`Could not add "${tag}" to all selected ${this.grid.entityNounPlural}.`);
@@ -97,7 +97,7 @@ export class TagCellController {
       const next = this.utilsSvc.normalizeTagSelection(this.grid.editingValue());
       await this.persistTagSelection(row, col, next);
     } finally {
-      this.grid.editingCell.set(null);
+      this.grid.closeEditor(this.grid.toId(row), col.field);
     }
   }
 
@@ -139,22 +139,25 @@ export class TagCellController {
 
     const diff = this.diffTagSelection(previous, next);
     if (!diff.hasChanges) return;
-    const applyTags = (tags: string[], prevTags?: string[]) => {
-      const safe = Array.isArray(tags) ? [...tags] : [];
-      row[field] = safe;
-      this.grid.updateEditedRowInCachesFn(id, field, safe, prevTags);
+    // Changes the cell on screen only: no undo step and no "saved" flash.
+    const showTags = (tags: string[]) => {
+      row[field] = [...tags];
+      this.grid.rows.update((rows) => rows.map((r) => (this.grid.toId(r) === id ? { ...r, [field]: [...tags] } : r)));
       this.grid.updateTableWindowFn(this.grid.startIndex(), this.grid.endIndex());
     };
 
-    applyTags(next, previous);
+    showTags(next);
 
     try {
       const removedTeamNames = await this.applyTagDiff(id, diff, col);
       const finalTags = await this.refreshTagsFromServer(id, next, col);
-      applyTags(finalTags, previous);
+      // The undo step holds what this edit changed, not the tags others added meanwhile, so that
+      // undo does not remove theirs.
+      this.grid.updateEditedRowInCachesFn(id, field, next, previous, this.tagTypeFor(col));
+      showTags(finalTags);
       this.notifyTagSuccess(opts?.successMessage, removedTeamNames, diff);
     } catch {
-      applyTags(previous, previous);
+      showTags(previous);
       const errorMsg = this.tagTypeFor(col) === 'issue' ? 'Failed to update issues' : 'Failed to update tags';
       this.alertSvc.showError(errorMsg);
     }

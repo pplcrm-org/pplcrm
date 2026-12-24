@@ -24,7 +24,7 @@
   <pc-log-interaction
     pc-actions-prefix
     [entity]="'companies'"
-    [entityId]="id()"
+    [entityId]="company().id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (company(); as c) {
@@ -99,13 +99,13 @@
       <pc-tabs [tabs]="companyTabs()" [(activeTab)]="activeTab">
         <pc-tab-panel id="activity" [activeTab]="activeTab()">
           <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-            <pc-record-activities class="flex-1" [entity]="'companies'" [entityId]="id()"></pc-record-activities>
+            <pc-record-activities class="flex-1" [entity]="'companies'" [entityId]="c.id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
         <pc-tab-panel id="people" [activeTab]="activeTab()">
           @defer (on viewport) {
-          <pc-people-in-company [companyId]="id()"></pc-people-in-company>
+          <pc-people-in-company [companyId]="c.id"></pc-people-in-company>
           } @placeholder {
           <div class="skeleton h-32 w-full"></div>
           }

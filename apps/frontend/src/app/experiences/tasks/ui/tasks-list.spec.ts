@@ -113,6 +113,21 @@ describe('TasksList', () => {
     expect(text).toContain('Only the first 1 of 4200 tasks');
   });
 
+  // P1:FE-7: the load is capped, and by id the cap left out the newest tasks.
+  it('asks for the open tasks first, then the newest, and still lists them oldest first', async () => {
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: ['1200', '900', '1100'].map((id) => ({ id, name: `Task ${id}`, status: 'todo' })),
+      count: 3,
+    });
+    await runInit();
+
+    expect(mockTasksSvc.getAll.mock.calls[0][0].sortModel).toEqual([
+      { colId: 'open_first', sort: 'asc' },
+      { colId: 'created_at', sort: 'desc' },
+    ]);
+    expect(component['tasks']().map((t) => t.id)).toEqual(['900', '1100', '1200']);
+  });
+
   it('should compute All/Mine/Unassigned/Done tab counts', async () => {
     await runInit();
     expect(component['tabCounts']()).toEqual({ all: 3, mine: 2, unassigned: 1, done: 1 });
@@ -144,6 +159,26 @@ describe('TasksList', () => {
     const todoTask = component['tasks']().find((t) => t.id === 't1')!;
     expect(component['waitingReason'](waitingTask)).toBe('Waiting on the printer quote');
     expect(component['waitingReason'](todoTask)).toBeNull();
+  });
+
+  it('shows the waiting reason as text, without the HTML of the description', async () => {
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: [
+        {
+          id: 't9',
+          name: 'Print signs',
+          status: 'waiting',
+          details: '<p>Waiting on the <strong>printer</strong> quote</p><p>More</p>',
+        },
+      ],
+      count: 1,
+    });
+    await runInit();
+    fixture.detectChanges();
+
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toContain('Waiting on the printer quote');
+    expect(text).not.toContain('<p>');
   });
 
   it('should toggle a task done and flash it, reverting on failure', async () => {

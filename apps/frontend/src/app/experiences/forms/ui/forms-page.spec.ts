@@ -8,6 +8,7 @@ import type { FormField } from '../../../../../../../libs/common/src';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../../auth/auth-service';
+import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import type { FormDetail } from '../services/forms-service';
 import { FormsService } from '../services/forms-service';
@@ -248,5 +249,237 @@ describe('FormsPageComponent — field reorder', () => {
       expect((component as any).selected().redirect_url).toBe('not an address');
       expect((component as any).pendingPatch).toEqual({ redirect_url: 'not an address' });
     });
+  });
+
+  /** A server that stores what it is sent, and answers a save only when the test says so. */
+  function slowServer(form: FormDetail) {
+    let stored = form;
+    const answers: { send: () => void; refuse: () => void }[] = [];
+    mockFormsSvc.updateLive.mockImplementation(
+      (_id: string, patch: { confirm_email_on?: boolean }) =>
+        new Promise((resolve, reject) => {
+          answers.push({
+            send: () => {
+              const { confirm_email_on, ...rest } = patch;
+              stored = { ...stored, ...rest, send_confirmation: confirm_email_on ?? stored.send_confirmation };
+              resolve(stored);
+            },
+            refuse: () => reject(new Error('network down')),
+          });
+        }),
+    );
+    mockFormsSvc.publish = vi.fn(() => Promise.resolve((stored = { ...stored, status: 'published' })));
+    mockFormsSvc.listForms.mockImplementation(() => Promise.resolve([stored]));
+    const settled = () => new Promise((done) => setTimeout(done, 0));
+    return {
+      stored: () => stored,
+      answer: async (index: number) => {
+        answers[index]?.send();
+        await settled();
+      },
+      refuse: async (index: number) => {
+        answers[index]?.refuse();
+        await settled();
+      },
+    };
+  }
+
+  // F6:OUT-2, P1:FE-1. Two saves of one form could overlap, and the older answer undid the newer edit.
+  describe('one save at a time', () => {
+    const off = (key: string) => field(key, { on: false });
+    const patches = () => mockFormsSvc.updateLive.mock.calls.map(([, patch]: [string, object]) => patch);
+
+    it('waits for the answer, then sends the later edits together, and shows them all the time', async () => {
+      const c = component as any;
+      seed([field('email')]);
+      const server = slowServer(c.selected());
+      c.editName('First');
+      void c.flushPatch();
+      c.editName('Second');
+      void c.flushPatch();
+      c.editDescription('About');
+      void c.flushPatch();
+      expect(patches()).toEqual([{ name: 'First' }]);
+
+      await server.answer(0);
+      expect(c.selected()).toMatchObject({ name: 'Second', description: 'About' });
+      expect(patches()).toEqual([{ name: 'First' }, { name: 'Second', description: 'About' }]);
+      await server.answer(1);
+      expect(server.stored()).toMatchObject({ name: 'Second', description: 'About' });
+      expect(c.selected()).toMatchObject({ name: 'Second', description: 'About' });
+    });
+
+    it('keeps every field that was switched on one after the other', async () => {
+      const c = component as any;
+      seed([field('email'), off('a'), off('b'), off('c')]);
+      const server = slowServer(c.selected());
+      c.toggleField('a', true);
+      void c.flushPatch();
+      c.toggleField('b', true);
+      void c.flushPatch();
+      await server.answer(0);
+      c.toggleField('c', true);
+      void c.flushPatch();
+      await server.answer(1);
+      await server.answer(2);
+      expect(
+        server
+          .stored()
+          .fields.filter((f) => f.on)
+          .map((f) => f.key),
+      ).toEqual(['email', 'a', 'b', 'c']);
+    });
+
+    it('keeps the edits of both saves when the first one fails, the newer value on top', async () => {
+      const c = component as any;
+      seed([field('email')]);
+      const server = slowServer(c.selected());
+      c.editName('First');
+      c.editDescription('About');
+      void c.flushPatch();
+      c.editName('Second');
+      void c.flushPatch();
+      await server.refuse(0);
+      expect(c.pendingPatch).toEqual({ name: 'Second', description: 'About' });
+      expect(c.selected()).toMatchObject({ name: 'Second', description: 'About' });
+      void c.flushPatch();
+      await server.answer(1);
+      expect(server.stored()).toMatchObject({ name: 'Second', description: 'About' });
+    });
+
+    it('does not make another form wait', () => {
+      const c = component as any;
+      seed([field('email')]);
+      c.forms.update((forms: FormDetail[]) => [...forms, { ...formDetail([field('email')]), id: 'form-2' }]);
+      slowServer(c.selected());
+      c.editName('First');
+      void c.flushPatch();
+      c.selectedId.set('form-2');
+      c.editName('Other');
+      void c.flushPatch();
+      expect(mockFormsSvc.updateLive.mock.calls.map(([id]: [string]) => id)).toEqual(['form-1', 'form-2']);
+    });
+  });
+
+  // F6:OUT-15. Publishing did not wait for the edits, and its answer put the old values on screen.
+  describe('publishing right after an edit', () => {
+    it('saves the edit first, and keeps it on screen', async () => {
+      const c = component as any;
+      seed([field('email')]);
+      const server = slowServer(c.selected());
+      c.editName('Being saved');
+      void c.flushPatch();
+      c.editName('New name');
+      const published = c.publish();
+      await server.answer(0);
+      expect(mockFormsSvc.publish).not.toHaveBeenCalled();
+      await server.answer(1);
+      await published;
+      expect(mockFormsSvc.publish).toHaveBeenCalledExactlyOnceWith('form-1');
+      expect(c.selected()).toMatchObject({ name: 'New name', status: 'published' });
+      expect(mockFormsSvc.updateLive).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not done while an edit cannot be saved, and says why', async () => {
+      const c = component as any;
+      seed([field('email')]);
+      slowServer(c.selected());
+      c.editRedirect('not an address');
+      await c.publish();
+      expect(mockFormsSvc.publish).not.toHaveBeenCalled();
+      expect((TestBed.inject(AlertService) as any).showError).toHaveBeenLastCalledWith(
+        '“June signup” was not published, because your last change is not saved.',
+      );
+      expect(c.mutating()).toBe(false);
+      expect(c.selected().redirect_url).toBe('not an address');
+    });
+
+    it('does not stop the archiving, which keeps the refused edit on screen', async () => {
+      const c = component as any;
+      seed([field('email')]);
+      mockFormsSvc.archive = vi.fn(() => Promise.resolve({ ...formDetail([field('email')]), status: 'archived' }));
+      c.editRedirect('not an address');
+      await c.archiveForm();
+      expect(mockFormsSvc.archive).toHaveBeenCalledTimes(1);
+      expect(c.selected()).toMatchObject({ status: 'archived', redirect_url: 'not an address' });
+    });
+  });
+
+  // F6:OUT-14. The edit is called confirm_email_on and the form that is shown calls it send_confirmation.
+  it('shows the confirmation email as switched on at once, and keeps it while another save is answered', async () => {
+    const c = component as any;
+    seed([field('email')]);
+    const server = slowServer(c.selected());
+    c.editName('First');
+    void c.flushPatch();
+    c.toggleConfirmEmail(true);
+    expect(c.selected().send_confirmation).toBe(true);
+    await server.answer(0);
+    expect(c.selected().send_confirmation).toBe(true);
+    c.toggleConfirmEmail(false);
+    expect(c.selected().send_confirmation).toBe(false);
+  });
+
+  // P1:FE-4. A list request without a limit returns the first 100.
+  it('names a target list that is past the first 100', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => ({ id: String(i + 1), name: `List ${i + 1}` }));
+    const answer = (options?: { startRow?: number; endRow?: number }) =>
+      Promise.resolve({ rows: all.slice(options?.startRow ?? 0, options?.endRow ?? 100), count: all.length });
+    const lists = TestBed.inject(ListsService) as unknown as {
+      getAllWithCounts: ReturnType<typeof vi.fn<typeof answer>>;
+    };
+    lists.getAllWithCounts.mockImplementation(answer);
+    await (component as any).loadLists();
+    expect((component as any).listName('150')).toBe('List 150');
+    expect((component as any).lists()).toHaveLength(150);
+  });
+
+  // X1:FE-10. A browser chooses the first option by itself, so everyone was saved with that answer.
+  it('starts a list of choices in the pasted HTML without an answer', () => {
+    const c = component as any;
+    const choice = (key: string, required: boolean) =>
+      field(key, { type: 'select', options: ['Yes', 'No & never'], required });
+    seed([field('email'), choice('must', true), choice('may', false)]);
+    c.embedMode.set('html');
+    const page = new DOMParser().parseFromString(c.embedCode(), 'text/html');
+    for (const name of ['must', 'may']) {
+      const select = page.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
+      expect(select?.value).toBe('');
+      expect(select?.required).toBe(name === 'must');
+      expect(Array.from(select?.options ?? []).map((o) => o.value)).toEqual(['', 'Yes', 'No & never']);
+    }
+  });
+
+  // C5:FORMS-6. The names have to be the ones that a tag added on a person gets.
+  it.each([
+    [' Monthly  Donor ', 'monthly  donor'],
+    ['Bénévole', 'bénévole'],
+    ['متطوع', 'متطوع'],
+    ['donor,', 'donor'],
+    ['Q&A #1', 'q&a #1'],
+  ])('applies the tag “%s” under the same name as on a person', (typed, name) => {
+    const c = component as any;
+    seed([field('email')]);
+    c.addTag(typed);
+    expect(c.pendingPatch).toEqual({ target_tags: [name] });
+    c.addTag(typed.toUpperCase());
+    expect(c.selected().target_tags).toEqual([name]);
+  });
+
+  it('adds no tag for a comma or spaces', () => {
+    seed([field('email')]);
+    for (const typed of ['', '  ', ',']) (component as any).addTag(typed);
+    expect((component as any).pendingPatch).toEqual({});
+  });
+
+  // Item 311 of the browser test: the page shows the selected campaign only, and said "No forms yet".
+  it('says that the selected campaign has no forms', async () => {
+    const campaigns = TestBed.inject(CampaignContextService);
+    vi.spyOn(campaigns, 'activeCampaign').mockReturnValue({ id: '2', name: 'Ward 4 2027' } as never);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect((component as any).loaded()).toBe(true));
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No forms in “Ward 4 2027” yet.');
   });
 });

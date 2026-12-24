@@ -1,8 +1,6 @@
 <div class="space-y-8">
   <!-- Compliance Disclaimer (top priority) -->
-  <div
-    class="alert alert-info text-xs rounded-xl p-3 border-info/30 bg-info/5 text-info-content shadow-sm flex items-start gap-3"
-  >
+  <div class="flex items-start gap-3 rounded-xl border border-info/30 bg-info/5 p-3 text-xs text-base-content">
     <pc-icon name="information-circle" [size]="5" class="shrink-0 mt-0.5 text-info"></pc-icon>
     <div>
       <strong class="font-semibold">Compliance is your responsibility</strong>
@@ -18,13 +16,18 @@
 
   <!-- Donations paused: residency not yet acknowledged (fail-closed gate) -->
   @if (!residencyAcknowledged()) {
-  <div class="alert alert-warning shadow-sm">
+  <div class="alert border border-warning/30 bg-warning/10 text-base-content">
     <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
     <div>
       <span class="font-bold">Donations are paused</span>
       <p class="text-xs mt-0.5">
         Review the
-        <a href="#residency-restrictions-card" class="link link-primary font-semibold">Residency Restrictions</a>
+        <a
+          href="#residency-restrictions-card"
+          class="link link-primary font-semibold"
+          (click)="showResidencyCard($event)"
+          >Residency restrictions</a
+        >
         card below, then click "Confirm residency settings" there before this organization can accept donations.
       </p>
     </div>
@@ -77,7 +80,7 @@
       >
         @if (isSaving()) {
         <span class="loading loading-spinner loading-xs mr-2"></span>
-        } Save Changes
+        } Save changes
       </button>
     </div>
   </div>

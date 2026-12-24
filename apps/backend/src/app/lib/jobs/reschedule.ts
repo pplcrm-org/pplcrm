@@ -5,6 +5,7 @@ import { logger } from '../../logger';
 // Type-only import: cron-registry imports the interval constants from this module, so a value
 // import here would close a runtime cycle (and TDZ-crash whichever module loads second).
 import type { CronJobType } from './cron-registry';
+import { RECURRING_JOB_PRIORITY } from './job-claim';
 import type { JobType } from './job-payloads';
 
 const MINUTE_MS = 60 * 1000;
@@ -61,6 +62,7 @@ export async function scheduleNextRun(db: Kysely<Models>, type: JobType, delayMs
         payload: JSON.stringify({ type }),
         run_at: new Date(Date.now() + delayMs),
         max_attempts: DEFAULT_MAX_ATTEMPTS,
+        priority: RECURRING_JOB_PRIORITY,
       })
       .execute();
   });
@@ -103,6 +105,7 @@ export async function seedCronJob(db: Kysely<Models>, type: CronJobType): Promis
         payload: JSON.stringify({ type }),
         run_at: new Date(),
         max_attempts: DEFAULT_MAX_ATTEMPTS,
+        priority: RECURRING_JOB_PRIORITY,
       })
       .execute();
   });

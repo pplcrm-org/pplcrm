@@ -103,11 +103,8 @@ describe('ListReceiptsObj paging', () => {
     expect(ListReceiptsObj.safeParse({ offset: 0.5 }).success).toBe(false);
   });
 
-  // KNOWN DEFECT (no ID; found by the frontend-quality audit) — offset has a minimum but no maximum,
-  // unlike every grid query (rowOffsetSchema caps at MAX_ROW_OFFSET, finding M13). A huge offset
-  // reaches Postgres as a deep row-by-row scan. Asserts the correct behaviour; expected to fail
-  // until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('rejects an offset above MAX_ROW_OFFSET', () => {
+  // Same cap as every grid query (rowOffsetSchema), so one request cannot ask for a very deep scan.
+  it('rejects an offset above MAX_ROW_OFFSET', () => {
     expect(ListReceiptsObj.safeParse({ offset: MAX_ROW_OFFSET + 1 }).success).toBe(false);
   });
 

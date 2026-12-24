@@ -1,4 +1,5 @@
-import { Component, inject, input, OnInit, signal, viewChild } from '@angular/core';
+import { Component, effect, inject, input, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
@@ -28,6 +29,7 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
@@ -44,6 +46,7 @@ import { DATA_TYPE, PersonsService } from '../services/persons-service';
   providers: [
     { provide: AbstractAPIService, useExisting: PersonsService },
     provideDataGridConfig({
+      recordKind: 'persons',
       messages: {
         exportEntity: 'persons',
         exportFileName: 'persons-export.csv',
@@ -112,8 +115,8 @@ export class PersonsGrid implements OnInit {
           .trim();
       },
     },
-    { field: 'first_name', headerName: 'First Name', editable: true, hide: true },
-    { field: 'last_name', headerName: 'Last Name', editable: true, hide: true },
+    { field: 'first_name', headerName: 'First name', editable: true, hide: true },
+    { field: 'last_name', headerName: 'Last name', editable: true, hide: true },
     {
       field: 'address',
       headerName: 'Address',
@@ -203,9 +206,8 @@ export class PersonsGrid implements OnInit {
     {
       field: 'home_phone',
       headerName: 'Home phone',
-      editable: false,
+      editable: true,
       hide: true,
-      onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),
     },
     {
       field: 'tags',
@@ -325,15 +327,42 @@ export class PersonsGrid implements OnInit {
   protected readonly initialTagFilter = signal<string[]>([]);
   protected readonly initialIssueFilter = signal<string[]>([]);
 
+  private readonly pageShown = inject(CachedPageShownService);
+  private readonly addressParams = toSignal(this.route.queryParamMap, { requireSync: true });
+  /** The tag and issue last taken from the address. */
+  private appliedAddress: string | null = null;
+
+  constructor() {
+    // This page stays in memory while another page is open, so ngOnInit does not see the next link.
+    effect(() => {
+      this.pageShown.count();
+      this.addressParams();
+      untracked(() => this.applyAddressFilter());
+    });
+  }
+
+  /**
+   * Filter by the `?tag=` or `?issue=` of a link. The link shows the people of that one tag, so it
+   * replaces the tags and issues chosen before. Without either, the filters stay as they are. Going
+   * back to the link with the browser also keeps what was changed since.
+   */
+  private applyAddressFilter(): void {
+    const params = this.addressParams();
+    const tag = params.get('tag');
+    const issue = params.get('issue');
+    if (!tag && !issue) return;
+
+    const address = JSON.stringify([tag, issue]);
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    if (address === this.appliedAddress && navigation?.trigger === 'popstate') return;
+    this.appliedAddress = address;
+    this.initialTagFilter.set(tag ? [tag] : []);
+    this.initialIssueFilter.set(issue ? [issue] : []);
+  }
+
   public ngOnInit() {
     // Mute every column except the bold "Name" door, so the door reads as the way in.
     for (const c of this.col) if (!c.doorColumn) c.cellClass = SECONDARY_CELL_CLASS;
-
-    const params = this.route.snapshot.queryParamMap;
-    const tag = params.get('tag');
-    const issue = params.get('issue');
-    if (tag) this.initialTagFilter.set([tag]);
-    if (issue) this.initialIssueFilter.set([issue]);
 
     void this.initializeComponent();
   }
@@ -556,7 +585,7 @@ export class PersonsGrid implements OnInit {
       if (errMsg.includes('team captains')) {
         // Ask the user if they want to proceed despite being a team captain
         const forceOk = await this.dialogs.confirm({
-          title: 'Team Captain Warning',
+          title: 'Team captain warning',
           message: partialDeletePrefix(deleted, ids.length) + errMsg,
           variant: 'warning',
           confirmText: 'Yes, delete anyway',
@@ -588,9 +617,8 @@ export class PersonsGrid implements OnInit {
       }
     } finally {
       end();
-      this.grid()?.clearAllSelection();
-      await this.grid()?.refresh();
     }
+    // The grid empties the selection and loads the rows again, also after a failure.
     return true;
   }
 }

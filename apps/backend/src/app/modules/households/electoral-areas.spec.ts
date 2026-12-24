@@ -22,6 +22,7 @@ async function seatStatusFromGrid(
   seatSetId: string | null,
   seatAreaNames: readonly string[],
   setStampedAt: Date | null,
+  setHasPolygons: boolean,
 ): Promise<SeatStatus | null> {
   const row = await db
     .selectFrom('households')
@@ -35,7 +36,7 @@ async function seatStatusFromGrid(
           .as('hd_areas'),
       (join: any) => join.onTrue(),
     )
-    .select(() => [seatStatusSelect(seatSetId, seatAreaNames, setStampedAt)])
+    .select(() => [seatStatusSelect(seatSetId, seatAreaNames, setStampedAt, setHasPolygons)])
     .where('households.tenant_id', '=', tenantId)
     .where('households.id', '=', householdId)
     .executeTakeFirst();
@@ -193,6 +194,7 @@ describe('seat status: grid SQL and household-detail TS agree', () => {
         seat.setId,
         seat.seatAreaNames,
         seat.setStampedAt,
+        seat.setHasPolygons,
       );
       const recordStatus = await seatStatusForHousehold(db, tenantId, householdId, campaignId);
 
@@ -201,4 +203,68 @@ describe('seat status: grid SQL and household-detail TS agree', () => {
       expect(gridStatus).toBe(recordStatus);
     });
   }
+
+  // Sweep records2-4: a set made by importing a spreadsheet has area names but no polygons.
+  describe('next to a set made by importing a spreadsheet', () => {
+    const addSet = async (values: Record<string, unknown>): Promise<string> => {
+      const row = await db
+        .insertInto('boundary_sets')
+        .values({ tenant_id: tenantId, slug: `set-${rand()}`, label: 'Set', createdby_id: userId, ...values })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const later = () => new Date(Date.now() + 60_000);
+
+    it('keeps the campaign on its own map when a newer import covers the same jurisdiction', async () => {
+      await addSet({ jurisdiction: 'other', role: 'seat_area', source: 'import', created_at: later() });
+
+      expect((await resolveSeatContext(db, tenantId, campaignId)).setId).toBe(seatSetId);
+      expect((await resolveSeatContext(db, tenantId)).setId).toBe(seatSetId);
+    });
+
+    it('uses the imported areas while the only drawn map has no areas in it', async () => {
+      await db.deleteFrom('boundary_sets').where('tenant_id', '=', tenantId).execute();
+      await addSet({ jurisdiction: 'other', role: 'seat_area', source: 'drawn', feature_count: 0 });
+      const importedId = await addSet({
+        jurisdiction: 'other',
+        role: 'seat_area',
+        source: 'import',
+        created_at: later(),
+      });
+
+      expect((await resolveSeatContext(db, tenantId, campaignId)).setId).toBe(importedId);
+      expect((await resolveSeatContext(db, tenantId)).setId).toBe(importedId);
+    });
+
+    it('never says "outside" when the imported names are all there is, because nothing was tested', async () => {
+      await db.deleteFrom('boundary_sets').where('tenant_id', '=', tenantId).execute();
+      const importedId = await addSet({ jurisdiction: 'other', role: 'seat_area', source: 'import' });
+      const householdId = await createHousehold();
+      await db.updateTable('households').set({ boundary_checked_at: later() }).where('id', '=', householdId).execute();
+
+      const seat = await resolveSeatContext(db, tenantId, campaignId);
+      expect(seat.setId).toBe(importedId);
+      expect(
+        await seatStatusFromGrid(
+          db,
+          tenantId,
+          householdId,
+          seat.setId,
+          seat.seatAreaNames,
+          seat.setStampedAt,
+          seat.setHasPolygons,
+        ),
+      ).toBe('unknown');
+      expect(await seatStatusForHousehold(db, tenantId, householdId, campaignId)).toBe('unknown');
+    });
+
+    it('still prefers imported seat areas to a drawn map of voting subdivisions', async () => {
+      await db.deleteFrom('boundary_sets').where('tenant_id', '=', tenantId).execute();
+      const importedId = await addSet({ jurisdiction: 'ca_federal', role: 'seat_area', source: 'import' });
+      await addSet({ jurisdiction: 'other', role: 'subdivision', source: 'drawn', created_at: later() });
+
+      expect((await resolveSeatContext(db, tenantId, campaignId)).setId).toBe(importedId);
+    });
+  });
 });

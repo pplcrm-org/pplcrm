@@ -40,9 +40,9 @@
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
     <div class="stats border border-base-200 bg-base-100 shadow-sm">
       <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Total Raised</div>
+        <div class="stat-title pc-eyebrow">Total raised</div>
         <div class="stat-value text-xl font-extrabold text-primary sm:text-2xl mt-1 tabular-nums">
-          {{ formatUnits(totalRaised()) }}
+          {{ totalRaised() }}
         </div>
         <div class="stat-desc text-[10px] text-base-content/40 mt-1">
           all time · {{ totalGiftCount() }} {{ totalGiftCount() === 1 ? 'gift' : 'gifts' }}
@@ -52,15 +52,17 @@
 
     <div class="stats border border-base-200 bg-base-100 shadow-sm">
       <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">This Month</div>
+        <div class="stat-title pc-eyebrow">This month</div>
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ formatUnits(thisMonthTotal()) }}
+          {{ thisMonthTotal() }}
         </div>
         <div class="stat-desc text-[10px] mt-1">
           @if (monthOverMonthDelta() !== null) {
           <span [class.text-success]="monthOverMonthDelta()! >= 0" [class.text-error]="monthOverMonthDelta()! < 0">
             {{ monthOverMonthDelta()! >= 0 ? '+' : '' }}{{ monthOverMonthDelta() }}% vs last month
           </span>
+          } @else if (hasSeveralCurrencies()) {
+          <span class="text-base-content/40">Gifts in more than one currency</span>
           } @else {
           <span class="text-base-content/40">No prior month to compare</span>
           }
@@ -70,9 +72,9 @@
 
     <div class="stats border border-base-200 bg-base-100 shadow-sm">
       <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Average Gift</div>
+        <div class="stat-title pc-eyebrow">Average gift</div>
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ formatUnits(averageGift()) }}
+          {{ averageGift() }}
         </div>
         <div class="stat-desc text-[10px] text-base-content/40 mt-1">across {{ thisMonthCount() }} gifts</div>
       </div>
@@ -80,7 +82,7 @@
 
     <div class="stats border border-base-200 bg-base-100 shadow-sm">
       <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Monthly Donors</div>
+        <div class="stat-title pc-eyebrow">Monthly donors</div>
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
           {{ monthlyDonorCount() }}
         </div>

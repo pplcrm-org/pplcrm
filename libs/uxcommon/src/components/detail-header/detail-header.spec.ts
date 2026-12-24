@@ -107,6 +107,42 @@ describe('DetailHeader', () => {
     expect(formActions.buttonsToShow()).toBe('two');
   });
 
+  // Item 303: a record that failed to load took the previous and next buttons away with its actions.
+  describe('when the actions are hidden because there is no record', () => {
+    const isShown = (selector: string): boolean => {
+      const el = (fixture.nativeElement as HTMLElement).querySelector(selector);
+      if (!el) throw new Error(`Nothing matches ${selector}`);
+      return el.closest('.hidden') === null;
+    };
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('showDelete', true);
+      fixture.componentRef.setInput('hideActions', true);
+    });
+
+    it('keeps the way through the list, without Save and Delete', () => {
+      fixture.componentRef.setInput('positionLabel', '2 of 5 filtered');
+      fixture.componentRef.setInput('hasNext', true);
+      fixture.detectChanges();
+      expect(isShown('button[aria-label="Next record"]')).toBe(true);
+      expect(isShown('button[aria-label="Previous record"]')).toBe(true);
+      expect(isShown('pc-form-actions')).toBe(false);
+      expect(isShown('button.text-error')).toBe(false);
+
+      const next = vi.fn();
+      component.nextRecord.subscribe(next);
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Next record"]')?.click();
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it('control: shows them again once there is a record', () => {
+      fixture.componentRef.setInput('hideActions', false);
+      fixture.detectChanges();
+      expect(isShown('pc-form-actions')).toBe(true);
+      expect(isShown('button.text-error')).toBe(true);
+    });
+  });
+
   it('does not render the delete control when showDelete is false', () => {
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.css('.dropdown'))).toBeNull();

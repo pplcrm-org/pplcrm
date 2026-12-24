@@ -8,7 +8,9 @@ import type {
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
-import { sql } from 'kysely';
+import { emitDomainEvent } from '../../../lib/domain-events';
+import { inSavepoint } from '../../../lib/savepoint';
+import { logger } from '../../../logger';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 
@@ -37,9 +39,23 @@ const DATA_ERROR_TASK_PREFIX = 'Check door data:';
 
 const POSTGRES_UNIQUE_VIOLATION = '23505';
 const EMAIL_SAVEPOINT = 'door_email';
+const SUBSCRIBED_SAVEPOINT = 'door_subscribed';
 
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === POSTGRES_UNIQUE_VIOLATION;
+}
+
+/** What an earlier result on the same turf said about the same resident, or about the whole door. */
+interface EarlierAnswers {
+  outcome: string;
+  response: string | null;
+  wants_volunteer: boolean;
+  wants_yard_sign: boolean;
+  set_dnc: boolean;
+  subscribe: boolean;
+  contact_phone: string | null;
+  contact_email: string | null;
+  knocked_at: Date;
 }
 
 /** What a recorded door result changes elsewhere in the CRM: tasks, campaign facts, subscriptions, requests. */
@@ -84,20 +100,14 @@ export class CompanionSideEffectsService extends CanvassingService {
     if (result === 'deceased') {
       await trx
         .updateTable('persons')
-        .set({ deceased_at: new Date(), do_not_contact: true, updatedby_id: actor, updated_at: new Date() })
+        .set({ deceased_at: new Date(), updatedby_id: actor, updated_at: new Date() })
         .where('tenant_id', '=', tenant_id)
         .where('id', '=', person_id)
         .where('deceased_at', 'is', null)
         .execute();
       // The DNC has to land even on a person already marked deceased by an earlier knock —
       // the guarded update above skips them entirely.
-      await trx
-        .updateTable('persons')
-        .set({ do_not_contact: true, updatedby_id: actor, updated_at: new Date() })
-        .where('tenant_id', '=', tenant_id)
-        .where('id', '=', person_id)
-        .where('do_not_contact', '=', false)
-        .execute();
+      await this.markPersonsDoNotContact(trx, { tenant_id, actor, person_id });
       return;
     }
 
@@ -160,20 +170,48 @@ export class CompanionSideEffectsService extends CanvassingService {
       actor: string;
       /** "via Canvass Companion (name)" — carried so a delivery logged here says who made it. */
       via: string;
+      canvasser_name: string;
+      /** The volunteer as a person in the CRM. */
+      volunteer_person_id: string | null;
       survey: CompanionSurveyType;
+      /** The knock this survey was just saved as, so an earlier survey can be told from it. */
+      op_id: string;
       /** When the volunteer recorded it, which can be hours before a phone without signal sends it. */
       recorded_at: Date;
     },
   ): Promise<string | undefined> {
     const { tenant_id, turf_id, household_id, actor, survey } = input;
-    // A best-effort side effect that could not land — returned so the ack can tell the
+    // Best-effort side effects that could not land — returned so the ack can tell the
     // volunteer instead of painting unqualified success (REVIEW7 B6).
-    let warning: string | undefined;
+    const warnings: string[] = [];
     const personId = survey.person_id != null ? String(survey.person_id) : null;
     const campaignId = await this.lookups.resolveKnockCampaignId(tenant_id, turf_id, trx);
+    const earlier = await this.earlierAnswers(trx, { ...input, person_id: personId });
+    // What the screen started from. It starts from the last survey and sends every answer again, so an
+    // answer that is the same as in `previous` says nothing new: it was applied then, and staff may have
+    // changed the record since. A result such as "not home" empties the screen, so nothing is repeated.
+    const latest = earlier[0];
+    const previous =
+      personId == null
+        ? earlier.find((answers) => answers.outcome === 'conversation')
+        : latest?.outcome === 'conversation'
+          ? latest
+          : undefined;
+
+    // First, while the resident's record still shows who changed it last before this survey.
+    if (personId && survey.senior !== undefined) {
+      await this.saveSenior(trx, {
+        tenant_id,
+        household_id,
+        person_id: personId,
+        actor,
+        senior: survey.senior,
+        recorded_at: input.recorded_at,
+      });
+    }
 
     // Support / turnout facts (person-level only, and only with a stance).
-    if (personId && survey.support && campaignId) {
+    if (personId && survey.support && survey.support !== previous?.response && campaignId) {
       const support = KNOCK_RESPONSE_TO_SUPPORT[survey.support];
       const voting = KNOCK_RESPONSE_TO_VOTING[survey.support];
       await this.factsRepo.upsertFact(
@@ -192,7 +230,9 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     // "Wants a yard sign" → a Deliveries intake request (spec §3.6/§4), unless
-    // the household already has an open one (same guard as staff addRequest).
+    // the household already has an open one (same guard as staff addRequest), the answer
+    // is only repeated from a survey whose request has been dealt with, or a sign was handed over
+    // after the answer was given.
     if (survey.wants_yard_sign && campaignId) {
       const open = await trx
         .selectFrom('delivery_requests')
@@ -204,7 +244,12 @@ export class CompanionSideEffectsService extends CanvassingService {
         .where('purpose', '=', 'yard_sign')
         .where('status', 'in', ['new', 'approved'])
         .executeTakeFirst();
-      if (!open) {
+      const sign = { tenant_id, household_id, campaign_id: campaignId };
+      const asksAnew =
+        !open &&
+        !(previous?.wants_yard_sign && (await this.hasClosedSignRequest(trx, sign))) &&
+        !(await this.deliveries.hasSignDeliveredAfter(trx, { ...sign, since: input.recorded_at }));
+      if (asksAnew) {
         await trx
           .insertInto('delivery_requests')
           .values({
@@ -244,45 +289,55 @@ export class CompanionSideEffectsService extends CanvassingService {
             campaign_id: campaignId,
             person_id: personId,
             via: input.via,
+            handover: { delivered_at: input.recorded_at, delivered_by_person_id: input.volunteer_person_id },
           },
         );
         if (signResult === 'other_campaign') {
-          warning =
-            "Saved — but the sign handover was not recorded: another campaign is handling this household's sign request. Tell your organizer.";
+          warnings.push(
+            "Saved — but the sign handover was not recorded: another campaign is handling this household's sign request. Tell your organizer.",
+          );
         }
       }
     }
 
-    if (personId) {
-      // "Do not contact" — the global compliance flag (§15).
-      if (survey.set_dnc) {
-        await trx
-          .updateTable('persons')
-          .set({ do_not_contact: true, updatedby_id: actor, updated_at: new Date() })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', personId)
-          .execute();
+    // "Do not contact" — the global compliance flag (§15). Only the latest result counts here, for the
+    // whole door too: after "no answer" a reloaded phone shows an empty household survey, so the tick is
+    // a new refusal. Applying a repeated one is the smaller mistake.
+    const repeatsDnc = latest?.outcome === 'conversation' && latest.set_dnc;
+    if (survey.set_dnc && !repeatsDnc) {
+      if (personId) {
+        await this.markPersonsDoNotContact(trx, { tenant_id, actor, person_id: personId });
+      } else if (await this.isPlaceholderHousehold(trx, tenant_id, household_id)) {
+        warnings.push(
+          'Saved — but nobody was marked "do not contact": this door is where people without an address are kept, not one home. Open the person and tick it there.',
+        );
+      } else {
+        await this.markHouseholdDoNotContact(trx, input);
       }
+    }
 
+    if (personId) {
       // Contact capture: fill blanks only — a doorstep answer never overwrites
       // what the CRM already knows (the knock row keeps the captured value).
-      if (survey.contact_phone || survey.contact_email) {
+      const newPhone = survey.contact_phone !== previous?.contact_phone ? survey.contact_phone : null;
+      const newEmail = survey.contact_email !== previous?.contact_email ? survey.contact_email : null;
+      if (newPhone || newEmail) {
         const person = await trx
           .selectFrom('persons')
           .select(['mobile', 'email'])
           .where('tenant_id', '=', tenant_id)
           .where('id', '=', personId)
           .executeTakeFirst();
-        if (survey.contact_phone && !person?.mobile) {
+        if (newPhone && !person?.mobile) {
           await trx
             .updateTable('persons')
-            .set({ mobile: survey.contact_phone, updatedby_id: actor, updated_at: new Date() })
+            .set({ mobile: newPhone, updatedby_id: actor, updated_at: new Date() })
             .where('tenant_id', '=', tenant_id)
             .where('id', '=', personId)
             .execute();
         }
-        if (survey.contact_email && !person?.email) {
-          await this.saveDoorEmail(trx, { tenant_id, person_id: personId, actor, email: survey.contact_email });
+        if (newEmail && !person?.email) {
+          await this.saveDoorEmail(trx, { tenant_id, person_id: personId, actor, email: newEmail });
         }
       }
 
@@ -296,7 +351,7 @@ export class CompanionSideEffectsService extends CanvassingService {
           .executeTakeFirst();
         const email = survey.contact_email ?? person?.email ?? null;
         if (email) {
-          await this.subscriptionsRepo.setStatus(
+          const subscribed = await this.subscriptionsRepo.setStatus(
             {
               tenant_id,
               campaign_id: campaignId,
@@ -305,8 +360,14 @@ export class CompanionSideEffectsService extends CanvassingService {
               status: 'subscribed',
               consent_source: 'canvass',
               user_id: actor,
+              recorded_at: this.consentGivenAt(input.recorded_at, earlier),
             },
             trx,
+          );
+          if (subscribed) await this.announceSubscribed(trx, tenant_id, personId);
+        } else {
+          warnings.push(
+            'Saved — but not subscribed to updates: there is no email address on file. Ask for one, add it to the survey and save again.',
           );
         }
       }
@@ -314,7 +375,7 @@ export class CompanionSideEffectsService extends CanvassingService {
       // "Wants to volunteer" → first-class volunteer standing (§15), a machine
       // update, not a tag. Only fills a NULL status so an existing active/former
       // classification is never clobbered.
-      if (survey.wants_volunteer) {
+      if (survey.wants_volunteer && !previous?.wants_volunteer) {
         await trx
           .updateTable('persons')
           .set({ volunteer_status: 'prospective', updated_at: new Date(), updatedby_id: actor })
@@ -323,35 +384,204 @@ export class CompanionSideEffectsService extends CanvassingService {
           .where('volunteer_status', 'is', null)
           .execute();
       }
-
-      // "65 or older" — exactly two transitions, never a blanket write.
-      //
-      // The toggle ships `false` on every survey, including the overwhelming majority where
-      // nobody thought about age, so writing it straight through would assert "under 65"
-      // about the entire turf. Instead: an ON toggle sets true where it is not already
-      // true, and an OFF toggle only clears a value that was actually true — which is a
-      // canvasser correcting a mis-tap or an earlier mistake, since the client pre-fills the
-      // toggle from what the CRM already holds. A never-recorded person stays NULL.
-      if (survey.senior) {
-        await trx
-          .updateTable('persons')
-          .set({ senior: true, updated_at: new Date(), updatedby_id: actor })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', personId)
-          .where((eb) => eb.or([eb('senior', 'is', null), eb('senior', '=', false)]))
-          .execute();
-      } else {
-        await trx
-          .updateTable('persons')
-          .set({ senior: false, updated_at: new Date(), updatedby_id: actor })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', personId)
-          .where('senior', '=', true)
-          .execute();
-      }
     }
 
-    return warning;
+    return warnings.length > 0 ? warnings.join(' ') : undefined;
+  }
+
+  /**
+   * The earlier results on this turf for the same resident, or for the whole door when `person_id` is
+   * null, newest first: the ones recorded no later than this survey.
+   *
+   * Results that are no survey are included. "Not home" after a resident's survey empties that screen.
+   * A result for the whole door leaves the household survey filled in on the phone until it reloads.
+   */
+  private async earlierAnswers(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      turf_id: string;
+      household_id: string;
+      person_id: string | null;
+      op_id: string;
+      recorded_at: Date;
+    },
+  ): Promise<EarlierAnswers[]> {
+    return trx
+      .selectFrom('turf_knocks')
+      .select([
+        'outcome',
+        'response',
+        'wants_volunteer',
+        'wants_yard_sign',
+        'set_dnc',
+        'subscribe',
+        'contact_phone',
+        'contact_email',
+        'knocked_at',
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('household_id', '=', input.household_id)
+      .where('person_id', input.person_id == null ? 'is' : '=', input.person_id)
+      .where((eb) => eb.or([eb('client_knock_id', 'is', null), eb('client_knock_id', '!=', input.op_id)]))
+      .where('knocked_at', '<=', input.recorded_at)
+      .orderBy('knocked_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+  }
+
+  /**
+   * When "subscribe to updates" was agreed to: at the first of the surveys in a row that carry it. The
+   * later ones only repeat the tick, so an unsubscribe after that first survey still holds. To record a
+   * new agreement the volunteer saves the survey without the tick and then with it.
+   */
+  private consentGivenAt(recordedAt: Date, earlier: readonly EarlierAnswers[]): Date {
+    let givenAt = recordedAt;
+    for (const answers of earlier) {
+      if (answers.outcome !== 'conversation' || !answers.subscribe) break;
+      givenAt = answers.knocked_at;
+    }
+    return givenAt;
+  }
+
+  /** Tell the automations that this person is subscribed now. A fault in one must not lose the survey. */
+  private async announceSubscribed(trx: Transaction<Models>, tenantId: string, personId: string): Promise<void> {
+    try {
+      await inSavepoint(trx, SUBSCRIBED_SAVEPOINT, () =>
+        emitDomainEvent({ type: 'person.subscription_changed', tenantId, personId, status: 'subscribed' }, trx),
+      );
+    } catch (err: unknown) {
+      logger.error({ err }, 'Failed to trigger subscription_changed workflows');
+    }
+  }
+
+  /** Whether this household's yard sign was already delivered or declined in this campaign. */
+  private async hasClosedSignRequest(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string; campaign_id: string },
+  ): Promise<boolean> {
+    const closed = await trx
+      .selectFrom('delivery_requests')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('household_id', '=', input.household_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where('purpose', '=', 'yard_sign')
+      .where('status', 'in', ['delivered', 'declined'])
+      .limit(1)
+      .executeTakeFirst();
+    return closed != null;
+  }
+
+  /** Mark one person, or everyone in a household, do-not-contact on every channel. */
+  private async markPersonsDoNotContact(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; actor: string } & ({ person_id: string } | { household_id: string }),
+  ): Promise<void> {
+    await trx
+      .updateTable('persons')
+      .set({
+        do_not_contact: true,
+        // Null is every channel. A person who had refused email only has now refused everything.
+        do_not_contact_channels: null,
+        updatedby_id: input.actor,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .$call((qb) =>
+        'person_id' in input ? qb.where('id', '=', input.person_id) : qb.where('household_id', '=', input.household_id),
+      )
+      .where((eb) => eb.or([eb('do_not_contact', '=', false), eb('do_not_contact_channels', 'is not', null)]))
+      .execute();
+  }
+
+  /**
+   * "Do not contact" said for the whole household: the household is marked, so that it stays so when
+   * somebody moves in or nobody is on file, and so is everyone who lives there now, because letters,
+   * emails and calls are decided by person. An existing mark keeps its first time and name.
+   */
+  private async markHouseholdDoNotContact(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string; actor: string; canvasser_name: string; recorded_at: Date },
+  ): Promise<void> {
+    const { tenant_id, household_id, actor } = input;
+    await trx
+      .updateTable('households')
+      .set({
+        do_not_contact: true,
+        do_not_contact_at: input.recorded_at,
+        do_not_contact_by: input.canvasser_name,
+        updatedby_id: actor,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', household_id)
+      .where('do_not_contact', '=', false)
+      .execute();
+    await this.markPersonsDoNotContact(trx, { tenant_id, actor, household_id });
+  }
+
+  /** The household that holds everyone without an address. A mark on it would silence unrelated people. */
+  private async isPlaceholderHousehold(
+    trx: Transaction<Models>,
+    tenant_id: string,
+    household_id: string,
+  ): Promise<boolean> {
+    const tenant = await trx
+      .selectFrom('tenants')
+      .select('placeholder_household_id')
+      .where('id', '=', tenant_id)
+      .executeTakeFirst();
+    return tenant?.placeholder_household_id != null && String(tenant.placeholder_household_id) === household_id;
+  }
+
+  /**
+   * "65 or older", as answered at the door. A person nobody recorded an age for takes the answer when it
+   * is yes; "no" for them stays unrecorded, because an older app sends it for everyone who was not asked.
+   *
+   * An answer that replaces a recorded one must be the later of the two. Survey results can arrive hours
+   * late, and staff may have corrected the record in between. The record keeps only the time of its last
+   * change, of any field. So the answer is applied when the record has not changed since the answer was
+   * given, or when that last change was itself a door result given earlier (several results of one phone
+   * arrive together). Otherwise the record is left as it is.
+   */
+  private async saveSenior(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      household_id: string;
+      person_id: string;
+      actor: string;
+      senior: boolean;
+      recorded_at: Date;
+    },
+  ): Promise<void> {
+    await trx
+      .updateTable('persons')
+      .set({ senior: input.senior, updated_at: new Date(), updatedby_id: input.actor })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.person_id)
+      .where((eb) => {
+        const answerIsLater = eb.and([
+          eb('senior', '=', !input.senior),
+          eb.or([
+            eb('updated_at', '<=', input.recorded_at),
+            // A door result and the change it makes are written in one transaction, so they carry the same time.
+            eb.exists(
+              eb
+                .selectFrom('turf_knocks as k')
+                .select('k.id')
+                .where('k.tenant_id', '=', input.tenant_id)
+                .where('k.household_id', '=', input.household_id)
+                .where('k.knocked_at', '<=', input.recorded_at)
+                .whereRef('k.created_at', '=', 'persons.updated_at'),
+            ),
+          ]),
+        ]);
+        return input.senior ? eb.or([eb('senior', 'is', null), answerIsLater]) : answerIsLater;
+      })
+      .execute();
   }
 
   /**
@@ -366,19 +596,17 @@ export class CompanionSideEffectsService extends CanvassingService {
     trx: Transaction<Models>,
     input: { tenant_id: string; person_id: string; actor: string; email: string },
   ): Promise<void> {
-    await sql`SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
     try {
-      await trx
-        .updateTable('persons')
-        .set({ email: input.email, updatedby_id: input.actor, updated_at: new Date() })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.person_id)
-        .execute();
-      await sql`RELEASE SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
+      await inSavepoint(trx, EMAIL_SAVEPOINT, async () => {
+        await trx
+          .updateTable('persons')
+          .set({ email: input.email, updatedby_id: input.actor, updated_at: new Date() })
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', input.person_id)
+          .execute();
+      });
     } catch (err: unknown) {
       if (!isUniqueViolation(err)) throw err;
-      await sql`ROLLBACK TO SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
-      await sql`RELEASE SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
       await trx
         .updateTable('persons')
         .set({ email2: input.email, updatedby_id: input.actor, updated_at: new Date() })

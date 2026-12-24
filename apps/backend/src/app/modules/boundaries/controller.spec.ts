@@ -207,6 +207,46 @@ describe('BoundariesController', () => {
     });
   });
 
+  // Sweep field2-1: the upload screen previews numbers as names, but the server stored "Area 1".
+  describe('uploadSet, when the file holds its names and codes as numbers', () => {
+    it('stores the numbers, and falls back to "Area N" only for an area with no name', async () => {
+      const feature = (properties: Record<string, unknown>, lng: number) => ({
+        type: 'Feature' as const,
+        properties,
+        geometry: box(lng, 45, lng + 1, 46),
+      });
+
+      const created = await controller.uploadSet(auth, {
+        label: 'Wards',
+        jurisdiction: 'other',
+        role: 'seat_area',
+        name_property: 'WARD',
+        code_property: 'WARD_ID',
+        geojson: {
+          type: 'FeatureCollection',
+          features: [
+            feature({ WARD: 7, WARD_ID: 107 }, -76),
+            feature({ WARD: 3, WARD_ID: 103 }, -75),
+            feature({ WARD: null, WARD_ID: null }, -74),
+          ],
+        },
+      });
+
+      const stored = await db
+        .selectFrom('boundary_features')
+        .select(['name', 'code'])
+        .where('tenant_id', '=', tenantId)
+        .where('set_id', '=', created.id)
+        .orderBy('id')
+        .execute();
+      expect(stored).toEqual([
+        { name: '7', code: '107' },
+        { name: '3', code: '103' },
+        { name: 'Area 3', code: null },
+      ]);
+    });
+  });
+
   describe('adding a map from the published catalog', () => {
     it('refuses a slug the catalog does not publish, and names the two paths that do work', async () => {
       // A slug can go unknown two ways: a typo, or a map retired from the catalog between the page

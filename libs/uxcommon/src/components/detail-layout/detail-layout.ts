@@ -1,9 +1,11 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import type { loadingGate } from '../../loading-gate';
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { DetailHeader } from '../detail-header/detail-header';
+import { EmptyState } from '../empty-state/empty-state';
 
 /**
  * Outer frame for every record view. It owns the page chrome AND the whole
@@ -17,7 +19,7 @@ import { DetailHeader } from '../detail-header/detail-header';
  * | first load, past the delay                  | skeleton, held to the gate min |
  * | the load failed                             | error alert                    |
  * | first load, still under the gate's delay    | nothing (page chrome only)     |
- * | load finished and returned nothing          | "not found" alert              |
+ * | load finished and returned nothing          | "not found" + way back         |
  * | refetch/next record with a record on screen | that record, dimmed            |
  * | otherwise                                   | the projected body             |
  *
@@ -30,10 +32,15 @@ import { DetailHeader } from '../detail-header/detail-header';
  * Keeping the previous record on screen while the next one loads (rather than blanking to
  * a skeleton) matches React's transition behaviour and TanStack Query's
  * `keepPreviousData`, both of which hold stale content and dim it instead of unmounting it.
+ *
+ * So for a while the address names one record and the screen shows another. A page must therefore
+ * act on the record it has loaded, never on its `id()` input, and must read that record's id before
+ * it asks a question. If the next record cannot be loaded, the page sets its record to null: the
+ * previous one must not stay under the next one's address.
  */
 @Component({
   selector: 'pc-detail-layout',
-  imports: [Icon, DetailHeader],
+  imports: [Icon, DetailHeader, EmptyState, RouterLink],
   host: {
     '(document:keydown)': 'handleKeydown($event)',
   },
@@ -53,11 +60,13 @@ import { DetailHeader } from '../detail-header/detail-header';
           [isLoading]="busy()"
           [disabled]="disabled()"
           [showActions]="showActions()"
+          [hideActions]="recordMissing()"
           [showDelete]="showDelete()"
           [showCancel]="showCancel()"
           [deleteText]="deleteText()"
           [btn1Text]="btn1Text()"
           [btn1Icon]="btn1Icon()"
+          buttonsToShow="two"
           [positionLabel]="positionLabel()"
           [hasPrev]="hasPrev()"
           [hasNext]="hasNext()"
@@ -98,10 +107,11 @@ import { DetailHeader } from '../detail-header/detail-header';
           <!-- First load inside the gate's delay: show nothing rather than an indicator
                that would be replaced before it can be read. -->
         } @else if (!hasRecord()) {
-          <div class="alert alert-error shadow-md border-error/20 flex items-center gap-3">
-            <pc-icon name="exclamation-triangle" [size]="6"></pc-icon>
-            <span>{{ notFoundText() }}</span>
-          </div>
+          <pc-empty-state icon="magnifying-glass" [title]="notFoundTitle()" [hint]="notFoundText()">
+            @if (parentCrumb(); as parent) {
+              <a class="btn btn-primary btn-sm" [routerLink]="parent.route">Back to {{ parent.label }}</a>
+            }
+          </pc-empty-state>
         } @else {
           <!-- Main Content Slot. Dimmed while a refetch is in flight so the record on
                screen is visibly stale rather than silently so. -->
@@ -134,7 +144,8 @@ export class DetailLayout {
   public error = input<string | null | undefined>();
   /** Strictly "is a record on screen right now" — no loading state mixed in. */
   public hasRecord = input<boolean>(true);
-  public notFoundText = input<string>('Record not found or failed to load.');
+  public notFoundTitle = input<string>("We couldn't open this record");
+  public notFoundText = input<string>('It may have been deleted or merged, or the link may be wrong.');
 
   public showActions = input<boolean>(true);
   public showDelete = input<boolean>(false);
@@ -146,7 +157,10 @@ export class DetailLayout {
   public btn1Icon = input<PcIconNameType>('pencil-square');
   public disabled = input<boolean>(false);
 
-  /** Optional "N of M filtered" pager; also drives J/K keyboard navigation while this page is open. */
+  /**
+   * Optional "N of M filtered" pager; also drives J/K keyboard navigation while this page is open
+   * and no dialog is.
+   */
   public positionLabel = input<string | null>(null);
   public hasPrev = input<boolean>(false);
   public hasNext = input<boolean>(false);
@@ -162,6 +176,11 @@ export class DetailLayout {
   protected readonly busy = computed(() => this.gate().visible());
   /** True once a load has completed at least once, ungated by any timer. */
   protected readonly settled = computed(() => this.gate().loaded());
+
+  /** The load finished and there is no record, so no button on the page has anything to act on. */
+  protected readonly recordMissing = computed(() => this.settled() && !this.busy() && !this.hasRecord());
+  /** The list this record belongs to: the way out when the record cannot be opened. */
+  protected readonly parentCrumb = computed(() => this.crumbs().find((crumb) => crumb.route != null) ?? null);
 
   /**
    * Latched when the indicator turns on with nothing on screen to keep. It stays latched
@@ -184,6 +203,8 @@ export class DetailLayout {
     if (!this.positionLabel()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (isEditableTarget(event.target)) return;
+    // An open dialog asks about the record on screen, so the page must stay on that record.
+    if (document.querySelector('dialog[open]')) return;
 
     const key = event.key.toLowerCase();
     if (key === 'j' && this.hasNext()) {

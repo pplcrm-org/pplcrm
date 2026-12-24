@@ -17,6 +17,7 @@
       [subtitle]="isNew() ? 'Create a public event page for RSVPs and ticketing.' : 'Manage event settings and ticket types.'"
       [form]="form"
       [isLoading]="saving()"
+      [saveAlwaysEnabled]="isNew() || form().invalid()"
       [disabled]="slugChecking() || slugUnique() === false"
       buttonsToShow="two"
       [btn1Text]="isNew() ? 'Create event' : 'Save event'"
@@ -54,7 +55,7 @@
               [hasError]="slugUnique() === false"
               (input)="onSlugInput()"
             >
-              <span pc-prefix class="text-xs text-base-content/50 font-mono">/events/</span>
+              <span pc-prefix class="text-xs text-base-content/50 font-mono">/e/</span>
             </pc-input>
             @if (slugChecking()) {
             <p class="text-xs text-base-content/50 mt-0.5 flex items-center gap-1 pl-1">
@@ -84,7 +85,7 @@
 
           <div class="divider mt-4"></div>
           <div>
-            <h4 class="font-bold text-md">Collected Fields</h4>
+            <h4 class="font-bold text-md">Collected fields</h4>
             <h5>Choose which fields appear on the public RSVP form.</h5>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
@@ -96,21 +97,21 @@
 
           <h4 class="font-bold text-sm text-base-content flex items-center gap-2">
             <pc-icon name="user-circle" class="text-primary" [size]="5"></pc-icon>
-            Organizer Contact
+            Organizer contact
           </h4>
           <p class="text-xs text-base-content/60">Contact info for attendees who have questions about this event.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
               id="contact-email"
-              label="Contact Email"
+              label="Contact email"
               type="email"
               [formField]="form.contact_email"
               placeholder="organizer@example.com"
             ></pc-input>
             <pc-input
               id="contact-phone"
-              label="Contact Phone"
+              label="Contact phone"
               [formField]="form.contact_phone"
               placeholder="E.g., 555-0199"
             ></pc-input>
@@ -120,7 +121,7 @@
         <!-- Ticket Types (only for existing events) -->
         @if (!isNew()) {
         <pc-card
-          title="Ticket Types"
+          title="Ticket types"
           subtitle="Define ticket tiers for this event. Leave empty for a free, unticketed RSVP."
           icon="tag"
         >
@@ -131,13 +132,11 @@
             (click)="startAddTicket()"
             [disabled]="addingTicket()"
           >
-            <pc-icon name="plus" [size]="3"></pc-icon> Add Ticket Type
+            <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
           </button>
 
           @if (ticketTypes().length === 0 && !addingTicket()) {
-          <p class="text-sm text-base-content/40 italic">
-            No ticket types defined. This event uses a simple free RSVP.
-          </p>
+          <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
           } @else { @if (ticketTypes().length > 1) {
           <p class="text-[11px] text-base-content/50 mb-2">Drag the handle to set the order attendees see.</p>
           }
@@ -207,7 +206,7 @@
                       placeholder="0"
                       min="0"
                       step="1"
-                      title="Price in cents (e.g. 2500 = $25.00)"
+                      [title]="'Price in cents (e.g. 2500 = ' + formatPrice(2500) + ')'"
                       [value]="newTicket().price_cents"
                       (input)="setNewTicketPrice($event)"
                     />
@@ -230,6 +229,7 @@
                         class="btn btn-ghost btn-xs text-success"
                         aria-label="Save this ticket type"
                         title="Save ticket type"
+                        [disabled]="savingTicket()"
                         (click)="saveNewTicket()"
                       >
                         <pc-icon name="check-circle" [size]="4"></pc-icon>
@@ -239,6 +239,7 @@
                         class="btn btn-ghost btn-xs text-error"
                         aria-label="Cancel adding a ticket type"
                         title="Cancel"
+                        [disabled]="savingTicket()"
                         (click)="cancelAddTicket()"
                       >
                         <pc-icon name="x-mark" [size]="4"></pc-icon>
@@ -258,6 +259,7 @@
       <!-- Right col: Scheduling, toggles -->
       <div class="space-y-6">
         <pc-card title="Scheduling">
+          @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
             label="Start Date & Time *"
@@ -276,11 +278,17 @@
             @if (endBeforeStartError()) {
             <p class="text-xs text-error mt-0.5 pl-1">✗ End date & time must be after the start date & time.</p>
             }
+            <p class="mt-1 pl-1 text-xs text-base-content/60">
+              Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
+            </p>
           </div>
+          } @else {
+          <div class="skeleton h-36 w-full"></div>
+          }
 
           <pc-input
             id="capacity"
-            label="Total Capacity"
+            label="Total capacity"
             type="number"
             [formField]="form.capacity"
             placeholder="Unlimited"
@@ -305,7 +313,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send Registration Confirmation</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Send registration confirmation</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send a confirmation email when someone RSVPs for this event.
                 </p>
@@ -335,7 +343,7 @@
 
         @if (!isNew()) {
         <pc-entity-overview
-          title="Event Overview"
+          title="Event overview"
           [createdAt]="detail()?.created_at"
           createdBy="Representative"
         ></pc-entity-overview>

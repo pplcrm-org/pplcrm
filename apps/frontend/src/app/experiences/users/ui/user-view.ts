@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -28,6 +28,7 @@ import { Input as PcInput } from '@uxcommon/components/input/input';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { markSaved, showStoredValues } from '../../../shared/saved-form';
 import {
   userEmailLockReason,
   userIsDeactivated,
@@ -47,6 +48,9 @@ import {
  * - lifecycle actions (password reset, resend invite, deactivate/reactivate, delete)
  *   live where the doctrine puts them (§4).
  */
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
+
 @Component({
   selector: 'pc-user-view',
   imports: [DatePipe, Icon, RecordActivities, DetailLayout, StatCard, StatusBadge, DetailItem, PcCard, PcInput],
@@ -66,10 +70,16 @@ export class UserViewComponent {
   private readonly campaignContext = inject(CampaignContextService);
 
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly error = signal<string | null>(null);
   protected readonly stats = signal<IUserStatsSnapshot | null>(null);
   protected readonly detail = signal<IAuthUserDetail | null>(null);
+
+  /** The user on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.detail();
+    return record?.id == null ? null : String(record.id);
+  });
 
   protected readonly saving = signal(false);
   protected readonly resettingPassword = signal(false);
@@ -92,7 +102,7 @@ export class UserViewComponent {
     if (!user) return null;
     const me = this.auth.getUser();
     return userEmailLockReason({
-      isSelf: me?.id != null && String(me.id) === String(this.id()),
+      isSelf: me?.id != null && String(me.id) === this.recordId(),
       callerRole: me?.role ?? null,
       target: user,
     });
@@ -113,7 +123,7 @@ export class UserViewComponent {
     return id != null ? String(id) : null;
   });
 
-  protected readonly isSelf = computed(() => String(this.id()) === this.currentUserId());
+  protected readonly isSelf = computed(() => this.recordId() !== null && this.recordId() === this.currentUserId());
   protected readonly isDeactivated = computed(() => {
     const user = this.detail();
     return !!user && userIsDeactivated(user);
@@ -181,29 +191,31 @@ export class UserViewComponent {
     const role = this.detail()?.role;
     return role !== 'admin' && role !== 'owner';
   });
-  protected readonly assignedCampaignName = computed(() => {
-    const id = this.detail()?.campaign_id ?? null;
+  private campaignName(id: string | null): string {
     if (id == null) return 'Office';
     return this.campaignOptions().find((c) => String(c.id) === id)?.name ?? 'Office';
-  });
+  }
 
   protected async changeCampaign(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
     const campaignId = select.value || null;
+    const id = this.recordId();
     const user = this.detail();
-    if (!user || campaignId === (user.campaign_id ?? null)) return;
+    if (!id || !user || campaignId === (user.campaign_id ?? null)) return;
+    // The name is read now: another user can be on screen when the answer arrives.
+    const name = this.displayName();
 
     this.campaignSaving.set(true);
     try {
-      await this.users.update(this.id(), { campaign_id: campaignId } as UpdateAuthUserType);
-      this.detail.update((d) => (d ? { ...d, campaign_id: campaignId } : d));
+      await this.users.update(id, { campaign_id: campaignId } as UpdateAuthUserType);
+      this.patchDetail(id, { campaign_id: campaignId });
       this.users.triggerRefresh();
       this.campaignFlash.set(true);
       const FLASH_MS = 1300;
       setTimeout(() => this.campaignFlash.set(false), FLASH_MS);
-      this.alerts.showSuccess(`${this.displayName()} now works in ${this.assignedCampaignName()}`);
+      this.alerts.showSuccess(`${name} now works in ${this.campaignName(campaignId)}`);
     } catch (err) {
-      select.value = user.campaign_id ?? '';
+      if (this.recordId() === id) select.value = user.campaign_id ?? '';
       this.alerts.showError(getUserErrorMessage(err, 'Unable to update the campaign'));
     } finally {
       this.campaignSaving.set(false);
@@ -288,28 +300,28 @@ export class UserViewComponent {
     return [
       {
         key: 'emails',
-        title: 'Emails Assigned',
+        title: 'Emails assigned',
         value: s.emails_assigned.total,
         subtitle: `${s.emails_assigned.open} open · ${s.emails_assigned.closed} closed`,
         asOf: null,
       },
       {
         key: 'contacts',
-        title: 'Contacts Added',
+        title: 'Contacts added',
         value: s.contacts_added.total,
         subtitle: s.contacts_added.last_created_at ? 'Last new contact' : 'No contacts yet',
         asOf: s.contacts_added.last_created_at,
       },
       {
         key: 'imports',
-        title: 'Files Imported',
+        title: 'Files imported',
         value: s.files_imported.count,
         subtitle: `${s.files_imported.total_rows} people imported`,
         asOf: s.files_imported.last_activity_at,
       },
       {
         key: 'exports',
-        title: 'Files Exported',
+        title: 'Files exported',
         value: s.files_exported.count,
         subtitle: `${s.files_exported.total_rows} rows exported`,
         asOf: s.files_exported.last_activity_at,
@@ -339,10 +351,15 @@ export class UserViewComponent {
   protected async save(event?: Event): Promise<boolean> {
     event?.preventDefault();
 
+    // The id and the values are read before the questions below: the page can move to another user
+    // while one is open.
+    const id = this.recordId();
     this.form().markAsTouched();
-    if (this.form().invalid() || !this.id()) {
+    if (this.form().invalid() || !id) {
       return false;
     }
+    const payload = this.buildPayload();
+    const sent = this.payload();
 
     // Changing a teammate's email address ends every session they have open and refuses their
     // sign-in until they verify the new address. That is deliberate, but it used to happen behind
@@ -352,6 +369,9 @@ export class UserViewComponent {
     // A locked email is never sent (see buildPayload), so there is nothing to confirm.
     const emailChanging = this.emailLock() === null && !!previousEmail && !!nextEmail && previousEmail !== nextEmail;
     const ownEmailChanging = emailChanging && this.isSelf();
+    // Correcting the address on an invitation mails the new address a verification link only.
+    // The activation link and temporary password went to the old one, so name the next step.
+    const correctedInvite = this.isInvited() && emailChanging;
     if (emailChanging && !ownEmailChanging) {
       const confirmed = await this.dialogs.confirm({
         title: 'Change this sign-in email?',
@@ -366,30 +386,23 @@ export class UserViewComponent {
       if (!confirmed) return false;
     }
 
-    // Correcting the address on an invitation mails the new address a verification link only.
-    // The activation link and temporary password went to the old one, so name the next step.
-    const correctedInvite = this.isInvited() && emailChanging;
-
     this.saving.set(true);
-    this.error.set(null);
     try {
       const updated = ownEmailChanging
-        ? await this.reauth.confirmEmailChange(nextEmail, (proof) =>
-            this.users.update(this.id(), this.buildPayload(), proof),
-          )
-        : await this.users.update(this.id(), this.buildPayload());
+        ? await this.reauth.confirmEmailChange(nextEmail, (proof) => this.users.update(id, payload, proof))
+        : await this.users.update(id, payload);
       // Null when the person closed the dialog instead of confirming.
       if (updated === null) return false;
       this.alerts.showSuccess(
         correctedInvite ? `Email updated. Use Resend invite to send the invitation to ${nextEmail}` : 'User updated',
       );
       this.users.triggerRefresh();
-      await this.load();
+      if (this.recordId() === id) markSaved(this.form, this.payload, sent);
+      await this.load(true);
       return true;
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to update user');
-      this.error.set(message);
-      this.alerts.showError(message);
+      // Only a message: `error` replaces the form, and what was typed must stay in it.
+      this.alerts.showError(getUserErrorMessage(err, 'Unable to update user'));
       return false;
     } finally {
       this.saving.set(false);
@@ -399,7 +412,7 @@ export class UserViewComponent {
   protected resetForm() {
     const user = this.detail();
     if (!user) return;
-    this.setForm(user);
+    this.payload.set(this.formValues(user));
     this.form().reset();
   }
 
@@ -411,18 +424,20 @@ export class UserViewComponent {
   protected async changeRole(eventTarget: Event) {
     const select = eventTarget.target as HTMLSelectElement;
     const role = select.value;
+    const id = this.recordId();
     const user = this.detail();
-    if (!role || !user || role === user.role) return;
+    if (!role || !id || !user || role === user.role) return;
+    const name = this.displayName();
 
     this.roleSaving.set(true);
     try {
-      await this.users.update(this.id(), { role } as UpdateAuthUserType);
-      this.detail.update((d) => (d ? { ...d, role } : d));
+      await this.users.update(id, { role } as UpdateAuthUserType);
+      this.patchDetail(id, { role });
       this.users.triggerRefresh();
       this.flashRole();
-      this.alerts.showSuccess(`Role updated. ${this.displayName()} is now ${authRoleLabel(role)}`);
+      this.alerts.showSuccess(`Role updated. ${name} is now ${authRoleLabel(role)}`);
     } catch (err) {
-      select.value = user.role ?? '';
+      if (this.recordId() === id) select.value = user.role ?? '';
       this.alerts.showError(getUserErrorMessage(err, 'Unable to update the role'));
     } finally {
       this.roleSaving.set(false);
@@ -430,11 +445,13 @@ export class UserViewComponent {
   }
 
   protected async triggerPasswordReset() {
-    if (!this.id()) return;
+    const id = this.recordId();
+    if (!id) return;
+    const email = this.detail()?.email ?? 'the user';
     this.resettingPassword.set(true);
     try {
-      await this.users.adminTriggerPasswordReset(this.id());
-      this.alerts.showSuccess(`Password reset email sent to ${this.detail()?.email ?? 'the user'}`);
+      await this.users.adminTriggerPasswordReset(id);
+      this.alerts.showSuccess(`Password reset email sent to ${email}`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to trigger password reset'));
     } finally {
@@ -443,11 +460,13 @@ export class UserViewComponent {
   }
 
   protected async resendInvite() {
-    if (!this.id() || this.lifecycleBusy()) return;
+    const id = this.recordId();
+    if (!id || this.lifecycleBusy()) return;
+    const email = this.detail()?.email ?? 'the user';
     this.lifecycleBusy.set(true);
     try {
-      await this.users.resendInvite(this.id());
-      this.alerts.showSuccess(`Invitation email sent to ${this.detail()?.email ?? 'the user'}`);
+      await this.users.resendInvite(id);
+      this.alerts.showSuccess(`Invitation email sent to ${email}`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to resend the invitation'));
     } finally {
@@ -456,12 +475,13 @@ export class UserViewComponent {
   }
 
   protected async deactivateUser() {
-    const user = this.detail();
-    if (!user || this.lifecycleBusy()) return;
+    const id = this.recordId();
+    if (!id || this.lifecycleBusy()) return;
+    const name = this.displayName();
 
     const confirmed = await this.dialogs.confirm({
       title: 'Deactivate user',
-      message: `${this.displayName()} won't be able to sign in until an admin or owner reactivates them. Their role and history are kept.`,
+      message: `${name} won't be able to sign in until an admin or owner reactivates them. Their role and history are kept.`,
       variant: 'warning',
       confirmText: 'Deactivate user',
     });
@@ -469,10 +489,10 @@ export class UserViewComponent {
 
     this.lifecycleBusy.set(true);
     try {
-      await this.users.deactivate(this.id());
-      this.detail.update((d) => (d ? { ...d, deactivated_at: new Date() } : d));
+      await this.users.deactivate(id);
+      this.patchDetail(id, { deactivated_at: new Date() });
       this.users.triggerRefresh();
-      this.alerts.showSuccess(`${this.displayName()} deactivated. They can no longer sign in`);
+      this.alerts.showSuccess(`${name} deactivated. They can no longer sign in`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to deactivate user'));
     } finally {
@@ -481,13 +501,15 @@ export class UserViewComponent {
   }
 
   protected async reactivateUser() {
-    if (!this.id() || this.lifecycleBusy()) return;
+    const id = this.recordId();
+    if (!id || this.lifecycleBusy()) return;
+    const name = this.displayName();
     this.lifecycleBusy.set(true);
     try {
-      await this.users.reactivate(this.id());
-      this.detail.update((d) => (d ? { ...d, deactivated_at: null, deletion_scheduled_at: null } : d));
+      await this.users.reactivate(id);
+      this.patchDetail(id, { deactivated_at: null, deletion_scheduled_at: null });
       this.users.triggerRefresh();
-      this.alerts.showSuccess(`${this.displayName()} reactivated. They can sign in again`);
+      this.alerts.showSuccess(`${name} reactivated. They can sign in again`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to reactivate user'));
     } finally {
@@ -496,7 +518,9 @@ export class UserViewComponent {
   }
 
   protected async deleteUser() {
-    if (!this.id() || !this.canDelete()) return;
+    // Read before the question: the page can move to another user while it is open.
+    const id = this.recordId();
+    if (!id || !this.canDelete()) return;
 
     const confirmed = await this.dialogs.confirm({
       title: 'Delete user',
@@ -507,10 +531,12 @@ export class UserViewComponent {
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      const success = await this.users.delete(this.id());
+      const success = await this.users.delete(id);
       if (!success) {
         throw new Error('User deletion is not supported');
       }
+      // There is no user left to save, so leaving must not ask. Edits of another user stay.
+      if (this.recordId() === id) this.form().reset();
       this.alerts.showSuccess('User deleted');
       await this.router.navigate(['/users']);
     } catch (err) {
@@ -533,32 +559,45 @@ export class UserViewComponent {
     }
   }
 
-  private async load() {
+  /** Show a saved change, unless another user is on screen by now. */
+  private patchDetail(id: string, change: Partial<IAuthUserDetail>): void {
+    if (this.recordId() === id) this.detail.update((d) => (d ? { ...d, ...change } : d));
+  }
+
+  /** @param keepEdits leave unsaved text in the fields when the same user is read again, after a save. */
+  private async load(keepEdits = false) {
+    const id = this.id();
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     this.error.set(null);
     try {
-      const [user] = await Promise.all([this.users.getById(this.id()), this.campaignContext.ensureLoaded()]);
+      const [user] = await Promise.all([this.users.getById(id, QUIET), this.campaignContext.ensureLoaded()]);
       if (!isCurrent()) return; // superseded — do not land stale data
+      if (!keepEdits || this.recordId() !== id) this.form().reset();
       this.detail.set(user);
       this.stats.set(user.stats);
-      this.setForm(user);
-      this.form().reset();
+      showStoredValues(this.form, this.payload, this.formValues(user));
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this user, so the previous one must not stay on screen.
       const message = getUserErrorMessage(err, 'Failed to load user');
-      this.error.set(message);
+      if (this.recordId() !== id) {
+        this.detail.set(null);
+        this.form().reset(); // nothing of the previous user is left to save
+        this.error.set(message); // takes the place of the form, so not while this user is on screen
+      }
       this.alerts.showError(message);
     } finally {
       end();
     }
   }
 
-  private setForm(user: IAuthUserDetail) {
-    this.payload.set({
+  private formValues(user: IAuthUserDetail) {
+    return {
       email: user.email,
       first_name: user.first_name,
       last_name: user.last_name ?? '',
-    });
+    };
   }
 
   private buildPayload(): UpdateAuthUserType {

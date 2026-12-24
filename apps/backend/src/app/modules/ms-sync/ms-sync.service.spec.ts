@@ -182,6 +182,7 @@ describe('MsSyncService initial window (integration)', () => {
     body: { content: '<p>hello</p>' },
     receivedDateTime: new Date().toISOString(),
     internetMessageId,
+    replyTo: [] as unknown[],
   });
 
   /** Answer `messages` for one folder's delta only; every other folder comes back empty. */
@@ -537,7 +538,9 @@ describe('MsSyncService initial window (integration)', () => {
   describe('a message that could not be saved', () => {
     const withRetries = (inbox: Record<string, number>) =>
       JSON.stringify({ ...JSON.parse(storedDeltaMap()), _retry: { inbox } });
-    const byIdUrls = () => requestedUrls().filter((u) => u.includes('/messages/') && !u.includes('/messages/delta'));
+    /** Requests for a single message by id; listing a new message's attachments is not one. */
+    const byIdUrls = () =>
+      requestedUrls().filter((u) => /\/messages\//.test(u) && !/\/messages\/delta|\/attachments\?/.test(u));
 
     function graphError(statusCode: number) {
       return Object.assign(new Error('Graph refused'), { statusCode });
@@ -546,6 +549,7 @@ describe('MsSyncService initial window (integration)', () => {
     /** Empty deltas (or `delta` for the Inbox); `byId` answers a request for a single message. */
     function respond(byId: (url: string) => unknown, delta: unknown[] = []) {
       graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) return { value: [] };
         if (!url.includes('/messages/delta')) return byId(url);
         return {
           value: url.includes('/mailFolders/inbox/') ? delta : [],
@@ -705,6 +709,78 @@ describe('MsSyncService initial window (integration)', () => {
     expect(body.body_text).toBe('Jane <jane@example.org> bye');
   });
 
+  // inbox-edge-2: a reply goes to the stored Reply-To, so the sync has to store it.
+  describe('Reply-To', () => {
+    const address = (value: string) => ({ emailAddress: { address: value } });
+    /** As a delta link made before the sync asked for replyTo lists it: without the property. */
+    const fromOlderLink = (id: string, messageId: string) => ({ ...graphMessage(id, messageId), replyTo: undefined });
+    const replyToRequests = () => requestedUrls().filter((u) => /\/me\/messages\/[^/?]+\?\$select=id,replyTo$/.test(u));
+    const headersOf = async (id: string) =>
+      (
+        await db
+          .selectFrom('emails')
+          .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
+          .select('email_headers.headers_json as headers_json')
+          .where('emails.tenant_id', '=', tenantId)
+          .where('emails.provider_message_id', '=', `ms:${id}`)
+          .executeTakeFirstOrThrow()
+      ).headers_json;
+    const sync = async (deltaLink: string | null) =>
+      new MsSyncService(db, (await makeOAuthStub(deltaLink)) as any).syncTenant(tenantId, campaignId, userId);
+
+    it('asks for replyTo and stores its addresses, or nothing when the message has none', async () => {
+      respondForInbox([
+        {
+          ...graphMessage('A', '<a@example.com>'),
+          replyTo: [address('voter@example.com'), address('team@example.com')],
+        },
+        { ...graphMessage('B', '<b@example.com>'), replyTo: [] },
+      ]);
+      await sync(null);
+
+      const initial = requestedUrls().find((u) => u.includes('/mailFolders/inbox/messages/delta'));
+      expect(/\$select=([^&]*)/.exec(initial ?? '')?.[1]?.split(',')).toContain('replyTo');
+      expect(await headersOf('A')).toEqual({
+        internetMessageId: '<a@example.com>',
+        'reply-to': 'voter@example.com, team@example.com',
+      });
+      expect(await headersOf('B')).toEqual({ internetMessageId: '<b@example.com>' });
+      expect(replyToRequests()).toEqual([]);
+    });
+
+    it('reads replyTo separately for a new message when an older delta link leaves it out', async () => {
+      await seedEmail('KNOWN', 1);
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.startsWith('/me/messages/')) return { id: 'NEW', replyTo: [address('voter@example.com')] };
+        return {
+          value: url.includes('/mailFolders/inbox/')
+            ? [fromOlderLink('NEW', '<new@example.com>'), fromOlderLink('KNOWN', '<KNOWN@example.com>')]
+            : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      await sync(storedDeltaMap());
+
+      expect(await headersOf('NEW')).toMatchObject({ 'reply-to': 'voter@example.com' });
+      // The stored message costs no extra request.
+      expect(replyToRequests()).toEqual(['/me/messages/NEW?$select=id,replyTo']);
+    });
+
+    it('does not save the message without its Reply-To when that request fails, and retries it next time', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.startsWith('/me/messages/')) throw Object.assign(new Error('unavailable'), { statusCode: 503 });
+        return {
+          value: url.includes('/mailFolders/inbox/') ? [fromOlderLink('LATER', '<later@example.com>')] : [],
+          '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next`,
+        };
+      });
+      await sync(storedDeltaMap());
+
+      expect(await survives('LATER')).toBe(false);
+      expect(JSON.parse(String((await storedRow())?.delta_link))._retry).toEqual({ inbox: { LATER: 1 } });
+    });
+  });
+
   describe('attachments', () => {
     const withAttachment = (id: string) => ({
       ...graphMessage(id, `<${id}@example.com>`),
@@ -767,6 +843,46 @@ describe('MsSyncService initial window (integration)', () => {
 
       expect(await survives('NO_LIST')).toBe(false);
       expect(JSON.parse(String((await storedRow())?.delta_link))._retry).toEqual({ inbox: { NO_LIST: 1 } });
+    });
+
+    // shared2-7: Graph says hasAttachments is false when a message has only inline attachments, so a
+    // file marked inline that the body does not show was never listed.
+    it('stores a file marked inline that the body does not show, though Graph says there are no attachments', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) {
+          return {
+            value: [
+              {
+                id: 'PDF',
+                name: 'form.pdf',
+                contentType: 'application/pdf',
+                size: 9_000_000,
+                isInline: true,
+                contentId: null,
+              },
+            ],
+          };
+        }
+        return {
+          value: url.includes('/mailFolders/inbox/')
+            ? [{ ...graphMessage('INLINE_PDF', '<pdf@example.com>'), hasAttachments: false }]
+            : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(
+        await db
+          .selectFrom('email_attachments')
+          .select(['filename', 'is_inline'])
+          .where('tenant_id', '=', tenantId)
+          .execute(),
+      ).toEqual([{ filename: 'form.pdf', is_inline: false }]);
     });
 
     it('renews the access token when Graph refuses it while listing attachments', async () => {

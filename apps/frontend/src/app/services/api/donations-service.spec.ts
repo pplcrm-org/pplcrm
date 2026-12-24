@@ -1,10 +1,14 @@
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import { DonationsService } from './donations-service';
+
+/** The page that made the call shows its failure, so the shared request code must not. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
 
 describe('DonationsService', () => {
   let service: DonationsService;
   let mockApi: any;
   let notify: any;
+  let campaignContext: { ensureLoaded: Mock<() => Promise<void>>; activeCampaignId: () => string | null };
 
   beforeEach(() => {
     mockApi = {
@@ -31,12 +35,15 @@ describe('DonationsService', () => {
     };
 
     notify = vi.fn();
+    campaignContext = { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaignId: () => null };
     service = Object.create(DonationsService.prototype) as DonationsService;
     (service as any).api = mockApi;
-    // Object.create skips field initializers — restore the three the service relies on: the abort
-    // controller and list scope the grid contract needs, and the changed-tick every write raises.
+    // Object.create skips field initializers — restore the four the service relies on: the abort
+    // controller and list scope the grid contract needs, the changed-tick every write raises, and the
+    // selected campaign.
     (service as any).ac = new AbortController();
     (service as any).changed = { notify };
+    (service as any).campaignContext = campaignContext;
     service.listScope = 'all';
   });
 
@@ -93,8 +100,26 @@ describe('DonationsService', () => {
 
     const result = await service.getStats('person-1');
 
-    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith('person-1', undefined);
+    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith({ personId: 'person-1' }, undefined);
     expect(result).toEqual(stats);
+  });
+
+  // S1:SCOPE-5: the server answered for the office, while the gift is checked against the selected campaign.
+  it('asks for the donation stats of the selected campaign, once that is known', async () => {
+    let selected: string | null = null;
+    campaignContext.activeCampaignId = () => selected;
+    campaignContext.ensureLoaded.mockImplementation(() => {
+      selected = 'c2';
+      return Promise.resolve();
+    });
+
+    await service.getStats('person-1', { skipErrorHandler: true });
+
+    expect(campaignContext.ensureLoaded).toHaveBeenCalledWith({ silent: true });
+    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith(
+      { personId: 'person-1', campaign_id: 'c2' },
+      { context: { skipErrorHandler: true } },
+    );
   });
 
   it('should check eligibility with the full payload', async () => {
@@ -181,7 +206,7 @@ describe('DonationsService', () => {
 
     const result = await service.createDonationPeriod(payload);
 
-    expect(mockApi.donations.createDonationPeriod.mutate).toHaveBeenCalledWith(payload);
+    expect(mockApi.donations.createDonationPeriod.mutate).toHaveBeenCalledWith(payload, CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ id: 'period-2' });
   });
 
@@ -191,7 +216,7 @@ describe('DonationsService', () => {
 
     const result = await service.updateDonationPeriod(payload);
 
-    expect(mockApi.donations.updateDonationPeriod.mutate).toHaveBeenCalledWith(payload);
+    expect(mockApi.donations.updateDonationPeriod.mutate).toHaveBeenCalledWith(payload, CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ id: 'period-2', is_active: false });
   });
 
@@ -200,7 +225,10 @@ describe('DonationsService', () => {
 
     await service.deleteDonationPeriod('period-2');
 
-    expect(mockApi.donations.deleteDonationPeriod.mutate).toHaveBeenCalledWith({ id: 'period-2' });
+    expect(mockApi.donations.deleteDonationPeriod.mutate).toHaveBeenCalledWith(
+      { id: 'period-2' },
+      CALLER_SHOWS_FAILURE,
+    );
   });
 
   it('announces every gift it records, so grids it does not own reload too', async () => {

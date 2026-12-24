@@ -1,3 +1,5 @@
+import { sql } from 'kysely';
+
 import type {
   CompanionClaimSegmentType,
   CompanionDoorOutcome,
@@ -23,8 +25,9 @@ import {
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
 import { volunteerMayRoam } from '../../../lib/canvass-roam-policy';
 import { chunk } from '../../../lib/chunk';
+import { endedCampaignIds } from '../../../lib/volunteer-link-policy';
 import { resolveTurfBoundary } from '../lib/turf-boundary';
-import { generateTurfToken } from '../repositories/turf-assignments.repo';
+import { assignmentExpired, generateTurfToken } from '../repositories/turf-assignments.repo';
 import type { LastDoorKnock } from '../repositories/turf-knocks.repo';
 import type { TurfRow } from '../repositories/turfs.repo';
 import type { CompanionContext } from '../types';
@@ -70,6 +73,12 @@ function personResultOf(outcome: string): CompanionPersonResult | null {
   return COMPANION_PERSON_RESULTS.find((r) => r === outcome) ?? null;
 }
 
+/** Whether `a` was recorded after `b`. Two results can carry the same time; the higher id is later. */
+function recordedAfter(a: { knocked_at: Date; id: string }, b: { knocked_at: Date; id: string }): boolean {
+  const diff = a.knocked_at.getTime() - b.knocked_at.getTime();
+  return diff === 0 ? BigInt(a.id) > BigInt(b.id) : diff > 0;
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
@@ -81,6 +90,10 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * blocked by a stale claim — the cost of getting this wrong is only a misleading label.
  */
 const SEGMENT_CLAIM_TTL_MS = 6 * 60 * 60 * 1000;
+
+function refuseRetired(status: string | null): void {
+  if (status === 'retired') throw new BadRequestError('That turf has been retired.');
+}
 
 /** What the volunteer phone app reads: a turf's doors, street claims, and the turfs a volunteer can take. */
 export class CompanionTurfService extends CanvassingService {
@@ -122,15 +135,17 @@ export class CompanionTurfService extends CanvassingService {
   private async companionTurfPayload(assignment: CompanionContext): Promise<CompanionTurfPayload> {
     const tenant_id = assignment.tenant_id;
     const turf_id = assignment.turf_id;
+    const volunteerPersonId = String(assignment.volunteer_person_id);
 
     const turf = await this.turfsRepo().getTurfCore({ tenant_id, id: turf_id });
     if (!turf) throw new NotFoundError('Turf not found');
 
-    const [doorRows, state, campaign, canvasserName, claims] = await Promise.all([
+    const [doorRows, state, campaign, canvasserName, volunteerId, claims] = await Promise.all([
       this.turfHouseholds.getDoors({ tenant_id, turf_id }),
       this.knocks.getCompanionState({ tenant_id, turf_id }),
       this.lookups.companionCampaign(tenant_id, String(turf.campaign_id ?? '')),
-      this.lookups.personFirstLast(tenant_id, String(assignment.volunteer_person_id)),
+      this.lookups.personFirstLast(tenant_id, volunteerPersonId),
+      this.companionAccess.volunteerIdOf({ tenant_id, person_id: volunteerPersonId }),
       this.segmentClaims.activeForTurf({ tenant_id, turf_id }),
     ]);
 
@@ -141,9 +156,9 @@ export class CompanionTurfService extends CanvassingService {
     // Prior ID and open sign requests are what turn a list of addresses into a walk list:
     // they say which door is worth the next ten minutes. Both are read AFTER the residents
     // because both are keyed off them.
-    const [priorFacts, yardSigns, lastKnocks, deliveryStates] = await Promise.all([
+    const [priorFacts, yardSigns, lastKnocks, deliveryStates, deliveredByVolunteer] = await Promise.all([
       this.priorFactsByPerson(tenant_id, campaignId, personIds),
-      this.yardSignsByHousehold(tenant_id, campaignId, householdIds),
+      this.yardSignsByHousehold(tenant_id, campaignId, householdIds, volunteerPersonId),
       // "Somebody was already here" is the one thing a walk list cannot tell a volunteer
       // from its own turf alone, and it is what stops a door being knocked twice in a week.
       campaignId === ''
@@ -158,6 +173,9 @@ export class CompanionTurfService extends CanvassingService {
       turf.mode === 'delivery'
         ? this.deliveries.turfDeliveryStates(tenant_id, turf_id)
         : Promise.resolve(new Map<string, 'pending' | 'delivered' | 'undeliverable'>()),
+      turf.mode === 'delivery'
+        ? this.deliveries.householdsDeliveredBy({ tenant_id, turf_id, person_id: volunteerPersonId })
+        : Promise.resolve(new Set<string>()),
     ]);
 
     // Index the latest knock per (household, person).
@@ -171,7 +189,14 @@ export class CompanionTurfService extends CanvassingService {
     const households: CompanionHousehold[] = doorRows.map((d, i) => {
       const residents = people.get(d.household_id) ?? [];
       const ds = doorState.get(d.household_id);
-      const doorOutcome = ds != null && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
+      // A resident who talked after the door outcome was recorded replaces it, as in the CRM.
+      const talkedSince =
+        ds != null &&
+        residents.some((p) => {
+          const ps = personState.get(`${d.household_id}:${p.id}`);
+          return ps != null && ps.outcome === 'conversation' && recordedAfter(ps, ds);
+        });
+      const doorOutcome = ds != null && !talkedSince && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
       const hhSurvey = ds && ds.outcome === 'conversation' ? this.toPrefill(ds) : null;
       const lastKnock = lastKnocks.get(d.household_id);
       return {
@@ -185,11 +210,18 @@ export class CompanionTurfService extends CanvassingService {
         apt: d.apt,
         lat: d.lat,
         lng: d.lng,
-        dnc: residents.length > 0 && residents.every((p) => p.dnc),
+        // On a delivery outing the residents' own marks do not count: this door asked for the delivery.
+        dnc: d.do_not_contact || (turf.mode !== 'delivery' && residents.length > 0 && residents.every((p) => p.dnc)),
         yard_sign: yardSigns.get(d.household_id) ?? null,
-        ...(turf.mode === 'delivery' ? { delivery_status: deliveryStates.get(d.household_id) ?? null } : {}),
+        ...(turf.mode === 'delivery'
+          ? {
+              delivery_status: deliveryStates.get(d.household_id) ?? null,
+              delivered_by_you: deliveredByVolunteer.has(d.household_id),
+            }
+          : {}),
         door_outcome: doorOutcome,
         hh_survey: hhSurvey,
+        door_recorded_at: ds ? ds.knocked_at.toISOString() : null,
         last_knock: lastKnock
           ? {
               canvasser_name: lastKnock.canvasser_name,
@@ -210,8 +242,10 @@ export class CompanionTurfService extends CanvassingService {
             voting_status: prior?.voting_status ?? null,
             deceased: p.deceased,
             senior: p.senior,
+            has_email: p.has_email,
             result,
             survey: ps && ps.outcome === 'conversation' ? this.toPrefill(ps) : null,
+            recorded_at: ps ? ps.knocked_at.toISOString() : null,
           };
         }),
       };
@@ -224,6 +258,7 @@ export class CompanionTurfService extends CanvassingService {
       mode: turf.mode,
       travel: turf.travel,
       canvasser_name: canvasserName,
+      ...(volunteerId == null ? {} : { volunteer_id: volunteerId }),
       // The door script follows the turf's mode (GOTV/delivery fall back to the canvass one).
       script: this.scriptForMode(turf.mode, campaign),
       issues: campaign.issues,
@@ -293,8 +328,8 @@ export class CompanionTurfService extends CanvassingService {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
 
-    const [mineIds, rows, progress, canvassers, mayRoam, campaigns, boundary] = await Promise.all([
-      this.assignments.activeTurfIdsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+    const [assigned, rows, progress, canvassers, mayRoam, campaigns, boundary, ended] = await Promise.all([
+      this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.knocks.getProgressByTenant(tenant_id),
       this.assignments.canvassersByTurf({ tenant_id }),
@@ -304,9 +339,13 @@ export class CompanionTurfService extends CanvassingService {
       // workspace's office context supplies it, which is the same default every other unscoped
       // campaign read takes.
       resolveTurfBoundary(this.knocks.db, { tenant_id, campaign_id: null }),
+      endedCampaignIds(this.knocks.db, tenant_id),
     ]);
 
-    const mineSet = new Set(mineIds);
+    // An expired assignment opens nothing, so its turf is offered again instead of listed as theirs.
+    // It still counts for the campaigns they may reach: leaving it out would open the others to them.
+    const mineSet = new Set(assigned.filter((a) => !a.expired).map((a) => a.turf_id));
+    const mineIds = assigned.map((a) => a.turf_id);
     const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: rows });
     const campaignNames = new Map(campaigns.map((c) => [String(c.id), c.name]));
 
@@ -327,11 +366,12 @@ export class CompanionTurfService extends CanvassingService {
 
     return {
       may_roam: mayRoam,
+      volunteer_id: session.volunteer_id,
       mine: rows.filter((r) => mineSet.has(r.id)).map(toChoice),
       available: mayRoam
         ? rows
             .filter((r) => !mineSet.has(r.id) && r.status !== 'retired')
-            .filter((r) => myCampaigns.has(String(r.campaign_id ?? '')))
+            .filter((r) => myCampaigns.has(String(r.campaign_id ?? '')) && !ended.has(String(r.campaign_id ?? '')))
             .map(toChoice)
         : [],
       boundary_label: boundary.label,
@@ -372,7 +412,8 @@ export class CompanionTurfService extends CanvassingService {
    * would, so everything downstream is identical to being placed by hand.
    *
    * Refused when the volunteer may not roam — enforced here, not merely hidden in the
-   * picker, because the endpoint is reachable directly.
+   * picker, because the endpoint is reachable directly. Refused too once the campaign's
+   * last day is over; an organizer can still assign the turf.
    */
   public async claimTurf(sessionToken: string | null, turfId: string): Promise<{ turf_id: string }> {
     const session = await this.companionAccess.resolveSession(sessionToken);
@@ -384,8 +425,9 @@ export class CompanionTurfService extends CanvassingService {
       volunteer_person_id: session.person_id,
     });
     // Already on it — return success rather than an error. Two taps on a slow
-    // connection should not read as a failure.
-    if (existing) return { turf_id: turfId };
+    // connection should not read as a failure. An expired assignment opens nothing, so that one
+    // goes through every check below like a first claim and is replaced.
+    if (existing && !assignmentExpired(existing)) return { turf_id: turfId };
 
     if (!(await volunteerMayRoam(this.knocks.db, { tenant_id, can_roam: session.can_roam }))) {
       throw new ForbiddenError('Your organizer assigns turfs for this campaign.');
@@ -393,18 +435,22 @@ export class CompanionTurfService extends CanvassingService {
 
     const turf = await this.turfsRepo().getTurfCore({ tenant_id, id: turfId });
     if (!turf) throw new NotFoundError('Turf not found');
-    if (turf.status === 'retired') throw new BadRequestError('That turf has been retired.');
+    refuseRetired(turf.status);
 
     // Same campaign guard as the picker, so a guessed turf id cannot reach further
     // than the list would have offered.
-    const [mineIds, all, campaigns] = await Promise.all([
-      this.assignments.activeTurfIdsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+    const [assigned, all, campaigns] = await Promise.all([
+      this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.campaignsRepo.getSwitcherList({ tenant_id }),
     ]);
+    const mineIds = assigned.map((a) => a.turf_id);
     const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: all });
     if (!myCampaigns.has(String(turf.campaign_id ?? ''))) {
       throw new ForbiddenError('That turf belongs to another campaign.');
+    }
+    if ((await endedCampaignIds(this.knocks.db, tenant_id)).has(String(turf.campaign_id ?? ''))) {
+      throw new BadRequestError('This campaign has ended. Ask your organizer if there is still work to do.');
     }
 
     // A volunteer has no CRM account, so the responsible actor is the staff member who
@@ -414,6 +460,14 @@ export class CompanionTurfService extends CanvassingService {
     const token = generateTurfToken();
     const expiresAt = await this.lookups.assignmentExpiry(tenant_id, String(turf.campaign_id ?? ''));
     await this.assignments.transaction().execute(async (trx) => {
+      // It may have been retired since the check above; from here on a retirement waits for this.
+      refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id, id: turfId }));
+      if (existing) {
+        await this.assignments.revokeForVolunteer(
+          { tenant_id, turf_id: turfId, volunteer_person_id: session.person_id, user_id: actor },
+          trx,
+        );
+      }
       await this.assignments.create(
         {
           tenant_id,
@@ -505,16 +559,18 @@ export class CompanionTurfService extends CanvassingService {
     tenant_id: string,
     campaign_id: string,
     household_ids: string[],
+    volunteer_person_id: string,
   ): Promise<Map<string, CompanionYardSign>> {
     const signs = new Map<string, CompanionYardSign>();
     if (!campaign_id) return signs;
-    // Chunked for the same oversized-turf reason as peopleByHousehold. Later rows still win the
-    // map slot within each chunk (updated_at ascending), and chunks never share a household, so
-    // the per-door answer is unchanged.
+    // Chunked for the same oversized-turf reason as peopleByHousehold; chunks never share a
+    // household. The last row of a household wins the map slot, so its open request is read last:
+    // a sign still owed must show even when a delivered request was changed after it. Without an
+    // open request it is the one delivered last, which is the one that an undo is about.
     for (const ids of chunk(household_ids)) {
       const rows = await this.knocks.db
         .selectFrom('delivery_requests')
-        .select(['household_id', 'status', 'created_at'])
+        .select(['household_id', 'status', 'created_at', 'delivered_by_person_id'])
         .where('tenant_id', '=', tenant_id)
         .where('campaign_id', '=', campaign_id)
         // Yard signs only: a flyer request must not render as a sign owed at the door.
@@ -523,12 +579,16 @@ export class CompanionTurfService extends CanvassingService {
         // 'delivered' travels too: a door that already has its sign has to say so, or a
         // canvasser reads an open request off the screen and hands out a second one.
         .where('status', 'in', ['new', 'approved', 'delivered'])
-        .orderBy('updated_at', 'asc')
+        .orderBy(sql<boolean>`status IN ('new', 'approved')`, 'asc')
+        .orderBy(({ fn }) => fn.coalesce('delivered_at', 'updated_at'), 'asc')
+        .orderBy('id', 'asc')
         .execute();
       for (const r of rows) {
+        const delivered = String(r.status) === 'delivered';
         signs.set(String(r.household_id), {
-          status: String(r.status) === 'delivered' ? 'delivered' : 'requested',
+          status: delivered ? 'delivered' : 'requested',
           requested_at: r.created_at ? new Date(String(r.created_at)).toISOString() : null,
+          ...(delivered ? { delivered_by_you: String(r.delivered_by_person_id) === volunteer_person_id } : {}),
         });
       }
     }

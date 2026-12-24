@@ -4,6 +4,7 @@ import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { IMPORT_FAILED_MESSAGE, IMPORT_ROWS_FAILED_MESSAGE, importFailureText } from '../../lib/failure-text';
+import { queueUnusedUploadCleanup } from '../../lib/jobs/unused-upload-queue';
 import { signUploadHandle } from '../../lib/signed-download';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
@@ -91,11 +92,12 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
    * Fastify body limit caps). Mirrors `files.getUploadUrl`.
    *
    * The key lives under `imports/source/<tenantId>/` — the same namespace the import
-   * mutations already write their retained source CSV to — so the 90-day retention
-   * sweep, the delete-import blob cleanup, and the tenant hard-delete prefix sweep all
-   * cover this blob with no changes. Deliberately NO `files` table row is created:
-   * import source files must not appear in the Files UI or count against the storage
-   * quota; their lifecycle is owned by `data_imports.source_file_key`.
+   * mutations already write their retained source CSV to. Once an import names the file in
+   * `data_imports.source_file_key`, the 90-day retention sweep, the delete-import blob
+   * cleanup and the workspace wipe find it there. Until then only the job queued here knows
+   * it: when no import has named the file a day later, the job deletes it. Deliberately NO
+   * `files` table row is created: import source files must not appear in the Files UI or
+   * count against the storage quota.
    */
   public async getUploadUrl(
     auth: IAuthKeyPayload,
@@ -106,6 +108,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     // The filename is deliberately not part of the key — a server-generated uuid is,
     // so the client cannot influence the key at all.
     const storageKey = `imports/source/${auth.tenant_id}/${crypto.randomUUID()}.csv`;
+    await queueUnusedUploadCleanup(auth.tenant_id, storageKey);
     const uploadUrl = await new StorageService().generateWriteSasUrl(storageKey);
     // The key itself is deliberately NOT returned — the client hands back the signed
     // handle instead, so it can never choose which blob the import reads.

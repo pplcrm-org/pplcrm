@@ -3,7 +3,10 @@ import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormField, form, maxLength, validate } from '@angular/forms/signals';
 import { emailSchema } from '@common';
-import type { EmailAnswerLink } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import {
+  MAX_EMAIL_SUBJECT_LENGTH,
+  type EmailAnswerLink,
+} from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { AttachmentIconComponent } from '@icons/attachment-icon'; // your <pc-attachment-icon>
 import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -20,9 +23,6 @@ import {
 
 import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
-
-/** RFC 5322 practical ceiling for a header line. */
-const SUBJECT_MAX_LENGTH = 998;
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
 
@@ -94,7 +94,7 @@ export class ComposeEmailComponent {
   /** Raw compose payload; the signal form wraps this. */
   public readonly payload = signal({ ...EMPTY_COMPOSE });
   public readonly form = form(this.payload, (p) => {
-    maxLength(p.subject, SUBJECT_MAX_LENGTH);
+    maxLength(p.subject, MAX_EMAIL_SUBJECT_LENGTH);
     for (const { key } of ADDRESS_FIELDS) {
       validate(p[key], (ctx) => addressFieldError(ctx.value()));
     }
@@ -111,6 +111,8 @@ export class ComposeEmailComponent {
    * before it reads the draft id (otherwise the draft saved a moment earlier was left behind).
    */
   private pendingSave: Promise<void> | null = null;
+  /** True once the user went elsewhere during the send: this window is closed, or about to be. */
+  private leftWhileSending = false;
   /** Anything the user would lose by closing the window: an edit, or an attached file. */
   public readonly hasUnsavedWork = computed(() => this.form().dirty() || this.attachments().length > 0);
   public showHeader = signal(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
@@ -301,6 +303,8 @@ export class ComposeEmailComponent {
       // refused it or never answered. The folder reload after a send is the store's own
       // business and cannot reject here, so reaching the next line always means "sent".
       await this.actions.sendEmail(input);
+      // A draft saved during the send holds an email that has gone out.
+      await this.pendingSave?.catch(() => undefined);
       // Sent from a draft: the message now lives in Sent, so retire the draft.
       const draftId = this.draftIdSignal();
       if (draftId) {
@@ -310,13 +314,16 @@ export class ComposeEmailComponent {
           console.error('Email sent but its draft could not be removed', e);
         }
       }
-      this.finished.emit(); // close only once the send has actually succeeded
+      // Close only once the send has actually succeeded. A window the user has left is closed
+      // already, and another one may be open in its place.
+      if (!this.leftWhileSending) this.finished.emit();
     } catch (e) {
       // The email was not sent. EmailActionsStore.sendEmail already showed the error toast; keep
       // the composer open so the user's message and attachments are not lost. When the server
       // kept the text in a draft, later saves must update that draft rather than add another.
       const keptDraftId = draftIdOfSendError(e);
       if (keptDraftId) this.draftIdSignal.set(keptDraftId);
+      else if (this.leftWhileSending) await this.keepUnsentText();
     } finally {
       this.sending.set(false);
     }
@@ -345,13 +352,20 @@ export class ComposeEmailComponent {
   }
 
   /**
-   * Asks before the window closes for another email. Saved drafts do not keep attachments, so
+   * Asks before the window closes for another email or another page. Saved drafts do not keep attachments, so
    * attached files would be lost without a word: with files attached the user decides. Other
    * edits are saved as a draft, as before.
+   *
+   * During a send the window may close at once: a draft saved now would be a copy of an email that
+   * goes out. If that send fails, {@link onSend} saves the text.
    *
    * @returns true when the window may close.
    */
   public async confirmLeave(): Promise<boolean> {
+    if (this.sending()) {
+      this.leftWhileSending = true;
+      return true;
+    }
     const files = this.attachments().length;
     const dirty = this.form().dirty();
     if (files > 0) {
@@ -372,6 +386,18 @@ export class ComposeEmailComponent {
     if (dirty) await this.saveDraft();
     else await this.pendingSave;
     return true;
+  }
+
+  /** Saves the text of an email that could not be sent after its window was left, and says where it is. */
+  private async keepUnsentText(): Promise<void> {
+    try {
+      await this.saveDraft();
+      const files = this.attachments().length > 0 ? ', without its attached files' : '';
+      this.alerts.showInfo(`Your message is in Drafts${files}.`);
+    } catch (e) {
+      console.error('Failed to save an email that could not be sent', e);
+      this.alerts.showError('We couldn’t save your message as a draft.');
+    }
   }
 
   /** The Save button: saves, and says so when the save fails. */

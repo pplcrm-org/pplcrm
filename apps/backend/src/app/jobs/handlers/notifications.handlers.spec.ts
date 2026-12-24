@@ -102,7 +102,9 @@ describe('web form submission notifications', () => {
   };
 
   /** The queued per-message jobs, in insertion order. */
-  const queuedMail = async (): Promise<Array<{ to: string; audience: string; subject: string }>> => {
+  const queuedMail = async (): Promise<
+    Array<{ to: string; audience: string; subject: string; text: string; html: string }>
+  > => {
     const rows = await ctx.trx
       .selectFrom('background_jobs')
       .select(['id', 'payload'])
@@ -179,6 +181,60 @@ describe('web form submission notifications', () => {
     expect(queued.map((m) => m.audience)).toEqual(['contact', 'staff']);
     expect(queued[0]?.to).toBe('member-of-the-public@example.com');
     expect(queued[1]?.to).toBe(`owner-${ownerId}@example.com`);
+  });
+
+  // accounts-public-1: the text written in the form editor was saved, but every submitter got a fixed text.
+  it('sends the confirmation subject and body written in the form editor', async () => {
+    await ctx.trx
+      .updateTable('web_forms')
+      .set({ confirm_subject: 'Welcome, [First name]', confirm_body: 'Hi [First name],\n\nSee <b>you</b> soon.\nBye' })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', formId)
+      .execute();
+
+    // "$&" has a special meaning in a plain string replacement; here it is just a name.
+    await handleSendWebformNotifications({ ...payload(), firstName: 'Pat $& Lee' }, ctx.trx);
+
+    const [mail] = await queuedMail();
+    expect(mail?.subject).toBe('Welcome, Pat $& Lee');
+    expect(mail?.text).toBe('Hi Pat $& Lee,\n\nSee <b>you</b> soon.\nBye');
+    expect(mail?.html).toBe('<p>Hi Pat $&amp; Lee,</p><p>See &lt;b&gt;you&lt;/b&gt; soon.<br />Bye</p>');
+  });
+
+  it('greets a person who gave no name with "there"', async () => {
+    await ctx.trx
+      .updateTable('web_forms')
+      .set({ confirm_subject: 'Welcome', confirm_body: 'Hi [First name]!' })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', formId)
+      .execute();
+    await handleSendWebformNotifications({ ...payload(), firstName: null }, ctx.trx);
+    expect((await queuedMail())[0]?.text).toBe('Hi there!');
+  });
+
+  it('keeps the subject on one line when the submitted name has a line break', async () => {
+    await ctx.trx
+      .updateTable('web_forms')
+      .set({ confirm_subject: 'Welcome, [First name]' })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', formId)
+      .execute();
+    await handleSendWebformNotifications({ ...payload(), firstName: 'Pat\r\nLee' }, ctx.trx);
+    expect((await queuedMail())[0]?.subject).toBe('Welcome, Pat Lee');
+  });
+
+  it.each([null, '  \n '])('keeps the standard confirmation text when the saved text is %j', async (blank) => {
+    await ctx.trx
+      .updateTable('web_forms')
+      .set({ confirm_subject: blank, confirm_body: blank })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', formId)
+      .execute();
+    await handleSendWebformNotifications(payload(), ctx.trx);
+    const [mail] = await queuedMail();
+    expect(mail?.subject).toBe('Thank you for your submission to Volunteer interest');
+    expect(mail?.text).toContain('our team will follow up with you soon');
+    expect(mail?.html).toContain('Thank you for submitting our form <strong>"Volunteer interest"</strong>');
   });
 
   it('tells only the staff when this person already had their thank-you emails for today', async () => {
@@ -485,6 +541,8 @@ describe('event times printed in emails', () => {
   ];
 
   beforeEach(async () => {
+    // The dates below are fixed, and an event that has started gets no email.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T12:00:00.000Z') });
     tenantId = rand();
     ownerId = rand();
     campaignId = rand();
@@ -542,6 +600,7 @@ describe('event times printed in emails', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -581,6 +640,16 @@ describe('event times printed in emails', () => {
 
     expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST\n');
     expect(mail.html).toContain('<strong>Date &amp; time:</strong> Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST</p>');
+  });
+
+  // accounts-public-6: a person who registers within a day of the start gets the reminder at once, so it
+  // may be read on the day itself. It must not say which day that is other than by its date.
+  it('the event reminder does not say "tomorrow", because it can be sent on the day of the event', async () => {
+    const mail = await renderEventReminder('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+
+    expect(mail.subject).toBe('Reminder: Town hall');
+    expect(`${mail.text}${mail.html}`).not.toMatch(/tomorrow/i);
+    expect(mail.text).toContain('Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST');
   });
 
   it("does not read another workspace's zone", async () => {

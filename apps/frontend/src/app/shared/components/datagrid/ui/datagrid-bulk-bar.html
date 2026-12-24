@@ -29,7 +29,7 @@
     <ng-container i18n="Datagrid|Bulk add-tag action@@datagrid.bulk.tag">Add tag</ng-container>
   </button>
   @if (!grid.disableExport()) {
-  <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.doConfirmExport()">
+  <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.doExportSelected()">
     <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk export action@@datagrid.bulk.export">Export</ng-container>
   </button>

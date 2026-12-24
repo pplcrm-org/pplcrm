@@ -1,6 +1,7 @@
 import { createPublicKey, createVerify } from 'crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { BaseRepository } from '../../../lib/base.repo';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
@@ -49,6 +50,7 @@ const CONSENT_EVENTS = new Set(['unsubscribe', 'group_unsubscribe', 'bounce', 's
  *  - unsubscribe → unsubscribed in the CAMPAIGN whose newsletter carried the link
  *  - bounce → global hard_bounce suppression (address is dead everywhere)
  *  - spamreport → global spam_complaint suppression
+ * Returns the ids of the people this unsubscribed.
  */
 async function applyConsentSideEffects(
   trx: Transaction<Models>,
@@ -60,9 +62,9 @@ async function applyConsentSideEffects(
     occurredAt: Date;
     bounceType: string | null;
   },
-): Promise<void> {
+): Promise<string[]> {
   const { tenantId, campaignId, eventType, email, occurredAt, bounceType } = input;
-  if (!email) return;
+  if (!email) return [];
   if (eventType === 'unsubscribe' || eventType === 'group_unsubscribe') {
     if (campaignId) {
       const changed = await subscriptions.unsubscribeByEmail(
@@ -70,13 +72,14 @@ async function applyConsentSideEffects(
         trx,
       );
       // Normal when they had already unsubscribed another way; otherwise their consent is not on file.
-      if (changed === 0) logger.warn({ tenantId, campaignId }, 'Unsubscribe event changed no subscription');
+      if (changed.length === 0) logger.warn({ tenantId, campaignId }, 'Unsubscribe event changed no subscription');
+      return changed;
     }
   } else if (eventType === 'bounce' || eventType === 'spamreport') {
     // A SendGrid `bounce` with type 'blocked' is a SOFT failure (greylisting, transient reputation),
     // not a dead address — permanently suppressing it would silently shrink every future send off a
     // one-off incident. Only hard bounces and spam complaints suppress.
-    if (eventType === 'bounce' && bounceType === 'blocked') return;
+    if (eventType === 'bounce' && bounceType === 'blocked') return [];
     const reason = eventType === 'bounce' ? 'hard_bounce' : 'spam_complaint';
     await trx
       .insertInto('email_suppressions')
@@ -84,6 +87,22 @@ async function applyConsentSideEffects(
       .values({ tenant_id: tenantId, email: email.toLowerCase(), reason, occurred_at: occurredAt })
       .onConflict((oc) => oc.columns(['tenant_id', 'email', 'reason']).doNothing())
       .execute();
+  }
+  return [];
+}
+
+/**
+ * Start the 'New unsubscriber' automations for people a newsletter's footer link unsubscribed. Called
+ * once the opt-out is committed; a failure is only logged, because the event is already stored and a
+ * redelivery would skip it.
+ */
+async function announceUnsubscribed(tenantId: string, personIds: string[]): Promise<void> {
+  for (const personId of personIds) {
+    try {
+      await emitDomainEvent({ type: 'person.subscription_changed', tenantId, personId, status: 'unsubscribed' });
+    } catch (err) {
+      logger.error({ err, tenantId, personId }, 'Could not start new_unsubscriber automations after an unsubscribe');
+    }
   }
 }
 
@@ -98,11 +117,12 @@ class ConsentStepError extends Error {
  * Store one newsletter event and apply its consent effects in one transaction. A failed consent step
  * takes the event row back out, so the redelivery does both again; an event that is already stored
  * had its effects applied, so a redelivery skips them (the person may have subscribed again since).
+ * Returns the ids of the people the event unsubscribed.
  */
 async function recordNewsletterEvent(
   row: Insertable<Models['newsletter_events']>,
   consent: Parameters<typeof applyConsentSideEffects>[1],
-): Promise<void> {
+): Promise<string[]> {
   const insert = (conn: typeof db) =>
     conn
       .insertInto('newsletter_events')
@@ -113,12 +133,12 @@ async function recordNewsletterEvent(
 
   if (!CONSENT_EVENTS.has(consent.eventType)) {
     await insert(db);
-    return;
+    return [];
   }
-  await db.transaction().execute(async (trx) => {
-    if (!(await insert(trx))) return;
+  return db.transaction().execute(async (trx) => {
+    if (!(await insert(trx))) return [];
     try {
-      await applyConsentSideEffects(trx, consent);
+      return await applyConsentSideEffects(trx, consent);
     } catch (err) {
       throw new ConsentStepError(err);
     }
@@ -367,8 +387,8 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
             continue;
           }
 
-          await runWithTenant(tenantId, () =>
-            recordNewsletterEvent(
+          await runWithTenant(tenantId, async () => {
+            const unsubscribed = await recordNewsletterEvent(
               {
                 tenant_id: tenantId,
                 newsletter_id: newsletterId,
@@ -385,8 +405,9 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
                 created_at: new Date(),
               },
               { tenantId, campaignId: newsletter.campaignId, eventType, email, occurredAt: timestamp, bounceType },
-            ),
-          );
+            );
+            await announceUnsubscribed(tenantId, unsubscribed);
+          });
           // Also for an event that was already stored: the delivery that stored it may have failed
           // before the recompute below.
           processedNewsletters.add(`${tenantId}:${newsletterId}`);

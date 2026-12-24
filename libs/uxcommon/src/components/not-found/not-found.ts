@@ -2,19 +2,16 @@ import { Component } from '@angular/core';
 
 @Component({
   selector: 'pc-not-found',
-  imports: [],
-  template: `<section class="min-h-full">
-    <div class="md:px-12 lg:px-0">
-      <div class="max-auto w-full justify-center text-center lg:p-10">
-        <div class="mx-auto w-full justify-center">
-          <p class="text-5xl tracking-tight lg:text-9xl">404</p>
-          <p class="mx-auto mt-4 max-w-xl text-lg">Please check the URL in the address bar and try again.</p>
-        </div>
-        <div class="mt-10 flex justify-center gap-3">
-          <a href="/" class="link link-hover">Home&nbsp; → </a>
-        </div>
-      </div>
-    </div>
-  </section>`,
+  template: `<main class="flex min-h-screen items-center justify-center bg-base-200/50 p-6 text-base-content">
+    <section class="pc-panel w-full max-w-md p-8 text-center">
+      <img class="mx-auto mb-6 w-[168px]" src="assets/logo.png" alt="pplCRM" />
+      <p class="pc-eyebrow">Error 404</p>
+      <h1 class="mt-1 text-xl font-bold">Page not found</h1>
+      <p class="mt-2 text-sm text-base-content/70">
+        This address does not match any page. The link may be old, or the address may have a typing mistake.
+      </p>
+      <a href="/" class="btn btn-primary mt-6">Go to the home page</a>
+    </section>
+  </main>`,
 })
 export class NotFound {}

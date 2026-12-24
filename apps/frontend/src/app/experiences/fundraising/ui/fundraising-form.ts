@@ -4,6 +4,7 @@ import { form, FormField, validateStandardSchema, submit } from '@angular/forms/
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   AddWebFormObj,
+  MAX_PAGE_SIZE,
   ONLINE_DONATION_MAX_CENTS,
   ONLINE_DONATION_MIN_CENTS,
   onlineDonationLimitsLabel,
@@ -23,6 +24,17 @@ import { donationPageUrl } from '../../../shared/public-pages';
 import { AuthService } from '../../../auth/auth-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { getUserErrorMessage } from '../../../services/api/user-message';
+import { markSaved } from '../../../shared/saved-form';
+
+type LoadState = 'loading' | 'loaded' | 'failed';
+
+type DonationPageStatus = 'active' | 'archived' | 'draft';
+
+const SELECTION_NAMES = ['lists', 'tags', 'form fields'] as const;
+
+/** One comparable string for each picker, under the name the leave question uses. */
+type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
 
 @Component({
   selector: 'pc-fundraising-form',
@@ -53,11 +65,19 @@ export class FundraisingFormComponent implements OnInit {
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
-  protected readonly isInitialized = signal(false);
+  /**
+   * Whether the stored page is in the form. Until it is, the form holds defaults, and saving those
+   * would replace the stored page with them. A new page has nothing to read.
+   */
+  protected readonly pageState = signal<LoadState>('loading');
+  protected readonly pageError = signal('');
+  protected readonly listsState = signal<LoadState>('loading');
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly isNew = signal(true);
   protected readonly formId = signal<string | null>(null);
+  /** The page was loaded as a draft. Only then is Draft a choice: a live page is archived, not unpublished. */
+  protected readonly loadedAsDraft = signal(false);
   // Public lookups are keyed (tenant, slug) — the UUID is internal only.
   protected readonly formSlug = signal<string | null>(null);
 
@@ -82,7 +102,7 @@ export class FundraisingFormComponent implements OnInit {
     name: '',
     description: '',
     redirect_url: '',
-    status: 'active' as 'active' | 'archived',
+    status: 'active' as DonationPageStatus,
     send_confirmation: true,
     send_alert: true,
     form_type: 'donation' as 'donation' | 'recurring_donation',
@@ -92,21 +112,22 @@ export class FundraisingFormComponent implements OnInit {
     validateStandardSchema(p, AddWebFormObj);
   });
 
-  /** Narrates "Unsaved changes · N fields" and powers canDeactivate below. */
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
-
   /**
-   * The list, tag and field pickers are plain signals, not signal-form fields, so the handle above
-   * cannot see them. Without this comparison, editing only the targeting and then leaving the page
-   * reported no unsaved work and threw the edits away.
+   * The list, tag and field pickers are plain signals, not signal-form fields, so they are compared
+   * with their saved values here and handed to the form's own count of unsaved changes.
    */
-  private readonly savedSelections = signal(
-    selectionKey(this.selectedLists(), this.selectedTags(), this.selectedFields()),
+  private readonly currentSelections = computed<Selections>(() => ({
+    lists: selectionKey(this.selectedLists()),
+    tags: selectionKey(this.selectedTags()),
+    'form fields': selectionKey(this.selectedFields()),
+  }));
+  private readonly savedSelections = signal(this.currentSelections());
+  private readonly changedSelections = computed(() =>
+    SELECTION_NAMES.filter((name) => this.currentSelections()[name] !== this.savedSelections()[name]),
   );
-  private readonly currentSelections = computed(() =>
-    selectionKey(this.selectedLists(), this.selectedTags(), this.selectedFields()),
-  );
-  protected readonly selectionsDirty = computed(() => this.currentSelections() !== this.savedSelections());
+
+  /** Counts the changed fields and pickers for the Save button, and powers canDeactivate below. */
+  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload, this.changedSelections);
 
   protected readonly isRecurring = computed(() => this.payload().form_type === 'recurring_donation');
 
@@ -198,6 +219,9 @@ export class FundraisingFormComponent implements OnInit {
     if (id && id !== 'add') {
       this.isNew.set(false);
       this.formId.set(id);
+      void this.loadPageDetails();
+    } else {
+      this.pageState.set('loaded');
     }
     void this.loadLists();
     void this.loadResidencyContext();
@@ -261,7 +285,7 @@ export class FundraisingFormComponent implements OnInit {
     const id = this.formId();
     if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Donation Page',
+      title: 'Delete donation page',
       message:
         'Are you sure you want to delete this donation page? This action cannot be undone. ' +
         'Only a draft with no responses can be deleted this way — a published or already-used ' +
@@ -274,6 +298,9 @@ export class FundraisingFormComponent implements OnInit {
     try {
       // Guarded verb: refuses anything but a zero-response draft (unlike the generic CRUD delete).
       await this.formsSvc.deleteDraft(id);
+      // There is no page left to save, so leaving must not ask.
+      this.form().reset();
+      this.savedSelections.set(this.currentSelections());
       this.formsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Donation page deleted');
       await this.router.navigate(['/donations']);
@@ -302,6 +329,7 @@ export class FundraisingFormComponent implements OnInit {
     if (done instanceof Event) {
       done.preventDefault();
     }
+    if (this.pageState() !== 'loaded') return false;
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
@@ -316,6 +344,12 @@ export class FundraisingFormComponent implements OnInit {
     await submit(this.form, {
       action: async () => {
         const values = this.payload();
+        const selections = this.currentSelections();
+        // What was typed while the save ran is not stored, and stays an unsaved change.
+        const keepOnlyLaterChanges = (): void => {
+          markSaved(this.form, this.payload, values);
+          this.savedSelections.set(selections);
+        };
 
         try {
           if (this.isNew()) {
@@ -331,8 +365,12 @@ export class FundraisingFormComponent implements OnInit {
               send_alert: !!values.send_alert,
               form_type: values.form_type,
             };
-            const result = (await this.formsSvc.add(payload)) as { id: string };
-            this.savedSelections.set(this.currentSelections());
+            const result = (await this.formsSvc.add(payload)) as { id: string; slug?: string | null };
+            // From here on this is that page: saving again must not create a second one.
+            this.formId.set(result.id);
+            this.formSlug.set(result.slug ?? null);
+            this.isNew.set(false);
+            keepOnlyLaterChanges();
             this.alertSvc.showSuccess('Donation page created.');
             saved = true;
             if (typeof done === 'function') done();
@@ -351,7 +389,7 @@ export class FundraisingFormComponent implements OnInit {
               send_alert: !!values.send_alert,
             };
             await this.formsSvc.update(id, payload);
-            this.savedSelections.set(this.currentSelections());
+            keepOnlyLaterChanges();
             this.alertSvc.showSuccess('Donation page updated.');
             saved = true;
             if (typeof done === 'function') {
@@ -375,34 +413,14 @@ export class FundraisingFormComponent implements OnInit {
 
   public canDeactivate(): Promise<boolean> {
     const name = this.payload().name || 'this donation page';
-    // The form handle prompts whenever a form field changed, and saving from that prompt writes the
-    // selections too. Only targeting-only edits need their own prompt.
-    if (this.unsavedChanges.dirtyCount() === 0 && this.selectionsDirty()) {
-      return this.confirmDiscardSelections(name);
-    }
     return this.unsavedChanges.confirmDiscardIfDirty(name, () => this.save(() => undefined));
   }
 
-  /** Same two-way-out prompt the form handle offers, for the list/tag/field pickers it cannot see. */
-  private async confirmDiscardSelections(name: string): Promise<boolean> {
-    const choice = await this.dialogs.choose<'save' | 'discard'>({
-      title: 'Leave without saving?',
-      message: `Your changes to ${name} (list, tag and field targeting) are not saved yet.`,
-      variant: 'warning',
-      choices: [
-        { label: 'Save changes', value: 'save', variant: 'info' },
-        { label: 'Discard changes', value: 'discard', variant: 'warning' },
-      ],
-      cancelText: 'Keep editing',
-    });
-    if (choice === 'save') return this.save(() => undefined);
-    return choice === 'discard';
-  }
-
-  private async loadLists(): Promise<void> {
+  protected async loadLists(): Promise<void> {
     const end = this._loading.begin();
+    this.listsState.set('loading');
     try {
-      const result = await this.listsSvc.getAll({ limit: 100 });
+      const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.availableLists.set(
         rows.map((row: any) => ({
@@ -410,58 +428,63 @@ export class FundraisingFormComponent implements OnInit {
           name: String(row.name),
         })),
       );
-      if (!this.isNew()) {
-        await this.loadPageDetails();
-      }
+      this.listsState.set('loaded');
     } catch (err) {
       console.error('Failed to load lists', err);
+      this.listsState.set('failed');
     } finally {
-      this.isInitialized.set(true);
       end();
     }
   }
 
-  private async loadPageDetails(): Promise<void> {
+  /** Read the stored page into the form. It does not wait for the lists, which it can do without. */
+  protected async loadPageDetails(): Promise<void> {
     const id = this.formId();
     if (!id) return;
     const end = this._loading.begin();
+    this.pageState.set('loading');
     try {
       const record = (await this.formsSvc.getById(id)) as any;
-      if (record) {
-        this.formSlug.set(record.slug ?? null);
-        this.payload.set({
-          name: record.name ?? '',
-          description: record.description ?? '',
-          redirect_url: record.redirect_url ?? '',
-          status: (record.status as 'active' | 'archived') ?? 'active',
-          send_confirmation: record.send_confirmation !== false,
-          send_alert: record.send_alert !== false,
-          form_type: (record.form_type as 'donation' | 'recurring_donation') ?? 'donation',
-        });
-        this.form().reset();
-        this.selectedTags.set(Array.isArray(record.target_tags) ? record.target_tags : []);
-        this.selectedLists.set(Array.isArray(record.target_lists) ? record.target_lists : []);
-        if (record.fields) {
-          const fields = Array.isArray(record.fields) ? record.fields : JSON.parse(record.fields);
-          this.selectedFields.set(fields);
-        }
-        // What was loaded is what is saved — anything the user changes from here is unsaved work.
-        this.savedSelections.set(this.currentSelections());
-      }
+      if (!record) throw new Error('This donation page could not be found.');
+      const fields = typeof record.fields === 'string' ? JSON.parse(record.fields) : record.fields;
+      this.formSlug.set(record.slug ?? null);
+      this.loadedAsDraft.set(record.status === 'draft');
+      this.payload.set({
+        name: record.name ?? '',
+        description: record.description ?? '',
+        redirect_url: record.redirect_url ?? '',
+        status: pageStatus(record.status),
+        send_confirmation: record.send_confirmation !== false,
+        send_alert: record.send_alert !== false,
+        form_type: (record.form_type as 'donation' | 'recurring_donation') ?? 'donation',
+      });
+      this.form().reset();
+      this.selectedTags.set(Array.isArray(record.target_tags) ? record.target_tags : []);
+      this.selectedLists.set(Array.isArray(record.target_lists) ? record.target_lists : []);
+      if (Array.isArray(fields)) this.selectedFields.set(fields);
+      // What was loaded is what is saved — anything the user changes from here is unsaved work.
+      this.savedSelections.set(this.currentSelections());
+      this.pageState.set('loaded');
     } catch (err) {
       console.error('Failed to load page details', err);
-      this.error.set('Failed to load page details.');
+      this.pageError.set(getUserErrorMessage(err, 'This donation page could not be loaded.'));
+      this.pageState.set('failed');
     } finally {
       end();
     }
   }
+}
+
+/** The database stores 'published' for a page that is live, which this form calls 'active'. */
+function pageStatus(stored: unknown): DonationPageStatus {
+  return stored === 'archived' || stored === 'draft' ? stored : 'active';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-/** One comparable string for the three targeting pickers. Order is ignored: reordering saves nothing. */
-function selectionKey(lists: string[], tags: string[], fields: string[]): string {
-  return JSON.stringify([[...lists].sort(), [...tags].sort(), [...fields].sort()]);
+/** Order is ignored: reordering saves nothing. */
+function selectionKey(values: string[]): string {
+  return JSON.stringify([...values].sort());
 }

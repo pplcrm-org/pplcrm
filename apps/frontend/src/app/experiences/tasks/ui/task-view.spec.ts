@@ -107,7 +107,7 @@ describe('TaskView', () => {
    */
   async function taskLoaded(id: string): Promise<void> {
     await vi.waitFor(() => expect(component['task']()?.id).toBe(id));
-    await vi.waitFor(() => expect(mockTasks.api.tasks.getSubtasks.query).toHaveBeenCalledWith(id));
+    await vi.waitFor(() => expect(mockTasks.api.tasks.getSubtasks.query).toHaveBeenCalledWith(id, expect.anything()));
     for (let i = 0; i < MICROTASK_FLUSH_PASSES; i++) {
       await Promise.resolve();
     }
@@ -142,7 +142,7 @@ describe('TaskView', () => {
     expect(mockTasks.getById).toHaveBeenCalledWith('t2');
     expect(component['task']().id).toBe('t2');
     // Children reload for the new id too, so mutations hit the displayed task.
-    expect(mockTasks.api.tasks.getSubtasks.query).toHaveBeenCalledWith('t2');
+    expect(mockTasks.api.tasks.getSubtasks.query).toHaveBeenCalledWith('t2', expect.anything());
   });
 
   it('does not refetch users or teams when navigating between tasks (reference data is kept)', async () => {
@@ -269,6 +269,84 @@ describe('TaskView', () => {
     expect(component['isEditingDetails']()).toBe(false);
   });
 
+  // frontend-b-12: the page component is reused, so text typed for one task was added to the next.
+  describe('unposted text when moving to another task', () => {
+    function goTo(id: string): void {
+      fixture.componentRef.setInput('id', id);
+      fixture.detectChanges();
+    }
+
+    it('is cleared', async () => {
+      await taskLoaded('t1');
+      component['newComment'].set('for task 1 @us');
+      component['mc'].updateFromInput('for task 1 @us', 14);
+      component['subtaskName'].set('subtask for task 1');
+      component['attName'].set('file for task 1');
+      component['attUrl'].set('https://example.org/1');
+
+      goTo('t2');
+
+      expect(component['newComment']()).toBe('');
+      expect(component['subtaskName']()).toBe('');
+      expect(component['attName']()).toBe('');
+      expect(component['attUrl']()).toBe('');
+      expect(component['mc'].open()).toBe(false);
+    });
+
+    it.each([
+      ['addComment', 'addComment', 'newComment', 'getComments'],
+      ['addSubtask', 'addSubtask', 'subtaskName', 'getSubtasks'],
+      ['addAttachment', 'addAttachment', 'attName', 'getAttachments'],
+    ] as const)(
+      'is kept on the new task when a slow %s from the previous one finishes',
+      async (method, call, box, get) => {
+        await taskLoaded('t1');
+        let finish: () => void = () => undefined;
+        const mutate = vi.fn().mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+        mockTasks.api.tasks[call] = { mutate };
+        component[box].set('for task 1');
+        const adding = component[method]();
+        expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ task_id: 't1' }), expect.anything());
+
+        mockTasks.getById.mockResolvedValue({ id: 't2', name: 'Task 2', status: 'todo' });
+        goTo('t2');
+        await taskLoaded('t2');
+        component[box].set('for task 2');
+        mockTasks.api.tasks[get].query.mockClear();
+        finish();
+        await adding;
+
+        expect(component[box]()).toBe('for task 2');
+        expect(mockTasks.api.tasks[get].query).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['addComment', 'newComment', 'getComments', 'comments'],
+      ['addSubtask', 'subtaskName', 'getSubtasks', 'subtasks'],
+      ['addAttachment', 'attName', 'getAttachments', 'attachments'],
+    ] as const)('a list that %s reloads late does not replace the new task’s list', async (method, box, get, list) => {
+      await taskLoaded('t1');
+      mockTasks.api.tasks[method] = { mutate: vi.fn().mockResolvedValue(undefined) };
+      let answer: (rows: unknown[]) => void = () => undefined;
+      const query = mockTasks.api.tasks[get].query;
+      query.mockClear();
+      query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      component[box].set('for task 1');
+      const adding = component[method]();
+      await vi.waitFor(() => expect(query).toHaveBeenCalledWith('t1', expect.anything()));
+
+      mockTasks.getById.mockResolvedValue({ id: 't2', name: 'Task 2', status: 'todo' });
+      query.mockResolvedValue([{ id: 'row-of-t2' }]);
+      goTo('t2');
+      await vi.waitFor(() => expect(component[list]()).toEqual([{ id: 'row-of-t2' }]));
+      answer([{ id: 'row-of-t1' }]);
+      await adding;
+
+      expect(component[list]()).toEqual([{ id: 'row-of-t2' }]);
+    });
+  });
+
   it('should reorder subtasks optimistically and persist the new order', async () => {
     await taskLoaded('t1');
 
@@ -337,5 +415,187 @@ describe('TaskView', () => {
     component['subtaskName'].set('Book the hall');
     await component['addSubtask']();
     expect(mutate).toHaveBeenCalledTimes(2);
+  });
+
+  // F3:INB-1: the address names the next task while the previous one is still on screen.
+  describe('when the record changes', () => {
+    const NEXT = { id: 't2', name: 'Task 2', status: 'todo', priority: 'low' };
+    const page = () => fixture.nativeElement as HTMLElement;
+
+    async function moveOn(load: Promise<unknown>): Promise<void> {
+      mockTasks.getById.mockReturnValueOnce(load);
+      fixture.componentRef.setInput('id', 't2');
+      fixture.detectChanges();
+      for (let i = 0; i < MICROTASK_FLUSH_PASSES; i++) await Promise.resolve();
+      fixture.detectChanges();
+    }
+
+    beforeEach(async () => {
+      await taskLoaded('t1');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    });
+
+    it('saves a change to the task on screen while the next one loads', async () => {
+      await moveOn(new Promise(() => undefined));
+      expect(component['task']().id).toBe('t1');
+      await component['update']({ status: 'done' });
+      expect(mockTasks.update.mock.calls).toEqual([['t1', { status: 'done' }]]);
+      expect(component['task']().status).toBe('done');
+    });
+
+    it('deletes the task the question names while the next one loads', async () => {
+      await moveOn(new Promise(() => undefined));
+      await component['deleteTask']();
+      expect(mockDialogs.confirm.mock.calls[0][0].title).toBe('Delete “Task 1”?');
+      expect(mockTasks.delete.mock.calls).toEqual([['t1']]);
+    });
+
+    it('deletes the task the question names when the page moves on before the answer', async () => {
+      let answer: (yes: boolean) => void = () => undefined;
+      mockDialogs.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const deleting = component['deleteTask']();
+      await moveOn(Promise.resolve(NEXT));
+      expect(component['task']().id).toBe('t2');
+      answer(true);
+      await deleting;
+      expect(mockTasks.delete.mock.calls).toEqual([['t1']]);
+    });
+
+    it.each([
+      ['cannot be loaded', () => Promise.reject(new Error('offline'))],
+      ['does not exist', () => Promise.resolve(null)],
+    ])('takes the previous task off the screen when the next one %s', async (_why, load) => {
+      await moveOn(load());
+      expect(component['task']()).toBeNull();
+      expect(page().querySelector('select')).toBeNull();
+      expect(mockAlert.showError).toHaveBeenCalledTimes(1);
+      await component['update']({ status: 'done' });
+      await component['deleteTask']();
+      expect(mockTasks.update).not.toHaveBeenCalled();
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(mockTasks.delete).not.toHaveBeenCalled();
+    });
+
+    it('says nothing about a task that was left when its load fails late', async () => {
+      let fail: (e: unknown) => void = () => undefined;
+      await moveOn(new Promise((_resolve, reject) => (fail = reject)));
+      mockTasks.getById.mockResolvedValue({ ...NEXT, id: 't3' });
+      fixture.componentRef.setInput('id', 't3');
+      fixture.detectChanges();
+      await taskLoaded('t3');
+      fail(new Error('offline'));
+      for (let i = 0; i < MICROTASK_FLUSH_PASSES; i++) await Promise.resolve();
+      expect(mockAlert.showError).not.toHaveBeenCalled();
+      expect(component['task']().id).toBe('t3');
+    });
+
+    it('does not carry text typed while the next task loads over to that task', async () => {
+      let land: (row: unknown) => void = () => undefined;
+      await moveOn(new Promise((resolve) => (land = resolve)));
+      component['newComment'].set('about task 1');
+      component['startEditingDetails']();
+      land(NEXT);
+      await taskLoaded('t2');
+      expect(component['newComment']()).toBe('');
+      expect(component['isEditingDetails']()).toBe(false);
+    });
+
+    it('does not keep the subtasks of the previous task when those of the next one fail to load', async () => {
+      component['subtasks'].set([{ id: 's1', name: 'of task 1' }]);
+      mockTasks.api.tasks.getSubtasks.query.mockRejectedValueOnce(new Error('offline'));
+      await moveOn(Promise.resolve(NEXT));
+      expect(component['task']().id).toBe('t2');
+      expect(component['subtasks']()).toEqual([]);
+    });
+
+    // F3:INB-14
+    it('does not put the subtasks of the previous task on the next one when their reorder fails late', async () => {
+      const ofTask2 = [{ id: 's9', name: 'of task 2' }];
+      component['subtasks'].set([{ id: 's1' }, { id: 's2' }]);
+      let fail: (e: unknown) => void = () => undefined;
+      mockTasks.reorderSubtasks.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+      const drop = { previousIndex: 0, currentIndex: 1 } as Parameters<TaskView['onSubtaskDrop']>[0];
+      const dropping = component['onSubtaskDrop'](drop);
+      mockTasks.api.tasks.getSubtasks.query.mockResolvedValue(ofTask2);
+      await moveOn(Promise.resolve(NEXT));
+      expect(component['subtasks']()).toEqual(ofTask2);
+      fail(new Error('offline'));
+      await dropping;
+      expect(component['subtasks']()).toEqual(ofTask2);
+    });
+  });
+
+  // F3:INB-6
+  describe('text typed while an earlier save is running', () => {
+    let finish: () => void;
+
+    beforeEach(async () => {
+      await taskLoaded('t1');
+      finish = () => undefined;
+    });
+
+    const slowSave = () => vi.fn().mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+
+    it.each([
+      ['addComment', 'newComment'],
+      ['addSubtask', 'subtaskName'],
+      ['addAttachment', 'attName'],
+      ['addAttachment', 'attUrl'],
+    ] as const)('%s keeps the new text in %s', async (method, box) => {
+      mockTasks.api.tasks[method] = { mutate: slowSave() };
+      component['attName'].set('first');
+      component[box].set('first');
+      const adding = component[method]();
+      component[box].set('second');
+      finish();
+      await adding;
+      expect(component[box]()).toBe('second');
+    });
+
+    it.each([
+      ['addComment', 'newComment'],
+      ['addSubtask', 'subtaskName'],
+      ['addAttachment', 'attName'],
+    ] as const)('control: %s empties %s when nothing else was typed', async (method, box) => {
+      mockTasks.api.tasks[method] = { mutate: slowSave() };
+      component[box].set(' first ');
+      const adding = component[method]();
+      finish();
+      await adding;
+      expect(component[box]()).toBe('');
+    });
+
+    // C6:CORE-6: an empty address was sent as '', which the server refuses as not being an address.
+    it.each([
+      ['no address', '  ', undefined],
+      ['the address, without spaces around it', ' https://example.org/a.pdf ', 'https://example.org/a.pdf'],
+    ])('an attachment is sent with %s', async (_case, typed, url) => {
+      const mutate = vi.fn().mockResolvedValue(undefined);
+      mockTasks.api.tasks.addAttachment = { mutate };
+      component['attName'].set('Flyer');
+      component['attUrl'].set(typed);
+      await component['addAttachment']();
+      expect(mutate.mock.calls.map(([sent]) => sent)).toEqual([
+        { task_id: component['recordId'](), filename: 'Flyer', url },
+      ]);
+      expect(component['attName']()).toBe('');
+      expect(component['attUrl']()).toBe('');
+    });
+
+    it('keeps the description editor open with the longer text, and saves it next', async () => {
+      mockTasks.update.mockImplementationOnce(slowSave());
+      component['startEditingDetails']();
+      component['tempDetails'].set('<p>first</p>');
+      const saving = component['saveDetails']();
+      component['tempDetails'].set('<p>first and more</p>');
+      finish();
+      await saving;
+      expect(component['isEditingDetails']()).toBe(true);
+      expect(component['tempDetails']()).toBe('<p>first and more</p>');
+
+      await component['saveDetails']();
+      expect(mockTasks.update).toHaveBeenLastCalledWith('t1', { details: '<p>first and more</p>' });
+      expect(component['isEditingDetails']()).toBe(false);
+    });
   });
 });

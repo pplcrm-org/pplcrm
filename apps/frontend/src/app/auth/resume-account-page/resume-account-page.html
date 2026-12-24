@@ -5,14 +5,14 @@
         <pc-icon [size]="5" name="exclamation-circle" />
       </div>
       <div>
-        <h2 class="text-lg font-bold tracking-tight text-neutral-100">Account paused</h2>
+        <h2 class="text-lg font-bold tracking-tight">Account paused</h2>
         @if (pausedDate) {
-        <p class="text-xs text-neutral-300">Paused on {{ pausedDate | date : 'medium' }}</p>
+        <p class="text-xs text-base-content/70">Paused on {{ pausedDate | date : 'medium' }}</p>
         }
       </div>
     </div>
 
-    <p class="text-sm text-white">
+    <p class="text-sm">
       Your account is currently paused. All users have lost access and billing has been suspended. Your data is safely
       preserved and nothing has been deleted.
     </p>
@@ -26,7 +26,7 @@
       <button type="button" class="btn btn-primary w-full" (click)="resumeAccount()" [disabled]="actionPending()">
         @if (actionPending()) {
         <span class="loading loading-spinner loading-xs"></span>
-        } Reactivate Account
+        } Reactivate account
       </button>
       } @else {
       <p class="text-sm text-warning text-center">

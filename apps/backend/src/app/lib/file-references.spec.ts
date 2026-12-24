@@ -11,6 +11,9 @@ import { FILE_REFERENCE_COLUMNS, describeFileReferences } from './file-reference
 // These read pg_catalog rather than information_schema on purpose. Tests connect as pplcrm_app,
 // and information_schema.constraint_column_usage only shows constraints on tables the connected
 // role OWNS — under pplcrm_app it returns nothing at all, so the check would pass vacuously.
+/** Named like the holder of a files.id, but holding the id of the import that created the record (D4:4). */
+const IMPORT_ID_COLUMNS = ['companies.file_id', 'households.file_id', 'persons.file_id', 'tasks.file_id'];
+
 describe('FILE_REFERENCE_COLUMNS matches the schema', () => {
   const db = (BaseRepository as any)._db;
 
@@ -34,7 +37,8 @@ describe('FILE_REFERENCE_COLUMNS matches the schema', () => {
 
     const inSchema = rows.map((r) => `${r.table_name}.${r.column_name}`).sort();
     expect(inSchema.length).toBeGreaterThan(0);
-    expect(inSchema.filter((name) => !listed().has(name))).toEqual([]);
+    // Exactly these four are left out: a new column must be listed, and these must not be.
+    expect(inSchema.filter((name) => !listed().has(name))).toEqual(IMPORT_ID_COLUMNS);
   });
 
   it('covers every real foreign key that points at files', async () => {

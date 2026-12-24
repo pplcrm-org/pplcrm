@@ -11,7 +11,8 @@ import { Service, signal } from '@angular/core';
  * through Stripe checkout) left that grid showing the rows it had already loaded, and only a
  * browser reload brought the new gift in.
  *
- * Every donation write goes through `DonationsService`, so the tick is raised there rather than in
+ * Every donation write goes through `DonationsService`, and every receipt write through
+ * `DonationReceiptsService`, so the tick is raised there rather than in
  * whichever component initiated it: no surface can record a gift and forget to announce it. A grid
  * that is currently detached in the route cache reacts when it is shown again.
  */
@@ -19,7 +20,7 @@ import { Service, signal } from '@angular/core';
 export class DonationsChangedService {
   private readonly _version = signal(0);
 
-  /** Increments once per successful donation or pledge write. Never resets. */
+  /** Increments once per successful donation, pledge or receipt write. Never resets. */
   public readonly version = this._version.asReadonly();
 
   public notify(): void {

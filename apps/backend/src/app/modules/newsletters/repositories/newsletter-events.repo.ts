@@ -77,7 +77,10 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
       .execute();
   }
 
-  /** Opens and clicks of one newsletter per hour, oldest hour first, from the raw events. */
+  /**
+   * Opens and clicks of one newsletter per hour, oldest hour first, from the raw events. `time_bucket`
+   * is the start of the hour in UTC as ISO text, so it does not depend on the session's time zone.
+   */
   public findHourlyOpenClickTimeline(input: {
     tenant_id: string;
     newsletter_id: string;
@@ -85,7 +88,7 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
     return this.db
       .selectFrom('newsletter_events')
       .select([
-        sql<string>`to_char(timestamp, 'YYYY-MM-DD HH24:00')`.as('time_bucket'),
+        sql<string>`to_char(timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:00:00"Z"')`.as('time_bucket'),
         sql<number>`COUNT(id) FILTER (WHERE event_type = 'open')`.as('opens'),
         sql<number>`COUNT(id) FILTER (WHERE event_type = 'click')`.as('clicks'),
       ])

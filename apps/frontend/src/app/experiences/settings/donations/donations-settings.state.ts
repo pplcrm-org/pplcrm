@@ -1,10 +1,11 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked, type WritableSignal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import {
   DEFAULT_DONATION_LIMIT_DOLLARS,
   RECEIPT_REGIME_IDS,
   STRIPE_CONNECT_COUNTRIES,
   type ReceiptRegimeId,
+  type SettingsEntryType,
   type StripeConnectCountry,
 } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -15,6 +16,21 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { SettingsService } from '../services/settings-service';
 import type { DonationPeriod, ResidencyContext, StripeConnectStatus, TaxCreditTier } from './donations-settings.model';
 
+const ALLOWED_COUNTRIES_KEY = 'donations.allowed_countries';
+const ALLOWED_REGIONS_KEY = 'donations.allowed_regions';
+const DEFAULT_RECEIPT_NUMBER_PREFIX = 'R';
+
+/** One setting that the page's Save writes. */
+interface PageSetting {
+  readonly key: string;
+  /** The value on the page, in the form Save sends. */
+  shown(): unknown;
+  /** The stored value in that same form, or the default the page shows when nothing is stored. */
+  stored(): unknown;
+  /** Puts the stored value, or that default, on the page. */
+  show(): void;
+}
+
 /**
  * The state of one open donations settings page that the page and its cards share, and the
  * page-level actions on it: the first load, reset and save.
@@ -24,9 +40,9 @@ import type { DonationPeriod, ResidencyContext, StripeConnectStatus, TaxCreditTi
  *
  * Three kinds of thing are held here rather than in a card:
  *
- * - The settings values that the page's one `save()` writes and its one `reset()` reloads: the
- *   fallback limit, the residency restriction with its countries and regions, the tax credit
- *   tiers and the receipts configuration. Each card edits its own values in place; nothing is
+ * - The settings values that the page's one `save()` writes (the changed ones only) and its one
+ *   `reset()` reloads: the fallback limit, the residency restriction with its countries and regions,
+ *   the tax credit tiers and the receipts configuration. Each card edits its own values in place; nothing is
  *   copied into a card and copied back.
  * - What the first load fetches in a fixed order: the Stripe connection status, the donation
  *   periods and the residency context. The cards that show them call the same loaders again after
@@ -69,7 +85,7 @@ export class DonationsSettingsState {
   public readonly receiptSignatoryName = signal('');
   public readonly receiptSignatoryTitle = signal('');
   public readonly receiptSignatureFileId = signal('');
-  public readonly receiptNumberPrefix = signal('R');
+  public readonly receiptNumberPrefix = signal(DEFAULT_RECEIPT_NUMBER_PREFIX);
   public readonly receiptPlaceOfIssue = signal('');
   public readonly receiptAgentName = signal('');
   public readonly receiptElectoralDistrict = signal('');
@@ -86,6 +102,41 @@ export class DonationsSettingsState {
   public readonly selectedRegions = signal<string[]>([]);
 
   public readonly isSaving = signal(false);
+
+  /** The settings that Save writes and Reset puts back: which signal shows each one, and its two forms. */
+  private readonly pageSettings: readonly PageSetting[] = [
+    this.pageSetting('donations.limit', this.donationLimit, parseLimit, Number),
+    this.pageSetting('donations.restrict_residency', this.restrictResidency, (raw) => raw === true, Boolean),
+    this.pageSetting(ALLOWED_COUNTRIES_KEY, this.selectedCountries, codesOr('CA'), joinCodes),
+    this.pageSetting(ALLOWED_REGIONS_KEY, this.selectedRegions, codesOr('ON'), joinCodes),
+    this.pageSetting('donations.tax_credit_tiers', this.taxCreditTiers, parseTiers, JSON.stringify),
+    // Receipts: issuer details are snapshotted onto each receipt at issue time, so editing
+    // these never rewrites an already-issued receipt.
+    this.pageSetting('receipts.regime', this.receiptRegime, parseRegime, String),
+    this.textSetting('receipts.org_legal_name', this.receiptOrgName),
+    this.textSetting('receipts.org_address', this.receiptOrgAddress),
+    this.textSetting('receipts.registration_number', this.receiptRegNumber),
+    this.textSetting('receipts.signatory_name', this.receiptSignatoryName),
+    this.textSetting('receipts.signatory_title', this.receiptSignatoryTitle),
+    this.textSetting('receipts.signature_file_id', this.receiptSignatureFileId),
+    this.textSetting('receipts.number_prefix', this.receiptNumberPrefix, DEFAULT_RECEIPT_NUMBER_PREFIX),
+    this.textSetting('receipts.place_of_issue', this.receiptPlaceOfIssue),
+    this.textSetting('receipts.agent_name', this.receiptAgentName),
+    this.textSetting('receipts.electoral_district', this.receiptElectoralDistrict),
+    this.textSetting('receipts.polling_day', this.receiptPollingDay),
+  ];
+
+  /** Per key, the stored value as it was when the page last took it over. An edit is a difference from it. */
+  private readonly storedValues = signal<ReadonlyMap<string, unknown>>(new Map());
+
+  constructor() {
+    // The settings page reads the settings again when this section opens, and every save answers with
+    // all of them, so values can arrive while the page is in use.
+    effect(() => {
+      this.settingsSvc.snapshotSignal();
+      untracked(() => this.showStoredValues());
+    });
+  }
 
   /** Loads everything the page shows. Called once, by the page, when it is created. */
   public async loadOnInit(): Promise<void> {
@@ -106,7 +157,7 @@ export class DonationsSettingsState {
     }
 
     await this.settingsSvc.load();
-    this.loadValues();
+    this.showStoredValues();
     await this.loadStripeStatus();
     await this.loadPeriods();
     await this.loadResidencyContext();
@@ -146,7 +197,7 @@ export class DonationsSettingsState {
   public async loadPeriods(): Promise<void> {
     try {
       const periods = await this.donationsSvc.getDonationPeriods();
-      this.donationPeriods.set(periods as any);
+      this.donationPeriods.set(periods);
       this.periodsLoadFailed.set(false);
     } catch {
       // Could not load — leave any previously-loaded periods in place, but flag it so the empty
@@ -156,103 +207,106 @@ export class DonationsSettingsState {
     }
   }
 
-  private loadValues() {
-    this.donationLimit.set(this.settingsSvc.getValue<number>('donations.limit', DEFAULT_DONATION_LIMIT_DOLLARS));
-    this.restrictResidency.set(this.settingsSvc.getValue<boolean>('donations.restrict_residency', false));
-    this.residencyAcknowledged.set(this.settingsSvc.getValue<boolean>('donations.residency_acknowledged', false));
+  /** True while a value on the page differs from the stored one. */
+  public hasUnsavedChanges(): boolean {
+    return this.pageSettings.some((setting) => this.isEdited(setting));
+  }
 
-    // Load countries
-    const countriesStr = this.settingsSvc.getValue<string>('donations.allowed_countries', 'CA');
-    const parsedCountries = countriesStr
-      .split(',')
-      .map((c) => c.trim())
-      .filter(Boolean);
-    this.selectedCountries.set(parsedCountries);
+  private isEdited(setting: PageSetting): boolean {
+    const stored = this.storedValues();
+    return stored.has(setting.key) && !Object.is(setting.shown(), stored.get(setting.key));
+  }
 
-    // Load regions (provinces / states)
-    const regionsStr = this.settingsSvc.getValue<string>('donations.allowed_regions', 'ON');
-    const parsedRegions = regionsStr
-      .split(',')
-      .map((r) => r.trim())
-      .filter(Boolean);
-    this.selectedRegions.set(parsedRegions);
+  /** Shows the stored values. A setting the user has edited keeps the edit, unless edits are discarded. */
+  private showStoredValues(discardEdits = false): void {
+    const outdated = this.pageSettings.filter((setting) => discardEdits || !this.isEdited(setting));
+    for (const setting of outdated) setting.show();
+    this.storedValues.set(new Map(this.pageSettings.map((setting) => [setting.key, setting.stored()])));
+    this.residencyAcknowledged.set(this.settingsSvc.getValue('donations.residency_acknowledged') === true);
+  }
 
-    // Receipts
-    const regime = this.settingsSvc.getValue<string>('receipts.regime', '');
-    this.receiptRegime.set(RECEIPT_REGIME_IDS.includes(regime as ReceiptRegimeId) ? (regime as ReceiptRegimeId) : '');
-    this.receiptOrgName.set(this.settingsSvc.getValue<string>('receipts.org_legal_name', ''));
-    this.receiptOrgAddress.set(this.settingsSvc.getValue<string>('receipts.org_address', ''));
-    this.receiptRegNumber.set(this.settingsSvc.getValue<string>('receipts.registration_number', ''));
-    this.receiptSignatoryName.set(this.settingsSvc.getValue<string>('receipts.signatory_name', ''));
-    this.receiptSignatoryTitle.set(this.settingsSvc.getValue<string>('receipts.signatory_title', ''));
-    this.receiptSignatureFileId.set(this.settingsSvc.getValue<string>('receipts.signature_file_id', ''));
-    this.receiptNumberPrefix.set(this.settingsSvc.getValue<string>('receipts.number_prefix', 'R'));
-    this.receiptPlaceOfIssue.set(this.settingsSvc.getValue<string>('receipts.place_of_issue', ''));
-    this.receiptAgentName.set(this.settingsSvc.getValue<string>('receipts.agent_name', ''));
-    this.receiptElectoralDistrict.set(this.settingsSvc.getValue<string>('receipts.electoral_district', ''));
-    this.receiptPollingDay.set(this.settingsSvc.getValue<string>('receipts.polling_day', ''));
+  private pageSetting<T>(
+    key: string,
+    value: WritableSignal<T>,
+    parse: (raw: unknown) => T,
+    serialize: (value: T) => unknown,
+  ): PageSetting {
+    const read = (): T => parse(this.settingsSvc.getValue(key));
+    return {
+      key,
+      shown: () => serialize(value()),
+      stored: () => serialize(read()),
+      show: () => value.set(read()),
+    };
+  }
 
-    // Load tax tiers
-    const tiersRaw = this.settingsSvc.getValue<any>('donations.tax_credit_tiers', []);
-    let parsedTiers: TaxCreditTier[] = [];
-    if (typeof tiersRaw === 'string') {
-      try {
-        parsedTiers = JSON.parse(tiersRaw);
-      } catch {
-        parsedTiers = [];
-      }
-    } else if (Array.isArray(tiersRaw)) {
-      parsedTiers = tiersRaw;
-    }
-    this.taxCreditTiers.set(parsedTiers.sort((a, b) => a.limit - b.limit));
+  private textSetting(key: string, value: WritableSignal<string>, fallback = ''): PageSetting {
+    const parse = (raw: unknown): string => (typeof raw === 'string' ? raw : fallback);
+    return this.pageSetting(key, value, parse, (text) => text.trim() || fallback);
   }
 
   /** Puts every setting on the page back to its saved value. */
   public reset(): void {
-    this.loadValues();
+    this.discardChanges();
     this.alerts.showSuccess('Settings reset to saved values');
   }
 
-  /** Saves every setting on the page except the residency confirmation. */
+  /** The same without a message, for leaving the page after "Discard changes". */
+  public discardChanges(): void {
+    this.showStoredValues(true);
+  }
+
+  /**
+   * True for an allowed country or region that the page shows but nobody ever stored, while the
+   * residency rule is on. The server reads a missing list as "no restriction", so the rule would
+   * refuse nobody although the page names a country and a region.
+   */
+  private isUnstoredResidencyDefault(setting: PageSetting): boolean {
+    return (
+      this.restrictResidency() &&
+      (setting.key === ALLOWED_COUNTRIES_KEY || setting.key === ALLOWED_REGIONS_KEY) &&
+      this.settingsSvc.getValue(setting.key) === undefined
+    );
+  }
+
+  /**
+   * Sends these settings and shows what the server answers. Also used by the residency card's confirm
+   * control. The fields stay open meanwhile, so an edit is measured against what was sent: a value the
+   * user put back to the old stored one during the save is a new edit too, and stays on the page.
+   */
+  public async store(entries: SettingsEntryType[]): Promise<void> {
+    await this.settingsSvc.upsert(entries);
+    this.storedValues.update(
+      (stored) => new Map([...stored, ...entries.map((entry) => [entry.key, entry.value] as const)]),
+    );
+    this.showStoredValues();
+  }
+
+  /**
+   * Saves the settings changed on this page. The others are not sent, because another admin can have
+   * changed them since this page read them.
+   *
+   * The residency confirmation is NOT written here: it is a deliberate, explicit confirmation made
+   * from the residency card's own "Confirm residency settings" control (confirmResidency() in the
+   * residency card), not a side effect of saving unrelated fields like the receipts configuration.
+   * Stripe holds no keys either; its connection is managed by the Connect onboarding buttons.
+   */
   public async save(): Promise<void> {
     const limit = Number(this.donationLimit());
     if (!Number.isFinite(limit) || limit <= 0) {
       this.alerts.showError(
-        'The fallback donation limit must be at least $1 — it has no "no limit" option, so a cleared or $0 value would refuse every donation.',
+        'The fallback donation limit must be at least 1.00 — it has no "no limit" option, so a cleared or zero value would refuse every donation.',
       );
       return;
     }
 
     this.isSaving.set(true);
     try {
-      // Stripe holds no keys — its connection is managed by the Connect onboarding buttons, not
-      // this save. The residency acknowledgment is NOT written here: it is a deliberate,
-      // explicit confirmation made from the residency card's own "Confirm residency settings"
-      // control (confirmResidency() in the residency card), not a side effect of saving unrelated fields like
-      // the receipts configuration.
-      const entries = [
-        { key: 'donations.limit', value: limit },
-        { key: 'donations.restrict_residency', value: this.restrictResidency() },
-        { key: 'donations.allowed_countries', value: this.selectedCountries().join(',') },
-        { key: 'donations.allowed_regions', value: this.selectedRegions().join(',') },
-        { key: 'donations.tax_credit_tiers', value: JSON.stringify(this.taxCreditTiers()) },
-        // Receipts: issuer details are snapshotted onto each receipt at issue time, so editing
-        // these never rewrites an already-issued receipt.
-        { key: 'receipts.regime', value: this.receiptRegime() },
-        { key: 'receipts.org_legal_name', value: this.receiptOrgName().trim() },
-        { key: 'receipts.org_address', value: this.receiptOrgAddress().trim() },
-        { key: 'receipts.registration_number', value: this.receiptRegNumber().trim() },
-        { key: 'receipts.signatory_name', value: this.receiptSignatoryName().trim() },
-        { key: 'receipts.signatory_title', value: this.receiptSignatoryTitle().trim() },
-        { key: 'receipts.signature_file_id', value: this.receiptSignatureFileId() },
-        { key: 'receipts.number_prefix', value: this.receiptNumberPrefix().trim() || 'R' },
-        { key: 'receipts.place_of_issue', value: this.receiptPlaceOfIssue().trim() },
-        { key: 'receipts.agent_name', value: this.receiptAgentName().trim() },
-        { key: 'receipts.electoral_district', value: this.receiptElectoralDistrict().trim() },
-        { key: 'receipts.polling_day', value: this.receiptPollingDay().trim() },
-      ];
+      const entries = this.pageSettings
+        .filter((setting) => this.isEdited(setting) || this.isUnstoredResidencyDefault(setting))
+        .map((setting) => ({ key: setting.key, value: setting.shown() }));
 
-      await this.settingsSvc.upsert(entries);
+      await this.store(entries);
       this.alerts.showSuccess('Donation settings saved.');
     } catch (err) {
       this.alerts.showError(
@@ -262,4 +316,49 @@ export class DonationsSettingsState {
       this.isSaving.set(false);
     }
   }
+}
+
+function parseLimit(raw: unknown): number {
+  return raw === undefined ? DEFAULT_DONATION_LIMIT_DOLLARS : Number(raw);
+}
+
+/** Reads a stored comma-separated list of country or region codes; `unstored` is shown when there is none. */
+function codesOr(unstored: string): (raw: unknown) => string[] {
+  return (raw) =>
+    (typeof raw === 'string' ? raw : unstored)
+      .split(',')
+      .map((code) => code.trim())
+      .filter(Boolean);
+}
+
+function joinCodes(codes: string[]): string {
+  return codes.join(',');
+}
+
+function parseRegime(raw: unknown): '' | ReceiptRegimeId {
+  return RECEIPT_REGIME_IDS.find((id) => id === raw) ?? '';
+}
+
+/** This page stores the tiers as JSON text. A plain list is read too. */
+function parseTiers(raw: unknown): TaxCreditTier[] {
+  let tiers: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      tiers = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(tiers) ? tiers.filter(isTaxCreditTier).sort((a, b) => a.limit - b.limit) : [];
+}
+
+function isTaxCreditTier(value: unknown): value is TaxCreditTier {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'limit' in value &&
+    typeof value.limit === 'number' &&
+    'rate' in value &&
+    typeof value.rate === 'number'
+  );
 }

@@ -29,6 +29,12 @@ type Db = Kysely<Models> | Transaction<Models>;
 export const ELECTORAL_AREA_SEPARATOR = ' · ';
 
 /**
+ * Orders sets that have polygons before the others: sets that only hold area names from an imported
+ * file, and drawn sets nobody has drawn an area in yet (created with a count of 0).
+ */
+const HAS_POLYGONS = sql`(source <> 'import' and feature_count is distinct from 0)`;
+
+/**
  * Which boundary set supplies the single-valued `electoral_area` column.
  *
  * Resolution order:
@@ -40,6 +46,10 @@ export const ELECTORAL_AREA_SEPARATOR = ' · ';
  *     is a precinct list still gets a usable column.
  *  3. None — the column is NULL and the grid shows nothing, which is the honest answer for a
  *     workspace that has not imported, uploaded or drawn a map yet.
+ *
+ * In both 1 and 2, among sets of the same role, a map with polygons comes before a set made by
+ * importing a spreadsheet, however new. An imported set knows only the households in its file, so
+ * choosing it would blank the column for everyone else.
  */
 export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: string | null): Promise<string | null> {
   const campaign = campaignId
@@ -70,7 +80,12 @@ export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: st
     }
     // `id desc` breaks created_at ties deterministically: one multi-row INSERT (an import creating
     // several sets) stamps every row with the same now().
-    const matched = await matchQuery.orderBy('created_at', 'desc').orderBy('id', 'desc').limit(1).executeTakeFirst();
+    const matched = await matchQuery
+      .orderBy(HAS_POLYGONS, 'desc')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
     if (matched?.id != null) return String(matched.id);
   }
 
@@ -79,6 +94,7 @@ export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: st
     .select('id')
     .where('tenant_id', '=', tenantId)
     .orderBy(sql`(role = 'seat_area')`, 'desc')
+    .orderBy(HAS_POLYGONS, 'desc')
     .orderBy('created_at', 'desc')
     // Same tie: single-statement inserts share now(), so the newest id decides.
     .orderBy('id', 'desc')
@@ -98,7 +114,7 @@ export async function resolveSeatSetId(db: Db, tenantId: string, campaignId?: st
  * | `in` | Inside the riding this campaign is running in. |
  * | `other` | Inside the map, in a different riding. The riding's name is still on the household. |
  * | `outside` | Checked, and inside none of the map's areas — outside Ontario, or outside Canada. |
- * | `unknown` | Not answered yet: no coordinates, or no match pass since the map was added. |
+ * | `unknown` | Not answered yet: no coordinates, or no match pass since the map was added, or the areas came from an imported file and have no polygons to test against. |
  *
  * `outside` and `unknown` are the pair worth keeping apart. Both show no riding, and conflating
  * them would tell someone their Vancouver donor is "not in Milton" before anything had looked.
@@ -138,6 +154,8 @@ export interface SeatContext {
   setId: string | null;
   /** The seat set's `updated_at` (falling back to `created_at`). See {@link seatStatusSelect}. */
   setStampedAt: Date | null;
+  /** False when the set came from an imported file: no household can be tested against it. */
+  setHasPolygons: boolean;
   /**
    * Every area the campaign represents, trimmed. Empty when it represents none.
    *
@@ -167,7 +185,7 @@ export async function resolveSeatContext(db: Db, tenantId: string, campaignId?: 
       ? undefined
       : await db
           .selectFrom('boundary_sets')
-          .select(['created_at', 'updated_at'])
+          .select(['created_at', 'updated_at', 'source'])
           .where('tenant_id', '=', tenantId)
           .where('id', '=', setId)
           .executeTakeFirst();
@@ -184,7 +202,12 @@ export async function resolveSeatContext(db: Db, tenantId: string, campaignId?: 
   const seatAreaNames = areas.map((area) => area.name.trim()).filter((name) => name.length > 0);
   const stamped = set?.updated_at ?? set?.created_at ?? null;
 
-  return { setId, setStampedAt: stamped == null ? null : new Date(stamped), seatAreaNames };
+  return {
+    setId,
+    setStampedAt: stamped == null ? null : new Date(stamped),
+    setHasPolygons: set != null && set.source !== 'import',
+    seatAreaNames,
+  };
 }
 
 /**
@@ -204,6 +227,7 @@ export function seatStatusSelect(
   seatSetId: string | null,
   seatAreaNames: readonly string[],
   setStampedAt: Date | null,
+  setHasPolygons: boolean,
 ): AliasedRawBuilder<SeatStatus | null, 'seat_status'> {
   // No map, or an office that represents no named area: the question does not apply, and NULL says
   // so more honestly than inventing a fifth state.
@@ -211,8 +235,11 @@ export function seatStatusSelect(
     return sql<SeatStatus | null>`null::text`.as('seat_status');
   }
 
-  const checked =
-    setStampedAt == null
+  // The match job stamps a household without testing it against an imported set, so its stamp says
+  // nothing about one.
+  const checked = !setHasPolygons
+    ? sql<boolean>`false`
+    : setStampedAt == null
       ? sql<boolean>`households.boundary_checked_at is not null`
       : sql<boolean>`households.boundary_checked_at is not null and households.boundary_checked_at >= ${setStampedAt}`;
 
@@ -274,7 +301,7 @@ export async function seatStatusForHousehold(
   }
 
   const checkedAt = household?.boundary_checked_at == null ? null : new Date(household.boundary_checked_at);
-  return isCheckedAgainstSet(checkedAt, seat.setStampedAt) ? 'outside' : 'unknown';
+  return seat.setHasPolygons && isCheckedAgainstSet(checkedAt, seat.setStampedAt) ? 'outside' : 'unknown';
 }
 
 /** The two grid/rule field keys that read the lateral `hd_areas` aliases. */
