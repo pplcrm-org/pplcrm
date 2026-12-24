@@ -5,6 +5,9 @@ written it; every first-round P2 was judged by two. Where two reviewers gave dif
 uses the lower one and names both. "Repaired" means: changed on branch `fix/audit-2026-12-23`, and read or
 tested again by a second agent.
 
+Repaired after the audit, and not counted in the table: A06-9 (branch `feat/organization-wide-unsubscribe`,
+2026-12-24).
+
 The entries give the short form. The linked report holds the evidence and the attempts to disprove the finding.
 
 | Severity | Repaired | Partly repaired | Open | No defect | Total |
@@ -228,7 +231,7 @@ The entries give the short form. The linked report holds the evidence and the at
 
 ### A06-9. The newsletter footer link may put an address on SendGrid's own unsubscribe list, which is wider than one campaign
 
-- **State:** open.
+- **State:** repaired after the audit, on branch `feat/organization-wide-unsubscribe` (2026-12-24). Every email uses pplCRM's own link and SendGrid's subscription tracking is off. By decision of the owner an unsubscribe now applies to the whole organization, so the one-campaign scope described below is replaced. Not tested with a real email. Addresses that are already on SendGrid's lists stay blocked until somebody removes them there.
 - **Review:** plausible; the behaviour of the outside provider was not checked (read code only).
 - **What happens:** The footer link uses SendGrid's subscription tracking. As SendGrid documents it, a click adds the address to the account's global unsubscribe list and later mail to it from that (sub)account is dropped. pplCRM ends the subscription of one campaign only. A person who subscribes again, or is subscribed in another campaign, is shown as subscribed but would receive nothing. Free workspaces share one subuser, so an unsubscribe in one could stop the mail of another.
 - **When:** A recipient uses the footer unsubscribe link and later signs up again on a public form.

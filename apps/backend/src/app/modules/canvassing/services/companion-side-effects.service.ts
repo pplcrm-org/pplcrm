@@ -7,10 +7,12 @@ import type {
 } from '../../../../../../../libs/common/src';
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { Transaction } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { emitDomainEvent } from '../../../lib/domain-events';
+import { maySendConfirmationLink } from '../../../lib/public-submission';
 import { inSavepoint } from '../../../lib/savepoint';
 import { logger } from '../../../logger';
+import { mustConfirmByEmail, queueSubscriptionConfirmation } from '../../campaigns/subscription-confirmation';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 
@@ -40,6 +42,12 @@ const DATA_ERROR_TASK_PREFIX = 'Check door data:';
 const POSTGRES_UNIQUE_VIOLATION = '23505';
 const EMAIL_SAVEPOINT = 'door_email';
 const SUBSCRIBED_SAVEPOINT = 'door_subscribed';
+
+// Said without "unsubscribed": a volunteer does not need to know what the person did before.
+const CONFIRM_BY_EMAIL_WARNING =
+  'Saved — but not subscribed to updates yet. They get an email with a link, and are subscribed once they open it.';
+const CONFIRM_LIMIT_WARNING =
+  'Saved — but not subscribed to updates. They already got several emails with a link to confirm today, and are subscribed once they open one.';
 
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === POSTGRES_UNIQUE_VIOLATION;
@@ -178,6 +186,8 @@ export class CompanionSideEffectsService extends CanvassingService {
       op_id: string;
       /** When the volunteer recorded it, which can be hours before a phone without signal sends it. */
       recorded_at: Date;
+      /** The answer of `mayAskToConfirm` for this survey, asked before the transaction. */
+      may_ask_to_confirm: boolean;
     },
   ): Promise<string | undefined> {
     const { tenant_id, turf_id, household_id, actor, survey } = input;
@@ -341,16 +351,32 @@ export class CompanionSideEffectsService extends CanvassingService {
         }
       }
 
-      // "Subscribe to updates" — consent captured at the door.
+      // "Subscribe to updates" — consent captured at the door. Somebody who unsubscribed must confirm it
+      // with the link in an email, because the volunteer can be given another person's address.
       if (survey.subscribe && campaignId) {
-        const person = await trx
-          .selectFrom('persons')
-          .select(['email'])
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', personId)
-          .executeTakeFirst();
+        const person = await this.findSubscriber(trx, tenant_id, personId);
         const email = survey.contact_email ?? person?.email ?? null;
-        if (email) {
+        // Newsletters go to the address on the contact.
+        const mailedTo = person?.email || survey.contact_email || null;
+        const subscriber = { tenant_id, campaign_id: campaignId, person_id: personId, email: mailedTo };
+        const unsubscribed = mailedTo ? await mustConfirmByEmail(trx, subscriber) : null;
+        const agreedAt = this.consentGivenAt(input.recorded_at, earlier);
+        if (mailedTo && unsubscribed) {
+          // A tick that is only repeated, or older than the unsubscribe, asks for nothing new.
+          const asksAnew = agreedAt === input.recorded_at && input.recorded_at > unsubscribed.unsubscribed_at;
+          if (asksAnew && input.may_ask_to_confirm) {
+            await queueSubscriptionConfirmation(trx, {
+              tenantId: tenant_id,
+              campaignId,
+              personId,
+              email: mailedTo,
+              firstName: person?.first_name ?? null,
+            });
+            warnings.push(CONFIRM_BY_EMAIL_WARNING);
+          } else if (asksAnew) {
+            warnings.push(CONFIRM_LIMIT_WARNING);
+          }
+        } else if (email) {
           const subscribed = await this.subscriptionsRepo.setStatus(
             {
               tenant_id,
@@ -360,7 +386,7 @@ export class CompanionSideEffectsService extends CanvassingService {
               status: 'subscribed',
               consent_source: 'canvass',
               user_id: actor,
-              recorded_at: this.consentGivenAt(input.recorded_at, earlier),
+              recorded_at: agreedAt,
             },
             trx,
           );
@@ -387,6 +413,50 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     return warnings.length > 0 ? warnings.join(' ') : undefined;
+  }
+
+  /**
+   * Whether this survey may send the email that asks a person who unsubscribed to confirm. It counts
+   * towards the daily number of those emails to one address, shared with the signup forms, so ask only
+   * once for a survey. Must run before the survey's transaction, because the count needs a database
+   * connection of its own.
+   */
+  public async mayAskToConfirm(input: {
+    tenant_id: string;
+    turf_id: string;
+    survey: CompanionSurveyType;
+    op_id: string;
+  }): Promise<boolean> {
+    const { tenant_id, turf_id, survey } = input;
+    if (!survey.subscribe || survey.person_id == null) return false;
+    const db = this.subscriptionsRepo.db;
+    const person_id = String(survey.person_id);
+    const campaign_id = await this.lookups.resolveKnockCampaignId(tenant_id, turf_id);
+    const person = await this.findSubscriber(db, tenant_id, person_id);
+    const email = person?.email || survey.contact_email || null;
+    if (!campaign_id || !email) return false;
+    if (!(await mustConfirmByEmail(db, { tenant_id, campaign_id, person_id, email }))) return false;
+    // The phone sends a result again when it got no answer.
+    const applied = await db
+      .selectFrom('companion_ops')
+      .select('op_id')
+      .where('tenant_id', '=', tenant_id)
+      .where('op_id', '=', input.op_id)
+      .executeTakeFirst();
+    return !applied && (await maySendConfirmationLink(tenant_id, email));
+  }
+
+  private findSubscriber(
+    db: Kysely<Models> | Transaction<Models>,
+    tenant_id: string,
+    person_id: string,
+  ): Promise<{ email: string | null; first_name: string | null } | undefined> {
+    return db
+      .selectFrom('persons')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', person_id)
+      .executeTakeFirst();
   }
 
   /**
@@ -433,7 +503,7 @@ export class CompanionSideEffectsService extends CanvassingService {
 
   /**
    * When "subscribe to updates" was agreed to: at the first of the surveys in a row that carry it. The
-   * later ones only repeat the tick, so an unsubscribe after that first survey still holds. To record a
+   * later ones only repeat the tick and ask for nothing new, also when the person has unsubscribed since. To record a
    * new agreement the volunteer saves the survey without the tick and then with it.
    */
   private consentGivenAt(recordedAt: Date, earlier: readonly EarlierAnswers[]): Date {

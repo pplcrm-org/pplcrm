@@ -85,7 +85,7 @@ export class FaqPage {
         },
         {
           q: 'Who counts as an email subscriber?',
-          a: 'We count each contact with a primary email address unless the address is suppressed or the contact is marked “Do not contact”. Two records that share an address can count twice. A contact can count towards your bill even if they haven’t agreed to receive newsletters.',
+          a: 'We count each contact with a primary email address unless the person unsubscribed from all your emails, the address is suppressed or the contact is marked “Do not contact”. Two records that share an address can count twice. A contact can count towards your bill even if they haven’t agreed to receive newsletters.',
         },
         {
           q: 'How does annual billing work?',
@@ -139,7 +139,7 @@ export class FaqPage {
         },
         {
           q: 'How are unsubscribes handled?',
-          a: 'Newsletters include an unsubscribe link. Sending checks consent and suppression settings, including bounces and do-not-contact preferences.',
+          a: 'Every newsletter and automation email includes an unsubscribe link. When a person uses it, your organization stops sending them both, from every campaign. Their contact record stays, and only they can subscribe again. Sending also checks consent, bounces and do-not-contact preferences.',
         },
       ],
     },

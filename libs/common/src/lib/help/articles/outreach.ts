@@ -194,14 +194,14 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         items: [
           'Every newsletter goes out with a compliance footer — your organization’s name and mailing address, your footer disclaimer, an unsubscribe link and a small “powered by pplCRM” line — added automatically at send time. The design editor previews it beneath your blocks; it is not an editable block and cannot be removed. Anti-spam laws require the mailing address, so sending stays disabled until an administrator sets it under **Workspace → Organization**; the disclaimer text lives under **Workspace → Communications**.',
           'Set the default sender name and address here. The **From** address in the composer applies to both tests and the actual newsletter. Choose your workspace’s pplCRM address or an address on a verified domain. Clicking an email verification link alone won’t qualify a personal Gmail or Outlook address. If the **From** menu is missing, leave the fields unchanged to use the workspace default.',
-          'With **double opt-in** enabled, people who subscribe through a web form must confirm by email before they receive newsletters.',
+          'With **double opt-in** enabled, people who subscribe through a web form must confirm by email before they receive newsletters. Someone who unsubscribed must always confirm by email, also with double opt-in off.',
         ],
       },
       {
         kind: 'callout',
         tone: 'warning',
-        title: 'Respect unsubscribes',
-        text: 'Unsubscribed people are excluded automatically. Do not re-import or re-tag your way around it. It damages trust and your sender reputation.',
+        title: 'An unsubscribe applies to your whole organization',
+        text: 'A person who uses the unsubscribe link in any newsletter or automation email gets no more of either from you, from any campaign, including campaigns you create later. Their contact record stays, and shows **Unsubscribed from all email** with the date. You cannot subscribe them again, and importing, merging or copying subscriptions does not bring them back. They can do it themselves: with one of your signup forms and the link in the email that follows, or on their giving page. Receipts, sign-in emails and form confirmations are still sent. When you unsubscribe a person yourself on their contact page, only that campaign stops.',
       },
       {
         kind: 'p',
@@ -262,7 +262,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'subscriber-cap', text: 'The Free-plan subscriber limit' },
       {
         kind: 'p',
-        text: 'The Free plan includes up to **1,000 emailable subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000 emailable subscribers, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment your emailable list is back at 1,000 or fewer (remove email addresses or mark people **Do not contact**) or you upgrade. Only *emailable* people count — contacts without an email address, do-not-contact records and suppressed addresses don’t.',
+        text: 'The Free plan includes up to **1,000 emailable subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000 emailable subscribers, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment your emailable list is back at 1,000 or fewer (remove email addresses or mark people **Do not contact**) or you upgrade. Only *emailable* people count — contacts without an email address, people who unsubscribed from all your emails, do-not-contact records and suppressed addresses don’t.',
       },
       { kind: 'h2', id: 'content-check', text: 'The content check before every send' },
       {
@@ -342,7 +342,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Only email people who **opted in** through your [forms](/help/forms), events or sign-ups. Purchased and scraped lists bounce hard, get reported, and trip the automatic pauses.',
-          'Unsubscribes and bounces are honored automatically — never re-import around them.',
+          'Unsubscribes and bounces are honored automatically, also after you import the person again.',
           'Consider **double opt-in** on public forms, and rest people who have not opened anything in months; mailing the unengaged drags down delivery for everyone else on your list.',
         ],
       },
@@ -619,7 +619,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**New unsubscriber** can send one final email. Unsubscribing again won’t trigger another. This exception never applies to hard bounces, spam reports or contacts marked do-not-contact.',
+        text: '**New unsubscriber** can send one final email, also to a person who unsubscribed from all your emails. Unsubscribing again won’t trigger another. This exception never applies to hard bounces, spam reports or contacts marked do-not-contact.',
       },
       {
         kind: 'p',

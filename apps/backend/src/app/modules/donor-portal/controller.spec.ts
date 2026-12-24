@@ -29,6 +29,7 @@ vi.mock('../../lib/stripe-platform-client', () => ({
 import { sql } from 'kysely';
 
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
+import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
 import { BaseRepository } from '../../lib/base.repo';
 import { STRIPE_ACCOUNT_ID_KEY } from '../donations/stripe-connect';
 import { HouseholdsService } from '../households/services/households.service';
@@ -1141,6 +1142,50 @@ describe('DonorPortalController (integration)', () => {
     expect(row.consent_source).toBe('donor_portal');
     expect(row.consent_at).not.toBeNull();
     expect(row.unsubscribed_at).toBeNull();
+  });
+
+  describe('after the donor unsubscribed from all email', () => {
+    const optOuts = new EmailOptOutsRepo();
+    const person = () => ({ tenant_id: seed.tenantId, person_id: seed.personId, email: seed.personEmail });
+    let otherCampaignId: string;
+
+    beforeEach(async () => {
+      otherCampaignId = rand();
+      await db
+        .insertInto('campaigns')
+        .values({
+          id: otherCampaignId,
+          tenant_id: seed.tenantId,
+          admin_id: seed.userId,
+          name: 'Second Campaign',
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .execute();
+      await addSubscription();
+      await addSubscription({ campaign_id: otherCampaignId });
+      await optOuts.transaction().execute((trx) => optOuts.record({ ...person(), newsletter_id: null }, trx));
+    });
+
+    const shown = async (): Promise<Record<string, string>> => {
+      const { subscriptions } = await controller.getSummary(link);
+      return Object.fromEntries(subscriptions.map((row) => [row.campaign_id, row.status]));
+    };
+
+    it('turning one newsletter on ends that, and leaves the others off', async () => {
+      expect(await shown()).toEqual({ [seed.campaignId]: 'unsubscribed', [otherCampaignId]: 'unsubscribed' });
+      await controller.setSubscription(link, seed.campaignId, 'subscribed');
+      expect(await optOuts.findActive(person())).toBeUndefined();
+      expect(await shown()).toEqual({ [seed.campaignId]: 'subscribed', [otherCampaignId]: 'unsubscribed' });
+    });
+
+    it('turning one off afterwards changes that one only', async () => {
+      await controller.setSubscription(link, seed.campaignId, 'subscribed');
+      await controller.setSubscription(link, otherCampaignId, 'subscribed');
+      await controller.setSubscription(link, seed.campaignId, 'unsubscribed');
+      expect(await optOuts.findActive(person())).toBeUndefined();
+      expect(await shown()).toEqual({ [seed.campaignId]: 'unsubscribed', [otherCampaignId]: 'subscribed' });
+    });
   });
 
   it('setSubscription never creates a first-time subscription — no existing row answers null', async () => {

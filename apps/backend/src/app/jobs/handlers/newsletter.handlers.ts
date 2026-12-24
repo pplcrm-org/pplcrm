@@ -12,8 +12,10 @@ import {
   extractMergeTokens,
   htmlToPlainText,
   markTextTokens,
+  NO_CLICK_TRACKING,
   renderNewsletterHtml,
   resolveMergeSubstitutions,
+  UNSUBSCRIBE_URL_TOKEN,
 } from '../../lib/mail/newsletter-render';
 import {
   LONG_STATEMENT_TIMEOUT_MS,
@@ -51,7 +53,7 @@ import {
   findNewsletterFiles,
   newsletterFilesRefusal,
 } from '../../modules/newsletters/newsletter-files';
-import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
+import { unsubscribeUrlFor } from '../../modules/newsletters/unsubscribe-token';
 import {
   hasPaymentHold,
   assertTenantMaySendNewsletter,
@@ -127,10 +129,6 @@ export async function handleSendNewsletter(
     );
     return;
   }
-
-  // Scope for the per-recipient one-click unsubscribe below: a newsletter belongs to exactly one
-  // campaign, and the header must stop only that campaign so it agrees with the footer link.
-  const campaignId = newsletter.campaign_id ? String(newsletter.campaign_id) : null;
 
   // 2. Build the recipient query using NewslettersController
   const { NewslettersController } = await import('../../modules/newsletters/controller');
@@ -307,7 +305,7 @@ export async function handleSendNewsletter(
   const replyTo = replyToRaw && verifiedEmails.includes(replyToRaw) ? replyToRaw : undefined;
 
   // Mandatory footer appended server-side so it cannot be removed from the editor: org name and
-  // address, tenant disclaimer, and a SendGrid-substituted unsubscribe link.
+  // address, tenant disclaimer, and the recipient's own unsubscribe link.
   const footer = buildNewsletterFooter(
     settingsMap['organization.name'],
     settingsMap['organization.address'],
@@ -328,7 +326,8 @@ export async function handleSendNewsletter(
   // didn't provide one, derive it from the rendered HTML. The tokens come from the text as sent: the
   // derived text has "&" where the HTML has "&amp;", which makes a different token.
   const textContent = newsletter.plain_text_content || htmlToPlainText(renderedHtml);
-  const mergeTokens = extractMergeTokens(newsletter.subject, renderedHtml, textContent);
+  // The footer's unsubscribe link is filled in the same way, so there is always at least one token.
+  const mergeTokens = extractMergeTokens(newsletter.subject, renderedHtml, textContent, UNSUBSCRIBE_URL_TOKEN);
   const finalHtml = renderedHtml + footer.html;
   const finalText = markTextTokens(textContent) + footer.text;
 
@@ -398,28 +397,18 @@ export async function handleSendNewsletter(
       const email = r.email?.trim();
       if (!email || seen.has(email)) continue;
       seen.add(email);
+      const unsubscribeUrl = unsubscribeUrlFor({ tenantId, personId: String(r.id), email, newsletterId });
       recipients.push({
         email,
-        substitutions: mergeTokens.length
-          ? resolveMergeSubstitutions(mergeTokens, {
-              email,
-              firstName: r.first_name,
-              lastName: r.last_name,
-              phone: r.mobile || r.home_phone,
-            })
-          : undefined,
-        // RFC 8058 one-click, required by Gmail/Yahoo for bulk senders. Scoped to this
-        // newsletter's campaign so the header and the footer's <% unsubscribe %> link produce the
-        // same outcome. Omitted for a campaign-less newsletter rather than silently widening to
-        // "every campaign", which would opt the person out of more than they asked.
-        listUnsubscribeUrl: campaignId
-          ? `${env.apiUrl}/api/unsubscribe/${encodeUnsubscribeToken({
-              tenantId,
-              personId: String(r.id),
-              email,
-              campaignId,
-            })}`
-          : undefined,
+        substitutions: resolveMergeSubstitutions(mergeTokens, {
+          email,
+          firstName: r.first_name,
+          lastName: r.last_name,
+          phone: r.mobile || r.home_phone,
+          unsubscribeUrl,
+        }),
+        // RFC 8058 one-click, required by Gmail/Yahoo for bulk senders. The same link as in the footer.
+        listUnsubscribeUrl: unsubscribeUrl,
       });
     }
 
@@ -865,9 +854,9 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
 
 /**
  * Builds the mandatory newsletter footer appended server-side at send time (so it cannot be removed
- * from the editor). Contains the organization name and address, the tenant footer disclaimer, and a SendGrid
- * substitution tag (`<% unsubscribe %>`) that SendGrid replaces with a working unsubscribe link when
- * subscription tracking is enabled.
+ * from the editor). Contains the organization name and address, the tenant footer disclaimer, and the
+ * unsubscribe link. That link is a merge field, because one request holds up to 1,000 recipients and each
+ * needs their own; `resolveMergeSubstitutions` gives every recipient the value.
  */
 function buildNewsletterFooter(
   orgName?: string,
@@ -898,9 +887,8 @@ function buildNewsletterFooter(
     textParts.push(disc);
   }
 
-  // SendGrid substitution tag — replaced with the recipient's unsubscribe URL.
-  htmlParts.push('<div><a href="<% unsubscribe %>">Unsubscribe</a></div>');
-  textParts.push('Unsubscribe: <% unsubscribe %>');
+  htmlParts.push(`<div><a ${NO_CLICK_TRACKING} href="${UNSUBSCRIBE_URL_TOKEN}">Unsubscribe</a></div>`);
+  textParts.push(`Unsubscribe: ${markTextTokens(UNSUBSCRIBE_URL_TOKEN)}`);
 
   // Always the last line: platform attribution linking to the marketing site.
   htmlParts.push(

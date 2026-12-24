@@ -189,8 +189,11 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
   }
 
   /** Turn every pending subscription of a person into a subscribed one. Returns how many there were. */
-  public async confirmPendingSubscriptions(input: { tenant_id: string; person_id: string }): Promise<number> {
-    const result = await this.db
+  public async confirmPendingSubscriptions(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string },
+  ): Promise<number> {
+    const result = await trx
       .updateTable('campaign_subscriptions')
       .set({ status: 'subscribed', consent_at: sql`now()`, updated_at: sql`now()` })
       .where('tenant_id', '=', input.tenant_id)
@@ -200,17 +203,35 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
     return Number(result.numUpdatedRows);
   }
 
-  /** Whether a person is subscribed in any campaign of the workspace. */
-  public async isSubscribed(input: { tenant_id: string; person_id: string }): Promise<boolean> {
-    const row = await this.db
+  /** Whether a person is subscribed in this campaign, or in any campaign when `campaign_id` is null. */
+  public async isSubscribed(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; campaign_id: string | null },
+  ): Promise<boolean> {
+    const { campaign_id } = input;
+    const row = await trx
       .selectFrom('campaign_subscriptions')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'subscribed')
+      .$if(campaign_id !== null, (qb) => qb.where('campaign_id', '=', campaign_id))
       .limit(1)
       .executeTakeFirst();
     return row !== undefined;
+  }
+
+  /** The user who created a campaign: the actor for what a person does with a link in an email. */
+  public async findCampaignCreator(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; campaign_id: string },
+  ): Promise<Pick<Selectable<Models['campaigns']>, 'createdby_id'> | undefined> {
+    return trx
+      .selectFrom('campaigns')
+      .select('createdby_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.campaign_id)
+      .executeTakeFirst();
   }
 
   /** The tag with this exact name. `name` must already be trimmed and lower case. */
@@ -372,29 +393,6 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .returning('id')
       .executeTakeFirstOrThrow();
     return String(job.id);
-  }
-
-  /** Queue the email that asks a new subscriber to confirm. Runs now. */
-  public async queueSubscriptionConfirmation(
-    trx: Transaction<Models>,
-    input: { tenant_id: string; email: string; first_name: string | null; confirm_url: string },
-  ): Promise<void> {
-    await trx
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: input.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'send-subscription-confirmation',
-          tenantId: input.tenant_id,
-          email: input.email,
-          firstName: input.first_name,
-          confirmUrl: input.confirm_url,
-        }),
-        run_at: new Date(),
-      })
-      .execute();
   }
 
   /** The workspace's `communications.double_opt_in` setting. */

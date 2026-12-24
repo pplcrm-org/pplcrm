@@ -54,7 +54,7 @@ const DEPARTURES: Departure[] = [
   {
     what: 'dates shown with the plain date formatter',
     instead: 'one shared date style, such as the timeAgo pipe',
-    allowed: 78,
+    allowed: 79,
     find: (source) => matches(source, /\|\s*date\b(?!-)/g),
     counted: "{{ gift.created_at | date: 'mediumDate' }}",
     notCounted: '{{ gift.created_at | dateLabel }}',

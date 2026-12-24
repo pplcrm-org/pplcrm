@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompanionOpAck, IAuthKeyPayload } from '../../../../../../libs/common/src';
+import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
+import { WebFormsController } from '../web-forms/controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { clearDomainEventSubscribers, onDomainEvent } from '../../lib/domain-events';
 import { trackRequestScope } from '../../lib/request-scope';
@@ -759,11 +761,75 @@ describe('answers given at the door', () => {
       expect(subscriptionEvents).toEqual([]);
     });
 
-    it('control: consent given after an unsubscribe subscribes the person again', async () => {
-      await persons().update({ id: d.personId, data: { email } });
-      await staffSet('unsubscribed');
-      await survey(d.personId, { subscribe: true });
-      expect(await subscription()).toMatchObject({ status: 'subscribed', unsubscribed_at: null });
+    // Owner decision 2026-12-24: the person must open the link in an email, because a volunteer can be
+    // given somebody else's address.
+    describe('asked for after the person unsubscribed', () => {
+      const optOuts = new EmailOptOutsRepo();
+      const unsubscribeFromAll = () =>
+        optOuts
+          .transaction()
+          .execute((trx) =>
+            optOuts.record({ tenant_id: s.tenantId, person_id: d.personId, email, newsletter_id: null }, trx),
+          );
+      const confirmationLinks = async (): Promise<string[]> => {
+        const jobs: { payload: { type: string; email: string; confirmUrl: string } }[] = await db
+          .selectFrom('background_jobs')
+          .select('payload')
+          .where('tenant_id', '=', s.tenantId)
+          .orderBy('id')
+          .execute();
+        return jobs
+          .map((job) => job.payload)
+          .filter((p) => p.type === 'send-subscription-confirmation' && p.email === email)
+          .map((p) => p.confirmUrl.split('token=')[1] ?? '');
+      };
+
+      it.each(['all email', 'this campaign'])('of %s: only the link in the email subscribes them', async (what) => {
+        await persons().update({ id: d.personId, data: { email } });
+        await staffSet(what === 'this campaign' ? 'unsubscribed' : 'subscribed');
+        if (what === 'all email') await unsubscribeFromAll();
+        subscriptionEvents = [];
+
+        const ack = await survey(d.personId, { subscribe: true });
+        expect((await subscription())?.status).toBe('unsubscribed');
+        expect(ack?.warning).toMatch(/not subscribed to updates yet/);
+        expect(subscriptionEvents).toEqual([]);
+
+        const [link = '', ...more] = await confirmationLinks();
+        expect(more).toEqual([]);
+        await new WebFormsController().confirmSubscription(link);
+        expect(await subscription()).toMatchObject({ status: 'subscribed', unsubscribed_at: null });
+        expect(subscriptionEvents).toEqual([`${d.personId}:subscribed`]);
+      });
+
+      it('with an address that is new on the contact, but was unsubscribed before', async () => {
+        await optOuts
+          .transaction()
+          .execute((trx) =>
+            optOuts.record({ tenant_id: s.tenantId, person_id: null, email, newsletter_id: null }, trx),
+          );
+        await survey(d.personId, { subscribe: true, contact_email: email });
+        expect(await subscription()).toBeUndefined();
+        expect(await confirmationLinks()).toHaveLength(1);
+      });
+
+      it('sends one email, however often the same survey is saved or sent again', async () => {
+        await persons().update({ id: d.personId, data: { email } });
+        await unsubscribeFromAll();
+        const op = surveyOp(d.personId, { subscribe: true });
+        await post([op]);
+        await post([op]);
+        await survey(d.personId, { ...(await prefill()), notes: 'Side gate' });
+        expect(await confirmationLinks()).toHaveLength(1);
+      });
+
+      it('sends nothing when the answer is older than the unsubscribe', async () => {
+        await persons().update({ id: d.personId, data: { email } });
+        await unsubscribeFromAll();
+        await survey(d.personId, { subscribe: true }, hoursAgo(5));
+        expect(await confirmationLinks()).toEqual([]);
+        expect(await subscription()).toBeUndefined();
+      });
     });
 
     it('consent is dated when it was given, not when it arrived', async () => {

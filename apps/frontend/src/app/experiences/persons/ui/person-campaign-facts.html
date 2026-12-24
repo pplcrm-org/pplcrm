@@ -108,7 +108,7 @@
       >
         {{ sendState().label }}
       </span>
-      @if (hasEmail() && !readonlyContext()) { @if (activeSubscription()?.status === 'subscribed') {
+      @if (hasEmail() && !readonlyContext() && !optedOutAt()) { @if (activeSubscription()?.status === 'subscribed') {
       <button
         *pcCanWrite
         type="button"
@@ -132,7 +132,13 @@
       </button>
       } }
     </div>
-    @if (activeSubscription(); as sub) {
+    @if (optedOutAt(); as optedOut) {
+    <p class="mt-1 text-xs text-base-content/70" i18n>
+      They unsubscribed on {{ optedOut | date: 'MMM d, y' }} and get no newsletters or automation emails from any
+      campaign. Only they can subscribe again: ask them to fill in one of your signup forms and open the link in the
+      email they get.
+    </p>
+    } @if (activeSubscription(); as sub) {
     <p class="mt-1 text-[10px] text-base-content/40">
       <ng-container i18n>Consent via</ng-container> {{ sub.consent_source }}@if (sub.consent_at) {<ng-container i18n>
         · </ng-container

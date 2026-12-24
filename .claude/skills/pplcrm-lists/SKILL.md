@@ -128,7 +128,8 @@ workspace holds. A stored smart list still expresses "everyone in Ward 4" with
 ## Campaign scoping: why a rule on a campaign-scoped fact needs help
 
 `persons.repo.getAllWithAddress` joins `campaign_person_facts` and
-`campaign_subscriptions` on `options.campaignId`, defaulting to `'0'` (matches nothing).
+`campaign_subscriptions` on `options.campaignId`, defaulting to `'0'` (matches nothing). A person who
+unsubscribed from the organization has `subscription_status` 'unsubscribed' in every campaign, whatever their row says.
 The frontend stamps `campaignId` from `CampaignContextService`, but a **stored definition
 does not carry one** — so when the backend re-runs a list's rules, `ListsController` merges
 the list's own `campaign_id` in via `scopedDefinition()`. Any new code path that runs a

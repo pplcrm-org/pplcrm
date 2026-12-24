@@ -102,7 +102,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'donor-portal', text: 'The giving portal: donors help themselves' },
       {
         kind: 'p',
-        text: 'Every donor can be given a personal giving page. On it they see their own giving history and nothing else: their gifts, their receipt PDFs, the monthly pledge behind their card, their mailing address, and their newsletter preferences. From that one page a donor can download any receipt, update the card behind a monthly gift, change its amount, cancel it, fix their mailing address, unsubscribe or resubscribe, raise a hand to volunteer, or ask for a yard sign. A donor who resubscribes there starts your **New subscriber** automations, as when you subscribe them yourself.',
+        text: 'Every donor can be given a personal giving page. On it they see their own giving history and nothing else: their gifts, their receipt PDFs, the monthly pledge behind their card, their mailing address, and their newsletter preferences. From that one page a donor can download any receipt, update the card behind a monthly gift, change its amount, cancel it, fix their mailing address, unsubscribe or resubscribe, raise a hand to volunteer, or ask for a yard sign. A donor who resubscribes there starts your **New subscriber** automations, as when you subscribe them yourself. Turning one newsletter on also ends an earlier unsubscribe from all your emails; the other newsletters stay off until they turn those on too.',
       },
       {
         kind: 'p',
@@ -514,6 +514,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
+        title: 'When someone who unsubscribed signs up again',
+        text: 'Anyone can type another person’s address into a form. So a person who unsubscribed is not subscribed by the form alone, even if double opt-in is off. pplCRM sends them an email with a link, and opening it subscribes them to the campaign of that form. Your other campaigns stay unsubscribed. The form shows the same message to everyone, so it does not reveal who had unsubscribed.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
         title: 'Donation forms show here too',
         text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation form** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
       },
@@ -825,7 +831,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**Subscribe to updates** needs an email address, because updates go out by email. Type one, or use the one on file. The subscription is dated to the moment you recorded it. If the person unsubscribed after that, they stay unsubscribed. A new subscription starts the automations that wait for one.',
+        text: '**Subscribe to updates** needs an email address, because updates go out by email. Type one, or use the one on file. The subscription is dated to the moment you recorded it. If the person had unsubscribed before, pplCRM sends them an email with a link, and they are subscribed once they open it. If they unsubscribed after you recorded it, they stay unsubscribed. A new subscription starts the automations that wait for one.',
       },
       {
         kind: 'p',

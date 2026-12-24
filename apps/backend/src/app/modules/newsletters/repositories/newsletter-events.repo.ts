@@ -49,7 +49,7 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
         sql<boolean>`BOOL_OR(event_type = 'dropped')`.as('dropped'),
         sql<string | null>`MAX(reason) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounce_reason'),
         sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounced_at'),
-        sql<boolean>`BOOL_OR(event_type = 'unsubscribe')`.as('unsubscribed'),
+        sql<boolean>`BOOL_OR(event_type IN ('unsubscribe', 'group_unsubscribe'))`.as('unsubscribed'),
         sql<boolean>`BOOL_OR(event_type = 'spamreport')`.as('spam_reported'),
         sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type = 'spamreport')`.as('spam_reported_at'),
       ])
