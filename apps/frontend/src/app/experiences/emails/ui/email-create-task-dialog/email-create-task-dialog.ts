@@ -34,6 +34,12 @@ export class EmailCreateTaskDialog {
   private readonly dlgRef = viewChild.required<ModalShell>('dlg');
 
   public readonly email = input.required<EmailType>();
+  /** The person in the CRM who sent the email, if there is one. */
+  public readonly person = input<{ id: string; first_name?: string | null; last_name?: string | null } | null>(null);
+
+  /** The sender when the window was opened, and whether the task will be linked to them. */
+  protected readonly sender = signal<{ id: string; name: string } | null>(null);
+  protected readonly linkSender = signal(true);
 
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly teamsList = signal<any[]>([]);
@@ -61,6 +67,14 @@ export class EmailCreateTaskDialog {
 
   public async open() {
     const em = this.email();
+    const person = this.person();
+    this.sender.set(
+      person && {
+        id: String(person.id),
+        name: [person.first_name, person.last_name].filter(Boolean).join(' ') || em.from_email || 'the sender',
+      },
+    );
+    this.linkSender.set(true);
 
     const date = em.date_sent ? new Date(em.date_sent) : new Date(em.updated_at);
     const datePart = date.toLocaleString(undefined, {
@@ -134,6 +148,7 @@ export class EmailCreateTaskDialog {
         due_at: raw.due_at ? dateKeyToUtcDate(raw.due_at) : undefined,
         assigned_to: raw.assigned_to || null,
         team_id: raw.team_id || null,
+        person_id: (this.linkSender() && this.sender()?.id) || null,
       });
       this.tasksSvc.triggerRefresh();
       // Toast repeats all three facts the user chose: title, owner, and due date (§3).

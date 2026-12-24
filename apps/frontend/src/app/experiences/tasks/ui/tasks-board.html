@@ -19,7 +19,23 @@
     </button>
   </div>
 
-  <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+  <div class="flex flex-col gap-2">
+    <pc-task-filter-bar [filters]="filters" [users]="usersById()" />
+    @if (filters.active()) {
+    <p class="text-base-content/60 text-xs">
+      <span class="tabular-nums" aria-live="polite">{{ tasks().length }}</span> of the tasks on the board match your
+      filters.
+      <span *pcCanWrite
+        >You can move a card to another column. To change the order in a column, clear the filters.</span
+      >
+    </p>
+    }
+  </div>
+
+  <div
+    class="grid grid-cols-1 gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-4"
+    [class.opacity-60]="loaded() && loading()"
+  >
     @for (col of columns; track col) {
     <div class="bg-base-200 flex min-h-72 flex-col rounded-lg p-3">
       <div class="mb-2 flex items-center justify-between">
@@ -37,6 +53,7 @@
         cdkDropList
         [cdkDropListData]="cardsFor(col)"
         [cdkDropListConnectedTo]="dropListIds"
+        [cdkDropListSortingDisabled]="filters.active()"
         (cdkDropListDropped)="onCardDrop($event, col)"
       >
         <!-- First-load skeleton cards; the real cards list is empty until then -->
@@ -68,7 +85,12 @@
               }
             </div>
 
-            @if (t.team_name || t.due_at) {
+            @if (t.person_name) {
+            <div class="text-base-content/60 flex min-w-0 items-center gap-1 text-xs">
+              <pc-icon name="user-circle" [size]="3" class="shrink-0"></pc-icon>
+              <span class="truncate">{{ t.person_name }}</span>
+            </div>
+            } @if (t.team_name || t.due_at) {
             <div class="text-base-content/60 text-xs">
               @if (t.team_name) {
               <span>{{ t.team_name }}</span>
@@ -140,7 +162,9 @@
           </div>
         </div>
         } @empty { @if (loaded()) {
-        <div class="text-base-content/40 flex flex-1 items-center justify-center text-xs">No tasks here</div>
+        <div class="text-base-content/40 flex flex-1 items-center justify-center text-xs">
+          {{ filters.active() ? 'No matching tasks' : 'No tasks here' }}
+        </div>
         } }
       </div>
     </div>

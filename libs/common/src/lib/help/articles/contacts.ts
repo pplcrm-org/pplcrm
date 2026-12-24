@@ -86,6 +86,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         items: [
           '**Household**: everyone at the same address.',
           '**Connections**: the people this person is linked to (referrals, relationships, and other ties), separate from who they live with. Adding or removing one appears in **Activity**.',
+          '**Tasks**: the tasks about this person, open ones first. The number on the tab counts the open ones. Select **New task** at the top of the profile to add one, and the check mark beside a task to finish or reopen it. See [Tasks: list and board](/help/tasks).',
           '**Emails**: messages exchanged with this person through the [Inbox](/inbox), followed by their newsletter engagement (opens, clicks, bounces).',
           '**Donations**: every gift on record, showing date, amount, method (card or manual, with a “· monthly” note for pledge-linked gifts), and what the donor was sent — the tax receipt number where one has been issued, otherwise the donation receipt that went out when the gift arrived. Click the chip to open the gift. An active monthly pledge also lights up a “Monthly donor” chip beside the name.',
           '**Volunteer**: their shift history and hours.',

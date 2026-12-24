@@ -340,6 +340,11 @@ export class TaskView {
     void this.updateFromControl(control, { team_id: control.value || null }, () => this.teamId());
   }
 
+  /** Take the task off the person's page. The person and the task both stay. */
+  protected async removePerson(): Promise<void> {
+    await this.update({ person_id: null });
+  }
+
   /** Rename via prompt dialog — the header owns the title, so there is no in-body name field. */
   protected async renameTask() {
     const id = this.recordId();

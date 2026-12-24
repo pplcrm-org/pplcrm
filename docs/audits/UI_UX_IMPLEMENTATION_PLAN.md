@@ -2,7 +2,7 @@
 
 Based on [UI_UX_AUDIT.md](UI_UX_AUDIT.md), 23 December 2026. Every `UX-nn` number refers to a finding there. Read the finding before starting its task: it holds the file references, evidence and acceptance check.
 
-**Status, 24 December 2026:** phases 1 and 2 are merged. Phase 3 is in pull request 115. Phase 4 has started with package 4.3.
+**Status, 24 December 2026:** phases 1 and 2 are merged. Phase 3 is in pull request 115. In phase 4, package 4.3 (tasks linked to people, with search) is built; 4.1, 4.2, 4.4 and 4.5 are open.
 
 ## How to use this plan
 
@@ -221,6 +221,7 @@ All packages are small and independent. This phase corrects the places where the
 - **Do this first:** `B/modules/tasks/controller.ts` (`addTask`, `updateTask`) checks only the assignee. Add the same check for `person_id`. Since migration `2026-12-19-g-workspace-scoped-foreign-keys.ts` the database refuses a person from another workspace, so what is missing is a clear message.
 - Show the person on task rows and the task page, and open tasks on the person page.
 - Search, assignee and priority filters shared by list and board. Bulk assign, complete and reschedule. Due date visible on phones.
+- **Found while building this, not repaired:** on a phone, "Log an interaction" on the person, household and company pages opens no window. The window is inside the header's "Actions" menu and disappears when the menu closes. Put the window in the page and leave only the button in the menu, as "New task" does (`E/tasks/ui/add-person-task.ts`).
 - **Test:** a person from another workspace is refused on create and update. A task created from a person appears in both places. A filter applies to both views.
 
 ### 4.4 Gifts from the person page (UX-06, UX-07, UX-19), M

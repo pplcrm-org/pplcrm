@@ -1,0 +1,100 @@
+@if (target(); as person) {
+<pc-modal-shell
+  [open]="true"
+  (closed)="close()"
+  title="New task"
+  icon="add-task"
+  boxClass="max-w-md"
+  [dismissible]="!saving()"
+  [hasUnsavedWork]="changed() && !saving()"
+>
+  <form
+    id="add-person-task-form"
+    class="flex flex-col gap-4 text-xs"
+    novalidate
+    (submit)="$event.preventDefault(); save()"
+  >
+    @if (person.name) {
+    <p class="text-base-content/60 -mt-2">This task will be linked to {{ person.name }}.</p>
+    }
+    <div class="flex flex-col gap-1.5">
+      <label for="person_task_name" class="text-base-content/90 font-semibold">Task name</label>
+      <input
+        id="person_task_name"
+        type="text"
+        class="input input-bordered input-sm w-full"
+        [formField]="form.name"
+        [class.input-error]="form.name().touched() && form.name().invalid()"
+      />
+      @if (form.name().touched()) { @for (error of form.name().errors(); track error) {
+      <p class="text-error">{{ error.message }}</p>
+      } }
+    </div>
+
+    <fieldset class="flex flex-col gap-1.5">
+      <legend class="text-base-content/90 mb-1.5 font-semibold">Due date</legend>
+      <div class="flex flex-wrap items-center gap-2">
+        @for (pick of picks; track pick.days) { @let date = dateIn(pick.days);
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-sm"
+          [class.btn-active]="payload().due_at === date"
+          [attr.aria-pressed]="payload().due_at === date"
+          (click)="pickDue(date)"
+        >
+          {{ pick.label }}
+        </button>
+        }
+        <input
+          type="date"
+          class="input input-bordered input-sm w-auto"
+          aria-label="Another due date"
+          [formField]="form.due_at"
+        />
+      </div>
+    </fieldset>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="flex flex-col gap-1.5">
+        <label for="person_task_assignee" class="text-base-content/90 font-semibold">Assigned to</label>
+        <select
+          id="person_task_assignee"
+          class="select select-bordered select-sm w-full"
+          [formField]="form.assigned_to"
+        >
+          <option value="">Unassigned</option>
+          @for (user of userOptions(); track user.id) {
+          <option [value]="user.id">{{ user.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="person_task_priority" class="text-base-content/90 font-semibold">Priority</label>
+        <select id="person_task_priority" class="select select-bordered select-sm w-full" [formField]="form.priority">
+          @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ priority | sentenceLabel }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-1.5">
+      <label for="person_task_details" class="text-base-content/90 font-semibold">Details (optional)</label>
+      <textarea
+        id="person_task_details"
+        rows="3"
+        class="textarea textarea-bordered w-full text-xs"
+        [formField]="form.details"
+      ></textarea>
+    </div>
+  </form>
+
+  <div pc-modal-footer class="flex gap-2">
+    <button type="submit" form="add-person-task-form" class="btn btn-primary btn-sm" [disabled]="saving()">
+      @if (saving()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Create task
+    </button>
+  </div>
+</pc-modal-shell>
+}

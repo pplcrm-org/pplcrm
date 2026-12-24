@@ -7,17 +7,17 @@ import type {
 } from '../../../../../../libs/common/src';
 
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
-import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 
 import { TasksRepo } from './repositories/tasks.repo';
+import type { TaskBulkRow } from './repositories/tasks.repo';
 import type { Selectable } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { QueryParams } from '../../lib/base.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
-import { assertAssigneeInTenant, findUserToNotify } from '../../lib/tenant-members';
+import { assertAssigneeInTenant, assertPersonInTenant, findUserToNotify } from '../../lib/tenant-members';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
@@ -26,12 +26,12 @@ import { LOCK_TIMEOUT, runAgainAfterCollision } from '../../lib/run-again';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
 import { TASK_STATUSES, TASK_STATUS_LABELS, calculateWorkingTimeMs } from '../../../../../../libs/common/src';
-import type { ReorderTasksType, TaskStatus } from '../../../../../../libs/common/src';
+import type { BulkUpdateTasksType, ReorderTasksType, TaskStatus } from '../../../../../../libs/common/src';
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
-import { html } from '../../lib/html-escape';
-import { taskEmailDetails } from './task-email-details';
+import { assignedTaskEmail, assignedTasksEmail } from './assigned-task-email';
+import type { AssignedTask } from './assigned-task-email';
 
 /**
  * The formats an imported due-date column may be written in, in plain words — quoted by the
@@ -141,6 +141,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     // The FK on tasks.assigned_to is not composite with tenant_id, so nothing else stops a
     // cross-tenant assignee being stored (see lib/tenant-members).
     await assertAssigneeInTenant(this.getRepo().db, auth.tenant_id, payload.assigned_to);
+    await assertPersonInTenant(this.getRepo().db, auth.tenant_id, payload.person_id);
 
     const row = {
       name: payload.name,
@@ -159,49 +160,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       updatedby_id: auth.user_id,
     } as OperationDataType<'tasks', 'insert'>;
     const task = await this.add(row);
-    // Assigning a task to yourself stays silent — you already know.
-    if (task && payload.assigned_to && String(payload.assigned_to) !== String(auth.user_id)) {
-      try {
-        const assignedTo = payload.assigned_to;
-        const assignee = await findUserToNotify(this.getRepo().db, auth.tenant_id, assignedTo);
-        if (assignee) {
-          if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
-            const notificationsRepo = new NotificationsRepo();
-            await notificationsRepo.pushNotification({
-              tenant_id: auth.tenant_id,
-              user_id: assignedTo,
-              title: 'Task Assigned',
-              message: `You have been assigned the task: "${payload.name}"`,
-              type: 'task',
-              link: `/tasks/${task.id}`,
-            });
-          }
-          if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
-            const details = taskEmailDetails(payload.details);
-            await this.mailService.sendMail({
-              to: assignee.email,
-              subject: `New task assigned: ${payload.name}`,
-              // Attributes the message to the workspace: the send gate checks it and a bounce
-              // can be traced back to it. Without it the gate let a suspended workspace send.
-              tenant_id: auth.tenant_id,
-              notificationSettingsLink: true,
-              text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${payload.name}".\n\nDetails:\n${details.text}\n\nView the task: ${env.appUrl}/tasks/${task.id}`,
-              html: html`<h2>New task assigned</h2>
-                <p>Hi ${assignee.first_name},</p>
-                <p>${auth.name} assigned you the task <strong>"${payload.name}"</strong>.</p>
-                <div class="panel">
-                  <p><strong>Details:</strong></p>
-                  <div>${details.html}</div>
-                </div>
-                <div class="btn-container">
-                  <a href="${env.appUrl}/tasks/${task.id}" class="btn">View task</a>
-                </div>`,
-            });
-          }
-        }
-      } catch (nErr) {
-        logger.error({ err: nErr }, 'Failed to process task assignment alert/notification');
-      }
+    if (task && payload.assigned_to) {
+      await this.notifyAssigned(auth, String(payload.assigned_to), [
+        { id: String(task.id), name: payload.name, details: payload.details },
+      ]);
     }
     return task;
   }
@@ -212,6 +174,17 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
 
   public async getArchivedTasks(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getRepo().getAllArchivedWithCount(auth.tenant_id, options as QueryParams<'tasks'>);
+  }
+
+  /** One task, with the name of the person it is about. */
+  public async getTask(input: { tenant_id: string; id: string }) {
+    const task = await this.getOneById(input);
+    if (!task) return task;
+    const person_id = (task as Selectable<Models['tasks']>).person_id;
+    const person_name = person_id
+      ? await this.getRepo().findPersonName({ tenant_id: input.tenant_id, person_id: String(person_id) })
+      : null;
+    return { ...task, person_name };
   }
 
   /** Working-hours SLA config for this tenant, with the same fallbacks used tenant-wide. */
@@ -264,61 +237,132 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
 
   public async updateTask(id: string, row: UpdateTaskType, auth: IAuthKeyPayload) {
     await assertAssigneeInTenant(this.getRepo().db, auth.tenant_id, row.assigned_to);
+    await assertPersonInTenant(this.getRepo().db, auth.tenant_id, row.person_id);
 
     const existingTask = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as
       Selectable<Models['tasks']> | undefined;
     const rowWithUpdatedBy = { ...row, updatedby_id: auth.user_id } as OperationDataType<'tasks', 'update'>;
     const updated = await this.update({ tenant_id: auth.tenant_id, id, row: rowWithUpdatedBy });
 
-    if (
-      updated &&
-      row.assigned_to &&
-      row.assigned_to !== existingTask?.assigned_to &&
-      // Assigning a task to yourself stays silent — you already know.
-      String(row.assigned_to) !== String(auth.user_id)
-    ) {
-      try {
-        const assignedTo = row.assigned_to;
-        const assignee = await findUserToNotify(this.getRepo().db, auth.tenant_id, assignedTo);
-        if (assignee) {
-          if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
-            const notificationsRepo = new NotificationsRepo();
-            await notificationsRepo.pushNotification({
-              tenant_id: auth.tenant_id,
-              user_id: assignedTo,
-              title: 'Task Assigned',
-              message: `You have been assigned the task: "${updated.name}"`,
-              type: 'task',
-              link: `/tasks/${id}`,
-            });
-          }
-          if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
-            const details = taskEmailDetails(updated.details);
-            await this.mailService.sendMail({
-              to: assignee.email,
-              subject: `New task assigned: ${updated.name}`,
-              // See addTask: the send gate and bounce attribution both need the workspace.
-              tenant_id: auth.tenant_id,
-              notificationSettingsLink: true,
-              text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${updated.name}".\n\nDetails:\n${details.text}\n\nView the task: ${env.appUrl}/tasks/${id}`,
-              html: html`<h2>New task assigned</h2>
-                <p>Hi ${assignee.first_name},</p>
-                <p>${auth.name} assigned you the task <strong>"${updated.name}"</strong>.</p>
-                <div class="panel">
-                  <p><strong>Details:</strong></p>
-                  <div>${details.html}</div>
-                </div>
-                <div class="btn-container">
-                  <a href="${env.appUrl}/tasks/${id}" class="btn">View task</a>
-                </div>`,
-            });
-          }
-        }
-      } catch (nErr) {
-        logger.error({ err: nErr }, 'Failed to process task assignment alert/notification');
-      }
+    if (updated && row.assigned_to && row.assigned_to !== existingTask?.assigned_to) {
+      await this.notifyAssigned(auth, String(row.assigned_to), [
+        { id, name: String(updated.name), details: updated.details },
+      ]);
     }
     return updated;
+  }
+
+  /**
+   * Makes one change to several tasks, all or none. Tasks that somebody else archived or deleted since
+   * the sender's page loaded are left alone, so `updated` can be lower than the number of ids sent.
+   */
+  public async updateTasks(input: BulkUpdateTasksType, auth: IAuthKeyPayload): Promise<{ updated: number }> {
+    const { assigned_to, due_at, status } = input.data;
+    const repo = this.getRepo();
+    await assertAssigneeInTenant(repo.db, auth.tenant_id, assigned_to);
+    const assignee = assigned_to ? await repo.findUserName({ tenant_id: auth.tenant_id, id: assigned_to }) : null;
+
+    const { found, changed } = await repo.transaction().execute(async (trx) => {
+      const tasks = await repo.findForBulkUpdate({ tenant_id: auth.tenant_id, ids: [...new Set(input.ids)] }, trx);
+      const changesOf = (task: TaskBulkRow): Record<string, { from: unknown; to: unknown }> => ({
+        ...(status !== undefined && task.status !== status && { status: { from: task.status, to: status } }),
+        ...(assigned_to !== undefined &&
+          (task.assigned_to ?? null) !== assigned_to && {
+            assigned_to: { from: task.assigned_to, to: assigned_to },
+          }),
+        ...(due_at !== undefined &&
+          (task.due_at?.getTime() ?? null) !== (due_at?.getTime() ?? null) && {
+            due_at: { from: task.due_at, to: due_at },
+          }),
+      });
+      const toChange = tasks
+        .map((task) => ({ task, changes: changesOf(task) }))
+        .filter(({ changes }) => Object.keys(changes).length > 0);
+      if (toChange.length === 0) return { found: tasks.length, changed: [] };
+
+      const row = {
+        ...(status !== undefined && { status }),
+        ...(assigned_to !== undefined && { assigned_to }),
+        ...(due_at !== undefined && { due_at }),
+        updatedby_id: auth.user_id,
+      } as OperationDataType<'tasks', 'update'>;
+      const ids = toChange.map(({ task }) => String(task.id));
+      await repo.updateTasks({ tenant_id: auth.tenant_id, ids, row }, trx);
+
+      // One history entry for each task, worded as a change on the task's own page is (BaseController.update).
+      await this.userActivity.addManyChunked(
+        {
+          rows: toChange.map(
+            ({ task, changes }) =>
+              ({
+                tenant_id: auth.tenant_id,
+                user_id: auth.user_id,
+                activity: !changes['assigned_to'] ? 'update' : assigned_to ? 'assign' : 'unassign',
+                entity: 'tasks',
+                entity_id: String(task.id),
+                quantity: 1,
+                metadata: {
+                  id: String(task.id),
+                  changes,
+                  entity_label: task.name,
+                  task_name: task.name,
+                  ...(changes['due_at'] && { action: 'change_due_date', due_at }),
+                  ...(changes['assigned_to'] && assignee && { assigned_to_name: assignee }),
+                },
+                createdby_id: auth.user_id,
+                updatedby_id: auth.user_id,
+              }) as OperationDataType<'user_activity', 'insert'>,
+          ),
+        },
+        trx,
+      );
+      return { found: tasks.length, changed: toChange };
+    });
+
+    const newlyAssigned = changed.filter(({ changes }) => changes['assigned_to']).map(({ task }) => task);
+    if (assigned_to && newlyAssigned.length > 0) await this.notifyAssigned(auth, assigned_to, newlyAssigned);
+    return { updated: found };
+  }
+
+  /**
+   * Tells a user that tasks were assigned to them: one in-app notice and one email, however many tasks
+   * it was. A failure is only logged, because the tasks are already saved.
+   */
+  private async notifyAssigned(auth: IAuthKeyPayload, assignedTo: string, tasks: AssignedTask[]): Promise<void> {
+    const [task] = tasks;
+    // Assigning a task to yourself stays silent: you already know.
+    if (!task || assignedTo === String(auth.user_id)) return;
+    try {
+      const assignee = await findUserToNotify(this.getRepo().db, auth.tenant_id, assignedTo);
+      if (!assignee) return;
+      const one = tasks.length === 1;
+      const link = one ? `/tasks/${task.id}` : '/tasks';
+      if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
+        await new NotificationsRepo().pushNotification({
+          tenant_id: auth.tenant_id,
+          user_id: assignedTo,
+          title: one ? 'Task Assigned' : 'Tasks Assigned',
+          message: one
+            ? `You have been assigned the task: "${task.name}"`
+            : `You have been assigned ${tasks.length} tasks`,
+          type: 'task',
+          link,
+        });
+      }
+      if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
+        const email = one ? assignedTaskEmail(auth, assignee, task) : assignedTasksEmail(auth, assignee, tasks);
+        await this.mailService.sendMail({
+          to: assignee.email,
+          // Attributes the message to the workspace: the send gate checks it and a bounce
+          // can be traced back to it. Without it the gate let a suspended workspace send.
+          tenant_id: auth.tenant_id,
+          notificationSettingsLink: true,
+          ...email,
+        });
+      }
+    } catch (nErr) {
+      logger.error({ err: nErr }, 'Failed to process task assignment alert/notification');
+    }
   }
 
   /**

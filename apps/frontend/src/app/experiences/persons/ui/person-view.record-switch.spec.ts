@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
+import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,6 +135,7 @@ describe('PersonView when the record changes', () => {
           useValue: { getSignStatus: vi.fn().mockResolvedValue({ request: null }) },
         },
         { provide: AuthService, useValue: { getUserSignal: () => signal(null) } },
+        { provide: TasksService, useValue: { getForPerson: vi.fn().mockResolvedValue({ rows: [], count: 0 }) } },
       ],
     }).compileComponents();
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true) as unknown as typeof navigate;

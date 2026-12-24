@@ -1,5 +1,6 @@
 import {
   AddTaskObj,
+  BulkUpdateTasksObj,
   ReorderSubtasksObj,
   ReorderTasksObj,
   TasksImportMappingObj,
@@ -67,10 +68,11 @@ export const TasksRouter = router({
     .mutation(({ input, ctx }) => tasks.exportCsv({ tenant_id: ctx.auth.tenant_id, ...(input ?? {}) }, ctx.auth)),
   getById: authProcedure
     .input(idSchema)
-    .query(({ input, ctx }) => tasks.getOneById({ tenant_id: ctx.auth.tenant_id, id: input })),
+    .query(({ input, ctx }) => tasks.getTask({ tenant_id: ctx.auth.tenant_id, id: input })),
   update: authProcedure
     .input(z.object({ id: idSchema, data: UpdateTaskObj }))
     .mutation(({ input, ctx }) => tasks.updateTask(input.id, input.data, ctx.auth)),
+  updateMany: authProcedure.input(BulkUpdateTasksObj).mutation(({ input, ctx }) => tasks.updateTasks(input, ctx.auth)),
   reorder: authProcedure.input(ReorderTasksObj).mutation(({ input, ctx }) => tasks.reorderTasks(ctx.auth, input)),
   reorderSubtasks: authProcedure
     .input(ReorderSubtasksObj)

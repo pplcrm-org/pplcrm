@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { TagsService } from '@experiences/tags/services/tags-service';
@@ -103,6 +104,7 @@ describe('PersonView donation amount to cents', () => {
           useValue: { getSignStatus: vi.fn().mockResolvedValue({ request: null, open_in_other_campaign: null }) },
         },
         { provide: AuthService, useValue: { getUserSignal: () => signal(null) } },
+        { provide: TasksService, useValue: { getForPerson: vi.fn().mockResolvedValue({ rows: [], count: 0 }) } },
       ],
     }).compileComponents();
 

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -18,7 +18,6 @@ describe('TasksList', () => {
   let component: TasksList;
   let fixture: ComponentFixture<TasksList>;
   let mockTasksSvc: any;
-  let mockRouter: any;
   let mockAuth: any;
   let mockUserService: any;
   let mockSettingsSvc: any;
@@ -34,6 +33,8 @@ describe('TasksList', () => {
       due_at: '2020-01-01T00:00:00.000Z', // deliberately in the past -> overdue bucket
       created_at: '2026-07-01T00:00:00.000Z',
       details: null,
+      person_id: '44',
+      person_name: 'Jo Park',
     },
     {
       id: 't2',
@@ -63,11 +64,11 @@ describe('TasksList', () => {
       getAll: vi.fn().mockResolvedValue({ rows, count: rows.length }),
       getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 2, slaBreaches: 0, assignedToMe: 1, unassigned: 1 }),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ updated: 2 }),
       triggerRefresh: vi.fn(),
       refreshCount: signal(0),
       import: vi.fn(),
     };
-    mockRouter = { navigate: vi.fn() };
     mockAuth = { getUser: vi.fn().mockReturnValue({ id: 'u1' }) };
     mockUserService = { getUsers: vi.fn().mockResolvedValue([{ id: 'u1', first_name: 'Amira', last_name: 'Hassan' }]) };
     mockSettingsSvc = {
@@ -81,7 +82,7 @@ describe('TasksList', () => {
       providers: [
         { provide: TasksService, useValue: mockTasksSvc },
         { provide: CAN_WRITE, useValue: canWrite },
-        { provide: Router, useValue: mockRouter },
+        provideRouter([]),
         { provide: AuthService, useValue: mockAuth },
         { provide: UserService, useValue: mockUserService },
         { provide: SettingsService, useValue: mockSettingsSvc },
@@ -95,6 +96,13 @@ describe('TasksList', () => {
 
   const runInit = async (): Promise<void> => {
     fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  /** Lets the requests and address changes just started finish, and draws the page. */
+  const settle = async (): Promise<void> => {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
   };
 
@@ -235,6 +243,167 @@ describe('TasksList', () => {
     expect(mockTasksSvc.update).toHaveBeenCalledWith('t2', { assigned_to: 'u1' });
     expect(component['tasks']().find((t) => t.id === 't2')?.assigned_to).toBe('u1');
     expect(mockAlerts.showSuccess).toHaveBeenCalled();
+  });
+
+  it('names the person a task is about, as a link to them', async () => {
+    await runInit();
+    await settle();
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a[href="/people/44"]');
+    expect(link?.textContent?.trim()).toBe('Jo Park');
+    expect(mockTasksSvc.getAll.mock.calls[0][0].columns).toEqual(expect.arrayContaining(['person_id', 'person_name']));
+  });
+
+  describe('filters', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const lastOptions = (): any => mockTasksSvc.getAll.mock.calls.at(-1)[0];
+
+    const type = (text: string): HTMLInputElement => {
+      const box = page().querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')!;
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      return box;
+    };
+
+    const choose = async (label: string, value: string): Promise<void> => {
+      const select = page().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle();
+    };
+
+    it('asks the server for the tasks that match, and puts the filters in the address', async () => {
+      await runInit();
+      await settle();
+      expect(lastOptions()).toMatchObject({ filterModel: {} });
+
+      type('  signs ').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await settle();
+      expect(lastOptions()).toMatchObject({ searchStr: 'signs', filterModel: {} });
+
+      await choose('Assignee', 'unassigned');
+      await choose('Priority', 'high');
+      expect(lastOptions()).toMatchObject({
+        searchStr: 'signs',
+        filterModel: { assigned_to: { value: 'unassigned' }, priority: { value: 'high' } },
+        limit: 1000,
+      });
+      expect(mockTasksSvc.getAll).toHaveBeenCalledTimes(4);
+      expect(TestBed.inject(Router).url).toBe('/?q=signs&assignee=unassigned&priority=high');
+    });
+
+    it('searches after a pause in typing, and keeps a space typed at the end', async () => {
+      await runInit();
+      await settle();
+      const box = type('call ');
+      expect(mockTasksSvc.getAll).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(mockTasksSvc.getAll).toHaveBeenCalledTimes(2));
+      await settle();
+      expect(lastOptions().searchStr).toBe('call');
+      expect(box.value).toBe('call ');
+    });
+
+    it('says that nothing matches, and offers to clear the filters', async () => {
+      await runInit();
+      await settle();
+      mockTasksSvc.getAll.mockResolvedValue({ rows: [], count: 0 });
+      await choose('Priority', 'urgent');
+      expect(page().textContent).toContain('No tasks match your filters');
+      expect(page().textContent).toContain('0 tasks match your filters');
+      expect(page().textContent).not.toContain('No tasks yet');
+
+      mockTasksSvc.getAll.mockResolvedValue({ rows, count: 3 });
+      [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Clear filters')!.click();
+      await settle();
+      expect(page().textContent).toContain('Call donor');
+      expect(TestBed.inject(Router).url).toBe('/');
+    });
+  });
+
+  describe('a change to several tasks', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const bar = (): HTMLElement | null => page().querySelector('pc-task-bulk-bar');
+    const tick = async (label: string): Promise<void> => {
+      page().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.click();
+      await settle();
+    };
+    const press = async (text: string): Promise<void> => {
+      [...bar()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click();
+      await settle();
+    };
+
+    it('assigns the ticked tasks, says so, and reads the list again', async () => {
+      await runInit();
+      await settle();
+      expect(bar()).toBeNull();
+      await tick('Select Call donor');
+      await tick('Select Print signs');
+      expect(bar()?.textContent).toContain('2 selected');
+
+      const select = bar()!.querySelector<HTMLSelectElement>('select')!;
+      select.value = 'u1';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+
+      expect(mockTasksSvc.updateMany).toHaveBeenCalledExactlyOnceWith(['t1', 't2'], { assigned_to: 'u1' });
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Assigned 2 tasks to Amira Hassan');
+      expect(mockTasksSvc.getAll).toHaveBeenCalledTimes(2);
+      expect(component['isFlashed']('t1')).toBe(true);
+      expect(bar()).toBeNull();
+    });
+
+    it('sets and removes the due date as a calendar date', async () => {
+      await runInit();
+      await settle();
+      await tick('Select Print signs');
+      const date = bar()!.querySelector<HTMLInputElement>('input[type=date]')!;
+      date.value = '2027-03-09';
+      date.dispatchEvent(new Event('change'));
+      await settle();
+      expect(mockTasksSvc.updateMany).toHaveBeenLastCalledWith(['t2'], {
+        due_at: new Date('2027-03-09T00:00:00.000Z'),
+      });
+
+      await tick('Select Print signs');
+      await press('Remove due date');
+      expect(mockTasksSvc.updateMany).toHaveBeenLastCalledWith(['t2'], { due_at: null });
+    });
+
+    it('selects a whole group, and leaves out ticked tasks that are not on screen', async () => {
+      await runInit();
+      await settle();
+      await tick('Select all tasks in Done');
+      await tick('Select Print signs');
+      expect(bar()?.textContent).toContain('2 selected');
+
+      component['setTab']('unassigned');
+      await settle();
+      expect(bar()?.textContent).toContain('1 selected');
+      mockTasksSvc.updateMany.mockResolvedValue({ updated: 1 });
+      await press('Mark as done');
+      expect(mockTasksSvc.updateMany).toHaveBeenCalledExactlyOnceWith(['t2'], { status: 'done' });
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Marked 1 task as done');
+    });
+
+    it('says when some of the tasks were gone', async () => {
+      await runInit();
+      await settle();
+      await tick('Select Call donor');
+      await tick('Select Print signs');
+      mockTasksSvc.updateMany.mockResolvedValue({ updated: 1 });
+      await press('Mark as done');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Marked 1 task as done. 1 had been deleted or archived.');
+    });
+
+    it('keeps the selection when the change was not saved', async () => {
+      await runInit();
+      await settle();
+      await tick('Select Print signs');
+      mockTasksSvc.updateMany.mockRejectedValue(new Error('offline'));
+      await press('Mark as done');
+      expect(mockAlerts.showError).toHaveBeenCalledTimes(1);
+      expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+      expect(bar()?.textContent).toContain('1 selected');
+    });
   });
 
   it('shows a Viewer the tasks without a control that changes something', async () => {

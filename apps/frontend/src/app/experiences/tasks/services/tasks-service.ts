@@ -3,6 +3,8 @@ import {
   AddTaskType,
   ExportCsvInputType,
   ExportCsvResponseType,
+  BulkUpdateTasksType,
+  TASK_OPEN_FIRST_SORT,
   TaskBoardStatus,
   UpdateTaskType,
   getAllOptionsType,
@@ -13,6 +15,9 @@ import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 /** For the changes to a task: every page that makes one shows the failure itself. */
 const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
+/** The most tasks a person's page lists. */
+const PERSON_TASKS_LIMIT = 200;
 
 @Service()
 export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
@@ -76,12 +81,31 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return this.api.tasks.getById.query(id, { context: { skipErrorHandler: true } });
   }
 
+  /** The tasks about one person, open ones first and then by due date. Archived tasks are left out. */
+  public getForPerson(personId: string) {
+    return this.getAll({
+      limit: PERSON_TASKS_LIMIT,
+      columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at'],
+      filterModel: { person_id: { value: personId } },
+      sortModel: [
+        { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+        { colId: 'due_at', sort: 'asc' },
+        { colId: 'created_at', sort: 'desc' },
+      ],
+    });
+  }
+
   public async getTags(_id: string) {
     return [];
   }
 
   public update(id: string, data: UpdateTaskType) {
     return this.api.tasks.update.mutate({ id, data }, CALLER_SHOWS_FAILURE);
+  }
+
+  /** Make one change to several tasks. `updated` leaves out those that were archived or deleted meanwhile. */
+  public updateMany(ids: string[], data: BulkUpdateTasksType['data']): Promise<{ updated: number }> {
+    return this.api.tasks.updateMany.mutate({ ids, data }, CALLER_SHOWS_FAILURE);
   }
 
   /**

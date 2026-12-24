@@ -29,6 +29,16 @@ export const taskArchiveCondition = (archived: boolean): RawBuilder<boolean> =>
 /** What the board reorder reads about each card: enough to verify ownership and see a status change. */
 export type TaskReorderRow = Pick<Selectable<Models['tasks']>, 'id' | 'status' | 'name'>;
 
+/** What a change to several tasks reads about each one: the values it may replace, and what a notice says. */
+export type TaskBulkRow = Pick<
+  Selectable<Models['tasks']>,
+  'id' | 'name' | 'details' | 'status' | 'assigned_to' | 'due_at'
+>;
+
+/** How the person a task is about is named: their full name, else their email address, else NULL. */
+const personLabelSql = (alias: string): RawBuilder<string | null> =>
+  sql<string | null>`COALESCE(NULLIF(${fullNameSql(alias)}, ''), ${sql.ref(`${alias}.email`)})`;
+
 /** The stored progress of one import: its resume offset, its counters and the reasons recorded so far. */
 export type TaskImportProgress = Pick<
   Selectable<Models['data_imports']>,
@@ -130,8 +140,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
     const rest = {
       ...(options || {}),
-      // team_name is a joined column (teams.name), not a real tasks column; select() below adds it.
-      columns: options?.columns?.filter((c) => String(c) !== 'team_name'),
+      // team_name and person_name are joined columns, not real tasks columns; select() below adds them.
+      columns: options?.columns?.filter((c) => !['team_name', 'person_name'].includes(String(c))),
       sortModel: openFirst
         ? undefined
         : options?.sortModel?.filter((s) => s.colId !== 'priority' && s.colId !== 'assigned_to'),
@@ -209,13 +219,19 @@ export class TasksRepo extends BaseRepository<'tasks'> {
         })
         .$if(!!filterModel?.['team_id']?.value, (q) =>
           q.where('tasks.team_id', '=', filterModel['team_id']?.value as string),
+        )
+        .$if(!!filterModel?.['person_id']?.value, (q) =>
+          q.where('tasks.person_id', '=', String(filterModel['person_id']?.value)),
         );
 
     return applyGridFilters(this.getSelectWithColumns(rest, trx))
       .$if(joinAssign, (qb) => qb.leftJoin('authusers as au_assign', 'au_assign.id', 'tasks.assigned_to'))
       .$if(joinCreator, (qb) => qb.leftJoin('authusers as au_created', 'au_created.id', 'tasks.createdby_id'))
       .leftJoin('teams', 'teams.id', 'tasks.team_id')
-      .select('teams.name as team_name')
+      .leftJoin('persons as task_person', (join) =>
+        join.onRef('task_person.id', '=', 'tasks.person_id').onRef('task_person.tenant_id', '=', 'tasks.tenant_id'),
+      )
+      .select(['teams.name as team_name', personLabelSql('task_person').as('person_name')])
       .where('tasks.tenant_id', '=', tenant_id)
       .where(taskArchiveCondition(isArchived))
       .$if(!!text, (qb) =>
@@ -226,6 +242,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
             LOWER(COALESCE(tasks.status, '')) LIKE ${text} OR
             LOWER(COALESCE(tasks.priority, '')) LIKE ${text} OR
             LOWER(COALESCE(teams.name, '')) LIKE ${text} OR
+            LOWER(COALESCE(${personLabelSql('task_person')}, '')) LIKE ${text} OR
             LOWER(COALESCE(au_assign.first_name, '')) LIKE ${text} OR
             LOWER(COALESCE(au_assign.last_name, '')) LIKE ${text} OR
             LOWER(${fullNameSql('au_assign')}) LIKE ${text} OR
@@ -311,6 +328,56 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .where('tenant_id', '=', input.tenant_id)
       .where('file_id', '=', input.import_id)
       .executeTakeFirst();
+  }
+
+  /** The name of the person a task is about, as the task list shows it. */
+  public async findPersonName(input: { tenant_id: string; person_id: string }): Promise<string | null> {
+    const person = await this.db
+      .selectFrom('persons')
+      .select(personLabelSql('persons').as('person_name'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.person_id)
+      .executeTakeFirst();
+    return person?.person_name ?? null;
+  }
+
+  /** A workspace user's full name, for the history of the tasks given to them. */
+  public async findUserName(input: { tenant_id: string; id: string }): Promise<string | null> {
+    const user = await this.db
+      .selectFrom('authusers')
+      .select(fullNameSql('authusers').as('name'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+    return user?.name || null;
+  }
+
+  /** The listed tasks that are still in use, locked until the change to them is saved. */
+  public findForBulkUpdate(
+    input: { tenant_id: string; ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<TaskBulkRow[]> {
+    return trx
+      .selectFrom('tasks')
+      .select(['id', 'name', 'details', 'status', 'assigned_to', 'due_at'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .where(taskArchiveCondition(false))
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+  }
+
+  /** Give every listed task the same values, inside the caller's transaction. */
+  public async updateTasks(
+    input: { tenant_id: string; ids: string[]; row: OperationDataType<'tasks', 'update'> },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await this.getUpdate(trx)
+      .set(input.row)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
   }
 
   /** The listed tasks that belong to the tenant, read inside the reorder's transaction. */

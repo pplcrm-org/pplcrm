@@ -45,12 +45,29 @@
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (person()) {
+  <button
+    *pcCanWrite
+    pc-actions-prefix
+    type="button"
+    class="btn btn-outline btn-primary btn-sm flex-nowrap gap-1.5 whitespace-nowrap"
+    (click)="newTask()"
+  >
+    <pc-icon name="add-task" [size]="4"></pc-icon>
+    New task
+  </button>
+  } @if (person()) {
   <!-- Two-column record layout on large screens. Left two thirds: Contact + Tags, the Giving band
        for donors, then the tabs workspace. Right third: the tall Campaign-standing card, spanning
        both rows and pinned to the top. grid-rows-[auto_1fr] gives any extra height from the tall
        card to the tabs row, so no gap opens between the summary cards and the tabs. The tabs sit directly under the summary cards instead of
        below the tall card, so they are visible without scrolling. On narrow screens the DOM order
        (summary, standing, tabs) is the reading order. -->
+  <pc-add-person-task
+    [personId]="person().id"
+    [personName]="fullName()"
+    [users]="usersById()"
+    (added)="onTaskAdded($event)"
+  ></pc-add-person-task>
   <div class="flex flex-col gap-6">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
       <div class="flex flex-col gap-6 lg:col-span-2">
@@ -252,6 +269,14 @@
             <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
               <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="person().id"></pc-record-activities>
             </div>
+          </pc-tab-panel>
+
+          <pc-tab-panel id="tasks" [activeTab]="activeTab()">
+            @if (sectionsLoading()) {
+            <div class="skeleton h-24 w-full"></div>
+            } @else {
+            <pc-person-tasks [tasks]="personTasks()" [users]="usersById()" (changed)="reloadTasks()"></pc-person-tasks>
+            }
           </pc-tab-panel>
 
           <pc-tab-panel id="emails" [activeTab]="activeTab()">

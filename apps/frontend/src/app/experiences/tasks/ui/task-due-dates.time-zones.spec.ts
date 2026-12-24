@@ -1,7 +1,8 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
@@ -88,6 +89,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
         {
           provide: ActivatedRoute,
           useValue: {
+            queryParamMap: of(convertToParamMap({})),
             snapshot: { data: { mode: 'edit' }, pathFromRoot: [], paramMap, queryParamMap: { get: () => null } },
           },
         },
@@ -182,7 +184,8 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
     const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('span.tabular-nums'))
       .map((span) => String(span.textContent).trim())
       .filter((text) => text.startsWith('Due '));
-    expect(labels).toEqual([label]);
+    // Twice in the page: under the task's name on a phone, in its own column on a wider screen.
+    expect(labels).toEqual([label, label]);
   });
 
   it('the board shows the stored calendar date', async () => {

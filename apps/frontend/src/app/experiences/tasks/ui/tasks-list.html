@@ -5,6 +5,8 @@
       <h2 class="sr-only">Tasks</h2>
       @if (countSentence()) {
       <p class="text-base-content/60 text-xs tabular-nums">{{ countSentence() }}</p>
+      } @if (matchSentence()) {
+      <p class="text-base-content/60 text-xs tabular-nums" aria-live="polite">{{ matchSentence() }}</p>
       } @if (serverTotal() > tasks().length) {
       <!-- The load is capped; without this line the list read as complete while tasks were missing. -->
       <p class="text-warning text-xs tabular-nums">
@@ -32,7 +34,19 @@
   <!-- Tabs with counts (the standard pill tab bar) -->
   <pc-tab-bar [tabs]="tabs()" [activeTab]="tab()" (activeTabChange)="setTab($event)" />
 
-  @if (!loaded()) {
+  <pc-task-filter-bar [filters]="filters" [users]="usersById()" />
+
+  @if (selectedShown().length) {
+  <pc-task-bulk-bar
+    *pcCanWrite
+    class="sticky top-2 z-10"
+    [count]="selectedShown().length"
+    [users]="usersById()"
+    [saving]="bulkSaving()"
+    (changed)="applyBulk($event)"
+    (cleared)="clearSelection()"
+  />
+  } @if (!loaded()) {
   <!-- First-load skeleton previewing a task group (design §4: skeleton for first paint) -->
   <div class="flex flex-col gap-5">
     <div class="flex flex-col gap-1">
@@ -41,6 +55,14 @@
       <div class="skeleton h-11 w-full"></div>
       }
     </div>
+  </div>
+  } @else if (!filtered().length && filters.active()) {
+  <div class="flex flex-col items-center gap-3 py-16 text-center" [class.opacity-60]="loading()">
+    <pc-icon name="funnel" [size]="8" class="opacity-30"></pc-icon>
+    <span class="text-base font-medium">
+      {{ tasks().length ? 'No tasks in this tab match your filters' : 'No tasks match your filters' }}
+    </span>
+    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="filters.clear()">Clear filters</button>
   </div>
   } @else if (!filtered().length) {
   <div class="flex flex-col items-center gap-3 py-16 text-center">
@@ -60,10 +82,19 @@
     </button>
   </div>
   } @else {
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-5 transition-opacity" [class.opacity-60]="loading()">
     @for (group of groups(); track group.key) {
     <div class="flex flex-col gap-1">
-      <div class="flex items-center gap-2 px-1">
+      <div class="flex items-center gap-2 px-4">
+        <input
+          *pcCanWrite
+          type="checkbox"
+          class="checkbox checkbox-xs checkbox-primary rounded-sm"
+          [attr.aria-label]="'Select all tasks in ' + group.meta.label"
+          [checked]="allSelected(group.rows)"
+          [indeterminate]="someSelected(group.rows)"
+          (change)="toggleGroup(group.rows)"
+        />
         <span
           class="pc-eyebrow"
           [class.text-error]="group.meta.tone === 'error'"
@@ -83,6 +114,14 @@
           class="hover:bg-base-300/40 flex items-center gap-3 px-4 py-3 text-xs first:rounded-t-xl last:rounded-b-xl"
           [class.animate-saved-flash]="isFlashed(t.id)"
         >
+          <input
+            *pcCanWrite
+            type="checkbox"
+            class="checkbox checkbox-xs checkbox-primary rounded-sm shrink-0"
+            [attr.aria-label]="'Select ' + t.name"
+            [checked]="isSelected(t.id)"
+            (change)="toggleSelected(t.id)"
+          />
           <span
             *pcReadOnly
             class="flex h-6 w-6 shrink-0 items-center justify-center"
@@ -104,18 +143,36 @@
             <pc-icon name="check-circle" [size]="4" class="text-neutral-content/50"></pc-icon>
           </button>
 
-          <button type="button" class="min-w-0 flex-1 cursor-pointer text-left" (click)="openTask(t)">
-            <span
-              class="block truncate text-xs font-medium"
-              [class.line-through]="t.status === 'done'"
-              [class.opacity-50]="t.status === 'done'"
-            >
-              {{ t.name }}
-            </span>
-            @if (reason) {
-            <span class="text-base-content/50 mt-0.5 block truncate text-xs">{{ reason }}</span>
+          <div class="min-w-0 flex-1">
+            <button type="button" class="block w-full cursor-pointer text-left" (click)="openTask(t)">
+              <span
+                class="line-clamp-2 text-xs font-medium break-words sm:line-clamp-1"
+                [class.line-through]="t.status === 'done'"
+                [class.opacity-50]="t.status === 'done'"
+              >
+                {{ t.name }}
+              </span>
+              @if (reason) {
+              <span class="text-base-content/50 mt-0.5 block truncate text-xs">{{ reason }}</span>
+              }
+            </button>
+            @if (t.person_id || t.due_at) {
+            <!-- The due date has its own column from the sm width up. -->
+            <div class="text-base-content/60 mt-0.5 flex items-center gap-2 text-xs" [class.sm:hidden]="!t.person_id">
+              @if (t.person_id) {
+              <a
+                class="text-primary flex min-w-0 items-center gap-1 hover:underline"
+                [routerLink]="['/people', t.person_id]"
+              >
+                <pc-icon name="user-circle" [size]="3" class="shrink-0"></pc-icon>
+                <span class="truncate">{{ t.person_name || 'Unnamed person' }}</span>
+              </a>
+              } @if (t.due_at) {
+              <span class="shrink-0 tabular-nums sm:hidden">{{ dueLabel(t.due_at) }}</span>
+              }
+            </div>
             }
-          </button>
+          </div>
 
           @if (t.priority) {
           <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)"
@@ -131,7 +188,7 @@
           </span>
           } @if (t.due_at) {
           <span class="text-base-content/60 hidden shrink-0 text-xs tabular-nums sm:inline"
-            >{{ dateLabel(t.due_at) }}</span
+            >{{ dueLabel(t.due_at) }}</span
           >
           } @if (t.assigned_to) {
           <span

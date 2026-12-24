@@ -51,6 +51,30 @@ export async function assertAssigneeInTenant(
 }
 
 /**
+ * Reject a `person_id` that is not a contact of this workspace, before it is written. The database
+ * refuses it too (its foreign key includes the workspace), but with an error nobody can act on.
+ * No person at all is allowed.
+ */
+export async function assertPersonInTenant(
+  db: Kysely<Models>,
+  tenantId: string,
+  personId: string | null | undefined,
+): Promise<void> {
+  if (personId == null || personId === '') return;
+
+  const person = await db
+    .selectFrom('persons')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', personId)
+    .executeTakeFirst();
+
+  if (!person) {
+    throw new BadRequestError('That person is not in this workspace. They may have been deleted or merged.');
+  }
+}
+
+/**
  * Load one user's notification details (address, first name, preferences), scoped to the tenant.
  * Used for every staff notice: "you were assigned X", "your export/import/statements are ready".
  * Returns undefined when the user is not a member, or is deactivated or deleted (their access is

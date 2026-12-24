@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nameSchema, notesSchema, idSchema, optionalIdSchema } from './core.schema';
+import { MAX_BULK_IDS, nameSchema, notesSchema, idSchema, optionalIdSchema } from './core.schema';
 
 /**
  * Canonical task status vocabulary (spec §4). This is the single source of truth —
@@ -93,6 +93,20 @@ export const UpdateTaskObj = z.object({
   person_id: optionalIdSchema,
 });
 
+/** One change made to every selected task: a new assignee, a new due date or a new status. */
+export const BulkUpdateTasksObj = z.object({
+  ids: z.array(idSchema).min(1, 'Select at least one task').max(MAX_BULK_IDS, 'Too many tasks selected'),
+  data: z
+    .object({
+      assigned_to: optionalIdSchema,
+      due_at: removableDate,
+      status: z.enum(TASK_BOARD_STATUSES).optional(),
+    })
+    .refine((data) => Object.values(data).some((value) => value !== undefined), {
+      message: 'Choose what to change',
+    }),
+});
+
 /**
  * Board drag-and-drop persistence (spec §4). One drop touches one or two board
  * columns: dragging within a column re-seats that single column; dragging across
@@ -138,5 +152,6 @@ export const ReorderSubtasksObj = z.object({
   ids: z.array(idSchema).min(1, 'At least one subtask is required').max(1000, 'Too many subtasks'),
 });
 
+export type BulkUpdateTasksType = z.infer<typeof BulkUpdateTasksObj>;
 export type ReorderTasksType = z.infer<typeof ReorderTasksObj>;
 export type ReorderSubtasksType = z.infer<typeof ReorderSubtasksObj>;

@@ -11,7 +11,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The People, Companies, Tasks and Donations grids use the same toolbar. You can edit cells and select rows the same way in each grid.',
+        text: 'The People, Households, Companies and Donations grids use the same toolbar. You select rows the same way in each grid. Tasks have their own list and board; see [Tasks: list and board](/help/tasks).',
       },
       { kind: 'h2', id: 'toolbar', text: 'The toolbar, left to right' },
       {

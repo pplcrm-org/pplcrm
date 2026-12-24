@@ -385,6 +385,25 @@
           <h3 class="pc-eyebrow">Task management</h3>
         </div>
 
+        @if (t.person_id) {
+        <!-- Outside the fieldset below, so that a Viewer can follow the link too. -->
+        <div class="flex items-end justify-between gap-2 px-6 pt-6">
+          <div class="min-w-0">
+            <p class="pc-eyebrow mb-1">About</p>
+            <a
+              class="text-primary flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline"
+              [routerLink]="['/people', t.person_id]"
+            >
+              <pc-icon name="user-circle" [size]="4" class="shrink-0"></pc-icon>
+              <span class="truncate">{{ t.person_name || 'Unnamed person' }}</span>
+            </a>
+          </div>
+          <button *pcCanWrite type="button" class="btn btn-ghost btn-xs shrink-0" (click)="removePerson()">
+            Remove link
+          </button>
+        </div>
+        }
+
         <fieldset pcWriteFields class="min-w-0 p-6 flex flex-col gap-4">
           <!-- Status Dropdown Selector -->
           <div class="form-control w-full">

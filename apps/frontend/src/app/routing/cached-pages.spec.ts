@@ -1,7 +1,8 @@
 import type { Type } from '@angular/core';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, type Routes } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, type Routes } from '@angular/router';
+import { of } from 'rxjs';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -103,6 +104,10 @@ describe('pages kept in the route cache', () => {
           { provide: AlertService, useValue: alerts },
           { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
           { provide: Router, useValue: { navigate: vi.fn(), url: '/forms' } },
+          {
+            provide: ActivatedRoute,
+            useValue: { snapshot: { queryParamMap: convertToParamMap({}) }, queryParamMap: of(convertToParamMap({})) },
+          },
           { provide: AuthService, useValue: { getUser: () => user, getUserSignal: () => signal(user) } },
           { provide: TokenService, useValue: {} },
           { provide: TagAdminActions, useValue: {} },

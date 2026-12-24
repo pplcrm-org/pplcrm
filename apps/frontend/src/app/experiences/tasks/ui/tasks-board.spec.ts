@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
@@ -14,7 +14,6 @@ describe('TasksBoard', () => {
   let component: TasksBoard;
   let fixture: ComponentFixture<TasksBoard>;
   let mockTasksSvc: any;
-  let mockRouter: any;
   let mockAuth: any;
   let mockUserService: any;
   let mockSettingsSvc: any;
@@ -42,7 +41,6 @@ describe('TasksBoard', () => {
       refreshCount: signal(0),
     };
 
-    mockRouter = { navigate: vi.fn() };
     mockAuth = { getUser: vi.fn().mockReturnValue({ id: 'u1', first_name: 'Amira', last_name: 'Hassan' }) };
     mockUserService = { getUsers: vi.fn().mockResolvedValue([]) };
     mockSettingsSvc = {
@@ -55,7 +53,7 @@ describe('TasksBoard', () => {
       imports: [TasksBoard],
       providers: [
         { provide: TasksService, useValue: mockTasksSvc },
-        { provide: Router, useValue: mockRouter },
+        provideRouter([]),
         { provide: AuthService, useValue: mockAuth },
         { provide: UserService, useValue: mockUserService },
         { provide: SettingsService, useValue: mockSettingsSvc },
@@ -267,6 +265,50 @@ describe('TasksBoard', () => {
     );
 
     expect(mockTasksSvc.reorder).not.toHaveBeenCalled();
+  });
+
+  describe('with filters', () => {
+    const drop = (card: unknown, from: object, to: object, target: 'todo' | 'in_progress'): Promise<void> =>
+      component['onCardDrop'](
+        { previousContainer: from, container: to, previousIndex: 0, currentIndex: 1, item: { data: card } } as any,
+        target,
+      );
+
+    beforeEach(async () => {
+      fixture.destroy();
+      mockTasksSvc.getAll.mockReset();
+      mockTasksSvc.getAll.mockResolvedValue({ rows: [{ ...baseRow, person_name: 'Jo Park' }], count: 1 });
+      await TestBed.inject(Router).navigateByUrl('/?priority=high');
+      fixture = TestBed.createComponent(TasksBoard);
+      component = fixture.componentInstance;
+      await runInit();
+      await vi.waitFor(() => expect(component['tasks']()).toHaveLength(1));
+      await fixture.whenStable();
+    });
+
+    it('loads the matching tasks once and names the person on the card', () => {
+      expect(mockTasksSvc.getAll).toHaveBeenCalledTimes(1);
+      expect(mockTasksSvc.getAll.mock.calls[0][0].filterModel).toEqual({ priority: { value: 'high' } });
+      const text = String((fixture.nativeElement as HTMLElement).textContent);
+      expect(text).toContain('Jo Park');
+      expect(text).toContain('To change the order in a column, clear the filters');
+    });
+
+    // The order would be saved from the visible cards only, and the hidden ones would lose their place.
+    it('moves a card to another column without saving an order', async () => {
+      const [card] = component['tasks']();
+      await drop(card, { id: 'board-col-todo' }, { id: 'board-col-in_progress' }, 'in_progress');
+      expect(mockTasksSvc.update).toHaveBeenCalledExactlyOnceWith('t1', { status: 'in_progress' });
+      expect(mockTasksSvc.reorder).not.toHaveBeenCalled();
+    });
+
+    it('does not reorder a column', async () => {
+      const [card] = component['tasks']();
+      const column = { id: 'board-col-todo' };
+      await drop(card, column, column, 'todo');
+      expect(mockTasksSvc.update).not.toHaveBeenCalled();
+      expect(mockTasksSvc.reorder).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a due date as a short month and day', () => {
