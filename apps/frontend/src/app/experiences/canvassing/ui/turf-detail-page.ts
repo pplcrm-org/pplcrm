@@ -449,7 +449,7 @@ export class TurfDetailPage {
         return;
       }
       this.alerts.showSuccess(
-        'Join link copied. Anyone who opens it can sign up for this turf; they still need your approval.',
+        'Join link copied. Anyone who opens it can sign up for this turf. An admin or owner still has to approve them.',
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t get the join link. Please try again.'));

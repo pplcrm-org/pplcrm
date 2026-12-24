@@ -117,7 +117,7 @@ import { JoinCodesService } from '../services/join-codes-service';
           </ng-template>
 
           @if (link().pending_count > 0) {
-            <p class="text-xs text-base-content/60">{{ link().pending_count }} awaiting your approval.</p>
+            <p class="text-xs text-base-content/60">{{ link().pending_count }} awaiting approval.</p>
           }
           @if (expiryLine(); as line) {
             <p class="text-xs text-base-content/60">{{ line }}</p>

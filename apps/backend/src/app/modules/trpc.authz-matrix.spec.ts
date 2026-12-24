@@ -156,7 +156,6 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'googleSync.disconnect',
   'googleSync.getAuthUrl',
   'googleSync.resetSync',
-  'joinCodes.create',
   'joinCodes.raiseLimit',
   'joinCodes.revoke',
   'joinCodes.rotate',

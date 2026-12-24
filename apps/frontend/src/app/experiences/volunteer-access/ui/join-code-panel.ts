@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { activeJoinLinks, isPrivilegedRole } from '../../../../../../../libs/common/src';
 import type { JoinCodeRow } from '../../../../../../../libs/common/src';
@@ -47,7 +48,7 @@ import { JoinLinkCard } from './join-link-card';
             />
           }
         </div>
-        @if (canManage()) {
+        @if (canCreate()) {
           <div class="flex flex-wrap items-center gap-3 border-t border-base-300 pt-4">
             <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="create()">
               {{ busy() ? 'Creating…' : 'Create another link' }}
@@ -61,11 +62,14 @@ import { JoinLinkCard } from './join-link-card';
             @if (canManage()) {
               No link yet. Create one and anyone who scans it can sign up on the spot. They still need your approval
               before they see anything.
+            } @else if (canCreate()) {
+              No link yet. Create one and anyone who scans it can sign up on the spot. An admin or owner still has to
+              approve them before they see anything.
             } @else {
-              No link yet. An admin or owner can create one.
+              No link yet. An editor, admin or owner can create one.
             }
           </p>
-          @if (canManage()) {
+          @if (canCreate()) {
             <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="create()">
               {{ busy() ? 'Creating…' : 'Create a join link' }}
             </button>
@@ -91,7 +95,9 @@ export class JoinCodePanel {
   protected readonly loading = signal(true);
   protected readonly rows = signal<JoinCodeRow[]>([]);
 
-  /** Creating and changing links is for admins and owners; the server refuses everyone else. */
+  /** Everyone but a Viewer may create a link. */
+  protected readonly canCreate = inject(CAN_WRITE);
+  /** Changing a link is for admins and owners; the server refuses everyone else. */
   protected readonly canManage = computed(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
 
   /** Every working link of this scope, newest first. Links that were turned off or expired are not shown. */
@@ -140,8 +146,7 @@ export class JoinCodePanel {
       this.rows.update((r) => [created, ...r]);
       this.alerts.showSuccess('Link created');
     } catch (err) {
-      // An editor's 403 must reach them as the server wrote it, not as a "Try again" that
-      // can never work (§3).
+      // A refusal must reach them as the server wrote it, not as a "Try again" that can never work (§3).
       this.alerts.showError(getUserErrorMessage(err, 'Could not create a link. Try again'));
     } finally {
       this.busy.set(false);

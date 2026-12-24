@@ -195,8 +195,10 @@ the same `approveVolunteer`/`revokeVolunteer` every other surface calls, acting 
 admin who minted the link.
 
 Admin tRPC (`joinCodes` router): `getForCampaign`, `qr` (returns `{code, url, matrix}`
-— a module matrix, **never** a rendered image) as `authProcedure`; `create`, `update`,
-`rotate`, `revoke`, `sendToMyPhone` as admin/owner + `planFeatureGate('companions')`.
+— a module matrix, **never** a rendered image) as `authProcedure`; `create` for everyone but
+Viewers + `planFeatureGate('companions')` (owner decision 2026-12-24: an editor may create a link,
+always in their own campaign, because an admin still approves every volunteer); `update`,
+`raiseLimit`, `rotate`, `revoke`, `sendToMyPhone` as admin/owner + the same plan gate.
 Rotating kills whatever is printed on the poster, which is why the UI confirms first.
 
 Admin tRPC (`companionAccess` router): `getAll`, `pendingCount`, `approve(id)`,
