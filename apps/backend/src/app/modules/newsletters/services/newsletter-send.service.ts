@@ -22,6 +22,7 @@ import { countEmailableSubscribers } from '../../billing/subscriber-count';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { assertNotDemoMode } from '../../demo/demo-guard';
 import { newsletterPreflight } from '../preflight.service';
+import { testUnsubscribeUrl } from '../unsubscribe-token';
 import {
   assertTenantMaySendNewsletter,
   assertTenantSendingNotBlocked,
@@ -598,12 +599,15 @@ export class NewsletterSendService extends NewsletterService {
 
     // Apply the same send-time render as the real send so the test reflects what recipients receive:
     // block-JSON stripped, relative images made absolute, merge tokens resolved (to their fallbacks
-    // here, since a test address carries no person record).
+    // here, since a test address carries no person record; an unsubscribe link opens a page that says it
+    // was a test).
     const html = renderNewsletterHtml(input.html, { baseUrl: env.appUrl, previewText: null });
     // The same multipart guarantee as the real send: derive the text part when none was written.
     const text = input.text || htmlToPlainText(html);
     const mergeTokens = extractMergeTokens(input.subject, html, text);
-    const substitutions = mergeTokens.length ? resolveMergeSubstitutions(mergeTokens, { email: input.to }) : undefined;
+    const substitutions = mergeTokens.length
+      ? resolveMergeSubstitutions(mergeTokens, { email: input.to, unsubscribeUrl: testUnsubscribeUrl() })
+      : undefined;
 
     const mailSvc = new NewsletterEmailService();
     const delivered = await mailSvc.sendNewsletter({

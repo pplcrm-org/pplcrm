@@ -1,5 +1,11 @@
 import { escapeHtml } from '../html-escape';
-import { htmlToPlainText, mergeFieldValue, renderNewsletterHtml, singleLine } from './newsletter-render';
+import {
+  htmlToPlainText,
+  isUnsubscribeUrlField,
+  mergeFieldValue,
+  renderNewsletterHtml,
+  singleLine,
+} from './newsletter-render';
 
 /**
  * Builds the content of one automation email. The recipient's name may have been typed by anyone who
@@ -12,6 +18,8 @@ interface MergePerson {
   last_name: string | null;
   mobile?: string | null;
   home_phone?: string | null;
+  /** The recipient's own unsubscribe link, for `{UnsubscribeUrl}`. */
+  unsubscribeUrl?: string;
 }
 
 /**
@@ -43,7 +51,10 @@ function fillTokens(content: string, person: MergePerson, encode: (value: string
         firstName: person.first_name,
         lastName: person.last_name,
         phone: person.mobile || person.home_phone,
+        unsubscribeUrl: person.unsubscribeUrl,
       });
+      // Not typed by anyone, and encoding a complete address for an href would break the link.
+      if (value && isUnsubscribeUrlField(field ?? '')) return value;
       // The fallback is the author's own text, which the sanitizer has already escaped.
       return value ? encode(value) : (fallback ?? '');
     },

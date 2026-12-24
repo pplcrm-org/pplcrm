@@ -5,18 +5,23 @@ repaired. No open finding is a P1. Details of each one are in `16-verified-findi
 
 The rule for the repairs was: P1 repair; P2 repair unless it needs a redesign or is risky; P3 repair if easy.
 
+Done since: **A06-9**, on branch `feat/organization-wide-unsubscribe` (2026-12-24). Newsletters use pplCRM's own
+unsubscribe link, and an unsubscribe applies to the whole organization. Two things are left for the launch: look
+at the headers of one real email (`docs/deliverability-w1-list-unsubscribe.md`), and check the global unsubscribe
+list in the main SendGrid account and in the free-tier subuser. Addresses on those lists stay blocked, and the
+code does not remove them.
+
 ## Recommended order
 
 ### 1. Check with the real providers
 
-These four need a test message or a real reply. No code can be judged before that.
+These three need a test message or a real reply. No code can be judged before that.
 
-| Finding    | What to check                                                                                                                         | If it is true                                                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A06-9 (P2) | Click the footer link of a real newsletter. Look whether SendGrid adds the address to its own unsubscribe list for the whole account. | People who leave one campaign stop getting mail of all campaigns. That would be a P1. Use pplCRM's own unsubscribe address, and count unsubscribes there. |
-| A06-6 (P2) | Send an inbox email with an inserted picture through Gmail and through Microsoft.                                                     | Convert inserted pictures to inline parts when sending.                                                                                                   |
-| G2-2 (P2)  | Read real geocoding replies for wrong house numbers.                                                                                  | Store "not found" for replies that name only the town. `partial_match` alone is too strict. `geocode_cache` keeps old answers.                            |
-| G5-2 (P3)  | Open `/api/geo-rates` on the live website.                                                                                            | Run the Pages deploy step in `apps/website`, and check that no shared cache stores the visitor's country.                                                 |
+| Finding    | What to check                                                                     | If it is true                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| A06-6 (P2) | Send an inbox email with an inserted picture through Gmail and through Microsoft. | Convert inserted pictures to inline parts when sending.                                                                        |
+| G2-2 (P2)  | Read real geocoding replies for wrong house numbers.                              | Store "not found" for replies that name only the town. `partial_match` alone is too strict. `geocode_cache` keeps old answers. |
+| G5-2 (P3)  | Open `/api/geo-rates` on the live website.                                        | Run the Pages deploy step in `apps/website`, and check that no shared cache stores the visitor's country.                      |
 
 ### 2. Repairs that need a decision by the owner
 

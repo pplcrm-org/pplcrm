@@ -5,6 +5,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { logger } from '../../logger';
 import type { SendNewsletterOptions } from '../../lib/mail/newsletter-mail.service';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
+import { NO_CLICK_TRACKING } from '../../lib/mail/newsletter-render';
 import { hasPaymentHold, loadSendingTenant, logAutomationSend } from '../../modules/newsletters/send-guards';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 
@@ -247,12 +248,6 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     subuserUsername,
     tenantId,
     customArgs: { workflow_run_id: payload.workflowRunId },
-    // The footer carries the app's own HMAC unsubscribe link (flips every campaign
-    // subscription), so SendGrid's subscription tracking stays off — which also means
-    // SendGrid won't add List-Unsubscribe headers; the RFC 8058 pair rides on the recipient
-    // above. The token has no campaignId, so the route stops every campaign, matching the
-    // footer link in this same email.
-    subscriptionTracking: false,
   };
   let delivered: number;
   try {
@@ -323,7 +318,7 @@ export function buildAutomationFooter(
     textParts.push(disc);
   }
 
-  htmlParts.push(`<div><a href="${esc(unsubscribeUrl)}">Unsubscribe</a></div>`);
+  htmlParts.push(`<div><a ${NO_CLICK_TRACKING} href="${esc(unsubscribeUrl)}">Unsubscribe</a></div>`);
   textParts.push(`Unsubscribe: ${unsubscribeUrl}`);
 
   const html = `<hr style="margin-top:24px"><div style="font-size:12px;color:#888;margin-top:8px">${htmlParts.join('')}</div>`;

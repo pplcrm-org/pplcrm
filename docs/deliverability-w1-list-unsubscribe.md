@@ -1,8 +1,7 @@
 # W1 — RFC 8058 one-click unsubscribe
 
-Status: **implemented on both send paths; one live check still outstanding** (see
-"Remaining verification" — the question is no longer "do we have the headers" but "does SendGrid
-also add its own").
+Status: **implemented for newsletters and automation emails. Not yet checked with a real email** (see
+"Check before launch").
 
 ## Why this matters
 
@@ -10,75 +9,74 @@ Gmail and Yahoo (since Feb 2024) and Microsoft (since May 2025) require bulk sen
 `List-Unsubscribe` (mailto and/or https) **and** `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
 headers.
 
-This became blocking rather than merely desirable once a shared platform sending domain was on the
-table: a shared domain aggregates every tenant's volume under one identity, so pplCRM crosses the
-5,000/day bulk-sender threshold as a platform even when no individual tenant does.
+On a shared sending domain all tenants count as one sender, so pplCRM crosses the threshold of 5,000
+emails a day as a platform even when no single tenant does.
 
-## What ships
+## What an unsubscribe does
 
-Both outbound paths emit the RFC 8058 pair themselves, from
-`apps/backend/src/app/lib/mail/newsletter-mail.service.ts`.
+It applies to the whole organization (owner decision 2026-12-24): no more newsletters or automation emails
+from any campaign of the tenant, including campaigns created later. The contact stays, and only the person can
+subscribe again. This replaced the earlier rule, in which a newsletter unsubscribe ended one campaign's
+subscription. The `pplcrm-campaigns` skill describes what is stored and which queries must check it.
 
-**The headers are per-personalization, not message-level.** The URL names a specific person, so a
-message-level header would hand every recipient in a 1,000-address batch the _first_ person's
-unsubscribe token. `NewsletterRecipient.listUnsubscribeUrl` carries it per recipient and the
-service emits both headers on that recipient's personalization.
+## The link
 
-This differs from the earlier plan in this file, which suggested keeping the recipient-invariant
-`List-Unsubscribe-Post` at message level. Both headers stay together on the personalization
-instead: a message-level `List-Unsubscribe-Post` would also reach recipients who have no
-`List-Unsubscribe` (a newsletter with no campaign), leaving a dangling half-pair.
+Every email has one address, `/api/unsubscribe/<token>`, signed and different for each recipient. It is used in
+three places:
 
-**Scope comes from the token.** `UnsubscribeTokenPayload` gained an optional `campaignId`:
+- the `List-Unsubscribe` header;
+- the footer that the server adds;
+- the `{UnsubscribeUrl}` merge field, when the sender puts it in the text.
 
-| Path       | Token carries       | POST /api/unsubscribe/:token stops |
-| ---------- | ------------------- | ---------------------------------- |
-| Newsletter | `campaignId` set    | that campaign only                 |
-| Automation | `campaignId` absent | every campaign for that person     |
+The route (`modules/newsletters/routes/unsubscribe.route.ts`) satisfies RFC 8058. GET only shows a confirmation
+page, because mail scanners open links. POST stores the opt-out. The route has its own form parser because a
+one-click request arrives as `application/x-www-form-urlencoded`.
 
-The newsletter case has to be campaign-scoped because the same email also contains SendGrid's
-`<% unsubscribe %>` footer link, and the resulting webhook event flips only that newsletter's
-campaign (`newsletters-webhook.route.ts`). Two unsubscribe controls in one message that produce
-different outcomes would be a consent bug, not a UX wart.
+**The headers belong to each recipient, not to the message.** A request holds up to 1,000 recipients. A
+message-level header would give all of them the first person's token.
 
-`campaignId` is optional so tokens minted before this change still decode — an old link sitting in
-an inbox keeps working and keeps its original organization-wide meaning.
+**The footer link is a substitution.** The footer contains `{UnsubscribeUrl}`, and each recipient's
+personalization holds the value.
 
-The route (`modules/newsletters/routes/unsubscribe.route.ts`) already satisfied RFC 8058: GET only
-renders a confirm page (mail scanners prefetch links), POST mutates, and it registers its own
-formbody parser because one-click arrives as `application/x-www-form-urlencoded`.
+**Click tracking is off for these links.** They are written as `<a clicktracking=off href="…">`, which is how
+SendGrid documents it: without quotes, and before `href`. Otherwise SendGrid would replace the address and an
+unsubscribe would count as a click.
 
-## Remaining verification
+| Token field    | Meaning                                                                          |
+| -------------- | -------------------------------------------------------------------------------- |
+| `newsletterId` | The newsletter whose report counts the unsubscribe. Absent in automation emails. |
+| `campaignId`   | Only in older newsletter links. Ignored: they now stop every campaign too.       |
 
-Newsletters keep `tracking_settings.subscription_tracking` **on**, because the footer link and the
-`unsubscribe` webhook event (which feeds `person_newsletter_engagements.has_unsubscribed` on the
-report page) both depend on it. That revives this file's original concern from the other side:
-SendGrid may inject its own `List-Unsubscribe` when subscription tracking is on, and the message
-would then carry two.
+A test email contains `/api/unsubscribe/test`, which opens a page saying that the link works.
 
-1. Send a real newsletter (broadcast, not a test send) to a Gmail address you control, once from a
-   tenant on the **platform key + free-tier subuser** path and once from a tenant with its own
-   **whitelabel subuser**.
-2. Gmail → ⋮ → **Show original**. Count the `List-Unsubscribe` headers.
-3. Record the result below.
+## SendGrid's own unsubscribe link is off
 
-**Decision rule:**
+Every send, including tests, has `tracking_settings.subscription_tracking: { "enable": false }`. SendGrid keeps its
+list for a whole account or subuser. All paid tenants use one account and all free tenants one subuser
+(`SENDGRID_FREE_TIER_SUBUSER`), so its link could stop the email of unrelated organizations without pplCRM knowing.
 
-- **Exactly one (ours)** → done. Nothing further.
-- **Two** → drop SendGrid's by setting `subscriptionTracking: false` on the newsletter send and
-  replacing the footer's `<% unsubscribe %>` with the same tokenized URL the header uses. Note the
-  cost before doing it: the `unsubscribe` webhook event stops arriving, so
-  `has_unsubscribed` on the report page must then be derived from `campaign_subscriptions` instead.
+Two things follow:
 
-## Results
+- SendGrid sends no `unsubscribe` events for new emails. The route stores a `newsletter_events` row itself, once
+  for each person and newsletter, and recalculates the report (`countNewsletterUnsubscribe`).
+- The webhook still handles `unsubscribe` and `group_unsubscribe`, for emails sent earlier. They store the same
+  organization-wide opt-out.
 
-| Send path                                   | List-Unsubscribe | List-Unsubscribe-Post | Duplicate? | Checked on |
-| ------------------------------------------- | ---------------- | --------------------- | ---------- | ---------- |
-| Platform key + `SENDGRID_FREE_TIER_SUBUSER` | ☐                | ☐                     | ☐          | —          |
-| Tenant whitelabel subuser                   | ☐                | ☐                     | ☐          | —          |
+## Check before launch
+
+1. In SendGrid, open the global unsubscribe list of the main account and of the free-tier subuser. SendGrid keeps
+   blocking the addresses on them, and pplCRM neither reads nor changes those lists.
+2. Send a real newsletter (not a test) to a Gmail address you control, once from a tenant on the free-tier
+   subuser and once from a paid tenant.
+3. In Gmail choose ⋮ → **Show original**. There should be exactly one `List-Unsubscribe` header, with a pplCRM
+   address, and the footer link should have the same address.
+
+| Send path                                   | One header, ours | Footer has the same link | Checked on |
+| ------------------------------------------- | ---------------- | ------------------------ | ---------- |
+| Platform key + `SENDGRID_FREE_TIER_SUBUSER` | ☐                | ☐                        | —          |
+| Paid tenant, main account                   | ☐                | ☐                        | —          |
 
 ## Website claim
 
-The marketing site deliberately does not claim one-click unsubscribe today (see
-`pplcrm-website-claims` → known intentional gaps). Once the duplicate-header check above is clean,
-that gap can be upgraded to a real claim.
+The marketing site deliberately does not claim one-click unsubscribe today (see `pplcrm-website-claims` → known
+intentional gaps). Once the check above is done, that can become a real claim.

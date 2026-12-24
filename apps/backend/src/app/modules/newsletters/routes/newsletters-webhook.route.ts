@@ -4,7 +4,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { OneAtATime } from '../../../lib/one-at-a-time';
 import { runWithTenant } from '../../../lib/tenant-context';
-import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
 import { recomputeNewsletterStatistics } from '../services/newsletter-statistics';
 import { env } from '../../../../env';
@@ -13,7 +13,7 @@ import { sql, type Insertable, type Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 const db = new BaseRepository('newsletters').db;
-const subscriptions = new CampaignSubscriptionsRepo();
+const optOuts = new EmailOptOutsRepo();
 
 /**
  * SendGrid posts a batch of events at once, and a busy send exceeds the server-wide 1 MiB. Applies
@@ -48,7 +48,8 @@ const CONSENT_EVENTS = new Set(['unsubscribe', 'group_unsubscribe', 'bounce', 's
 
 /**
  * Consent/suppression side-effects of a SendGrid event (§15):
- *  - unsubscribe → unsubscribed in the CAMPAIGN whose newsletter carried the link
+ *  - unsubscribe → unsubscribed from all email of the organization. Only older
+ *    newsletters carry SendGrid's own link; pplCRM's link is handled by unsubscribe.route.ts
  *  - bounce → global hard_bounce suppression (address is dead everywhere)
  *  - spamreport → global spam_complaint suppression
  * Returns the ids of the people this unsubscribed.
@@ -57,25 +58,20 @@ async function applyConsentSideEffects(
   trx: Transaction<Models>,
   input: {
     tenantId: string;
-    campaignId: string | null;
+    newsletterId: string;
     eventType: string;
     email: string;
     occurredAt: Date;
     bounceType: string | null;
   },
 ): Promise<string[]> {
-  const { tenantId, campaignId, eventType, email, occurredAt, bounceType } = input;
+  const { tenantId, newsletterId, eventType, email, occurredAt, bounceType } = input;
   if (!email) return [];
   if (eventType === 'unsubscribe' || eventType === 'group_unsubscribe') {
-    if (campaignId) {
-      const changed = await subscriptions.unsubscribeByEmail(
-        { tenant_id: tenantId, campaign_id: campaignId, email },
-        trx,
-      );
-      // Normal when they had already unsubscribed another way; otherwise their consent is not on file.
-      if (changed.length === 0) logger.warn({ tenantId, campaignId }, 'Unsubscribe event changed no subscription');
-      return changed;
-    }
+    return optOuts.record(
+      { tenant_id: tenantId, person_id: null, email, newsletter_id: newsletterId, occurred_at: occurredAt },
+      trx,
+    );
   } else if (eventType === 'bounce' || eventType === 'spamreport') {
     // A SendGrid `bounce` with type 'blocked' is a SOFT failure (greylisting, transient reputation),
     // not a dead address — permanently suppressing it would silently shrink every future send off a
@@ -344,7 +340,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
       // Tenants whose automation sends took a bounce/complaint in this batch — the automation
       // tripwires re-evaluate for each after all events are applied.
       const automationTripwireTenants = new Set<string>();
-      const newsletters = new Map<string, { campaignId: string | null } | null>();
+      const newsletters = new Map<string, boolean>();
 
       // Any failure that a retry can cure makes the answer 503, and SendGrid sends the batch again.
       let retryableFailures = 0;
@@ -354,20 +350,19 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         req.log.error(err, `${message} (${permanent ? 'skipped' : 'asking SendGrid to retry'})`);
       };
 
-      /** The newsletter an event names, or null when this tenant has no such newsletter. */
-      const findNewsletter = async (tenantId: string, newsletterId: string) => {
+      /** Whether this tenant has the newsletter an event names. */
+      const newsletterExists = async (tenantId: string, newsletterId: string) => {
         const key = `${tenantId}:${newsletterId}`;
         const known = newsletters.get(key);
         if (known !== undefined) return known;
         const row = await db
           .selectFrom('newsletters')
-          .select(['campaign_id'])
+          .select('id')
           .where('tenant_id', '=', tenantId)
           .where('id', '=', newsletterId)
           .executeTakeFirst();
-        const found = row ? { campaignId: row.campaign_id ? String(row.campaign_id) : null } : null;
-        newsletters.set(key, found);
-        return found;
+        newsletters.set(key, row !== undefined);
+        return row !== undefined;
       };
 
       // Insert all events that have newsletter_id and tenant_id
@@ -414,8 +409,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         const timestamp = ev.timestamp ? new Date(ev.timestamp * 1000) : new Date();
 
         try {
-          const newsletter = await runWithTenant(tenantId, () => findNewsletter(tenantId, newsletterId));
-          if (!newsletter) {
+          if (!(await runWithTenant(tenantId, () => newsletterExists(tenantId, newsletterId)))) {
             req.log.warn({ sgEventId, tenantId, newsletterId }, 'Skipped a SendGrid event for an unknown newsletter');
             continue;
           }
@@ -437,7 +431,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
                 timestamp,
                 created_at: new Date(),
               },
-              { tenantId, campaignId: newsletter.campaignId, eventType, email, occurredAt: timestamp, bounceType },
+              { tenantId, newsletterId, eventType, email, occurredAt: timestamp, bounceType },
             );
             await announceUnsubscribed(tenantId, unsubscribed);
           });

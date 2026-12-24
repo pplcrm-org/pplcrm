@@ -2,6 +2,9 @@ import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { OneAtATime } from '../../../lib/one-at-a-time';
+import { logger } from '../../../logger';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 
 /**
  * The shortest time any plan keeps newsletter events. A newsletter sent less than this long ago still
@@ -11,16 +14,73 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 export const SHORTEST_EVENT_RETENTION_DAYS = 15;
 const DAY_MS = 86_400_000;
 
+interface UniqueCounts {
+  opens: string;
+  clicks: string;
+  unsubscribes: string;
+}
+
 interface LinkClicks {
   url: string;
   clicks: number;
 }
 
+const optOuts = new EmailOptOutsRepo();
+/** After a large newsletter many people unsubscribe at the same time; they share one recount. */
+const recounts = new OneAtATime<void>();
+
+/**
+ * Count an unsubscribe with pplCRM's own link in the report of the newsletter that carried it, once for
+ * each person. Somebody who had unsubscribed earlier, from another email, is not counted again here.
+ *
+ * Called after the unsubscribe is stored. A failure is only logged: it must never reach the person who
+ * unsubscribes. The totals are then corrected by the next recount.
+ */
+export async function countNewsletterUnsubscribe(input: {
+  tenantId: string;
+  newsletterId: string;
+  personId: string;
+  email: string;
+}): Promise<void> {
+  const { tenantId, newsletterId, personId } = input;
+  const email = input.email.trim().toLowerCase();
+  const db = optOuts.db;
+  try {
+    if (!(await optOuts.cameFromNewsletter({ tenant_id: tenantId, email, newsletter_id: newsletterId }))) return;
+    const now = new Date();
+    const added = await db
+      .insertInto('newsletter_events')
+      .values({
+        tenant_id: tenantId,
+        newsletter_id: newsletterId,
+        email,
+        event_type: 'unsubscribe',
+        // The same for every use of the link, so that a second one adds nothing.
+        sg_event_id: `pplcrm-unsubscribe-${newsletterId}-${personId}`,
+        sg_message_id: null,
+        url: null,
+        ip: null,
+        user_agent: null,
+        timestamp: now,
+        created_at: now,
+      })
+      .onConflict((oc) => oc.column('sg_event_id').doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    if (!added) return;
+    await recounts.run(`${tenantId}:${newsletterId}`, () =>
+      db.transaction().execute((trx) => recomputeNewsletterStatistics(trx, tenantId, newsletterId)),
+    );
+  } catch (err) {
+    logger.error({ err, tenantId, newsletterId }, 'Could not count an unsubscribe in the newsletter report');
+  }
+}
+
 /**
  * Recalculates a newsletter's totals after new webhook events were stored.
  *
- * People open old mail, so events also arrive after earlier ones were deleted. Unique opens and clicks
- * are therefore counted over the remaining events and the folded rows together. The folded rows do not
+ * People open old mail, so events also arrive after earlier ones were deleted. Unique opens, clicks and
+ * unsubscribes are therefore counted over the remaining events and the folded rows together. The folded rows do not
  * hold deliveries, dropped mail or link addresses, so for a newsletter old enough to have lost events
  * a stored total is never lowered. For a newer one it must be: the send job first stores the number of
  * messages SendGrid accepted as `delivered_count`, and the events then correct it.
@@ -61,7 +121,6 @@ export async function recomputeNewsletterStatistics(
     .select([
       sql<string>`COUNT(id) FILTER (WHERE event_type = 'delivered')`.as('delivered'),
       sql<string>`COUNT(id) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounced'),
-      sql<string>`COUNT(id) FILTER (WHERE event_type = 'unsubscribe')`.as('unsubscribes'),
       sql<string>`COUNT(id) FILTER (WHERE event_type = 'spamreport')`.as('spamreports'),
       sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type IN ('open', 'click'))`.as('last_engagement'),
     ])
@@ -106,7 +165,7 @@ export async function recomputeNewsletterStatistics(
       bounce_count: total(stats.bounced, newsletter.bounce_count),
       unique_opens: uniqueOpens,
       unique_clicks: uniqueClicks,
-      unsubscribe_count: total(stats.unsubscribes, newsletter.unsubscribe_count),
+      unsubscribe_count: total(unique.unsubscribes, newsletter.unsubscribe_count),
       spam_complaint_count: total(stats.spamreports, newsletter.spam_complaint_count),
       last_engagement_at: stats.last_engagement ?? (mayHaveLostEvents ? newsletter.last_engagement_at : null),
       open_rate: rate(uniqueOpens),
@@ -120,31 +179,36 @@ export async function recomputeNewsletterStatistics(
 }
 
 /**
- * How many different addresses opened and clicked, over the remaining events and the folded rows. One
+ * How many different addresses opened, clicked and unsubscribed, over the remaining events and the folded rows. One
  * statement, so the daily job cannot move an address from one to the other between two reads.
  */
 async function countUniqueEngagement(
   trx: Transaction<Models>,
   tenantId: string,
   newsletterId: string,
-): Promise<{ opens: string; clicks: string }> {
-  const res = await sql<{ opens: string; clicks: string }>`
-    SELECT count(*) FILTER (WHERE opened) AS opens, count(*) FILTER (WHERE clicked) AS clicks
+): Promise<UniqueCounts> {
+  const res = await sql<UniqueCounts>`
+    SELECT
+      count(*) FILTER (WHERE opened) AS opens,
+      count(*) FILTER (WHERE clicked) AS clicks,
+      count(*) FILTER (WHERE unsubscribed) AS unsubscribes
     FROM (
-      SELECT address, bool_or(opened) AS opened, bool_or(clicked) AS clicked
+      SELECT address, bool_or(opened) AS opened, bool_or(clicked) AS clicked, bool_or(unsubscribed) AS unsubscribed
       FROM (
-        SELECT email AS address, event_type = 'open' AS opened, event_type = 'click' AS clicked
+        SELECT email AS address, event_type = 'open' AS opened, event_type = 'click' AS clicked,
+          event_type IN ('unsubscribe', 'group_unsubscribe') AS unsubscribed
         FROM newsletter_events
-        WHERE tenant_id = ${tenantId} AND newsletter_id = ${newsletterId} AND event_type IN ('open', 'click')
+        WHERE tenant_id = ${tenantId} AND newsletter_id = ${newsletterId}
+          AND event_type IN ('open', 'click', 'unsubscribe', 'group_unsubscribe')
         UNION ALL
-        SELECT email, open_count > 0, click_count > 0
+        SELECT email, open_count > 0, click_count > 0, has_unsubscribed
         FROM person_newsletter_engagements
         WHERE tenant_id = ${tenantId} AND newsletter_id = ${newsletterId}
       ) seen
       GROUP BY address
     ) people
   `.execute(trx);
-  return res.rows[0] ?? { opens: '0', clicks: '0' };
+  return res.rows[0] ?? { opens: '0', clicks: '0', unsubscribes: '0' };
 }
 
 function storedLinks(value: unknown): LinkClicks[] {

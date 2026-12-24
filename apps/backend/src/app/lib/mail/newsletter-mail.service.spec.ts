@@ -67,10 +67,10 @@ describe('NewsletterEmailService', () => {
     expect(sentBody().content).toEqual([{ type: 'text/html', value: '<p>Hi</p>' }]);
   });
 
-  it('enables subscription/open/click tracking explicitly, with text links unwrapped', async () => {
+  it('turns SendGrid’s own unsubscribe link off, and open/click tracking on with text links unwrapped', async () => {
     await service.sendNewsletter({ ...baseOptions, sendgridApiKey: 'SG.test' });
     expect(sentBody().tracking_settings).toEqual({
-      subscription_tracking: { enable: true, substitution_tag: '<% unsubscribe %>' },
+      subscription_tracking: { enable: false },
       open_tracking: { enable: true },
       click_tracking: { enable: true, enable_text: false },
     });

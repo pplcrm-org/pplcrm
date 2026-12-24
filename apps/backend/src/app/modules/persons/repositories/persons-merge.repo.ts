@@ -7,6 +7,7 @@ import { isBlankAddress } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
 import { assertDifferentRecords, KEEP_DELIVERY_TIME, pickMergePair } from '../../../lib/merge-pair';
 import { torontoDateString } from '../../../lib/pdf/pdf-common';
+import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import {
   mergeCampaignPersonFacts,
   mergeEventRegistrations,
@@ -109,6 +110,7 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       await mergeCompanionVolunteers(trx, ctx);
       await mergeTurfAssignments(trx, ctx);
       await mergeCampaignSubscriptions(trx, ctx);
+      await mergeEmailOptOuts(trx, ctx);
       await repointPersonConnections(trx, ctx);
       await repointUserActivity(trx, ctx);
 
@@ -712,6 +714,18 @@ async function mergeCampaignSubscriptions(trx: Transaction<Models>, { input }: P
       .where('id', '=', sub.id)
       .execute();
   }
+}
+
+/**
+ * The unsubscribe from all email. If either contact had one in force, the kept person has it too, for the
+ * addresses of both, and no campaign may count them as subscribed. The merged-away person's own rows in
+ * `email_opt_outs` lose their person when it is deleted and keep protecting the address.
+ */
+async function mergeEmailOptOuts(
+  trx: Transaction<Models>,
+  { input, target, source }: PersonMergeContext,
+): Promise<void> {
+  await new EmailOptOutsRepo().combine({ tenant_id: input.tenant_id, kept: target, merged: source }, trx);
 }
 
 /**

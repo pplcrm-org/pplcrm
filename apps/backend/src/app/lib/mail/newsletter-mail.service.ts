@@ -118,9 +118,6 @@ export interface SendNewsletterOptions {
   /** Extra SendGrid custom args echoed back on every webhook event (e.g. workflow_run_id for
    * automation sends). Merged over the newsletterId/tenantId pair. */
   customArgs?: Record<string, string>;
-  /** Set false when the body carries its own unsubscribe link (automation emails use the
-   * app's HMAC unsubscribe route) instead of SendGrid's `<% unsubscribe %>` substitution. */
-  subscriptionTracking?: boolean;
 }
 
 export class NewsletterEmailService {
@@ -226,18 +223,14 @@ export class NewsletterEmailService {
               })),
             }
           : {}),
-        // Enable subscription tracking so SendGrid replaces the `<% unsubscribe %>` substitution tag in
-        // the server-appended footer with a working, per-recipient unsubscribe URL. Open/click
-        // tracking are set explicitly so engagement data never depends on per-subuser account
-        // defaults; text links stay unwrapped so the plain part keeps human-readable URLs.
+        // SendGrid's own unsubscribe link is never used. It would put the address on a list of the whole
+        // SendGrid account, which many organizations share, so leaving one of them could stop email of
+        // the others. Turned off explicitly, because the account can have it on by default. Emails carry
+        // pplCRM's link instead (unsubscribe-token.ts). Open/click tracking are set explicitly so
+        // engagement data never depends on per-subuser account defaults; text links stay unwrapped so the
+        // plain part keeps human-readable URLs.
         tracking_settings: {
-          subscription_tracking:
-            options.subscriptionTracking === false
-              ? { enable: false }
-              : {
-                  enable: true,
-                  substitution_tag: '<% unsubscribe %>',
-                },
+          subscription_tracking: { enable: false },
           open_tracking: { enable: true },
           click_tracking: { enable: true, enable_text: false },
         },

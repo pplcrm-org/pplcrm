@@ -868,12 +868,12 @@ describe('NewslettersController Asynchronous Sending', () => {
     await executeJob(payload, db, jobId);
 
     const call = spy.mock.calls[0][0];
-    // Derived text mirrors the HTML structure, and the mandatory footer (with the SendGrid
-    // unsubscribe substitution tag) is appended to BOTH parts so it can never be edited out.
+    // Derived text mirrors the HTML structure, and the mandatory footer (with the merge field that
+    // becomes each recipient's unsubscribe link) is appended to BOTH parts so it can never be edited out.
     expect(call.text).toBe(
-      'Big news\n\nHello supporters\n\n----\n123 Test St, Testville\nUnsubscribe: <% unsubscribe %>\npowered by pplCRM (https://pplcrm.com)',
+      'Big news\n\nHello supporters\n\n----\n123 Test St, Testville\nUnsubscribe: {text:UnsubscribeUrl}\npowered by pplCRM (https://pplcrm.com)',
     );
-    expect(call.html).toContain('<a href="<% unsubscribe %>">Unsubscribe</a>');
+    expect(call.html).toContain('<a clicktracking=off href="{UnsubscribeUrl}">Unsubscribe</a>');
   });
 
   it('prefers the composed plain text over the derived one', async () => {
@@ -883,7 +883,7 @@ describe('NewslettersController Asynchronous Sending', () => {
     await executeJob(payload, db, jobId);
 
     expect(spy.mock.calls[0][0].text).toBe(
-      'Hand-written text.\n\n----\n123 Test St, Testville\nUnsubscribe: <% unsubscribe %>\npowered by pplCRM (https://pplcrm.com)',
+      'Hand-written text.\n\n----\n123 Test St, Testville\nUnsubscribe: {text:UnsubscribeUrl}\npowered by pplCRM (https://pplcrm.com)',
     );
   });
 

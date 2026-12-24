@@ -75,6 +75,8 @@ export const TENANT_SCOPED_TABLES = [
   'email_read_states',
   'email_image_senders',
   'email_recipients',
+  // Before persons: deleting a contact keeps the opt-out of their address.
+  'email_opt_outs',
   'email_suppressions',
   'email_trash',
   'emails',
