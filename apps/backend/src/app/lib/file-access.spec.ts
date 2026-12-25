@@ -306,6 +306,11 @@ describe('using a file', () => {
     const row = await upload(callers.editorX, { sha256Hex });
     expect(String(row?.id)).not.toBe(files.mailY);
     expect((await download(callers.editorX, String(row?.id))).statusCode).toBe(200);
+    // Changing the indexed hash and back stores the older row after the newer one, where an unsorted
+    // lookup finds the newer one first.
+    for (const sha256_hex of ['moved', sha256Hex]) {
+      await db.updateTable('files').set({ sha256_hex }).where('id', '=', files.mailY).execute();
+    }
     expect(String((await upload(callers.admin, { sha256Hex }))?.id)).toBe(files.mailY);
     await db.deleteFrom('files').where('id', '=', String(row?.id)).execute();
   });

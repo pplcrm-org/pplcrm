@@ -207,7 +207,9 @@ reasons, so the next agent doesn't have to re-derive them:
   Donations page stats/table to match spec — i.e. the _product_ gap the spec cared about (no way
   to record a gift by hand) is now closed without touching the forms model at all. That lowers the
   urgency of convergence: the spec's donation-recording story works today via `/donation-pages`
-  (fundraising) for public giving pages and the new dialog for offline gifts.
+  (fundraising) for public giving pages and the new dialog for offline gifts. The dialog is used on the
+  Donations page and on a person's Donations tab, which passes the donor to `open(donor)`. That tab's
+  other button, "Take a card payment", is a separate flow that ends on Stripe Checkout.
 
 **What shipped instead:** the Donations page's "New donation form" button links to the existing
 `/donation-pages/add` (fundraising) creation flow — the one true "create a donation form" path

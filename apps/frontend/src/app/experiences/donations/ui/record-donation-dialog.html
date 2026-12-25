@@ -1,4 +1,4 @@
-<pc-modal-shell #dlg title="Record donation" icon="currency-dollar" [boxClass]="'max-w-md'" [dismissible]="false">
+<pc-modal-shell #dlg title="Record donation" icon="currency-dollar" [boxClass]="'max-w-lg'" [dismissible]="false">
   <form id="record-donation-form" class="flex flex-col gap-4" (submit)="$event.preventDefault(); submit()" novalidate>
     <!-- Donor -->
     <div class="flex flex-col gap-1.5">
@@ -16,6 +16,64 @@
         <button type="button" class="btn btn-ghost btn-xs btn-circle" (click)="clearDonor()" aria-label="Change donor">
           <pc-icon name="x-mark" [size]="3"></pc-icon>
         </button>
+      </div>
+      } @else if (addingPerson()) {
+      <div class="flex flex-col gap-2 rounded-xl border border-base-300 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold">New person</span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs btn-circle"
+            (click)="clearDonor()"
+            aria-label="Change donor"
+          >
+            <pc-icon name="x-mark" [size]="3"></pc-icon>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="flex flex-col gap-1">
+            <label class="text-xs" for="rd-first-name">First name</label>
+            <input
+              id="rd-first-name"
+              type="text"
+              class="input input-bordered w-full text-sm"
+              [class.input-error]="newPersonUnnamed()"
+              [formField]="newPersonForm.first_name"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-xs" for="rd-last-name">Last name</label>
+            <input
+              id="rd-last-name"
+              type="text"
+              class="input input-bordered w-full text-sm"
+              [class.input-error]="newPersonUnnamed()"
+              [formField]="newPersonForm.last_name"
+            />
+          </div>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs" for="rd-email">Email (optional)</label>
+          <input
+            id="rd-email"
+            type="email"
+            class="input input-bordered w-full text-sm"
+            [class.input-error]="newPersonForm.email().touched() && newPersonForm.email().invalid()"
+            [formField]="newPersonForm.email"
+          />
+        </div>
+        @if (newPersonUnnamed()) {
+        <p class="text-xs text-error flex items-center gap-1">
+          <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
+          Enter a first or last name. Receipts need a name.
+        </p>
+        } @if (newPersonForm.email().touched() && newPersonForm.email().invalid()) {
+        <p class="text-xs text-error flex items-center gap-1">
+          <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
+          Enter an email address like name@example.com, or leave it blank.
+        </p>
+        }
+        <p class="text-xs text-base-content/65">They are added to People when you record the gift.</p>
       </div>
       } @else {
       <div class="relative">
@@ -60,6 +118,20 @@
       </div>
       } @if (isSearching() && donorSearch().length > 0) {
       <span class="text-xs text-base-content/65">Searching...</span>
+      } @if (newPersonText(); as typed) {
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        @if (donorResults().length === 0) {
+        <span class="text-base-content/65">No match.</span>
+        }
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-xs h-auto min-w-0 max-w-full py-1"
+          (click)="startNewPerson(typed)"
+        >
+          <pc-icon name="plus" [size]="3"></pc-icon>
+          <span class="min-w-0 break-words">Add {{ typed }} as a new person</span>
+        </button>
+      </div>
       } @if (donorInvalid()) {
       <p class="text-xs text-error mt-1 flex items-center gap-1">
         <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
@@ -135,84 +207,92 @@
     </div>
 
     <!-- Mailing address (required — receipts must print one, so gifts are not recorded without it) -->
-    <div class="flex flex-col gap-1.5">
-      <label class="text-sm font-semibold text-base-content/80" for="rd-street">Mailing address</label>
-      <input
-        id="rd-street"
-        type="text"
-        class="input input-bordered w-full text-sm"
-        [class.input-error]="addressInvalid() && !street().trim()"
-        placeholder="Street address"
-        [value]="street()"
-        (input)="street.set($any($event.target).value)"
-        (blur)="touchedAddress.set(true)"
-      />
-      <input
-        aria-label="Unit / apt (optional)"
-        id="rd-apt"
-        type="text"
-        class="input input-bordered w-full text-sm"
-        placeholder="Unit / apt (optional)"
-        [value]="apt()"
-        (input)="apt.set($any($event.target).value)"
-      />
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1.5 text-sm font-semibold text-base-content/80">Mailing address</legend>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs" for="rd-street">Street</label>
+        <input
+          id="rd-street"
+          type="text"
+          class="input input-bordered w-full text-sm"
+          [class.input-error]="addressInvalid() && !street().trim()"
+          [value]="street()"
+          (input)="street.set($any($event.target).value)"
+          (blur)="touchedAddress.set(true)"
+        />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs" for="rd-apt">Unit (optional)</label>
+        <input
+          id="rd-apt"
+          type="text"
+          class="input input-bordered w-full text-sm"
+          [value]="apt()"
+          (input)="apt.set($any($event.target).value)"
+        />
+      </div>
       <div class="grid grid-cols-2 gap-2">
-        <input
-          aria-label="City"
-          id="rd-city"
-          type="text"
-          class="input input-bordered w-full text-sm"
-          [class.input-error]="addressInvalid() && !city().trim()"
-          placeholder="City"
-          [value]="city()"
-          (input)="city.set($any($event.target).value)"
-          (blur)="touchedAddress.set(true)"
-        />
-        <input
-          aria-label="Province / state"
-          id="rd-province"
-          type="text"
-          class="input input-bordered w-full text-sm"
-          [class.input-error]="addressInvalid() && !province().trim()"
-          placeholder="Province / state"
-          [value]="province()"
-          (input)="province.set($any($event.target).value)"
-          (blur)="touchedAddress.set(true)"
-        />
-        <input
-          aria-label="Postal code"
-          id="rd-postal"
-          type="text"
-          class="input input-bordered w-full text-sm"
-          [class.input-error]="addressInvalid() && !postal().trim()"
-          placeholder="Postal code"
-          [value]="postal()"
-          (input)="postal.set($any($event.target).value)"
-          (blur)="touchedAddress.set(true)"
-        />
+        <div class="flex flex-col gap-1">
+          <label class="text-xs" for="rd-city">City</label>
+          <input
+            id="rd-city"
+            type="text"
+            class="input input-bordered w-full text-sm"
+            [class.input-error]="addressInvalid() && !city().trim()"
+            [value]="city()"
+            (input)="city.set($any($event.target).value)"
+            (blur)="touchedAddress.set(true)"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs" for="rd-province">Province or state</label>
+          <input
+            id="rd-province"
+            type="text"
+            class="input input-bordered w-full text-sm"
+            [class.input-error]="addressInvalid() && !province().trim()"
+            [value]="province()"
+            (input)="province.set($any($event.target).value)"
+            (blur)="touchedAddress.set(true)"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs" for="rd-postal">Postal code</label>
+          <input
+            id="rd-postal"
+            type="text"
+            class="input input-bordered w-full text-sm"
+            [class.input-error]="addressInvalid() && !postal().trim()"
+            [value]="postal()"
+            (input)="postal.set($any($event.target).value)"
+            (blur)="touchedAddress.set(true)"
+          />
+        </div>
         <!-- Country is picked, not typed: the gift is submitted with the ISO code the workspace's
              residency rules are written in, while the list shows the country's name. -->
-        <select
-          id="rd-country"
-          class="select select-bordered w-full text-sm"
-          [class.select-error]="addressInvalid() && !country().trim()"
-          aria-label="Country"
-          (change)="setCountry($any($event.target).value)"
-          (blur)="touchedAddress.set(true)"
-        >
-          <option value="" [selected]="!country()">Country</option>
-          @for (c of countryOptions(); track c.code) {
-          <option [value]="c.code" [selected]="c.code === country()">{{ c.name }}</option>
-          }
-        </select>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs" for="rd-country">Country</label>
+          <select
+            id="rd-country"
+            class="select select-bordered w-full text-sm"
+            [class.select-error]="addressInvalid() && !country().trim()"
+            (change)="setCountry($any($event.target).value)"
+            (blur)="touchedAddress.set(true)"
+          >
+            <option value="" [selected]="!country()">Choose a country</option>
+            @for (c of countryOptions(); track c.code) {
+            <option [value]="c.code" [selected]="c.code === country()">{{ c.name }}</option>
+            }
+          </select>
+        </div>
       </div>
       @if (addressInvalid()) {
       <p class="text-xs text-error mt-1 flex items-center gap-1">
         <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
-        Enter the donor's mailing address — receipts need it.
+        Enter the donor's mailing address. Receipts need it.
       </p>
       }
-    </div>
+    </fieldset>
 
     <p class="text-xs text-base-content/50 flex items-start gap-1.5">
       <pc-icon name="banknotes" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>
@@ -229,13 +309,14 @@
     </p>
   </form>
 
-  <div pc-modal-footer class="flex gap-2">
+  <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
     <button type="button" class="btn btn-outline btn-accent" (click)="close()" [disabled]="submitting()">Cancel</button>
+    <button type="button" class="btn btn-outline btn-primary" (click)="submit(true)" [disabled]="submitting()">
+      Record and add another
+    </button>
     <button type="submit" form="record-donation-form" class="btn btn-primary" [disabled]="submitting()">
       @if (submitting()) {
       <span class="loading loading-spinner loading-sm"></span>
-      } @else {
-      <pc-icon name="plus" [size]="4"></pc-icon>
       } Record donation
     </button>
   </div>

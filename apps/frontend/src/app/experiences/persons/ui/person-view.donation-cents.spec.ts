@@ -168,6 +168,58 @@ describe('PersonView donation amount to cents', () => {
     expect(donationsSvc.confirmMockDonation.mock.calls[0][0].amountCents).toBe(1999);
   });
 
+  // UX-06: the only button here led staff who held a cheque to a card payment.
+  describe('recording a gift that was not paid by card', () => {
+    const page = (): HTMLElement => fixture.nativeElement;
+    const button = (name: string): HTMLButtonElement | undefined =>
+      [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+    const giftDialog = (): any => (fixture.componentInstance as any).giftDialog();
+
+    beforeEach(async () => {
+      donationsSvc.getResidencyContext = vi.fn().mockResolvedValue({ country: 'CA' });
+      donationsSvc.recordDonation = vi.fn().mockResolvedValue({ id: 'd1' });
+      (fixture.componentInstance as any).activeTab.set('donations');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      for (const dialog of page().querySelectorAll('dialog')) {
+        dialog.showModal = vi.fn();
+        dialog.close = vi.fn();
+      }
+    });
+
+    it('opens for this person and their address, and shows the gift on the page afterwards', async () => {
+      expect(button('Take a card payment')).toBeDefined();
+      page().querySelector<HTMLButtonElement>('pc-empty-state button')?.click();
+      expect(giftDialog().selectedDonor()).toMatchObject({ id: 'p1', first_name: 'John' });
+      expect([giftDialog().street(), giftDialog().city(), giftDialog().country()]).toEqual([
+        'Main St',
+        'Toronto',
+        'CA',
+      ]);
+
+      giftDialog().postal.set('M5V 1A1');
+      giftDialog().method.set('check');
+      giftDialog().amount.set(25);
+      donationsSvc.getHistory.mockResolvedValue([{ id: 'd1', amount: 2500, status: 'succeeded', method: 'check' }]);
+      await giftDialog().submit();
+      await vi.waitFor(() => expect((fixture.componentInstance as any).donationHistory()).toHaveLength(1));
+      fixture.detectChanges();
+
+      expect(donationsSvc.recordDonation).toHaveBeenCalledWith(
+        expect.objectContaining({ personId: 'p1', amountCents: 2500, method: 'check' }),
+      );
+      expect(page().querySelector('pc-empty-state button')).toBeNull();
+      expect(button('Record donation')).toBeDefined();
+    });
+
+    it('is closed when the page moves to another person', async () => {
+      const close = vi.spyOn(giftDialog(), 'close');
+      fixture.componentRef.setInput('id', 'p2');
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(close).toHaveBeenCalled());
+    });
+  });
+
   describe('returning from checkout', () => {
     beforeEach(() => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);

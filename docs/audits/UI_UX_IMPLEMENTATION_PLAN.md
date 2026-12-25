@@ -2,7 +2,7 @@
 
 Based on [UI_UX_AUDIT.md](UI_UX_AUDIT.md), 23 December 2026. Every `UX-nn` number refers to a finding there. Read the finding before starting its task: it holds the file references, evidence and acceptance check.
 
-**Status, 24 December 2026:** phases 1 and 2 are merged. Phase 3 is in pull request 115. In phase 4, package 4.3 (tasks linked to people, with search) is built; 4.1, 4.2, 4.4 and 4.5 are open.
+**Status, 24 December 2026:** phases 1 and 2 are merged. Phase 3 is merged. In phase 4, packages 4.3 (tasks linked to people, with search) and 4.4 (gifts from the person page, ticket prices in currency) are built; 4.1, 4.2 and 4.5 are open.
 
 ## How to use this plan
 

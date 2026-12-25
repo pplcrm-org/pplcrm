@@ -32,6 +32,7 @@ import { PersonsService } from '../services/persons-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { DonorPortalPanel } from '../../donations/ui/donor-portal-panel';
+import { RecordDonationDialog } from '../../donations/ui/record-donation-dialog';
 import { EventsService } from '../../../services/api/events-service';
 import { ConnectionsService } from '../../../services/api/connections-service';
 import { PersonCampaignFacts } from './person-campaign-facts';
@@ -94,6 +95,7 @@ const QUIET = { skipErrorHandler: true };
     ModalShell,
     EmptyState,
     DonorPortalPanel,
+    RecordDonationDialog,
   ],
   templateUrl: './person-view.html',
 })
@@ -104,6 +106,7 @@ export class PersonView {
   protected readonly activityFeed = viewChild(RecordActivities);
   private readonly interactionWindow = viewChild(LogInteractionWindow);
   private readonly taskForm = viewChild(AddPersonTask);
+  private readonly giftDialog = viewChild(RecordDonationDialog);
 
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
@@ -571,17 +574,22 @@ export class PersonView {
 
     // The gift is recorded by now. A failure here is only about what this page shows.
     try {
-      const [stats, history] = await Promise.all([
-        this.donationsSvc.getStats(id, { skipErrorHandler: true }),
-        this.donationsSvc.getHistory(id, { skipErrorHandler: true }),
-      ]);
-      if (!isCurrent()) return;
-      this.donationStats.set(stats);
-      this.donationHistory.set(history || []);
+      await this.reloadDonations(id, isCurrent);
     } catch (err) {
       console.error('Failed to refresh donations after a confirmed checkout:', err);
       if (isCurrent()) this.alertSvc.showInfo('Reload the page to see the latest donation totals and history.');
     }
+  }
+
+  /** Reads the gifts and totals again after one was added. Nothing is shown for a person no longer on screen. */
+  private async reloadDonations(id: string, isCurrent: () => boolean): Promise<void> {
+    const [stats, history] = await Promise.all([
+      this.donationsSvc.getStats(id, QUIET),
+      this.donationsSvc.getHistory(id, QUIET),
+    ]);
+    if (!isCurrent()) return;
+    this.donationStats.set(stats);
+    this.donationHistory.set(history || []);
   }
 
   /**
@@ -622,6 +630,7 @@ export class PersonView {
     this.activityData.set({ emails: [], newsletters: [] });
     // An amount typed for the previous person must not be charged to this one.
     this.closeDonationModal();
+    this.giftDialog()?.close();
   }
 
   private clearPerson(): void {
@@ -660,6 +669,40 @@ export class PersonView {
   /** Refresh the activity feed after a logged interaction. */
   protected onInteractionLogged(): void {
     this.activityFeed()?.loadActivities();
+  }
+
+  /** Record a gift that was not paid by card here, from this person and at their household's address. */
+  protected openRecordDonation(): void {
+    const id = this.recordId();
+    if (!id) return;
+    const { first_name, last_name, email } = this.person();
+    const household = this.isPlaceholderHousehold()
+      ? null
+      : (this.householdResource.value() as Households | null | undefined);
+    this.giftDialog()?.open({
+      id,
+      first_name,
+      last_name,
+      email,
+      street_num: household?.street_num,
+      street1: household?.street1,
+      apt: household?.apt,
+      city: household?.city,
+      state: household?.state,
+      zip: household?.zip,
+      country: household?.country,
+    });
+  }
+
+  protected async onDonationRecorded(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    this.activityFeed()?.loadActivities();
+    try {
+      await this.reloadDonations(id, () => this.recordId() === id);
+    } catch {
+      this.alertSvc.showInfo('Reload the page to see the latest donation totals and history.');
+    }
   }
 
   /** Number input mirror for the donation modal: empty/invalid input reads as null. */

@@ -1,4 +1,17 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  OnInit,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -25,7 +38,8 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { injectTypedTimes } from './typed-times';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
-import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { centsToPrice, priceToCents } from './ticket-price';
 import { changedValues } from '../../../shared/changed-values';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
@@ -37,9 +51,22 @@ function isZeroCapacity(capacity: number | null): boolean {
   return Number(capacity) === 0;
 }
 
+/** The ticket type being typed in the table, before it is saved. */
+interface TicketDraft {
+  /** Null for a ticket type that does not exist yet. */
+  id: string | null;
+  name: string;
+  description: string;
+  /** As typed, in the workspace's currency and not in cents. */
+  price: string;
+  /** Null means unlimited. */
+  capacity: number | null;
+}
+
 @Component({
   selector: 'pc-event-form',
   imports: [
+    NgTemplateOutlet,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
@@ -69,10 +96,19 @@ export class EventFormComponent implements OnInit {
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly addingTicket = signal(false);
+  /** The one row of the ticket table that is being typed in, or null. */
+  protected readonly ticketDraft = signal<TicketDraft | null>(null);
+  /** The same row as it was before anything was typed. */
+  private readonly ticketDraftStart = signal<TicketDraft | null>(null);
+  protected readonly addingTicket = computed(() => this.ticketDraft()?.id === null);
+  private readonly ticketDraftChanged = computed(
+    () => JSON.stringify(this.ticketDraft()) !== JSON.stringify(this.ticketDraftStart()),
+  );
+  protected readonly currencyCode = computed(() => this.money.currency());
   protected readonly savingTicket = signal(false);
   protected readonly selectedFields = signal<string[]>(['first_name', 'last_name', 'email', 'mobile', 'notes']);
   protected readonly publicUrl = computed(() => {
@@ -119,15 +155,15 @@ export class EventFormComponent implements OnInit {
   protected readonly unsavedChanges = injectUnsavedChanges(
     this.form,
     this.payload,
-    computed(() =>
-      JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
+    computed(() => [
+      ...(JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
         ? []
-        : ['collected fields'],
-    ),
+        : ['collected fields']),
+      ...(this.ticketDraftChanged() ? ['ticket type'] : []),
+    ]),
   );
   protected readonly isNew = computed(() => !this.id());
   protected readonly loading = this._loading.visible;
-  protected readonly newTicket = signal({ name: '', description: '', price_cents: 0, capacity: null as number | null });
   protected readonly saving = signal(false);
   protected readonly slugChecking = signal(false);
   protected readonly slugUnique = signal<boolean | null>(null);
@@ -137,18 +173,25 @@ export class EventFormComponent implements OnInit {
 
   protected slugManuallyEdited = false;
 
-  protected setNewTicketName(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.newTicket.update((t) => ({ ...t, name: input?.value ?? '' }));
+  protected setTicketText(field: 'name' | 'description' | 'price', event: Event): void {
+    const value = (event.target as HTMLInputElement | null)?.value ?? '';
+    this.changeTicket({ [field]: value });
   }
-  protected setNewTicketPrice(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.newTicket.update((t) => ({ ...t, price_cents: +(input?.value ?? '') }));
+
+  protected setTicketCapacity(event: Event): void {
+    const value = (event.target as HTMLInputElement | null)?.value ?? '';
+    this.changeTicket({ capacity: value ? +value : null });
   }
-  protected setNewTicketCapacity(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    const value = input?.value ?? '';
-    this.newTicket.update((t) => ({ ...t, capacity: value ? +value : null }));
+
+  /** Shows the typed price with its cents when the field is left, so 25 is seen to be 25.00. */
+  protected completeTicketPrice(): void {
+    const typed = this.ticketDraft()?.price.trim();
+    const cents = typed ? priceToCents(typed) : null;
+    if (cents !== null) this.changeTicket({ price: cents === 0 ? '0.00' : centsToPrice(cents) });
+  }
+
+  private changeTicket(change: Partial<TicketDraft>): void {
+    this.ticketDraft.update((draft) => draft && { ...draft, ...change });
   }
 
   public readonly id = input<string>();
@@ -202,8 +245,9 @@ export class EventFormComponent implements OnInit {
     void this.loadEvent().finally(() => end());
   }
 
-  protected cancelAddTicket() {
-    this.addingTicket.set(false);
+  protected closeTicketRow(): void {
+    this.ticketDraft.set(null);
+    this.ticketDraftStart.set(null);
   }
 
   protected async deleteEvent() {
@@ -223,6 +267,7 @@ export class EventFormComponent implements OnInit {
       this.alerts.showSuccess('Event deleted');
       // The edits belonged to a record that is gone, so leaving must not ask to save them.
       this.savedFields.set(this.selectedFields());
+      this.closeTicketRow();
       this.form().reset();
       await this.router.navigate(['/events']);
     } catch (err) {
@@ -410,6 +455,9 @@ export class EventFormComponent implements OnInit {
     const data = this.values(start_time, end_time);
 
     try {
+      // A ticket type still being typed is part of what the user is saving here.
+      if (this.ticketDraftChanged() && !(await this.saveTicket())) return false;
+
       if (this.isNew()) {
         const res = await this.eventsFrontendSvc.add(data as AddEventType);
         this.eventsFrontendSvc.triggerRefresh();
@@ -445,33 +493,44 @@ export class EventFormComponent implements OnInit {
     }
   }
 
-  protected async saveNewTicket() {
-    if (this.savingTicket()) return;
-    const t = this.newTicket();
-    if (!t.name.trim()) {
+  /** Stores the row being typed. False when it could not be stored; the row then stays as typed. */
+  protected async saveTicket(): Promise<boolean> {
+    const draft = this.ticketDraft();
+    if (!draft || this.savingTicket()) return false;
+    const price_cents = priceToCents(draft.price);
+    if (!draft.name.trim()) {
       this.alerts.showError('Ticket type name is required');
-      return;
+      return false;
     }
-    if (t.capacity !== null && (!Number.isInteger(t.capacity) || t.capacity < 1)) {
+    if (price_cents === null) {
+      this.alerts.showError(
+        'Enter the ticket price as a number, like 25 or 25.50, or leave it blank for a free ticket.',
+      );
+      return false;
+    }
+    if (draft.capacity !== null && (!Number.isInteger(draft.capacity) || draft.capacity < 1)) {
       this.alerts.showError(
         'Enter a whole number of 1 or more as the ticket capacity, or leave it blank for unlimited.',
       );
-      return;
+      return false;
     }
+    const row = {
+      name: draft.name.trim(),
+      description: draft.description.trim() || null,
+      price_cents,
+      capacity: draft.capacity,
+    };
     this.savingTicket.set(true);
     try {
-      await this.eventsSvc.addTicketType({
-        event_id: this.id()!,
-        name: t.name.trim(),
-        description: t.description?.trim() || null,
-        price_cents: Number(t.price_cents) || 0,
-        capacity: t.capacity,
-      });
-      this.addingTicket.set(false);
-      this.alerts.showSuccess('Ticket type added');
+      if (draft.id === null) await this.eventsSvc.addTicketType({ event_id: this.id()!, ...row });
+      else await this.eventsSvc.updateTicketType(draft.id, row);
+      this.closeTicketRow();
+      this.alerts.showSuccess(draft.id === null ? 'Ticket type added' : 'Ticket type updated');
       await this.loadTicketTypes();
+      return true;
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to add ticket type');
+      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to save the ticket type');
+      return false;
     } finally {
       this.savingTicket.set(false);
     }
@@ -485,9 +544,33 @@ export class EventFormComponent implements OnInit {
       .replace(/(^-|-$)/g, '');
   }
 
-  // Ticket type management
-  protected startAddTicket() {
-    this.newTicket.set({ name: '', description: '', price_cents: 0, capacity: null });
-    this.addingTicket.set(true);
+  protected startAddTicket(): Promise<void> {
+    return this.openTicketRow({ id: null, name: '', description: '', price: '', capacity: null });
+  }
+
+  protected editTicket(ticket: any): Promise<void> {
+    return this.openTicketRow({
+      id: String(ticket.id),
+      name: ticket.name ?? '',
+      description: ticket.description ?? '',
+      price: centsToPrice(Number(ticket.price_cents ?? 0)),
+      capacity: ticket.capacity ?? null,
+    });
+  }
+
+  /** One row is typed in at a time, so another one that holds changes is asked about first. */
+  private async openTicketRow(draft: TicketDraft): Promise<void> {
+    if (this.savingTicket()) return;
+    if (
+      this.ticketDraftChanged() &&
+      !(await confirmDiscard(this.dialogs, 'The ticket type you are typing is not saved yet.'))
+    ) {
+      return;
+    }
+    this.ticketDraft.set(draft);
+    this.ticketDraftStart.set(draft);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#ticket-name')?.focus(), {
+      injector: this.injector,
+    });
   }
 }

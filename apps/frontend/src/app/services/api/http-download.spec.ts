@@ -5,9 +5,12 @@ import { TokenService } from './token-service';
 
 const URL_OF_FILE = 'https://api.example.org/api/files/download/7';
 
+/** Read once: a token built again a second later must still be the same token. */
+const EXPIRES = Math.floor(Date.now() / 1000) + 600;
+
 /** A token of user `u1`; `issued` makes each one different. */
 function tokenFor(issued: number): string {
-  const payload = { user_id: 'u1', tenant_id: 't1', iat: issued, exp: Math.floor(Date.now() / 1000) + 600 };
+  const payload = { user_id: 'u1', tenant_id: 't1', iat: issued, exp: EXPIRES };
   return `header.${btoa(JSON.stringify(payload))}.signature`;
 }
 

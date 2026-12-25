@@ -226,6 +226,7 @@ apps/
               event-view.ts
               events-grid.ts
               public-event.ts
+              ticket-price.ts
               typed-times.ts
           exports/
             services/

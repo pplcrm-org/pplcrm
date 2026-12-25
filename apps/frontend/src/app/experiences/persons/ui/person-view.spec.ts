@@ -419,7 +419,7 @@ describe('PersonView', () => {
     component['openCollectDonation']();
     fixture.detectChanges();
     const amountLabel = (fixture.nativeElement as HTMLElement).querySelector('label[for="donation_input"]');
-    expect(amountLabel?.textContent).toContain('Donation Amount (GBP)');
+    expect(amountLabel?.textContent).toContain('Amount (GBP)');
     // After the field, so that the field does not cover it.
     const amountField = (fixture.nativeElement as HTMLElement).querySelector('#donation_input');
     expect(amountField?.nextElementSibling?.textContent?.trim()).toBe('GBP');

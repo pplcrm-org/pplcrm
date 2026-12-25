@@ -6,6 +6,7 @@ import { RecordDonationDialog } from './record-donation-dialog';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { PersonsService } from '../../persons/services/persons-service';
 
 describe('RecordDonationDialog', () => {
@@ -36,6 +37,7 @@ describe('RecordDonationDialog', () => {
     };
     mockPersonsSvc = {
       getAllWithAddress: vi.fn().mockResolvedValue({ rows: [donor] }),
+      add: vi.fn().mockResolvedValue({ id: 'p9' }),
     };
     mockAlertSvc = {
       showError: vi.fn(),
@@ -51,6 +53,7 @@ describe('RecordDonationDialog', () => {
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: ConfirmDialogService, useValue: mockDialogs },
+        { provide: RecordListsService, useValue: { reload: vi.fn() } },
       ],
     }).compileComponents();
 
@@ -231,6 +234,171 @@ describe('RecordDonationDialog', () => {
 
     expect(mockPersonsSvc.getAllWithAddress).toHaveBeenCalledWith({ searchStr: 'jane', startRow: 0, endRow: 10 });
     expect(component['donorResults']()).toEqual([donor]);
+  });
+
+  // UX-06, UX-07
+  describe('opened for a known donor, new donors and several gifts in a row', () => {
+    const jane = {
+      ...donor,
+      street_num: '12',
+      street1: 'Maple Ave',
+      apt: '4',
+      city: 'Ottawa',
+      state: 'ON',
+      zip: 'K1A 0A1',
+      country: 'Canada',
+    };
+    const janesAddress = {
+      street: '12 Maple Ave',
+      apt: '4',
+      city: 'Ottawa',
+      state: 'ON',
+      zip: 'K1A 0A1',
+      country: 'CA',
+    };
+    const recorded = (): any[] => mockDonationsSvc.recordDonation.mock.calls.map(([gift]: [any]) => gift);
+    const pageText = (): string => {
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    };
+
+    beforeEach(() => {
+      vi.spyOn(TestBed.inject(CampaignContextService), 'ensureLoaded').mockResolvedValue(undefined);
+      mockDonationsSvc.getResidencyContext = vi.fn().mockResolvedValue({ country: 'CA' });
+    });
+
+    /** Types a name in the donor search and waits until its search has finished. */
+    async function searchFor(typed: string, found: unknown[]): Promise<void> {
+      mockPersonsSvc.getAllWithAddress.mockResolvedValue({ rows: found });
+      component['onDonorSearchChange'](typed);
+      await vi.waitFor(() => expect(component['newPersonText']()).toBe(typed));
+    }
+
+    it('records a cheque from the donor it was opened for, at their address', async () => {
+      component.open(jane);
+      component['method'].set('check');
+      component['amount'].set(25.55);
+      await component['submit']();
+
+      expect(recorded()).toEqual([
+        expect.objectContaining({ personId: 'p1', amountCents: 2555, method: 'check', address: janesAddress }),
+      ]);
+    });
+
+    it('records two gifts from that donor, and keeps an address corrected for the first one', async () => {
+      const close = vi.spyOn(component, 'close');
+      component.open(jane);
+      component['street'].set('14 Maple Ave');
+      component['method'].set('check');
+      component['giftDate'].set('2026-01-05');
+      component['amount'].set(25);
+      await component['submit'](true);
+      expect(close).not.toHaveBeenCalled();
+      expect(component['amount']()).toBeNull();
+
+      component['amount'].set(25.5);
+      await component['submit']();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(recorded()).toEqual(
+        [2500, 2550].map((amountCents) =>
+          expect.objectContaining({
+            personId: 'p1',
+            amountCents,
+            method: 'check',
+            gift_date: '2026-01-05',
+            address: { ...janesAddress, street: '14 Maple Ave' },
+          }),
+        ),
+      );
+    });
+
+    it('asks for the next donor and address when it was not opened for anybody', async () => {
+      component.open();
+      component['selectDonor'](jane);
+      component['amount'].set(25);
+      await component['submit'](true);
+
+      expect(component['selectedDonor']()).toBeNull();
+      expect(component['street']()).toBe('');
+      expect(pageText()).not.toContain('Choose who gave this gift');
+      component['amount'].set(25);
+      await component['submit'](true);
+      expect(recorded()).toHaveLength(1);
+    });
+
+    it('offers to add the typed name only after the search for it has finished', async () => {
+      component.open();
+      component['onDonorSearchChange']('Sam Lee');
+      expect(pageText()).not.toContain('No match');
+      await searchFor('Sam Lee', []);
+      expect(pageText()).toMatch(/No match\. ?Add Sam Lee as a new person/);
+    });
+
+    it('does not say that nobody matches when the search failed', async () => {
+      component.open();
+      mockPersonsSvc.getAllWithAddress.mockRejectedValue(new Error('offline'));
+      component['onDonorSearchChange']('Sam');
+      await vi.waitFor(() => expect(mockPersonsSvc.getAllWithAddress).toHaveBeenCalled());
+      await fixture.whenStable();
+      expect(pageText()).not.toContain('No match');
+    });
+
+    it('adds the new person together with the gift, and records the gift for them', async () => {
+      component.open();
+      await searchFor('Sam van Lee', []);
+      component['startNewPerson']('Sam van Lee');
+      expect(mockPersonsSvc.add).not.toHaveBeenCalled();
+      fillAddress();
+      component['amount'].set(40);
+      await component['submit']();
+
+      expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockPersonsSvc.add.mock.calls[0][0]).toEqual({ first_name: 'Sam', last_name: 'van Lee', email: null });
+      expect(recorded()).toEqual([expect.objectContaining({ personId: 'p9', amountCents: 4000 })]);
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Saved. CA$40.00 from Sam van Lee recorded');
+    });
+
+    it('does not add the new person twice when the gift is refused the first time', async () => {
+      component.open();
+      component['startNewPerson']('Sam Lee');
+      fillAddress();
+      component['amount'].set(40);
+      mockDonationsSvc.recordDonation.mockRejectedValueOnce(new Error('offline'));
+      await component['submit']();
+      await component['submit']();
+
+      expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
+      expect(recorded().map((gift) => gift.personId)).toEqual(['p9', 'p9']);
+    });
+
+    it('records nothing when the new person has no name, or cannot be stored', async () => {
+      component.open();
+      component['startNewPerson']('sam@example.com');
+      expect(component['newPerson']()).toEqual({ first_name: '', last_name: '', email: 'sam@example.com' });
+      fillAddress();
+      component['amount'].set(40);
+      await component['submit']();
+      expect(mockPersonsSvc.add).not.toHaveBeenCalled();
+
+      component['newPerson'].update((p) => ({ ...p, first_name: 'Sam' }));
+      mockPersonsSvc.add.mockRejectedValue(new Error('taken'));
+      await component['submit']();
+      expect(mockAlertSvc.showError).toHaveBeenCalled();
+      expect(recorded()).toEqual([]);
+      expect(component['addingPerson']()).toBe(true);
+    });
+
+    it('has a visible label for every address field', () => {
+      const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLLabelElement>('fieldset label')];
+      expect(labels.map((label) => [label.htmlFor, label.textContent?.trim()])).toEqual([
+        ['rd-street', 'Street'],
+        ['rd-apt', 'Unit (optional)'],
+        ['rd-city', 'City'],
+        ['rd-province', 'Province or state'],
+        ['rd-postal', 'Postal code'],
+        ['rd-country', 'Country'],
+      ]);
+    });
   });
 
   // P1:FE-6

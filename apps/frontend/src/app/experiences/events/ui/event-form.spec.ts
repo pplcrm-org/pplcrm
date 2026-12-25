@@ -47,6 +47,7 @@ describe('EventFormComponent', () => {
     mockEventsSvc = {
       getTicketTypes: vi.fn().mockResolvedValue([]),
       addTicketType: vi.fn(),
+      updateTicketType: vi.fn().mockResolvedValue({}),
       deleteTicketType: vi.fn(),
       reorderTicketTypes: vi.fn().mockResolvedValue({ reordered: 0 }),
     };
@@ -272,6 +273,103 @@ describe('EventFormComponent', () => {
   });
 
   describe('ticket types', () => {
+    const typeTicket = (typed: Partial<{ name: string; price: string; capacity: number | null }>): void =>
+      component['ticketDraft'].update((draft) => draft && { ...draft, ...typed });
+
+    describe('prices and editing (UX-19)', () => {
+      const general = { id: 't1', name: 'General', description: 'Seats at the back', price_cents: 1550, capacity: 20 };
+
+      const el = <T extends HTMLElement>(selector: string): T => fixture.nativeElement.querySelector(selector);
+      const priceField = (): HTMLInputElement => el('input[aria-label^="Price in GBP"]');
+      const type = (field: HTMLInputElement, text: string): void => {
+        field.value = text;
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      beforeEach(async () => {
+        mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload });
+        mockEventsSvc.getTicketTypes.mockResolvedValue([general]);
+        await createComponent('e-1');
+        await vi.waitFor(() => expect(component['ticketTypes']()).toEqual([general]));
+        fixture.detectChanges();
+      });
+
+      it('shows a typed 25 as 25.00 and stores 2500 cents', async () => {
+        await component['startAddTicket']();
+        fixture.detectChanges();
+        type(el('#ticket-name'), 'VIP');
+        type(priceField(), '25');
+        priceField().dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(priceField().value).toBe('25.00');
+
+        await component['saveTicket']();
+        expect(mockEventsSvc.addTicketType).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'VIP', price_cents: 2500 }),
+        );
+      });
+
+      it('refuses a price it cannot read, instead of storing a free ticket', async () => {
+        await component['startAddTicket']();
+        typeTicket({ name: 'VIP', price: '25,50' });
+        expect(await component['saveTicket']()).toBe(false);
+        expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
+        expect(component['ticketDraft']()?.price).toBe('25,50');
+      });
+
+      it('edits a ticket type in its own row and keeps what was not changed', async () => {
+        el<HTMLButtonElement>('button[aria-label="Edit this ticket type"]').click();
+        fixture.detectChanges();
+        expect(priceField().value).toBe('15.50');
+        type(priceField(), '18');
+        await component['saveTicket']();
+
+        expect(mockEventsSvc.updateTicketType).toHaveBeenCalledWith('t1', {
+          name: 'General',
+          description: 'Seats at the back',
+          price_cents: 1800,
+          capacity: 20,
+        });
+        expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
+        expect(component['ticketDraft']()).toBeNull();
+      });
+
+      it('counts a half-typed row as unsaved work, but not a row nothing was typed in', async () => {
+        await component['startAddTicket']();
+        expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+        typeTicket({ name: 'VI' });
+        expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+        component['closeTicketRow']();
+        expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      });
+
+      it('stores a half-typed row when the event is saved, and stays on the page when that fails', async () => {
+        await component['startAddTicket']();
+        typeTicket({ name: 'VIP' });
+        mockEventsSvc.addTicketType.mockRejectedValueOnce(new Error('offline'));
+        expect(await component['save']()).toBe(false);
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        expect(component['ticketDraft']()?.name).toBe('VIP');
+
+        expect(await component['save']()).toBe(true);
+        expect(mockEventsSvc.addTicketType).toHaveBeenCalledTimes(2);
+        expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      });
+
+      it('asks before a half-typed row is replaced by another one', async () => {
+        await component['startAddTicket']();
+        typeTicket({ name: 'VIP' });
+        mockConfirmDialogSvc.confirm.mockResolvedValue(false);
+        await component['editTicket'](general);
+        expect(component['ticketDraft']()?.name).toBe('VIP');
+
+        mockConfirmDialogSvc.confirm.mockResolvedValue(true);
+        await component['editTicket'](general);
+        expect(component['ticketDraft']()?.name).toBe('General');
+      });
+    });
+
     // frontend-a-9
     it('creates one ticket type on a double click, and can be tried again after a failure', async () => {
       mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
@@ -279,14 +377,14 @@ describe('EventFormComponent', () => {
       mockEventsSvc.addTicketType.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
       await createComponent('e-1');
       await vi.waitFor(() => expect(component['detail']()).not.toBeNull());
-      component['startAddTicket']();
-      component['newTicket'].set({ name: 'VIP', description: '', price_cents: 0, capacity: null });
+      await component['startAddTicket']();
+      typeTicket({ name: 'VIP' });
       fixture.detectChanges();
       const button = (label: string): HTMLButtonElement =>
         fixture.nativeElement.querySelector(`button[aria-label="${label}"]`);
 
       button('Save this ticket type').click();
-      const second = component['saveNewTicket']();
+      const second = component['saveTicket']();
       fixture.detectChanges();
       expect(mockEventsSvc.addTicketType).toHaveBeenCalledOnce();
       expect(button('Save this ticket type').disabled).toBe(true);
@@ -298,7 +396,7 @@ describe('EventFormComponent', () => {
       fixture.detectChanges();
       expect(button('Save this ticket type').disabled).toBe(false);
       mockEventsSvc.addTicketType.mockResolvedValue({ id: 't1' });
-      await component['saveNewTicket']();
+      await component['saveTicket']();
       expect(mockEventsSvc.addTicketType).toHaveBeenCalledTimes(2);
     });
 
@@ -307,12 +405,12 @@ describe('EventFormComponent', () => {
       mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload });
       await createComponent('e-1');
       await fixture.whenStable();
-      component['startAddTicket']();
-      component['newTicket'].update((t) => ({ ...t, name: 'VIP' }));
+      await component['startAddTicket']();
+      typeTicket({ name: 'VIP' });
       const input = document.createElement('input');
       input.value = String(capacity);
-      component['setNewTicketCapacity']({ target: input } as unknown as Event);
-      await component['saveNewTicket']();
+      component['setTicketCapacity']({ target: input } as unknown as Event);
+      await component['saveTicket']();
       expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
       expect(mockAlertSvc.showError).toHaveBeenCalledWith(
         'Enter a whole number of 1 or more as the ticket capacity, or leave it blank for unlimited.',
@@ -320,8 +418,8 @@ describe('EventFormComponent', () => {
       expect(component['addingTicket']()).toBe(true);
 
       input.value = '';
-      component['setNewTicketCapacity']({ target: input } as unknown as Event);
-      await component['saveNewTicket']();
+      component['setTicketCapacity']({ target: input } as unknown as Event);
+      await component['saveTicket']();
       expect(mockEventsSvc.addTicketType).toHaveBeenCalledWith(expect.objectContaining({ capacity: null }));
     });
 
@@ -329,8 +427,9 @@ describe('EventFormComponent', () => {
       await createComponent('e-1');
       await fixture.whenStable();
 
-      component['newTicket'].set({ name: '   ', description: '', price_cents: 0, capacity: null });
-      await component['saveNewTicket']();
+      await component['startAddTicket']();
+      typeTicket({ name: '   ' });
+      await component['saveTicket']();
 
       expect(mockAlertSvc.showError).toHaveBeenCalledWith('Ticket type name is required');
       expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
@@ -344,8 +443,9 @@ describe('EventFormComponent', () => {
       await createComponent('e-1');
       await fixture.whenStable();
 
-      component['newTicket'].set({ name: 'VIP', description: '', price_cents: 5000, capacity: 10 });
-      await component['saveNewTicket']();
+      await component['startAddTicket']();
+      typeTicket({ name: 'VIP', price: '50', capacity: 10 });
+      await component['saveTicket']();
 
       expect(mockEventsSvc.addTicketType).toHaveBeenCalledWith({
         event_id: 'e-1',

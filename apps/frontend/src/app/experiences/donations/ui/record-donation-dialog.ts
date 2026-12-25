@@ -1,5 +1,15 @@
-import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
-import { FormField, form, min, required } from '@angular/forms/signals';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormField, email, form, maxLength, min, required } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -10,15 +20,21 @@ import {
   DONATION_METHODS,
   DONATION_METHOD_LABELS,
   ADDRESS_COUNTRIES,
+  PERSON_NAME_MAX_LENGTH,
   type DonationMethod,
 } from '../../../../../../../libs/common/src';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { focusFirstInvalidField } from '../../../services/focus-first-invalid-field';
+import { RecordListsService } from '../../../services/record-lists.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { dollarsToCents } from '../../../shared/dollars-to-cents';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { PersonsService } from '../../persons/services/persons-service';
 
-type DonorSearchResult = {
+/** The person a gift is from, as a search row or a person's own page describes them. */
+export type DonorSearchResult = {
   id: string;
   first_name: string | null;
   last_name: string | null;
@@ -32,6 +48,21 @@ type DonorSearchResult = {
   zip?: string | null;
   country?: string | null;
 };
+
+interface NewPerson {
+  first_name: string;
+  last_name: string;
+  email: string;
+}
+
+const NO_PERSON: NewPerson = { first_name: '', last_name: '', email: '' };
+
+/** What was typed in the donor search, as the start of a new person: an email address or a name. */
+function toNewPerson(typed: string): NewPerson {
+  if (typed.includes('@')) return { ...NO_PERSON, email: typed };
+  const [first = '', ...rest] = typed.split(/\s+/);
+  return { ...NO_PERSON, first_name: first, last_name: rest.join(' ') };
+}
 
 /**
  * Today in the viewer's own timezone, as "YYYY-MM-DD". Built from the local calendar parts rather
@@ -61,8 +92,8 @@ function toCountryCode(raw: string): string {
 
 /**
  * Fig. 15 "Record donation" dialog — records an offline gift (cash, check, bank transfer, or a
- * card payment taken outside Stripe checkout) against a donor. Distinct from the "Collect
- * donation" flow on the person page, which redirects to Stripe Checkout for a real card charge.
+ * card payment taken outside Stripe checkout) against a donor. Distinct from "Take a card
+ * payment" on the person page, which redirects to Stripe Checkout for a real card charge.
  */
 @Component({
   selector: 'pc-record-donation-dialog',
@@ -76,6 +107,9 @@ export class RecordDonationDialog {
   private readonly context = inject(CampaignContextService);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly recordLists = inject(RecordListsService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /**
    * Campaigns §15 — a manually recorded gift joins the fund the recorder is working in, the same
@@ -104,6 +138,28 @@ export class RecordDonationDialog {
   protected readonly selectedDonor = signal<DonorSearchResult | null>(null);
   protected readonly isSearching = signal(false);
   protected readonly touchedDonor = signal(false);
+  /** The text the listed donors were found for. Null until a search for it has finished. */
+  private readonly searchedFor = signal<string | null>(null);
+  /** The typed text, once its search has finished: only then is it known whether anybody matches. */
+  protected readonly newPersonText = computed<string | null>(() => {
+    const typed = this.donorSearch().trim();
+    return typed && this.searchedFor() === typed ? typed : null;
+  });
+
+  /** True while the gift is from somebody who is not in the workspace yet. Stored with the gift. */
+  protected readonly addingPerson = signal(false);
+  protected readonly newPerson = signal<NewPerson>({ ...NO_PERSON });
+  protected readonly newPersonForm = form(this.newPerson, (p) => {
+    maxLength(p.first_name, PERSON_NAME_MAX_LENGTH);
+    maxLength(p.last_name, PERSON_NAME_MAX_LENGTH);
+    email(p.email);
+  });
+  protected readonly newPersonNamed = computed(() =>
+    Boolean(this.newPerson().first_name.trim() || this.newPerson().last_name.trim()),
+  );
+
+  /** Who the dialog was opened for, when that is known. The next gift is from the same person. */
+  private openedFor: DonorSearchResult | null = null;
 
   protected readonly amount = signal<number | null>(null);
   /** Signal form over the amount — required, and at least one cent (mirrors the input's min/step). */
@@ -186,13 +242,19 @@ export class RecordDonationDialog {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly searchGuard = createRequestGuard();
 
-  protected readonly donorInvalid = () => this.touchedDonor() && !this.selectedDonor();
+  protected readonly donorInvalid = () => this.touchedDonor() && !this.selectedDonor() && !this.addingPerson();
+  protected readonly newPersonUnnamed = () => this.touchedDonor() && this.addingPerson() && !this.newPersonNamed();
   protected readonly amountInvalid = () => this.amountForm().invalid() && this.amountForm().touched();
-  public open(): void {
+  /** Pass the donor when it is known, as on a person's own page. Nobody has to be searched for then. */
+  public open(donor?: DonorSearchResult): void {
+    this.openedFor = donor ?? null;
     this.resetForm();
+    if (donor) this.selectDonor(donor);
     void this.context.ensureLoaded();
     void this.applyWorkspaceCountry();
     this.dlgRef().show();
+    // The search field, which the dialog would start on, is not there when the donor is known.
+    if (donor) this.focusField('rd-amount');
   }
 
   /** Seeds the country field from the workspace's own country; see {@link workspaceCountry}. */
@@ -234,6 +296,7 @@ export class RecordDonationDialog {
   private stopSearch(): () => boolean {
     if (this.searchTimer) clearTimeout(this.searchTimer);
     this.isSearching.set(false);
+    this.searchedFor.set(null);
     return this.searchGuard.begin();
   }
 
@@ -260,6 +323,7 @@ export class RecordDonationDialog {
           };
         }),
       );
+      this.searchedFor.set(value.trim());
     } catch {
       if (isCurrent()) this.donorResults.set([]);
     } finally {
@@ -291,36 +355,71 @@ export class RecordDonationDialog {
 
   protected clearDonor(): void {
     this.selectedDonor.set(null);
+    this.clearNewPerson();
     this.resetAddress();
     this.donorSearch.set('');
     this.donorResults.set([]);
+    this.focusField('rd-donor');
+  }
+
+  /** The gift is from the person whose name or email address was typed. An address typed so far is kept. */
+  protected startNewPerson(typed: string): void {
+    this.stopSearch();
+    this.donorSearch.set('');
+    this.donorResults.set([]);
+    this.touchedDonor.set(false);
+    this.newPerson.set(toNewPerson(typed));
+    this.newPersonForm().reset();
+    this.addingPerson.set(true);
+    this.focusField('rd-first-name');
+  }
+
+  private clearNewPerson(): void {
+    this.addingPerson.set(false);
+    this.newPerson.set({ ...NO_PERSON });
+    this.newPersonForm().reset();
+  }
+
+  /** Moves the cursor to a field that may only appear with the next render. */
+  private focusField(id: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`#${id}`)?.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected donorName(p: DonorSearchResult): string {
     return `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || p.email || 'this donor';
   }
 
-  protected async submit(): Promise<void> {
+  /** Records the gift. With `another` the dialog stays open for the next one. */
+  protected async submit(another = false): Promise<void> {
+    if (this.submitting()) return;
     this.touchedDonor.set(true);
     this.touchedAddress.set(true);
     this.amountForm().markAsTouched();
-    const donor = this.selectedDonor();
+    this.newPersonForm().markAsTouched();
     const amt = this.amount();
-    if (!donor || amt === null || amt <= 0 || this.amountForm().invalid() || !this.addressComplete()) return;
-    // Refused here as well as on the server so the recorder is told before the round-trip.
-    if (this.giftDateError()) return;
+    const donorName = this.enteredDonorName();
+    // The date is refused here as well as on the server so the recorder is told before the round-trip.
+    const incomplete = this.amountForm().invalid() || !this.addressComplete() || this.giftDateError() !== null;
+    if (donorName === null || amt === null || amt <= 0 || incomplete) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return;
+    }
 
-    const amountCents = Math.round(amt * 100);
+    const amountCents = dollarsToCents(amt);
     this.submitting.set(true);
-    if (amountCents > CONFIRM_DONATION_ABOVE_CENTS && !(await this.confirmLargeGift(amountCents, donor))) {
+    if (amountCents > CONFIRM_DONATION_ABOVE_CENTS && !(await this.confirmLargeGift(amountCents, donorName))) {
       this.submitting.set(false);
       return;
     }
     const end = this._loading.begin();
     const campaignId = this.context.activeCampaignId();
     try {
+      const personId = await this.storedDonorId();
+      if (!personId) return;
       await this.donationsSvc.recordDonation({
-        personId: donor.id,
+        personId,
         amountCents,
         method: this.method(),
         // Omitted when no context has loaded — the backend then files the gift under the office.
@@ -336,9 +435,10 @@ export class RecordDonationDialog {
           country: toCountryCode(this.country()),
         },
       });
-      this.alertSvc.showSuccess(`Saved. ${this.money.formatUnits(amt)} from ${this.donorName(donor)} recorded`);
+      this.alertSvc.showSuccess(`Saved. ${this.money.formatUnits(amt)} from ${donorName} recorded`);
       this.saved.emit();
-      this.close();
+      if (another) this.prepareNextGift();
+      else this.close();
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to record donation');
     } finally {
@@ -347,12 +447,67 @@ export class RecordDonationDialog {
     }
   }
 
+  /** Who the gift is from, or null while nobody is chosen or the new person is not complete. */
+  private enteredDonorName(): string | null {
+    if (!this.addingPerson()) {
+      const donor = this.selectedDonor();
+      return donor && this.donorName(donor);
+    }
+    if (!this.newPersonNamed() || this.newPersonForm().invalid()) return null;
+    const { first_name, last_name } = this.newPerson();
+    return `${first_name.trim()} ${last_name.trim()}`.trim();
+  }
+
+  /**
+   * The chosen donor's id. A new person is stored first and is the chosen donor from then on, so
+   * trying again after the gift was refused does not add them a second time. Null when the person
+   * could not be stored; the user was told why.
+   */
+  private async storedDonorId(): Promise<string | null> {
+    if (!this.addingPerson()) return this.selectedDonor()?.id ?? null;
+    const typed = this.newPerson();
+    const person = {
+      first_name: typed.first_name.trim() || null,
+      last_name: typed.last_name.trim() || null,
+      email: typed.email.trim() || null,
+    };
+    try {
+      const created = await this.personsSvc.add(person, { context: { skipErrorHandler: true } });
+      const id = String(created.id);
+      this.selectedDonor.set({ id, ...person });
+      this.clearNewPerson();
+      this.recordLists.reload('persons');
+      return id;
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the person. Please try again.'));
+      return null;
+    }
+  }
+
+  /**
+   * Makes the dialog ready for the next gift. The method and the date stay, because a stack of
+   * cheques is usually entered in one go. The donor and their address stay only when the dialog was
+   * opened for that donor.
+   */
+  private prepareNextGift(): void {
+    this.amount.set(null);
+    this.amountForm().reset();
+    this.touchedDonor.set(false);
+    this.touchedAddress.set(false);
+    if (!this.openedFor || this.selectedDonor()?.id !== this.openedFor.id) {
+      this.selectedDonor.set(null);
+      this.resetAddress();
+      if (this.openedFor) this.selectDonor(this.openedFor);
+    }
+    this.focusField(this.openedFor ? 'rd-amount' : 'rd-donor');
+  }
+
   /** There is no upper limit on a gift staff type in, so a large one is read back first. */
-  private confirmLargeGift(amountCents: number, donor: DonorSearchResult): Promise<boolean> {
+  private confirmLargeGift(amountCents: number, donorName: string): Promise<boolean> {
     const amount = this.money.format(amountCents);
     return this.dialogs.confirm({
       title: `Record a gift of ${amount}?`,
-      message: `This gift from ${this.donorName(donor)} is above ${this.money.format(CONFIRM_DONATION_ABOVE_CENTS)}. Check that ${amount} is the right amount.`,
+      message: `This gift from ${donorName} is above ${this.money.format(CONFIRM_DONATION_ABOVE_CENTS)}. Check that ${amount} is the right amount.`,
       confirmText: `Record ${amount}`,
       cancelText: 'Go back',
     });
@@ -375,6 +530,7 @@ export class RecordDonationDialog {
     this.donorSearch.set('');
     this.donorResults.set([]);
     this.selectedDonor.set(null);
+    this.clearNewPerson();
     this.touchedDonor.set(false);
     this.amount.set(null);
     this.amountForm().reset();
