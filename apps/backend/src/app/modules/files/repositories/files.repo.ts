@@ -171,7 +171,7 @@ export class FilesRepo extends BaseRepository<'files'> {
       .executeTakeFirst();
   }
 
-  /** The tenant's file whose content hash is `sha256_hex`, when one is already stored. */
+  /** The tenant's oldest file whose content hash is `sha256_hex`, when one is already stored. */
   public findBySha256(input: {
     tenant_id: string;
     sha256_hex: string;
@@ -191,7 +191,7 @@ export class FilesRepo extends BaseRepository<'files'> {
         .where('entity_type', '=', input.entity.type)
         .where('entity_id', input.entity.id === null ? 'is' : '=', input.entity.id);
     }
-    return query.executeTakeFirst();
+    return query.orderBy('id').executeTakeFirst();
   }
 
   /** Whether a newsletter is in the given campaign. */

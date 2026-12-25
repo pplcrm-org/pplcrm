@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import {
   addRecord,
   connectionsWaitingFor,
@@ -21,6 +22,8 @@ import { handleProcessDripWorkflows } from './workflows.handlers';
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = BaseRepository.dbInstance as any;
+
+useExclusiveDbLock(DB_TEST_LOCKS.DUE_ENROLLMENTS);
 
 describe('an automation step while the person is merged', () => {
   let w: MergeWorkspace;
