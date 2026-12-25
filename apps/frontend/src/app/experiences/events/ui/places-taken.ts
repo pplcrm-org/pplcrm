@@ -1,0 +1,5 @@
+/** People coming, with the number of places when there is a limit: "12 of 50", or "12". */
+export function placesTaken(taken: unknown, capacity: unknown): string {
+  const count = Number(taken ?? 0);
+  return capacity == null ? String(count) : `${count} of ${Number(capacity)}`;
+}

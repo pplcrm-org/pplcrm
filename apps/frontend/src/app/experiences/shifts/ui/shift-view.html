@@ -1,12 +1,12 @@
 <pc-detail-layout
-  [title]="event()?.name || 'Volunteer event'"
-  [eyebrow]="'Volunteer event'"
+  [title]="event()?.name || 'Shift'"
+  [eyebrow]="'Shift'"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!event()"
   [showDelete]="true"
   [deleteText]="'Delete shift'"
-  [btn1Text]="'Edit event'"
+  [btn1Text]="'Edit shift'"
   [btn1Icon]="'pencil-square'"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
@@ -21,9 +21,9 @@
   @if (event()) {
   <!-- Main Content Grid -->
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left Column: Event Card -->
+    <!-- Left Column: Shift Card -->
     <div class="lg:col-span-1 flex flex-col gap-6">
-      <!-- Elegant Event Details Card -->
+      <!-- Shift Details Card -->
       <pc-profile-card iconName="clock">
         <!-- Name & Status -->
         <h2 class="text-xl font-bold text-base-content text-center mb-1 leading-tight">{{ event().name }}</h2>

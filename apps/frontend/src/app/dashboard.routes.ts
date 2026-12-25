@@ -223,39 +223,42 @@ export const dashboardRoutes: Routes = [
   // Back-compat: old /workflows links redirect to /automations (prefix keeps :id/add).
   { path: 'workflows', redirectTo: 'automations', pathMatch: 'prefix' },
 
+  // Back-compat: shifts were under /events until 2026-12 (prefix keeps :id, :id/edit and add).
+  { path: 'events/shifts', redirectTo: 'shifts', pathMatch: 'prefix' },
+  {
+    path: 'shifts',
+    data: { breadcrumb: 'Shifts' },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./experiences/shifts/ui/shifts-grid').then((m) => m.ShiftsGridComponent),
+      },
+      {
+        path: 'add',
+        canActivate: [writeGuard],
+        loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
+        canDeactivate: [unsavedChangesGuard],
+      },
+      {
+        path: ':id',
+        loadComponent: () => import('./experiences/shifts/ui/shift-view').then((m) => m.ShiftViewComponent),
+      },
+      {
+        path: ':id/edit',
+        canActivate: [writeGuard],
+        loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
+        canDeactivate: [unsavedChangesGuard],
+        data: { ownPagePerRecord: true },
+      },
+    ],
+  },
   {
     path: 'events',
-    data: { breadcrumb: 'Events & shifts' },
+    data: { breadcrumb: 'Events' },
     children: [
       {
         path: '',
         loadComponent: () => import('./experiences/events/ui/events-grid').then((m) => m.EventsGridComponent),
-      },
-      {
-        path: 'shifts',
-        children: [
-          {
-            path: '',
-            loadComponent: () => import('./experiences/shifts/ui/shifts-grid').then((m) => m.ShiftsGridComponent),
-          },
-          {
-            path: 'add',
-            canActivate: [writeGuard],
-            loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
-            canDeactivate: [unsavedChangesGuard],
-          },
-          {
-            path: ':id',
-            loadComponent: () => import('./experiences/shifts/ui/shift-view').then((m) => m.ShiftViewComponent),
-          },
-          {
-            path: ':id/edit',
-            canActivate: [writeGuard],
-            loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
-            canDeactivate: [unsavedChangesGuard],
-            data: { ownPagePerRecord: true },
-          },
-        ],
       },
       {
         path: 'pages',

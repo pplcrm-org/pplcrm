@@ -119,7 +119,7 @@ export class EventFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const events: PcBreadcrumb = { label: 'Events & shifts', route: '/events' };
+    const events: PcBreadcrumb = { label: 'Events', route: '/events' };
     const id = this.id();
     if (id) {
       return [events, { label: this.detail()?.name || 'Event', route: ['/events/pages', id] }, { label: 'Edit' }];

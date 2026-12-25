@@ -92,16 +92,12 @@ export class ShiftFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const shifts: PcBreadcrumb = { label: 'Events & shifts', route: '/events/shifts' };
+    const shifts: PcBreadcrumb = { label: 'Shifts', route: '/shifts' };
     const id = this.id();
     if (id) {
-      return [
-        shifts,
-        { label: this.detail()?.name || 'Volunteer event', route: ['/events/shifts', id] },
-        { label: 'Edit' },
-      ];
+      return [shifts, { label: this.detail()?.name || 'Shift', route: ['/shifts', id] }, { label: 'Edit' }];
     }
-    return [shifts, { label: 'New volunteer event' }];
+    return [shifts, { label: 'New shift' }];
   });
 
   protected readonly payload = signal({
@@ -152,7 +148,7 @@ export class ShiftFormComponent implements OnInit {
   protected readonly roster = signal<any[]>([]);
   /**
    * Roster rows whose Hours or Notes have been typed but not written yet. The header
-   * "Save event" flushes these, and the leave guard counts them, so they can no longer
+   * "Save shift" flushes these, and the leave guard counts them, so they can no longer
    * be lost by clicking the button that looks like it saves everything on the page.
    */
   protected readonly dirtyShiftIds = signal<ReadonlySet<string>>(new Set());
@@ -282,9 +278,9 @@ export class ShiftFormComponent implements OnInit {
       this.dirtyShiftIds.set(new Set());
       this.savedFields.set(this.selectedFields());
       this.form().reset();
-      await this.router.navigate(['/events/shifts']);
+      await this.router.navigate(['/shifts']);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
+      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete the shift');
     } finally {
       this.saving.set(false);
     }
@@ -355,7 +351,7 @@ export class ShiftFormComponent implements OnInit {
       this.stored = start && end ? this.values(start, end) : null;
       await this.loadRoster();
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load event');
+      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the shift');
       this.alerts.showError(this.error()!);
     }
   }
@@ -366,7 +362,7 @@ export class ShiftFormComponent implements OnInit {
       const roster = await this.volunteerSvc.getShiftsForEvent(this.id()!);
       this.showRoster(roster || []);
     } catch (err) {
-      console.error('Failed to load event roster', err);
+      console.error('Failed to load the shift roster', err);
     }
   }
 
@@ -433,7 +429,7 @@ export class ShiftFormComponent implements OnInit {
     const select = event.target as HTMLSelectElement | null;
     if (!select) return;
     void this.updateShiftStatus(shift, select.value).then((saved) => {
-      // Refused, for example because the event is full: show the status the volunteer still has.
+      // Refused, for example because the shift is full: show the status the volunteer still has.
       if (!saved) select.value = shift.status;
     });
   }
@@ -451,7 +447,7 @@ export class ShiftFormComponent implements OnInit {
   protected async removeVolunteer(shift: any) {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove volunteer',
-      message: 'Remove this person from the event roster?',
+      message: 'Remove this person from the shift?',
       variant: 'danger',
       confirmText: 'Remove',
     });
@@ -467,7 +463,7 @@ export class ShiftFormComponent implements OnInit {
 
   public async canDeactivate(): Promise<boolean> {
     // stayPut: the router is already navigating away, so the guard-time save must not navigate.
-    const proceed = await this.unsavedChanges.confirmDiscardIfDirty(this.detail()?.name || 'this volunteer event', () =>
+    const proceed = await this.unsavedChanges.confirmDiscardIfDirty(this.detail()?.name || 'this shift', () =>
       this.save(undefined, true),
     );
     if (!proceed) return false;
@@ -522,7 +518,7 @@ export class ShiftFormComponent implements OnInit {
     }
 
     if (this.endBeforeStartError()) {
-      this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      this.alerts.showError('The shift can’t end before it starts. Check the dates and times.');
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -538,7 +534,7 @@ export class ShiftFormComponent implements OnInit {
     // what the organizer asked for. Say so, and name the control that does close signups.
     if (isZeroCapacity(this.payload().capacity)) {
       this.alerts.showError(
-        'A capacity of 0 is not a limit we can save. Leave it blank for unlimited, or mark the event Private to stop taking signups.',
+        'A capacity of 0 is not a limit we can save. Leave it blank for unlimited, or mark the shift Private to stop taking signups.',
       );
       return false;
     }
@@ -564,10 +560,10 @@ export class ShiftFormComponent implements OnInit {
       if (this.isNew()) {
         const res = await this.volunteerEventsSvc.add(data as AddVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
-        this.alerts.showSuccess('Event created.');
+        this.alerts.showSuccess('Shift created.');
         this.savedFields.set(data.fields);
         this.form().reset();
-        if (!stayPut) await this.router.navigate(['/events/shifts', res.id]);
+        if (!stayPut) await this.router.navigate(['/shifts', res.id]);
       } else {
         const changes = changedValues(this.stored, data, TOGETHER);
         const eventChanged = Object.keys(changes).length > 0;
@@ -576,7 +572,7 @@ export class ShiftFormComponent implements OnInit {
           this.volunteerEventsSvc.triggerRefresh();
         }
         // With nothing to store, Save only closes the page.
-        if (eventChanged || rosterChanged) this.alerts.showSuccess('Event updated.');
+        if (eventChanged || rosterChanged) this.alerts.showSuccess('Shift updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
         this.stored = data;
@@ -584,12 +580,12 @@ export class ShiftFormComponent implements OnInit {
         if (typeof done === 'function') {
           done();
         } else if (!stayPut) {
-          await this.router.navigate(['/events/shifts', this.id()]);
+          await this.router.navigate(['/shifts', this.id()]);
         }
       }
       return true;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to save event');
+      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to save the shift');
       this.alerts.showError(this.error()!);
       return false;
     } finally {

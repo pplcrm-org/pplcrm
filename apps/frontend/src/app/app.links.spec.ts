@@ -81,7 +81,7 @@ describe('links written in the frontend', () => {
 
   it('recognises an address with no page', async () => {
     expect(await opensPage('/people/5')).toBe(true);
-    expect(await opensPage('/events/shifts/5')).toBe(true);
+    expect(await opensPage('/shifts/5')).toBe(true);
     expect(await opensPage('/no-such-page')).toBe(false);
 
     router.resetConfig([{ path: 'folder', children: [{ path: 'add', component: PageStub }] }]);
@@ -93,6 +93,16 @@ describe('links written in the frontend', () => {
   it('sends the address above the donation pages to the donations', async () => {
     expect(await opensPage('/donation-pages')).toBe(true);
     expect(router.url).toBe('/donations');
+  });
+
+  it.each([
+    ['/events/shifts', '/shifts'],
+    ['/events/shifts/add', '/shifts/add'],
+    ['/events/shifts/5?from=mail', '/shifts/5?from=mail'],
+    ['/events/shifts/5/edit', '/shifts/5/edit'],
+  ])('opens the shift page for the old address %s', async (old, current) => {
+    expect(await opensPage(old)).toBe(true);
+    expect(router.url).toBe(current);
   });
 
   it('all lead to a page', async () => {

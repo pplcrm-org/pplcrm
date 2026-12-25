@@ -55,7 +55,7 @@ describe('ShiftViewComponent', () => {
 
     mockActivitySvc = { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
-    mockRouter = { navigate: vi.fn(), url: '/events/shifts/1' };
+    mockRouter = { navigate: vi.fn(), url: '/shifts/1' };
 
     await TestBed.configureTestingModule({
       imports: [ShiftViewComponent],
@@ -188,7 +188,7 @@ describe('ShiftViewComponent', () => {
       expect(mockShiftsSvc.delete).toHaveBeenCalledWith('1');
       expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift deleted');
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts']);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/shifts']);
     });
 
     it('should show an error alert when deletion fails', async () => {

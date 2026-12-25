@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { ShiftsGridComponent } from '../../shifts/ui/shifts-grid';
 import { ShiftsService } from '../../shifts/services/shifts-service';
-import { placesTaken } from './event-tabs';
+import { placesTaken } from './places-taken';
 import { EventsGridComponent } from './events-grid';
 
 /** The grid's ngOnInit starts work that whenStable() does not track. */
@@ -33,10 +33,10 @@ const LISTS = [
     shows: ['Rally', 'January 5, 2027, 1:00 PM EST', 'Hall', '3 of 50', 'Draft'],
   },
   {
-    name: 'volunteer shifts',
+    name: 'shifts',
     page: ShiftsGridComponent,
     service: ShiftsService,
-    base: '/events/shifts',
+    base: '/shifts',
     row: { id: '9', name: 'Cleanup', start_time: START, location_address: 'Park', volunteers_count: 4, capacity: null },
     shows: ['Cleanup', 'January 5, 2027, 1:00 PM EST', 'Park', '4'],
   },

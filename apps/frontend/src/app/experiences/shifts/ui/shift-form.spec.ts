@@ -150,7 +150,7 @@ describe('ShiftFormComponent', () => {
     await component['save']();
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'The event cannot end before it starts, please check the dates and times again.',
+      'The shift can’t end before it starts. Check the dates and times.',
     );
     expect(mockShiftsSvc.add).not.toHaveBeenCalled();
   });
@@ -182,8 +182,8 @@ describe('ShiftFormComponent', () => {
       expect.objectContaining({ name: 'Weekend Canvass', slug: 'weekend-canvass' }),
     );
     expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created.');
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts', 'new-event-id']);
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift created.');
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/shifts', 'new-event-id']);
   });
 
   it('should update an existing volunteer event and navigate back to it on success', async () => {
@@ -201,8 +201,8 @@ describe('ShiftFormComponent', () => {
       'v-1',
       expect.objectContaining({ name: 'Weekend Canvass Updated' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event updated.');
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts', 'v-1']);
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift updated.');
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/shifts', 'v-1']);
   });
 
   describe('roster management', () => {
@@ -355,7 +355,7 @@ describe('ShiftFormComponent', () => {
       expect(mockShiftsSvc.delete).toHaveBeenCalledWith('v-1');
       expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift deleted');
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts']);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/shifts']);
     });
   });
 
@@ -461,7 +461,7 @@ describe('ShiftFormComponent', () => {
       it.each([
         ['a status change', () => component['updateShiftStatus'](component['roster']()[0], 'no_show')],
         ['the row’s own save button', () => component['saveShiftDetails'](component['roster']()[0])],
-        ['Save event', () => component['save']()],
+        ['Save shift', () => component['save']()],
       ])('keeps the typing and counts it as unsaved: %s', async (_what, save) => {
         component['updateShiftNotes'](component['roster']()[0], 'Van');
         const saving = save();
@@ -508,7 +508,7 @@ describe('ShiftFormComponent', () => {
       const saveButton = (): HTMLButtonElement | undefined => {
         fixture.detectChanges();
         const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('pc-form-actions button')];
-        return buttons.find((button) => button.textContent?.includes('Save event'));
+        return buttons.find((button) => button.textContent?.includes('Save shift'));
       };
       expect(component['dirtyFieldCount']()).toBe(0);
 

@@ -212,8 +212,8 @@ describe('ActivityFeed', () => {
       component['getEntityLink'](activityRow('a1', 'update', { entity, entity_id, metadata }));
 
     it('opens the event page', () => {
-      expect(link('volunteer_events', '7', {})?.path).toBe('/events/shifts/7');
-      expect(link('volunteer_shifts', '3', { event_id: '7' })?.path).toBe('/events/shifts/7');
+      expect(link('volunteer_events', '7', {})?.path).toBe('/shifts/7');
+      expect(link('volunteer_shifts', '3', { event_id: '7' })?.path).toBe('/shifts/7');
     });
 
     it('gives no link when a shift row does not say which event it belongs to', () => {

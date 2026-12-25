@@ -126,7 +126,7 @@ const BUILDER_CARDS: readonly BuilderCard[] = [
     title: 'Volunteer shift',
     description: 'A signup slot with a time and place. Hours land on volunteer profiles.',
     cta: 'Create a volunteer shift',
-    route: '/events/shifts/add',
+    route: '/shifts/add',
   },
 ];
 

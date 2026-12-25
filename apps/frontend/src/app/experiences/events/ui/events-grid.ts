@@ -4,27 +4,21 @@ import { provideDataGridConfig } from '@frontend/shared/components/datagrid/data
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
-import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { EVENT_FILTER_FIELDS } from '@common';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
-import { EVENT_TABS, placesTaken } from './event-tabs';
+import { placesTaken } from './places-taken';
 
 /** Every event page: upcoming ones, or past ones from the archive button. */
 @Component({
   selector: 'pc-events-grid',
-  imports: [DataGrid, GridHeaderComponent, TabBar],
+  imports: [DataGrid, GridHeaderComponent],
   host: { class: 'block h-full' },
   template: `
     <div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col p-6">
-      <pc-grid-header
-        title="Events & shifts"
-        description="Event pages guests register for, and shifts volunteers sign up for."
-        helpArticle="events-shifts"
-      />
-      <pc-tab-bar class="mb-6" [tabs]="tabs" />
+      <pc-grid-header title="Events" description="Event pages guests register for." helpArticle="events-shifts" />
       <pc-datagrid
         class="min-h-0 flex-1"
         [colDefs]="col"
@@ -59,7 +53,6 @@ import { EVENT_TABS, placesTaken } from './event-tabs';
 export class EventsGridComponent {
   private readonly dates = inject(DateFormatService);
 
-  protected readonly tabs = EVENT_TABS;
   protected readonly filterFields = EVENT_FILTER_FIELDS;
 
   /** Read-only: changes are made on the event's own page, which checks times and places. */
