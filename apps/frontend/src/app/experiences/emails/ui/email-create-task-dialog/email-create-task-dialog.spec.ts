@@ -1,7 +1,9 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
+import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -41,6 +43,11 @@ describe('EmailCreateTaskDialog', () => {
     return tasks.add.mock.calls[0]?.[0].person_id;
   }
 
+  /** Reports an edit the way the editor does after the user types. */
+  function editDetails(html: string): void {
+    fixture.debugElement.query(By.directive(RichTextEditor)).componentInstance.valueChange.emit(html);
+  }
+
   beforeEach(() => {
     stubDialogMethods();
     vi.clearAllMocks();
@@ -67,6 +74,56 @@ describe('EmailCreateTaskDialog', () => {
     await open({ id: '44', first_name: 'Jo', last_name: 'Park' });
     page().querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     expect(await create()).toBeNull();
+  });
+
+  it('shows the details as text with a link to the email, not as HTML code', async () => {
+    await open(null);
+    const editor = page().querySelector<HTMLElement>('[role=textbox]')!;
+    expect(page().querySelector('textarea')).toBeNull();
+    expect(editor.textContent).toContain('View email thread: Lawn sign');
+    expect(editor.textContent).not.toContain('<p>');
+    expect(editor.querySelector('a')?.getAttribute('href')).toBe('/inbox?email=5');
+  });
+
+  it('shows markup in the sender name and subject as plain characters', async () => {
+    fixture.componentRef.setInput('email', { ...EMAIL, from_name: '<b>Jo</b>', subject: '<img src=x>' });
+    await open(null);
+    const editor = page().querySelector<HTMLElement>('[role=textbox]')!;
+    expect(editor.textContent).toContain('From: <b>Jo</b> <jo@example.com>');
+    expect(editor.textContent).toContain('Subject: <img src=x>');
+    expect(editor.querySelector('b, strong, img[src=x]')).toBeNull();
+  });
+
+  it('saves what the user typed in the details', async () => {
+    await open(null);
+    editDetails('<p>Bring two signs</p>');
+    await create();
+    expect(tasks.add.mock.calls[0]?.[0].details).toBe('<p>Bring two signs</p>');
+  });
+
+  it('starts again with the details of the next email', async () => {
+    await open(null);
+    editDetails('<p>Bring two signs</p>');
+    fixture.componentInstance.close();
+    await fixture.whenStable();
+    expect(page().querySelector('[role=textbox]')).toBeNull();
+
+    fixture.componentRef.setInput('email', { ...EMAIL, id: '6', subject: 'Parking' });
+    await open(null);
+    const text = page().querySelector('[role=textbox]')!.textContent;
+    expect(text).toContain('View email thread: Parking');
+    expect(text).not.toContain('Bring two signs');
+  });
+
+  it('says so when the details are too long, and does not send them', async () => {
+    await open(null);
+    editDetails(`<p>${'a'.repeat(10_001)}</p>`);
+    page()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(page().textContent).toContain('The details are too long');
+    expect(tasks.add).not.toHaveBeenCalled();
   });
 
   it('offers no link when the sender is not in the CRM', async () => {

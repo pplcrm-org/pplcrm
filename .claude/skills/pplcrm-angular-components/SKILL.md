@@ -114,12 +114,13 @@ resolve" mistake.
 
 The server decides what is allowed; hiding a button is not a permission check.
 
-### Shared styles are counted
+### Hand-built dialogs and menus are counted
 
-`apps/frontend/src/app/shared-styles.spec.ts` counts one-off text sizes, the plain date formatter,
-hand-built dialogs, focus-based menus, retired button styles, hand-drawn panels and hand-drawn small
-headings, and compares them with stored numbers that may only go down. When it says "More …", use the
-shared way it names; when it says "Fewer …", store the lower number. Never raise a number.
+`apps/frontend/src/app/shared-styles.spec.ts` counts hand-built dialogs and focus-based menus (they
+close too early in Safari), and compares them with stored numbers that may only go down. When it says
+"More …", use the shared way it names; when it says "Fewer …", store the lower number. Never raise a
+number. Do not add counts of appearance (text sizes, frames, colors): the owner had them removed on
+2026-12-24 because they failed on pages that worked and looked right.
 
 ## Loading gate: suppress spinner flicker on sub-300ms responses
 
