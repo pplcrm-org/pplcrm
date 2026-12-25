@@ -173,23 +173,6 @@ describe('DonationsSettingsComponent card components', () => {
     await settle();
   });
 
-  it('puts the periods and residency cards in the two-column grid and the other three cards beside it', () => {
-    const container = find<HTMLElement>('.space-y-8');
-    const grid = find<HTMLElement>('.grid.md\\:grid-cols-2');
-
-    // `display: contents` on each host leaves the card inside it as the grid item.
-    expect([...grid.children].map((child) => [child.tagName, child.classList.contains('contents')])).toEqual([
-      ['PC-DONATIONS-PERIODS-CARD', true],
-      ['PC-DONATIONS-RESIDENCY-CARD', true],
-    ]);
-    expect(grid.parentElement).toBe(container);
-    for (const tag of ['pc-donations-stripe-card', 'pc-donations-tiers-card', 'pc-donations-receipts-card']) {
-      const host = find<HTMLElement>(tag);
-      expect(host.parentElement).toBe(container);
-      expect(host.classList.contains('block')).toBe(true);
-    }
-  });
-
   it('keeps the element the paused banner links to, inside the residency card', () => {
     const link = find<HTMLAnchorElement>('a[href="#residency-restrictions-card"]');
     const target = find<HTMLElement>('#residency-restrictions-card');

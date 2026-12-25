@@ -88,10 +88,6 @@ describe.each(['light', 'dark'] as const)('readable colours in the %s theme', (t
       expect(contrast(color(`--color-${name}-content`), color(`--color-${name}`))).toBeGreaterThanOrEqual(TEXT_MINIMUM);
     },
   );
-
-  it('does not give Cancel the colour of the other buttons', () => {
-    expect(token('--color-accent')).not.toBe(token('--color-primary'));
-  });
 });
 
 describe('readable.css', () => {

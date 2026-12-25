@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardController } from './controller';
 import { computeDashboardSnapshot } from './dashboard-stats.service';
 import { BaseRepository } from '../../lib/base.repo';
@@ -427,6 +427,12 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
   // frontend2-11
   describe('new contacts by day', () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // Noon in the workspace (Toronto time), so that the UTC date is the same day. With the real clock
+    // this failed every evening, when the UTC date is already tomorrow.
+    beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-23T17:00:00Z'), toFake: ['Date'] }));
+    afterEach(() => vi.useRealTimers());
+
     const growth = async () =>
       (await controller.getStats({ tenant_id: tenantId, user_id: userId, name: 'Tile' } as any)).contactsGrowth;
 
