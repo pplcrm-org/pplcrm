@@ -455,10 +455,38 @@
 
           <pc-tab-panel id="donations" [activeTab]="activeTab()">
             <div class="flex flex-col gap-4">
+              <div *pcCanWrite class="flex flex-wrap justify-end gap-2">
+                @if (donationStats(); as stats) {
+                <span
+                  [class.tooltip]="stats.remainingAmount <= 0"
+                  class="tooltip-left"
+                  [attr.data-tip]="stats.remainingAmount <= 0 ? 'This person has reached the giving limit for this year.' : null"
+                >
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-primary btn-sm"
+                    (click)="openCollectDonation()"
+                    [disabled]="stats.remainingAmount <= 0"
+                  >
+                    Take a card payment
+                  </button>
+                </span>
+                } @if (donationHistory().length > 0) {
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  (click)="openRecordDonation()"
+                  [disabled]="householdResource.isLoading()"
+                >
+                  <pc-icon name="plus" [size]="4"></pc-icon>
+                  Record donation
+                </button>
+                }
+              </div>
               <!-- Summary card for limits progress -->
               @if (donationStats()) {
-              <div class="card pc-panel p-4 flex flex-col md:flex-row justify-between items-center gap-4">
-                <div class="flex-1 w-full space-y-1">
+              <div class="pc-panel p-4">
+                <div class="space-y-1">
                   <div class="flex justify-between text-xs font-bold text-base-content/75">
                     <span>Annual limit progress</span>
                     <span
@@ -482,16 +510,6 @@
                     <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
                   </p>
                 </div>
-                <button
-                  *pcCanWrite
-                  type="button"
-                  class="btn btn-sm btn-primary shrink-0 w-full md:w-auto font-semibold flex items-center justify-center gap-1.5"
-                  (click)="openCollectDonation()"
-                  [disabled]="donationStats()!.remainingAmount <= 0"
-                >
-                  <pc-icon name="plus" [size]="4"></pc-icon>
-                  Collect donation
-                </button>
               </div>
               } @if (sectionsLoading()) {
               <div class="skeleton h-24 w-full"></div>
@@ -501,16 +519,17 @@
                 i18n-title="PersonView|Donations empty state@@person.donations.empty"
                 title="No donations yet"
                 i18n-hint="PersonView|Donations empty hint@@person.donations.emptyHint"
-                hint="Record a gift you took offline, or wait for their first online donation."
+                hint="Record a cheque, cash or bank transfer you received, or wait for their first online donation."
               >
                 <button
                   *pcCanWrite
                   type="button"
-                  class="btn btn-outline btn-primary btn-sm mt-1"
-                  (click)="openCollectDonation()"
+                  class="btn btn-primary btn-sm mt-1"
+                  (click)="openRecordDonation()"
+                  [disabled]="householdResource.isLoading()"
                   i18n="@@person.donations.emptyCta"
                 >
-                  Record a donation
+                  Record donation
                 </button>
               </pc-empty-state>
               } @else {
@@ -677,20 +696,19 @@
     </div>
   </div>
   }
-  <!-- Collect Donation Modal -->
+  <pc-record-donation-dialog *pcCanWrite (saved)="onDonationRecorded()"></pc-record-donation-dialog>
+
+  <!-- Card payment -->
   @if (showDonationModal()) {
   <pc-modal-shell
     [open]="true"
     (closed)="closeDonationModal()"
-    title="Collect donation"
+    title="Take a card payment"
     icon="currency-dollar"
     [boxClass]="'max-w-md'"
   >
     <div class="space-y-4">
-      <p class="text-xs text-base-content/60">
-        Enter the donation amount. Residency validation and limit verification will be performed automatically before
-        redirecting to the payment gateway.
-      </p>
+      <p class="text-xs text-base-content/60">We check residency and giving limits, then open the card payment page.</p>
 
       <!-- Donor Residency Profile -->
       <div class="bg-base-50 p-3 rounded-lg border border-base-200 text-xs space-y-1">
@@ -706,7 +724,7 @@
       <!-- Donation Amount input -->
       <div class="flex flex-col gap-1.5">
         <label for="donation_input" class="text-sm font-semibold text-base-content/90"
-          >Donation Amount ({{ money.currency() }})</label
+          >Amount ({{ money.currency() }})</label
         >
         <div class="relative">
           <input
@@ -751,7 +769,7 @@
       >
         @if (isCheckingEligibility()) {
         <span class="loading loading-spinner loading-xs mr-1.5"></span>
-        Verifying... } @else { Verify & Proceed }
+        Checking... } @else { Continue to payment }
       </button>
     </div>
   </pc-modal-shell>

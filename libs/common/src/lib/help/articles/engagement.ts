@@ -41,7 +41,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. The donor’s page has the same button: open the person’s **Donations** tab and click **Record donation**, and the donor and their household’s address are already filled in. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+      },
+      {
+        kind: 'p',
+        text: 'If the donor is not in pplCRM yet, type their name or email address and click **Add … as a new person** under the search field. They are added to People when you record the gift. The mailing address stays with the gift and is not added to their record. To enter several gifts, click **Record and add another**: the form stays open and keeps the method and the date.',
+      },
+      {
+        kind: 'p',
+        text: 'To charge a donor’s card yourself, open their **Donations** tab and click **Take a card payment**. pplCRM checks your residency rules and the donor’s giving limit, then opens the card payment page. The donor needs an address on their record first.',
       },
       {
         kind: 'p',
@@ -92,7 +100,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When you record an offline gift by hand, the **Gift date** field is the day the money arrived, not the day you typed it in. A cheque dropped off on December 31st and entered in January is still a December gift, so it lands in the right tax year on the receipt. Future dates are refused. The gift also joins the campaign you are currently working in, so keep an eye on the campaign switcher before recording one.',
+        text: 'When you record an offline gift by hand, the **Date received** field is the day the money arrived, not the day you typed it in. A cheque dropped off on December 31st and entered in January is still a December gift, so it lands in the right tax year on the receipt. Future dates are refused. The gift also joins the campaign you are currently working in, so keep an eye on the campaign switcher before recording one.',
       },
       { kind: 'h2', id: 'pledges', text: 'Pledges: money promised' },
       {
@@ -311,7 +319,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Add ticket tiers and set their order',
             detail:
-              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). A new ticket type goes to the end of the list. Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page.',
+              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). A new ticket type goes to the end of the list. Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page. Type the price in your workspace’s currency, such as 25 or 25.50, and leave it blank for a free ticket. Click the pencil beside a ticket type to change its name, description, price or limit.',
           },
           {
             title: 'Set a capacity if seats are limited',

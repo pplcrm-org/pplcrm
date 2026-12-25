@@ -139,6 +139,92 @@
             <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
           </button>
 
+          <!-- The row for a new ticket type, or in the place of the one being edited. -->
+          <ng-template #ticketRow>
+            @if (ticketDraft(); as draft) {
+            <tr class="bg-base-200/30">
+              <td></td>
+              <td>
+                <div class="flex min-w-28 flex-col gap-1">
+                  <input
+                    id="ticket-name"
+                    aria-label="Ticket name"
+                    type="text"
+                    maxlength="100"
+                    class="input input-bordered input-xs w-full"
+                    placeholder="Ticket name *"
+                    [value]="draft.name"
+                    (input)="setTicketText('name', $event)"
+                    (keydown.enter)="$event.preventDefault(); saveTicket()"
+                  />
+                  <input
+                    aria-label="Ticket description (optional)"
+                    type="text"
+                    maxlength="500"
+                    class="input input-bordered input-xs w-full"
+                    placeholder="Description (optional)"
+                    [value]="draft.description"
+                    (input)="setTicketText('description', $event)"
+                    (keydown.enter)="$event.preventDefault(); saveTicket()"
+                  />
+                </div>
+              </td>
+              <td>
+                <label class="input input-bordered input-xs w-28">
+                  <span class="text-base-content/65">{{ currencyCode() }}</span>
+                  <input
+                    [attr.aria-label]="'Price in ' + currencyCode() + ' (blank for a free ticket)'"
+                    type="text"
+                    inputmode="decimal"
+                    class="tabular-nums"
+                    placeholder="Free"
+                    [value]="draft.price"
+                    (input)="setTicketText('price', $event)"
+                    (blur)="completeTicketPrice()"
+                    (keydown.enter)="$event.preventDefault(); saveTicket()"
+                  />
+                </label>
+              </td>
+              <td>
+                <input
+                  aria-label="Number of tickets (blank for no limit)"
+                  type="number"
+                  class="input input-bordered input-xs w-20 tabular-nums"
+                  placeholder="No limit"
+                  min="1"
+                  [value]="draft.capacity ?? ''"
+                  (input)="setTicketCapacity($event)"
+                  (keydown.enter)="$event.preventDefault(); saveTicket()"
+                />
+              </td>
+              <td>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-success"
+                    aria-label="Save this ticket type"
+                    title="Save ticket type"
+                    [disabled]="savingTicket()"
+                    (click)="saveTicket()"
+                  >
+                    <pc-icon name="check-circle" [size]="4"></pc-icon>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-error"
+                    [attr.aria-label]="draft.id === null ? 'Cancel adding a ticket type' : 'Cancel editing this ticket type'"
+                    title="Cancel"
+                    [disabled]="savingTicket()"
+                    (click)="closeTicketRow()"
+                  >
+                    <pc-icon name="x-mark" [size]="4"></pc-icon>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            }
+          </ng-template>
+
           @if (ticketTypes().length === 0 && !addingTicket()) {
           <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
           } @else { @if (ticketTypes().length > 1) {
@@ -152,11 +238,18 @@
                   <th>Name</th>
                   <th>Price</th>
                   <th>Capacity</th>
-                  <th class="w-16 text-center">Actions</th>
+                  <th class="w-24">Actions</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-base-200" cdkDropList (cdkDropListDropped)="onTicketDrop($event)">
-                @for (ticket of ticketTypes(); track ticket.id) {
+              <tbody
+                class="divide-y divide-base-200"
+                cdkDropList
+                [cdkDropListDisabled]="ticketDraft() !== null"
+                (cdkDropListDropped)="onTicketDrop($event)"
+              >
+                @for (ticket of ticketTypes(); track ticket.id) { @if (ticketDraft()?.id === ticket.id) {
+                <ng-container [ngTemplateOutlet]="ticketRow" />
+                } @else {
                 <tr class="hover:bg-base-200/40" cdkDrag>
                   <td [attr.colspan]="5" *cdkDragPlaceholder class="p-0">
                     <div class="pc-drop-indicator"></div>
@@ -180,80 +273,31 @@
                   <td class="font-mono">{{ formatPrice(ticket.price_cents) }}</td>
                   <td>{{ ticket.capacity ?? 'Unlimited' }}</td>
                   <td>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs text-error"
-                      aria-label="Delete this ticket type"
-                      title="Delete ticket type"
-                      (click)="deleteTicketType(ticket.id)"
-                    >
-                      <pc-icon name="trash" [size]="4"></pc-icon>
-                    </button>
-                  </td>
-                </tr>
-                } @if (addingTicket()) {
-                <tr class="bg-base-200/30">
-                  <td></td>
-                  <td>
-                    <input
-                      aria-label="Ticket name"
-                      type="text"
-                      class="input input-bordered input-xs w-full"
-                      placeholder="Ticket name *"
-                      [value]="newTicket().name"
-                      (input)="setNewTicketName($event)"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label="Price in cents"
-                      type="number"
-                      class="input input-bordered input-xs w-20 font-mono"
-                      placeholder="0"
-                      min="0"
-                      step="1"
-                      [title]="'Price in cents (e.g. 2500 = ' + formatPrice(2500) + ')'"
-                      [value]="newTicket().price_cents"
-                      (input)="setNewTicketPrice($event)"
-                    />
-                    <span class="text-[10px] text-base-content/40 ml-1">cents</span>
-                  </td>
-                  <td>
-                    <input
-                      aria-label="Number of tickets (blank for no limit)"
-                      type="number"
-                      class="input input-bordered input-xs w-20 font-mono"
-                      placeholder="∞"
-                      min="1"
-                      [value]="newTicket().capacity ?? ''"
-                      (input)="setNewTicketCapacity($event)"
-                    />
-                  </td>
-                  <td>
                     <div class="flex items-center gap-1">
                       <button
                         type="button"
-                        class="btn btn-ghost btn-xs text-success"
-                        aria-label="Save this ticket type"
-                        title="Save ticket type"
+                        class="btn btn-ghost btn-xs"
+                        aria-label="Edit this ticket type"
+                        title="Edit ticket type"
                         [disabled]="savingTicket()"
-                        (click)="saveNewTicket()"
+                        (click)="editTicket(ticket)"
                       >
-                        <pc-icon name="check-circle" [size]="4"></pc-icon>
+                        <pc-icon name="pencil-square" [size]="4"></pc-icon>
                       </button>
                       <button
                         type="button"
                         class="btn btn-ghost btn-xs text-error"
-                        aria-label="Cancel adding a ticket type"
-                        title="Cancel"
-                        [disabled]="savingTicket()"
-                        (click)="cancelAddTicket()"
+                        aria-label="Delete this ticket type"
+                        title="Delete ticket type"
+                        (click)="deleteTicketType(ticket.id)"
                       >
-                        <pc-icon name="x-mark" [size]="4"></pc-icon>
+                        <pc-icon name="trash" [size]="4"></pc-icon>
                       </button>
                     </div>
                   </td>
                 </tr>
+                } } @if (addingTicket()) {
+                <ng-container [ngTemplateOutlet]="ticketRow" />
                 }
               </tbody>
             </table>
