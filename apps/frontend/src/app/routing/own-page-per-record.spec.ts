@@ -47,7 +47,7 @@ function appRoute(routes: Routes, path: string): Route | undefined {
 describe.each([
   'teams/:id/edit',
   'events/pages/:id/edit',
-  'events/shifts/:id/edit',
+  'shifts/:id/edit',
   'workspace/campaigns/:id/edit',
   'lists/:id/edit',
   'newsletters/:id/edit',

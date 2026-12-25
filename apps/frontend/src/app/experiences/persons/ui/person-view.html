@@ -411,7 +411,7 @@
               >
                 <a
                   class="btn btn-outline btn-primary btn-sm mt-1"
-                  [routerLink]="['/events/shifts']"
+                  [routerLink]="['/shifts']"
                   i18n="@@person.volunteer.emptyCta"
                   >Browse shifts</a
                 >
@@ -421,7 +421,7 @@
                 <table class="table pc-table w-full">
                   <thead>
                     <tr class="bg-base-200">
-                      <th>Event name</th>
+                      <th>Shift</th>
                       <th>Date & time</th>
                       <th>Status</th>
                       <th>Hours</th>
@@ -432,7 +432,7 @@
                     @for (shift of volunteerHistory(); track shift.id) {
                     <tr class="hover:bg-base-200/50">
                       <td class="font-semibold">
-                        <a class="hover:text-primary" [routerLink]="['/events/shifts', shift.event_id]"
+                        <a class="hover:text-primary" [routerLink]="['/shifts', shift.event_id]"
                           >{{ shift.event_name }}</a
                         >
                       </td>

@@ -221,10 +221,10 @@ apps/
             ui/
               event-form.html
               event-form.ts
-              event-tabs.ts
               event-view.html
               event-view.ts
               events-grid.ts
+              places-taken.ts
               public-event.ts
               ticket-price.ts
               typed-times.ts

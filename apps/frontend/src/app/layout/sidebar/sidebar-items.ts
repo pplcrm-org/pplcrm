@@ -185,7 +185,7 @@ export const SidebarItems: ISidebarItem[] = [
         shortcut: 'f',
       },
       {
-        name: 'Events & shifts',
+        name: 'Events',
         route: '/events',
         icon: 'file-calendar',
         shortcut: 'e',
@@ -207,7 +207,7 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
   {
-    // Headed VOLUNTEERS rather than FIELD in every mode: all four entries are
+    // Headed VOLUNTEERS rather than FIELD in every mode: every entry is
     // volunteer-powered work or volunteer administration, which is equally true of a
     // church, a campaign and a constituency office. Teams is deliberately NOT an
     // optional module, so the section can never empty out.
@@ -230,10 +230,17 @@ export const SidebarItems: ISidebarItem[] = [
         // see sidebar.ts. Static data left unset.
       },
       {
+        name: 'Shifts',
+        route: '/shifts',
+        icon: 'clock',
+        // `o`: every letter in "Shifts" is taken, so this one is arbitrary.
+        shortcut: 'o',
+      },
+      {
         name: 'Teams',
         route: '/teams',
         icon: 'user-group',
-        // `k`: every letter in "Teams" is taken (`t` is Tasks, `e` Deliveries, `a`
+        // `k`: every letter in "Teams" is taken (`t` is Tasks, `e` Events, `a`
         // Automations, `m` Users, `s` Tags & issues), so this one is arbitrary.
         shortcut: 'k',
       },
@@ -248,7 +255,7 @@ export const SidebarItems: ISidebarItem[] = [
         // The route itself is role-guarded — without this flag the sidebar and palette offered
         // it to Editors/Viewers whose click silently bounced to the dashboard (REVIEW7 D2).
         adminOnly: true,
-        icon: 'identification',
+        icon: 'user-plus',
         // `r` (appRovals): `a` belongs to Automations.
         shortcut: 'r',
         // badgeCount = volunteers awaiting approval, populated at runtime by
@@ -308,7 +315,7 @@ export const SidebarItems: ISidebarItem[] = [
       {
         name: 'Activity',
         route: '/activity',
-        icon: 'clipboard-document-list',
+        icon: 'document-check',
         // `y` (activitY): `a` is Automations, `c` is Companies, `t` is Teams.
         shortcut: 'y',
       },

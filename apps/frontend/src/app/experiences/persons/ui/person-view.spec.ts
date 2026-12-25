@@ -263,13 +263,13 @@ describe('PersonView', () => {
         { id: 's1', event_id: 'ev9', event_name: 'Cleanup', status: 'attended' },
       ]);
       await component['loadAllData']();
-      expect(await volunteerTabLinks()).toEqual(['/events/shifts/ev9']);
+      expect(await volunteerTabLinks()).toEqual(['/shifts/ev9']);
     });
 
     it('opens the list of shifts when the person has none', async () => {
       mockVolunteerSvc.getHistoryForPerson.mockResolvedValue([]);
       await component['loadAllData']();
-      expect(await volunteerTabLinks()).toEqual(['/events/shifts']);
+      expect(await volunteerTabLinks()).toEqual(['/shifts']);
     });
   });
 

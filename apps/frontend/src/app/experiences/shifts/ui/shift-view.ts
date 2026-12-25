@@ -73,8 +73,8 @@ export class ShiftViewComponent {
   protected readonly roster = signal<any[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
-    { label: 'Events & shifts', route: '/events/shifts' },
-    { label: this.event()?.name || 'Volunteer event' },
+    { label: 'Shifts', route: '/shifts' },
+    { label: this.event()?.name || 'Shift' },
   ]);
 
   // Active tab state
@@ -125,7 +125,7 @@ export class ShiftViewComponent {
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     try {
-      // 1. Load Event details
+      // 1. Load the shift's details
       const detail = await this.volunteerEventsSvc.getById(id, QUIET);
       if (!isCurrent()) return;
       if (this.recordId() !== id) this.roster.set([]); // never the previous shift's volunteers
@@ -165,7 +165,7 @@ export class ShiftViewComponent {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Shift deleted');
-      await this.router.navigate(['/events/shifts']);
+      await this.router.navigate(['/shifts']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -175,7 +175,7 @@ export class ShiftViewComponent {
               typeof err['data']['message'] === 'string' &&
               err['data']['message']
             ? err['data']['message']
-            : 'Unable to delete event';
+            : 'Unable to delete the shift';
       this.alertSvc.showError(message);
     } finally {
       end();

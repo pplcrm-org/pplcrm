@@ -4,33 +4,31 @@ import { provideDataGridConfig } from '@frontend/shared/components/datagrid/data
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
-import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { EVENT_FILTER_FIELDS } from '@common';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { EVENT_TABS, placesTaken } from '../../events/ui/event-tabs';
+import { placesTaken } from '../../events/ui/places-taken';
 import { ShiftsService } from '../services/shifts-service';
 
 /** Every volunteer shift: upcoming ones, or past ones from the archive button. */
 @Component({
   selector: 'pc-shifts-grid',
-  imports: [DataGrid, GridHeaderComponent, TabBar],
+  imports: [DataGrid, GridHeaderComponent],
   host: { class: 'block h-full' },
   template: `
     <div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col p-6">
       <pc-grid-header
-        title="Events & shifts"
-        description="Event pages guests register for, and shifts volunteers sign up for."
+        title="Shifts"
+        description="Shifts volunteers sign up for, with the people coming to each one."
         helpArticle="events-shifts"
       />
-      <pc-tab-bar class="mb-6" [tabs]="tabs" />
       <pc-datagrid
         class="min-h-0 flex-1"
         [colDefs]="col"
         [filterFields]="filterFields"
-        addRoute="/events/shifts/add"
-        viewRoute="/events/shifts"
+        addRoute="/shifts/add"
+        viewRoute="/shifts"
         [disableView]="false"
         [enableSelection]="false"
         [disableImport]="true"
@@ -47,14 +45,14 @@ import { ShiftsService } from '../services/shifts-service';
     { provide: AbstractAPIService, useExisting: ShiftsService },
     provideDataGridConfig({
       messages: {
-        loadFailed: 'We couldn’t load your volunteer shifts. Refresh the page to try again.',
-        entityNoun: 'volunteer shift',
-        entityNounPlural: 'volunteer shifts',
+        loadFailed: 'We couldn’t load your shifts. Refresh the page to try again.',
+        entityNoun: 'shift',
+        entityNounPlural: 'shifts',
         empty: {
-          title: 'No upcoming volunteer shifts',
+          title: 'No upcoming shifts',
           hint: 'Create one to see it here. Past ones have their own list.',
         },
-        archiveEmpty: { title: 'No past volunteer shifts', hint: 'They move here once they end.' },
+        archiveEmpty: { title: 'No past shifts', hint: 'They move here once they end.' },
       },
     }),
   ],
@@ -62,10 +60,9 @@ import { ShiftsService } from '../services/shifts-service';
 export class ShiftsGridComponent {
   private readonly dates = inject(DateFormatService);
 
-  protected readonly tabs = EVENT_TABS;
   protected readonly filterFields = EVENT_FILTER_FIELDS;
 
-  /** Read-only: changes are made on the event's own page, which checks times and places. */
+  /** Read-only: changes are made on the shift's own page, which checks times and places. */
   protected readonly col: ColDef[] = [
     { field: 'name', headerName: 'Name', editable: false, doorColumn: true, noHide: true, flex: true, minWidth: 220 },
     {

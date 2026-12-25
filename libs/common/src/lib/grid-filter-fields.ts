@@ -13,7 +13,7 @@ import {
 } from './schemas/donations.schema';
 
 /**
- * The columns the People, Households, Companies, Donations and Events & shifts pages may filter on.
+ * The columns the People, Households, Companies, Donations and Events and Shifts pages may filter on.
  *
  * The list queries ignore a filter on a column they do not know, and the page then shows every
  * row. So the grid offers only what is listed here, and backend specs run the offered filters against

@@ -579,11 +579,11 @@ export class ActivityFeed implements OnInit {
         return { path: `/tasks/${id}`, label: undefined };
       case 'volunteer_events':
       case 'volunteer_event':
-        return { path: `/events/shifts/${id}`, label: undefined };
+        return { path: `/shifts/${id}`, label: undefined };
       case 'volunteer_shifts':
       case 'volunteer_shift':
         // A shift has no page of its own, and `id` here is the shift: link only when the row names its event.
-        return metadata.event_id ? { path: `/events/shifts/${metadata.event_id}`, label: undefined } : null;
+        return metadata.event_id ? { path: `/shifts/${metadata.event_id}`, label: undefined } : null;
       case 'newsletter':
       case 'newsletters':
         return { path: `/newsletters/${id}`, label: undefined };

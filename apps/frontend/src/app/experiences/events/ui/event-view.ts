@@ -97,7 +97,7 @@ export class EventViewComponent {
   protected readonly registrations = signal<any[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
-    { label: 'Events & shifts', route: '/events' },
+    { label: 'Events', route: '/events' },
     { label: this.event()?.name || 'Event' },
   ]);
 

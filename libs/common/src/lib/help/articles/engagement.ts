@@ -301,14 +301,14 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers. [Events & shifts](/events) lists everything you have created: the next one is first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
+        text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended. You can also start either one from [Forms](/forms) with **New form**.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
         kind: 'steps',
         items: [
           {
-            title: 'Open [Forms](/forms), click **New form**, then **Create an event page**',
+            title: 'Open [Events](/events) and click **New event page**',
             detail: 'Set the what, when, and where, and publish the event page.',
           },
           {
@@ -341,7 +341,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'shifts', text: 'Volunteer shifts' },
       {
         kind: 'p',
-        text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
+        text: 'Open [Shifts](/shifts), click **New shift**, and give it a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
       },
       {
         kind: 'p',

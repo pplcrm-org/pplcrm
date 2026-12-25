@@ -25,8 +25,8 @@ const LISTS = [
     name: 'volunteer shift',
     list: ShiftsGridComponent,
     service: ShiftsService,
-    from: 'events/shifts',
-    to: 'events/shifts',
+    from: 'shifts',
+    to: 'shifts',
   },
 ] as const;
 

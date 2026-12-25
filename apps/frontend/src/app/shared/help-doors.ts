@@ -37,6 +37,7 @@ const HELP_DOORS: Readonly<Record<string, string>> = {
   people: 'add-people',
   profile: 'profile',
   settings: 'settings',
+  shifts: 'events-shifts',
   tags: 'tags-issues',
   tasks: 'tasks',
   teams: 'teams',
