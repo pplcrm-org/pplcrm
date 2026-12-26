@@ -61,7 +61,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Import',
             detail:
-              'Check the totals and select **Import N people** (or companies, households or tasks). The page shows how many rows are done. You can leave it during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
+              'Check the totals and select **Import N people** (or companies, households or tasks). The page shows how many rows are done. You can leave it during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice. If an import fails, the page keeps the file and your choices so that you can try again, and it asks before you leave.',
           },
         ],
       },
@@ -176,9 +176,18 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Decide whether to merge',
             detail:
-              'Check which record you’re keeping before you confirm. pplCRM fills in blank fields from the other record and preserves existing values. If the records belong to different people, households or companies, select **Not duplicates**. You won’t see that pair again.',
+              'Check which record you’re keeping before you confirm. pplCRM fills in blank fields from the other record and preserves existing values. If the records belong to different people, households or companies, select **Not duplicates**. You won’t see that pair again. If you chose it by mistake, select **Undo** in the message that appears.',
           },
         ],
+      },
+      { kind: 'h2', id: 'several', text: 'Handle several pairs at once' },
+      {
+        kind: 'p',
+        text: 'Tick the pairs, or tick **Select all on this page**. **Not duplicates** takes all of them out of the list. **Merge selected** merges them one after the other, after a question that names the number. The page then says how many were merged. A pair that could not be merged stays in the list.',
+      },
+      {
+        kind: 'p',
+        text: 'Some pairs are left out of **Merge selected**, because you have to decide them yourself: pairs where a merge would delete a value (two different phone numbers for one household, for example), groups of more than two records, two people with different households, and two people who both have a volunteer record.',
       },
       {
         kind: 'callout',
@@ -196,7 +205,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record.',
+        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record. If two people have different email addresses or mobile numbers, the removed record’s becomes the secondary email or the home phone when that field is free. A household has one phone number and a company has one email and one phone number, so a second one is deleted. The page names every value that will be deleted.',
       },
       {
         kind: 'p',

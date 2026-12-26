@@ -10,6 +10,10 @@ import {
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import type { SequenceStepPayload } from '../models/automations.model';
 
+type RequestContext = {
+  skipErrorHandler: boolean;
+};
+
 @Service()
 export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWorkflowType> {
   protected override readonly endpointName = 'workflows';
@@ -49,14 +53,17 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public async getById(id: string) {
-    const record = await this.api.workflows.getById.query(id);
+  /** `context` here and below: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public async getById(id: string, context?: RequestContext) {
+    const record = context
+      ? await this.api.workflows.getById.query(id, { context })
+      : await this.api.workflows.getById.query(id);
     return record && this.normalize(record);
   }
 
   // Spec §16 list (/automations) — enriched rows (recipe data + RUNS 30D + LAST RUN) + summary.
-  public async list() {
-    return this.api.workflows.list.query(undefined, { signal: this.ac.signal });
+  public async list(context?: RequestContext) {
+    return this.api.workflows.list.query(undefined, { signal: this.ac.signal, context });
   }
 
   // Spec §16 STATUS toggle — pause/resume an automation.
@@ -65,12 +72,12 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
   }
 
   // Spec §16 RECENT RUNS — the last executed steps for one automation.
-  public async getRuns(workflowId: string, limit?: number) {
-    return this.api.workflows.getRuns.query({ workflowId, limit });
+  public async getRuns(workflowId: string, limit?: number, context?: RequestContext) {
+    return this.api.workflows.getRuns.query({ workflowId, limit }, context && { context });
   }
 
-  public async getSteps(id: string) {
-    return this.api.workflows.getSteps.query(id);
+  public async getSteps(id: string, context?: RequestContext) {
+    return this.api.workflows.getSteps.query(id, context && { context });
   }
 
   /**
@@ -105,13 +112,13 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
   }
 
   /** One page of the contacts in an automation, newest first. The server answers at most one page. */
-  public async getEnrollments(workflowId: string, options?: getAllOptionsType) {
-    return this.api.workflows.getEnrollments.query({ workflowId, options });
+  public async getEnrollments(workflowId: string, options?: getAllOptionsType, context?: RequestContext) {
+    return this.api.workflows.getEnrollments.query({ workflowId, options }, context && { context });
   }
 
   /** How many contacts an automation has in all, and how many of them are active. */
-  public getEnrollmentCounts(workflowId: string): Promise<{ total: number; active: number }> {
-    return this.api.workflows.getEnrollmentCounts.query(workflowId);
+  public getEnrollmentCounts(workflowId: string, context?: RequestContext): Promise<{ total: number; active: number }> {
+    return this.api.workflows.getEnrollmentCounts.query(workflowId, context && { context });
   }
 
   public async enrollPerson(workflowId: string, personId: string) {

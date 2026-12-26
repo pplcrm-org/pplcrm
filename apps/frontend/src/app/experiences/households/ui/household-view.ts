@@ -35,7 +35,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
@@ -298,9 +298,13 @@ export class HouseholdView {
       .catch(() => void 0);
   }
 
+  protected retry(): void {
+    void this.loadAllData(this.id());
+  }
+
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load household details
       const householdData = (await this.householdsSvc.getById(id, QUIET)) as Selectable<Households>;
@@ -329,11 +333,12 @@ export class HouseholdView {
         this.household.set(null);
         this.clearHeaderFacts();
       }
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'We couldn’t load the household. Refresh the page to try again.'),
-      );
-    } finally {
-      end();
+      if (this.household()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this household. Try again.'));
+      } else if (getServerErrorCode(err) !== 'NOT_FOUND') {
+        // With nothing on screen the page itself says it, with a way to try again.
+        this._loading.fail(loadFailureReason(err));
+      }
     }
   }
 
@@ -362,7 +367,7 @@ export class HouseholdView {
     if (!id) return;
     const street = this.streetLine();
     const title = deleteTitle('household', street === NO_ADDRESS ? null : street, 'an address');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Fetch people belonging to this household
       const people = (await this.personsSvc.getByHouseholdId(id, { columns: ['id'] })) as Array<{ id: string }>;
@@ -411,8 +416,6 @@ export class HouseholdView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the household. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

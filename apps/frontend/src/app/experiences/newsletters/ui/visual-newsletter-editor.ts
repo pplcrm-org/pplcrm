@@ -582,7 +582,7 @@ export class VisualNewsletterEditorComponent implements OnInit {
     if (!input || !file || this.uploadingBlockId() !== null) return;
 
     this.uploadingBlockId.set(block.id);
-    const end = this._imageUpload.begin();
+    using _ = this._imageUpload.begin();
     try {
       const result = await this.imageUploads.upload(file);
       if (!result.ok) {
@@ -597,7 +597,6 @@ export class VisualNewsletterEditorComponent implements OnInit {
       this.commit('upload image', { blockId: live.id });
       this.alerts.showSuccess('Image uploaded');
     } finally {
-      end();
       this.uploadingBlockId.set(null);
       // Clear the picker so choosing the same file again fires a change event.
       input.value = '';

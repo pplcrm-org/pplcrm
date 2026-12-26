@@ -6,6 +6,7 @@ import type { FullScanBatch } from '../../../lib/paging';
 import { isBlankAddress, isIncompleteAddress } from '../../../lib/address-normalize';
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { notDismissed } from '../../../lib/duplicate-queue';
 import { loadBoundarySets, matchPointToLoadedSets, requiredSetIdsForTenant } from '../../../lib/gis/boundary-match';
 import { enqueueGeocodeJobs } from '../../../lib/gis/geocode-queue';
 import { runAgainAfterCollision } from '../../../lib/run-again';
@@ -395,6 +396,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -417,6 +419,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -434,6 +437,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
       .select('potential_duplicates.group_key')
       .where('potential_duplicates.tenant_id', '=', tenant_id)
+      .where(notDismissed())
       .groupBy('potential_duplicates.group_key')
       .having(sql`count(potential_duplicates.id)`, '>', 1)
       .orderBy(sql`min(potential_duplicates.id)`)

@@ -7,6 +7,7 @@ import {
   getServerRequestId,
   getUserErrorMessage,
   isServerUnreachable,
+  loadFailureReason,
   noReplyMessage,
   OFFLINE_MESSAGE,
   OFFLINE_WRITE_UNCONFIRMED_MESSAGE,
@@ -253,5 +254,17 @@ describe('offline vs unreachable', () => {
     expect(getUserErrorMessage(new ApiError('Could not save', failure), FALLBACK)).toBe(
       OFFLINE_WRITE_UNCONFIRMED_MESSAGE,
     );
+  });
+});
+
+describe('loadFailureReason', () => {
+  it('gives the reason of a refusal, and none for an unexpected fault', () => {
+    const refused = serverAuthoredTRPCError('This list belongs to another campaign.', 'FORBIDDEN', 403);
+    expect(loadFailureReason(new ApiError('wrapped copy', refused))).toBe('wrapped copy');
+    expect(loadFailureReason(refused)).toBe('This list belongs to another campaign.');
+    expect(
+      loadFailureReason(serverAuthoredTRPCError('General sentence', 'INTERNAL_SERVER_ERROR', 500)),
+    ).toBeUndefined();
+    expect(loadFailureReason(new TypeError('x is undefined'))).toBeUndefined();
   });
 });

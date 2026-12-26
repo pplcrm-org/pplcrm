@@ -3,6 +3,7 @@ import type { Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { notDismissed } from '../../../lib/duplicate-queue';
 
 /** Cross-entity duplicate-admin concerns that don't belong to persons/households/companies
  * individually: the unified queue-size count (sidebar badge + §9.3 sentence), the nightly-sweep
@@ -21,6 +22,7 @@ export class DuplicatesRepo extends BaseRepository<'potential_duplicates'> {
     const rows = await this.getSelect()
       .select('group_key')
       .where('tenant_id', '=', tenant_id)
+      .where(notDismissed())
       .groupBy('group_key')
       .having(sql`count(id)`, '>', 1)
       .execute();
@@ -45,19 +47,36 @@ export class DuplicatesRepo extends BaseRepository<'potential_duplicates'> {
     return lastJob?.updated_at ? new Date(lastJob.updated_at) : null;
   }
 
-  /** Record a "Not duplicates" verdict and drop the pair from today's already-computed queue
-   * immediately (the nightly sweep will also honor it on every future run). */
-  public async dismissGroup(input: { tenant_id: string; group_key: string; user_id: string }): Promise<void> {
+  /**
+   * Records a "Not duplicates" verdict for each group. The queue rows stay until the next nightly sweep,
+   * and every reader of the queue leaves them out (`notDismissed`), so `restoreGroups` puts a group back
+   * at the same place.
+   */
+  public async dismissGroups(input: { tenant_id: string; group_keys: string[]; user_id: string }): Promise<void> {
+    if (input.group_keys.length === 0) return;
     await this.db
       .insertInto('dismissed_duplicate_groups')
-      .values({ tenant_id: input.tenant_id, group_key: input.group_key, dismissed_by_id: input.user_id })
+      .values(
+        [...new Set(input.group_keys)].map((group_key) => ({
+          tenant_id: input.tenant_id,
+          group_key,
+          dismissed_by_id: input.user_id,
+        })),
+      )
       .onConflict((oc) => oc.columns(['tenant_id', 'group_key']).doNothing())
       .execute();
+  }
 
+  /**
+   * Takes "Not duplicates" verdicts back. A group whose rows a sweep has removed in the meantime returns
+   * when a sweep next rebuilds the queue of this workspace.
+   */
+  public async restoreGroups(input: { tenant_id: string; group_keys: string[] }): Promise<void> {
+    if (input.group_keys.length === 0) return;
     await this.db
-      .deleteFrom('potential_duplicates')
+      .deleteFrom('dismissed_duplicate_groups')
       .where('tenant_id', '=', input.tenant_id)
-      .where('group_key', '=', input.group_key)
+      .where('group_key', 'in', input.group_keys)
       .execute();
   }
 

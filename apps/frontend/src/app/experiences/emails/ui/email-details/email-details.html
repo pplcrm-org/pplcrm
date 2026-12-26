@@ -45,6 +45,10 @@
         <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-2xs font-semibold text-primary tabular-nums"
           >{{ commentCount() }}</span
         >
+        } @if (hasUnpostedComment() && openPanel() !== 'comments') {
+        <span class="text-warning" i18n="EmailDetails|A typed comment is not posted@@emailDetails.tab.unposted"
+          >Not posted yet</span
+        >
         }
       </button>
       <button

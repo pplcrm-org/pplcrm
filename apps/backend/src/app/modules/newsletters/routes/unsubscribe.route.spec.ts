@@ -7,6 +7,7 @@ import unsubscribeRoute from './unsubscribe.route';
 import { trackRequestScope } from '../../../lib/request-scope';
 import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
 import { resolveAutomationSendConsent } from '../../workflows/automation-consent';
+import { WebFormsController } from '../../web-forms/controller';
 import { WorkflowsController } from '../../workflows/controller';
 
 /**
@@ -200,6 +201,61 @@ describe('unsubscribe route (automation emails)', () => {
 
     expect(res.statusCode).toBe(200);
     expect((await subscriptionRow())?.status).toBe('unsubscribed');
+  });
+
+  describe('subscribing again after a mistake', () => {
+    const post = (payload = '') =>
+      app.inject({
+        method: 'POST',
+        url: `/api/unsubscribe/${token}`,
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload,
+      });
+    const confirmationEmails = async (): Promise<Record<string, unknown>[]> => {
+      const rows: { payload: Record<string, unknown> }[] = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      return rows.map((row) => row.payload).filter((job) => job['type'] === 'send-subscription-confirmation');
+    };
+
+    afterEach(async () => {
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('rate_limits').where('key', 'like', `%:${tenantId}:%`).execute();
+    });
+
+    it('emails a confirmation link and leaves the person unsubscribed until they open it', async () => {
+      expect((await post()).body).toContain('name="subscribe_again"');
+
+      const res = await post('subscribe_again=yes');
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('Check your email');
+      expect((await subscriptionRow())?.status).toBe('unsubscribed');
+
+      const [mail, ...others] = await confirmationEmails();
+      expect(others).toEqual([]);
+      expect(mail).toMatchObject({ email: 'supporter@example.com', tenantId });
+      const link = new URL(String(mail?.['confirmUrl'])).searchParams.get('token') ?? '';
+      expect(await new WebFormsController().confirmSubscription(link)).toMatchObject({ success: true });
+      expect((await subscriptionRow())?.status).toBe('subscribed');
+    });
+
+    it('stops sending links to one address after a few on the same day', async () => {
+      await post();
+      const bodies: string[] = [];
+      for (let i = 0; i < 4; i++) bodies.push((await post('subscribe_again=yes')).body);
+      expect(bodies[0]).toContain('Check your email');
+      expect(bodies[3]).toContain('We already sent you a link');
+      expect(await confirmationEmails()).toHaveLength(3);
+    });
+
+    it('offers nothing when no campaign can send to the person any more', async () => {
+      await db.updateTable('campaigns').set({ status: 'archived' }).where('id', '=', campaignId).execute();
+      expect((await post()).body).not.toContain('name="subscribe_again"');
+      await post('subscribe_again=yes');
+      expect(await confirmationEmails()).toEqual([]);
+    });
   });
 
   it('leaves other people alone when nobody has the address of a link whose person is gone', async () => {

@@ -130,7 +130,7 @@
             type="button"
             class="btn btn-xs btn-primary gap-1"
             (click)="startAddTicket()"
-            [disabled]="addingTicket()"
+            [disabled]="addingTicket() || !ticketsGate.loaded()"
           >
             <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
           </button>
@@ -221,7 +221,17 @@
             }
           </ng-template>
 
-          @if (ticketTypes().length === 0 && !addingTicket()) {
+          @if (ticketTypes().length === 0 && ticketsGate.failed()) {
+          <pc-load-failed
+            message="We couldn’t load the ticket types."
+            [compact]="true"
+            [reason]="ticketsGate.failedReason()"
+            [busy]="ticketsGate.active()"
+            (retry)="loadTicketTypes()"
+          />
+          } @else if (!ticketsGate.loaded()) {
+          <div class="skeleton h-10 w-full" aria-hidden="true"></div>
+          } @else if (ticketTypes().length === 0 && !addingTicket()) {
           <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
           } @else { @if (ticketTypes().length > 1) {
           <p class="text-xs text-base-content/50 mb-2">

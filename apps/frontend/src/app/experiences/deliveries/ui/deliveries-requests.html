@@ -64,7 +64,7 @@
   }
 
   <!-- Table -->
-  <pc-table [loading]="loading.visible()" [columns]="9">
+  <pc-table [loading]="loading.visible() && !loading.failed()" [columns]="9">
     <ng-container pcTableHead>
       <th class="w-8"></th>
       <th>Requested by</th>
@@ -77,11 +77,16 @@
       <th>Requested</th>
     </ng-container>
 
-    @if (loadFailed()) {
+    @if (loading.failed() && !loaded()) {
     <tr>
-      <td colspan="9" class="px-6 py-10 text-center text-sm text-base-content/60">
-        We couldn’t load these requests.
-        <button type="button" class="link link-primary" (click)="reload()">Try again</button>
+      <td colspan="9">
+        <pc-load-failed
+          message="We couldn’t load these requests."
+          [compact]="true"
+          [reason]="loading.failedReason()"
+          [busy]="loading.active()"
+          (retry)="reload()"
+        />
       </td>
     </tr>
     } @else if (loaded() && rows().length === 0) {

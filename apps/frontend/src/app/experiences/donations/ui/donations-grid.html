@@ -34,10 +34,14 @@
   <!-- A failed summary fetch is not a workspace that has raised nothing: say so instead of
        printing five tiles of zeros derived from a response that never arrived. -->
   @if (summaryFailed()) {
-  <div class="alert alert-warning mb-6 flex items-center justify-between gap-4">
-    <span class="text-sm">Donation totals could not be loaded. The gifts below are unaffected.</span>
-    <button type="button" class="btn btn-sm" (click)="retrySummary()">Try again</button>
-  </div>
+  <pc-load-failed
+    class="mb-4 block"
+    message="We couldn’t load the donation totals. The gifts below are not affected."
+    [compact]="true"
+    [reason]="_loading.failedReason()"
+    [busy]="_loading.active()"
+    (retry)="retrySummary()"
+  />
   } @else if (!summary()) {
   <!-- Totals that have not arrived are not totals of zero: hold the place of the five tiles. -->
   <div class="pc-stat-strip mb-4 grid-cols-2 lg:grid-cols-5" aria-hidden="true">
@@ -63,9 +67,9 @@
       </span>
     </pc-stat-card>
     <pc-stat-card
-      title="Average gift"
+      title="Average gift this month"
       [value]="averageGift()"
-      [description]="'across ' + thisMonthCount() + ' gifts'"
+      [description]="'across ' + thisMonthCount().toLocaleString() + (thisMonthCount() === 1 ? ' gift' : ' gifts')"
     />
     <pc-stat-card title="Monthly donors" [value]="monthlyDonorCount()" description="active pledges" />
     <pc-stat-card

@@ -109,7 +109,7 @@ describe('Places at a volunteer event', () => {
       r.status === 'fulfilled' ? 'in' : r.reason instanceof Error ? r.reason.message : 'unknown',
     );
 
-  const FULL = 'This event is already at full capacity.';
+  const FULL = 'This shift is full. No spots are left.';
 
   async function addEvent(capacity: number | null): Promise<{ id: string; slug: string }> {
     const slug = `places-${rand()}`;
@@ -147,7 +147,7 @@ describe('Places at a volunteer event', () => {
     const event = await addEvent(null);
     const person = await addPerson();
     const results = await outcomes([add(event.id, person), add(event.id, person)]);
-    expect(results.sort()).toEqual(['This person is already signed up for this event.', 'in']);
+    expect(results.sort()).toEqual(['This person is already signed up for this shift.', 'in']);
     expect(await rows(event.id)).toHaveLength(1);
   });
 
@@ -306,7 +306,7 @@ describe('Places at a volunteer event', () => {
     };
     await controller.updateEvent(event.id, ended, auth);
     await expect(signup(event.slug, `late-${rand()}@example.com`)).rejects.toThrow(
-      'This event has ended and sign-up is closed.',
+      'This shift has ended and sign-up is closed.',
     );
     expect(await rows(event.id)).toEqual([]);
 

@@ -87,6 +87,24 @@ export function userEmailLockReason(opts: {
   return 'Only the account holder can change this email address, from their own profile.';
 }
 
+/**
+ * Why no password reset can be sent to this user, or null when it can. Doubles as the visible reason
+ * (§2 explained-disabled).
+ */
+export function userPasswordResetLockReason(opts: {
+  callerRole: string | null | undefined;
+  targetRole: string | null | undefined;
+  target: UserStatusSource;
+}): string | null {
+  if (opts.callerRole === 'admin' && opts.targetRole === 'owner') {
+    return 'Only an owner can send an owner a password reset';
+  }
+  if (userIsDeactivated(opts.target)) return 'Reactivate this user before you send a password reset';
+  // The reset would also end the invitation link that they still have.
+  if (userIsInvited(opts.target)) return 'This user has not accepted the invitation yet. Resend the invite instead';
+  return null;
+}
+
 /** Roles the caller may assign; includes the target's current role so the select never shows blank. */
 export function userRoleOptions(
   callerRole: string | null | undefined,

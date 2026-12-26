@@ -1,5 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
@@ -25,15 +26,17 @@ describe('ApiKeysSettingsComponent', () => {
   let mockAlertSvc: any;
   let mockDialogSvc: any;
 
-  async function build(keys: unknown[] = []): Promise<void> {
+  async function build(keys: unknown[] = [], firstReadFails?: Error): Promise<void> {
     // Some tests rebuild with a different key set; TestBed refuses a second configure after a
     // component exists, so reset here rather than only in beforeEach.
     TestBed.resetTestingModule();
     mockSettingsSvc = {
+      snapshotSignal: signal({}), // read by the date format
       listApiKeys: vi.fn().mockResolvedValue(keys),
       createApiKey: vi.fn().mockResolvedValue({ key: 'ws_secret_full_value', preview: 'ws_secr', slot: 1 }),
       revokeApiKey: vi.fn().mockResolvedValue(undefined),
     };
+    if (firstReadFails) mockSettingsSvc.listApiKeys.mockRejectedValueOnce(firstReadFails);
     mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
 
@@ -60,6 +63,12 @@ describe('ApiKeysSettingsComponent', () => {
   /** The component's protected surface, reachable in a spec without loosening its real modifiers. */
   const api = (): any => component as any;
 
+  /** What is on screen now. */
+  function page(): string {
+    fixture.detectChanges();
+    return fixture.nativeElement.textContent;
+  }
+
   it('loads existing keys on init', async () => {
     await build([KEY_ONE, KEY_TWO]);
 
@@ -81,7 +90,7 @@ describe('ApiKeysSettingsComponent', () => {
 
     await api().onCreate();
 
-    expect(api().newKey()).toBe('ws_secret_full_value');
+    expect(page()).toContain('ws_secret_full_value');
     expect(mockSettingsSvc.listApiKeys).toHaveBeenCalledTimes(2); // init + post-create refresh
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('API key created');
   });
@@ -124,10 +133,42 @@ describe('ApiKeysSettingsComponent', () => {
   it('clears the displayed raw key on revoke so it cannot outlive the credential', async () => {
     await build([]);
     await api().onCreate();
-    expect(api().newKey()).not.toBe('');
+    expect(page()).toContain('ws_secret_full_value');
 
     await api().onRevoke(KEY_ONE);
-    expect(api().newKey()).toBe('');
+    expect(page()).not.toContain('ws_secret_full_value');
+  });
+
+  it('keeps a new key on screen when a different key is revoked', async () => {
+    await build([KEY_TWO]);
+    await api().onCreate(); // goes into slot 1
+
+    await api().onRevoke(KEY_TWO);
+    expect(page()).toContain('ws_secret_full_value');
+  });
+
+  it('keeps the first new key on screen when a second one is made', async () => {
+    await build([]);
+    await api().onCreate();
+    mockSettingsSvc.createApiKey.mockResolvedValue({ key: 'ws_second_full_value', preview: 'ws_seco', slot: 2 });
+
+    await api().onCreate();
+    expect(page()).toContain('ws_secret_full_value');
+    expect(page()).toContain('ws_second_full_value');
+  });
+
+  it('does not claim that there are no keys when they cannot be read, and reads them on Try again', async () => {
+    await build([KEY_ONE], new Error('offline'));
+    expect(page()).toContain('We couldn’t load your API keys.');
+    expect(page()).not.toContain('No API keys yet');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (button: HTMLButtonElement) => button.textContent?.trim() === 'Try again',
+    );
+    retry.click();
+    await fixture.whenStable();
+    expect(page()).toContain('ws_aaaa');
   });
 
   it('shows the new key even when the key list cannot be read afterwards', async () => {

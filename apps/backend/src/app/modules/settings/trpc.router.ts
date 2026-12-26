@@ -1,4 +1,4 @@
-import { MAX_DNS_LABEL_LENGTH, UpsertSettingsInputObj } from '../../../../../../libs/common/src';
+import { MAX_DNS_LABEL_LENGTH, UpsertSettingsInputObj, emailSchema } from '../../../../../../libs/common/src';
 import { z } from 'zod';
 
 import { authProcedure, adminOrOwnerProcedure, publicProcedure, router } from '../../../trpc';
@@ -20,7 +20,7 @@ export const SettingsRouter = router({
     .input(z.object({ code: z.string().min(4).max(10) }))
     .mutation(({ ctx, input }) => settings.confirmPhoneVerification(ctx.auth, input.code)),
   requestEmailVerification: adminOrOwnerProcedure
-    .input(z.object({ email: z.string().email() }))
+    .input(z.object({ email: emailSchema }))
     .mutation(({ ctx, input }) => settings.requestEmailVerification(ctx.auth, input.email)),
   verifySenderEmail: publicProcedure
     .input(z.object({ token: z.string() }))

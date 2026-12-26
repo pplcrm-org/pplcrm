@@ -3,6 +3,7 @@ import type {
   ExportCsvInputType,
   ExportCsvResponseType,
   IAuthKeyPayload,
+  NewsletterReportBounceType,
   NewsletterReportType,
   PreflightResult,
   RunPreflightType,
@@ -65,6 +66,23 @@ function statusChangeRefusal(storedStatus: unknown): string {
       return 'This newsletter is archived, so it cannot be saved as a draft or scheduled.';
     default:
       return 'This newsletter can no longer be saved as a draft or rescheduled.';
+  }
+}
+
+/** Why a newsletter that is not a draft cannot be deleted. */
+function deletionRefusal(name: string, status: unknown): string {
+  switch (status) {
+    case 'scheduled':
+      return `${shortName(name)} is scheduled. Cancel its schedule first, then delete the draft.`;
+    case 'queuing':
+    case 'sending':
+      return `${shortName(name)} is being sent, so it can’t be deleted.`;
+    case 'paused':
+      return `${shortName(name)} was already sent to some people, so it can’t be deleted.`;
+    case 'archived':
+      return `${shortName(name)} is archived, so it can’t be deleted.`;
+    default:
+      return `${shortName(name)} has been sent, so it can’t be deleted. Its report stays available.`;
   }
 }
 
@@ -325,8 +343,8 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
   }
 
   public override async delete(tenant_id: string, idToDelete: string, userId?: string) {
-    const deleted = await this.deleteWithoutUnfinishedResends(tenant_id, [idToDelete]);
-    if (userId != null) {
+    const deleted = await this.deleteDrafts(tenant_id, [idToDelete]);
+    if (deleted && userId != null) {
       try {
         await this.userActivity.log({
           tenant_id,
@@ -345,27 +363,24 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
   }
 
   public override deleteMany(tenant_id: string, idsToDelete: string[]) {
-    return this.deleteWithoutUnfinishedResends(tenant_id, idsToDelete);
+    return this.deleteDrafts(tenant_id, idsToDelete);
   }
 
   /**
-   * Refuses to delete a newsletter whose resend has not been sent. The resend leaves out the people
-   * who opened the original; without the original it would go to all of them.
+   * Only a draft can be deleted: a scheduled newsletter would silently not go out, and one that was sent
+   * takes its report with it. It also keeps the original of a resend, which has always been sent: the
+   * resend leaves out the people who opened the original.
    */
-  private async deleteWithoutUnfinishedResends(tenant_id: string, ids: string[]): Promise<boolean> {
+  private async deleteDrafts(tenant_id: string, ids: string[]): Promise<boolean> {
     if (ids.length === 0) return false;
     // Checked first, so that the refusal below never names a newsletter of another campaign.
     await this.getRepo().assertWithinPin({ tenant_id, ids });
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const [resend] = await this.getRepo().findUnfinishedResendsOf({ tenant_id, ids }, trx);
-        if (resend) {
-          throw new ConflictError(
-            `This newsletter cannot be deleted yet. Send or delete its resend ${shortName(resend.name)} first. The ` +
-              'resend still needs to know who opened this newsletter.',
-          );
-        }
+        const newsletters = await this.getRepo().lockForDeletion({ tenant_id, ids }, trx);
+        const kept = newsletters.find((newsletter) => newsletter.status !== 'draft');
+        if (kept) throw new ConflictError(deletionRefusal(kept.name, kept.status));
         return this.getRepo().deleteMany({ tenant_id, ids }, trx);
       });
   }
@@ -488,6 +503,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
 
   public getReport(tenant_id: string, id: string): Promise<NewsletterReportType> {
     return this.reportService.getReport(tenant_id, id);
+  }
+
+  public getBounces(tenant_id: string, id: string): Promise<NewsletterReportBounceType[]> {
+    return this.reportService.getBounces(tenant_id, id);
   }
 
   public createClickersList(auth: IAuthKeyPayload, id: string): Promise<CreateClickersListResultType> {

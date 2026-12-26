@@ -102,7 +102,7 @@ test.describe('Core journeys (real backend)', () => {
     await expect(page.getByRole('heading', { name: 'East Ward update' })).toBeVisible();
 
     await page.goto(`/newsletters/${otherId}`);
-    await expect(page.getByText('We couldn’t find this newsletter. It may have been deleted.')).toBeVisible();
+    await expect(page.getByText('We couldn’t find this newsletter')).toBeVisible();
     await expect(page.getByText('Office update')).toHaveCount(0);
 
     await page.goto('/users');
@@ -196,7 +196,7 @@ test.describe('Core journeys (real backend)', () => {
     await page.getByLabel(/Country/i).selectOption('CA');
     await page.getByLabel(/State|Province/i).fill('ON');
     await page.getByLabel(/Zip|Postal/i).fill('K1P 5W1');
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
     await expect(page).toHaveURL(/\/api\/forms\/success/);
 
     await signIn(page, ws.owner);

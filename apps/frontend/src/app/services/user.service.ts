@@ -8,8 +8,8 @@ import { TRPCService } from './api/trpc-service';
 export class UserService extends TRPCService {
   private readonly authService = inject(AuthService);
 
-  public getUsers() {
-    return this.api.users.getUsers.query() as unknown as Promise<IAuthUser[]>;
+  public getUsers(context?: { skipErrorHandler: boolean }) {
+    return this.api.users.getUsers.query(undefined, context && { context }) as unknown as Promise<IAuthUser[]>;
   }
 
   public getProfileById(id: string, context?: { skipErrorHandler: boolean }) {

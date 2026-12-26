@@ -71,19 +71,16 @@ export class DataGridActionsService {
       return false;
     }
 
-    const end = ctx._loading.begin();
-    try {
-      const ids = deletableRows.map((r) => r.id);
-      const ok2 = await ctx.gridSvc.deleteMany(ids);
-      if (!ok2) {
-        ctx.alertSvc.showError(messages.deleteFailed);
-        return true;
-      }
-      ctx.alertSvc.showSuccess(deleteSuccessMessageFor(messages, ids.length));
+    using _ = ctx._loading.begin();
+
+    const ids = deletableRows.map((r) => r.id);
+    const ok2 = await ctx.gridSvc.deleteMany(ids);
+    if (!ok2) {
+      ctx.alertSvc.showError(messages.deleteFailed);
       return true;
-    } finally {
-      end();
     }
+    ctx.alertSvc.showSuccess(deleteSuccessMessageFor(messages, ids.length));
+    return true;
   }
 
   public async doExportCsv(deps: {

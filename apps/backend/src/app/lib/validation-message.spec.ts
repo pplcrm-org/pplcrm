@@ -13,7 +13,7 @@ function messageFor(schema: z.ZodType, value: unknown): string | undefined {
 
 describe('validationMessageFor', () => {
   it('gives the reason for a wrong email address typed into the people grid', () => {
-    expect(messageFor(UpdatePersonsObj, { email: 'nope' })).toBe('Invalid email address');
+    expect(messageFor(UpdatePersonsObj, { email: 'nope' })).toBe('Enter a valid email address.');
   });
 
   // Built by Zod itself, so that an upgrade which rewords its texts fails here.

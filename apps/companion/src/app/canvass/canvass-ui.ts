@@ -61,7 +61,7 @@ export function doorChipClass(h: CompanionHousehold, mode: TurfMode): string {
 export function doorChipLabel(h: CompanionHousehold, mode: TurfMode): string {
   if (mode === 'delivery') {
     if (h.delivery_status === 'delivered') return 'Delivered';
-    if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
+    if (h.delivery_status === 'undeliverable') return 'Couldn’t deliver';
     return h.dnc ? doorStatusLabel('dnc') : 'Waiting';
   }
   return doorStatusLabel(doorStatus(h));
@@ -183,8 +183,8 @@ export function navigateUrl(h: { lat: number | null; lng: number | null; address
  * The scope as a phrase: "James Street", "the odd side of James Street", "this turf".
  * Shared by the walk list and the map so the two never name the same doors differently.
  */
-export function scopeLabel(street: string | null, side: StreetSide | null): string {
-  const where = street ?? 'this turf';
+export function scopeLabel(street: string | null, side: StreetSide | null, area = 'turf'): string {
+  const where = street ?? `this ${area}`;
   return side == null ? where : `the ${side} side of ${where}`;
 }
 

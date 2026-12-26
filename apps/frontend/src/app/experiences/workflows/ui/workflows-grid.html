@@ -12,9 +12,16 @@
     </button>
   </pc-grid-header>
 
-  @if (!loaded()) {
+  @if (loading.failed() && rows().length === 0) {
+  <pc-load-failed
+    message="We couldn’t load your automations."
+    [reason]="loading.failedReason()"
+    [busy]="loading.active()"
+    (retry)="load()"
+  />
+  } @else if (!loading.loaded()) {
   <!-- First-load skeleton previewing the list shell (design §4: skeleton for first paint).
-       Guarded on loaded(), not the gated isLoading(): the gate delays 300ms, which would
+       Guarded on loaded(), not the gate's visible(): the gate delays 300ms, which would
        flash the empty state before the skeleton. -->
   <div class="overflow-hidden pc-panel">
     <div

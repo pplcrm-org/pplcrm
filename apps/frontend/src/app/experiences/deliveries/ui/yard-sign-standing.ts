@@ -136,7 +136,7 @@ export class YardSignStanding {
       this.loadError.set(null);
       return;
     }
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const res = await this.svc.getSignStatus(householdId, campaignId);
       if (!isCurrent()) return; // another household or campaign is shown now
@@ -152,8 +152,6 @@ export class YardSignStanding {
       this.loadError.set(
         getUserErrorMessage(err, 'We couldn’t load the yard sign status. Refresh the page to try again.'),
       );
-    } finally {
-      end();
     }
   }
 

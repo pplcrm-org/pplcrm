@@ -49,6 +49,9 @@ export type {
   CompanionVerifyKind,
 } from './lib/schemas/companion-access.schema';
 
+/** The one rule for a complete email address, the same as in the CRM and on the server. */
+export { emailSchema } from './lib/schemas/core.schema';
+
 export { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from './lib/schemas/join-codes.schema';
 
 export { SUPPORT_LEVEL_LABELS } from './lib/schemas/campaigns.schema';

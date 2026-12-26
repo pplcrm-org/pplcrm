@@ -3,6 +3,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { SettingsService } from '@experiences/settings/services/settings-service';
 
+import { EmailCommentDraftsStore } from '../../services/store/email-comment-drafts.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { computeEmailSla } from '../../services/email-sla';
 import { EmailBody } from '../email-body/email-body';
@@ -22,6 +23,7 @@ export class EmailDetails {
   private noEmailMsgDelay = createLoadingGate();
 
   protected readonly store = inject(EmailsStore);
+  private readonly commentDrafts = inject(EmailCommentDraftsStore);
   private readonly settingsSvc = inject(SettingsService);
   protected readonly isLoading = this.store.emailsLoading;
 
@@ -56,6 +58,8 @@ export class EmailDetails {
     const header = this.store.getEmailHeaderById(e.id)();
     return header?.comments?.length ?? 0;
   });
+  /** A comment typed on this email and not posted yet, so it is not forgotten while the panel is closed. */
+  protected readonly hasUnpostedComment = computed(() => this.commentDrafts.hasUnposted(this.email()?.id));
   public activityCount = computed(() => {
     const e = this.email();
     if (!e) return 0;

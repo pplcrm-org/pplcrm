@@ -24,16 +24,28 @@ import { changedValues } from '../../shared/changed-values';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
-import { getUserErrorMessage } from '../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../services/api/user-message';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
+
+/** How far one press of an arrow key moves the photo that is being cropped. */
+const CROP_KEY_STEP_PX = 8;
+const CROP_KEYS: Record<string, { x: number; y: number } | undefined> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
+const UNREADABLE_PHOTO = 'We couldn’t read this image. Choose a JPEG, PNG, GIF or WebP file.';
 
 @Component({
   selector: 'pc-profile-page',
   imports: [
     Section,
     RecordColumns,
+    LoadFailed,
     LoadingBlock,
     CanWriteDirective,
     PcInput,
@@ -55,8 +67,10 @@ export class ProfilePage implements OnInit {
   private readonly reauth = inject(ReauthService);
   private readonly campaignContext = inject(CampaignContextService);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
+  protected readonly loadFailed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly saving = signal(false);
   protected readonly uploadingAvatar = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -300,10 +314,13 @@ export class ProfilePage implements OnInit {
     input.value = '';
 
     // Read the file as a DataURL to display in the crop modal
+    const refuse = (): void => this.alerts.showError(UNREADABLE_PHOTO);
     const reader = new FileReader();
+    reader.onerror = refuse;
     reader.onload = () => {
       const imgUrl = reader.result as string;
       const img = new Image();
+      img.onerror = refuse;
       img.onload = () => {
         const containerSize = 256;
         const minDimension = Math.min(img.width, img.height);
@@ -330,15 +347,26 @@ export class ProfilePage implements OnInit {
     if (!Number.isNaN(value)) this.cropZoom.set(value);
   }
 
-  protected onCropDragStart(event: MouseEvent) {
+  protected onCropKeydown(event: KeyboardEvent): void {
+    const step = CROP_KEYS[event.key];
+    if (!step) return;
     event.preventDefault();
+    this.cropX.update((x) => x + step.x * CROP_KEY_STEP_PX);
+    this.cropY.update((y) => y + step.y * CROP_KEY_STEP_PX);
+  }
+
+  protected onCropDragStart(event: PointerEvent): void {
+    // A second finger or the right button does not move the photo.
+    if (!event.isPrimary || event.button !== 0) return;
+    // The drag goes on when the pointer leaves the circle.
+    if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId);
     this.isDragging = true;
     this.startX = event.clientX - this.cropX();
     this.startY = event.clientY - this.cropY();
   }
 
-  protected onCropDragMove(event: MouseEvent) {
-    if (!this.isDragging) return;
+  protected onCropDragMove(event: PointerEvent): void {
+    if (!this.isDragging || !event.isPrimary) return;
     this.cropX.set(event.clientX - this.startX);
     this.cropY.set(event.clientY - this.startY);
   }
@@ -361,7 +389,10 @@ export class ProfilePage implements OnInit {
     try {
       const img = new Image();
       img.src = imgUrl;
-      await new Promise((resolve) => (img.onload = resolve));
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error(UNREADABLE_PHOTO));
+      });
 
       const canvas = document.createElement('canvas');
       canvas.width = 128;
@@ -420,29 +451,30 @@ export class ProfilePage implements OnInit {
     }
   }
 
-  private async load() {
-    const end = this._loading.begin();
+  protected async load(): Promise<void> {
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       // First ensure we have/refresh current user
-      const currentUser = await this.auth.getCurrentUser();
+      const currentUser = await this.auth.getCurrentUser({ silent: true });
       if (!currentUser) {
         throw new Error('We couldn’t load your account. Refresh the page to try again.');
       }
 
-      const user = await this.userService.getProfileById(currentUser.id);
-      await this.campaignContext.ensureLoaded();
+      const user = await this.userService.getProfileById(currentUser.id, { skipErrorHandler: true });
+      await this.campaignContext.ensureLoaded({ silent: true });
       this.detail.set(user);
       this.stats.set(user.stats);
       this.avatarUrl.set(this.userService.resolveAvatarUrl(user.avatar_url));
       this.setForm(user);
       this.form().reset();
     } catch (err) {
+      this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says it.
+      if (!this.detail()) return;
       const message = getUserErrorMessage(err, 'We couldn’t load your profile. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 

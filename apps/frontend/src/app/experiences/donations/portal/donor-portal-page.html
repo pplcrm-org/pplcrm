@@ -1,35 +1,26 @@
 <!-- Public page: outside the app shell, so the toast host is rendered here. -->
 <pc-alerts></pc-alerts>
 
-<div class="min-h-screen bg-base-200 px-4 py-8">
-  <div class="mx-auto flex w-full max-w-[640px] flex-col gap-4">
-    @let currentState = state(); @switch (currentState) { @case ('loading') { @if (loadingVisible()) {
-    <div class="flex justify-center py-16">
-      <span class="loading loading-spinner loading-lg text-primary"></span>
-    </div>
-    } } @case ('dead') {
-    <div class="pc-panel p-8 text-center">
-      <h1 class="mb-2 text-xl font-bold text-base-content">This link is no longer active</h1>
-      <p class="mb-6 text-sm text-base-content/60">It may have expired or been replaced.</p>
-      <!-- preserve the query so a dev/app-origin ?t=<slug> survives into the request page -->
-      <a class="btn btn-primary" routerLink="/g" queryParamsHandling="preserve">Email me a new link</a>
-    </div>
-    } @case ('error') {
-    <div class="pc-panel p-8 text-center">
-      <h1 class="mb-2 text-xl font-bold text-base-content">Something went wrong</h1>
-      <p class="mb-6 text-sm text-base-content/60">
-        We could not load your giving page. Check your connection and try again.
-      </p>
-      <button type="button" class="btn btn-primary" (click)="retry()">Try again</button>
-    </div>
-    } @case ('open') {
+<pc-public-page [wide]="state() === 'open'" [loading]="loadingVisible()">
+  @switch (state()) { @case ('dead') {
+  <pc-public-message heading="This link is no longer active">
+    <p>It may have expired or been replaced.</p>
+    <!-- preserve the query so a dev/app-origin ?t=<slug> survives into the request page -->
+    <a class="btn btn-primary mt-4 min-h-11" routerLink="/g" queryParamsHandling="preserve">Email me a new link</a>
+  </pc-public-message>
+  } @case ('error') {
+  <pc-public-message outcome="failed" heading="We couldn’t load your giving page" [canRetry]="true" (retry)="retry()">
+    <p>Check your connection and try again.</p>
+  </pc-public-message>
+  } @case ('open') {
+  <div class="flex flex-col gap-4">
     <!-- Org identity block (same shape as the public form page). -->
     <pc-public-org-header [name]="orgName()" />
 
     <div>
       <h1 class="text-xl font-bold text-base-content">Your giving</h1>
       @if (summary()!.first_name) {
-      <p class="text-sm text-base-content/60">Hi {{ summary()!.first_name }}, only you can see this page.</p>
+      <p class="text-sm text-base-content/75">Hi {{ summary()!.first_name }}, only you can see this page.</p>
       }
     </div>
 
@@ -71,8 +62,6 @@
       [yardSign]="summary()!.yard_sign"
       (linkDead)="onLinkDead()"
     ></pc-donor-get-involved>
-
-    <p class="pt-2 text-center text-xs text-base-content/60">Powered by pplCRM</p>
-    } @default never; }
   </div>
-</div>
+  } }
+</pc-public-page>

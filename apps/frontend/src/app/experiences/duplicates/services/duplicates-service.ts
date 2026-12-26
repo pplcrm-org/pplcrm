@@ -12,10 +12,15 @@ export class DuplicatesService extends TRPCService {
   }
 
   public getSweepInfo(): Promise<RouterOutputs['duplicates']['getSweepInfo']> {
-    return this.api.duplicates.getSweepInfo.query();
+    return this.api.duplicates.getSweepInfo.query(undefined, { context: { skipErrorHandler: true } });
   }
 
-  public dismissGroup(groupKey: string): Promise<RouterOutputs['duplicates']['dismissGroup']> {
-    return this.api.duplicates.dismissGroup.mutate({ groupKey });
+  public dismissGroups(groupKeys: string[]): Promise<RouterOutputs['duplicates']['dismissGroups']> {
+    return this.api.duplicates.dismissGroups.mutate({ groupKeys });
+  }
+
+  /** Takes "Not duplicates" back: the groups return at their places in the queue. */
+  public restoreGroups(groupKeys: string[]): Promise<RouterOutputs['duplicates']['restoreGroups']> {
+    return this.api.duplicates.restoreGroups.mutate({ groupKeys });
   }
 }

@@ -1,5 +1,6 @@
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
+import { emailSchema } from '../../../../../../../libs/common/src';
 import { DonorPortalController } from '../controller';
 import { isRateLimited } from '../../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
@@ -8,7 +9,7 @@ import {
   httpStatusOf as statusOf,
   publicMessageOf as messageOf,
 } from '../../../lib/public-route-errors';
-import { resolveTenantFromRequest } from '../../../lib/public-tenant';
+import { publicOrgNameOrNull, resolveTenantFromRequest } from '../../../lib/public-tenant';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 
 const controller = new DonorPortalController();
@@ -237,15 +238,15 @@ const donorPortalPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => 
   });
 
   /**
-   * "Email me my link." Always answers 200 {ok:true} whether or not the email matches a donor —
+   * "Email me my link." Always answers 200 with the organization's name, whether or not the email matches a donor —
    * the lookup happens only inside the background job, so the response body AND timing are
    * identical and the endpoint cannot be used to probe who has donated.
    */
   fastify.post('/request-link', async (req: FastifyRequest, reply: FastifyReply) => {
     if (rateLimited(req.ip)) return reply.status(429).send({ error: 'Too many requests. Please slow down.' });
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const email = typeof body['email'] === 'string' ? body['email'].trim().toLowerCase() : '';
-    if (!email || email.length > 320 || !email.includes('@')) {
+    const { data: email } = emailSchema.safeParse(body['email']);
+    if (!email) {
       return reply.status(400).send({ error: 'Enter a valid email address.' });
     }
     try {
@@ -254,7 +255,7 @@ const donorPortalPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => 
       await checkDurableRateLimit(`donor-portal-req-ip:${req.ip}`, 10, HOUR_MS);
       await checkDurableRateLimit(`donor-portal-req:${tenant.id}:${email}`, 3, 24 * HOUR_MS);
       await controller.enqueueRequestLink(tenant.id, email);
-      return await reply.status(200).send({ ok: true });
+      return await reply.status(200).send({ ok: true, org_name: await publicOrgNameOrNull(tenant.id) });
     } catch (err) {
       return sendPublicError(reply, err, (e, m) => fastify.log.error(e, m), 'Failed to process the link request');
     }

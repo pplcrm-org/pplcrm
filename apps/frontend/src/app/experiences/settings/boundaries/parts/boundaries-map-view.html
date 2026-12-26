@@ -81,13 +81,14 @@
     ></pc-map>
 
     <p class="text-xs text-base-content/60">
-      @if (!pinsLoaded()) { Loading your households. } @else if (pinsTotal() === 0) { No household has coordinates yet,
-      so there is nothing to draw around. Households get coordinates from geocoding after an address is added or
-      imported. @if (drawing()) { Zoom to your area, then click to place corners. } } @else if (pinsInView() === 0) {
-      None of your {{ pinsTotal().toLocaleString() }} located households are in this view. Press Fit map to everything
-      to go back to them. } @else if (showingClusters()) { {{ pinsInView().toLocaleString() }} households are in this
-      view — too many to draw one by one, so they are grouped by area with a count on each. Zoom in, or click a group,
-      to see the doors themselves. } @else if (pinsInView() < pinsTotal()) { {{ pinsShown().toLocaleString() }}
+      @if (!pinsLoaded()) { Loading your households. } @else if (pinsFailed() && pinsTotal() === 0) { We couldn’t load
+      your households, so none are shown. Move the map to try again. } @else if (pinsTotal() === 0) { No household has
+      coordinates yet, so there is nothing to draw around. Households get coordinates from geocoding after an address is
+      added or imported. @if (drawing()) { Zoom to your area, then click to place corners. } } @else if (pinsInView()
+      === 0) { None of your {{ pinsTotal().toLocaleString() }} located households are in this view. Press Fit map to
+      everything to go back to them. } @else if (showingClusters()) { {{ pinsInView().toLocaleString() }} households are
+      in this view — too many to draw one by one, so they are grouped by area with a count on each. Zoom in, or click a
+      group, to see the doors themselves. } @else if (pinsInView() < pinsTotal()) { {{ pinsShown().toLocaleString() }}
       households shown here, out of {{ pinsTotal().toLocaleString() }} located in the workspace. Matching runs over all
       of them, not just the ones in view. } @else { All {{ pinsShown().toLocaleString() }} of your located households
       are shown as pins. } @if (pinsRefreshing()) {
@@ -164,10 +165,12 @@
     <div class="pc-panel p-4">
       <div class="flex items-center justify-between gap-2 pb-2">
         <span class="text-sm font-semibold">Areas in this map</span>
+        @if (featuresLoaded() && !featuresFailed()) {
         <span class="text-xs text-base-content/60">
           @if (featuresTruncated()) { {{ features().length.toLocaleString() }} of {{ featuresTotal().toLocaleString() }}
           } @else { {{ features().length.toLocaleString() }} }
         </span>
+        }
       </div>
       @if (featuresTruncated()) {
       <p class="pb-2 text-xs leading-relaxed text-warning">
@@ -181,6 +184,8 @@
         <div class="skeleton h-5 w-full"></div>
         <div class="skeleton h-5 w-2/3"></div>
       </div>
+      } @else if (featuresFailed()) {
+      <pc-load-failed message="We couldn’t load the areas in this map." [compact]="true" (retry)="reloadFeatures()" />
       } @else if (features().length === 0) {
       <p class="text-xs leading-relaxed text-base-content/70">
         This map has no areas yet. Press Edit map, then click on the map to trace your first one.

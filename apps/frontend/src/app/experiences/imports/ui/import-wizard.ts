@@ -104,6 +104,8 @@ const UNREADABLE_FILE = 'We couldn’t read that file. Check that it is a CSV fi
 /** The file-size cap in the unit the error message quotes. */
 const MAX_IMPORT_FILE_MB = MAX_IMPORT_FILE_BYTES / (1024 * 1024);
 
+const startingLower = (label: string): string => label.charAt(0).toLowerCase() + label.slice(1);
+
 @Component({
   selector: 'pc-import-wizard',
   imports: [Stepper, ProgressBar, LoadingBlock, Icon, NgTemplateOutlet, RouterLink],
@@ -254,6 +256,14 @@ export class ImportWizard {
       .length;
   });
 
+  /** "12 rows have no company name and will be skipped". */
+  protected readonly skippedRowsText = computed(() => {
+    const { requiredFields, fieldLabels } = this.config();
+    const missing = requiredFields.map((field) => startingLower(fieldLabels[field] ?? field)).join(' or ');
+    const count = this.missingRequiredRowCount();
+    return `${this.counted(count, 'row')} ${count === 1 ? 'has' : 'have'} no ${missing} and will be skipped`;
+  });
+
   // --- Review ---
   protected readonly duplicateDecision = signal<DuplicateDecision>('merge');
   protected readonly tagsText = signal('');
@@ -389,8 +399,13 @@ export class ImportWizard {
     void this.loadExistingListNames();
   }
 
-  /** A file is chosen and not imported yet. Leaving loses it, the column mapping and the choices made. */
-  private readonly hasUnsentFile = computed(() => this.fileName() !== null && this.run().status === 'idle');
+  /**
+   * A file is chosen and not imported, also when its import failed: it can be tried again from here.
+   * Leaving loses the file, the column mapping and the choices made.
+   */
+  private readonly hasUnsentFile = computed(
+    () => this.fileName() !== null && ['idle', 'error'].includes(this.run().status),
+  );
 
   public canDeactivate(): boolean | Promise<boolean> {
     if (!this.hasUnsentFile()) return true;
@@ -590,6 +605,10 @@ export class ImportWizard {
     });
   }
 
+  protected counted(count: number, noun: string): string {
+    return `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
+  }
+
   protected chooseAnotherFile(): void {
     this.fileName.set(null);
     this.sourceFile = null;
@@ -635,31 +654,28 @@ export class ImportWizard {
       return;
     }
     this.duplicateCheck.set('running');
-    const end = this._duplicateCheck.begin();
-    try {
-      const emails = [...new Set(this.validEmailRows().map((r) => r.email.toLowerCase()))];
-      const matches: DuplicateMatch[] = [];
-      let failed = false;
-      // The backend caps checkDuplicateEmails input at 2,000 — chunk so files with more unique
-      // emails than that still get checked, instead of guaranteeing the request fails.
-      for (let i = 0; i < emails.length; i += DUPLICATE_CHECK_BATCH_SIZE) {
-        const batch = emails.slice(i, i + DUPLICATE_CHECK_BATCH_SIZE);
-        try {
-          matches.push(...(await this.personsService.checkDuplicateEmails(batch)));
-        } catch {
-          // A partial result would misreport which emails are clean, so on any batch failure
-          // the whole check is treated as not having run — see duplicateCheckFailed.
-          failed = true;
-          break;
-        }
-        if (!isCurrent()) return;
+    using _ = this._duplicateCheck.begin();
+
+    const emails = [...new Set(this.validEmailRows().map((r) => r.email.toLowerCase()))];
+    const matches: DuplicateMatch[] = [];
+    let failed = false;
+    // The backend caps checkDuplicateEmails input at 2,000 — chunk so files with more unique
+    // emails than that still get checked, instead of guaranteeing the request fails.
+    for (let i = 0; i < emails.length; i += DUPLICATE_CHECK_BATCH_SIZE) {
+      const batch = emails.slice(i, i + DUPLICATE_CHECK_BATCH_SIZE);
+      try {
+        matches.push(...(await this.personsService.checkDuplicateEmails(batch)));
+      } catch {
+        // A partial result would misreport which emails are clean, so on any batch failure
+        // the whole check is treated as not having run — see duplicateCheckFailed.
+        failed = true;
+        break;
       }
       if (!isCurrent()) return;
-      this.duplicateMatches.set(failed ? [] : matches);
-      this.duplicateCheck.set(failed ? 'failed' : 'complete');
-    } finally {
-      end();
     }
+    if (!isCurrent()) return;
+    this.duplicateMatches.set(failed ? [] : matches);
+    this.duplicateCheck.set(failed ? 'failed' : 'complete');
   }
 
   protected setMapping(headerIdx: number, field: string): void {

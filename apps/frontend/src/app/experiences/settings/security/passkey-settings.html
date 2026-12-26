@@ -17,7 +17,15 @@
     </button>
   </div>
 
-  @if (!loaded()) {
+  @if (!loaded() && failed()) {
+  <pc-load-failed
+    message="We couldn’t load your passkeys."
+    [compact]="true"
+    [reason]="_loading.failedReason()"
+    [busy]="reading()"
+    (retry)="loadPasskeys()"
+  />
+  } @else if (!loaded()) {
   <pc-loading-block shape="rows" label="Loading your passkeys" [count]="2" />
   } @else if (passkeys().length === 0) {
   <div class="rounded-xl border border-dashed border-base-300 bg-base-50/50 p-8 text-center">

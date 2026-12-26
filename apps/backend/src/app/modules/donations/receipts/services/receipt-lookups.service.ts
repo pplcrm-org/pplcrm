@@ -260,13 +260,20 @@ export class ReceiptLookupsService extends ReceiptsService {
     userId: string,
     // NULL when the receipt's donor was deleted — the activity still records the receipt event.
     personId: string | null,
+    // The gifts the receipt covers: the entry is on the page of each of them too.
+    donationIds: readonly string[],
     activity: string,
   ): Promise<void> {
+    const entry = {
+      tenant_id: tenantId,
+      user_id: userId,
+      person_id: personId,
+      donation_ids: donationIds,
+      activity,
+    };
+    if (trx) return this.relatedRepo.insertGiftActivityBestEffort(entry, trx);
     try {
-      await this.relatedRepo.insertPersonActivity(
-        { tenant_id: tenantId, user_id: userId, person_id: personId, activity },
-        trx,
-      );
+      await this.relatedRepo.insertGiftActivity(entry);
     } catch (err) {
       logger.error({ err }, 'Failed to write receipt activity log');
     }

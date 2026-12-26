@@ -102,9 +102,14 @@ stores only the true lifecycle (`draft`/`active`/`retired`); the display status
 (`draft`|`assigned`|`in_field`|`complete`|`retired`) is computed in
 `CanvassingController.displayStatus` from stored status + knock activity + door
 count. `attempted` = `COUNT(DISTINCT household_id)`; `in_field` = a knock within
-`IN_FIELD_WINDOW_MS` (6h). An `active` turf with an **empty roster** derives back to
-`draft` rather than `assigned` — volunteers can be removed one at a time, and saying
-"assigned" with nobody on it would be a lie.
+`IN_FIELD_WINDOW_MS` (6h).
+
+**"Waiting for a canvasser" has one definition**, `turfWaitsForCanvasser` in
+`services/turf-lookups.service.ts`: not retired, not finished (`turfIsFinished`), and an
+**empty roster**, whatever was knocked before. `displayStatus` returns `draft` ("Needs
+canvassers") exactly then, `FieldSummary.waitingCount` counts those rows, and `getLive` gives
+them the status `waiting`. A turf that has canvassers but no shift and no knock today is
+`not_started` on the Live tab ("Not started today"). Do not count waiting turfs any other way.
 
 ### Several volunteers per turf (group canvassing)
 
@@ -479,7 +484,8 @@ Rules that hold:
   do not String()-round-trip its dates (milliseconds matter at shift-open boundaries).
 - `FieldSummary.outNowCount` (open shifts) is the live count on the page header and the
   Live tab's pill; `inFieldCount` (6-hour knock window on turfs) still exists separately.
-- Frontend: `ui/live-tab.ts` (+ `.html`) polls every 30 s while visible, freezes row
+- Frontend: `ui/live-tab.ts` (+ `.html`) polls every 30 s while visible (`ui/poll-while-visible.ts`,
+  also used by the turf page's live block and by the Canvassing page's table and numbers), freezes row
   order, mirrors selection in `?canvasser=`. Person page: `persons/ui/person-canvass-live.ts`.
   Turf page: live section + violet dots/paths on the door map. The violet is the
   `--color-live` token / `live` map variant and means exactly one thing: a person, now.
@@ -671,7 +677,8 @@ of an archived campaign; they open again if the campaign is unarchived.
   the detail page read it, so a turf can never read two ways. The labels deliberately
   describe the world rather than the stored lifecycle (`draft` → "Needs canvassers",
   `assigned` → "Links sent", `in_field` → "Knocking now", `complete` → "Every door
-  knocked"); if you add a display status, add its label **and** its hint here and in
+  knocked"). A door's words live there too (`doorResult`/`doorResultLabel`: the real last result,
+  for the turf page, its filter and the printed sheet), and so does `retireTurfQuestion`. If you add a display status, add its label **and** its hint here and in
   the help article's status glossary.
 - `ui/canvassing-page.ts` — the /canvassing page (Turfs & assignments + Field
   report tabs, `pc-map` turf-centroid markers tinted by status). Header is
@@ -702,11 +709,12 @@ doors_in_view}`), filtered to that rectangle in SQL by
   (no stored counters — §22.6), and per-canvasser work is matched to the roster **by
   `turf_knocks.canvasser_name`**, because knocks carry a name, not a volunteer id — a
   volunteer taken off the roster stays listed with `active: false` rather than having
-  their doors disappear. Roster/QR/retire actions reuse the list page's dialogs.
+  their doors disappear. Roster/QR/retire actions reuse the list page's dialogs, and both pages
+  hide them on a retired turf: retiring is final, and there is no endpoint that undoes it.
 - **Renaming** is offered from both surfaces — "Rename turf" in the list's ⋯ menu, and the
   pencil beside the name on the detail page — through `ConfirmDialogService.prompt`, which
   is the house idiom for a one-field edit (same as the Tags/Issues admin). Nothing else is
-  editable from the UI: `updateTurf` also accepts `status`/`notes`, but the lifecycle moves
+  editable from the UI: `updateTurf` also accepts `notes`, but the lifecycle moves
   through `retireTurf` and derived display status, not by hand. The controller resolves the
   turf first (so an unknown id is a `NotFoundError`, not a silent no-op) and logs a rename
   to the turf's activity log as `metadata.changes.name.{from,to}` — the shape
@@ -735,7 +743,7 @@ doors_in_view}`), filtered to that rectangle in SQL by
 - **Link limits** (`lib/volunteer-link-resend-limit.ts`): three an hour per person **on one turf** and five an
   hour per mobile number. Never key the first one on the turf alone: that refused the fourth person of a group.
   A link email over the workspace's hourly contact cap waits up to 24 hours (`retryCappedUntil`), never dropped.
-- `ui/companion-settings-dialog.ts` — "Survey settings" (header button): the
+- `ui/companion-settings-dialog.ts` — "Survey settings" (header button, admins and owners only): the
   campaign-scoped issue chips + door script every Companion shows
   (`canvassing.getCompanionSettings`/`updateCompanionSettings`, admin-gated write).
 - Sidebar entry: `layout/sidebar/sidebar-items.ts` under FIELD (icon `map-pin`,

@@ -747,7 +747,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
   // used to make COMMIT roll back the gift, refund or chargeback while the event ended processed.
   describe('when the activity entry cannot be written', () => {
     beforeEach(() => {
-      vi.spyOn(DonationRelatedRepo.prototype, 'insertPersonActivity').mockImplementation(async (_input, trx) => {
+      vi.spyOn(DonationRelatedRepo.prototype, 'insertGiftActivity').mockImplementation(async (_input, trx) => {
         // A real database error on the caller's transaction, not a thrown JavaScript error.
         await sql`SELECT 1 / 0`.execute(trx ?? db);
       });

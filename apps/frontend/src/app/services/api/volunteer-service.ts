@@ -24,8 +24,8 @@ export class VolunteerService extends TRPCService {
     return this.api.volunteer.delete.mutate(id);
   }
 
-  public getShiftsForEvent(eventId: string) {
-    return this.api.volunteer.getShiftsForEvent.query(eventId);
+  public getShiftsForEvent(eventId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.volunteer.getShiftsForEvent.query(eventId, context && { context });
   }
 
   public signupVolunteer(

@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import { PersonsService } from '../persons/services/persons.service';
 import type { IAuthKeyPayload } from '@common';
-import { PHONE_MAX_LENGTH } from '@common';
+import { PHONE_MAX_LENGTH, emailSchema } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { checkRateLimit } from '../../lib/rate-limiter';
@@ -49,7 +49,7 @@ const PERSON_FIELD_COLUMNS = [
 ] as const;
 
 const upsertPersonSchema = z.object({
-  email: z.string().email('Valid email required for person matching').max(255),
+  email: emailSchema.max(255),
   first_name: z.string().trim().max(100).optional(),
   last_name: z.string().trim().max(100).optional(),
   mobile: z.string().trim().max(PHONE_MAX_LENGTH).optional(),
@@ -62,7 +62,7 @@ const upsertPersonSchema = z.object({
 });
 
 const tagActionSchema = z.object({
-  email: z.string().email('Valid email required to identify the person').max(255),
+  email: emailSchema.max(255),
   tag_name: z.string().trim().min(1, 'Tag name cannot be empty').max(50),
 });
 
@@ -72,7 +72,7 @@ const subscribeSchema = z.object({
 });
 
 const searchQuerySchema = z.object({
-  email: z.string().email('Valid email required').max(255),
+  email: emailSchema.max(255),
 });
 
 async function resolveAuth(tenantId: string, db: Kysely<Models>): Promise<IAuthKeyPayload | null> {

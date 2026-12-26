@@ -331,3 +331,15 @@
 :is(.input-error, .select-error, .textarea-error):is(:focus, :focus-within) {
   --pc-ring: var(--color-error);
 }
+
+/* The one panel/card shell — THE house container recipe (rounded-xl, hairline
+   panel-line border, base-100 surface, soft shadow). Pinned so the ~59 inlined
+   `rounded-* border border-base-* bg-base-100 shadow-*` copies collapse to one
+   class, in the CRM and in the volunteer app; pair with padding/spacing
+   utilities only (`class="pc-panel p-5"`). */
+@utility pc-panel {
+  border-radius: 0.75rem; /* rounded-xl */
+  border: 1px solid var(--color-panel-line);
+  background-color: var(--color-base-100);
+  box-shadow: var(--panel-shadow);
+}

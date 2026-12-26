@@ -9,8 +9,8 @@ import type {
 
 @Service()
 export class EventsService extends TRPCService {
-  public getTicketTypes(eventId: string) {
-    return this.api.events.getTicketTypesForEvent.query(eventId);
+  public getTicketTypes(eventId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.events.getTicketTypesForEvent.query(eventId, context && { context });
   }
 
   public addTicketType(row: AddTicketTypeType) {
@@ -29,8 +29,8 @@ export class EventsService extends TRPCService {
     return this.api.events.reorderTicketTypes.mutate({ event_id: eventId, ordered_ids: orderedIds });
   }
 
-  public getRegistrations(eventId: string) {
-    return this.api.events.getRegistrationsForEvent.query(eventId);
+  public getRegistrations(eventId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.events.getRegistrationsForEvent.query(eventId, context && { context });
   }
 
   public addRegistration(row: AddRegistrationType) {

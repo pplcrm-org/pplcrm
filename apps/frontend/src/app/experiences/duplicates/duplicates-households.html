@@ -5,6 +5,7 @@
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
   [loadFailed]="loadFailed()"
+  [pagingDisabled]="busy()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
@@ -13,15 +14,35 @@
   (prev)="prevPage()"
   (retry)="loadDuplicates()"
 >
+  <pc-duplicate-bulk-bar
+    *pcCanWrite
+    [total]="groups().length"
+    [selected]="selectedGroups().length"
+    [mergeable]="mergeableGroups().length"
+    [busy]="busy()"
+    [progress]="progress()"
+    (selectAll)="selectAllOnPage($event)"
+    (dismiss)="dismissSelected()"
+    (merge)="mergeSelected()"
+  />
   @for (group of groups(); track group.groupKey; let gIdx = $index) {
   <div class="pc-table-shell">
     <div class="border-b border-line px-4 py-3 flex justify-between items-center">
       <div class="flex items-center gap-2">
+        <input
+          *pcCanWrite
+          type="checkbox"
+          class="checkbox checkbox-sm shrink-0"
+          [attr.aria-label]="'Select ' + group.reason"
+          [checked]="isSelected(group.groupKey)"
+          [disabled]="busy()"
+          (change)="toggleSelected(group.groupKey, !isSelected(group.groupKey))"
+        />
         <h3 class="text-sm font-semibold text-base-content">{{ group.reason }}</h3>
       </div>
       <div class="flex items-center gap-3">
         <span class="text-xs text-base-content/50">{{ group.items.length }} matching records</span>
-        <button *pcCanWrite type="button" class="btn btn-ghost btn-xs" (click)="dismissGroup(gIdx)">
+        <button *pcCanWrite type="button" class="btn btn-ghost btn-xs" [disabled]="busy()" (click)="dismissGroup(gIdx)">
           Not duplicates
         </button>
       </div>
@@ -87,10 +108,12 @@
 
         <pc-merge-summary
           *pcCanWrite
-          mergeDescription="The duplicate household will be removed, transferring all members, tags, lists, and empty fields to the primary household."
+          mergeDescription="The duplicate household is removed. Its members, tags and lists move to the household you keep, and its values fill the blank fields there."
           [hasSelections]="!!group.selectedTargetId && !!group.selectedSourceId"
           [targetName]="getDisplayNameForId(group.items, group.selectedTargetId)"
           [sourceName]="getDisplayNameForId(group.items, group.selectedSourceId)"
+          [lost]="lostSentence(group)"
+          [busy]="busy()"
           (merge)="mergeGroup(gIdx)"
         ></pc-merge-summary>
       </div>

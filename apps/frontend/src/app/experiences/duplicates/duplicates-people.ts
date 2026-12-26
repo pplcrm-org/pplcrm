@@ -2,37 +2,43 @@ import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { type MergedContactField, planContactMerge } from '@common';
 import { Icon } from '@icons/icon';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { PersonsService } from '@experiences/persons/services/persons-service';
-import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
-import { BaseDuplicateManager, confidenceFor, whyFlaggedFor, type DuplicateGroup } from './base-duplicates-manager';
+import { DuplicateBulkBarComponent, DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
+import {
+  BaseDuplicateManager,
+  confidenceFor,
+  joinWithAnd,
+  lostTextValues,
+  valueOf,
+  whyFlaggedFor,
+  type ComparedField,
+  type DuplicateGroup,
+  type MergeArgs,
+} from './base-duplicates-manager';
 import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
 
 type Group = RouterOutputs['persons']['getPotentialDuplicates']['groups'][number];
 type PersonDuplicateItem = Group['persons'][number];
 
-interface ComparedField {
-  key: keyof PersonDuplicateItem;
-  label: string;
-  /** Whether two different texts are the same value. Default: only when equal, spaces around them aside. */
-  same?: (a: string, b: string) => boolean;
-  /** Name the field only, without its value: a long text, or a value the page has no words for. */
-  nameOnly?: boolean;
-}
+/** How each address and number is named on this page. The merge moves them by `planContactMerge`. */
+const CONTACT_LABELS: Record<MergedContactField, string> = {
+  email: 'email',
+  email2: 'secondary email',
+  mobile: 'mobile',
+  home_phone: 'home phone',
+};
 
 /**
- * The fields of which the merge keeps one value: that of the kept record, or the other one's where
- * that is blank. The same fields as `MERGE_FILLED_FIELDS` in the backend's persons-merge.repo.ts.
+ * The other fields of which the merge keeps one value. Together with the four above they are the same
+ * fields as `MERGE_FILLED_FIELDS` in the backend's persons-merge.repo.ts.
  */
-const MERGED_FIELDS: readonly ComparedField[] = [
+const MERGED_FIELDS: readonly ComparedField<keyof PersonDuplicateItem>[] = [
   { key: 'first_name', label: 'first name' },
   { key: 'middle_names', label: 'middle name' },
   { key: 'last_name', label: 'last name' },
-  { key: 'email', label: 'email', same: sameEmail },
-  { key: 'email2', label: 'secondary email', same: sameEmail },
-  { key: 'mobile', label: 'mobile', same: samePhone },
-  { key: 'home_phone', label: 'home phone', same: samePhone },
   { key: 'company_name', label: 'company' },
   { key: 'volunteer_status', label: 'volunteer status' },
   { key: 'staff_status', label: 'staff status' },
@@ -47,28 +53,17 @@ const MERGED_FIELDS: readonly ComparedField[] = [
   { key: 'notes', label: 'notes', nameOnly: true },
 ];
 
-function sameEmail(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
-}
-
-/** Compare on digits alone so "555-0100" and "5550100" are not reported as a lost value. */
-function samePhone(a: string, b: string): boolean {
-  return a.replace(/\D/g, '') === b.replace(/\D/g, '');
-}
-
-/** The value as the merge sees it: a text of spaces counts as blank. */
-function valueOf(item: PersonDuplicateItem, key: keyof PersonDuplicateItem): string {
-  return String(item[key] ?? '').trim();
-}
-
-function joinWithAnd(items: string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
-
 @Component({
   selector: 'pc-people-duplicates',
-  imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, RouterLink, PcDateTimePipe],
+  imports: [
+    CanWriteDirective,
+    DuplicateBulkBarComponent,
+    DuplicatePageShellComponent,
+    MergeSummaryComponent,
+    Icon,
+    RouterLink,
+    PcDateTimePipe,
+  ],
   templateUrl: './duplicates-people.html',
 })
 export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem, Group> implements OnInit {
@@ -91,8 +86,21 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
     return raw.persons || [];
   }
 
-  protected async mergeInService(targetId: string, sourceId: string): Promise<void> {
-    await this.personsSvc.mergePersons(targetId, sourceId);
+  protected mergeInService(...args: MergeArgs) {
+    return this.personsSvc.mergePersons(...args);
+  }
+
+  protected lostValues(kept: PersonDuplicateItem, removed: PersonDuplicateItem): string[] {
+    return [
+      ...planContactMerge(kept, removed).lost.map(({ from, value }) => `${CONTACT_LABELS[from]} ${value}`),
+      ...lostTextValues(kept, removed, MERGED_FIELDS),
+    ];
+  }
+
+  /** Two people with two addresses: which address stays is a choice too. */
+  protected override needsNoChoice(group: DuplicateGroup<PersonDuplicateItem>): boolean {
+    const [first, second] = group.items;
+    return super.needsNoChoice(group) && first?.household_id === second?.household_id;
   }
 
   /**
@@ -133,8 +141,9 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
   }
 
   /** Spec §9.3 result-preview line: "One record: Mia Osei · email filled in from the duplicate ·
-   * tags donor + volunteer". Covers every field the merge fills in ({@link MERGED_FIELDS}), so the
-   * preview never promises more than the merge does. A field the kept record already has is NOT
+   * tags donor + volunteer". Covers every field the merge fills in ({@link MERGED_FIELDS} and the
+   * emails and numbers, by the rule the server uses), so the preview never promises more than the
+   * merge does. A field the kept record already has is NOT
    * overwritten and the duplicate row is deleted, so a differing value is lost — the line names it
    * instead of claiming agreement (REVIEW5 Tier 2 item 24). */
   protected resultPreview(group: DuplicateGroup<PersonDuplicateItem>): string {
@@ -143,16 +152,15 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
     if (!target || !source) return '';
 
     const name = this.getItemDisplayName(target);
-    const filled: string[] = [];
-    const discarded: string[] = [];
-
-    for (const { key, label, same, nameOnly } of MERGED_FIELDS) {
-      const kept = valueOf(target, key);
-      const removed = valueOf(source, key);
-      if (!removed) continue;
-      if (!kept) filled.push(label);
-      else if (kept !== removed && !same?.(kept, removed)) discarded.push(nameOnly ? label : `${label} ${removed}`);
-    }
+    const contact = planContactMerge(target, source).moved;
+    const filled = [
+      ...contact.filter(({ from, to }) => from === to).map(({ to }) => CONTACT_LABELS[to]),
+      ...MERGED_FIELDS.filter(({ key }) => !valueOf(target, key) && valueOf(source, key)).map(({ label }) => label),
+    ];
+    const moved = contact
+      .filter(({ from, to }) => from !== to)
+      .map(({ from, to, value }) => `${CONTACT_LABELS[from]} ${value} kept as ${CONTACT_LABELS[to]}`);
+    const discarded = this.lostValues(target, source);
     // Only the server knows which household stands for "no address", so this covers both cases.
     const addressesDiffer = valueOf(target, 'household_id') !== valueOf(source, 'household_id');
 
@@ -160,11 +168,12 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
 
     const parts = [`One record: ${name}`];
     if (filled.length) parts.push(`${joinWithAnd(filled)} filled in from the duplicate`);
+    if (moved.length) parts.push(joinWithAnd(moved));
     if (mergedTags.length) parts.push(`tags ${mergedTags.join(' + ')}`);
     if (addressesDiffer) parts.push('the address of the kept record stays, or the duplicate’s is used if it has none');
     if (discarded.length) {
       parts.push(`the duplicate's ${joinWithAnd(discarded)} will be deleted, not kept`);
-    } else if (!filled.length && !addressesDiffer) {
+    } else if (!filled.length && !moved.length && !addressesDiffer) {
       parts.push('both records already agreed');
     }
     if (!discarded.length) parts.push('nothing overwritten');

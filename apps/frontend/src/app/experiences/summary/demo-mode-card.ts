@@ -103,7 +103,7 @@ export class DemoModeCard {
     });
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.demoSvc.exitDemo();
       await this.auth.getCurrentUser();
@@ -112,8 +112,6 @@ export class DemoModeCard {
     } catch (err) {
       // The backend's refusal is user-facing copy — show it.
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the demo data. Try again.'));
-    } finally {
-      end();
     }
   }
 }

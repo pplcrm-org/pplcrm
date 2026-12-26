@@ -116,16 +116,32 @@ describe('what a user adds on a task page', () => {
     expect(await tasks.getComments(taskId)).toEqual([]);
   });
 
-  it('stores a subtask and an attachment under the user who added them', async () => {
+  it('stores a subtask and a link under the user who added them', async () => {
     await tasks.addSubtask({ task_id: taskId, name: 'Buy paper' });
-    await tasks.addAttachment({ task_id: taskId, filename: 'sign.pdf' });
+    await tasks.addAttachment({ task_id: taskId, filename: 'Sign artwork', url: 'https://files.example.org/sign.pdf' });
 
     const by = { createdby_id: userId, updatedby_id: userId };
     expect(await tasks.getSubtasks(taskId)).toEqual([
       expect.objectContaining({ ...by, name: 'Buy paper', status: 'todo' }),
     ]);
     expect(await tasks.getAttachments(taskId)).toEqual([
-      expect.objectContaining({ ...by, filename: 'sign.pdf', url: null, content_type: null, size_bytes: null }),
+      expect.objectContaining({
+        ...by,
+        filename: 'Sign artwork',
+        url: 'https://files.example.org/sign.pdf',
+        content_type: null,
+        size_bytes: null,
+      }),
     ]);
   });
+
+  it.each(['', 'files.example.org/sign.pdf', 'javascript:alert(1)', 'ftp://files.example.org/sign.pdf'])(
+    'refuses a link to %j and stores nothing',
+    async (url) => {
+      await expect(tasks.addAttachment({ task_id: taskId, filename: 'Sign artwork', url })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+      expect(await tasks.getAttachments(taskId)).toEqual([]);
+    },
+  );
 });

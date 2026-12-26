@@ -6,18 +6,21 @@
     helpArticle="users-roles"
     [totalSentence]="loaded() ? headerSentence() : null"
   >
-    <span class="tooltip-left" [class.tooltip]="inviteLockReason() !== null" [attr.data-tip]="inviteLockReason()">
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [disabled]="inviteLockReason() !== null"
-        (click)="openInvite()"
-      >
-        <pc-icon name="user-plus" [size]="4"></pc-icon>
-        Invite user
-      </button>
-    </span>
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      [disabled]="inviteLockReason() !== null"
+      [attr.aria-describedby]="inviteLockReason() === null ? null : 'invite-lock-reason'"
+      (click)="openInvite()"
+    >
+      <pc-icon name="user-plus" [size]="4"></pc-icon>
+      Invite user
+    </button>
   </pc-grid-header>
+
+  @if (inviteLockReason(); as reason) {
+  <p id="invite-lock-reason" class="-mt-3 text-xs text-base-content/70">{{ reason }}</p>
+  }
 
   <!-- Table -->
   <pc-table [loading]="loading.visible()" [columns]="columnCount()">
@@ -33,7 +36,18 @@
       <th class="w-10"></th>
     </ng-container>
 
-    @if (loaded() && rows().length === 0) {
+    @if (loading.failed() && !loaded()) {
+    <tr>
+      <td [attr.colspan]="columnCount()">
+        <pc-load-failed
+          message="We couldn’t load the users."
+          [reason]="loading.failedReason()"
+          [busy]="loading.active()"
+          (retry)="load()"
+        />
+      </td>
+    </tr>
+    } @else if (loaded() && rows().length === 0) {
     <tr>
       <td [attr.colspan]="columnCount()" class="px-6">
         <pc-empty-state icon="users" [bordered]="false" title="No users yet" hint="Invite your first teammate.">
@@ -129,11 +143,24 @@
             <a [routerLink]="['/users', row.id]"><pc-icon name="eye" [size]="4"></pc-icon> View profile</a>
           </li>
           <li>
-            <button type="button" [disabled]="resettingIds().has(row.id)" (click)="sendPasswordReset(row)">
+            <button
+              type="button"
+              [disabled]="resettingIds().has(row.id) || resetLockReason(row) !== null"
+              [attr.aria-describedby]="resetLockReason(row) === null ? null : 'reset-lock-' + row.id"
+              (click)="sendPasswordReset(row)"
+            >
               @if (resettingIds().has(row.id)) {
               <span class="loading loading-spinner loading-xs"></span>
               } @else { <pc-icon name="lock-closed" [size]="4"></pc-icon> } Send password reset
             </button>
+            @if (resetLockReason(row); as reason) {
+            <p
+              [id]="'reset-lock-' + row.id"
+              class="pointer-events-none whitespace-normal pt-0 text-xs text-base-content/70"
+            >
+              {{ reason }}
+            </p>
+            }
           </li>
         </pc-row-actions>
       </td>

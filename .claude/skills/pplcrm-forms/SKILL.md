@@ -64,6 +64,18 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
 
+## The public pages share one frame
+
+- **SPA pages** (`/f`, `/e`, `/v`, `/volunteer`, `/g`, `confirm-subscription`): `apps/frontend/src/app/shared/components/public-page/`
+  has `pc-public-page` (frame, loading, footer), `pc-public-message` (what happened, with the organization's name and
+  "Try again") and `pc-public-field` (label, control, autofill, help, error).
+- **Server-made pages** (`/d/:slug`, payment result, unsubscribe, tenant approval):
+  `apps/backend/src/app/lib/public-page-shell.ts` (`renderPublicPage`, `renderPublicMessage`). The donation texts are in
+  `modules/web-forms/routes/donation-page.ts`. The amount on the thank-you page comes from a signed address
+  (`paid-amount-link.ts`); without a valid signature the page names no amount.
+- **Any other address on the public domain** shows "Page not found" (`routing/public-domain-route.ts`, the first entry in
+  `app.routes.ts`). Add a new supporter page there, in `PUBLIC_ROUTE_PREFIXES`, and in the list in `index.html`.
+
 ## Fields on the public pages
 
 - **Input type and autofill** come from `contactFieldInput(key)` (`libs/common/src/lib/contact-field-input.ts`).

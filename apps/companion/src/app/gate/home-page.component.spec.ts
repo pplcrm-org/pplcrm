@@ -64,7 +64,7 @@ describe('HomePage', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t reach the server.');
     getAccess.mockResolvedValue({ state: 'dead' });
     await enter(CODE);
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("We don't recognize that code.");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t find that code.');
     expect(navigate).not.toHaveBeenCalled();
   });
 

@@ -83,10 +83,18 @@ export class CompaniesService extends AbstractAPIService<'companies', RouterInpu
   public getPotentialDuplicates(
     options?: RouterInputs['companies']['getPotentialDuplicates'],
   ): Promise<RouterOutputs['companies']['getPotentialDuplicates']> {
-    return this.api.companies.getPotentialDuplicates.query(options);
+    return this.api.companies.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
-  public mergeCompanies(targetId: string, sourceId: string): Promise<RouterOutputs['companies']['mergeCompanies']> {
-    return this.api.companies.mergeCompanies.mutate({ target_id: targetId, source_id: sourceId });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergeCompanies(
+    targetId: string,
+    sourceId: string,
+    options?: { quiet: boolean },
+  ): Promise<RouterOutputs['companies']['mergeCompanies']> {
+    return this.api.companies.mergeCompanies.mutate(
+      { target_id: targetId, source_id: sourceId },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 }

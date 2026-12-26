@@ -11,16 +11,18 @@ import {
 } from '../../../../../../../libs/common/src';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { SettingsService } from '@experiences/settings/services/settings-service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
-import { TasksService } from '../services/tasks-service';
-import { type DueDateValue, formatDueDate } from '../services/task-due-date';
+import { taskCountSentence, taskTargetHours } from '../services/task-count-sentence';
+import { TasksService, type TaskSummaryCounts } from '../services/tasks-service';
+import { type DueDateValue, dueLabel, isTaskOverdue } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
 import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
@@ -49,6 +51,9 @@ const CARD_FLASH_MS = 1200;
 /** Prefix for each column's cdkDropList id — connected lists reference these by string. */
 const BOARD_COL_PREFIX = 'board-col-';
 
+/** This page shows a failed load itself, so the shared request code must not show it as well. */
+const QUIET = { skipErrorHandler: true };
+
 @Component({
   selector: 'pc-tasks-board',
   imports: [
@@ -61,6 +66,7 @@ const BOARD_COL_PREFIX = 'board-col-';
     CdkDrag,
     CdkDragPlaceholder,
     TaskFilterBar,
+    LoadFailed,
   ],
   templateUrl: './tasks-board.html',
 })
@@ -78,14 +84,17 @@ export class TasksBoard implements OnInit {
   protected readonly filters = injectTaskFilters();
   /** The filters of the newest load, so that a change of filters is loaded once. */
   private loadedFilters = this.filters.values();
-  private readonly gate = createLoadingGate();
+  protected readonly gate = createLoadingGate();
   protected readonly loading = this.gate.visible;
 
   protected readonly columns = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
 
-  /** True once the first board fetch has settled — guards the column skeletons. */
-  protected readonly loaded = signal(false);
+  /** True once the tasks have been read — guards the column skeletons. */
+  protected readonly loaded = this.gate.loaded;
+  protected readonly retrying = this.gate.active;
+  /** The tasks could not be read and there are none on screen to keep. */
+  protected readonly loadFailed = computed(() => this.gate.failed() && this.tasks().length === 0);
 
   /** Placeholder cards for the first-load skeleton, per column. */
   protected readonly skeletonCards = Array.from({ length: 3 }, (_, i) => i);
@@ -95,12 +104,7 @@ export class TasksBoard implements OnInit {
   protected readonly serverTotal = signal(0);
   protected readonly usersById = signal<Map<string, string>>(new Map());
   protected readonly flashedIds = signal<ReadonlySet<string>>(new Set());
-  protected readonly counts = signal<{
-    assignedToMe: number;
-    openTotal: number;
-    slaBreaches: number;
-    unassigned: number;
-  } | null>(null);
+  protected readonly counts = signal<TaskSummaryCounts | null>(null);
 
   private readonly loader = createCachedPageLoader({
     gate: this.gate,
@@ -108,31 +112,34 @@ export class TasksBoard implements OnInit {
     changed: () => this.svc.refreshCount(),
     fetch: () =>
       Promise.all([
-        this.svc.getAll({
-          ...this.filters.toOptions(),
-          limit: 1000,
-          columns: [
-            'id',
-            'name',
-            'status',
-            'priority',
-            'assigned_to',
-            'due_at',
-            'created_at',
-            'details',
-            'team_name',
-            'person_name',
-            'position',
-          ],
-          // Which tasks fit in the limit: open ones, the top of the columns, the newest. `grouped`
-          // puts the cards of a column in order.
-          sortModel: [
-            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
-            { colId: 'position', sort: 'asc' },
-            { colId: 'created_at', sort: 'desc' },
-          ],
-        }),
-        this.userService.getUsers(),
+        this.svc.getAll(
+          {
+            ...this.filters.toOptions(),
+            limit: 1000,
+            columns: [
+              'id',
+              'name',
+              'status',
+              'priority',
+              'assigned_to',
+              'due_at',
+              'created_at',
+              'details',
+              'team_name',
+              'person_name',
+              'position',
+            ],
+            // Which tasks fit in the limit: open ones, the top of the columns, the newest. `grouped`
+            // puts the cards of a column in order.
+            sortModel: [
+              { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+              { colId: 'position', sort: 'asc' },
+              { colId: 'created_at', sort: 'desc' },
+            ],
+          },
+          QUIET,
+        ),
+        this.userService.getUsers(QUIET),
         this.svc.getSummaryCounts(),
       ]),
     apply: ([res, users, counts]) => {
@@ -143,13 +150,15 @@ export class TasksBoard implements OnInit {
       const items: BoardTask[] = rows.map((r) => this.toBoardTask(r)).filter((t) => t !== null);
       this.tasks.set(items);
       this.serverTotal.set(Number(res.count ?? rows.length));
-      this.loaded.set(true);
     },
     onError: (err) => {
-      this.alerts.showError(
-        getUserErrorMessage(err, 'We couldn’t load the task board. Refresh the page to try again.'),
-      );
-      this.loaded.set(true);
+      this.gate.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says so, with Try again.
+      if (this.tasks().length) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load the task board. Refresh the page to try again.'),
+        );
+      }
     },
   });
 
@@ -190,14 +199,10 @@ export class TasksBoard implements OnInit {
     return BOARD_COL_PREFIX + status;
   }
 
-  /** "12 open tasks · 2 breaching SLA · 4 assigned to you · 3 waiting for an owner" (spec §4). */
+  /** "12 open tasks · 3 overdue · 2 past the 24h target · 4 assigned to you · 3 waiting for an owner" (spec §4). */
   protected readonly countSentence = computed(() => {
     const c = this.counts();
-    if (!c) return '';
-    return (
-      `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} past ${c.slaBreaches === 1 ? 'its' : 'their'} target · ` +
-      `${c.assignedToMe} assigned to you · ${c.unassigned} waiting for an owner`
-    );
+    return c ? `${taskCountSentence(c, taskTargetHours(this.settingsSvc))} · ${c.unassigned} waiting for an owner` : '';
   });
 
   constructor() {
@@ -213,7 +218,7 @@ export class TasksBoard implements OnInit {
     void this.load();
   }
 
-  private load(): Promise<void> {
+  protected load(): Promise<void> {
     this.loadedFilters = this.filters.values();
     return this.loader.load();
   }
@@ -258,7 +263,7 @@ export class TasksBoard implements OnInit {
     return computeTaskSla({
       status: task.status,
       createdAt: task.created_at ? new Date(task.created_at) : null,
-      tasksHours: Number(this.settingsSvc.getValue('sla.tasks_hours', 24)),
+      tasksHours: taskTargetHours(this.settingsSvc),
       workingDays: this.settingsSvc.getValue<string>('sla.working_days', '1,2,3,4,5'),
       workingHoursStart: this.settingsSvc.getValue<string>('sla.working_hours_start', '09:00'),
       workingHoursEnd: this.settingsSvc.getValue<string>('sla.working_hours_end', '17:00'),
@@ -270,9 +275,8 @@ export class TasksBoard implements OnInit {
     return task.status === 'waiting' ? task.detailsLine : null;
   }
 
-  protected dateLabel(v: DueDateValue): string {
-    return formatDueDate(v, this.dates, 'short');
-  }
+  protected readonly dueLabel = (due: DueDateValue): string => dueLabel(due, this.dates);
+  protected readonly isOverdue = isTaskOverdue;
 
   /** ‹ › move: one column at a time. Disabled (dimmed) at either end — see `moveDisabledReason`. */
   protected canMove(status: TaskBoardStatus, direction: -1 | 1): boolean {

@@ -89,11 +89,14 @@ export class ListsGridComponent implements OnInit {
   /** The active campaign's word for the seat it contests, or null when it declares no office. */
   private readonly seatLabel = computed<string | null>(() => this.campaignCtx.seatLabel());
 
-  /** Counts for the grain sentence — refreshed alongside the grid. */
-  private readonly counts = signal<{ total: number; smart: number; static: number }>({ total: 0, smart: 0, static: 0 });
+  /** Counts for the grain sentence, refreshed alongside the grid. Null until they are read. */
+  private readonly counts = signal<{ total: number; smart: number; static: number } | null>(null);
 
-  protected readonly summarySentence = computed<string>(() => {
-    const { total, smart, static: staticCount } = this.counts();
+  protected readonly summarySentence = computed<string | null>(() => {
+    const counts = this.counts();
+    // Not read yet, or could not be read: that is not "No lists yet".
+    if (!counts) return null;
+    const { total, smart, static: staticCount } = counts;
     const n = (v: number) => new Intl.NumberFormat().format(v);
     if (total === 0) return 'No lists yet · create a smart list that refreshes itself or a static snapshot';
     const listWord = total === 1 ? 'list' : 'lists';
@@ -127,7 +130,7 @@ export class ListsGridComponent implements OnInit {
       // repo's 100-row default, and counting rows.length made the header say "100 lists" for a
       // workspace with 300. The smart/static split still derives from the returned rows, which
       // covers every real workspace (the window is the server's page ceiling).
-      const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
+      const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE }, { skipErrorHandler: true });
       if (!isCurrent()) return;
       const rows = isRecord(result) && Array.isArray(result['rows']) ? result['rows'] : [];
       const total = isRecord(result) && typeof result['count'] === 'number' ? result['count'] : rows.length;
@@ -137,7 +140,7 @@ export class ListsGridComponent implements OnInit {
       }
       this.counts.set({ total, smart, static: total - smart });
     } catch {
-      // The grid itself surfaces load errors; the sentence just stays put.
+      // The grid below says that the lists could not be loaded. The sentence stays as it was.
     }
   }
 

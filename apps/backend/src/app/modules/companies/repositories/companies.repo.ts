@@ -11,6 +11,7 @@ import {
 import { BadRequestError } from '../../../errors/app-errors';
 import type { AnyQB, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { notDismissed } from '../../../lib/duplicate-queue';
 import { assertDifferentRecords, pickMergePair } from '../../../lib/merge-pair';
 
 /** SQL comparison for each operator the People filter offers with a number. */
@@ -148,6 +149,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
           .innerJoin('companies', 'potential_duplicates.company_id', 'companies.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -170,6 +172,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
           .innerJoin('companies', 'potential_duplicates.company_id', 'companies.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -187,6 +190,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       .innerJoin('companies', 'potential_duplicates.company_id', 'companies.id')
       .select('potential_duplicates.group_key')
       .where('potential_duplicates.tenant_id', '=', tenant_id)
+      .where(notDismissed())
       .groupBy('potential_duplicates.group_key')
       .having(sql`count(potential_duplicates.id)`, '>', 1)
       .orderBy(sql`min(potential_duplicates.id)`)

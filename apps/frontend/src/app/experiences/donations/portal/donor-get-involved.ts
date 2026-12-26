@@ -21,7 +21,7 @@ import {
     <div class="pc-panel flex flex-col gap-3 p-5">
       <div>
         <p class="pc-eyebrow">Get involved</p>
-        <p class="text-xs text-base-content/60">More ways to help beyond giving.</p>
+        <p class="text-xs text-base-content/75">More ways to help beyond giving.</p>
       </div>
 
       <div class="flex items-center justify-between gap-3">
@@ -34,7 +34,7 @@ import {
           <span class="text-xs text-base-content">Lend a hand at events or on the ground.</span>
           <button
             type="button"
-            class="btn btn-outline btn-primary btn-sm shrink-0"
+            class="btn btn-outline btn-primary min-h-11 shrink-0"
             [disabled]="busy()"
             (click)="volunteer()"
           >
@@ -54,7 +54,7 @@ import {
             <span class="text-xs text-base-content">Show your support at home.</span>
             <button
               type="button"
-              class="btn btn-outline btn-primary btn-sm shrink-0"
+              class="btn btn-outline btn-primary min-h-11 shrink-0"
               [disabled]="busy()"
               (click)="requestYardSign()"
             >
@@ -122,7 +122,7 @@ export class DonorGetInvolved implements OnInit {
     try {
       await this.api.volunteerInterest(this.token());
       this.volunteerJustConfirmed.set(true);
-      this.alerts.showSuccess('Thanks — your interest is noted.');
+      this.alerts.showSuccess('Thank you. We’ve recorded your offer.');
     } catch (err) {
       if (isDeadLinkError(err)) {
         this.linkDead.emit();
@@ -144,6 +144,6 @@ function lineForStatus(status: DonorPortalYardSignStatus): string {
     case 'delivered':
       return 'Your yard sign has been delivered.';
     case 'declined':
-      return 'The team could not fulfil your last yard sign request.';
+      return 'The team couldn’t fulfil your last yard sign request.';
   }
 }

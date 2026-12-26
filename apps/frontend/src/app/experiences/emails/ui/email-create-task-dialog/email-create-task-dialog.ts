@@ -1,5 +1,5 @@
 import { toNamedOption, type NamedOption } from '../../../../shared/named-option';
-import { Component, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -73,6 +73,12 @@ export class EmailCreateTaskDialog {
     validateStandardSchema(p, AddTaskObj);
   });
 
+  /** What the window was opened with. */
+  private readonly initial = signal(this.payload());
+  protected readonly changed = computed(
+    () => JSON.stringify(this.payload()) !== JSON.stringify(this.initial()) || (!this.linkSender() && !!this.sender()),
+  );
+
   public async open() {
     const em = this.email();
     const person = this.person();
@@ -108,18 +114,17 @@ export class EmailCreateTaskDialog {
       assigned_to: '',
       team_id: '',
     });
+    this.initial.set(this.payload());
     this.error.set(null);
 
     if (!this.users().length || !this.teamsList().length) {
-      const end = this._loading.begin();
+      using _ = this._loading.begin();
       try {
         const [us, ts] = await Promise.all([this.userService.getUsers(), this.teamsSvc.getAll({ limit: 1000 })]);
         this.users.set(us ?? []);
         this.teamsList.set((ts?.rows ?? []).map(toNamedOption));
       } catch {
         // non-critical; proceed without users/teams
-      } finally {
-        end();
       }
     }
 
@@ -137,7 +142,7 @@ export class EmailCreateTaskDialog {
 
     this.submitting.set(true);
     this.error.set(null);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
 
     try {
       const raw = this.payload();
@@ -164,7 +169,6 @@ export class EmailCreateTaskDialog {
       this.alertSvc.showError(msg);
     } finally {
       this.submitting.set(false);
-      end();
     }
   }
 

@@ -10,10 +10,11 @@ import type { PcStatusType } from '@uxcommon/components/status-badge/status-badg
 import { Table } from '@uxcommon/components/table/table';
 import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
 import { createTableView } from '@uxcommon/components/table/table-view';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import type { CompanionVolunteerRow, CompanionVolunteerStatus } from '../../../../../../../libs/common/src';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { JoinCodePanel } from './join-code-panel';
 import { VolunteerAccessService } from '../services/volunteer-access-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -42,6 +43,7 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
   selector: 'pc-volunteer-access-page',
   imports: [
     Icon,
+    LoadFailed,
     StatusBadge,
     Table,
     SortHeader,
@@ -70,7 +72,6 @@ export class VolunteerAccessPage implements OnInit {
 
   protected readonly busyId = signal<string | null>(null);
   protected readonly flashedId = signal<string | null>(null);
-  protected readonly loaded = signal(false);
   protected readonly loading = createLoadingGate();
   protected readonly refreshing = signal(false);
   protected readonly rows = signal<CompanionVolunteerRow[]>([]);
@@ -247,15 +248,16 @@ export class VolunteerAccessPage implements OnInit {
     await Promise.all([this.refresh(), this.joinCodes()?.reload()]);
   }
 
-  private async refresh(): Promise<void> {
-    const end = this.loading.begin();
+  protected async refresh(): Promise<void> {
+    using _ = this.loading.begin();
     try {
       this.rows.set(await this.svc.getAll());
-      this.loaded.set(true);
-    } catch {
-      this.alerts.showError('We couldn’t load the volunteers. Refresh the page to try again.');
-    } finally {
-      end();
+    } catch (err) {
+      this.loading.fail(loadFailureReason(err));
+      // Without any volunteers on screen the table says it.
+      if (this.rows().length > 0) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the volunteers. Try again.'));
+      }
     }
   }
 }

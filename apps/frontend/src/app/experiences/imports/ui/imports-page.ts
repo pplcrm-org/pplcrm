@@ -45,6 +45,8 @@ const POLL_INTERVAL_MS = 4000;
  */
 const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+const counted = (count: number, noun: string): string => `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
+
 @Component({
   selector: 'pc-imports-page',
   imports: [ProgressBar, CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
@@ -109,8 +111,9 @@ export class ImportsPage {
   );
   protected readonly historySentence = computed(
     () =>
-      `${this.importsThisYear()} imports this year · ${this.recordsCreatedThisYear()} records created · ` +
-      `${this.duplicatesMergedThisYear()} duplicates merged`,
+      `${counted(this.importsThisYear(), 'import')} this year · ` +
+      `${counted(this.recordsCreatedThisYear(), 'record')} created · ` +
+      `${counted(this.duplicatesMergedThisYear(), 'duplicate')} merged`,
   );
 
   /**
@@ -372,7 +375,7 @@ export class ImportsPage {
   private async load() {
     if (this.isLoadActive) return;
     this.isLoadActive = true;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       const list = await this.imports.list();
@@ -385,7 +388,6 @@ export class ImportsPage {
       this.alerts.showError(message);
     } finally {
       this.isLoadActive = false;
-      end();
     }
   }
 
@@ -471,15 +473,13 @@ export class ImportsPage {
   }
 
   private async loadExports() {
-    const end = this.exportsLoading.begin();
+    using _ = this.exportsLoading.begin();
     try {
       const list = await this.exports.list();
       this.exportJobs.set(list ?? []);
       this.exportsLoaded.set(true);
     } catch {
       this.alerts.showError('We couldn’t load your exports. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 }

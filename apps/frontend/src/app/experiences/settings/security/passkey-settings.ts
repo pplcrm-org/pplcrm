@@ -6,7 +6,8 @@ import { Icon } from '@icons/icon';
 import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface PasskeyRow {
@@ -21,7 +22,7 @@ interface PasskeyRow {
 
 @Component({
   selector: 'pc-passkey-settings',
-  imports: [LoadingBlock, Icon, PcDatePipe],
+  imports: [LoadFailed, LoadingBlock, Icon, PcDatePipe],
   templateUrl: './passkey-settings.html',
 })
 export class PasskeySettingsComponent implements OnInit {
@@ -30,9 +31,11 @@ export class PasskeySettingsComponent implements OnInit {
   private readonly dialog = inject(ConfirmDialogService);
   private readonly reauth = inject(ReauthService);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
   /** The list has been read once. Before that an empty list means nothing. */
   protected readonly loaded = this._loading.loaded;
+  protected readonly failed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly adding = signal(false);
   protected readonly passkeys = signal<PasskeyRow[]>([]);
 
@@ -41,9 +44,9 @@ export class PasskeySettingsComponent implements OnInit {
   }
 
   protected async loadPasskeys() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
-      const rows = await this.authService.listPasskeys();
+      const rows = await this.authService.listPasskeys({ skipErrorHandler: true });
       this.passkeys.set(
         rows.map((r) => ({
           id: String(r.id),
@@ -56,9 +59,13 @@ export class PasskeySettingsComponent implements OnInit {
         })),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load your passkeys. Refresh the page to try again.'));
-    } finally {
-      end();
+      this._loading.fail(loadFailureReason(err));
+      // Before the first answer the section says so itself, in place of the list.
+      if (this.loaded()) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load your passkeys. Refresh the page to try again.'),
+        );
+      }
     }
   }
 

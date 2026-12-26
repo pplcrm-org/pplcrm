@@ -4,13 +4,14 @@ import { FormsModule } from '@angular/forms';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Icon } from '@icons/icon';
 
 import { debounce } from '../../../../../../../libs/common/src';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { companionUrl, volunteerLinkDeliverySentence, type VolunteerLinkSent } from '../../../shared/public-pages';
 import { PersonsService } from '../../persons/services/persons-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -50,7 +51,7 @@ interface ManualLink {
  */
 @Component({
   selector: 'pc-assign-turf-dialog',
-  imports: [LoadingBlock, FormsModule, Icon, ModalShell],
+  imports: [LoadFailed, LoadingBlock, FormsModule, Icon, ModalShell],
   template: `
     <pc-modal-shell
       #dlg
@@ -58,21 +59,24 @@ interface ManualLink {
       [title]="'Canvassers on ' + turfName()"
       icon="user-group"
       boxClass="max-w-lg"
+      [hasUnsavedWork]="hasUnsavedWork()"
       (closed)="close()"
     >
       <div class="flex flex-col gap-4">
-        <p class="text-xs text-base-content/60">{{ rosterSentence() }}</p>
+        @if (rosterSentence(); as sentence) {
+          <p class="text-xs text-base-content/60">{{ sentence }}</p>
+        }
 
-        @if (loadingRoster()) {
+        @if (roster().length === 0 && rosterGate.failed()) {
+          <pc-load-failed
+            message="We couldn’t load the canvassers."
+            [compact]="true"
+            [reason]="rosterGate.failedReason()"
+            [busy]="rosterGate.active()"
+            (retry)="loadRoster()"
+          />
+        } @else if (loadingRoster()) {
           <pc-loading-block shape="rows" label="Loading the roster" [count]="3" [gated]="true" />
-        } @else if (rosterError()) {
-          <div class="flex flex-col items-center gap-2 rounded-box border border-dashed border-base-300 p-6">
-            <pc-icon name="exclamation-triangle" [size]="6" />
-            <p class="text-xs text-base-content/60">We couldn’t load the roster. Try again.</p>
-            <button type="button" class="btn btn-outline btn-primary btn-xs cursor-pointer" (click)="loadRoster()">
-              Try again
-            </button>
-          </div>
         } @else if (roster().length > 0) {
           <ul class="flex flex-col rounded-box border border-base-300">
             @for (c of roster(); track c.person_id) {
@@ -98,7 +102,7 @@ interface ManualLink {
               </li>
             }
           </ul>
-        } @else {
+        } @else if (rosterGate.loaded()) {
           <div class="flex flex-col items-center gap-1 rounded-box border border-dashed border-base-300 p-6">
             <pc-icon name="identification" [size]="6" />
             <p class="text-xs text-base-content/60">Nobody is walking this turf yet.</p>
@@ -131,7 +135,7 @@ interface ManualLink {
               }
             </ul>
           } @else if (searchError()) {
-            <p class="text-xs text-error">Search failed — try again</p>
+            <p class="text-xs text-error">We couldn’t search your people. Try again.</p>
           } @else if (query().trim().length > 1) {
             <p class="text-xs text-base-content/60">No people match. Check the spelling or add them first.</p>
           }
@@ -185,7 +189,7 @@ interface ManualLink {
       </div>
 
       <div pc-modal-footer class="flex gap-2">
-        <button type="button" class="btn btn-outline btn-accent btn-sm cursor-pointer" (click)="dlg.close()">
+        <button type="button" class="btn btn-outline btn-accent btn-sm cursor-pointer" (click)="dlg.requestClose()">
           Done
         </button>
         <button
@@ -210,10 +214,13 @@ export class AssignTurfDialog implements OnInit {
   protected readonly options = signal<PersonOption[]>([]);
   protected readonly query = signal('');
   protected readonly roster = signal<TurfCanvasser[]>([]);
-  protected readonly rosterError = signal(false);
   protected readonly saving = signal(false);
   protected readonly searchError = signal(false);
   protected readonly staged = signal<PersonOption[]>([]);
+  /** The people a running "Add" is already adding; closing the dialog does not stop that. */
+  private readonly adding = signal<ReadonlySet<string>>(new Set());
+  /** Someone was picked and is not being added yet. */
+  protected readonly hasUnsavedWork = computed(() => this.staged().some((s) => !this.adding().has(s.id)));
 
   protected readonly loadingRoster = computed(() => this.rosterGate.visible());
   protected readonly searching = computed(() => this.searchGate.visible());
@@ -223,7 +230,7 @@ export class AssignTurfDialog implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly dates = inject(DateFormatService);
   private readonly personsSvc = inject(PersonsService);
-  private readonly rosterGate = createLoadingGate();
+  protected readonly rosterGate = createLoadingGate();
   private readonly searchGate = createLoadingGate();
   private readonly searchGuard = createRequestGuard();
   private readonly svc = inject(CanvassingService);
@@ -234,7 +241,7 @@ export class AssignTurfDialog implements OnInit {
       this.searchError.set(false);
       return;
     }
-    const end = this.searchGate.begin();
+    using _ = this.searchGate.begin();
     try {
       const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
       if (!isCurrent()) return;
@@ -254,8 +261,6 @@ export class AssignTurfDialog implements OnInit {
       if (!isCurrent()) return;
       this.options.set([]);
       this.searchError.set(true);
-    } finally {
-      end();
     }
   }, 250);
 
@@ -301,6 +306,7 @@ export class AssignTurfDialog implements OnInit {
     this.busyPersonId.set(c.person_id);
     try {
       await this.svc.removeCanvasser({ turf_id: this.turfId(), volunteer_person_id: c.person_id });
+      this.roster.update((list) => list.filter((r) => r.person_id !== c.person_id));
       this.alerts.showSuccess(`Removed ${c.name} from this turf.`);
       await this.loadRoster();
     } catch (err) {
@@ -312,8 +318,8 @@ export class AssignTurfDialog implements OnInit {
 
   protected rosterSentence(): string {
     const count = this.roster().length;
-    if (this.loadingRoster()) return 'Loading the roster…';
-    if (this.rosterError()) return 'We couldn’t load the roster.';
+    if (count === 0 && this.rosterGate.failed()) return ''; // the block below says it
+    if (count === 0 && !this.rosterGate.loaded()) return 'Loading the roster…';
     if (count === 0) return 'No canvassers yet. Anyone you add gets their own personal link.';
     return count === 1 ? '1 canvasser walking this turf' : `${count} canvassers walking this turf`;
   }
@@ -327,6 +333,7 @@ export class AssignTurfDialog implements OnInit {
     if (people.length === 0 || this.saving()) return;
     const query = this.query();
     this.saving.set(true);
+    this.adding.set(new Set(people.map((p) => p.id)));
     this.manualLinks.set([]);
     const added: AddedVolunteer[] = [];
     const failed: { name: string; err: unknown }[] = [];
@@ -356,6 +363,7 @@ export class AssignTurfDialog implements OnInit {
       await this.loadRoster();
     } finally {
       this.saving.set(false);
+      this.adding.set(new Set());
     }
   }
 
@@ -417,15 +425,17 @@ export class AssignTurfDialog implements OnInit {
   }
 
   protected async loadRoster(): Promise<void> {
-    const end = this.rosterGate.begin();
+    using _ = this.rosterGate.begin();
     try {
       this.roster.set(await this.svc.getCanvassers(this.turfId()));
-      this.rosterError.set(false);
-    } catch {
-      this.roster.set([]);
-      this.rosterError.set(true);
-    } finally {
-      end();
+    } catch (err) {
+      this.rosterGate.fail(loadFailureReason(err));
+      // With names on screen they stay, and a message says they may be old. Without, the block says it.
+      if (this.roster().length > 0) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t refresh the canvassers. Close and open this again.'),
+        );
+      }
     }
   }
 }

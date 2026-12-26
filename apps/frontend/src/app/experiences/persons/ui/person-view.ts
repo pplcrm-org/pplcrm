@@ -58,7 +58,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Tags } from '@experiences/tags/ui/tags';
 import { injectRecordTagSaver } from '../../tags/services/record-tag-saver';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { dollarsToCents } from '@frontend/shared/dollars-to-cents';
 import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
@@ -584,9 +584,13 @@ export class PersonView {
     }
   }
 
+  protected retry(): void {
+    void this.loadAllData(this.id());
+  }
+
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. The record itself. The previous person stays on screen until this
       //    lands, so nothing below it may still be describing them once it does.
@@ -610,9 +614,12 @@ export class PersonView {
       if (!isCurrent()) return;
       // The address already names this person, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.clearPerson();
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
-    } finally {
-      end();
+      if (this.person()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this person. Try again.'));
+      } else if (getServerErrorCode(err) !== 'NOT_FOUND') {
+        // With nothing on screen the page itself says it, with a way to try again.
+        this._loading.fail(loadFailureReason(err));
+      }
     }
   }
 
@@ -906,7 +913,7 @@ export class PersonView {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.delete(id);
       this.recordLists.reload('persons');
@@ -915,8 +922,6 @@ export class PersonView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

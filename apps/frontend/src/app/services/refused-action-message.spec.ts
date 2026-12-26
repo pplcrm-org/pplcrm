@@ -221,13 +221,12 @@ describe('an action the server refuses once', () => {
         return v['addComment']();
       },
     ],
-    ['tasks.getComments', 'opening a task', () => page(TaskView, { id: 't1' })],
     [
       'tasks.addAttachment',
-      'adding an attachment',
+      'adding a link',
       () => {
         const v = taskPage();
-        v['attName'].set('Map');
+        v['attUrl'].set('https://example.org/map');
         return v['addAttachment']();
       },
     ],
@@ -304,7 +303,6 @@ describe('an action the server refuses once', () => {
     // 318
     ['lists.delete', 'deleting a list on its page', () => listPage()['deleteList']()],
     ['lists.refresh', 'refreshing a list', () => listPage()['refreshList']()],
-    ['lists.getById', 'opening a list', () => listPage()],
     ['lists.delete', 'deleting a list in its form', () => editList()['deleteList']()],
     ['lists.update', 'saving a list', () => editList()['save']()],
     ['lists.getById', 'opening a list to edit it', () => editList()['loadList']()],
@@ -342,15 +340,6 @@ describe('an action the server refuses once', () => {
       'cancelling a schedule from the list',
       () => page(NewslettersPage)['cancelSchedule'](newsletterRow('scheduled')),
     ],
-    [
-      'newsletters.getAllWithCounts',
-      'opening the newsletters',
-      () => {
-        activeCampaignId = null; // otherwise the page reads twice here: it reads again when the campaign becomes known
-        return page(NewslettersPage);
-      },
-    ],
-    ['campaigns.getContext', 'opening the newsletters without a campaign', () => page(NewslettersPage)],
     ['lists.getAllWithCounts', 'loading the lists of the composer', () => composer()],
     ['tags.getAllWithCounts', 'loading the tags of the composer', () => composer()],
     ['newsletters.create', 'saving a new draft', () => composer()['saveDraft']()],
@@ -359,7 +348,7 @@ describe('an action the server refuses once', () => {
       'saving a draft',
       () => {
         const v = composer();
-        v['editId'] = '7';
+        v['editId'].set('7');
         return v['saveDraft']();
       },
     ],
@@ -378,6 +367,19 @@ describe('an action the server refuses once', () => {
       .getAlerts()
       .filter((message) => message.type === 'error');
     expect(errors.map((message) => [message.text, message.count()])).toEqual([[REFUSAL, 1]]);
+  });
+
+  // These pages show a failed load in the page itself, so there is no message beside it.
+  it.each<[string, string, () => Page]>([
+    ['lists.getById', 'a list', () => listPage()],
+    ['newsletters.getAllWithCounts', 'the newsletters', () => page(NewslettersPage)],
+    ['campaigns.getContext', 'the newsletters without a campaign', () => page(NewslettersPage)],
+  ])('%s: the page of %s says why it could not be loaded', async (path, _page, open) => {
+    refused = path;
+    const view = open();
+    await vi.waitFor(() => expect(sent).toContain(path));
+    await vi.waitFor(() => expect(view['loading'].failedReason()).toBe(REFUSAL));
+    expect(TestBed.inject(AlertService).getAlerts()).toEqual([]);
   });
 
   // Item 317: the question promised a deletion that was then refused.

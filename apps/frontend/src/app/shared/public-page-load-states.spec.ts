@@ -1,5 +1,5 @@
 import type { Type } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PublicEventComponent } from '../experiences/events/ui/public-event';
@@ -13,15 +13,19 @@ import { PublicVolunteerListComponent } from '../experiences/shifts/ui/public-vo
 const PAGES: ReadonlyArray<readonly [string, Type<unknown>, string, string]> = [
   ['form', PublicFormComponent, 'We couldn’t load this form', 'Form not found'],
   ['event', PublicEventComponent, 'We couldn’t load this event', 'Event not found'],
-  [
-    'volunteer list',
-    PublicVolunteerListComponent,
-    'We couldn’t load volunteer opportunities',
-    'Organization not found',
-  ],
+  ['volunteer list', PublicVolunteerListComponent, 'We couldn’t load the volunteer shifts', 'Organization not found'],
 ];
 
+const SHIFT = {
+  name: 'Phone bank',
+  start_time: '2027-01-05T18:00:00Z',
+  end_time: '2027-01-05T20:00:00Z',
+  capacity: null,
+  fields: [],
+};
+
 describe('public page load states', () => {
+  let shown: ComponentFixture<unknown>;
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
@@ -29,18 +33,18 @@ describe('public page load states', () => {
     vi.restoreAllMocks();
   });
 
-  async function textFor(page: Type<unknown>, reply: () => Promise<unknown>): Promise<string> {
+  async function textFor(page: Type<unknown>, reply: () => Promise<unknown>, data = {}): Promise<string> {
     globalThis.fetch = vi.fn().mockImplementation(reply) as unknown as typeof fetch;
-    const route = { snapshot: { data: {}, paramMap: { get: (): string => 'spring' } } };
+    const route = { snapshot: { data, paramMap: { get: (): string => 'spring' } } };
     await TestBed.configureTestingModule({
       imports: [page],
       providers: [provideRouter([]), { provide: ActivatedRoute, useValue: route }],
     }).compileComponents();
-    const fixture = TestBed.createComponent(page);
-    fixture.detectChanges();
+    shown = TestBed.createComponent(page);
+    shown.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    shown.detectChanges();
+    return (shown.nativeElement as HTMLElement).textContent ?? '';
   }
 
   const status = (code: number) => (): Promise<unknown> =>
@@ -51,20 +55,50 @@ describe('public page load states', () => {
     });
 
   describe.each(PAGES)('%s', (_name, page, unavailable, missing) => {
-    it.each([429, 500, 502])('a %i asks the visitor to refresh', async (code) => {
+    it.each([429, 500, 502])('a %i offers another try', async (code) => {
       const text = await textFor(page, status(code));
       expect(text).toContain(unavailable);
-      expect(text).toContain('Refresh the page to try again.');
+      expect(text).toContain('Try again');
       expect(text).not.toContain(missing);
     });
 
-    it('a lost connection asks the visitor to refresh', async () => {
+    it('a lost connection offers another try', async () => {
       expect(await textFor(page, () => Promise.reject(new TypeError('Failed to fetch')))).toContain(unavailable);
     });
 
     it('a 404 does not', async () => {
       expect(await textFor(page, status(404))).not.toContain(unavailable);
     });
+  });
+
+  it('loads the page again when the visitor asks for another try', async () => {
+    const down = { ok: false, status: 502, json: () => Promise.resolve({}) };
+    const closed = { ok: true, status: 200, json: () => Promise.resolve({ status: 'closed', orgName: 'Riverton' }) };
+    const replies = [down, closed];
+    await textFor(PublicFormComponent, () => Promise.resolve(replies.shift()));
+    shown.nativeElement.querySelector('button').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    shown.detectChanges();
+    expect(shown.nativeElement.textContent).toContain('Riverton isn’t taking new responses');
+  });
+
+  it.each([
+    ['closed', { status: 'closed', orgName: 'Riverton', name: 'Phone bank' }],
+    ['past', { event: SHIFT, orgName: 'Riverton', isPast: true }],
+    ['full', { event: SHIFT, orgName: 'Riverton', isFull: true }],
+    ['open', { event: SHIFT, orgName: 'Riverton' }],
+  ])('a volunteer shift that is %s is never called an event', async (_state, answer) => {
+    const reply = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+    const text = await textFor(PublicEventComponent, reply, { kind: 'volunteer' });
+    expect(text).toContain('Phone bank');
+    expect(text).toContain('Riverton');
+    expect(text).not.toMatch(/\bevent|registration/i);
+  });
+
+  it.each([404, 500])('a volunteer shift that answers %i is not called an event', async (code) => {
+    const text = await textFor(PublicEventComponent, status(code), { kind: 'volunteer' });
+    expect(text).toContain('hift');
+    expect(text).not.toMatch(/\bevent/i);
   });
 
   it.each([

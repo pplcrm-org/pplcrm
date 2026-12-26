@@ -93,6 +93,8 @@ export class EmailsStore {
   // ----------------- Cache computed factories -----------------
   public readonly getEmailBodyById = this.cache.getEmailBodyById;
   public readonly getEmailHeaderById = this.cache.getEmailHeaderById;
+  public readonly emailLoadFailed = this.cache.emailLoadFailed;
+  public readonly emailLoading = this.cache.emailLoading;
   public readonly getEmailActivitiesById = this.cache.getEmailActivitiesById;
 
   public readonly isBodyExpanded = this.state.isBodyExpanded;

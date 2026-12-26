@@ -165,11 +165,15 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
   }
 
   public getPotentialDuplicates(options?: { page?: number; pageSize?: number }) {
-    return this.api.households.getPotentialDuplicates.query(options);
+    return this.api.households.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
-  public mergeHouseholds(targetId: string, sourceId: string) {
-    return this.api.households.mergeHouseholds.mutate({ target_id: targetId, source_id: sourceId });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergeHouseholds(targetId: string, sourceId: string, options?: { quiet: boolean }) {
+    return this.api.households.mergeHouseholds.mutate(
+      { target_id: targetId, source_id: sourceId },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 
   public getLastFingerprintRecomputation(): Promise<{ lastRunAt: string | null }> {

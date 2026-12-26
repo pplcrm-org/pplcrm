@@ -4,9 +4,16 @@
   [subtitle]="sentSentence()"
   [crumbs]="crumbs()"
   [gate]="loading"
-  [error]="error()"
   [hasRecord]="!!email()"
+  loadFailedText="We couldn’t load this newsletter."
+  notFoundTitle="We couldn’t find this newsletter"
+  notFoundText="It may have been deleted."
   [showActions]="false"
+  [showDelete]="email()?.status === 'draft'"
+  deleteText="Delete draft"
+  [disabled]="isDeleting()"
+  (delete)="deleteDraft()"
+  (retry)="load()"
 >
   <div pc-title-suffix class="flex min-w-0 items-center">
     @if (email(); as em) {
@@ -112,7 +119,15 @@
         {{ formatNumber(progress.sent) }} of {{ formatNumber(progress.total) }} emails sent
       </p>
     </div>
-    }
+    } @if (reportLoading.failed() && !report()) {
+    <pc-load-failed
+      [compact]="true"
+      [message]="isUnsent() ? 'We couldn’t load the audience of this newsletter.' : 'We couldn’t load the report of this newsletter.'"
+      [reason]="reportLoading.failedReason()"
+      [busy]="reportLoading.active()"
+      (retry)="loadReport()"
+    />
+    } @if (!isUnsent()) {
     <!-- Stat tiles -->
     <div class="pc-stat-strip mb-6 grid-cols-2 lg:grid-cols-4">
       @for (tile of tiles(); track tile.label) {
@@ -124,10 +139,46 @@
       />
       }
     </div>
+    }
 
     <div class="grid grid-cols-1 items-start gap-x-10 gap-y-6 lg:grid-cols-3">
       <!-- ============================== main column ============================== -->
       <div class="lg:col-span-2">
+        @if (isUnsent()) {
+        <!-- Nothing has been sent, so there is no report: what is there to do instead. -->
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">
+            {{ em.status === 'scheduled' ? 'Before it goes out' : 'What to do before you send it' }}
+          </h2>
+          <ul class="mt-3 divide-y divide-line">
+            @for (step of sendSteps(); track step.label) {
+            <li class="flex items-start gap-3 py-2.5 text-xs">
+              @if (step.done) {
+              <pc-icon name="check-circle" [size]="4" class="mt-0.5 shrink-0 text-success"></pc-icon>
+              } @else {
+              <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+              }
+              <div class="min-w-0">
+                <p class="font-medium text-base-content">
+                  {{ step.label }}
+                  <span class="sr-only">{{ step.done ? '(done)' : '(to do)' }}</span>
+                </p>
+                @if (!step.done) {
+                <p class="mt-0.5 text-base-content/70">{{ step.hint }}</p>
+                }
+              </div>
+            </li>
+            }
+          </ul>
+          <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/70">
+            @if (em.status === 'scheduled') { It goes out within a few minutes of the scheduled time. To change it,
+            cancel the schedule first. } @else if (readyToSend()) { Everything is in place. Open the draft to review it,
+            then send or schedule it. } @else { Open the draft to finish it. Your report appears here after it is sent.
+            }
+          </p>
+        </section>
+        <ng-container [ngTemplateOutlet]="contentPart" />
+        } @else {
         <!-- How the send resolved -->
         <section class="pc-part">
           <h2 class="text-sm font-semibold text-base-content">
@@ -152,9 +203,10 @@
           <div class="mt-4 flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs">
             <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
             <p class="text-base-content/80">
-              {{ formatNumber(rep.bounces.total) }} addresses bounced ({{ rep.bounces.hard }} hard · {{ rep.bounces.soft
-              }} soft{{ rep.bounces.dropped > 0 ? ' · ' + rep.bounces.dropped + ' dropped' : '' }}). Hard bounces joined
-              the suppression list and future sends skip them automatically per the
+              {{ formatNumber(rep.bounces.total) }} {{ rep.bounces.total === 1 ? 'address' : 'addresses' }} bounced ({{
+              rep.bounces.hard }} hard · {{ rep.bounces.soft }} soft{{ rep.bounces.dropped > 0 ? ' · ' +
+              rep.bounces.dropped + ' dropped' : '' }}). Hard bounces joined the suppression list and future sends skip
+              them automatically per the
               <a routerLink="/workspace" class="link underline-offset-2">Workspace setting</a>.
             </p>
           </div>
@@ -174,8 +226,15 @@
               Bounced addresses @if (rep.bounces.total > 0) { · {{ formatNumber(rep.bounces.total) }} }
             </h2>
             @if (rep.bounces.rows.length > 0) {
-            <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="exportBouncesCsv()">
-              Export {{ formatNumber(rep.bounces.total) }} bounces CSV
+            <button
+              type="button"
+              class="btn btn-outline btn-primary btn-xs"
+              [disabled]="isExportingBounces()"
+              (click)="exportBouncesCsv()"
+            >
+              @if (isExportingBounces()) {
+              <span class="loading loading-spinner loading-xs"></span>
+              } Export {{ formatNumber(rep.bounces.total) }} {{ rep.bounces.total === 1 ? 'bounce' : 'bounces' }} CSV
             </button>
             }
           </div>
@@ -208,8 +267,8 @@
             }
           </ul>
           <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/50">
-            Showing {{ bounceRowsShown().length }} of {{ formatNumber(rep.bounces.total) }} · hard bounces are
-            suppressed from future sends; soft bounces are retried by the provider.
+            Showing {{ bounceRowsShown().length }} of {{ formatNumber(rep.bounces.total) }}. The export has every one.
+            Hard bounces are left out of future sends. Soft bounces are retried by the provider.
           </p>
           } @else {
           <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">
@@ -284,8 +343,8 @@
                 <div class="h-full rounded-full bg-secondary" [style.width.%]="link.width"></div>
               </div>
               <span class="w-36 shrink-0 text-right text-xs tabular-nums text-base-content/70">
-                {{ formatNumber(link.clicks) }} clicks@if (link.people != null) { · {{ formatNumber(link.people) }}
-                people }
+                {{ formatNumber(link.clicks) }} {{ link.clicks === 1 ? 'click' : 'clicks' }}@if (link.people != null) {
+                · {{ formatNumber(link.people) }} {{ link.people === 1 ? 'person' : 'people' }} }
               </span>
             </li>
             }
@@ -330,7 +389,7 @@
             Deltas compare against the send before it.
           </p>
         </section>
-        }
+        } }
       </div>
 
       <!-- ============================== side column ============================== -->
@@ -405,7 +464,7 @@
         <!-- Audience at send, or the expected one before that -->
         <section class="pc-part">
           <h2 class="text-sm font-semibold text-base-content">{{ nothingSent() ? 'Audience' : 'Audience at send' }}</h2>
-          @if (rep.audience.lists.length > 0) {
+          @if (showsAudience()) {
           <ul class="mt-3 flex flex-col gap-2 text-xs">
             @for (list of rep.audience.lists; track list.id) {
             <li class="flex items-center justify-between gap-3">
@@ -415,6 +474,10 @@
               <span class="shrink-0 font-semibold tabular-nums text-base-content">
                 {{ list.mode === 'include' ? '+' : '−' }}{{ formatNumber(list.members) }}
               </span>
+            </li>
+            } @for (tag of audienceTags(); track tag.name) {
+            <li class="min-w-0 truncate text-base-content/80">
+              {{ tag.included ? 'With tag' : 'Excluding tag' }} "{{ tag.name }}"
             </li>
             } @if (rep.audience.overlap_removed > 0) {
             <li class="flex items-center justify-between gap-3">
@@ -448,37 +511,29 @@
           } @else {
           <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">
             <pc-icon name="user-group" [size]="6" class="text-base-content/30"></pc-icon>
-            <p class="text-xs text-base-content/60">No lists were targeted. The audience came from tag segments.</p>
+            <p class="text-xs text-base-content/60">
+              {{ isUnsent() ? 'No audience chosen yet.' : 'No list or tag is on record. It may have been deleted since.'
+              }}
+            </p>
           </div>
           }
         </section>
 
-        <!-- Unsubscribe reasons -->
+        @if (!isUnsent()) {
+        <!-- Unsubscribes -->
         <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-base-content">
-              Unsubscribe reasons @if (rep.unsubscribes.total > 0) { · {{ formatNumber(rep.unsubscribes.total) }} }
+              Unsubscribes @if (rep.unsubscribes.total > 0) { · {{ formatNumber(rep.unsubscribes.total) }} }
             </h2>
             @if (unsubscribeRate(); as rate) {
             <span class="text-2xs tabular-nums text-base-content/50">{{ rate }} of delivered</span>
             }
           </div>
-          @if (unsubscribeReasons().length > 0) {
-          <ul class="mt-3 flex flex-col gap-2.5">
-            @for (reason of unsubscribeReasons(); track reason.label) {
-            <li class="flex items-center gap-3 text-xs">
-              <span class="min-w-0 flex-1 truncate text-base-content/80">{{ reason.label }}</span>
-              <div class="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-base-200">
-                <div class="h-full rounded-full bg-base-content/30" [style.width.%]="reason.width"></div>
-              </div>
-              <span class="w-6 shrink-0 text-right font-semibold tabular-nums text-base-content">
-                {{ reason.count }}
-              </span>
-            </li>
-            }
-          </ul>
-          <p class="mt-3 text-xs text-base-content/50">
-            The unsubscribe page doesn't ask why yet, so reasons aren't broken down.
+          @if (rep.unsubscribes.total > 0) {
+          <p class="mt-3 text-xs text-base-content/70">
+            They stay in your contacts, but get no more newsletters or automated emails from your organization, in any
+            campaign.
           </p>
           } @else {
           <p class="mt-3 py-4 text-center text-xs text-base-content/60">No unsubscribes from this send.</p>
@@ -517,55 +572,59 @@
           <p class="mt-3 py-4 text-center text-xs text-base-content/60">No spam reports from this send.</p>
           }
         </section>
+        } } @if (!isUnsent()) {
+        <ng-container [ngTemplateOutlet]="contentPart" />
         }
 
-        <!-- What was sent -->
-        <section class="pc-part">
-          <h2 class="text-sm font-semibold text-base-content">
-            {{ nothingSent() ? 'What will be sent' : 'What was sent' }}
-          </h2>
-          <div class="mt-3 flex flex-col gap-3 text-xs">
-            <div>
-              <div class="text-base-content/70">Subject</div>
-              <p class="mt-0.5 font-semibold text-base-content">{{ em.subject || '—' }}</p>
+        <!-- What was sent, or will be -->
+        <ng-template #contentPart>
+          <section class="pc-part">
+            <h2 class="text-sm font-semibold text-base-content">
+              {{ nothingSent() ? 'What will be sent' : 'What was sent' }}
+            </h2>
+            <div class="mt-3 flex flex-col gap-3 text-xs">
+              <div>
+                <div class="text-base-content/70">Subject</div>
+                <p class="mt-0.5 font-semibold text-base-content">{{ em.subject || '—' }}</p>
+              </div>
+              @if (em.preview_text) {
+              <div>
+                <div class="text-base-content/70">Preview text</div>
+                <p class="mt-0.5 text-base-content/80">{{ em.preview_text }}</p>
+              </div>
+              } @if (report()?.from; as from) {
+              <div>
+                <div class="text-base-content/70">From</div>
+                <p class="mt-0.5 text-base-content/80">{{ from.name }} @if (from.email) { &lt;{{ from.email }}&gt; }</p>
+              </div>
+              }
             </div>
-            @if (em.preview_text) {
-            <div>
-              <div class="text-base-content/70">Preview text</div>
-              <p class="mt-0.5 text-base-content/80">{{ em.preview_text }}</p>
+            @if (em.html_content || em.plain_text_content) {
+            <div
+              class="mt-3 overflow-auto rounded border border-line bg-base-200/20 p-3 text-xs"
+              [class.max-h-56]="!emailExpanded()"
+            >
+              @if (em.html_content) {
+              <div [innerHTML]="em.html_content"></div>
+              } @else {
+              <pre class="whitespace-pre-wrap font-sans">{{ em.plain_text_content }}</pre>
+              }
             </div>
-            } @if (report()?.from; as from) {
-            <div>
-              <div class="text-base-content/70">From</div>
-              <p class="mt-0.5 text-base-content/80">{{ from.name }} @if (from.email) { &lt;{{ from.email }}&gt; }</p>
-            </div>
-            }
-          </div>
-          @if (em.html_content || em.plain_text_content) {
-          <div
-            class="mt-3 overflow-auto rounded border border-line bg-base-200/20 p-3 text-xs"
-            [class.max-h-56]="!emailExpanded()"
-          >
-            @if (em.html_content) {
-            <div [innerHTML]="em.html_content"></div>
+            <button
+              type="button"
+              class="btn btn-outline btn-primary btn-xs mt-3 w-full"
+              (click)="emailExpanded.set(!emailExpanded())"
+            >
+              {{ emailExpanded() ? 'Collapse email' : nothingSent() ? 'View email' : 'View sent email' }}
+            </button>
             } @else {
-            <pre class="whitespace-pre-wrap font-sans">{{ em.plain_text_content }}</pre>
+            <p class="mt-3 py-4 text-center text-xs text-base-content/60">No content stored for this newsletter.</p>
             }
-          </div>
-          <button
-            type="button"
-            class="btn btn-outline btn-primary btn-xs mt-3 w-full"
-            (click)="emailExpanded.set(!emailExpanded())"
-          >
-            {{ emailExpanded() ? 'Collapse email' : nothingSent() ? 'View email' : 'View sent email' }}
-          </button>
-          } @else {
-          <p class="mt-3 py-4 text-center text-xs text-base-content/60">No content stored for this newsletter.</p>
-          }
-        </section>
+          </section>
+        </ng-template>
 
         <!-- Attachments (manageable until the newsletter goes out) -->
-        @if (attachmentCount() > 0 || originalAttachmentsFailed() || canManageAttachments()) {
+        @if (attachmentCount() > 0 || attachmentsLoading.failed() || canManageAttachments()) {
         <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-base-content">
@@ -594,9 +653,19 @@
             </button>
             }
           </div>
-          @if (attachmentCount() === 0 && !originalAttachmentsFailed()) {
+          @if (!attachmentsKnown()) { @if (attachmentsLoading.failed()) {
+          <pc-load-failed
+            [compact]="true"
+            [message]="attachments() === null ? 'We couldn’t load the attachments.' : 'We couldn’t load the files of the original newsletter. If it has any, they are sent too.'"
+            [reason]="attachmentsLoading.failedReason()"
+            [busy]="attachmentsLoading.active()"
+            (retry)="loadAttachments()"
+          />
+          } @else {
+          <p class="mt-3 py-4 text-center text-xs text-base-content/60">Loading the attachments…</p>
+          } } @else if (attachmentCount() === 0) {
           <p class="mt-3 py-4 text-center text-xs text-base-content/60">No files attached to this newsletter.</p>
-          } @if (attachments().length > 0) {
+          } @if (attachments()?.length) {
           <ul class="mt-2 divide-y divide-line">
             @for (attachment of attachments(); track attachment.id) {
             <li class="flex items-center justify-between gap-3 py-2">
@@ -620,7 +689,7 @@
             </li>
             }
           </ul>
-          } @if (originalAttachments().length > 0) {
+          } @if (originalAttachments()?.length) {
           <p class="mt-3 text-xs text-base-content/60">From the original newsletter. These files are sent too.</p>
           <ul class="mt-1 divide-y divide-line">
             @for (attachment of originalAttachments(); track attachment.id) {
@@ -632,11 +701,6 @@
             </li>
             }
           </ul>
-          } @if (originalAttachmentsFailed()) {
-          <p class="mt-3 text-xs text-base-content/60">
-            The original newsletter’s files could not be loaded. If it has any, they are sent with this one too. Reload
-            the page to see them.
-          </p>
           }
         </section>
         }

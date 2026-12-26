@@ -65,8 +65,9 @@ export class BoundariesService extends TRPCService {
   private readonly files = inject(FilesService);
   private readonly areaColumns = inject(AreaColumnsService);
 
-  public listSets(): Promise<BoundarySetRowType[]> {
-    return this.api.boundaries.list.query(undefined, { signal: this.ac.signal });
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public listSets(context?: { skipErrorHandler: boolean }): Promise<BoundarySetRowType[]> {
+    return this.api.boundaries.list.query(undefined, { signal: this.ac.signal, ...(context ? { context } : {}) });
   }
 
   /**
@@ -76,8 +77,8 @@ export class BoundariesService extends TRPCService {
    * uploaded ward map never reaches and a published national map can. `total` is what a caption must
    * quote as the layer's size; `truncated` says whether the map on screen is all of it.
    */
-  public listFeatures(setId: string): Promise<BoundaryFeatureListType> {
-    return this.api.boundaries.features.query({ setId }, { signal: this.ac.signal });
+  public listFeatures(setId: string, context?: { skipErrorHandler: boolean }): Promise<BoundaryFeatureListType> {
+    return this.api.boundaries.features.query({ setId }, { signal: this.ac.signal, ...(context ? { context } : {}) });
   }
 
   public async createDrawnSet(input: AddDrawnBoundarySetType): Promise<BoundarySetRowType> {
