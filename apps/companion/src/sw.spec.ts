@@ -31,6 +31,8 @@ describe('companion service worker', () => {
   let files: Record<string, string>;
   let network: 'up' | 'down' | 'hang';
   let cached: Map<string, Response>;
+  /** Whether the server marks every answer `Vary: Origin`. */
+  let variesByOrigin: boolean;
   let handlers: Record<string, (event: FakeEvent) => void>;
 
   const pathOf = (request: string | { url: string }): string =>
@@ -72,9 +74,15 @@ describe('companion service worker', () => {
     files = release('AAAAAAAA');
     network = 'up';
     cached = new Map();
+    variesByOrigin = false;
     handlers = {};
     const cache = {
-      match: (key: string | { url: string }) => Promise.resolve(cached.get(pathOf(key))?.clone()),
+      match: (key: string | { url: string; mode?: string }, options?: { ignoreVary?: boolean }) => {
+        // The worker stores files with a plain request. The browser asks for scripts and fonts in cors mode.
+        const otherHeaders = typeof key !== 'string' && key.mode === 'cors';
+        if (variesByOrigin && otherHeaders && !options?.ignoreVary) return Promise.resolve(undefined);
+        return Promise.resolve(cached.get(pathOf(key))?.clone());
+      },
       put: async (key: string | { url: string }, res: Response) => {
         const body = await res.text();
         const headers = { 'content-type': res.headers.get('content-type') ?? '' };
@@ -117,6 +125,12 @@ describe('companion service worker', () => {
     for (const path of Object.keys(before)) {
       if (path !== '/') expect(await send('fetch', path)).toBe(before[path]);
     }
+  });
+
+  it('finds the stored scripts when the server marks its answers `Vary: Origin`', async () => {
+    variesByOrigin = true;
+    network = 'down';
+    expect(await send('fetch', '/main-AAAAAAAA.js', 'cors')).toBe(files['/main-AAAAAAAA.js']);
   });
 
   it('never touches API requests and stores no page address', async () => {
