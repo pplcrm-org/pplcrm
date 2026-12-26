@@ -45,10 +45,10 @@ type PublicEventColumn =
   | 'send_reminder'
   | 'slug';
 type PublicEventListRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn> & {
-  volunteers_count: number | null;
+  volunteers_count: string | null;
 };
 type PublicEventRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn | 'fields'> & {
-  volunteers_count: number | null;
+  volunteers_count: string | null;
 };
 
 export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
@@ -118,7 +118,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
           // A cancelled shift holds no place, so it is not counted here or anywhere else.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .groupBy([
@@ -262,7 +262,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           // event being full. Mirrors the RSVP events module, which excludes cancelled
           // registrations everywhere.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .where('volunteer_events.tenant_id', '=', tenantId)
@@ -299,7 +299,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           // Excluding cancelled shifts here is what lets the public signup capacity check
           // (step 5 of the controller's signupVolunteerPublic) hand a freed spot to the next volunteer.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .where('volunteer_events.tenant_id', '=', tenantId)
@@ -332,7 +332,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
     if (input.capacity === null) return;
     const row = await trx
       .selectFrom('volunteer_shifts')
-      .select(({ fn }) => fn.count<number>('id').as('taken'))
+      .select(({ fn }) => fn.count<string>('id').as('taken'))
       .where('tenant_id', '=', input.tenant_id)
       .where('event_id', '=', input.event_id)
       .where('status', '!=', 'cancelled')
@@ -481,7 +481,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
 
     const result = await db
       .selectFrom('volunteer_shifts')
-      .select(({ fn }) => [fn.count<number>('id').as('shifts_count'), fn.sum<number>('hours_worked').as('total_hours')])
+      .select(({ fn }) => [fn.count<string>('id').as('shifts_count'), fn.sum<string>('hours_worked').as('total_hours')])
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'attended')

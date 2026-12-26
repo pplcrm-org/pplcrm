@@ -199,7 +199,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     const { start, endExclusive } = torontoYearRange(year);
 
     const result = await this.getSelect()
-      .select(({ fn }) => [fn.sum<string | number>('kept_amount').as('total')])
+      .select(({ fn }) => [fn.sum<string>('kept_amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
@@ -230,7 +230,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   ): Promise<number> {
     const { start, endExclusive } = torontoDateRange(firstDay, lastDay);
     let query = this.getSelect()
-      .select(({ fn }) => [fn.sum<string | number>('kept_amount').as('total')])
+      .select(({ fn }) => [fn.sum<string>('kept_amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('campaign_id', '=', campaignId)

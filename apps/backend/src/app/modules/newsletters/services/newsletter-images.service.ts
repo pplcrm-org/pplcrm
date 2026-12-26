@@ -68,8 +68,8 @@ export class NewsletterImagesService {
     const existing = await this.repo.findByFileId({ tenant_id, file_id: file.id });
     if (existing) return { url: this.urlFor(existing.public_id, existing.content_type, file.filename) };
 
-    const sizeBytes = (await this.storage.getSizeBytes(file.storage_key)) ?? file.size_bytes;
-    if (sizeBytes == null || sizeBytes <= 0) {
+    const sizeBytes = (await this.storage.getSizeBytes(file.storage_key)) ?? Number(file.size_bytes ?? 0);
+    if (sizeBytes <= 0) {
       throw new BadRequestError('We couldn’t read that upload. Upload the image again.');
     }
     if (sizeBytes > NEWSLETTER_IMAGE_MAX_BYTES) {

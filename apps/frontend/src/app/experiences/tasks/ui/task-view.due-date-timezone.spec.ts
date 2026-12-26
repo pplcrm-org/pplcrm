@@ -95,7 +95,7 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   it('control: choosing a date in the picker saves exactly the chosen date-only text', async () => {
     await openTask('2026-12-31');
 
-    (fixture.componentInstance as any).onDueDateChange({ detail: '2027-01-15' });
+    (fixture.componentInstance as any).onDueDateChange({ target: { value: '2027-01-15' } });
 
     expect(tasksSvc.update).toHaveBeenCalledWith('t1', { due_at: '2027-01-15' });
   });

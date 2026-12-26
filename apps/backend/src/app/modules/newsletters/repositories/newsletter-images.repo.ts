@@ -66,7 +66,7 @@ export class NewsletterImagesRepo extends BaseRepository<'newsletter_images'> {
     tenant_id: string;
     file_id: string;
     reader: FileReader | null;
-  }): Promise<{ id: string; filename: string; storage_key: string; size_bytes: number | null } | undefined> {
+  }): Promise<{ id: string; filename: string; storage_key: string; size_bytes: string | null } | undefined> {
     const { reader } = input;
     return this.db
       .selectFrom('files')

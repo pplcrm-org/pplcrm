@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import type { QueryParams } from '../../../lib/base.repo';
 import { fullNameSql } from '../../../lib/full-name';
 import { escapeLike } from '../../../lib/like-escape';
+import { personActivityLabel } from '../../../lib/person-activity-label';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TASK_OPEN_FIRST_SORT, TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
@@ -55,7 +56,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countArchived(tenant_id: string) {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tasks.tenant_id', '=', tenant_id)
       .where('tasks.status', '=', 'archived')
       .execute();
@@ -65,7 +66,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countExcludingArchived(tenant_id: string) {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', '!=', 'archived')
       .execute();
@@ -97,7 +98,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpen(tenant_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .execute();
@@ -106,7 +107,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpenUnassigned(tenant_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .where('assigned_to', 'is', null)
@@ -116,7 +117,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpenAssignedTo(tenant_id: string, user_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .where('assigned_to', '=', user_id)
@@ -290,8 +291,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async getAllArchivedWithCount(tenant_id: string, options?: QueryParams<'tasks'>, trx?: Transaction<Models>) {
     const rows = (await this.buildTasksQueryBuilder(tenant_id, true, options, trx)
-      .select(() => [sql<number>`count(*) over()`.as('total')])
-      .execute()) as Array<Record<string, unknown> & { total: number }>;
+      .select(() => [sql<string>`count(*) over()`.as('total')])
+      .execute()) as Array<Record<string, unknown> & { total: string }>;
     const count = Number(rows[0]?.total ?? 0);
     return { rows: rows.map(({ total: _total, ...rest }) => rest), count };
   }
@@ -306,8 +307,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     trx?: Transaction<Models>,
   ) {
     const rows = (await this.buildTasksQueryBuilder(tenant_id, false, options, trx)
-      .select(() => [sql<number>`count(*) over()`.as('total')])
-      .execute()) as Array<Record<string, unknown> & { total: number }>;
+      .select(() => [sql<string>`count(*) over()`.as('total')])
+      .execute()) as Array<Record<string, unknown> & { total: string }>;
     const count = Number(rows[0]?.total ?? 0);
     return { rows: rows.map(({ total: _total, ...rest }) => rest), count };
   }
@@ -518,5 +519,36 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .where('id', '=', input.import_id)
       .where('processed_row_offset', '=', input.from_offset)
       .executeTakeFirst();
+  }
+
+  /** The names of teams or persons, by id. One without a name, or that is gone, is left out. */
+  public async findNames(
+    input: { tenant_id: string; table: 'teams' | 'persons'; ids: string[] },
+    trx?: Transaction<Models>,
+  ): Promise<Map<string, string>> {
+    const { tenant_id, table, ids } = input;
+    if (ids.length === 0) return new Map();
+    const db = trx ?? this.db;
+    if (table === 'teams') {
+      const teams = await db
+        .selectFrom('teams')
+        .select(['id', 'name'])
+        .where('tenant_id', '=', tenant_id)
+        .where('id', 'in', ids)
+        .execute();
+      return new Map(teams.map((team) => [team.id, team.name]));
+    }
+    const persons = await db
+      .selectFrom('persons')
+      .select(['id', 'first_name', 'last_name'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', ids)
+      .execute();
+    return new Map(
+      persons.flatMap((p) => {
+        const name = personActivityLabel(p).entity_label;
+        return name ? [[p.id, name] as const] : [];
+      }),
+    );
   }
 }

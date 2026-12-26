@@ -52,14 +52,14 @@
     <pc-icon name="add-task" [size]="4"></pc-icon>
     New task
   </button>
-  } @if (person()) {
+  } @if (person(); as p) {
   <pc-log-interaction-window
     [entity]="'persons'"
-    [entityId]="person().id"
+    [entityId]="p.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
   <pc-add-person-task
-    [personId]="person().id"
+    [personId]="p.id"
     [personName]="fullName()"
     [users]="usersById()"
     (added)="onTaskAdded($event)"
@@ -68,13 +68,13 @@
     <div pc-record-aside>
       <pc-section title="Contact">
         <div class="flex flex-col">
-          <pc-detail-item label="Email" [value]="person().email" [copyable]="true"></pc-detail-item>
-          @if (person().email2) {
-          <pc-detail-item label="Second email" [value]="person().email2" [copyable]="true"></pc-detail-item>
+          <pc-detail-item label="Email" [value]="p.email" [copyable]="true"></pc-detail-item>
+          @if (p.email2) {
+          <pc-detail-item label="Second email" [value]="p.email2" [copyable]="true"></pc-detail-item>
           }
-          <pc-detail-item label="Mobile" [value]="person().mobile" [copyable]="true"></pc-detail-item>
-          @if (person().home_phone) {
-          <pc-detail-item label="Home phone" [value]="person().home_phone" [copyable]="true"></pc-detail-item>
+          <pc-detail-item label="Mobile" [value]="p.mobile" [copyable]="true"></pc-detail-item>
+          @if (p.home_phone) {
+          <pc-detail-item label="Home phone" [value]="p.home_phone" [copyable]="true"></pc-detail-item>
           }
           <pc-detail-item
             label="Address"
@@ -112,12 +112,12 @@
       <!-- Campaign standing: support level + voting status + yard sign per context, DNC override (§15) -->
       <pc-person-campaign-facts
         class="block border-b border-line py-5"
-        [personId]="person().id"
-        [dncFlag]="!!person().do_not_contact"
-        [volunteerStatus]="person().volunteer_status ?? null"
-        [staffStatus]="person().staff_status ?? null"
-        [deceasedAt]="person().deceased_at ?? null"
-        [senior]="person().senior ?? null"
+        [personId]="p.id"
+        [dncFlag]="!!p.do_not_contact"
+        [volunteerStatus]="p.volunteer_status ?? null"
+        [staffStatus]="p.staff_status ?? null"
+        [deceasedAt]="p.deceased_at ?? null"
+        [senior]="p.senior ?? null"
         [householdId]="isPlaceholderHousehold() ? null : householdId()"
       ></pc-person-campaign-facts>
 
@@ -171,10 +171,10 @@
             <span class="text-xs text-base-content/60">No issues yet</span>
             }
           </div>
-          @if (person().notes) {
+          @if (p.notes) {
           <div>
             <span class="mb-1 block text-xs text-base-content/70">Internal notes</span>
-            <p class="whitespace-pre-line text-xs text-base-content">{{ person().notes }}</p>
+            <p class="whitespace-pre-line text-xs text-base-content">{{ p.notes }}</p>
           </div>
           }
         </div>
@@ -182,21 +182,21 @@
 
       <pc-section>
         <pc-system-metadata
-          [createdAt]="person().created_at | pcDate: 'compact'"
-          [createdBy]="getUserName(person().createdby_id)"
-          [updatedAt]="person().updated_at | pcDate: 'compact'"
-          [updatedBy]="getUserName(person().updatedby_id)"
+          [createdAt]="p.created_at | pcDate: 'compact'"
+          [createdBy]="getUserName(p.createdby_id)"
+          [updatedAt]="p.updated_at | pcDate: 'compact'"
+          [updatedBy]="getUserName(p.updatedby_id)"
         ></pc-system-metadata>
       </pc-section>
     </div>
 
     <!-- Canvassing today renders only for admin/owner, and only while there is an open shift or walked work today. -->
 
-    <pc-person-canvass-live class="empty:hidden" [personId]="person().id" />
+    <pc-person-canvass-live class="empty:hidden" [personId]="p.id" />
     <pc-tabs [tabs]="personTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
         <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-          <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="person().id"></pc-record-activities>
+          <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="p.id"></pc-record-activities>
         </div>
       </pc-tab-panel>
 
@@ -549,7 +549,7 @@
                  panel lives in the Giving band on the overview; keeping it here ONLY for
                  people with no giving yet means it appears exactly once either way. -->
           @if (!isDonor()) {
-          <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
+          <pc-donor-portal-panel [personId]="p.id"></pc-donor-portal-panel>
           }
         </div>
       </pc-tab-panel>
@@ -618,10 +618,7 @@
                  no-address placeholder bucket and flash unrelated people. -->
           <div class="skeleton w-full h-32"></div>
           } @else if (householdId() && !isPlaceholderHousehold()) { @defer {
-          <pc-people-in-household
-            [householdId]="householdId()!"
-            [excludePersonId]="person().id"
-          ></pc-people-in-household>
+          <pc-people-in-household [householdId]="householdId()!" [excludePersonId]="p.id"></pc-people-in-household>
           } @placeholder {
           <div class="skeleton w-full h-32"></div>
           } } @else {
@@ -651,10 +648,7 @@
       </pc-tab-panel>
 
       <pc-tab-panel id="connections" [activeTab]="tabs.tab()">
-        <pc-person-connections
-          [personId]="person().id"
-          (countChange)="onConnectionCount($event)"
-        ></pc-person-connections>
+        <pc-person-connections [personId]="p.id" (countChange)="onConnectionCount($event)"></pc-person-connections>
       </pc-tab-panel>
     </pc-tabs>
 
@@ -706,7 +700,7 @@
         View full giving history @if (!failedSections().has('donations')) { ({{ donationHistory().length }}) }
       </button>
       <div class="mt-4 border-t border-line pt-4">
-        <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
+        <pc-donor-portal-panel [personId]="p.id"></pc-donor-portal-panel>
       </div>
     </pc-section>
     }

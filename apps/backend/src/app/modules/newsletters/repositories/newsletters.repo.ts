@@ -151,7 +151,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           const text = String(raw ?? '').trim();
           if (!text) return q;
           const numeric = Number(text.replace(/%/g, ''));
-          if (!Number.isNaN(numeric)) return q.where('newsletters.open_rate', '=', numeric);
+          if (!Number.isNaN(numeric)) return q.where('newsletters.open_rate', '=', String(numeric));
           return q.where(sql<boolean>`CAST(newsletters.open_rate AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`);
         })
         .$if(!!filterModel['click_rate']?.value || typeof filterModel['click_rate'] === 'string', (q) => {
@@ -159,7 +159,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           const text = String(raw ?? '').trim();
           if (!text) return q;
           const numeric = Number(text.replace(/%/g, ''));
-          if (!Number.isNaN(numeric)) return q.where('newsletters.click_rate', '=', numeric);
+          if (!Number.isNaN(numeric)) return q.where('newsletters.click_rate', '=', String(numeric));
           return q.where(sql<boolean>`CAST(newsletters.click_rate AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`);
         })
         .$if(!!filterModel['send_date']?.value, (q) =>
@@ -189,7 +189,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
         );
 
     const countResult = await applyFilters(this.getSelect(trx))
-      .select(({ fn }) => [fn.countAll<number>().as('total')])
+      .select(({ fn }) => [fn.countAll<string>().as('total')])
       .executeTakeFirst();
     const count = Number(countResult?.total ?? 0);
 
@@ -775,10 +775,10 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   public countMembersPerList(input: {
     tenant_id: string;
     list_ids: string[];
-  }): Promise<(Pick<Selectable<Models['map_lists_persons']>, 'list_id'> & { members: number })[]> {
+  }): Promise<(Pick<Selectable<Models['map_lists_persons']>, 'list_id'> & { members: string })[]> {
     return this.db
       .selectFrom('map_lists_persons')
-      .select(['list_id', sql<number>`COUNT(DISTINCT person_id)`.as('members')])
+      .select(['list_id', sql<string>`COUNT(DISTINCT person_id)`.as('members')])
       .where('tenant_id', '=', input.tenant_id)
       .where('list_id', 'in', input.list_ids)
       .groupBy('list_id')
@@ -789,10 +789,10 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   public countDistinctMembersAcrossLists(input: {
     tenant_id: string;
     list_ids: string[];
-  }): Promise<{ distinct_members: number } | undefined> {
+  }): Promise<{ distinct_members: string } | undefined> {
     return this.db
       .selectFrom('map_lists_persons')
-      .select(sql<number>`COUNT(DISTINCT person_id)`.as('distinct_members'))
+      .select(sql<string>`COUNT(DISTINCT person_id)`.as('distinct_members'))
       .where('tenant_id', '=', input.tenant_id)
       .where('list_id', 'in', input.list_ids)
       .executeTakeFirst();
@@ -802,12 +802,12 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   public countSuppressedMembersAcrossLists(input: {
     tenant_id: string;
     list_ids: string[];
-  }): Promise<{ suppressed: number } | undefined> {
+  }): Promise<{ suppressed: string } | undefined> {
     const db = this.db;
     return db
       .selectFrom('map_lists_persons')
       .innerJoin('persons', 'persons.id', 'map_lists_persons.person_id')
-      .select(sql<number>`COUNT(DISTINCT persons.id)`.as('suppressed'))
+      .select(sql<string>`COUNT(DISTINCT persons.id)`.as('suppressed'))
       .where('map_lists_persons.tenant_id', '=', input.tenant_id)
       .where('persons.tenant_id', '=', input.tenant_id)
       .where('map_lists_persons.list_id', 'in', input.list_ids)

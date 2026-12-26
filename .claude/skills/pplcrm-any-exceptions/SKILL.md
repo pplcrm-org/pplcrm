@@ -1,6 +1,6 @@
 ---
 name: pplcrm-any-exceptions
-description: The catalogue of intentional `any` in the backend — which categories remain (dynamic Kysely builders, external Gmail/Graph JSON, tRPC shape, BigInt seams), why each is unavoidable, and how they are marked (the AnyQB alias / a scoped eslint-disable). USE WHEN you hit an `@typescript-eslint/no-explicit-any` warning in apps/backend, are reviewing an `any` and wondering if it is deliberate, or are tempted to add a new `any` or eslint-disable. EXAMPLES 'is this any intentional or a bug', 'can I add an any here', 'how do I get the backend to zero any'.
+description: The catalogue of intentional `any` in the backend — which categories remain (dynamic Kysely builders, tRPC shape), why each is unavoidable, and how they are marked (the AnyQB alias / a scoped eslint-disable). USE WHEN you hit an `@typescript-eslint/no-explicit-any` warning in apps/backend, are reviewing an `any` and wondering if it is deliberate, or are tempted to add a new `any` or eslint-disable. EXAMPLES 'is this any intentional or a bug', 'can I add an any here', 'how do I get the backend to zero any'.
 metadata:
   type: reference
 ---
@@ -37,36 +37,24 @@ helpers are genuinely generic over "some select builder".
 (`eb: any`, `query: any` in `base.repo.ts`) are the same category and could be
 folded into a sibling `AnyEB` alias if desired.
 
-## 2. Base-repo dynamic-read results (`{}` rows)
+## 2. Base-repo dynamic reads — only when columns are chosen at runtime
 
-**Where:** `base.repo.ts` `getOneBy` / `getOneById` / `getManyBy` results, and the
-`as any` casts on them in controllers (billing, lists, companies, files, …).
-**Why unavoidable:** these run through `getSelectWithColumns`, which may select a
-_subset_ of columns, so the result type collapses to `{}`. Casting to
-`Selectable<Models[T]>` would **claim columns that were not selected** — a type
-lie that invites undefined access. `getAllWithCounts` rows are typed honestly as
-`Record<string, unknown>` for the same reason.
-**How marked:** left as plain warnings. When you consume one, cast to the
-_specific_ shape you requested (a local interface / `Selectable<…>` you know is
-present), never widen back to `any`.
+**Where:** `base.repo.ts` `getAll` / `find`, which go through
+`getSelectWithColumns` and may select a _subset_ of columns, so the row type
+collapses to `{}`. `getAllWithCounts` rows are typed `Record<string, unknown>`
+for the same reason.
+**Not an exception:** `getOneById`, and `getOneBy` without `options`, always select
+every column and return `Selectable<Models[T]> | undefined`. Never cast their result.
+`getOneBy` with `options` returns `Partial<Selectable<Models[T]>>`.
+**How marked:** when you consume a subset read, cast to the _specific_ shape you
+requested, never to `any`.
 
-## 3. External REST JSON with no installed types — Gmail / MS Graph
+## 3. (Removed) Gmail / MS Graph payloads
 
-**Where:** `modules/google-sync/google-sync.service.ts`,
-`modules/ms-sync/ms-sync.service.ts`.
-**Why unavoidable:** these adapters walk deeply-nested Gmail REST and MS Graph
-message/attachment payloads (`msg.from?.emailAddress?.address`, recursive
-`part.parts`, header arrays). No type package is installed
-(`@microsoft/microsoft-graph-types` is **not** a dependency; there is no Gmail
-API type either), and narrowing every optional-chained read into guards would
-risk changing behaviour on malformed payloads.
-**How marked:** a **file-level** `eslint-disable @typescript-eslint/no-explicit-any`
-with a reason at the top of each file — these modules are external-JSON adapters
-by nature, so the whole-file scope is deliberate (documented here as the reviewed
-decision). Accept that a new `any` in _these two files only_ won't be flagged.
-**Follow-up (dependency decision, owner's call):** `npm i -D
-@microsoft/microsoft-graph-types` + a Gmail types shim would let both files be
-typed and the file-level disables removed.
+Not an exception. The fields the sync reads are described in `modules/google-sync/gmail-payload.ts`
+and `modules/ms-sync/graph-payload.ts`. Annotate the parsed answer with one of those types
+(`const data: GmailMessage = await res.json()`), and add a field there when the sync starts to read it.
+Fields the provider can leave out stay optional, so the compiler asks for the missing case.
 
 ## 4. tRPC v11 error-formatter shape
 
@@ -75,14 +63,10 @@ typed and the file-level disables removed.
 the formatter reshapes; these casts forward safe metadata and redact messages.
 **How marked:** scoped `eslint-disable-next-line … -- reason` at each site.
 
-## 5. `BigInt(tenant_id)` vs the Kysely string-id model
+## 5. (Removed) `BigInt(tenant_id)`
 
-**Where:** `lib/mail/transactional-mail.service.ts`, `lib/sms/sms.service.ts`
-(`background_jobs` enqueue), `modules/billing/usage-limits.ts` (tenant/admin
-lookups).
-**Why unavoidable:** these paths pass a `BigInt` tenant id where the Kysely model
-types the column as `string`; changing to a string would alter the runtime value.
-**How marked:** scoped `eslint-disable-next-line … -- reason` at each site.
+Not an exception. `pg` sends `123n` and `'123'` as the same text, so pass the string id
+and keep the handle typed as `Kysely<Models>` / `Transaction<Models>`.
 
 ## Non-production code
 
@@ -92,7 +76,7 @@ DDL) and `**/*.spec.ts` (test doubles) via `apps/backend/eslint.config.cjs`.
 ## Getting to literally zero
 
 Would require, in rough order of effort: fold §1's `eb/query` into an `AnyEB`
-alias; install the Graph/Gmail type packages (§3); and hand-type §2's read
-results at each call site with the concrete requested shape. §4/§5 stay as
+alias; and hand-type §2's read
+subset results at each call site with the concrete requested shape. §4 stays as
 justified disables. This is optional — the categories above are the accepted
 end state.

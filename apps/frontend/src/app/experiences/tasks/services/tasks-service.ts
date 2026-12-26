@@ -17,6 +17,9 @@ import { localDateKey } from './task-due-date';
 /** Every page that uses these requests shows the failure itself. */
 const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
 
+/** One change to a task. The date picker gives the due date as text (YYYY-MM-DD); the server reads it. */
+export type TaskPatch = Omit<UpdateTaskType, 'due_at'> & { due_at?: Date | string | null };
+
 /** The most tasks a person's page lists. */
 const PERSON_TASKS_LIMIT = 200;
 
@@ -106,7 +109,7 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return [];
   }
 
-  public update(id: string, data: UpdateTaskType) {
+  public update(id: string, data: TaskPatch) {
     return this.api.tasks.update.mutate({ id, data }, CALLER_SHOWS_FAILURE);
   }
 

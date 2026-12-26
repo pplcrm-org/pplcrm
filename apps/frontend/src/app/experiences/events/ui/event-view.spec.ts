@@ -349,12 +349,13 @@ describe('EventViewComponent', () => {
     it('should search people and populate results', async () => {
       await fixture.whenStable();
       fixture.detectChanges();
-      mockPersonsSvc.getAll.mockResolvedValue({ rows: [{ id: 'p2', first_name: 'John', last_name: 'Smith' }] });
+      const john = { id: 'p2', first_name: 'John', last_name: 'Smith', email: 'john@example.com' };
+      mockPersonsSvc.getAll.mockResolvedValue({ rows: [john] });
 
       await component['onPersonSearch']('john');
 
       expect(mockPersonsSvc.getAll).toHaveBeenCalledWith({ searchStr: 'john', startRow: 0, endRow: 10 });
-      expect(component['personSearchResults']()).toEqual([{ id: 'p2', first_name: 'John', last_name: 'Smith' }]);
+      expect(component['personSearchResults']()).toEqual([john]);
     });
 
     // frontend-a-10

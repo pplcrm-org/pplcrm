@@ -53,7 +53,7 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
     const { tenant_id, person_id } = input;
     const result = await this.db
       .selectFrom('person_connections as pc')
-      .select(({ fn }) => [fn.count<number>('pc.id').as('cnt')])
+      .select(({ fn }) => [fn.count<string>('pc.id').as('cnt')])
       .where('pc.tenant_id', '=', tenant_id)
       .where((eb) =>
         eb.or([

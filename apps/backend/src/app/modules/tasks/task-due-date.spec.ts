@@ -36,7 +36,7 @@ describe('changing the due date of a task', () => {
   });
 
   afterAll(async () => {
-    for (const table of ['user_activity', 'background_jobs', 'tasks', 'authusers'] as const) {
+    for (const table of ['user_activity', 'background_jobs', 'tasks', 'teams', 'authusers'] as const) {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -125,5 +125,20 @@ describe('changing the due date of a task', () => {
     expect((await stored(id)).completed_at).not.toBeNull();
     await update(id, { completed_at: null });
     expect((await stored(id)).completed_at).toBeNull();
+  });
+
+  it('logs a change of team with the name of the team', async () => {
+    const team = await db
+      .insertInto('teams')
+      .values({ tenant_id: tenantId, name: 'Door team', createdby_id: userId, updatedby_id: userId })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const id = await addTask(null);
+
+    await update(id, { team_id: team.id });
+
+    expect((await history(id)).at(-1)?.['changes']).toEqual({
+      team_id: { from: null, to: team.id, from_name: null, to_name: 'Door team' },
+    });
   });
 });

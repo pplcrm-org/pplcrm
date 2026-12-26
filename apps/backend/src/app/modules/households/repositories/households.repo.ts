@@ -269,7 +269,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .leftJoin('persons', 'persons.household_id', 'households.id')
       .where('households.id', '=', input.id)
       .where('households.tenant_id', '=', input.tenant_id)
-      .select(({ fn }) => [fn.count<number>('persons.id').as('count')])
+      .select(({ fn }) => [fn.count<string>('persons.id').as('count')])
       .executeTakeFirst();
 
     return Number((result as { count?: number } | undefined)?.count ?? 0);
@@ -310,7 +310,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           eb('tenants.placeholder_household_id', '!=', eb.ref('households.id')),
         ]),
       )
-      .select(({ fn }) => [fn.count<number>('households.id').as('count')])
+      .select(({ fn }) => [fn.count<string>('households.id').as('count')])
       .executeTakeFirst();
     return Number(result?.count ?? 0);
   }
@@ -330,7 +330,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .where('tenants.id', '=', tenant_id)
       .select((eb) => [
         'tenants.placeholder_household_id as household_id',
-        eb.fn.count<number>('persons.id').as('count'),
+        eb.fn.count<string>('persons.id').as('count'),
       ])
       .groupBy('tenants.placeholder_household_id')
       .executeTakeFirst();
@@ -356,7 +356,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     if (setId == null) return 0;
     const result = await this.db
       .selectFrom('household_districts')
-      .select(({ fn }) => [fn.count<number>(sql`DISTINCT name`).as('count')])
+      .select(({ fn }) => [fn.count<string>(sql`DISTINCT name`).as('count')])
       .where('tenant_id', '=', tenant_id)
       .where('set_id', '=', setId)
       .where('name', '!=', '')
@@ -401,7 +401,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     return Number(countResult?.total ?? 0);
   }
@@ -427,7 +427,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     const total = Number(countResult?.total ?? 0);
 

@@ -78,11 +78,10 @@ export class BillingController {
   }
 
   public async getBillingDetails(auth: { tenant_id: string }) {
-    const tenant = (await tenantsRepo.getOneBy('id', {
+    const tenant = await tenantsRepo.getOneBy('id', {
       tenant_id: auth.tenant_id,
       value: auth.tenant_id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
-    })) as any;
+    });
 
     if (!tenant) {
       throw new Error('We couldn’t find this workspace.');
@@ -223,11 +222,10 @@ export class BillingController {
     plan: PurchasablePlanKey,
     interval: BillingInterval = 'month',
   ) {
-    const tenant = (await tenantsRepo.getOneBy('id', {
+    const tenant = await tenantsRepo.getOneBy('id', {
       tenant_id: auth.tenant_id,
       value: auth.tenant_id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
-    })) as any;
+    });
 
     if (!tenant) {
       throw new NotFoundError('We couldn’t find this workspace.');
@@ -420,11 +418,10 @@ export class BillingController {
   }
 
   public async createPortalSession(auth: { tenant_id: string }) {
-    const tenant = (await tenantsRepo.getOneBy('id', {
+    const tenant = await tenantsRepo.getOneBy('id', {
       tenant_id: auth.tenant_id,
       value: auth.tenant_id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
-    })) as any;
+    });
 
     if (!tenant) {
       throw new Error('We couldn’t find this workspace.');

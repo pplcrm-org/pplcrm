@@ -44,7 +44,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
         .select((eb) =>
           eb
             .selectFrom('form_submissions')
-            .select((eb2) => eb2.fn.countAll<number>().as('c'))
+            .select((eb2) => eb2.fn.countAll<string>().as('c'))
             .whereRef('form_submissions.form_id', '=', 'web_forms.id')
             .where('form_submissions.tenant_id', '=', tenantId)
             .as('submission_count'),
@@ -61,7 +61,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
   public async countSubmissions(tenantId: string, formId: string): Promise<number> {
     const row = await this.db
       .selectFrom('form_submissions')
-      .select((eb) => eb.fn.countAll<number>().as('c'))
+      .select((eb) => eb.fn.countAll<string>().as('c'))
       .where('tenant_id', '=', tenantId)
       .where('form_id', '=', formId)
       .executeTakeFirst();

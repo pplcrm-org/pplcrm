@@ -5,7 +5,8 @@ import { ActivityService } from '@experiences/activity/services/activity.service
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
 import { connectionText } from '../../connection-text';
-import { isEventTimeField } from '../../event-time-fields';
+import { changeText } from '../../change-text';
+import { isCalendarDayField, isEventTimeField } from '../../event-time-fields';
 import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
 import { continueSentence } from '../../activity-sentence';
 
@@ -188,6 +189,7 @@ export class RecordActivities {
   private formatValue(field: string, val: any): string {
     if (val === null || val === undefined || val === '') return 'none';
     if (isEventTimeField(field)) return this.dates.formatDateTime(val);
+    if (isCalendarDayField(field)) return this.dates.formatDay(val, 'compact');
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -209,11 +211,7 @@ export class RecordActivities {
     const keys = Object.keys(changes);
     if (keys.length > 0) {
       for (const key of keys) {
-        const change = changes[key];
-        const fieldName = key.replace(/_/g, ' ');
-        const fromVal = this.formatValue(key, change.from);
-        const toVal = this.formatValue(key, change.to);
-        parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
+        parts.push(changeText(key, changes[key], (field, val) => this.formatValue(field, val)));
       }
       return ` (changed ${parts.join(', ')})`;
     }

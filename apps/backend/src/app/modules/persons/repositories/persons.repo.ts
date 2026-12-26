@@ -109,7 +109,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
 
   public async getCreatedStats(input: { tenant_id: string; user_id: string }) {
     const row = await this.getSelect()
-      .select(() => [sql<number>`count(*)`.as('total'), sql<Date>`max(created_at)`.as('last_created_at')])
+      .select(() => [sql<string>`count(*)`.as('total'), sql<Date>`max(created_at)`.as('last_created_at')])
       .where('tenant_id', '=', input.tenant_id)
       .where('createdby_id', '=', input.user_id)
       .executeTakeFirst();
@@ -245,7 +245,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
 
   public async countByCompanyId(input: { id: string; tenant_id: string }): Promise<number> {
     const result = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('company_id', '=', input.id)
       .where('tenant_id', '=', input.tenant_id)
       .executeTakeFirst();
@@ -268,7 +268,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
   /** People linked to any company — powers the Companies grain sentence ("{n} people in {m} companies"). */
   public async countWithCompany(input: { tenant_id: string }): Promise<number> {
     const result = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('company_id', 'is not', null)
       .where('tenant_id', '=', input.tenant_id)
       .executeTakeFirst();
@@ -369,7 +369,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     return Number(countResult?.total ?? 0);
   }
@@ -395,7 +395,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     const total = Number(countResult?.total ?? 0);
 

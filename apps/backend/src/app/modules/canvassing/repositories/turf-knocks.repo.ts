@@ -186,8 +186,8 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('turf_knocks.turf_id')
       .select([
         'turf_knocks.turf_id as turf_id',
-        sql<number>`COUNT(DISTINCT door.household_id) FILTER (WHERE ${stands})`.as('attempted'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        sql<string>`COUNT(DISTINCT door.household_id) FILTER (WHERE ${stands})`.as('attempted'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
         sql<string>`MAX(turf_knocks.knocked_at)`.as('last_knock_at'),
       ])
       .execute();
@@ -220,14 +220,14 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where('turf_knocks.knocked_at', '<', input.to)
       .where(knockStands('turf_knocks'))
       .select(() => [
-        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION} AND NOT ${isDelivery('outcome')})`.as(
+        sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
+        sql<string>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
+        sql<string>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION} AND NOT ${isDelivery('outcome')})`.as(
           'no_answer',
         ),
       ])
@@ -413,8 +413,8 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('turf_knocks.household_id')
       .select([
         'turf_knocks.household_id as household_id',
-        sql<number>`COUNT(*) FILTER (WHERE ${stands})`.as('attempts'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE ${stands})`.as('attempts'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
         latest<string | null>('outcome').as('last_outcome'),
         latest<string | null>('response').as('last_response'),
         latest<string | null>('canvasser_name').as('last_canvasser'),
@@ -551,8 +551,8 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('turf_knocks.canvasser_name')
       .select([
         'turf_knocks.canvasser_name as name',
-        sql<number>`COUNT(DISTINCT ${DOOR}) FILTER (WHERE ${stands})`.as('doors'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        sql<string>`COUNT(DISTINCT ${DOOR}) FILTER (WHERE ${stands})`.as('doors'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
         sql<string>`MAX(turf_knocks.knocked_at)`.as('last_knock_at'),
       ])
       .execute();
@@ -588,15 +588,15 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
 
     const totals = await base
       .select(() => [
-        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
-        sql<number>`COUNT(*)`.as('attempts'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
-        sql<number>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
+        sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
+        sql<string>`COUNT(*)`.as('attempts'),
+        sql<string>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
       ])
       .executeTakeFirst();
 
@@ -607,9 +607,9 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .orderBy(sql.ref('quarter'))
       .select(() => [
         sql<Date>`date_bin('15 minutes', turf_knocks.knocked_at, TIMESTAMPTZ '2000-01-01 00:00:00+00')`.as('quarter'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
-        sql<number>`COUNT(*)`.as('attempts'),
+        sql<string>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
+        sql<string>`COUNT(*)`.as('attempts'),
       ])
       .execute();
     const localTime = localDayAndHourReader(input.time_zone);
@@ -631,7 +631,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         : await base
             .select([
               sql<number>`width_bucket(turf_knocks.knocked_at, ${dayStarts}::timestamptz[])`.as('day'),
-              sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
+              sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
             ])
             .groupBy(sql`1`)
             .execute();
@@ -671,9 +671,9 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .select([
         'ta.team_id as team_id',
         'teams.name as team_name',
-        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.response = 'supporter')`.as('support_ids'),
+        sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'supporter')`.as('support_ids'),
       ])
       .execute();
 
@@ -682,7 +682,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('canvasser_name')
       .orderBy(sql`COUNT(DISTINCT ${DOOR})`, 'desc')
       .limit(10)
-      .select(['canvasser_name as name', sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors')])
+      .select(['canvasser_name as name', sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors')])
       .execute();
 
     // The knocks split by their turf's mode. INNER join on purpose: a knock whose turf
@@ -704,10 +704,10 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('turfs.mode')
       .select([
         'turfs.mode as mode',
-        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.response = 'supporter')`.as('supporter'),
-        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.response = 'already_voted')`.as('already_voted'),
+        sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'supporter')`.as('supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'already_voted')`.as('already_voted'),
       ])
       .execute();
 
