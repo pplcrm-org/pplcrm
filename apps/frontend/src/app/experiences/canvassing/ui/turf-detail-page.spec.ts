@@ -478,4 +478,19 @@ describe('TurfDetailPage', () => {
     expect(text()).not.toContain('contact rate');
     expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Visited');
   });
+
+  it('neither retires nor refreshes the turf when the user cancels', async () => {
+    const actions = { refreshFromList: vi.fn(), retire: vi.fn(), updateTurf: vi.fn() };
+    Object.assign(svc, actions);
+    const dialog = TestBed.inject(ConfirmDialogService);
+    vi.mocked(dialog.confirm).mockResolvedValue(false);
+    vi.mocked(dialog.prompt).mockResolvedValue(null);
+    svc.getTurfDetail.mockResolvedValue(detail({ list_name: 'Ward 12' }));
+    await open();
+    await component['retire']();
+    await component['refreshFromList']();
+    await component['rename']();
+    expect(dialog.confirm).toHaveBeenCalledTimes(2);
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+  });
 });

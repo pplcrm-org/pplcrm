@@ -291,4 +291,26 @@ describe('TurfPrintPage', () => {
       expect(text()).not.toContain('Have a phone?');
     });
   });
+
+  // A printed sheet cannot be corrected, so it must not send anyone to a person who asked not to be contacted.
+  it('crosses out a door where nobody may be contacted, and marks such a person elsewhere', async () => {
+    const ada = { id: 'p1', name: 'Ada Lovelace', dnc: true };
+    const alan = { id: 'p2', name: 'Alan Turing', dnc: false };
+    const residents = new Map([
+      ['a218', [ada]],
+      ['a220', [ada, alan]],
+    ]);
+    const doors = DOORS.map((d) => ({ ...d, residents: residents.get(d.household_id) ?? [] }));
+    svc.getTurfDetail.mockResolvedValue(detail({ doors }));
+    await open();
+
+    const svg = (fixture.nativeElement as HTMLElement).querySelector('svg:has(circle)');
+    expect(svg?.querySelectorAll('circle')).toHaveLength(GEOCODED);
+    expect(svg?.querySelectorAll('line')).toHaveLength(2);
+    const numbers = [...(svg?.querySelectorAll('text[font-size="8"]') ?? [])].map((n) => n.textContent?.trim());
+    // Each street counts from 1; the first door of Alder St is the one crossed out.
+    expect(numbers).toEqual(['2', '3', '4', '1', '2']);
+    expect(text()).toContain('Ada Lovelace (do not contact), Alan Turing');
+    expect(text()).not.toContain('Alan Turing (do not contact)');
+  });
 });
