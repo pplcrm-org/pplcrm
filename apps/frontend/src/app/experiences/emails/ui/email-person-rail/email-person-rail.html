@@ -1,38 +1,39 @@
-@if (collapsed()) {
-<!-- Collapsed: 48px strip keeps IDENTITY (avatar initials), never nothing (§2) -->
-<aside class="box-border flex w-12 shrink-0 flex-col items-center gap-3 bg-base-200 py-3">
-  <button
-    type="button"
-    class="tooltip tooltip-left btn btn-ghost btn-xs btn-circle"
-    [attr.data-tip]="'Expand person context: ' + displayName()"
-    aria-label="Expand person context"
-    (click)="toggle()"
-  >
-    <pc-icon name="chevron-double-left" [size]="4"></pc-icon>
-  </button>
+<!-- Collapsed: 48px strip keeps IDENTITY (avatar initials), never nothing (§2). Expanded: 236px context card.
+     Both share one toggle button, in one place: a second button would replace it, and its icon could not flip. -->
+<aside
+  class="box-border flex h-full shrink-0 flex-col bg-base-200"
+  [class]="collapsed() ? 'w-12 items-center gap-3 py-3' : 'w-[236px] gap-4 overflow-y-auto px-4 pt-3 pb-4'"
+>
+  <div class="flex items-center justify-between" [class.-mr-1]="!collapsed()">
+    @if (!collapsed()) {
+    <span class="pc-eyebrow">Person context</span>
+    }
+    <button
+      type="button"
+      class="tooltip tooltip-left btn btn-ghost btn-xs btn-circle"
+      [attr.data-tip]="collapsed() ? 'Expand person context: ' + displayName() : 'Collapse person context'"
+      [attr.aria-label]="collapsed() ? 'Expand person context' : 'Collapse person context'"
+      (click)="toggle()"
+    >
+      <pc-swap
+        swapOffIcon="chevron-double-left"
+        swapOnIcon="chevron-double-right"
+        animation="flip"
+        [checked]="!collapsed()"
+        [size]="4"
+        [decorative]="true"
+      ></pc-swap>
+    </button>
+  </div>
+
+  @if (collapsed()) {
   <div
     class="tooltip tooltip-left flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary select-none"
     [attr.data-tip]="displayName()"
   >
     {{ initial() }}
   </div>
-</aside>
-} @else {
-<!-- Expanded: 236px context card -->
-<aside class="box-border flex w-[236px] shrink-0 flex-col gap-4 overflow-y-auto bg-base-200 p-4">
-  <div class="flex items-center justify-between">
-    <span class="pc-eyebrow">Person context</span>
-    <button
-      type="button"
-      class="tooltip tooltip-left btn btn-ghost btn-xs btn-circle"
-      data-tip="Collapse person context"
-      aria-label="Collapse person context"
-      (click)="toggle()"
-    >
-      <pc-icon name="chevron-double-right" [size]="4"></pc-icon>
-    </button>
-  </div>
-
+  } @else {
   <!-- Identity -->
   <div class="flex flex-col gap-1">
     <div class="flex items-center gap-2.5">
@@ -124,6 +125,5 @@
     <pc-icon name="user-plus" [size]="4"></pc-icon>
     {{ addingToContacts() ? 'Adding…' : 'Add to Contacts' }}
   </button>
-  } }
+  } } }
 </aside>
-}
