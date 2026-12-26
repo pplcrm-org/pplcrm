@@ -20,11 +20,11 @@
         <span class="text-sm opacity-70">Combine column filters and operators.</span>
         @if (showAdvanced()) {
         <button
-          class="btn btn-link btn-xs text-primary font-bold p-0 no-underline hover:underline flex items-center gap-0.5"
+          class="btn btn-outline btn-primary btn-xs"
           [disabled]="hasActiveFilters()"
           (click)="!hasActiveFilters() && openAdvanced.emit()"
         >
-          Advanced query builder &gt;
+          Advanced query builder
         </button>
         }
       </div>

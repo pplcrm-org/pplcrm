@@ -65,6 +65,7 @@ import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.ser
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -87,6 +88,7 @@ type PersonSection = (typeof PERSON_SECTIONS)[number];
 @Component({
   selector: 'pc-person-view',
   imports: [
+    ProgressBar,
     CanWriteDirective,
     SentenceLabelPipe,
     PcDatePipe,

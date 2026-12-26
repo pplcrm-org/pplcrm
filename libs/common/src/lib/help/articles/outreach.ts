@@ -133,7 +133,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'send', text: 'Send now or schedule for later' },
       {
         kind: 'p',
-        text: 'Choose **Send now** or **Schedule for later**. The date and time you pick are in your workspace’s time zone, which is named below them. Scheduled newsletters usually go out within a few minutes of the time you choose. You can keep working and check progress in the top bar.',
+        text: 'Choose **Send now** or **Schedule for later**. The date and time you pick are in your workspace’s time zone, which is named below them. Scheduled newsletters usually go out within a few minutes of the time you choose. You can keep working and check progress in the top bar. While it is being sent, the newsletter’s own page shows how many emails have gone out.',
       },
       {
         kind: 'list',

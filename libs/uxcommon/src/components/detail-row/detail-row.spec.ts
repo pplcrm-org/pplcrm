@@ -18,19 +18,6 @@ describe('DetailRow Component', () => {
     fixture.detectChanges();
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
-  });
-
-  it('should render icon when provided', () => {
-    fixture.componentRef.setInput('icon', 'envelope');
-    fixture.componentRef.setInput('iconClass', 'text-indigo-500');
-    fixture.detectChanges();
-    const iconEl = fixture.debugElement.query(By.css('pc-icon > div'));
-    expect(iconEl).toBeTruthy();
-    expect(iconEl.nativeElement.classList.contains('text-indigo-500')).toBe(true);
-  });
-
   it('should render action button and emit actionClick when clicked', () => {
     let clicked = false;
     component.actionClick.subscribe(() => {

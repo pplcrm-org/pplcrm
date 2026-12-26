@@ -7,11 +7,6 @@ describe('TagModel', () => {
     expect(tag.name).toBe('donor');
   });
 
-  it('defaults invisible to a signal that reads false', () => {
-    const tag = new TagModel('donor');
-    expect(tag.invisible()).toBe(false);
-  });
-
   it('accepts and stores a custom invisible signal', () => {
     const customSignal = signal(true);
     const tag = new TagModel('vip', customSignal);

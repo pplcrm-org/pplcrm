@@ -108,7 +108,7 @@ const MAX_KEYS = 2;
 
           @if (canCreate()) {
             <div class="flex flex-wrap items-center gap-3">
-              <button type="button" class="btn btn-sm btn-secondary" [disabled]="busy()" (click)="onCreate()">
+              <button type="button" class="btn btn-sm btn-outline btn-primary" [disabled]="busy()" (click)="onCreate()">
                 <pc-icon name="plus" [size]="4" />
                 {{ creating() ? 'Creating…' : 'Add a second key' }}
               </button>

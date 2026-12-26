@@ -30,6 +30,7 @@ import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { changedValues } from '../../../shared/changed-values';
 import { markSaved } from '../../../shared/saved-form';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type LoadState = 'loading' | 'loaded' | 'failed';
 
@@ -42,7 +43,7 @@ type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
 
 @Component({
   selector: 'pc-fundraising-form',
-  imports: [FormField, RouterModule, Tags, TagItem, Icon, FormActions, PcCard],
+  imports: [LoadingBlock, FormField, RouterModule, Tags, TagItem, Icon, FormActions, PcCard],
   templateUrl: './fundraising-form.html',
 })
 export class FundraisingFormComponent implements OnInit {

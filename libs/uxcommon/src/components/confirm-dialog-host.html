@@ -30,7 +30,7 @@
         {{ choice.label }}
       </button>
       } @if (showCancel()) {
-      <button class="btn w-full font-normal" (click)="onCancel()">{{ state()!.cancelText }}</button>
+      <button class="btn btn-outline btn-accent w-full" (click)="onCancel()">{{ state()!.cancelText }}</button>
       }
     </div>
     } @else {

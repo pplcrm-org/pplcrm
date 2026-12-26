@@ -33,10 +33,6 @@ describe('AutoComplete Component', () => {
     vi.useRealTimers();
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should display placeholder', () => {
     fixture.componentRef.setInput('placeholder', 'Search fruit...');
     fixture.detectChanges();

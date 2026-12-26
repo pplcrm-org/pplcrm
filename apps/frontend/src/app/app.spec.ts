@@ -21,17 +21,9 @@ describe('AppComponent', () => {
     fixture.detectChanges();
   });
 
-  it('creates the root component', () => {
-    expect(fixture.componentInstance).toBeTruthy();
-  });
-
   it('applies the current theme as a data-theme attribute', () => {
     const themedDiv = fixture.nativeElement.querySelector('div[data-theme]');
     expect(themedDiv.getAttribute('data-theme')).toBe('dark');
-  });
-
-  it('renders a router outlet', () => {
-    expect(fixture.nativeElement.querySelector('router-outlet')).toBeTruthy();
   });
 
   it('renders the dialog host', () => {

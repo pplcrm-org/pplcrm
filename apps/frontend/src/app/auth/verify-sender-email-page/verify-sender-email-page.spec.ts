@@ -46,10 +46,6 @@ describe('VerifySenderEmailPage', () => {
     await fixture.whenStable();
   };
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should show error state if token is missing from URL', async () => {
     mockRoute.snapshot.queryParamMap.get.mockReturnValue(null);
     await runInit();

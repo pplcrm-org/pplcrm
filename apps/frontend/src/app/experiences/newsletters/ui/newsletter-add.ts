@@ -45,6 +45,7 @@ import { NewsletterAddContentStepComponent } from './parts/newsletter-add-conten
 import { NewsletterAddReviewStepComponent } from './parts/newsletter-add-review-step';
 import { NewsletterAddSaveTemplateDialogComponent } from './parts/newsletter-add-save-template-dialog';
 import { NewsletterAddTemplateStepComponent } from './parts/newsletter-add-template-step';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const STEP_LABELS = ['Template', 'Content', 'Audience & details', 'Review & send'] as const;
 const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
@@ -62,6 +63,7 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
 @Component({
   selector: 'pc-newsletter-add',
   imports: [
+    LoadingBlock,
     EmptyState,
     RouterLink,
     Icon,

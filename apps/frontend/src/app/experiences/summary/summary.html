@@ -106,10 +106,10 @@
       <div class="pc-eyebrow">On track</div>
       <div class="mt-1 flex items-baseline gap-2">
         <span class="text-[26px] font-bold leading-none tabular-nums text-success">0</span>
-        <span class="text-sm font-semibold text-base-content">Tasks past their target</span>
+        <span class="text-sm font-semibold text-base-content">Tasks open longer than your target</span>
       </div>
       <div class="mt-1 text-xs text-base-content/50">
-        Every open task is within its {{ taskSlaHours() }} working hours
+        Target: closed within {{ taskSlaHours() }} working hours of being added. Due dates are not counted here.
       </div>
     </div>
     }
@@ -510,7 +510,7 @@
       </ul>
       } @else if (!isInitialLoading()) {
       <div class="flex flex-1 flex-col items-center justify-center">
-        <pc-empty-state icon="file-calendar" [bordered]="false" title="Nothing scheduled yet">
+        <pc-empty-state icon="calendar" [bordered]="false" title="Nothing scheduled yet">
           <a
             *pcCanWrite
             routerLink="/shifts/add"

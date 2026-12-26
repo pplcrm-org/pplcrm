@@ -62,12 +62,11 @@ describe('StorageSettingsComponent', () => {
     expect(component['planLabel']()).toBe('Grassroots plan');
   });
 
-  it('computes used percentage and escalates the bar color near quota', () => {
+  it('computes used percentage', () => {
     expect(component['usedPct']()).toBe(64);
-    expect(component['barColorClass']()).toBe('bg-primary');
   });
 
-  it('shows the error bar color at or over 100% usage', async () => {
+  it('says that newsletters stop sending attachments at 100% usage', async () => {
     mockFilesSvc.getUsageSummary.mockResolvedValue({ ...mockSummary, usedBytes: mockSummary.quotaBytes });
     fixture = TestBed.createComponent(StorageSettingsComponent);
     component = fixture.componentInstance;
@@ -75,7 +74,8 @@ describe('StorageSettingsComponent', () => {
     await fixture.whenStable();
 
     expect(component['usedPct']()).toBe(100);
-    expect(component['barColorClass']()).toBe('bg-error');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Newsletters pause sending attachments at 100%');
   });
 
   it('deletes a file after confirmation and reloads usage', async () => {

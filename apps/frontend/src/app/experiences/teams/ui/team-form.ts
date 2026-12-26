@@ -53,6 +53,7 @@ interface TeamListOption {
 
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** How many volunteers one request returns: the first list, and each search. */
 const VOLUNTEER_PAGE_SIZE = 500;
@@ -67,6 +68,7 @@ const ADDABLE_VOLUNTEERS = {
 @Component({
   selector: 'pc-team-form',
   imports: [
+    LoadingBlock,
     SentenceLabelPipe,
     EmptyState,
     EntityPicker,

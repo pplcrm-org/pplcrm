@@ -1,8 +1,6 @@
 <div class="space-y-8">
   @if (!loaded()) {
-  <div class="flex items-center justify-center py-16">
-    <span class="loading loading-spinner loading-lg text-primary"></span>
-  </div>
+  <pc-loading-block shape="form" label="Loading storage use" />
   } @else {
   <div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
     <div class="border-b border-base-200 pb-3">
@@ -20,9 +18,14 @@
         <span class="text-xs text-warning font-medium">Approaching your storage limit</span>
         }
       </div>
-      <div class="w-full h-2 rounded-full bg-base-300 mt-2 overflow-hidden">
-        <div class="h-full rounded-full transition-all" [class]="barColorClass()" [style.width.%]="usedPct()"></div>
-      </div>
+      <pc-progress-bar
+        class="mt-2"
+        label="Storage used"
+        [value]="usedBytes()"
+        [max]="quotaBytes()"
+        [valueText]="formatBytes(usedBytes()) + ' of ' + formatBytes(quotaBytes())"
+        [limit]="true"
+      />
     </div>
   </div>
 

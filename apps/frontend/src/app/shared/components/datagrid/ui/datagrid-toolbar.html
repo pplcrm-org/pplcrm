@@ -408,7 +408,8 @@
       </ul>
     </pc-grid-tool-btn>
 
-    @if (grid.canImport() || grid.canExport()) {
+    <!-- A divider stands between two groups, never at the end of the row. -->
+    @if ((grid.canImport() || grid.canExport()) && (grid.allowFilter() || hasViewButtons())) {
     <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
     }
 
@@ -430,7 +431,9 @@
       (action)="grid.openAdvancedFilterBuilder()"
     />
 
+    @if (grid.allowFilter() && hasViewButtons()) {
     <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
+    }
 
     <pc-grid-tool-btn
       [icon]="'view-column'"

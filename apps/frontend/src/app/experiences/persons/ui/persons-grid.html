@@ -35,6 +35,8 @@
       }
     </div>
   </pc-datagrid>
+  } @else {
+  <pc-loading-block class="p-6" label="Loading the table" [count]="8" />
   } @if (listMembers.adding(); as ids) {
   <pc-add-to-list-dialog object="people" [ids]="ids" (done)="listMembers.closeAdding($event)" />
   }

@@ -70,10 +70,6 @@ describe('SignInPage', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it.each([
     ['expired', 'showInfo', 'Your session has expired. Please sign in again.'],
     [

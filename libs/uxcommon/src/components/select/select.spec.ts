@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Select } from './select';
 
 describe('Select Component', () => {
-  let component: Select;
   let fixture: ComponentFixture<Select>;
   let testForm: any;
 
@@ -24,13 +23,8 @@ describe('Select Component', () => {
     });
 
     fixture = TestBed.createComponent(Select);
-    component = fixture.componentInstance;
     fixture.componentRef.setInput('formField', testForm.testField);
     fixture.detectChanges();
-  });
-
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
   });
 
   it('should render label when select is provided', () => {

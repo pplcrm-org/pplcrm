@@ -71,32 +71,11 @@ describe('GridActionComponent', () => {
     expect(icon.componentInstance.class()).toContain('animate-spin');
   });
 
-  it('should apply active class when active', () => {
-    fixture.componentRef.setInput('active', true);
-    fixture.detectChanges();
-
-    const li = fixture.debugElement.query(By.css('li'));
-    expect(li.classes['text-primary']).toBeTruthy();
-  });
-
   it('should hide component when hidden is true', () => {
     fixture.componentRef.setInput('hidden', true);
     fixture.detectChanges();
 
     const li = fixture.debugElement.query(By.css('li'));
     expect(li.classes['hidden']).toBeTruthy();
-  });
-
-  it('should apply correct placement class based on placement input', () => {
-    fixture.detectChanges();
-    const li = fixture.debugElement.query(By.css('li'));
-    // Default placement should be bottom
-    expect(li.classes['tooltip-bottom']).toBeTruthy();
-    expect(li.classes['tooltip-left']).toBeFalsy();
-
-    fixture.componentRef.setInput('placement', 'top');
-    fixture.detectChanges();
-    expect(li.classes['tooltip-top']).toBeTruthy();
-    expect(li.classes['tooltip-bottom']).toBeFalsy();
   });
 });

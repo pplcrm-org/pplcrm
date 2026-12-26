@@ -28,12 +28,6 @@ describe('Icon Component', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create the component', () => {
-    fixture.componentRef.setInput('name', 'home');
-    fixture.detectChanges();
-    expect(component).toBeTruthy();
-  });
-
   it('should load and inject SVG with default size class', async () => {
     fixture.componentRef.setInput('name', 'home');
     fixture.detectChanges();

@@ -586,6 +586,16 @@ describe('NewsletterDetailComponent', () => {
       expect(mockNewslettersSvc.getById).not.toHaveBeenCalled();
     });
 
+    it('says how many emails have been sent, until the send is finished', async () => {
+      const pageText = (): string => String(fixture.nativeElement.textContent).replace(/\s+/g, ' ');
+      expect(pageText()).toContain('10 of 500 emails sent');
+
+      mockNewslettersSvc.getById.mockResolvedValue(inStatus('sent', 480));
+      await vi.advanceTimersByTimeAsync(TURN_MS);
+      fixture.detectChanges();
+      expect(pageText()).not.toContain('emails sent');
+    });
+
     it('drops an answer that arrives after another newsletter was opened', async () => {
       let answer: (email: unknown) => void = () => undefined;
       mockNewslettersSvc.getById.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));

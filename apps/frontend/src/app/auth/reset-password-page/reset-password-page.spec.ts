@@ -41,10 +41,6 @@ describe('ResetPasswordPage', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should have initial invalid form state', () => {
     expect(component.form().invalid()).toBe(true);
   });

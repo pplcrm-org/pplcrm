@@ -366,7 +366,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**On track**: no open items have exceeded their target.',
+          '**On track**: the number of items past their target has not reached the warning number.',
           '**Warning**: the number of items past their target has reached the warning number.',
           '**Critical**: that number has reached the critical number, and the items need attention now.',
         ],

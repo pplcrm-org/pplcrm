@@ -36,13 +36,8 @@
           </div>
           <p class="max-w-xl text-xs text-base-content/60">{{ statusHint[d.status] }}</p>
         </div>
-        <!-- Two main actions up front, everything else behind the ⋯ menu — the same
-             shape as the delivery route header. -->
+        <!-- Two actions up front with the main one last, everything else behind the ⋯ menu. -->
         <div class="flex flex-wrap items-center gap-2">
-          <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="rosterOpen.set(true)">
-            <pc-icon name="user-plus" [size]="4" />
-            {{ d.canvassers.length > 0 ? 'Manage canvassers' : 'Add canvassers' }}
-          </button>
           <button
             *pcCanWrite
             type="button"
@@ -52,6 +47,10 @@
           >
             <pc-icon name="document-duplicate" [size]="4" />
             Copy join link
+          </button>
+          <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="rosterOpen.set(true)">
+            <pc-icon name="user-plus" [size]="4" />
+            {{ d.canvassers.length > 0 ? 'Manage canvassers' : 'Add canvassers' }}
           </button>
           <pc-row-actions [label]="'More actions for ' + d.name">
             <li><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
@@ -146,7 +145,12 @@
             (!isDelivery()) { · {{ contactRatePct() }}% contact rate }
           </p>
         </div>
-        <progress class="progress progress-primary w-full" [value]="progressPct()" max="100"></progress>
+        <pc-progress-bar
+          label="Doors attempted"
+          [value]="d.attempted"
+          [max]="d.door_count"
+          [valueText]="d.attempted + ' of ' + d.door_count + ' doors'"
+        />
       </div>
     </div>
   </section>
@@ -432,7 +436,7 @@
   </div>
 </div>
 } @else {
-<div class="flex min-h-[40vh] items-center justify-center">
-  <span class="loading loading-spinner loading-lg text-primary"></span>
+<div class="mx-auto w-full max-w-6xl p-4 sm:p-6">
+  <pc-loading-block shape="page" label="Loading the turf" />
 </div>
 }

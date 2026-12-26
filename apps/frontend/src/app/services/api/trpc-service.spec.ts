@@ -46,11 +46,6 @@ describe('TRPCService', () => {
     vi.clearAllMocks();
   });
 
-  it('should be created', () => {
-    expect(service).toBeTruthy();
-    expect(service['api']).toBeDefined();
-  });
-
   describe('abort()', () => {
     it('should call abort on the current AbortController and create a new one', () => {
       const initialAc = service['ac'];

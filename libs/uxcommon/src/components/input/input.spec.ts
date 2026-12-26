@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Input } from './input';
 
 describe('Input Component', () => {
-  let component: Input;
   let fixture: ComponentFixture<Input>;
   let testForm: any;
 
@@ -24,13 +23,8 @@ describe('Input Component', () => {
     });
 
     fixture = TestBed.createComponent(Input);
-    component = fixture.componentInstance;
     fixture.componentRef.setInput('formField', testForm.testField);
     fixture.detectChanges();
-  });
-
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
   });
 
   it('should render label when input is provided', () => {

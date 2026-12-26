@@ -89,7 +89,7 @@
         <input
           *pcCanWrite
           type="checkbox"
-          class="checkbox checkbox-xs checkbox-primary rounded-sm"
+          class="checkbox checkbox-xs checkbox-primary"
           [attr.aria-label]="'Select all tasks in ' + group.meta.label"
           [checked]="allSelected(group.rows)"
           [indeterminate]="someSelected(group.rows)"
@@ -117,7 +117,7 @@
           <input
             *pcCanWrite
             type="checkbox"
-            class="checkbox checkbox-xs checkbox-primary rounded-sm shrink-0"
+            class="checkbox checkbox-xs checkbox-primary shrink-0"
             [attr.aria-label]="'Select ' + t.name"
             [checked]="isSelected(t.id)"
             (change)="toggleSelected(t.id)"

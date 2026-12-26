@@ -24,10 +24,12 @@ import { changedValues } from '../../shared/changed-values';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 @Component({
   selector: 'pc-profile-page',
   imports: [
+    LoadingBlock,
     CanWriteDirective,
     PcInput,
     FormField,

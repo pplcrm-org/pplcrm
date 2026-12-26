@@ -13,6 +13,8 @@ export interface CellParams {
 // Lightweight column definition used by DataGrid
 export interface ColumnDef {
   cellClass?: string | ((p: CellParams) => string | undefined);
+  /** Figures that are compared down the column: the heading and the cells stand on the right. */
+  alignRight?: boolean;
   cellDataType?: string;
   cellEditorParams?: unknown;
   cellRenderer?: (p: CellParams) => CellRendererResult;

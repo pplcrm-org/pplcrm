@@ -350,3 +350,40 @@ describe('EmailList menu in Drafts', () => {
     expect(labels).toContain('Print');
   });
 });
+
+describe('EmailList before the folders have been read', () => {
+  it('does not say that a folder is empty while no folder is open yet', () => {
+    const folderId = signal<string | null>(null);
+    TestBed.configureTestingModule({
+      imports: [EmailList],
+      providers: [
+        { provide: EmailPrinter, useValue: {} },
+        auth,
+        users,
+        noEmailSelection(),
+        {
+          provide: EmailsStore,
+          useValue: {
+            emailsInSelectedFolder: signal([]),
+            currentSelectedFolderId: folderId,
+            allFolders: signal([]),
+            currentSelectedEmailId: signal(null),
+            sortOrder: signal('newest'),
+            isLoadingMore: signal(false),
+            isSyncing: signal(false),
+            emailsFetching: signal(false),
+            selectEmail: vi.fn(),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(EmailList);
+    const pageText = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    fixture.detectChanges();
+    expect(pageText()).not.toMatch(/No (open )?emails/);
+
+    folderId.set(ALL_FOLDERS.INBOX);
+    fixture.detectChanges();
+    expect(pageText()).toContain('No emails in the Inbox');
+  });
+});

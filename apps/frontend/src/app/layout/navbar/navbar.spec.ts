@@ -107,10 +107,6 @@ describe('Navbar Component', () => {
     await fixture.whenStable();
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('signs out from a real, focusable button, once per press', () => {
     const host = fixture.nativeElement as HTMLElement;
     const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Sign out');
@@ -472,10 +468,6 @@ describe('Navbar Component', () => {
       press('New task');
       expect(hidePopover).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it('should compute avatar initials from the user name', () => {
-    expect(component['userInitials']()).toBeDefined();
   });
 
   it('should label the workspace with the tenant organization mode', () => {

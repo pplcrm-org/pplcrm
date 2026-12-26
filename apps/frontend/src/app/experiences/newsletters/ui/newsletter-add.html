@@ -74,9 +74,9 @@
     </div>
 
     @if (isEditing && !editLoaded()) {
-    <!-- Edit mode: the draft is still loading; the gate keeps this from flashing on fast responses. -->
-    <div class="hidden justify-center py-16 sm:flex">
-      @if (editLoading()) { <span class="loading loading-spinner loading-md text-primary"></span> }
+    <!-- Edit mode: the draft is still loading, or it failed to load and a message said so. -->
+    <div class="hidden sm:block">
+      @if (editLoading()) { <pc-loading-block shape="page" label="Loading the draft" [gated]="true" /> }
     </div>
     } @else {
     <!-- Locked while a send is written: a change made then would not be in the email. -->

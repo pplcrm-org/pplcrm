@@ -42,6 +42,8 @@ import {
 } from '../import-entity-config';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
 type WizardStep = 'upload' | 'map' | 'review' | 'confirm';
@@ -102,7 +104,7 @@ const MAX_IMPORT_FILE_MB = MAX_IMPORT_FILE_BYTES / (1024 * 1024);
 
 @Component({
   selector: 'pc-import-wizard',
-  imports: [Icon, NgTemplateOutlet, RouterLink],
+  imports: [ProgressBar, LoadingBlock, Icon, NgTemplateOutlet, RouterLink],
   templateUrl: './import-wizard.html',
 })
 export class ImportWizard {
@@ -336,6 +338,12 @@ export class ImportWizard {
     if (!planAllowsGeocoding(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at))) return false;
     return this.mapping().some((field) => ImportWizard.ADDRESS_FIELDS.has(field));
   });
+
+  /** The file is on its way to the server. The import itself has not started, and closing the tab would stop it. */
+  protected readonly uploading = signal(false);
+
+  /** Rows handled so far, once the server has counted the rows of the file. */
+  protected readonly rowsDone = signal<{ done: number; total: number } | undefined>(undefined);
 
   /** One line of "what the background job is doing" copy while the import runs. */
   protected readonly runningHint = computed(() => {
@@ -654,13 +662,15 @@ export class ImportWizard {
       this.run.set({ status: 'error', message: 'The file is no longer available. Start over and pick it again.' });
       return;
     }
+    this.rowsDone.set(undefined);
     this.run.set({ status: 'running' });
     let askedToStart = false;
     try {
       // Both parse modes send the ORIGINAL file: PUT it to blob storage, then hand the
       // server the signed handle plus the column mapping. The server parses, validates,
       // counts and skips — no rows travel in the mutation body.
-      const uploadHandle = await this.uploadSourceFile(file);
+      this.uploading.set(true);
+      const uploadHandle = await this.uploadSourceFile(file).finally(() => this.uploading.set(false));
       askedToStart = true;
       const result =
         this.entity() === 'people' ? await this.importPeople(uploadHandle) : await this.importSimple(uploadHandle);
@@ -848,6 +858,12 @@ export class ImportWizard {
       if (record?.status === 'failed') {
         this.run.set({ status: 'error', message: record.errorMessage || 'The import failed.' });
         return;
+      }
+      if (record && record.rowCount > 0) {
+        this.rowsDone.set({
+          done: record.insertedCount + record.skippedCount + record.errorCount,
+          total: record.rowCount,
+        });
       }
     } catch {
       // Transient — ask again below.

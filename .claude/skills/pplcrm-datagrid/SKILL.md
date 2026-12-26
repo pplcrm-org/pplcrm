@@ -112,6 +112,9 @@ Below 640px the whole row stands behind one "Filters" button that shows the numb
 and the `doorColumn` stays pinned while scrolling sideways (`PinningController.phone`). Columns move by
 dragging and with "Move left" / "Move right" in the column menu.
 
+A grid with a `title` has the toolbar on the right of its `pc-grid-header`; a grid without one has it on
+its own right-aligned row.
+
 ## Columns: `ColumnDef` in `grid-defaults.ts`
 
 `{ field, headerName, editable }` is the common case. Also supported: `valueFormatter`
@@ -123,6 +126,9 @@ options and expect them to work. Rows are `GridRow = Record<string, unknown>` (`
 formatters/getters receive `CellParams` (`data`, `value`, `newValue`, `colDef`).
 
 ## Fetching is server-side; the grid only holds a page
+
+The first read shows skeleton rows, and the counts and the footer stay away until it has finished. A later
+read keeps the rows and draws one thin line above them.
 
 `FetchController.loadPage` assembles `getAllOptions` — search term, tag/issue filters, the
 column filter model, advanced-filter model (query builder), sort state, archive mode, `listId` —

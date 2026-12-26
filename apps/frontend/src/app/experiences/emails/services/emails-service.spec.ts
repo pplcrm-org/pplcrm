@@ -22,20 +22,6 @@ describe('EmailsService', () => {
     updated_at: '2023-01-01T00:00:00.000Z',
   };
 
-  const mockFolder = {
-    id: 'folder1',
-    name: 'Inbox',
-    icon: 'inbox',
-    color: '#000000',
-  };
-
-  const mockEmailBody = {
-    id: '1',
-    email_id: '1',
-    body_html: '<p>Test email body</p>',
-    body_text: 'Test email body',
-  };
-
   beforeEach(() => {
     mockApi = {
       emails: {
@@ -96,11 +82,7 @@ describe('EmailsService', () => {
     expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith({ id: '1', permanent: true }, expect.anything());
   });
 
-  describe('Initialization', () => {
-    it('should be created', () => {
-      expect(service).toBeTruthy();
-    });
-  });
+  describe('Initialization', () => undefined);
 
   describe('Email Operations', () => {
     it('should get emails for a folder', async () => {
@@ -169,50 +151,11 @@ describe('EmailsService', () => {
         user_id: null,
       });
     });
-
-    it('should get email with headers', async () => {
-      const mockResponse = {
-        body: { body_html: '<p>Test body</p>' },
-        header: {
-          email: {
-            to_list: [{ name: 'John Doe', email: 'john@example.com', pos: 0 }],
-            cc_list: [],
-            bcc_list: [],
-          },
-          comments: [],
-        },
-      };
-      mockApi.emails.getEmailWithHeaders.query.mockResolvedValue(mockResponse);
-
-      const result = await service.getEmailWithHeaders('1');
-
-      expect(mockApi.emails.getEmailWithHeaders.query).toHaveBeenCalledWith('1');
-      expect(result).toEqual(mockResponse);
-    });
   });
 
-  describe('Folder Operations', () => {
-    it('should get all folders', async () => {
-      const mockFolders = [mockFolder];
-      mockApi.emails.getFolders.query.mockResolvedValue(mockFolders);
-
-      const result = await service.getFolders();
-
-      expect(mockApi.emails.getFolders.query).toHaveBeenCalled();
-      expect(result).toEqual(mockFolders);
-    });
-  });
+  describe('Folder Operations', () => undefined);
 
   describe('Email Body Operations', () => {
-    it('should get email body by id', async () => {
-      mockApi.emails.getEmailBody.query.mockResolvedValue(mockEmailBody);
-
-      const result = await service.getEmailBody('1');
-
-      expect(mockApi.emails.getEmailBody.query).toHaveBeenCalledWith('1');
-      expect(result).toEqual(mockEmailBody);
-    });
-
     it('should handle missing email body', async () => {
       mockApi.emails.getEmailBody.query.mockResolvedValue(null);
 

@@ -350,7 +350,7 @@ describe('ImportsPage', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('50 of 200 rows');
-    const bar = el.querySelector('progress.progress-info') as HTMLProgressElement | null;
+    const bar = el.querySelector('progress[aria-label="Rows imported"]') as HTMLProgressElement | null;
     expect(bar).toBeTruthy();
     expect(bar?.max).toBe(200);
     expect(bar?.value).toBe(50);
@@ -370,7 +370,7 @@ describe('ImportsPage', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Counting rows');
     expect(el.textContent).not.toContain('0 of 0');
-    expect(el.querySelector('progress.progress-info')).toBeNull();
+    expect(el.querySelector('progress[aria-label="Rows imported"]')).toBeNull();
     // The File cell must not claim "0 rows" while the job is still counting.
     expect(el.textContent).not.toContain('0 rows');
   });

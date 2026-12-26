@@ -187,7 +187,7 @@ export const SidebarItems: ISidebarItem[] = [
       {
         name: 'Events',
         route: '/events',
-        icon: 'file-calendar',
+        icon: 'calendar',
         shortcut: 'e',
       },
       {

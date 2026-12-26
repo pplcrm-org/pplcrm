@@ -3,7 +3,6 @@ import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
-import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { EVENT_FILTER_FIELDS } from '@common';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
@@ -14,17 +13,15 @@ import { ShiftsService } from '../services/shifts-service';
 /** Every volunteer shift: upcoming ones, or past ones from the archive button. */
 @Component({
   selector: 'pc-shifts-grid',
-  imports: [DataGrid, GridHeaderComponent],
+  imports: [DataGrid],
   host: { class: 'block h-full' },
   template: `
-    <div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col p-6">
-      <pc-grid-header
+    <div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col">
+      <pc-datagrid
+        class="min-h-0 flex-1"
         title="Shifts"
         description="Shifts volunteers sign up for, with the people coming to each one."
         helpArticle="events-shifts"
-      />
-      <pc-datagrid
-        class="min-h-0 flex-1"
         [colDefs]="col"
         [filterFields]="filterFields"
         addRoute="/shifts/add"

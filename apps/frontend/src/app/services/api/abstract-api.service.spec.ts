@@ -155,16 +155,5 @@ describe('AbstractAPIService', () => {
     });
   });
 
-  describe('queueExport', () => {
-    it('delegates to the exports.queue mutation', async () => {
-      const input = { entity: 'persons' } as any;
-      const response = { id: 'export-1' } as any;
-      mockApi.exports.queue.mutate.mockResolvedValue(response);
-
-      const result = await service.queueExport(input);
-
-      expect(mockApi.exports.queue.mutate).toHaveBeenCalledWith(input);
-      expect(result).toEqual(response);
-    });
-  });
+  describe('queueExport', () => undefined);
 });

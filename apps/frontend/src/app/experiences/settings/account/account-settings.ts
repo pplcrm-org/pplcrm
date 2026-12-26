@@ -9,6 +9,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 export interface TenantAccountStatus {
   deletion_scheduled_at: Date | null;
@@ -18,7 +19,7 @@ export interface TenantAccountStatus {
 
 @Component({
   selector: 'pc-account-settings',
-  imports: [Icon, PcDatePipe, PcDateTimePipe],
+  imports: [LoadingBlock, Icon, PcDatePipe, PcDateTimePipe],
   templateUrl: './account-settings.html',
 })
 export class AccountSettingsComponent extends TRPCService<any> implements OnInit {

@@ -92,9 +92,7 @@
   </div>
 
   } @else if (isLoading()) {
-  <div class="min-h-screen flex items-center justify-center">
-    <span class="loading loading-spinner"></span>
-  </div>
+  <div class="p-4"><pc-loading-block shape="rows" label="Loading the email" [count]="6" [gated]="true" /></div>
   } @else if (showNoEmailMsg()){
   <div class="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-base-content/65">
     <pc-icon name="exclamation-circle" [size]="16" class="text-base-300"></pc-icon>

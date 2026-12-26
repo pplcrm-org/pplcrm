@@ -1,8 +1,6 @@
 <div class="flex flex-col gap-4">
   @if (!live() && loading()) {
-  <div class="flex justify-center py-16">
-    <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading the live board"></span>
-  </div>
+  <pc-loading-block shape="page" label="Loading the live board" [gated]="true" />
   } @else if (!live() && loadFailed()) {
   <div class="card pc-panel p-6 text-sm text-base-content/70">
     Could not load the live board. It retries every 30 seconds while this tab is open.

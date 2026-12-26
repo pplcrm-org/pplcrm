@@ -32,16 +32,14 @@
   <!-- ============ IMPORTS TAB ============ -->
   @if (tab() === 'imports') {
   <div>
-    @if (loading()) {
-    <progress class="progress w-full text-primary mb-4"></progress>
-    } @if (error()) {
+    @if (error()) {
     <div class="alert alert-error mb-4 gap-2 text-sm">
       <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
       <span>{{ error() }}</span>
     </div>
     }
 
-    <pc-table [columns]="7">
+    <pc-table [columns]="7" [loading]="loading() && !importsLoaded()">
       <ng-container pcTableHead>
         <th>File</th>
         <th>Type</th>
@@ -81,12 +79,14 @@
           <!-- Live progress: the job updates its counters after every chunk, and this page
                re-reads them every few seconds while the import is active. -->
           <div class="text-xs text-base-content">
-            <span>{{ processedCount(item) }} of {{ item.rowCount }} rows</span>
-            <progress
-              class="progress progress-info w-32 block mt-1"
+            <span>{{ processedCount(item).toLocaleString() }} of {{ item.rowCount.toLocaleString() }} rows</span>
+            <pc-progress-bar
+              class="mt-1 max-w-32"
+              label="Rows imported"
               [value]="processedCount(item)"
               [max]="item.rowCount"
-            ></progress>
+              [valueText]="processedCount(item) + ' of ' + item.rowCount + ' rows'"
+            />
           </div>
           } @else {
           <!-- The job counts the file's rows before importing any, so there is no total yet. -->
@@ -202,11 +202,9 @@
       </span>
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to people</button>
     </div>
-    } @if (exportsLoading.visible()) {
-    <progress class="progress w-full text-primary mb-4"></progress>
     }
 
-    <pc-table [columns]="5">
+    <pc-table [columns]="5" [loading]="exportsLoading.visible() && !exportsLoading.loaded()">
       <ng-container pcTableHead>
         <th>File</th>
         <th>When</th>

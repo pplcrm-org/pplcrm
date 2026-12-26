@@ -209,12 +209,13 @@ export class TasksList implements OnInit {
 
   /** The standard pill tab bar with counts (§1 "numbers before clicks"). */
   protected readonly tabs = computed((): PcTabOption[] => {
-    const c = this.tabCounts();
+    // Tasks that have not been read are not zero tasks: no count until then.
+    const c = this.loaded() ? this.tabCounts() : undefined;
     return [
-      { id: 'all', label: 'All', badge: c.all },
-      { id: 'mine', label: 'Mine', badge: c.mine },
-      { id: 'unassigned', label: 'Unassigned', badge: c.unassigned },
-      { id: 'done', label: 'Done', badge: c.done },
+      { id: 'all', label: 'All', badge: c?.all },
+      { id: 'mine', label: 'Mine', badge: c?.mine },
+      { id: 'unassigned', label: 'Unassigned', badge: c?.unassigned },
+      { id: 'done', label: 'Done', badge: c?.done },
     ];
   });
 

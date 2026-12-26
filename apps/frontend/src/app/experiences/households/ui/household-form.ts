@@ -40,6 +40,7 @@ import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-f
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = { ...EMPTY_ADDRESS, home_phone: '', notes: '' };
 
@@ -49,6 +50,7 @@ const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 
 @Component({
   selector: 'pc-household-form',
   imports: [
+    LoadingBlock,
     PcTextarea,
     AddressAutocomplete,
     Tags,

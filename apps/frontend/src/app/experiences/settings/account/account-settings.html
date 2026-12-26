@@ -1,8 +1,5 @@
 @if (loading()) {
-<div class="flex items-center gap-3 py-8 text-base-content/50">
-  <span class="loading loading-spinner loading-md"></span>
-  <span class="text-xs font-medium">Loading account status…</span>
-</div>
+<pc-loading-block shape="rows" label="Loading account status" [gated]="true" />
 } @else if (status()) {
 
 <!-- Account Status Banner -->

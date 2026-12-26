@@ -17,6 +17,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
 import { type ListObject, memberCountText } from '../services/list-member-actions';
 import { ListsService } from '../services/lists-service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** The longest name the server takes. */
 const MAX_LIST_NAME = 100;
@@ -36,7 +37,7 @@ interface StaticList {
 @Component({
   selector: 'pc-add-to-list-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalShell],
+  imports: [LoadingBlock, ModalShell],
   template: `
     <pc-modal-shell
       [open]="true"
@@ -46,10 +47,7 @@ interface StaticList {
       icon="queue-list"
     >
       @if (loading()) {
-        <p class="flex items-center gap-2 text-xs text-base-content/60" role="status">
-          <span class="loading loading-spinner loading-xs"></span>
-          Loading your lists…
-        </p>
+        <pc-loading-block label="Loading your lists" [count]="2" />
       } @else {
         <form id="add-to-list-form" class="space-y-4" (submit)="$event.preventDefault(); save()">
           @if (lists().length) {

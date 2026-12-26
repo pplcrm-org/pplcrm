@@ -164,7 +164,5 @@
 } @else if (failed()) {
 <p class="text-xs text-error">This turf could not be loaded, so it has no walk sheet here.</p>
 } @else {
-<div class="flex min-h-[40vh] items-center justify-center">
-  <span class="loading loading-spinner loading-lg text-primary"></span>
-</div>
+<pc-loading-block shape="page" label="Loading the walk sheet" />
 }

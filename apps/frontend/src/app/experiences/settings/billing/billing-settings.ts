@@ -33,6 +33,7 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** The interval a first purchase starts on. */
 const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
@@ -80,7 +81,7 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
 
 @Component({
   selector: 'pc-billing-settings',
-  imports: [Icon, StatusBadge, TabBar, PcDatePipe],
+  imports: [LoadingBlock, Icon, StatusBadge, TabBar, PcDatePipe],
   templateUrl: './billing-settings.html',
   host: {
     '(window:pageshow)': 'onPageShow($event)',

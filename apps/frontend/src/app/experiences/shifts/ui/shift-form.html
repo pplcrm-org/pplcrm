@@ -5,10 +5,7 @@
     <span>{{ error() }}</span>
   </div>
   } @else if (!isNew() && !detail()) {
-  <div class="flex flex-col items-center justify-center py-20">
-    <span class="loading loading-spinner loading-lg text-primary"></span>
-    <p class="text-base-content/60 mt-4">Loading shift details...</p>
-  </div>
+  <pc-loading-block shape="form" label="Loading the shift" [count]="6" />
   } @else {
   <div class="space-y-6">
     <!-- Header -->

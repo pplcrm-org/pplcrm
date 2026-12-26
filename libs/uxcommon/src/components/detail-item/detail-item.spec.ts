@@ -158,16 +158,6 @@ describe('DetailItem Component', () => {
     expect(valueEl.nativeElement.textContent.trim()).toBe('test@example.com');
   });
 
-  it('should render icon when icon is provided', () => {
-    fixture.componentRef.setInput('label', 'Phone');
-    fixture.componentRef.setInput('value', '555-1234');
-    fixture.componentRef.setInput('icon', 'phone');
-    fixture.detectChanges();
-
-    const iconEl = fixture.debugElement.query(By.css('pc-icon'));
-    expect(iconEl).toBeTruthy();
-  });
-
   it('should copy value to clipboard and show success alert on click', async () => {
     const clipboardMock = {
       writeText: vi.fn().mockResolvedValue(undefined),

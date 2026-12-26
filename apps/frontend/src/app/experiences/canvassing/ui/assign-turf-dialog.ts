@@ -15,6 +15,7 @@ import { companionUrl, volunteerLinkDeliverySentence, type VolunteerLinkSent } f
 import { PersonsService } from '../../persons/services/persons-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type TurfCanvasser } from '../services/canvassing-service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface PersonOption {
   id: string;
@@ -49,7 +50,7 @@ interface ManualLink {
  */
 @Component({
   selector: 'pc-assign-turf-dialog',
-  imports: [FormsModule, Icon, ModalShell],
+  imports: [LoadingBlock, FormsModule, Icon, ModalShell],
   template: `
     <pc-modal-shell
       #dlg
@@ -63,7 +64,7 @@ interface ManualLink {
         <p class="text-xs text-base-content/60">{{ rosterSentence() }}</p>
 
         @if (loadingRoster()) {
-          <progress class="progress w-full"></progress>
+          <pc-loading-block shape="rows" label="Loading the roster" [count]="3" [gated]="true" />
         } @else if (rosterError()) {
           <div class="flex flex-col items-center gap-2 rounded-box border border-dashed border-base-300 p-6">
             <pc-icon name="exclamation-triangle" [size]="6" />
@@ -117,7 +118,7 @@ interface ManualLink {
           </label>
 
           @if (searching()) {
-            <progress class="progress w-full"></progress>
+            <pc-loading-block shape="rows" label="Searching" [count]="3" [gated]="true" />
           } @else if (options().length > 0) {
             <ul class="menu w-full rounded-box border border-base-300 bg-base-100 p-1">
               @for (opt of options(); track opt.id) {

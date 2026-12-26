@@ -27,6 +27,7 @@ import {
   stanceStyle,
   type StanceStyle,
 } from './canvass-ui';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
  * How often the turf re-pulls itself while the walk list is open.
@@ -56,7 +57,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 @Component({
   selector: 'pc-canvass-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CanvassSegmentPicker, CanvassMarkKey],
+  imports: [ProgressBar, Icon, CanvassSegmentPicker, CanvassMarkKey],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -71,12 +72,13 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 
       <div class="rounded-lg border border-base-300 bg-base-100 p-4">
         <p class="font-medium">{{ progressLine() }}</p>
-        <progress
-          class="progress progress-primary mt-2 w-full"
+        <pc-progress-bar
+          class="mt-2"
+          label="Progress on this street"
           [value]="scopeAttempted()"
           [max]="scopeTotal()"
-          aria-label="Progress on this street"
-        ></progress>
+          [valueText]="progressLine()"
+        />
         <p class="mt-1 text-xs text-base-content/70">{{ turfLine() }}</p>
         <!-- Several people can be walking this turf, so say how fresh these numbers are
              rather than letting them look authoritative when they're an hour old. -->

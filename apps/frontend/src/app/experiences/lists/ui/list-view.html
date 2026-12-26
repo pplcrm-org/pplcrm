@@ -1,23 +1,25 @@
 <div class="flex min-h-full flex-col bg-base-200/50 p-4 sm:p-6 lg:p-8">
-  <!-- Top Navigation & Title -->
-  <!-- Top Navigation & Title -->
+  <!-- Title -->
   <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-base-300 pb-4">
     <div class="flex items-center gap-3">
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-xl font-bold tracking-tight text-base-content flex items-center gap-2">
             <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
-            {{ listData()?.name }}
+            {{ listData()?.name ?? 'List' }}
           </h1>
-          @if (listData()?.is_dynamic) {
+          <!-- Nothing is said about the list before it has been read. -->
+          @if (listData()) { @if (listData()?.is_dynamic) {
           <span class="badge badge-primary font-semibold">Dynamic list</span>
           } @else {
           <span class="badge badge-neutral font-semibold">Static list</span>
           } @if (isSystem()) {
           <span class="badge badge-ghost font-semibold">Built in</span>
-          }
+          } }
         </div>
-        <p class="text-sm text-base-content/60 mt-1">{{ listData()?.description || 'No description provided' }}</p>
+        @if (listData(); as list) {
+        <p class="text-xs text-base-content/60 mt-1">{{ list.description || 'No description provided' }}</p>
+        }
       </div>
     </div>
 
@@ -36,7 +38,7 @@
       >
         @if (refreshing()) {
         <span class="loading loading-spinner loading-xs"></span>
-        Refreshing... } @else {
+        Refreshing… } @else {
         <pc-icon name="arrow-path" [size]="4"></pc-icon>
         Refresh now }
       </button>
@@ -50,7 +52,7 @@
         <pc-icon name="megaphone" [size]="4"></pc-icon>
         Send newsletter
       </a>
-      }
+      } @if (listData()) {
       <!-- Built-in lists (§8) can't be deleted, so the button is absent rather
            than present-and-failing. Editing stays open — the description is. -->
       <pc-form-actions
@@ -64,15 +66,20 @@
         (deleteClicked)="deleteList()"
         (btn1Clicked)="editList()"
       ></pc-form-actions>
+      }
     </div>
   </div>
 
-  <!-- Loading State -->
-  @if (loading()) {
-  <div class="flex flex-1 flex-col items-center justify-center py-20">
-    <progress class="progress progress-primary w-56"></progress>
-    <p class="text-sm text-base-content/60 mt-4 animate-pulse">Loading list insights...</p>
-  </div>
+  @if (loading() && !stats()) {
+  <pc-loading-block shape="page" label="Loading the list" />
+  } @else if (!listData()) {
+  <pc-empty-state
+    icon="exclamation-triangle"
+    title="We couldn’t load this list"
+    hint="It may have been deleted, or the connection was lost."
+  >
+    <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="loadListDetails()">Try again</button>
+  </pc-empty-state>
   } @else { @if (hasUnfinishedRule()) {
   <div class="alert alert-warning mb-6 text-sm">
     <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
@@ -83,7 +90,6 @@
     </span>
   </div>
   }
-  <!-- KPI Stats Cards -->
   <!-- KPI Stats Cards -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
     <pc-stat-card

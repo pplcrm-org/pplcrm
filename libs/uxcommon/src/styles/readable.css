@@ -96,8 +96,21 @@ label.select pc-icon {
     color: color-mix(in srgb, var(--color-base-content) 80%, transparent);
   }
 
-  .btn-outline:is(.btn-success, .btn-warning, .btn-info):not(:hover, :disabled, .btn-disabled, .btn-active) {
-    color: var(--btn-ink);
+  /* A secondary button steps back from the main one: a light outline at rest, and on hover a pale
+     tint with the full outline. DaisyUI fills it with the solid colour, which made it look like a
+     second main button under the pointer. A selected one (btn-active) keeps the solid fill. */
+  .btn-outline:is(.btn-primary, .btn-accent, .btn-success, .btn-warning, .btn-info, .btn-error):not(
+      :disabled,
+      .btn-disabled,
+      .btn-active
+    ) {
+    color: var(--btn-ink, var(--btn-color));
+    background-color: var(--color-base-100);
+    border-color: color-mix(in srgb, var(--btn-color) 45%, var(--color-base-100));
+    &:hover {
+      background-color: color-mix(in srgb, var(--btn-color) 6%, var(--color-base-100));
+      border-color: var(--btn-color);
+    }
   }
   .btn-success {
     --btn-ink: var(--color-success-text);

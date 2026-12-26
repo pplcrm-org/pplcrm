@@ -30,24 +30,24 @@
         <button
           *pcCanWrite
           type="button"
-          class="btn btn-ghost btn-md text-error"
+          class="btn btn-ghost btn-sm btn-square text-error"
           title="Delete draft"
           (click)="delete()"
         >
-          <pc-icon name="trash" class="mr-1"></pc-icon>
+          <pc-icon name="trash"></pc-icon>
         </button>
-        <button type="button" class="btn btn-ghost btn-md" title="Discard changes" (click)="discard()">
-          <pc-icon name="x-circle" class="mr-1"></pc-icon>
+        <button type="button" class="btn btn-ghost btn-sm btn-square" title="Discard changes" (click)="discard()">
+          <pc-icon name="x-circle"></pc-icon>
         </button>
         <button
           *pcCanWrite
           type="button"
-          class="btn btn-ghost btn-md"
+          class="btn btn-ghost btn-sm btn-square"
           title="Save draft"
           [disabled]="savingDraft()"
           (click)="onSaveDraftClick()"
         >
-          <pc-icon name="save" class="mr-1"></pc-icon>
+          <pc-icon name="save"></pc-icon>
         </button>
         <span
           class="tooltip-left"
@@ -58,7 +58,7 @@
           <button
             *pcCanWrite
             type="button"
-            class="btn btn-outline btn-primary btn-md mr-2"
+            class="btn btn-outline btn-primary btn-sm mr-2"
             [disabled]="sending() || !canSend()"
             [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
             (click)="onSend({ markDone: true })"
@@ -69,7 +69,7 @@
           <button
             *pcCanWrite
             type="button"
-            class="btn btn-primary btn-md"
+            class="btn btn-primary btn-sm"
             [disabled]="sending() || !canSend()"
             [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
             (click)="onSend()"

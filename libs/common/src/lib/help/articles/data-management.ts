@@ -61,7 +61,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Import',
             detail:
-              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
+              'Check the totals and select **Import N people** (or companies, households or tasks). The page shows how many rows are done. You can leave it during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
           },
         ],
       },

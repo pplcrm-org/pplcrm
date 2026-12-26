@@ -79,6 +79,8 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type TurfStatus = TurfListItem['status'];
 type Tab = 'turfs' | 'requests' | 'live' | 'report';
@@ -166,6 +168,8 @@ const RANGES: { key: ReportRange; label: string }[] = [
 @Component({
   selector: 'pc-canvassing-page',
   imports: [
+    LoadingBlock,
+    ProgressBar,
     CanWriteDirective,
     EmptyState,
     GridHeaderComponent,
@@ -323,6 +327,8 @@ export class CanvassingPage implements OnInit {
 
   /** First load has answered. Guards the getting-started panel against a false empty flash. */
   protected readonly loaded = signal(false);
+  /** The last read of the turfs failed. While none have been read, the page offers another try. */
+  protected readonly loadFailed = signal(false);
 
   constructor() {
     // Also when a link, a reload or Back opened the tab.
@@ -429,13 +435,9 @@ export class CanvassingPage implements OnInit {
     return TURF_STATUS_MAP_VARIANT[status];
   }
 
-  protected progressPct(t: TurfListItem): number {
-    if (t.door_count <= 0) return 0;
-    return Math.min(100, Math.round((t.attempted / t.door_count) * 100));
-  }
-
   protected async loadTurfs(): Promise<void> {
     const end = this._loading.begin();
+    this.loadFailed.set(false);
     try {
       const [turfs, summary, today] = await Promise.all([
         this.svc.getTurfs(),
@@ -447,6 +449,7 @@ export class CanvassingPage implements OnInit {
       this.today.set(today);
       this.loaded.set(true);
     } catch (err) {
+      this.loadFailed.set(true);
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load canvassing.');
     } finally {
       end();

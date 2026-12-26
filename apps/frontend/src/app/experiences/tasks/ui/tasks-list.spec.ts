@@ -114,6 +114,13 @@ describe('TasksList', () => {
     expect(component['countSentence']()).toContain('2 open tasks');
   });
 
+  it('gives no counts on the tabs until the tasks have been read', async () => {
+    fixture.detectChanges();
+    expect(component['tabs']().map((tab) => tab.badge)).toEqual([undefined, undefined, undefined, undefined]);
+    await runInit();
+    expect(component['tabs']().map((tab) => tab.badge)).toEqual([3, 2, 1, 1]);
+  });
+
   it('says so when the server holds more tasks than the capped load returned', async () => {
     mockTasksSvc.getAll.mockResolvedValue({
       rows: [{ id: 't9', name: 'Only loaded task', status: 'todo' }],

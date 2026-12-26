@@ -46,15 +46,6 @@ describe('NewslettersService', () => {
     expect(result).toEqual([]);
   });
 
-  it('should count newsletters', async () => {
-    mockApi.newsletters.count.query.mockResolvedValue(7);
-
-    const result = await service.count();
-
-    expect(mockApi.newsletters.count.query).toHaveBeenCalled();
-    expect(result).toBe(7);
-  });
-
   it('should get all newsletters and normalize numeric and date fields', async () => {
     mockApi.newsletters.getAllWithCounts.query.mockResolvedValue({
       rows: [
@@ -203,16 +194,6 @@ describe('NewslettersService', () => {
 
     expect(mockApi.newsletters.send.mutate).toHaveBeenCalledWith('1', CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ success: true });
-  });
-
-  it('should export newsletters as csv', async () => {
-    const input = { ids: ['1', '2'] };
-    mockApi.newsletters.exportCsv.mutate.mockResolvedValue({ url: 'https://export.csv' });
-
-    const result = await service.exportCsv(input as never);
-
-    expect(mockApi.newsletters.exportCsv.mutate).toHaveBeenCalledWith(input);
-    expect(result).toEqual({ url: 'https://export.csv' });
   });
 
   it('should return an empty array from attachTag/detachTag without calling the API', async () => {

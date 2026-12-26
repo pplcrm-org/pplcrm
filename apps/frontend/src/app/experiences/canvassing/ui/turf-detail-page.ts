@@ -54,6 +54,8 @@ import { JoinCodesService } from '../../volunteer-access/services/join-codes-ser
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
@@ -119,6 +121,8 @@ const MAX_PIN_LABEL = 99;
 @Component({
   selector: 'pc-turf-detail-page',
   imports: [
+    LoadingBlock,
+    ProgressBar,
     CanWriteDirective,
     PcDatePipe,
     Icon,
@@ -217,12 +221,6 @@ export class TurfDetailPage {
       ]);
     });
   }
-
-  protected readonly progressPct = computed<number>(() => {
-    const d = this.detail();
-    if (!d || d.door_count <= 0) return 0;
-    return Math.min(100, Math.round((d.attempted / d.door_count) * 100));
-  });
 
   /** Conversations per door attempted. The field report's rate counts results instead: a door can have several. */
   protected readonly contactRatePct = computed<number>(() => {

@@ -28,8 +28,13 @@
     [filtered]="anyFilterActive()"
     [totalSentence]="totalSentence()"
     [helpArticle]="helpDoor()"
-  ></pc-grid-header>
-  } @if (showToolbar()) { <pc-dg-toolbar /> } } @if (showNarrowTypeFilter()) {
+  >
+    @if (showToolbar()) { <pc-dg-toolbar /> }
+  </pc-grid-header>
+  } @else if (showToolbar()) {
+  <!-- The page has its own header: the toolbar stands on the right, as on every other table. -->
+  <div class="mb-3 flex sm:justify-end"><pc-dg-toolbar /></div>
+  } } @if (showNarrowTypeFilter()) {
   <!-- System views: segmented control with per-view counts (composes AND with filters) -->
   <div class="mb-2 flex flex-wrap items-center gap-2">
     <div class="join border border-base-300 rounded-lg">
@@ -48,8 +53,6 @@
       }
     </div>
   </div>
-  } @if (isLoading()) {
-  <progress class="progress h-1"></progress>
   } @if (showToolbar() && (allowFilter() || showTagFilter() || showIssueFilter() || showListFilter())) {
   <pc-dg-filter-chips />
   }
@@ -67,7 +70,7 @@
       (click)="selectAllMatching()"
       i18n="Datagrid|Button to select all matching rows@@datagrid.selection.selectAllMatching"
     >
-      Select all {{ totalCountAll() }} rows
+      Select all {{ formatCount(totalCountAll()) }} rows
     </button>
   </div>
   } @if (allSelected()) {
@@ -77,8 +80,8 @@
   <div class="alert alert-warning flex items-center gap-2 py-2 text-sm">
     <span
       i18n="Datagrid|Message indicating only the first window of matching rows is selected@@datagrid.selection.firstOfMatching"
-      >The first {{ allSelectedCount() }} of {{ allSelectedMatched() }} matching rows are selected. Narrow the filter to
-      act on the rest.</span
+      >The first {{ formatCount(allSelectedCount()) }} of {{ formatCount(allSelectedMatched()) }} matching rows are
+      selected. Narrow the filter to act on the rest.</span
     >
     <button
       type="button"
@@ -93,11 +96,12 @@
   <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
     @if (allSelectedCount() < allSelectedMatched()) {
     <span i18n="Datagrid|Message after some rows were unticked from a full selection@@datagrid.selection.someOfMatching"
-      >{{ allSelectedCount() }} of {{ allSelectedMatched() }} matching rows are selected.</span
+      >{{ formatCount(allSelectedCount()) }} of {{ formatCount(allSelectedMatched()) }} matching rows are
+      selected.</span
     >
     } @else {
     <span i18n="Datagrid|Message indicating all matching rows are selected@@datagrid.selection.allSelected"
-      >All {{ allSelectedCount() || totalCountAll() }} rows are selected.</span
+      >All {{ formatCount(allSelectedCount() || totalCountAll()) }} rows are selected.</span
     >
     }
     <button
@@ -112,8 +116,16 @@
   } } @if (hasSelectionState()) {
   <!-- Bulk action bar: appears on any selection (§2) -->
   <pc-dg-bulk-bar />
+  } @if (isLoading() && hasLoaded()) {
+  <!-- Takes no height, so the rows do not move. The first load has skeleton rows instead. -->
+  <div class="relative h-0">
+    <progress
+      class="progress progress-primary absolute inset-x-0 top-0 z-40 h-0.5 rounded-none"
+      aria-label="Loading"
+    ></progress>
+  </div>
   }
-  <!-- Refetch (filter/sort/page) dims the stale rows under the progress bar; first load has nothing to dim -->
+  <!-- Refetch (filter/sort/page) dims the stale rows under the thin line; first load has nothing to dim -->
   <div
     #scroller
     class="flex-1 overflow-auto border border-base-300 rounded relative rounded-xl transition-opacity duration-300"
@@ -163,6 +175,7 @@
               <button
                 type="button"
                 class="flex-grow cursor-pointer text-left [text-transform:inherit]"
+                [class.text-right!]="getColDefById(h.column.id)?.alignRight"
                 data-header-label
                 (click)="toggleHeaderSort(h, $event)"
               >
@@ -757,16 +770,17 @@
           }
         </select>
       </div>
-      @if (!showLoadError()) {
+      @if (hasLoaded() && !showLoadError()) {
       <div
         class="whitespace-nowrap tabular-nums"
         i18n="Datagrid|Pagination range text showing start, end, and total records count@@datagrid.pagination.range"
       >
-        <span class="font-normal">{{ displayStartIndex() }}</span>–<span class="font-normal"
-          >{{ displayEndIndex() }}</span
+        <span class="font-normal">{{ formatCount(displayStartIndex()) }}</span>–<span class="font-normal"
+          >{{ formatCount(displayEndIndex()) }}</span
         >
-        of <span class="font-normal">{{ totalCountAll() }}</span> · Page
-        <span class="font-normal">{{ pageIndex() + 1 }}</span> of <span class="font-normal">{{ totalPages() }}</span>
+        of <span class="font-normal">{{ formatCount(totalCountAll()) }}</span> · Page
+        <span class="font-normal">{{ formatCount(pageIndex() + 1) }}</span> of
+        <span class="font-normal">{{ formatCount(totalPages()) }}</span>
       </div>
       }
       <div class="join whitespace-nowrap">

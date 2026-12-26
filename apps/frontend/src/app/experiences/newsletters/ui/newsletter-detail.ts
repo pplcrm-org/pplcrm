@@ -33,6 +33,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { downloadCsv } from '../../../shared/csv-download';
 import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 const STATUS_TONE: Record<string, PcStatusType> = {
   archived: 'ghost',
@@ -110,7 +111,7 @@ interface CompareRow {
 
 @Component({
   selector: 'pc-newsletter-detail',
-  imports: [CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
+  imports: [ProgressBar, CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
   templateUrl: './newsletter-detail.html',
 })
 export class NewsletterDetailComponent {
@@ -186,6 +187,15 @@ export class NewsletterDetailComponent {
     const complete = email.status === 'sent' || (email.status === 'archived' && answered > 0);
     if (complete) return email.total_recipients;
     return Math.max(email.total_recipients - peopleLeftToMail(email), email.delivered_count);
+  });
+  /** How far a send has come. Only while it runs or is paused: after that the tiles give the result. */
+  protected readonly sendProgress = computed(() => {
+    const email = this.email();
+    if (!email || email.total_recipients <= 0) return null;
+    const unfinished = email.status === 'paused' || this.statusLabel(email.status) === STATUS_LABEL['sending'];
+    return unfinished
+      ? { sent: Math.min(this.sentCount(), email.total_recipients), total: email.total_recipients }
+      : null;
   });
   protected readonly nothingSent = computed(() => this.sentCount() === 0);
   /** Only a finished send can say that every address accepted it. */

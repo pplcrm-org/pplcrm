@@ -46,6 +46,9 @@
   </div>
 
   <ul class="flex-1 text-xs overflow-y-auto email-scrollbar">
+    @if (folders().length === 0 && loading()) {
+    <li class="px-3 py-2"><pc-loading-block label="Loading the folders" [count]="6" /></li>
+    }
     <!-- Virtual Folders (Filters) -->
     @for (folder of folders(); track folder.id) { @if (folder.is_virtual) {
     <li>

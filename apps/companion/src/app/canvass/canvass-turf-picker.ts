@@ -5,6 +5,7 @@ import { Icon } from '@icons/icon';
 
 import { CanvassStore } from './canvass-store';
 import { GeoPosition } from './geo-position';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /**
  * Pick which turf to walk.
@@ -19,7 +20,7 @@ import { GeoPosition } from './geo-position';
 @Component({
   selector: 'pc-canvass-turf-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [LoadingBlock, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-center gap-2">
@@ -37,7 +38,7 @@ import { GeoPosition } from './geo-position';
       </header>
 
       @if (loading()) {
-        <progress class="progress w-full"></progress>
+        <pc-loading-block label="Loading the turfs" />
       } @else if (choices(); as c) {
         @if (c.mine.length > 0) {
           <section class="flex flex-col gap-2">

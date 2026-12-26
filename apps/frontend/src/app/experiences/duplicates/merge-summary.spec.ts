@@ -80,11 +80,12 @@ describe('DuplicatePageShellComponent', () => {
     fixture.componentRef.setInput('totalGroups', 0);
   });
 
-  it('should show the scanning state while loading', () => {
+  it('does not say that there are no duplicates while it is still looking', () => {
     fixture.componentRef.setInput('isLoading', true);
+    fixture.componentRef.setInput('isEmpty', true);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Scanning database...');
+    expect(fixture.nativeElement.textContent).not.toContain('No duplicates waiting');
   });
 
   it('should show the "clean database" empty state and link back to the entity route', () => {
@@ -130,12 +131,15 @@ describe('DuplicatePageShellComponent', () => {
     expect(nextHandler).toHaveBeenCalledTimes(1);
   });
 
-  it('should disable the previous button on the first page and the next button on the last page', () => {
-    fixture.componentRef.setInput('currentPage', 1);
-    fixture.componentRef.setInput('totalPages', 1);
+  it.each([
+    [1, [true, false]],
+    [3, [false, true]],
+  ])('does not go past the first or the last page, on page %i of 3', (page, disabled) => {
+    fixture.componentRef.setInput('currentPage', page);
+    fixture.componentRef.setInput('totalPages', 3);
     fixture.detectChanges();
 
-    // Only one page: pagination bar should not render at all
-    expect(fixture.nativeElement.querySelector('.join')).toBeNull();
+    const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'));
+    expect(buttons.map((button) => button.disabled)).toEqual(disabled);
   });
 });

@@ -19,6 +19,7 @@ import { TokenService } from '../../../services/api/token-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DONATION_TABS } from './donation-tabs';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
 type StatementRun = Awaited<ReturnType<DonationReceiptsService['listStatementRuns']>>[number];
@@ -40,7 +41,7 @@ const RECEIPT_ROW_CAP = 200;
  */
 @Component({
   selector: 'pc-donation-receipts-page',
-  imports: [EmptyState, RouterLink, Icon, TabBar, Table, GridHeaderComponent],
+  imports: [ProgressBar, EmptyState, RouterLink, Icon, TabBar, Table, GridHeaderComponent],
   templateUrl: './donation-receipts-page.html',
 })
 export class DonationReceiptsPageComponent implements OnInit {

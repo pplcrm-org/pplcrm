@@ -98,7 +98,7 @@
   /* Button/input rounding — the app-wide "slight rounded edge". Pinned explicitly so the
      look survives DaisyUI default changes; per-button rounded-* utilities are forbidden
      (UX-GUIDELINES "Buttons"). */
-  --radius-field: 0.25rem;
+  --radius-field: 0.375rem;
 
   --tooltip-bg: #333333;
   --tooltip-color: #eeeeee;
@@ -178,7 +178,7 @@
   --color-scrim: rgb(0 0 0 / 0.55);
 
   /* Button/input rounding — keep identical to the light theme (UX-GUIDELINES "Buttons"). */
-  --radius-field: 0.25rem;
+  --radius-field: 0.375rem;
 
   /* Live-canvasser accent — lifted for dark so the dot doesn't sink into the page. */
   --color-live: #8b7ff7;
@@ -196,6 +196,17 @@
   /* Tooltips */
   --tooltip-bg: #0e1626;
   --tooltip-color: #e6edf7;
+}
+
+/* Tick boxes are square with slightly rounded corners, so they never look like radio buttons.
+   DaisyUI's own radius is half the width of the small size, which draws a circle. */
+.checkbox {
+  border-radius: 0.1875rem;
+}
+
+/* Loading placeholders: light enough that a page full of them does not look like content. */
+.skeleton {
+  background-color: color-mix(in srgb, var(--color-base-content) 8%, var(--color-base-100));
 }
 
 /* The one recipe for a surface that FLOATS OVER the page — toasts, the tour bubble,
@@ -217,4 +228,15 @@
   background-color: var(--color-overlay);
   border: 1px solid var(--color-overlay-line);
   box-shadow: var(--overlay-shadow);
+}
+
+/* A loading placeholder stays invisible for the first 300 ms, so a fast answer never shows it.
+   Same delay as createLoadingGate(). The reduced-motion guard of the CRM keeps the delay. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.pc-appear-late {
+  animation: appear 0.15s ease-out 0.3s both;
 }

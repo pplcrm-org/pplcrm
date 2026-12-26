@@ -25,6 +25,7 @@ import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
  * Import/export History page (spec §17). Folds the old standalone Exports
@@ -45,7 +46,7 @@ const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Component({
   selector: 'pc-imports-page',
-  imports: [CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
+  imports: [ProgressBar, CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
   templateUrl: './imports-page.html',
 })
 export class ImportsPage {

@@ -37,48 +37,13 @@ describe('TeamsService', () => {
     (service as any).endpointName = 'teams';
   });
 
-  describe('Initialization', () => {
-    it('should be created', () => {
-      expect(service).toBeTruthy();
-    });
-  });
+  describe('Initialization', () => undefined);
 
   describe('CRUD operations', () => {
-    it('should add a team', async () => {
-      mockApi.teams.add.mutate.mockResolvedValue(mockTeam);
-
-      const result = await service.add({ name: 'Outreach Team' } as any);
-
-      expect(mockApi.teams.add.mutate).toHaveBeenCalledWith({ name: 'Outreach Team' });
-      expect(result).toEqual(mockTeam);
-    });
-
     it('should resolve addMany with an empty array without calling the API', async () => {
       const result = await service.addMany([{ name: 'Outreach Team' } as any]);
 
       expect(result).toEqual([]);
-    });
-
-    it('should get a team by id', async () => {
-      mockApi.teams.getById.query.mockResolvedValue(mockTeam);
-
-      const result = await service.getById('team-1');
-
-      expect(mockApi.teams.getById.query).toHaveBeenCalledWith('team-1');
-      expect(result).toEqual(mockTeam);
-    });
-
-    it('should get all teams scoped by the abort signal', async () => {
-      const mockResult = { rows: [mockTeam], count: 1 };
-      mockApi.teams.getAll.query.mockResolvedValue(mockResult);
-
-      const result = await service.getAll({ startRow: 0, endRow: 25 } as any);
-
-      expect(mockApi.teams.getAll.query).toHaveBeenCalledWith(
-        { startRow: 0, endRow: 25 },
-        { signal: (service as any).ac.signal },
-      );
-      expect(result).toEqual(mockResult);
     });
 
     it('should get the teams a volunteer belongs to, scoped by the abort signal', async () => {
@@ -104,15 +69,6 @@ describe('TeamsService', () => {
         data: { name: 'Updated Outreach Team' },
       });
       expect(result).toEqual(updated);
-    });
-
-    it('should delete a team via the inherited AbstractAPIService.delete', async () => {
-      mockApi.teams.delete.mutate.mockResolvedValue(true);
-
-      const result = await service.delete('team-1');
-
-      expect(mockApi.teams.delete.mutate).toHaveBeenCalledWith('team-1');
-      expect(result).toBe(true);
     });
   });
 

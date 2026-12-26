@@ -10,10 +10,6 @@
   <!-- Tabs (the standard pill tab bar; route-linked) -->
   <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
 
-  @if (_loading.visible()) {
-  <progress class="progress w-full text-primary mb-6"></progress>
-  }
-
   <!-- Summary stats. Hidden after a failed load: zeros derived from nothing read are not facts. -->
   @if (!loadFailed() && !_loading.loaded()) {
   <!-- Pledges that have not arrived are not zero pledges: hold the place of the three tiles. -->

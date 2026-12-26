@@ -6,6 +6,7 @@ import { Icon } from '@icons/icon';
 import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface PasskeyRow {
   id: string;
@@ -19,7 +20,7 @@ interface PasskeyRow {
 
 @Component({
   selector: 'pc-passkey-settings',
-  imports: [Icon, PcDatePipe],
+  imports: [LoadingBlock, Icon, PcDatePipe],
   templateUrl: './passkey-settings.html',
 })
 export class PasskeySettingsComponent implements OnInit {
@@ -29,7 +30,8 @@ export class PasskeySettingsComponent implements OnInit {
   private readonly reauth = inject(ReauthService);
 
   private readonly _loading = createLoadingGate();
-  protected readonly loading = this._loading.visible;
+  /** The list has been read once. Before that an empty list means nothing. */
+  protected readonly loaded = this._loading.loaded;
   protected readonly adding = signal(false);
   protected readonly passkeys = signal<PasskeyRow[]>([]);
 

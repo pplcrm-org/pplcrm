@@ -9,13 +9,14 @@ import { mailboxCampaign } from '../mailbox-campaign';
 import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
 import { mailboxReturnAddress } from '../mailbox-return-address';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
 const MAX_POLL_FAILURES = 3;
 
 @Component({
   selector: 'pc-ms-sync-settings',
-  imports: [Icon],
+  imports: [LoadingBlock, Icon],
   templateUrl: './ms-sync-settings.html',
 })
 export class MsSyncSettings extends TRPCService<unknown> implements OnInit {

@@ -59,10 +59,6 @@ describe('NewPasswordPage', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should extract code from URL on init', async () => {
     await component.ngOnInit();
     expect(component['code']).toBe('mock-reset-code');
