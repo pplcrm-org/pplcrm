@@ -155,8 +155,13 @@ async function openPage(event) {
   return (await caches.match(PAGE_KEY)) ?? first ?? network;
 }
 
+/**
+ * `ignoreVary`: a file is the same for whoever asks. A server or proxy that adds `Vary: Origin` would
+ * otherwise hide the stored scripts and fonts, because the browser asks for those with other headers
+ * than this worker stored them with, and the app would open as a blank page.
+ */
 async function openFile(request) {
-  const stored = await caches.match(request);
+  const stored = await caches.match(request, { ignoreVary: true });
   if (stored) return stored;
   const response = await fetch(request);
   if (isRealFile(response)) {
