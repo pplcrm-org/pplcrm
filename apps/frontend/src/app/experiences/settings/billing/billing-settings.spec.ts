@@ -158,10 +158,10 @@ describe('BillingSettingsComponent', () => {
       expect(message).not.toContain('automation');
     });
 
-    it('names published forms as losing submissions, not merely "disabled"', async () => {
+    it('names published forms as losing responses, not merely "disabled"', async () => {
       const message = await warn({ publishedForms: 1 });
 
-      expect(message).toContain('1 published form will stop accepting submissions');
+      expect(message).toContain('1 published form will stop accepting responses');
       expect(message).toContain('sees an error');
     });
 
@@ -248,7 +248,7 @@ describe('BillingSettingsComponent', () => {
           confirmText: 'Move to Free',
           cancelText: 'Stay on my plan',
           emphasizeCancel: true,
-          message: expect.stringContaining('2 published forms will stop accepting submissions'),
+          message: expect.stringContaining('2 published forms will stop accepting responses'),
         }),
       );
     });

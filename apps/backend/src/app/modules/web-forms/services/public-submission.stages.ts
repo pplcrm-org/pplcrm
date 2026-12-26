@@ -153,15 +153,15 @@ export function assertRequiredFieldsPresent(
   // Validate user-configured required fields for standard forms
   if (formType !== 'donation' && formType !== 'recurring_donation') {
     const fieldLabels: Record<string, string> = {
-      first_name: 'First Name',
-      last_name: 'Last Name',
+      first_name: 'First name',
+      last_name: 'Last name',
       full_name: 'Full name',
       mobile: 'Mobile / Phone',
       notes: 'Notes / Message',
-      street1: 'Street Address',
+      street1: 'Street address',
       city: 'City',
-      state: 'State / Province',
-      zip: 'Zip / Postal Code',
+      state: 'State / province',
+      zip: 'Zip / postal code',
       country: 'Country',
     };
 

@@ -3,7 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
-import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { vi, describe, afterEach, beforeEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { FormField } from '../../../../../../../libs/common/src';
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -115,6 +115,87 @@ describe('FormsPageComponent — field reorder', () => {
     fixture.componentRef.setInput('show', undefined);
     fixture.detectChanges();
     expect(String((fixture.nativeElement as HTMLElement).textContent)).toContain('June signup');
+  });
+
+  it('shows every answer under its question, and says when there are none', () => {
+    const c = component as any;
+    seed([
+      field('email'),
+      field('availability', { label: 'When can you help?', type: 'checks' }),
+      field('yard_sign', { label: 'I’d like a yard sign', type: 'checkbox' }),
+    ]);
+    c.submissions.set([
+      { id: '1', answers: { email: 'a@b.ca', old_question: 'Red', yard_sign: 'yes', availability: ['Mon', 'Tue'] } },
+      { id: '2', answers: { email: 'c@d.ca', full_name: 'Jo Lee', availability: '' } },
+    ]);
+
+    const [first, second] = c.responseRows();
+    expect(first.answers).toEqual([
+      { question: 'When can you help?', text: 'Mon, Tue' },
+      { question: 'I’d like a yard sign', text: 'Yes' },
+      { question: 'Old question', text: 'Red' },
+    ]);
+    expect(second.answers).toEqual([]);
+  });
+
+  describe('on a narrow screen', () => {
+    let widen: (event: { matches: boolean }) => void;
+    const navigate = () => TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
+    const text = () => String((fixture.nativeElement as HTMLElement).textContent);
+    const buttons = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+
+    beforeEach(async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: false,
+          addEventListener: (_type: string, listener: typeof widen) => (widen = listener),
+          removeEventListener: vi.fn(),
+        }),
+      );
+      mockFormsSvc.listForms.mockResolvedValue([
+        formDetail([]),
+        { ...formDetail([]), id: 'form-2', name: 'Issues survey' },
+      ]);
+      // The page made for the other tests has the wide layout.
+      fixture.destroy();
+      fixture = TestBed.createComponent(FormsPageComponent);
+      fixture.detectChanges();
+      await vi.waitFor(() => expect((fixture.componentInstance as any).forms()).toHaveLength(2));
+      fixture.detectChanges();
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows the list first, and one form alone once it is tapped', () => {
+      expect(navigate()).not.toHaveBeenCalled();
+      expect(text()).toContain('Issues survey');
+      expect(text()).not.toContain('Public link');
+
+      buttons()
+        .find((button) => button.textContent?.includes('Issues survey'))
+        ?.click();
+      expect(navigate()).toHaveBeenCalledWith(['/forms', 'form-2'], { replaceUrl: false });
+
+      fixture.componentRef.setInput('formId', 'form-2');
+      fixture.detectChanges();
+      expect(text()).toContain('Public link');
+      expect(text()).not.toContain('June signup');
+
+      // Back at the list, the same form can be opened again.
+      fixture.componentRef.setInput('formId', undefined);
+      fixture.detectChanges();
+      navigate().mockClear();
+      buttons()
+        .find((button) => button.textContent?.includes('Issues survey'))
+        ?.click();
+      expect(navigate()).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the first form once the window has room for it', async () => {
+      widen({ matches: true });
+      await vi.waitFor(() => expect(navigate()).toHaveBeenCalledWith(['/forms', 'form-1'], { replaceUrl: true }));
+    });
   });
 
   it('moves a field and queues the reordered array to persist', async () => {

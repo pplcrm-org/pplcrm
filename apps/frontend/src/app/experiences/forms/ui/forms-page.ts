@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   OnDestroy,
   OnInit,
   computed,
@@ -17,6 +18,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { type NavigationExtras, Router, RouterLink } from '@angular/router';
 import {
   FORM_TEMPLATES,
+  FormField,
   FormType,
   MAX_PAGE_SIZE,
   UpdateFormObj,
@@ -55,6 +57,7 @@ import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
 import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Stepper } from '@uxcommon/components/stepper/stepper';
 
 interface TemplateCard {
@@ -175,6 +178,18 @@ function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDet
 /** `/forms?show=donation-pages` lists the donation pages only. */
 const SHOW_DONATION_PAGES = 'donation-pages';
 
+/** From this width (Tailwind's `lg`) the list and the selected form are side by side. */
+const SIDE_BY_SIDE = '(min-width: 64rem)';
+
+/** The person's name and email are not repeated among the answers: the first column names the person. */
+const PERSON_ANSWERS = new Set(['email', 'full_name', 'first_name', 'last_name']);
+
+/** One question of a form with what a person answered. */
+interface Answer {
+  question: string;
+  text: string;
+}
+
 const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instead.';
 
 @Component({
@@ -213,6 +228,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private readonly alerts = inject(AlertService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
+  private readonly sentenceLabel = new SentenceLabelPipe();
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
@@ -310,10 +326,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       const pages = `${total} ${total === 1 ? 'donation page' : 'donation pages'}`;
       return archived > 0 ? `${pages} · ${archived} archived` : pages;
     }
-    const parts = [
-      `${total} ${total === 1 ? 'form' : 'forms'}`,
-      `${subs} ${subs === 1 ? 'submission' : 'submissions'}`,
-    ];
+    const parts = [`${total} ${total === 1 ? 'form' : 'forms'}`, `${subs} ${subs === 1 ? 'response' : 'responses'}`];
     if (archived > 0) parts.push(`${archived} archived`);
     return parts.join(' · ');
   });
@@ -353,7 +366,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   public readonly formId = input<string>();
   public readonly formMode = input<string>();
 
+  /**
+   * True when the list and a form fit side by side. A narrow screen shows one of them: the list at
+   * `/forms`, and a form at its own address.
+   */
+  protected readonly sideBySide = signal(true);
+  protected readonly showsList = computed(() => this.sideBySide() || !this.formId());
+  protected readonly showsForm = computed(() => this.sideBySide() || !!this.formId());
+
   constructor() {
+    this.followScreenWidth();
+
     effect(() => {
       const id = this.formId() ?? null;
       const mode = this.formMode() ?? null;
@@ -362,7 +385,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
     // A page kept in memory can still have a sign-up form open when the address asks for donation pages.
     effect(() => {
-      if (!this.donationPagesOnly() || !this.loaded() || this.mode() !== 'browse') return;
+      if (!this.donationPagesOnly() || !this.loaded() || this.mode() !== 'browse' || !this.showsForm()) return;
       const open = this.selected();
       if (open && this.isDonationForm(open)) return;
       const first = this.listedForms()[0]?.id ?? null;
@@ -384,7 +407,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       if (this.mode() === 'create') {
         crumbs.push({ label: 'New form' });
       } else {
-        const form = this.selected();
+        // Read on every screen, so this runs again after /forms is replaced by the first form's address.
+        const address = this.formId();
+        const form = this.sideBySide() || address ? this.selected() : null;
         if (form) {
           crumbs.push(this.mode() === 'edit' ? { label: form.name, route: ['/forms', form.id] } : { label: form.name });
         }
@@ -392,6 +417,22 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       }
       this.breadcrumbs.setCrumbs(crumbs);
     });
+  }
+
+  private followScreenWidth(): void {
+    // Not available in the test environment, which keeps the wide layout.
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(SIDE_BY_SIDE);
+    this.sideBySide.set(query.matches);
+    const changed = (event: MediaQueryListEvent): void => {
+      this.sideBySide.set(event.matches);
+      // A window that was made wider has room for a form next to the list.
+      if (event.matches && this.loaded() && this.router.url.startsWith('/forms')) {
+        void this.reconcileUrlWithLoadedForms(this.forms());
+      }
+    };
+    query.addEventListener('change', changed);
+    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', changed));
   }
 
   /** Fold the route's params into page state. Never navigates — that would loop. */
@@ -471,6 +512,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
    * - bare `/forms` with forms to show → `/forms/<first>`, so the URL names what's on screen
    * - `/forms/<gone>` → the first form, said out loud rather than a blank pane
    *
+   * A narrow screen shows the list at `/forms`, so there the first stays and the second goes to `/forms`.
+   *
    * Always `replaceUrl`, because neither of these is a place the user asked to be and
    * neither belongs in their back history.
    */
@@ -480,7 +523,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const first = this.donationPagesOnly() ? rows.find((row) => this.isDonationForm(row)) : rows[0];
 
     if (!routeId) {
-      if (!first) return;
+      if (!first || !this.sideBySide()) return;
       this.selectedId.set(first.id);
       await this.router.navigate(this.formUrl(first.id), { replaceUrl: true, ...this.keepNarrowed() });
       return;
@@ -488,8 +531,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
     if (rows.some((f) => f.id === routeId)) return;
 
-    this.selectedId.set(first?.id ?? null);
-    await this.router.navigate(this.formUrl(first?.id ?? null), { replaceUrl: true, ...this.keepNarrowed() });
+    const next = this.sideBySide() ? (first?.id ?? null) : null;
+    this.selectedId.set(next);
+    await this.router.navigate(this.formUrl(next), { replaceUrl: true, ...this.keepNarrowed() });
     this.alerts.showInfo(await this.whyNotShown(routeId));
   }
 
@@ -534,7 +578,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     // Every form — donation forms included — previews in the same pane. Donation forms keep their
     // Stripe-backed editor (/donation-pages/:id/edit) and /d/:slug public page; the pane shows a
     // read-only preview and hands off to that editor via `openDonationEditor()`.
-    if (this.selectedId() === id && this.mode() === 'browse') return;
+    if (this.selectedId() === id && this.mode() === 'browse' && this.showsForm()) return;
     // Flush before navigating, not after: the queued edit belongs to the form being
     // left, and waiting for the navigation to land would leave it in flight if the
     // navigation is blocked. `flushPatch` targets the captured id either way.
@@ -638,7 +682,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected cancelNewForm(): void {
-    void this.router.navigate(this.formUrl(this.selectedId()));
+    void this.router.navigate(this.formUrl(this.sideBySide() ? this.selectedId() : null));
   }
 
   protected selectTemplate(type: FormType): void {
@@ -920,7 +964,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     try {
       await this.formsSvc.deleteDraft(form.id);
       this.forms.update((list) => list.filter((f) => f.id !== form.id));
-      const next = this.forms()[0]?.id ?? null;
+      const next = this.sideBySide() ? (this.forms()[0]?.id ?? null) : null;
       this.selectedId.set(next);
       // Replace: the deleted form's URL must not stay in history as a dead link.
       await this.router.navigate(this.formUrl(next), { replaceUrl: true });
@@ -1112,15 +1156,29 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  protected answerSummary(row: FormSubmissionRow): string {
-    const skip = new Set(['email', 'full_name', 'first_name', 'last_name']);
-    const parts: string[] = [];
-    for (const [key, value] of Object.entries(row.answers)) {
-      if (skip.has(key) || value == null || value === '') continue;
-      parts.push(Array.isArray(value) ? value.join(' · ') : String(value));
-      if (parts.length >= 2) break;
+  /** The responses with each answer under the question it belongs to, in the order the form asks them. */
+  protected readonly responseRows = computed(() => {
+    const fields = this.selected()?.fields ?? [];
+    return this.submissions().map((row) => ({ row, answers: this.answersOf(row, fields) }));
+  });
+
+  private answersOf(row: FormSubmissionRow, fields: FormField[]): Answer[] {
+    const asked = fields.map((field) => field.key);
+    // An answer can belong to a question the form no longer has. It comes after the others.
+    const keys = [...asked, ...Object.keys(row.answers).filter((key) => !asked.includes(key))];
+    const answers: Answer[] = [];
+    for (const key of keys) {
+      const value = row.answers[key];
+      if (PERSON_ANSWERS.has(key) || value == null || value === '') continue;
+      const field = fields.find((f) => f.key === key);
+      const text = Array.isArray(value) ? value.join(', ') : String(value);
+      if (!text) continue;
+      answers.push({
+        question: field?.label ?? this.sentenceLabel.transform(key),
+        text: field?.type === 'checkbox' && text === 'yes' ? 'Yes' : text,
+      });
     }
-    return parts.join(' · ');
+    return answers;
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────

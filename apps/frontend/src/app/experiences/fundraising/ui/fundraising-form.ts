@@ -19,7 +19,11 @@ import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { Icon } from '@icons/icon';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { Card as PcCard } from '@uxcommon/components/card/card';
+import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { RowActions } from '@uxcommon/components/row-actions/row-actions';
+import { CanWriteDirective } from '@uxcommon/write-access';
+import { DonationFormRenderComponent, type DonationPagePreview } from '@experiences/forms/ui/donation-render';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { environment } from '../../../../environments/environment';
 import { donationPageUrl } from '../../../shared/public-pages';
@@ -43,7 +47,19 @@ type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
 
 @Component({
   selector: 'pc-fundraising-form',
-  imports: [LoadingBlock, FormField, RouterModule, Tags, TagItem, Icon, FormActions, PcCard],
+  imports: [
+    LoadingBlock,
+    FormField,
+    RouterModule,
+    Tags,
+    TagItem,
+    Icon,
+    FormActions,
+    ModalShell,
+    RowActions,
+    CanWriteDirective,
+    DonationFormRenderComponent,
+  ],
   templateUrl: './fundraising-form.html',
 })
 export class FundraisingFormComponent implements OnInit {
@@ -57,14 +73,18 @@ export class FundraisingFormComponent implements OnInit {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly settings = inject(SettingsService);
+
+  /** Named in the preview of an archived page. The real name replaces the default once the settings are read. */
+  protected readonly orgName = signal('Your organization');
 
   /**
    * The currency the charge is actually made in. The snippet and the preview used to say "$ CAD"
    * whatever the workspace was set to, so a donor in a non-Canadian workspace typed an amount under
    * a label naming a currency they would not be billed in.
    */
-  protected readonly amountLabel = computed(() => `Donation Amount (${this.money.currency()})`);
-  protected readonly monthlyAmountLabel = computed(() => `Monthly Pledge Amount (${this.money.currency()})`);
+  protected readonly amountLabel = computed(() => `Donation amount (${this.money.currency()})`);
+  protected readonly monthlyAmountLabel = computed(() => `Monthly amount (${this.money.currency()})`);
 
   /** What the donation page accepts, for example "between $5.00 and $10,000.00 CAD". */
   protected readonly limitsLabel = computed(() => onlineDonationLimitsLabel(this.money.currency()));
@@ -141,6 +161,12 @@ export class FundraisingFormComponent implements OnInit {
 
   protected readonly isRecurring = computed(() => this.payload().form_type === 'recurring_donation');
 
+  /** The page as donors will see it, with the edits that are not saved yet. */
+  protected readonly preview = computed<DonationPagePreview>(() => {
+    const { name, description, form_type } = this.payload();
+    return { name: name || 'Untitled donation page', description, form_type };
+  });
+
   protected readonly embedSnippet = computed(() => {
     const slug = this.formSlug();
     if (!slug) return '';
@@ -166,29 +192,29 @@ export class FundraisingFormComponent implements OnInit {
       '\n',
     );
 
-    const submitLabel = recurring ? 'Start Monthly Pledge' : 'Donate Now';
+    const submitLabel = recurring ? 'Give monthly' : 'Donate';
 
     return `<!-- pplCRM Embeddable Donation Form -->
 <form action="${apiOrigin}/api/forms/submit/${slug}?t=${encodeURIComponent(tenantSlug)}" method="POST" style="max-width: 400px; font-family: sans-serif;">
   <input type="text" name="_hp" style="display:none !important" tabindex="-1" autocomplete="off" />
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">First Name *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">First name *</label>
     <input type="text" name="first_name" placeholder="John" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Last Name *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Last name *</label>
     <input type="text" name="last_name" placeholder="Doe" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Email Address *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Email address *</label>
     <input type="email" name="email" placeholder="you@example.com" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Street Address *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Street address *</label>
     <input type="text" name="street1" placeholder="E.g. 123 Main St" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
 
@@ -198,19 +224,19 @@ export class FundraisingFormComponent implements OnInit {
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Country of Residence *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Country of residence *</label>
     <select name="country" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
 ${countries}
     </select>
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">State / Province *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">State / province *</label>
     <input type="text" name="state" placeholder="E.g. ON or NY" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
 
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Zip / Postal Code *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Zip / postal code *</label>
     <input type="text" name="zip" placeholder="E.g. M5V 2T6" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>${amountField}
 
@@ -236,6 +262,17 @@ ${countries}
       void this.loadLists();
     }
     void this.loadResidencyContext();
+    void this.loadOrgName();
+  }
+
+  private async loadOrgName(): Promise<void> {
+    try {
+      await this.settings.load();
+      const name = this.settings.getValue<string>('organization.name', '');
+      if (name) this.orgName.set(name);
+    } catch {
+      // The preview keeps its default name.
+    }
   }
 
   private async loadResidencyContext(): Promise<void> {
@@ -278,7 +315,7 @@ ${countries}
     const code = this.embedSnippet();
     if (!code) return;
     navigator.clipboard.writeText(code).then(
-      () => this.alertSvc.showSuccess('Donation page snippet copied to clipboard!'),
+      () => this.alertSvc.showSuccess('Donation page code copied to your clipboard.'),
       () => this.alertSvc.showError('We couldn’t copy the code. Select it and copy it manually.'),
     );
   }
@@ -287,7 +324,7 @@ ${countries}
     const url = this.formUrl();
     if (!url) return;
     navigator.clipboard.writeText(url).then(
-      () => this.alertSvc.showSuccess('Donation page URL copied!'),
+      () => this.alertSvc.showSuccess('Public link copied to your clipboard.'),
       () => this.alertSvc.showError('We couldn’t copy the page address. Try again.'),
     );
   }
