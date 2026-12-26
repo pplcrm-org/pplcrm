@@ -224,6 +224,35 @@ describe('RecordDonationDialog', () => {
   });
 
   // UX-06, UX-07
+  it('sends the address and the date typed in the fields, but no date after today', async () => {
+    const type = (id: string, value: string, event = 'input'): void => {
+      const field = fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement | HTMLSelectElement;
+      field.value = value;
+      field.dispatchEvent(new Event(event));
+    };
+    component['selectDonor'](donor);
+    component['amount'].set(50);
+    type('rd-street', '5 Rue Haute');
+    type('rd-city', 'Lille');
+    type('rd-province', 'HDF');
+    type('rd-postal', '59000');
+    type('rd-country', 'FR', 'change');
+    type('rd-gift-date', '2999-01-01');
+    await component['submit']();
+    expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();
+
+    type('rd-gift-date', '2025-12-31');
+    await component['submit']();
+    expect(mockDonationsSvc.recordDonation.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          gift_date: '2025-12-31',
+          address: { street: '5 Rue Haute', apt: null, city: 'Lille', state: 'HDF', zip: '59000', country: 'FR' },
+        }),
+      ],
+    ]);
+  });
+
   describe('opened for a known donor, new donors and several gifts in a row', () => {
     const jane = {
       ...donor,
