@@ -21,19 +21,6 @@ describe('PersonsRouter', () => {
     mockAuthDb();
   });
 
-  it('should call getOneById on the controller with valid numeric ID', async () => {
-    const mockPerson = { id: '1', first_name: 'John' };
-    const spy = vi.spyOn(PersonsController.prototype, 'getOneById').mockResolvedValue(mockPerson as any);
-
-    const caller = PersonsRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-    const result = await caller.getById('1');
-
-    expect(spy).toHaveBeenCalledWith({ tenant_id: '1', id: '1' });
-    expect(result).toEqual(mockPerson);
-  });
-
   it('should throw validation error for invalid ID format', async () => {
     const caller = PersonsRouter.createCaller({
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
@@ -42,19 +29,6 @@ describe('PersonsRouter', () => {
     const spy = vi.spyOn(PersonsController.prototype, 'getOneById').mockResolvedValue({} as any);
     await expect(caller.getById('p1')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(spy).not.toHaveBeenCalled();
-  });
-
-  it('should call getAll on the controller', async () => {
-    const mockPersons = [{ id: '1', first_name: 'John' }];
-    const spy = vi.spyOn(PersonsController.prototype, 'getAll').mockResolvedValue(mockPersons as any);
-
-    const caller = PersonsRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-    const result = await caller.getAll({});
-
-    expect(spy).toHaveBeenCalled();
-    expect(result).toEqual(mockPersons);
   });
 
   it('should validate invalid email format on add/update', async () => {

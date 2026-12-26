@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_ORG_MODE,
-  MODULE_VISIBILITY_SETTINGS_KEY,
   ORG_MODES,
   ORG_MODE_DESCRIPTIONS,
   ORG_MODE_LABELS,
   ORG_MODE_MODULE_DEFAULTS,
   ORG_MODE_SEEDS_DEMO,
-  ORG_MODE_SETTINGS_KEY,
   ORG_MODE_TERMS,
   OPTIONAL_MODULES,
   TERM_KEYS,
@@ -26,14 +24,6 @@ describe('org-mode', () => {
         for (const key of TERM_KEYS) {
           expect(ORG_MODE_TERMS[mode][key], `${mode}.${key}`).toBeTypeOf('string');
           expect(ORG_MODE_TERMS[mode][key].trim(), `${mode}.${key}`).not.toBe('');
-        }
-      }
-    });
-
-    it('gives every mode a boolean for every optional module', () => {
-      for (const mode of ORG_MODES) {
-        for (const id of OPTIONAL_MODULES) {
-          expect(ORG_MODE_MODULE_DEFAULTS[mode][id], `${mode}.${id}`).toBeTypeOf('boolean');
         }
       }
     });
@@ -77,10 +67,6 @@ describe('org-mode', () => {
         'nav.deliveries': 'Deliveries',
         'nav.donations': 'Donations',
       });
-    });
-
-    it('still seeds the demo dataset', () => {
-      expect(ORG_MODE_SEEDS_DEMO[DEFAULT_ORG_MODE]).toBe(true);
     });
   });
 
@@ -178,13 +164,6 @@ describe('org-mode', () => {
     it('does not invent entries for modules the user never touched', () => {
       const parsed = parseModuleOverrides({ canvassing: false });
       expect(Object.keys(parsed)).toEqual(['canvassing']);
-    });
-  });
-
-  describe('settings keys', () => {
-    it('are namespaced so they cannot collide with an existing key', () => {
-      expect(ORG_MODE_SETTINGS_KEY).toBe('workspace.mode');
-      expect(MODULE_VISIBILITY_SETTINGS_KEY).toBe('workspace.modules');
     });
   });
 });

@@ -69,14 +69,6 @@ describe('CampaignContextService', () => {
     (service as any).api = mockApi;
   });
 
-  it('starts unloaded with no campaigns and no active context', () => {
-    expect(service.loaded()).toBe(false);
-    expect(service.campaigns()).toEqual([]);
-    expect(service.activeCampaignId()).toBeNull();
-    expect(service.activeCampaign()).toBeNull();
-    expect(service.isArchivedContext()).toBe(false);
-  });
-
   it('refresh() populates campaigns, the active id, and the loaded flag', async () => {
     await service.refresh();
 

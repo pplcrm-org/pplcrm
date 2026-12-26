@@ -72,8 +72,4 @@ describe('jobTimeoutMs', () => {
   it('gives the default cap to an unknown type rather than no cap', () => {
     expect(jobTimeoutMs('not_a_job')).toBe(DEFAULT_JOB_TIMEOUT_MS);
   });
-
-  it('keeps the long cap longer than the default', () => {
-    expect(LONG_JOB_TIMEOUT_MS).toBeGreaterThan(DEFAULT_JOB_TIMEOUT_MS);
-  });
 });

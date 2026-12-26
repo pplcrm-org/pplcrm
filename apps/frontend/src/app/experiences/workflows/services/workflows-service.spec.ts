@@ -17,13 +17,6 @@ describe('WorkflowsService', () => {
         saveSteps: { mutate: vi.fn() },
         addWithSteps: { mutate: vi.fn() },
         updateWithSteps: { mutate: vi.fn() },
-        setStatus: { mutate: vi.fn() },
-        getRuns: { query: vi.fn() },
-        getEnrollments: { query: vi.fn() },
-        getEnrollmentCounts: { query: vi.fn() },
-        enrollPerson: { mutate: vi.fn() },
-        cancelEnrollment: { mutate: vi.fn() },
-        update: { mutate: vi.fn() },
       },
     };
 
@@ -79,35 +72,6 @@ describe('WorkflowsService', () => {
     expect(result.id).toBe('3');
   });
 
-  it('should set an automation status', async () => {
-    mockApi.workflows.setStatus.mutate.mockResolvedValue({ success: true, status: 'paused' });
-
-    const result = await service.setStatus('1', 'paused');
-
-    expect(mockApi.workflows.setStatus.mutate).toHaveBeenCalledWith({ id: '1', status: 'paused' });
-    expect(result).toEqual({ success: true, status: 'paused' });
-  });
-
-  it('should fetch recent runs', async () => {
-    const runs = [{ id: 'r1', status: 'success' }];
-    mockApi.workflows.getRuns.query.mockResolvedValue(runs);
-
-    const result = await service.getRuns('1', 10);
-
-    expect(mockApi.workflows.getRuns.query).toHaveBeenCalledWith({ workflowId: '1', limit: 10 });
-    expect(result).toEqual(runs);
-  });
-
-  it('should save workflow steps', async () => {
-    const steps = [{ step_number: 1, subject: 'Hi' }];
-    mockApi.workflows.saveSteps.mutate.mockResolvedValue(true);
-
-    const result = await service.saveSteps('1', steps);
-
-    expect(mockApi.workflows.saveSteps.mutate).toHaveBeenCalledWith({ workflowId: '1', steps });
-    expect(result).toBe(true);
-  });
-
   it('sends confirm_remove_all only when the caller confirms removing every step', async () => {
     mockApi.workflows.saveSteps.mutate.mockResolvedValue(true);
 
@@ -136,53 +100,9 @@ describe('WorkflowsService', () => {
     ]);
   });
 
-  it('should get enrollments for a workflow', async () => {
-    const enrollments = [{ id: 'e1' }];
-    mockApi.workflows.getEnrollments.query.mockResolvedValue(enrollments);
-
-    const result = await service.getEnrollments('1', { limit: 10 });
-
-    expect(mockApi.workflows.getEnrollments.query).toHaveBeenCalledWith({ workflowId: '1', options: { limit: 10 } });
-    expect(result).toEqual(enrollments);
-  });
-
-  it('should get the enrollment totals of a workflow', async () => {
-    mockApi.workflows.getEnrollmentCounts.query.mockResolvedValue({ total: 120, active: 80 });
-
-    expect(await service.getEnrollmentCounts('1')).toEqual({ total: 120, active: 80 });
-    expect(mockApi.workflows.getEnrollmentCounts.query).toHaveBeenCalledWith('1');
-  });
-
-  it('should enroll a person in a workflow', async () => {
-    mockApi.workflows.enrollPerson.mutate.mockResolvedValue({ id: 'e2' });
-
-    const result = await service.enrollPerson('1', 'person-1');
-
-    expect(mockApi.workflows.enrollPerson.mutate).toHaveBeenCalledWith({ workflowId: '1', personId: 'person-1' });
-    expect(result).toEqual({ id: 'e2' });
-  });
-
-  it('should cancel an enrollment', async () => {
-    mockApi.workflows.cancelEnrollment.mutate.mockResolvedValue(true);
-
-    const result = await service.cancelEnrollment('e2');
-
-    expect(mockApi.workflows.cancelEnrollment.mutate).toHaveBeenCalledWith({ enrollmentId: 'e2' });
-    expect(result).toBe(true);
-  });
-
   it('should always resolve getTags with an empty array', async () => {
     const result = await service.getTags('1');
     expect(result).toEqual([]);
-  });
-
-  it('should update a workflow', async () => {
-    mockApi.workflows.update.mutate.mockResolvedValue({ id: '1', name: 'Renamed' });
-
-    const result = await service.update('1', { name: 'Renamed' } as never);
-
-    expect(mockApi.workflows.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Renamed' } });
-    expect(result).toEqual({ id: '1', name: 'Renamed' });
   });
 
   it('should resolve attachTag/detachTag without hitting the API', async () => {

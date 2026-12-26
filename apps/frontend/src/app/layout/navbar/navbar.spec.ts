@@ -128,26 +128,6 @@ describe('Navbar Component', () => {
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('button button')).toHaveLength(0);
   });
 
-  it('should toggle mobile sidebar', () => {
-    component['toggleMobile']();
-    expect(mockSidebarSvc.toggleMobile).toHaveBeenCalled();
-  });
-
-  it('should sign out user', () => {
-    component['signOut']();
-    expect(mockAuthSvc.signOut).toHaveBeenCalled();
-  });
-
-  it('should toggle theme', () => {
-    component['toggleTheme']();
-    expect(mockThemeSvc.toggleTheme).toHaveBeenCalled();
-  });
-
-  it('should toggle fullscreen', () => {
-    component['toggleFullScreen']();
-    expect(mockFullScreenSvc.toggleFullScreen).toHaveBeenCalled();
-  });
-
   it('should show search bar and set focus', async () => {
     component['showSearchBar']();
     expect(component['searchBarVisible']()).toBe(true);

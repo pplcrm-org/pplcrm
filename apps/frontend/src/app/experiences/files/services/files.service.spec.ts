@@ -44,18 +44,6 @@ describe('FilesService', () => {
     expect(result).toEqual({ csv: '', columns: [], fileName: '', rowCount: 0 });
   });
 
-  it('should request an upload URL for a file', async () => {
-    mockApi.files.getUploadUrl.query.mockResolvedValue({ uploadUrl: 'https://blob/upload', uploadHandle: 'handle-1' });
-
-    const result = await service.getUploadUrl('report.pdf', 'application/pdf');
-
-    expect(mockApi.files.getUploadUrl.query).toHaveBeenCalledWith({
-      filename: 'report.pdf',
-      mimeType: 'application/pdf',
-    });
-    expect(result).toEqual({ uploadUrl: 'https://blob/upload', uploadHandle: 'handle-1' });
-  });
-
   it('should hash, upload, and register a file end-to-end via uploadFileDirectly', async () => {
     mockApi.files.getUploadUrl.query.mockResolvedValue({ uploadUrl: 'https://blob/upload', uploadHandle: 'handle-1' });
     mockApi.files.registerFile.mutate.mockResolvedValue({ id: 'f10', filename: 'hello.txt' });

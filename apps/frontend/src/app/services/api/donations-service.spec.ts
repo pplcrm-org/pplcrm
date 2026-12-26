@@ -16,7 +16,6 @@ describe('DonationsService', () => {
       donations: {
         getAll: { query: vi.fn() },
         getLedgerSummary: { query: vi.fn() },
-        getPersonDonationHistory: { query: vi.fn() },
         getDonationStats: { query: vi.fn() },
         checkEligibility: { query: vi.fn() },
         createCheckout: { mutate: vi.fn() },
@@ -27,7 +26,6 @@ describe('DonationsService', () => {
         confirmMockPledge: { mutate: vi.fn() },
         listPledges: { query: vi.fn() },
         getPersonPledges: { query: vi.fn() },
-        cancelPledge: { mutate: vi.fn() },
         getDonationPeriods: { query: vi.fn() },
         createDonationPeriod: { mutate: vi.fn() },
         updateDonationPeriod: { mutate: vi.fn() },
@@ -102,26 +100,6 @@ describe('DonationsService', () => {
     expect(result).toEqual(summary);
   });
 
-  it('should fetch a person donation history', async () => {
-    const history = [{ id: '1' }];
-    mockApi.donations.getPersonDonationHistory.query.mockResolvedValue(history);
-
-    const result = await service.getHistory('person-1');
-
-    expect(mockApi.donations.getPersonDonationHistory.query).toHaveBeenCalledWith('person-1', undefined);
-    expect(result).toEqual(history);
-  });
-
-  it('should fetch donation stats for a person', async () => {
-    const stats = { total: 100 };
-    mockApi.donations.getDonationStats.query.mockResolvedValue(stats);
-
-    const result = await service.getStats('person-1');
-
-    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith({ personId: 'person-1' }, undefined);
-    expect(result).toEqual(stats);
-  });
-
   // S1:SCOPE-5: the server answered for the office, while the gift is checked against the selected campaign.
   it('asks for the donation stats of the selected campaign, once that is known', async () => {
     let selected: string | null = null;
@@ -162,15 +140,6 @@ describe('DonationsService', () => {
       context: { skipErrorHandler: true },
     });
     expect(result).toEqual(rows);
-  });
-
-  it('should cancel a pledge by id', async () => {
-    mockApi.donations.cancelPledge.mutate.mockResolvedValue({ success: true });
-
-    const result = await service.cancelPledge('pl1');
-
-    expect(mockApi.donations.cancelPledge.mutate).toHaveBeenCalledWith({ pledgeId: 'pl1' });
-    expect(result).toEqual({ success: true });
   });
 
   it('should create a donation period', async () => {

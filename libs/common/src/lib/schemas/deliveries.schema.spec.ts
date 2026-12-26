@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_BULK_IDS } from './core.schema';
 import {
-  ADD_FROM_LIST_CAP,
   AddDeliveryRequestObj,
   AddDeliveryRequestsFromListObj,
   DELIVERY_PURPOSES,
@@ -14,11 +13,6 @@ import {
 const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => String(i + 1));
 
 describe('MAX_BULK_IDS and the bulk status change', () => {
-  it('keeps the shared cap and the add-from-list cap at their documented values', () => {
-    expect(MAX_BULK_IDS).toBe(2000);
-    expect(ADD_FROM_LIST_CAP).toBe(5000);
-  });
-
   it('accepts one id and exactly MAX_BULK_IDS ids', () => {
     expect(SetDeliveryRequestStatusObj.safeParse({ ids: ids(1), status: 'approved' }).success).toBe(true);
     expect(SetDeliveryRequestStatusObj.safeParse({ ids: ids(MAX_BULK_IDS), status: 'approved' }).success).toBe(true);

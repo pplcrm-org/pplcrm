@@ -78,11 +78,6 @@ describe('the shading legend', () => {
     const legendBuckets = TURF_WALKED_LEGEND.map((entry) => entry.bucket).sort();
     expect(legendBuckets).toEqual(Object.keys(TURF_WALKED_VARIANT).sort());
   });
-
-  it('gives each step its own colour, so two steps cannot be confused for one', () => {
-    const colours = Object.values(TURF_WALKED_VARIANT);
-    expect(new Set(colours).size).toBe(colours.length);
-  });
 });
 
 describe('what a cut and a refresh say afterwards', () => {

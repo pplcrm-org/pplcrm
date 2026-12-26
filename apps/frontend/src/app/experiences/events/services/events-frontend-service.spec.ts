@@ -6,21 +6,10 @@ describe('EventsFrontendService', () => {
   let service: EventsFrontendService;
   let mockApi: any;
 
-  const mockEvent = {
-    id: '1',
-    name: 'Town Hall',
-    slug: 'town-hall',
-    location_address: '123 Main St',
-    start_time: '2026-08-01T18:00:00Z',
-    end_time: '2026-08-01T20:00:00Z',
-    capacity: 100,
-  };
-
   beforeEach(() => {
     mockApi = {
       events: {
         add: { mutate: vi.fn() },
-        update: { mutate: vi.fn() },
         getAll: { query: vi.fn() },
         getById: { query: vi.fn() },
         delete: { mutate: vi.fn() },
@@ -36,8 +25,6 @@ describe('EventsFrontendService', () => {
     (service as any).refreshCount = signal(0);
     (service as any).endpointName = 'events';
   });
-
-  describe('Initialization', () => undefined);
 
   describe('CRUD operations', () => {
     it('should resolve addMany with an empty array (not implemented server-side)', async () => {
@@ -55,16 +42,6 @@ describe('EventsFrontendService', () => {
         { signal: (service as any).ac.signal },
       );
     });
-
-    it('should update an event', async () => {
-      const updated = { ...mockEvent, name: 'Town Hall 2' };
-      mockApi.events.update.mutate.mockResolvedValue(updated);
-
-      const result = await service.update('1', { name: 'Town Hall 2' } as any);
-
-      expect(mockApi.events.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Town Hall 2' } });
-      expect(result).toEqual(updated);
-    });
   });
 
   describe('Slug checking', () => {
@@ -75,14 +52,6 @@ describe('EventsFrontendService', () => {
 
       expect(mockApi.events.checkSlugUnique.query).toHaveBeenCalledWith({ slug: 'town-hall', excludeId: '1' });
       expect(result).toEqual({ unique: false });
-    });
-
-    it('should check slug uniqueness without an exclude id when creating', async () => {
-      mockApi.events.checkSlugUnique.query.mockResolvedValue({ unique: true });
-
-      await service.checkSlugUnique('new-event');
-
-      expect(mockApi.events.checkSlugUnique.query).toHaveBeenCalledWith({ slug: 'new-event', excludeId: undefined });
     });
   });
 

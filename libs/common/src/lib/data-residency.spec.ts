@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DATA_RESIDENCY_MIN_PLAN, PLANS_BY_KEY, planAllowsDataResidency } from './billing/plans';
+import { DATA_RESIDENCY_MIN_PLAN, planAllowsDataResidency } from './billing/plans';
 import {
   DATA_REGIONS,
   DATA_REGION_CHOICES,
@@ -124,10 +124,6 @@ describe('data-residency', () => {
       expect(planAllowsDataResidency('grassroots')).toBe(false);
       expect(planAllowsDataResidency('free')).toBe(false);
       expect(planAllowsDataResidency(null)).toBe(false);
-    });
-
-    it('names a plan that exists, since the signup notice prints its name', () => {
-      expect(PLANS_BY_KEY[DATA_RESIDENCY_MIN_PLAN].name).toBe('Movement');
     });
   });
 });

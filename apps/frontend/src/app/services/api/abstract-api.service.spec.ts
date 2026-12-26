@@ -154,6 +154,4 @@ describe('AbstractAPIService', () => {
       ]);
     });
   });
-
-  describe('queueExport', () => undefined);
 });

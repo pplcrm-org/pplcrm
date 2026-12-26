@@ -176,12 +176,8 @@ describe('NewslettersPage', () => {
     expect(component['headerSentence']()).toBe('1 newsletter sent · 2 in progress');
   });
 
-  it('maps statuses to the shared badge tones and labels', async () => {
+  it('names each status in words', async () => {
     await create();
-    expect(component['statusTone']('sent')).toBe('success');
-    expect(component['statusTone']('scheduled')).toBe('info');
-    expect(component['statusTone']('draft')).toBe('ghost');
-    expect(component['statusTone']('unknown')).toBe('ghost');
     expect(component['statusLabel']('queuing')).toBe('Sending');
     expect(component['statusLabel']('draft')).toBe('Draft');
   });

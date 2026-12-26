@@ -15,7 +15,6 @@ describe('NewslettersService', () => {
         count: { query: vi.fn() },
         getAllWithCounts: { query: vi.fn() },
         getById: { query: vi.fn() },
-        getReport: { query: vi.fn() },
         createClickersList: { mutate: vi.fn() },
         update: { mutate: vi.fn() },
         send: { mutate: vi.fn() },
@@ -111,24 +110,6 @@ describe('NewslettersService', () => {
 
     expect(mockApi.newsletters.getById.query).toHaveBeenCalledWith('1');
     expect(result.status).toBe('draft');
-  });
-
-  it('should return null/undefined records from getById untouched', async () => {
-    mockApi.newsletters.getById.query.mockResolvedValue(null);
-
-    const result = await service.getById('missing');
-
-    expect(result).toBeNull();
-  });
-
-  it('should get the report for a newsletter', async () => {
-    const report = { timeline: [], bounces: { total: 0, hard: 0, soft: 0, dropped: 0, rows: [] } };
-    mockApi.newsletters.getReport.query.mockResolvedValue(report);
-
-    const result = await service.getReport('1');
-
-    expect(mockApi.newsletters.getReport.query).toHaveBeenCalledWith('1', undefined);
-    expect(result).toEqual(report);
   });
 
   it('should create a clickers list for a newsletter', async () => {

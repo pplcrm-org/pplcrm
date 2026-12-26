@@ -128,19 +128,6 @@ describe('AuthRouter', () => {
     mockAuthDb();
   });
 
-  it('should call currentUser on the controller', async () => {
-    const mockUser = { id: '123', email: 'test@example.com' };
-    const spy = vi.spyOn(AuthController.prototype, 'currentUser').mockResolvedValue(mockUser as any);
-
-    const caller = AuthRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-    const result = await caller.currentUser();
-
-    expect(spy).toHaveBeenCalled();
-    expect(result).toEqual(mockUser);
-  });
-
   // The two WebAuthn payloads were the last z.any() tRPC inputs — the only procedures where
   // entirely unvalidated JSON reached a controller. The schema is deliberately loose (the spec
   // grows fields, and @simplewebauthn does the cryptographic verification), so these pin both

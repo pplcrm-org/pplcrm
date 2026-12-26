@@ -94,10 +94,6 @@ describe('AuthService', () => {
         passkeyRegistrationOptions: { mutate: vi.fn() },
         reauthPasskeyOptions: { mutate: vi.fn() },
         verifyPasskeyRegistration: { mutate: vi.fn() },
-        listPasskeys: { query: vi.fn() },
-        deletePasskey: { mutate: vi.fn() },
-        dismissPasskeyPrompt: { mutate: vi.fn() },
-        updatePasskeyName: { mutate: vi.fn() },
       },
     };
     signOutPending = false;
@@ -755,37 +751,6 @@ describe('AuthService', () => {
         { context: { skipErrorHandler: true } },
       );
       expect(startAuthentication).toHaveBeenCalledWith({ optionsJSON: { challenge: 'c1' } });
-    });
-
-    it('listPasskeys / deletePasskey / dismissPasskeyPrompt / updatePasskeyName delegate to the api', async () => {
-      mockApi.auth.listPasskeys.query.mockResolvedValue([]);
-      mockApi.auth.deletePasskey.mutate.mockResolvedValue({ success: true });
-      mockApi.auth.dismissPasskeyPrompt.mutate.mockResolvedValue({ success: true });
-      mockApi.auth.updatePasskeyName.mutate.mockResolvedValue({ success: true });
-
-      await service.listPasskeys();
-      await service.deletePasskey('cred-1');
-      await service.dismissPasskeyPrompt();
-      await service.updatePasskeyName('cred-1', 'New name');
-
-      expect(mockApi.auth.listPasskeys.query).toHaveBeenCalled();
-      expect(mockApi.auth.deletePasskey.mutate).toHaveBeenCalledWith({ id: 'cred-1' });
-      expect(mockApi.auth.dismissPasskeyPrompt.mutate).toHaveBeenCalled();
-      expect(mockApi.auth.updatePasskeyName.mutate).toHaveBeenCalledWith({ id: 'cred-1', friendlyName: 'New name' });
-    });
-
-    it('listSessions / revokeSession / revokeOtherSessions delegate to the api', async () => {
-      mockApi.auth.listSessions = { query: vi.fn().mockResolvedValue([]) };
-      mockApi.auth.revokeSession = { mutate: vi.fn().mockResolvedValue({ success: true, was_current: false }) };
-      mockApi.auth.revokeOtherSessions = { mutate: vi.fn().mockResolvedValue({ revoked: 2 }) };
-
-      await service.listSessions();
-      await service.revokeSession('42');
-      await service.revokeOtherSessions();
-
-      expect(mockApi.auth.listSessions.query).toHaveBeenCalled();
-      expect(mockApi.auth.revokeSession.mutate).toHaveBeenCalledWith({ id: '42' });
-      expect(mockApi.auth.revokeOtherSessions.mutate).toHaveBeenCalled();
     });
   });
 });

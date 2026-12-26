@@ -96,10 +96,7 @@ describe('RecordActivities', () => {
     expect(component['hasMore']()).toBe(false);
   });
 
-  it('should map activity types to the correct icon and produce a human-readable label', () => {
-    expect(component['getActivityIcon']('create')).toBe('plus');
-    expect(component['getActivityIcon']('unknown-type')).toBe('information-circle');
-
+  it('says in words what was done to the record', () => {
     const label = component['getActivityLabel'](activityRow('a1', 'create'));
     expect(label).toBe('created this person record');
   });

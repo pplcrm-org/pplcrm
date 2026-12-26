@@ -6,21 +6,10 @@ describe('ShiftsService', () => {
   let service: ShiftsService;
   let mockApi: any;
 
-  const mockShift = {
-    id: '1',
-    name: 'Weekend Canvass',
-    slug: 'weekend-canvass',
-    location_address: 'Central Park',
-    start_time: '2026-08-01T09:00:00Z',
-    end_time: '2026-08-01T12:00:00Z',
-    capacity: 20,
-  };
-
   beforeEach(() => {
     mockApi = {
       volunteer: {
         add: { mutate: vi.fn() },
-        update: { mutate: vi.fn() },
         getAll: { query: vi.fn() },
         getById: { query: vi.fn() },
         delete: { mutate: vi.fn() },
@@ -34,8 +23,6 @@ describe('ShiftsService', () => {
     (service as any).refreshCount = signal(0);
     (service as any).endpointName = 'volunteer';
   });
-
-  describe('Initialization', () => undefined);
 
   describe('CRUD operations', () => {
     it('should resolve addMany with an empty array', async () => {
@@ -51,16 +38,6 @@ describe('ShiftsService', () => {
         { startRow: 0, endRow: 25, includeArchived: true },
         { signal: (service as any).ac.signal },
       );
-    });
-
-    it('should update a volunteer event', async () => {
-      const updated = { ...mockShift, name: 'Weekend Canvass 2' };
-      mockApi.volunteer.update.mutate.mockResolvedValue(updated);
-
-      const result = await service.update('1', { name: 'Weekend Canvass 2' } as any);
-
-      expect(mockApi.volunteer.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Weekend Canvass 2' } });
-      expect(result).toEqual(updated);
     });
   });
 

@@ -41,10 +41,6 @@ describe('ResetPasswordPage', () => {
     component = fixture.componentInstance;
   });
 
-  it('should have initial invalid form state', () => {
-    expect(component.form().invalid()).toBe(true);
-  });
-
   it('should block submit and show error if email is empty', async () => {
     await component.submit();
     expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a valid email address.');

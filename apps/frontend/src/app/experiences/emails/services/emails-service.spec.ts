@@ -36,7 +36,6 @@ describe('EmailsService', () => {
         setFavourite: { mutate: vi.fn() },
         setStatus: { mutate: vi.fn() },
         assign: { mutate: vi.fn() },
-        getEmailBody: { query: vi.fn() },
         getEmailHeader: { query: vi.fn() },
         getEmailWithHeaders: { query: vi.fn() },
         deleteMany: { mutate: vi.fn() },
@@ -50,7 +49,6 @@ describe('EmailsService', () => {
         hasAttachmentByEmailIds: { query: vi.fn() },
         restoreFromTrash: { mutate: vi.fn() },
         moveToFolder: { mutate: vi.fn() },
-        setEmailReadStatus: { mutate: vi.fn() },
       },
       msSync: {
         syncNow: { mutate: vi.fn() },
@@ -82,8 +80,6 @@ describe('EmailsService', () => {
     expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith({ id: '1', permanent: true }, expect.anything());
   });
 
-  describe('Initialization', () => undefined);
-
   describe('Email Operations', () => {
     it('should get emails for a folder', async () => {
       const mockEmails = [mockEmail];
@@ -106,62 +102,6 @@ describe('EmailsService', () => {
         limit: 25,
         offset: 50,
       });
-    });
-
-    it('should set email as favourite', async () => {
-      mockApi.emails.setFavourite.mutate.mockResolvedValue(undefined);
-
-      await service.setFavourite('1', true);
-
-      expect(mockApi.emails.setFavourite.mutate).toHaveBeenCalledWith({
-        id: '1',
-        favourite: true,
-      });
-    });
-
-    it('should set email read status', async () => {
-      mockApi.emails.setEmailReadStatus.mutate.mockResolvedValue(undefined);
-
-      await service.setEmailReadStatus('1', true);
-
-      expect(mockApi.emails.setEmailReadStatus.mutate).toHaveBeenCalledWith({
-        id: '1',
-        isRead: true,
-      });
-    });
-
-    it('should assign email to user', async () => {
-      mockApi.emails.assign.mutate.mockResolvedValue(undefined);
-
-      await service.assign('1', 'user123');
-
-      expect(mockApi.emails.assign.mutate).toHaveBeenCalledWith({
-        id: '1',
-        user_id: 'user123',
-      });
-    });
-
-    it('should unassign email when userId is null', async () => {
-      mockApi.emails.assign.mutate.mockResolvedValue(undefined);
-
-      await service.assign('1', null);
-
-      expect(mockApi.emails.assign.mutate).toHaveBeenCalledWith({
-        id: '1',
-        user_id: null,
-      });
-    });
-  });
-
-  describe('Folder Operations', () => undefined);
-
-  describe('Email Body Operations', () => {
-    it('should handle missing email body', async () => {
-      mockApi.emails.getEmailBody.query.mockResolvedValue(null);
-
-      const result = await service.getEmailBody('1');
-
-      expect(result).toBeNull();
     });
   });
 

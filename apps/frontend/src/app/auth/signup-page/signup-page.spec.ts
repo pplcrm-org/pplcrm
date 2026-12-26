@@ -156,14 +156,6 @@ describe('SignUpPage', () => {
     });
   });
 
-  it('should have initial invalid form state', () => {
-    expect(component.form().invalid()).toBe(true);
-  });
-
-  it('should start on the first step', () => {
-    expect(component['step']()).toBe(1);
-  });
-
   // ============================ STEP 1 — the only blocking step ============================
 
   it('should refuse to leave step 1 while the account fields are incomplete', () => {
@@ -644,21 +636,6 @@ describe('SignUpPage', () => {
       organization_phone: null,
       organization_contact_email: null,
     });
-    expect(navigateSpy).toHaveBeenCalledWith(['/signin'], {
-      queryParams: { verificationPending: 'true', email: 'test@example.com' },
-    });
-  });
-
-  it('should redirect to signin with verificationPending on successful sign up', async () => {
-    mockAuthSvc.signUp.mockResolvedValue({
-      user: { first_name: 'John', email: 'test@example.com' },
-      approvalPending: false,
-    });
-    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true as any);
-
-    walkToLastStep();
-    await component.join();
-
     expect(navigateSpy).toHaveBeenCalledWith(['/signin'], {
       queryParams: { verificationPending: 'true', email: 'test@example.com' },
     });

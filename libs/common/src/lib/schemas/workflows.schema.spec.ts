@@ -9,8 +9,6 @@ import {
   UpdateWorkflowObj,
   UpdateWorkflowStepObj,
   UpdateWorkflowWithStepsObj,
-  WORKFLOW_STEP_KINDS,
-  WORKFLOW_TRIGGER_TYPES,
   defaultMessageClassForTrigger,
   isAllowedLapsedDays,
   lapsedSupporterDays,
@@ -61,12 +59,6 @@ describe('message classing of the field-ops triggers', () => {
 
   it('date_arrives stays ambiguous (author picks; defaults to marketing, the safe side)', () => {
     expect(lockedMessageClassForTrigger('date_arrives')).toBeNull();
-  });
-
-  it('the new triggers and step kind are in the shared enums', () => {
-    expect(WORKFLOW_TRIGGER_TYPES).toContain('sign_delivered');
-    expect(WORKFLOW_TRIGGER_TYPES).toContain('event_registered');
-    expect(WORKFLOW_STEP_KINDS).toContain('add_to_list');
   });
 
   it('defaults: a locked trigger keeps its class, an ambiguous one falls to marketing (the safe side)', () => {

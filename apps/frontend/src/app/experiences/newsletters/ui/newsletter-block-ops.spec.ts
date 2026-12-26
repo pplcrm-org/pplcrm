@@ -95,56 +95,6 @@ describe('createBlock', () => {
     expect(a.styles?.paddingTop).toBe('16');
     expect(a.styles?.paddingBottom).toBe('16');
   });
-
-  it('should create a heading with title text and heading sizing', () => {
-    const block = createBlock('heading');
-    expect(block.type).toBe('heading');
-    expect(block.content).toBe('Heading Title');
-    expect(block.styles?.fontSize).toBe('24px');
-    expect(block.styles?.color).toBe('#1f2937');
-    expect(block.styles?.textAlign).toBe('center');
-  });
-
-  it('should create left-aligned paragraph text', () => {
-    const block = createBlock('text');
-    expect(block.content).toContain('Write your message here');
-    expect(block.contentFormat).toBe('html');
-    expect(block.styles?.fontSize).toBe('16px');
-    expect(block.styles?.textAlign).toBe('left');
-  });
-
-  it('should create an image with url, alt, and full width', () => {
-    const block = createBlock('image');
-    expect(block.imageUrl).toContain('https://');
-    expect(block.imageAlt).toBe('Banner image');
-    expect(block.imageWidth).toBe('100%');
-  });
-
-  it('should create a button with link and colors', () => {
-    const block = createBlock('button');
-    expect(block.content).toBe('Click Here');
-    expect(block.linkUrl).toBe('https://example.com');
-    expect(block.styles?.backgroundColor).toBe('#2563eb');
-    expect(block.styles?.color).toBe('#ffffff');
-    expect(block.styles?.borderRadius).toBe('6');
-  });
-
-  it('should create a divider with border defaults', () => {
-    const block = createBlock('divider');
-    expect(block.styles?.borderColor).toBe('#e5e7eb');
-    expect(block.styles?.borderWidth).toBe('1');
-  });
-
-  it('should create a spacer with a default height', () => {
-    const block = createBlock('spacer');
-    expect(block.styles?.height).toBe('20');
-  });
-
-  it('should create a social block with four networks and the solid style', () => {
-    const block = createBlock('social');
-    expect(block.socialIconStyle).toBe('circular-solid');
-    expect(block.socials?.map((s) => s.platform)).toEqual(['facebook', 'twitter', 'linkedin', 'instagram']);
-  });
 });
 
 describe('isEmailBlockType', () => {

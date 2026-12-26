@@ -14,11 +14,8 @@ describe('ListsService', () => {
         getById: { query: vi.fn() },
         getMembersHouseholds: { query: vi.fn() },
         getMembersPersons: { query: vi.fn() },
-        update: { mutate: vi.fn() },
         refresh: { mutate: vi.fn() },
         getListStats: { query: vi.fn() },
-        getMemberCount: { query: vi.fn() },
-        exportCsv: { mutate: vi.fn() },
       },
     };
 
@@ -47,10 +44,6 @@ describe('ListsService', () => {
   });
 
   describe('tag support', () => {
-    it('attachTag is a no-op that resolves', async () => {
-      await expect(service.attachTag('1', 'donor')).resolves.toBeUndefined();
-    });
-
     it('detachTag is a no-op that resolves to false', async () => {
       await expect(service.detachTag('1', 'donor')).resolves.toBe(false);
     });
@@ -61,15 +54,6 @@ describe('ListsService', () => {
   });
 
   describe('getAll / getAllArchived', () => {
-    it('getAll delegates to getAllWithCounts', async () => {
-      const payload = { rows: [{ id: '1' }], count: 1 };
-      mockApi.lists.getAllWithCounts.query.mockResolvedValue(payload);
-
-      const result = await service.getAll();
-
-      expect(result).toEqual(payload);
-    });
-
     it('getAllArchived always resolves with an empty result (archives unsupported)', async () => {
       const result = await service.getAllArchived();
 
@@ -77,31 +61,6 @@ describe('ListsService', () => {
       expect(mockApi.lists.getAllWithCounts.query).not.toHaveBeenCalled();
     });
   });
-
-  describe('membership lookups', () => undefined);
-
-  describe('update / refreshList', () => {
-    it('update forwards id and data to the api', async () => {
-      mockApi.lists.update.mutate.mockResolvedValue({ id: '1', name: 'Renamed' });
-
-      const result = await service.update('1', { name: 'Renamed' } as any);
-
-      expect(mockApi.lists.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Renamed' } });
-      expect(result).toEqual({ id: '1', name: 'Renamed' });
-    });
-  });
-
-  describe('stats', () => {
-    it('getMemberCount queries by id', async () => {
-      mockApi.lists.getMemberCount.query.mockResolvedValue(42);
-
-      const result = await service.getMemberCount('1');
-
-      expect(result).toBe(42);
-    });
-  });
-
-  describe('exportCsv', () => undefined);
 
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {

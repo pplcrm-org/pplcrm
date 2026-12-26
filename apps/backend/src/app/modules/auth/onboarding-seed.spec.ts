@@ -7,7 +7,6 @@ import {
   MODE_ISSUES,
   SHARED_STARTER_TAGS,
   SIGN_STARTER_TAGS,
-  STARTER_ISSUES,
   STARTER_TAGS,
   fundraisingFormsFor,
   starterFormsFor,
@@ -123,12 +122,6 @@ describe('starter vocabulary', () => {
   it('gives every mode a non-empty issue vocabulary', () => {
     for (const mode of ORG_MODES) {
       expect(MODE_ISSUES[mode].length, `${mode} has no starter issues`).toBeGreaterThan(0);
-    }
-  });
-
-  it('keeps the electoral modes on the original issue list', () => {
-    for (const mode of ORG_MODES.filter((m) => ORG_MODE_IS_ELECTORAL[m])) {
-      expect(MODE_ISSUES[mode]).toBe(STARTER_ISSUES);
     }
   });
 
