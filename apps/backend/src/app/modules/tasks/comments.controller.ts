@@ -10,7 +10,7 @@ export class TaskCommentsController extends BaseController<'task_comments', Task
   }
 
   public getByTaskId(input: { tenant_id: string; task_id: string }) {
-    return (this as any).getRepo().getManyBy('task_id', { tenant_id: input.tenant_id, value: input.task_id });
+    return this.getRepo().getByTaskId(input.tenant_id, input.task_id);
   }
 
   public override async add(row: OperationDataType<'task_comments', 'insert'>, trx?: Transaction<Models>) {

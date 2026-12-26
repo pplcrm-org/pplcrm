@@ -9,7 +9,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import type { Transaction } from 'kysely';
 import { WORKSPACE_DELETION_GRACE_DAYS } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../../libs/common/src';
-import type { AuthUsersType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { formatZonedDate, formatZonedDateTime, loadTenantTimeZone } from '../../../lib/local-time';
@@ -32,7 +32,7 @@ export class AuthLifecycleService extends AuthServiceBase {
   public async cancelAccountDeletion(auth: IAuthKeyPayload) {
     const user = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: auth.user_id });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     await this.getRepo()
       .transaction()
@@ -254,7 +254,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.user_id });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
     const deletionDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     const deletionDay = formatZonedDate(deletionDate, await loadTenantTimeZone(repo.db, auth.tenant_id));

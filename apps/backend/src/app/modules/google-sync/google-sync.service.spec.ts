@@ -599,6 +599,22 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect(body?.body_text).toContain('<jane@example.org>');
   });
 
+  it('saves a message whose attachment has no type', async () => {
+    stubLabels({ INBOX: ['UNTYPED'] }, (id) => {
+      const { payload } = textMessage(id, ['INBOX'], Buffer.from('hi'));
+      const file = { filename: 'notes', body: { attachmentId: 'att-1', size: 3 } };
+      return { id, labelIds: ['INBOX'], payload: { ...payload, parts: [payload, file] } };
+    });
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    const attachment = await db
+      .selectFrom('email_attachments')
+      .select(['filename', 'content_type'])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    expect(attachment).toEqual({ filename: 'notes', content_type: 'application/octet-stream' });
+  });
+
   it('decodes a body in the charset its part declares', async () => {
     stubLabels({ INBOX: ['LATIN1'] }, (id) =>
       textMessage(id, ['INBOX'], Buffer.from('Caf\xe9 cr\xe8me', 'latin1'), 'text/plain; charset="ISO-8859-1"'),

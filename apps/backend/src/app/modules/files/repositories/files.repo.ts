@@ -73,7 +73,7 @@ export class FilesRepo extends BaseRepository<'files'> {
         tenant_id: row.tenant_id,
         filename: row.filename,
         mime_type: row.mime_type,
-        size_bytes: row.size_bytes,
+        size_bytes: row.size_bytes == null ? null : Number(row.size_bytes),
         storage_key: row.storage_key,
         sha256_hex: row.sha256_hex,
         uploaded_by: row.uploaded_by,
@@ -148,7 +148,7 @@ export class FilesRepo extends BaseRepository<'files'> {
     return rows.map((row: any) => ({
       id: row.id,
       filename: row.openable ? row.filename : 'A file you do not have access to',
-      size_bytes: row.size_bytes,
+      size_bytes: row.size_bytes == null ? null : Number(row.size_bytes),
       entity_type: row.entity_type,
       entity_id: row.entity_id,
       attachedToLabel:

@@ -244,7 +244,8 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
           trx,
         );
         await this.replaceCampaignAreas(trx, auth, id, seatAreas);
-        return campaign;
+        // `update` answers 0 for an empty row; this one always names who changed it.
+        return campaign || undefined;
       });
 
     // A change to the layer-deciding columns (see BOUNDARY_MATCH_FIELDS) can leave households

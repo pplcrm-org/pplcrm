@@ -296,7 +296,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
               changes[key] = { from: oldVal ?? null, to: newVal ?? null };
             }
           }
-          metadata['changes'] = changes;
+          metadata['changes'] = await this.nameChangedRecords(changes, input.tenant_id, trx);
           metadata['entity_label'] = this.getEntityLabel(String(this.repo.getTableName()), resultObj);
         }
         if (String(this.repo.getTableName()) === 'tasks' && resultObj && resultObj['name']) {
@@ -352,6 +352,18 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
       logger.error({ err: e }, 'Failed to log update activity');
     }
     return result;
+  }
+
+  /**
+   * Adds `from_name` and `to_name` to a change whose values are the ids of other records, so that the
+   * activity log can show names. A controller whose rows point at such records overrides it.
+   */
+  protected nameChangedRecords(
+    changes: Record<string, unknown>,
+    _tenant_id: string,
+    _trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>> {
+    return Promise.resolve(changes);
   }
 
   protected getRepo() {

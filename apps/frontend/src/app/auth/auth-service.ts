@@ -3,6 +3,7 @@ import {
   IAuthUser,
   ReauthProofType,
   ReauthPurpose,
+  isAvatarImageType,
   signInInputType,
   signUpInputType,
 } from '../../../../../libs/common/src';
@@ -11,6 +12,7 @@ import { TRPCService } from '../services/api/trpc-service';
 import { silentRefresh } from '../services/api/trpc-refreshlink';
 import { TRPCError } from '@trpc/server';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { claimStorageForUser } from '../services/account-scoped-storage';
 import { registerSessionDiscard } from '../services/error.service';
@@ -173,6 +175,8 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   public async uploadAvatar(file: File): Promise<{ avatar_url: string }> {
+    const mimeType = file.type;
+    if (!isAvatarImageType(mimeType)) throw new Error('Choose a JPEG, PNG, GIF or WebP image.');
     const dataBase64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -186,7 +190,7 @@ export class AuthService extends TRPCService<'authusers'> {
 
     const res = (await this.api.auth.uploadAvatar.mutate({
       dataBase64,
-      mimeType: file.type as any,
+      mimeType,
       filename: file.name,
     })) as { avatar_url: string };
 
@@ -223,14 +227,14 @@ export class AuthService extends TRPCService<'authusers'> {
 
   public resetPassword(input: { code: string; password: string }) {
     // The new-password page owns the error UX for this call.
-    return (this.api.auth.resetPassword.mutate as unknown as (input: any, opts: any) => Promise<any>)(input, {
+    return this.api.auth.resetPassword.mutate(input, {
       context: { skipErrorHandler: true },
     });
   }
 
   public sendPasswordResetEmail(input: { email: string }) {
     // The reset-password page owns the error UX for this call.
-    return (this.api.auth.sendPasswordResetEmail.mutate as unknown as (input: any, opts: any) => Promise<any>)(input, {
+    return this.api.auth.sendPasswordResetEmail.mutate(input, {
       context: { skipErrorHandler: true },
     });
   }
@@ -239,11 +243,11 @@ export class AuthService extends TRPCService<'authusers'> {
     input: signInInputType & { rememberMe?: boolean },
   ): Promise<{ requires2FA: boolean; email?: string; user?: IAuthUser | null }> {
     await this.pendingSignOut;
-    const response = await (this.api.auth.signIn.mutate as unknown as (input: any, opts: any) => Promise<any>)(input, {
+    const response = await this.api.auth.signIn.mutate(input, {
       context: { skipErrorHandler: true },
     });
 
-    if (response && 'requires2FA' in response && response.requires2FA) {
+    if ('requires2FA' in response) {
       return { requires2FA: true, email: response.email };
     }
 
@@ -257,7 +261,7 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   public async verify2FA(input: { email: string; code: string; rememberMe?: boolean }) {
-    const token = await (this.api.auth.verify2FA.mutate as unknown as (input: any, opts: any) => Promise<any>)(input, {
+    const token = await this.api.auth.verify2FA.mutate(input, {
       context: { skipErrorHandler: true },
     });
     const user = await this.updateTokensAndGetCurrentUser(token);
@@ -453,34 +457,33 @@ export class AuthService extends TRPCService<'authusers'> {
 
   public resendVerificationEmail(email: string): Promise<{ success: boolean }> {
     // Callers toast their own success/failure (and handle rate-limit countdowns).
-    return (this.api.auth.resendVerificationEmail.mutate as unknown as (input: any, opts: any) => Promise<any>)(
-      { email },
-      { context: { skipErrorHandler: true } },
-    ) as Promise<{ success: boolean }>;
+    return this.api.auth.resendVerificationEmail.mutate({ email }, { context: { skipErrorHandler: true } }) as Promise<{
+      success: boolean;
+    }>;
   }
 
   public checkEmail(email: string): Promise<{ hasPasskeys: boolean }> {
     // The sign-in page silently falls back to the password step if this fails —
     // a global error toast here would be noise.
-    return (this.api.auth.checkEmail.query as unknown as (input: any, opts: any) => Promise<any>)(
-      { email },
-      { context: { skipErrorHandler: true } },
-    ) as Promise<{ hasPasskeys: boolean }>;
+    return this.api.auth.checkEmail.query({ email }, { context: { skipErrorHandler: true } }) as Promise<{
+      hasPasskeys: boolean;
+    }>;
   }
 
   public async signInWithPasskey(rememberMe?: boolean): Promise<{ user: IAuthUser | null; cancelled: boolean }> {
     await this.pendingSignOut;
-    const { options, nonce } = (await this.api.auth.passkeyAuthenticationOptions.query()) as any;
-    let response: any;
+    const { options, nonce } = await this.api.auth.passkeyAuthenticationOptions.query();
+    let response: AuthenticationResponseJSON;
     try {
       response = await startAuthentication({ optionsJSON: options });
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') return { user: null, cancelled: true };
       throw err;
     }
-    const token = await (
-      this.api.auth.verifyPasskeyAuthentication.mutate as unknown as (input: any, opts: any) => Promise<any>
-    )({ response, nonce, rememberMe }, { context: { skipErrorHandler: true } });
+    const token = await this.api.auth.verifyPasskeyAuthentication.mutate(
+      { response: passkeyResponseInput(response), nonce, rememberMe },
+      { context: { skipErrorHandler: true } },
+    );
     const user = await this.updateTokensAndGetCurrentUser(token);
     if (user?.tenant_deletion_scheduled_at) {
       void this.router.navigate(['/cancel-deletion']);
@@ -496,9 +499,17 @@ export class AuthService extends TRPCService<'authusers'> {
       { reauth },
       { context: { skipErrorHandler: true } },
     );
-    const response = await startRegistration({ optionsJSON: options as any });
+    const response = await startRegistration({ optionsJSON: options });
     return (await this.api.auth.verifyPasskeyRegistration.mutate(
-      { response: response as any, friendlyName },
+      {
+        // Copied for the same reason as in passkeyResponseInput.
+        response: {
+          ...response,
+          response: { ...response.response },
+          clientExtensionResults: { ...response.clientExtensionResults },
+        },
+        friendlyName,
+      },
       { context: { skipErrorHandler: true } },
     )) as { verified: boolean };
   }
@@ -520,14 +531,10 @@ export class AuthService extends TRPCService<'authusers'> {
       { purpose },
       { context: { skipErrorHandler: true } },
     );
-    const response = await startAuthentication({ optionsJSON: options as any });
+    const response = await startAuthentication({ optionsJSON: options });
     return {
       method: 'passkey',
-      response: {
-        ...response,
-        response: { ...response.response },
-        clientExtensionResults: { ...response.clientExtensionResults },
-      },
+      response: passkeyResponseInput(response),
     };
   }
 
@@ -578,6 +585,18 @@ export class AuthService extends TRPCService<'authusers'> {
     }
     return this.getCurrentUser();
   }
+}
+
+/**
+ * A passkey answer as the server's input type. That type accepts extra fields, and the browser library's
+ * interfaces are only assignable to it as copied objects.
+ */
+function passkeyResponseInput(answer: AuthenticationResponseJSON) {
+  return {
+    ...answer,
+    response: { ...answer.response },
+    clientExtensionResults: { ...answer.clientExtensionResults },
+  };
 }
 
 /**

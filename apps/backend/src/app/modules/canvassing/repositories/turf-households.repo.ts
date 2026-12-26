@@ -309,8 +309,8 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
         't.boundary_name as boundary_name',
         'h.lat as lat',
         'h.lng as lng',
-        sql<number>`COUNT(k.id) FILTER (WHERE k.outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(k.id)`.as('attempts'),
+        sql<string>`COUNT(k.id) FILTER (WHERE k.outcome = ${CONVERSATION})`.as('conversations'),
+        sql<string>`COUNT(k.id)`.as('attempts'),
       ])
       .execute();
 
@@ -367,11 +367,11 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
         't.id as turf_id',
         't.name as turf_name',
         't.boundary_name as boundary_name',
-        sql<number>`COUNT(DISTINCT turf_households.household_id)`.as('doors'),
-        sql<number>`COUNT(DISTINCT CASE WHEN k.outcome = ${CONVERSATION} THEN turf_households.household_id END)`.as(
+        sql<string>`COUNT(DISTINCT turf_households.household_id)`.as('doors'),
+        sql<string>`COUNT(DISTINCT CASE WHEN k.outcome = ${CONVERSATION} THEN turf_households.household_id END)`.as(
           'conversation_doors',
         ),
-        sql<number>`COUNT(DISTINCT CASE WHEN k.id IS NOT NULL THEN turf_households.household_id END)`.as(
+        sql<string>`COUNT(DISTINCT CASE WHEN k.id IS NOT NULL THEN turf_households.household_id END)`.as(
           'knocked_doors',
         ),
       ])

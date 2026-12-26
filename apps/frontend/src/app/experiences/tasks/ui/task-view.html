@@ -19,8 +19,8 @@
 >
   <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
     @if (task(); as t) {
-    <span class="badge badge-sm font-semibold" [class]="getStatusBadgeClass(t.status)">
-      {{ statusLabel(t.status) }}
+    <span class="badge badge-sm font-semibold" [class]="getStatusBadgeClass(t.status || 'todo')">
+      {{ statusLabel(t.status || 'todo') }}
     </span>
     @if (t.priority) {
     <pc-task-priority-badge [priority]="t.priority" size="sm" />

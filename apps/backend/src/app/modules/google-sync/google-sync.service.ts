@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Gmail REST sync adapter: the `any` in this file are deeply-nested Gmail message/attachment payloads with no installed type package. File-scoped by design; see the pplcrm-any-exceptions skill. */
 import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { GoogleOAuthService } from './google-oauth.service';
@@ -18,8 +17,20 @@ import { bracketedAddress, splitAddressList } from '../../lib/mail/address-list'
 import { plainTextToHtml } from '../emails/services/email-body-text';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
+import type { GmailAttachmentBody, GmailMessage, GmailMessageList, GmailPart } from './gmail-payload';
+import { gmailHeader } from './gmail-payload';
 
 const MAX_MESSAGES_PER_SYNC = 50;
+
+/** A message part that is stored as a file. */
+interface GmailAttachment {
+  filename: string;
+  mimeType: string;
+  attachmentId: string;
+  size: number;
+  cid: string | null;
+  isInline: boolean;
+}
 
 /**
  * How far back a first sync reaches.
@@ -249,9 +260,9 @@ export class GoogleSyncService {
           throw new Error(`Gmail API error: ${errText}`);
         }
 
-        const data: any = await res.json();
+        const data: GmailMessageList = await res.json();
         const messages = data.messages ?? [];
-        allMessageIds.push(...messages.map((m: any) => m.id));
+        allMessageIds.push(...messages.map((m) => m.id));
 
         if (data.nextPageToken) {
           pageToken = data.nextPageToken;
@@ -388,7 +399,7 @@ export class GoogleSyncService {
       throw isAccountRefusal(res.status, errText) ? new ProviderRefusedError(message) : new Error(message);
     }
 
-    const data: any = await res.json();
+    const data: GmailMessage = await res.json();
     const labelIds: string[] = Array.isArray(data.labelIds) ? data.labelIds : [];
     if (requiredLabel && !labelIds.includes(requiredLabel)) return false;
     // File it by its labels, not by which listing it came from — see folderForGmailLabels.
@@ -396,9 +407,7 @@ export class GoogleSyncService {
     const payload = data.payload;
     if (!payload) return false;
 
-    const headers = payload.headers ?? [];
-    const getHeader = (name: string) =>
-      headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value ?? null;
+    const getHeader = (name: string) => gmailHeader(payload.headers, name);
 
     const subject = getHeader('subject');
     const fromVal = getHeader('from');
@@ -427,7 +436,7 @@ export class GoogleSyncService {
     const bodyHtml = html || (text ? plainTextToHtml(text) : '');
 
     // Map attachments to the generic ingestable structure
-    const mappedAttachments = attachments.map((att: any) => ({
+    const mappedAttachments = attachments.map((att) => ({
       name: att.filename,
       contentType: att.mimeType,
       size: att.size,
@@ -445,7 +454,8 @@ export class GoogleSyncService {
         if (!attRes.ok) {
           throw new Error(`Failed to fetch attachment ${att.filename} from Gmail`);
         }
-        const attData: any = await attRes.json();
+        const attData: GmailAttachmentBody = await attRes.json();
+        if (attData.data == null) throw new Error(`Gmail returned no content for attachment ${att.filename}`);
         return this.decodeBase64UrlToBuffer(attData.data);
       },
     }));
@@ -501,26 +511,24 @@ export class GoogleSyncService {
     );
     if (res.status === 404) return false;
     if (!res.ok) return true;
-    const data: any = await res.json();
+    const data: GmailMessage = await res.json();
     return folderForGmailLabels(Array.isArray(data.labelIds) ? data.labelIds : []) === folderId;
   }
 
-  private parseGmailParts(parts: any[]): { html: string; text: string; attachments: any[] } {
+  private parseGmailParts(parts: GmailPart[]): { html: string; text: string; attachments: GmailAttachment[] } {
     let html = '';
     let text = '';
-    const attachments: any[] = [];
+    const attachments: GmailAttachment[] = [];
 
-    const traverse = (part: any) => {
+    const traverse = (part: GmailPart) => {
       const mimeType = part.mimeType?.toLowerCase();
       const filename = part.filename;
       const body = part.body;
 
       // Some programs leave the name of a picture inside the message out.
       if (body?.attachmentId) {
-        const headers = part.headers ?? [];
-        const contentDisposition =
-          headers.find((h: any) => h.name.toLowerCase() === 'content-disposition')?.value ?? '';
-        const contentIdHeader = headers.find((h: any) => h.name.toLowerCase() === 'content-id')?.value ?? '';
+        const contentDisposition = gmailHeader(part.headers, 'content-disposition') ?? '';
+        const contentIdHeader = gmailHeader(part.headers, 'content-id') ?? '';
         const cid = contentIdHeader ? contentIdHeader.replace(/[<>]/g, '') : null;
         // A part with a content id and no disposition is one that the body can show. Whether the body
         // does show it is decided when the message is stored.
@@ -528,14 +536,14 @@ export class GoogleSyncService {
 
         attachments.push({
           filename: filename || nameFromType(mimeType),
-          mimeType: part.mimeType,
+          mimeType: part.mimeType || 'application/octet-stream',
           attachmentId: body.attachmentId,
           size: body.size ?? 0,
           cid,
           isInline,
         });
       } else if ((mimeType === 'text/html' || mimeType === 'text/plain') && body?.data) {
-        const contentType = (part.headers ?? []).find((h: any) => h.name.toLowerCase() === 'content-type')?.value ?? '';
+        const contentType = gmailHeader(part.headers, 'content-type') ?? '';
         const decoded = decodeText(this.decodeBase64UrlToBuffer(body.data), charsetOf(contentType));
         if (mimeType === 'text/html') html += decoded;
         else text += decoded;

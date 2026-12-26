@@ -75,8 +75,10 @@ apps/
               activity-feed.html
               activity-feed.ts
             activity-sentence.ts
+            change-text.ts
             connection-text.ts
             event-time-fields.ts
+            registration-text.ts
           campaigns/
             services/
               campaigns-service.ts

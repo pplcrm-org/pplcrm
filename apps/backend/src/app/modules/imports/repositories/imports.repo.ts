@@ -71,35 +71,35 @@ export class ImportsRepo extends BaseRepository<'data_imports'> {
   }
 
   private buildStatsQuery(input: { tenant_id: string }, trx?: Transaction<Models>) {
-    const contactCountExpr = sql<number>`(
+    const contactCountExpr = sql<string>`(
       SELECT COUNT(1)
       FROM persons
       WHERE persons.tenant_id = ${input.tenant_id}
         AND persons.file_id = data_imports.id
     )`;
 
-    const householdCountExpr = sql<number>`(
+    const householdCountExpr = sql<string>`(
       SELECT COUNT(1)
       FROM households
       WHERE households.tenant_id = ${input.tenant_id}
         AND households.file_id = data_imports.id
     )`;
 
-    const companyCountExpr = sql<number>`(
+    const companyCountExpr = sql<string>`(
       SELECT COUNT(1)
       FROM companies
       WHERE companies.tenant_id = ${input.tenant_id}
         AND companies.file_id = data_imports.id
     )`;
 
-    const taskCountExpr = sql<number>`(
+    const taskCountExpr = sql<string>`(
       SELECT COUNT(1)
       FROM tasks
       WHERE tasks.tenant_id = ${input.tenant_id}
         AND tasks.file_id = data_imports.id
     )`;
 
-    const tagAssignmentExpr = sql<number>`(
+    const tagAssignmentExpr = sql<string>`(
       SELECT COUNT(1)
       FROM map_peoples_tags mpt
       WHERE mpt.tenant_id = ${input.tenant_id}

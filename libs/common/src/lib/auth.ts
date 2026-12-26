@@ -446,3 +446,12 @@ export const signUpInputObj = z
     organization_contact_email: nullableEmailSchema,
   })
   .superRefine(checkSignUpOffice);
+
+/** The image types a profile photo may have. */
+export const AVATAR_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
+export type AvatarImageType = (typeof AVATAR_IMAGE_TYPES)[number];
+
+/** True for one of the accepted profile photo types. */
+export function isAvatarImageType(value: string): value is AvatarImageType {
+  return AVATAR_IMAGE_TYPES.some((type) => type === value);
+}
