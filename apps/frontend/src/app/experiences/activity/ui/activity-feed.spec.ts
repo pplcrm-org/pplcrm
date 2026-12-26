@@ -266,12 +266,6 @@ describe('ActivityFeed', () => {
     );
   });
 
-  it('should map activity types to their icon and CSS class', () => {
-    expect(component['getActivityIcon']('merge')).toBe('merge');
-    expect(component['getActivityIcon']('unknown')).toBe('information-circle');
-    expect(component['getActivityClass']('delete')).toContain('border-error');
-  });
-
   it('should resolve an entity link for known entity types and null for unknown ones', () => {
     const link = component['getEntityLink'](activityRow('a1', 'create'));
     expect(link).toEqual({ path: '/people/p1', label: undefined });
@@ -283,7 +277,6 @@ describe('ActivityFeed', () => {
   it('credits a public form submission to a visitor, not to the person who made the form', () => {
     const row = activityRow('a3', 'submit', { metadata: { actor: 'anonymous_visitor' } });
     expect(component['actorName'](row)).toBe('A visitor');
-    expect(component['getUserInitials'](row)).toBe('V');
     expect(component['actorName'](activityRow('a4', 'create'))).toBe('Jane Doe');
   });
 

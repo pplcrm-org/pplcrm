@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-4 p-4">
+<div class="pc-page flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <!-- Visible title lives in the navbar breadcrumb; keep an accessible heading only. -->
@@ -119,11 +119,15 @@
               @if (t.assigned_to) {
               <span [attr.title]="assignee"><pc-user-avatar [name]="assignee ?? ''" [size]="6" /></span>
               } @else {
-              <span *pcReadOnly class="badge badge-outline border-dashed text-xs">Unassigned</span>
+              <span
+                *pcReadOnly
+                class="badge badge-outline border-dashed border-base-300 text-xs font-normal text-base-content/70"
+                >Unassigned</span
+              >
               <button
                 *pcCanWrite
                 type="button"
-                class="badge badge-outline border-dashed text-xs"
+                class="badge badge-outline border-dashed border-base-300 text-xs font-normal text-base-content/70"
                 title="Take this task. One click assigns it to you"
                 (click)="takeTask(t); $event.stopPropagation()"
               >

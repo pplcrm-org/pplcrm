@@ -11,6 +11,7 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { AddTagDialog } from './add-tag';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { TagsIssuesNav } from './tags-issues-nav';
@@ -59,8 +60,7 @@ export class TagsAdmin implements OnInit {
     changed: () => this.tagsSvc.refreshCount(),
     fetch: () => this.tagsSvc.getAdminList('tag'),
     apply: (rows) => this.rows.set(rows),
-    onError: (err) =>
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load tags."),
+    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, "Couldn't load tags.")),
   });
 
   protected readonly unusedRows = computed(() => this.rows().filter((r) => this.isUnused(r)));

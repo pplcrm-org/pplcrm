@@ -276,7 +276,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           'On a narrow window the sidebar shrinks to an icon-only rail and the expand control is hidden; hover an icon to see its name. Widen the window past roughly 1024px to get the labels and the toggle back.',
           'On a phone the sidebar tucks away: tap the ☰ menu button in the top-left to slide it open, and tap it again (now an ✕) to close.',
           'The logo takes you back to the [Dashboard](/dashboard) from anywhere.',
-          'Jump without the mouse: press `g` then a section letter (the hints appear beside the items). Press `?` anytime for the full list. See [Keyboard shortcuts](/help/shortcuts).',
+          'Jump without the mouse: press `g` then a section letter (point at an item to see its letter). Press `?` anytime for the full list. See [Keyboard shortcuts](/help/shortcuts).',
           'Your organization type sets the initial labels and optional modules. You can check the type in the avatar menu. See [Settings and configuration](/help/settings).',
         ],
       },
@@ -284,8 +284,8 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'Toggle light or dark theme with the sun/moon button in the top bar, or pick Light/Dark/System in **Settings** (avatar menu → Settings). Administrators set the starting theme for everyone under **Workspace → Organization**; once you pick your own, it stays yours.',
-          'The arrows button in the top bar switches full-screen mode on and off when you want the grid to use every pixel.',
+          'Open the avatar menu in the top bar and choose **Dark theme** or **Light theme**, or pick Light, Dark or System in **Settings** (avatar menu → Settings). Administrators set the starting theme for everyone under **Workspace → Organization**; once you pick your own, it stays yours.',
+          'Choose **Full screen** in the avatar menu when you want a table to use the whole screen. Choose it again, or press `Esc`, to leave.',
         ],
       },
     ],
@@ -301,7 +301,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Press `⌘K` (or `Ctrl K` on Windows and Linux), or click the magnifying glass in the top bar, and start typing. On a page with a grid — like [People](/people) — the box filters that grid, and rows narrow live as you type. On a page with no grid (the dashboard, the inbox, a record page), the same shortcut opens the search palette instead, so `⌘K` is never a dead end.',
+        text: 'Press `⌘K` (or `Ctrl K` on Windows and Linux), or click **Search** in the top bar, and start typing. On a phone or a narrow window, **Search** is a magnifying glass. On a page with a grid — like [People](/people) — the box filters that grid, and rows narrow live as you type. On a page with no grid (the dashboard, the inbox, a record page), the same shortcut opens the search palette instead, so `⌘K` is never a dead end.',
       },
       {
         kind: 'list',
@@ -433,7 +433,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'go-to', text: 'Go to a section: g, then a letter' },
       {
         kind: 'p',
-        text: 'Press `g`, then press the letter shown beside the page in the sidebar. Shortcuts are disabled while you’re typing in a field.',
+        text: 'Press `g`, then press the letter of the page from the list below. The sidebar shows the letter when you point at a page. Shortcuts are disabled while you’re typing in a field.',
       },
       {
         kind: 'keys',

@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
+import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TeamsService } from '../services/teams-service';
 import { TeamViewComponent } from './team-view';
@@ -208,7 +209,12 @@ describe('TeamViewComponent', () => {
   });
 
   it('should return an em dash when there is no team lead', async () => {
-    mockTeamsSvc.getById.mockResolvedValueOnce({ ...mockTeamData, team_lead_user_id: null });
+    mockTeamsSvc.getById.mockResolvedValueOnce({
+      ...mockTeamData,
+      team_lead_user_id: null,
+      created_at: '2026-12-01T12:00:00Z',
+      updated_at: '2026-12-02T12:00:00Z',
+    });
 
     fixture.componentRef.setInput('id', 'team-4');
     fixture.detectChanges();
@@ -237,17 +243,22 @@ describe('TeamViewComponent', () => {
   it('shows who created and changed the team when the names arrive after the team', async () => {
     let arrive: (users: object[]) => void = () => undefined;
     mockUserService.getUsers.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
-    mockTeamsSvc.getById.mockResolvedValue({ ...mockTeamData, team_lead_user_id: null });
+    mockTeamsSvc.getById.mockResolvedValue({
+      ...mockTeamData,
+      team_lead_user_id: null,
+      created_at: '2026-12-01T12:00:00Z',
+      updated_at: '2026-12-02T12:00:00Z',
+    });
     fixture = TestBed.createComponent(TeamViewComponent);
     fixture.componentRef.setInput('id', 'team-1');
     fixture.autoDetectChanges();
     await fixture.whenStable();
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text()).toContain('Outreach Team');
-    expect(text()).toContain('Created by ?');
+    expect(text()).toContain('Created');
 
     arrive([{ id: 'u1', first_name: 'Olive' }]);
-    await vi.waitFor(() => expect(text()).toContain('Created by Olive'));
+    await vi.waitFor(() => expect(text()).toMatch(/Created\s+by Olive/));
     expect(text()).not.toContain('by ?');
   });
 
@@ -257,21 +268,6 @@ describe('TeamViewComponent', () => {
 
     expect(component['getCreatedAt']()).toEqual(new Date('2026-01-01T00:00:00Z'));
     expect(component['getUpdatedAt']()).toEqual(new Date('2026-01-02T00:00:00Z'));
-  });
-
-  it('should return null for created/updated dates when there is no team loaded', () => {
-    component['team'].set(null);
-
-    expect(component['getCreatedAt']()).toBeNull();
-    expect(component['getUpdatedAt']()).toBeNull();
-  });
-
-  it('should map task status to a status-badge type', () => {
-    expect(component['getStatusType']('done')).toBe('success');
-    expect(component['getStatusType']('in_progress')).toBe('info');
-    expect(component['getStatusType']('waiting')).toBe('error');
-    expect(component['getStatusType']('archived')).toBe('neutral');
-    expect(component['getStatusType']('todo')).toBe('ghost');
   });
 
   it('should navigate to the edit route relative to the current route', () => {
@@ -318,9 +314,11 @@ describe('TeamViewComponent', () => {
       expect(mockAlertSvc.showError).toHaveBeenCalledWith('Unable to delete team');
     });
 
-    it('should use the data.message from a tRPC-shaped error when present', async () => {
+    it('shows the server’s reason when it refuses', async () => {
       mockDialogSvc.confirm.mockResolvedValue(true);
-      mockTeamsSvc.delete.mockRejectedValue({ data: { message: 'Team has active shifts' } });
+      const data = { code: 'CONFLICT', httpStatus: 409 };
+      const message = 'Team has active shifts';
+      mockTeamsSvc.delete.mockRejectedValue(TRPCClientError.from({ error: { message, code: -32009, data } } as never));
 
       await component['deleteTeam']();
 

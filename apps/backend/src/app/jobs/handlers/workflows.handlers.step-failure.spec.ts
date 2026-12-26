@@ -10,6 +10,7 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 });
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { AUTOMATION_STEP_FAILED_MESSAGE } from '../../lib/failure-text';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import { withCounter } from '../../lib/test-utils/query-counter';
@@ -217,6 +218,8 @@ describe('handleProcessDripWorkflows — a step that fails with a SQL error', ()
       [2, 'add_tag', 'skipped'],
       [3, 'create_task', 'success'],
     ]);
+    // The database's text ("invalid input syntax for type bigint") is for the log only.
+    expect(runs[0]?.error).toBe(AUTOMATION_STEP_FAILED_MESSAGE);
     expect(runs[1]?.error).toMatch(/tag no longer exists/);
 
     const enrollment = await ctx.trx

@@ -1,4 +1,4 @@
-<div class="p-6 max-w-7xl mx-auto">
+<div class="pc-page">
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Import / export"
@@ -321,12 +321,10 @@
 
   <div class="space-y-3 mt-4">
     @if (item.contactCount > 0) {
-    <label
-      class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors duration-150"
-    >
+    <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
       <input
         type="checkbox"
-        class="checkbox checkbox-primary checkbox-sm"
+        class="checkbox checkbox-sm"
         [checked]="deletePeople()"
         (change)="deletePeople.set($any($event.target).checked)"
       />
@@ -341,36 +339,30 @@
       {{ item.issuedReceiptCount === 1 ? 'it stands' : 'they stand' }}.
     </p>
     } } @if (item.householdCount > 0) {
-    <label
-      class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors duration-150"
-    >
+    <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
       <input
         type="checkbox"
-        class="checkbox checkbox-primary checkbox-sm"
+        class="checkbox checkbox-sm"
         [checked]="deleteHouseholds()"
         (change)="deleteHouseholds.set($any($event.target).checked)"
       />
       <span class="text-base-content"> Also delete households ({{ item.householdCount }} found) </span>
     </label>
     } @if (item.companyCount > 0) {
-    <label
-      class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors duration-150"
-    >
+    <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
       <input
         type="checkbox"
-        class="checkbox checkbox-primary checkbox-sm"
+        class="checkbox checkbox-sm"
         [checked]="deleteCompanies()"
         (change)="deleteCompanies.set($any($event.target).checked)"
       />
       <span class="text-base-content"> Also delete companies ({{ item.companyCount }} found) </span>
     </label>
     } @if (item.taskCount > 0) {
-    <label
-      class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors duration-150"
-    >
+    <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
       <input
         type="checkbox"
-        class="checkbox checkbox-primary checkbox-sm"
+        class="checkbox checkbox-sm"
         [checked]="deleteTasks()"
         (change)="deleteTasks.set($any($event.target).checked)"
       />

@@ -4,7 +4,6 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import {
@@ -34,6 +33,7 @@ import {
 import { PersonsService } from '../services/persons-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { supportDotClass } from './support-level-tone';
 
 /**
  * Standing card (Campaigns §15): this person's support level and voting status in the ACTIVE
@@ -47,7 +47,7 @@ import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
  */
 @Component({
   selector: 'pc-person-campaign-facts',
-  imports: [CanWriteDirective, Icon, PcCard, RouterLink, YardSignStanding, PcDatePipe],
+  imports: [CanWriteDirective, Icon, RouterLink, YardSignStanding, PcDatePipe],
   templateUrl: './person-campaign-facts.html',
 })
 export class PersonCampaignFacts {
@@ -97,6 +97,7 @@ export class PersonCampaignFacts {
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
 
+  protected readonly supportDot = computed(() => supportDotClass(this.activeFact()?.support_level));
   protected readonly supportLevels = SUPPORT_LEVELS;
   protected readonly supportLabels = SUPPORT_LEVEL_LABELS;
   protected readonly votingStatuses = VOTING_STATUSES;

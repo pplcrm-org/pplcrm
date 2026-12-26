@@ -25,7 +25,7 @@ export interface StepperStep {
 }
 
 /**
- * The one stepper. Horizontal pills for an inline flow (a composer, an import), vertical rail for
+ * The one stepper. Horizontal numbered steps for an inline flow (a composer, an import), vertical rail for
  * a full-page one (the go-live wizard).
  *
  * This exists because the pattern had been hand-rolled four times — the forms new-form stepper,
@@ -51,19 +51,21 @@ export interface StepperStep {
               (click)="select(step)"
             >
               <span
-                class="mt-px flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-full border"
-                [class]="markClass(step)"
+                class="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                [class]="dotClass(step)"
               >
-                @if (markIcon(step); as icon) {
-                  <pc-icon [name]="icon" [size]="3"></pc-icon>
+                @if (resolvedState(step) === 'deferred') {
+                  <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
                 } @else {
-                  <span class="text-2xs font-bold tabular-nums">{{ i + 1 }}</span>
+                  <span class="text-2xs font-semibold tabular-nums">{{
+                    resolvedState(step) === 'done' ? '✓' : i + 1
+                  }}</span>
                 }
               </span>
               <span class="min-w-0 break-words">
                 <span class="block text-xs leading-snug" [class]="labelClass(step)">{{ step.label }}</span>
                 @if (step.note) {
-                  <span class="mt-px block text-2xs text-base-content/50">{{ step.note }}</span>
+                  <span class="mt-px block text-2xs text-base-content/70">{{ step.note }}</span>
                 }
               </span>
             </button>
@@ -71,19 +73,27 @@ export interface StepperStep {
         }
       </ol>
     } @else {
-      <ol class="flex flex-wrap items-center gap-2">
+      <ol class="flex flex-wrap items-center gap-x-3 gap-y-2">
         @for (step of steps(); track step.id; let i = $index) {
-          <li>
+          <li class="flex items-center gap-3">
+            @if (i > 0) {
+              <span class="h-px w-6 bg-base-300" aria-hidden="true"></span>
+            }
             <button
               type="button"
-              class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
+              class="flex items-center gap-2 rounded-md py-1 text-xs transition-colors"
               [class]="pillClass(step)"
               [disabled]="!!step.locked"
               [attr.title]="tooltip(step)"
               [attr.aria-current]="step.id === currentId() ? 'step' : null"
               (click)="select(step)"
             >
-              <span class="tabular-nums opacity-70">{{ i + 1 }}</span>
+              <span
+                class="flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold tabular-nums"
+                [class]="dotClass(step)"
+              >
+                {{ resolvedState(step) === 'done' ? '✓' : i + 1 }}
+              </span>
               {{ step.label }}
             </button>
           </li>
@@ -112,33 +122,11 @@ export class Stepper {
     return step.locked ? (step.lockedReason ?? null) : null;
   }
 
-  private resolvedState(step: StepperStep): StepperStepState | 'current' | 'todo' {
+  protected resolvedState(step: StepperStep): StepperStepState | 'current' | 'todo' {
     if (step.id === this.currentId()) return 'current';
     if (step.state) return step.state;
     const index = this.steps().indexOf(step);
     return index >= 0 && this.currentIndex() >= 0 && index < this.currentIndex() ? 'done' : 'todo';
-  }
-
-  protected markIcon(step: StepperStep): 'check-circle' | 'exclamation-triangle' | null {
-    const state = this.resolvedState(step);
-    if (state === 'done') return 'check-circle';
-    if (state === 'deferred') return 'exclamation-triangle';
-    return null;
-  }
-
-  protected markClass(step: StepperStep): string {
-    switch (this.resolvedState(step)) {
-      case 'done':
-        return 'border-success bg-success text-success-content';
-      case 'deferred':
-        return 'border-warning text-warning';
-      case 'skipped':
-        return 'border-dashed border-base-300 text-base-content/40';
-      case 'current':
-        return 'border-primary text-primary';
-      default:
-        return 'border-base-300 text-base-content/40';
-    }
   }
 
   protected labelClass(step: StepperStep): string {
@@ -146,7 +134,7 @@ export class Stepper {
       case 'current':
         return 'font-semibold text-primary';
       case 'skipped':
-        return 'text-base-content/40';
+        return 'text-base-content/60';
       case 'todo':
         return 'text-base-content/60';
       default:
@@ -160,8 +148,16 @@ export class Stepper {
   }
 
   protected pillClass(step: StepperStep): string {
+    if (step.id === this.currentId()) return 'font-semibold text-base-content';
+    if (step.locked) return 'cursor-not-allowed text-base-content/60';
+    return 'cursor-pointer font-medium text-base-content/80 hover:text-primary';
+  }
+
+  protected dotClass(step: StepperStep): string {
     if (step.id === this.currentId()) return 'bg-primary text-primary-content';
-    if (step.locked) return 'cursor-not-allowed bg-base-200/50 text-base-content/40';
-    return 'cursor-pointer bg-primary/10 text-primary hover:bg-primary/20';
+    const state = this.resolvedState(step);
+    if (state === 'done') return 'bg-primary/15 text-primary';
+    if (state === 'deferred') return 'bg-warning/15 text-warning';
+    return 'bg-base-200 text-base-content/70';
   }
 }

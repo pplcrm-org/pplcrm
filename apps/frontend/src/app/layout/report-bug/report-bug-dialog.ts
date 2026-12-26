@@ -10,6 +10,7 @@ import { CAN_WRITE } from '@uxcommon/write-access';
 import { FilesService } from '@experiences/files/services/files.service';
 import { BugReportsService } from '../../services/api/bug-reports-service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
+import { getUserErrorMessage } from '../../services/api/user-message';
 
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 
@@ -106,7 +107,7 @@ export class ReportBugDialog {
       this.dialogSvc.close();
       this.resetForm();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to send the report');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to send the report'));
     } finally {
       this.submitting.set(false);
       end();

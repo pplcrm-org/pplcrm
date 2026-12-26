@@ -9,6 +9,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 export interface TenantAccountStatus {
@@ -49,7 +50,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
         paused_at: data.paused_at ? new Date(data.paused_at) : null,
       });
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load account status.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load account status.'));
     } finally {
       end();
     }
@@ -74,7 +75,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       const result = await this.auth.signOut();
       if (result.status === 'still-signed-in') this.actionPending.set(false);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to pause account.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to pause account.'));
       this.actionPending.set(false);
     }
   }
@@ -95,7 +96,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       await this.loadStatus();
       this.alerts.showSuccess('Account reactivated. Welcome back!');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to reactivate account.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to reactivate account.'));
     } finally {
       this.actionPending.set(false);
     }
@@ -155,7 +156,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       const result = await this.auth.signOut();
       if (result.status === 'still-signed-in') this.actionPending.set(false);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to schedule account deletion.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to schedule account deletion.'));
       this.actionPending.set(false);
     }
   }
@@ -176,7 +177,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       await this.loadStatus();
       this.alerts.showSuccess('Account deletion cancelled. Your data is safe.');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to cancel deletion.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to cancel deletion.'));
     } finally {
       this.actionPending.set(false);
     }

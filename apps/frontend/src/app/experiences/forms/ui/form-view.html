@@ -18,219 +18,171 @@
   (prevRecord)="recordNav.goToPrev()"
   (nextRecord)="recordNav.goToNext()"
 >
+  <div pc-title-suffix class="shrink-0">
+    @if (formRecord(); as record) {
+    <pc-status-badge
+      [type]="record.status === 'active' ? 'success' : record.status === 'archived' ? 'warning' : 'neutral'"
+    >
+      {{ record.status | sentenceLabel }}
+    </pc-status-badge>
+    }
+  </div>
+
   @if (formRecord()) {
-  <!-- Main Content Grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left Column: Form Info & Embed Code -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <!-- Elegant Form Details Card -->
-      <pc-profile-card iconName="clipboard-document-list">
-        <!-- Name & Status -->
-        <h2 class="text-xl font-bold text-base-content text-center mb-1">{{ formRecord().name }}</h2>
-        <div class="flex gap-2 mb-4">
-          <pc-status-badge
-            [type]="formRecord().status === 'active' ? 'success' : formRecord().status === 'archived' ? 'warning' : 'ghost'"
-          >
-            {{ formRecord().status | sentenceLabel }}
-          </pc-status-badge>
-        </div>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Details">
+        <pc-detail-item label="Submissions" [value]="'' + submissionsCount()"></pc-detail-item>
+        <pc-detail-item label="Fields" [value]="'' + fieldsCount()"></pc-detail-item>
+        <pc-detail-item
+          label="Confirmation"
+          [value]="formRecord().send_confirmation !== false ? 'Sent to the person' : 'Not sent'"
+        ></pc-detail-item>
+        <pc-detail-item
+          label="Alert to staff"
+          [value]="formRecord().send_alert !== false ? 'Sent' : 'Not sent'"
+        ></pc-detail-item>
+        @if (formRecord().redirect_url) {
+        <pc-detail-item label="Goes on to" [value]="formRecord().redirect_url" [copyable]="true"></pc-detail-item>
+        }
+      </pc-section>
 
-        <!-- Details and settings list -->
-        <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
-          @if (formRecord().description) {
-          <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">{{ formRecord().description }}</div>
-          } @if (formRecord().redirect_url) {
-          <pc-detail-row icon="arrow-top-right-on-square" iconClass="text-base-content/40">
-            <span class="truncate">Redirect: <strong>{{ formRecord().redirect_url }}</strong></span>
-          </pc-detail-row>
-          }
+      @if (formRecord().description) {
+      <pc-section title="Description">
+        <p class="whitespace-pre-line text-xs text-base-content">{{ formRecord().description }}</p>
+      </pc-section>
+      }
 
-          <pc-detail-row icon="envelope" iconClass="text-base-content/40">
-            <span>Send Confirmation:</span>
-            <span pc-row-action class="font-bold">{{ formRecord().send_confirmation !== false ? 'Yes' : 'No' }}</span>
-          </pc-detail-row>
+      <pc-public-link-panel
+        [url]="formUrl()"
+        label="Public page"
+        subtitle="Share this link so people can fill in the form."
+      ></pc-public-link-panel>
 
-          <pc-detail-row icon="bell" iconClass="text-base-content/40">
-            <span>Send Admin Alert:</span>
-            <span pc-row-action class="font-bold">{{ formRecord().send_alert !== false ? 'Yes' : 'No' }}</span>
-          </pc-detail-row>
-        </div>
-
-        <!-- System Metadata -->
-        <div
-          class="w-full mt-6 pt-4 border-t border-base-200 text-2xs text-base-content/40 flex justify-between leading-normal"
-        >
-          <span
-            >Created by {{ getUserName(formRecord().createdby_id) }} on {{ getCreatedAt() | pcDate: 'compact' }}</span
-          >
-          <span>Updated {{ getUpdatedAt() | pcDate: 'compact' }} by {{ getUserName(formRecord().updatedby_id) }}</span>
-        </div>
-      </pc-profile-card>
-
-      <!-- HTML Embed Snippet Card -->
-      <pc-card title="Deploy & Embed">
-        <button pc-card-actions class="btn btn-xs btn-outline btn-primary" (click)="copySnippet()">
+      <pc-section title="Put it on your website">
+        <button pc-section-actions type="button" class="btn btn-xs btn-outline btn-primary" (click)="copySnippet()">
           <pc-icon name="document-duplicate" [size]="3"></pc-icon> Copy code
         </button>
-
-        <div class="form-control text-xs">
-          <label for="form-view-public-landing-page-url" class="label font-semibold py-1"
-            >Public Landing Page URL</label
-          >
-          <div class="flex gap-2">
-            <input
-              id="form-view-public-landing-page-url"
-              type="text"
-              [value]="formUrl()"
-              readonly
-              class="input input-bordered input-xs flex-1 font-mono text-2xs"
-            />
-            <a [href]="formUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
-              <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
-            </a>
-          </div>
-        </div>
-
-        <div class="form-control text-xs">
-          <label class="label font-semibold py-1">Embed HTML Code</label>
-          <pre
-            class="bg-neutral text-neutral-content p-3 rounded-lg text-2xs font-mono max-h-40 overflow-y-auto select-all leading-snug"
-          >
+        <pre
+          class="max-h-40 select-all overflow-auto rounded-lg bg-base-200 p-3 font-mono text-2xs leading-snug text-base-content"
+          aria-label="Code for your website"
+          tabindex="0"
+        >
 {{ embedSnippet() }}</pre>
+      </pc-section>
+
+      <pc-section>
+        <pc-system-metadata
+          [createdAt]="getCreatedAt() | pcDate: 'compact'"
+          [createdBy]="getUserName(formRecord().createdby_id)"
+          [updatedAt]="getUpdatedAt() | pcDate: 'compact'"
+          [updatedBy]="getUserName(formRecord().updatedby_id)"
+        ></pc-system-metadata>
+      </pc-section>
+    </div>
+
+    <pc-tabs [tabs]="formTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'web_forms'" [entityId]="formRecord().id"></pc-record-activities>
+      </pc-tab-panel>
+
+      <pc-tab-panel id="targetActions" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-5">
+          <div>
+            <h2 class="mb-2 text-sm font-semibold text-base-content">Add to lists</h2>
+            @if (targetListsNames().length > 0) {
+            <div class="flex flex-wrap gap-1.5">
+              @for (list of targetListsNames(); track list) {
+              <span class="badge badge-ghost">{{ list }}</span>
+              }
+            </div>
+            } @else {
+            <span class="text-xs text-base-content/70">No list chosen.</span>
+            }
+          </div>
+
+          <div>
+            <h2 class="mb-2 text-sm font-semibold text-base-content">Apply tags</h2>
+            <div class="flex flex-wrap gap-1.5">
+              @if (formRecord().target_tags?.length > 0) { @for (tag of formRecord().target_tags; track tag) {
+              <span class="badge badge-ghost">{{ tag }}</span>
+              } }
+              <!-- Automatic system tag -->
+              <span class="badge badge-ghost">Source: {{ formRecord().name }}</span>
+              @if (formRecord().form_type === 'donation' || formRecord().form_type === 'recurring_donation') {
+              <span class="badge badge-ghost gap-1">
+                <pc-icon name="tag" [size]="3"></pc-icon>
+                donor <span class="text-2xs opacity-60">(auto)</span>
+              </span>
+              }
+            </div>
+          </div>
         </div>
-      </pc-card>
-    </div>
+      </pc-tab-panel>
 
-    <!-- Right Column: Stats & Tabs -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Stats Panel -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <pc-stat-card
-          [title]="'Submissions'"
-          [value]="submissionsCount()"
-          [description]="'Total lead contacts collected'"
-          [icon]="'envelope'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-
-        <pc-stat-card
-          [title]="'Fields included'"
-          [value]="fieldsCount()"
-          [description]="'Active field inputs'"
-          [icon]="'queue-list'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-      </div>
-
-      <!-- Tabs Panel -->
-      <!-- Tabs Panel -->
-      <pc-tabs [tabs]="formTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'web_forms'" [entityId]="formRecord().id"></pc-record-activities>
-          </div>
-        </pc-tab-panel>
-
-        <pc-tab-panel id="targetActions" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-5 text-sm">
-            <div>
-              <h4 class="font-semibold text-base-content mb-1">Add to lists</h4>
-              @if (targetListsNames().length > 0) {
-              <div class="flex flex-wrap gap-1.5">
-                @for (list of targetListsNames(); track list) {
-                <span class="badge badge-neutral px-3 py-2.5">{{ list }}</span>
-                }
-              </div>
-              } @else {
-              <span class="text-xs text-base-content/40 italic">No specific list assigned.</span>
-              }
+      <pc-tab-panel id="fieldsPreview" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-4">
+          <h2 class="text-sm font-semibold text-base-content">Form input preview</h2>
+          <div class="pc-panel p-4 max-w-sm">
+            @if (selectedFields().includes('first_name')) {
+            <div class="form-control mb-3">
+              <span class="text-2xs font-semibold text-base-content/50">First name</span>
+              <input
+                aria-label="First name"
+                type="text"
+                class="input input-bordered input-xs"
+                placeholder="First name"
+                disabled
+              />
             </div>
-
-            <div>
-              <h4 class="font-semibold text-base-content mb-1">Apply tags</h4>
-              <div class="flex flex-wrap gap-1.5">
-                @if (formRecord().target_tags?.length > 0) { @for (tag of formRecord().target_tags; track tag) {
-                <span class="badge badge-outline badge-primary px-3 py-2.5">{{ tag }}</span>
-                } }
-                <!-- Automatic system tag -->
-                <span class="badge badge-outline badge-secondary px-3 py-2.5">Source: {{ formRecord().name }}</span>
-                @if (formRecord().form_type === 'donation' || formRecord().form_type === 'recurring_donation') {
-                <span class="badge badge-outline badge-success px-3 py-2.5 flex items-center gap-1">
-                  <pc-icon name="tag" [size]="3"></pc-icon>
-                  donor <span class="text-2xs opacity-60">(auto)</span>
-                </span>
-                }
-              </div>
+            } @if (selectedFields().includes('last_name')) {
+            <div class="form-control mb-3">
+              <span class="text-2xs font-semibold text-base-content/50">Last name</span>
+              <input
+                aria-label="Last name"
+                type="text"
+                class="input input-bordered input-xs"
+                placeholder="Last name"
+                disabled
+              />
             </div>
-          </div>
-        </pc-tab-panel>
-
-        <pc-tab-panel id="fieldsPreview" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4">
-            <h4 class="font-semibold text-base-content">Form input preview</h4>
-            <div class="rounded-xl border border-base-200 bg-base-200/20 p-4 max-w-sm">
-              @if (selectedFields().includes('first_name')) {
-              <div class="form-control mb-3">
-                <span class="text-2xs font-semibold uppercase text-base-content/50">First name</span>
-                <input
-                  aria-label="First name"
-                  type="text"
-                  class="input input-bordered input-xs"
-                  placeholder="First name"
-                  disabled
-                />
-              </div>
-              } @if (selectedFields().includes('last_name')) {
-              <div class="form-control mb-3">
-                <span class="text-2xs font-semibold uppercase text-base-content/50">Last name</span>
-                <input
-                  aria-label="Last name"
-                  type="text"
-                  class="input input-bordered input-xs"
-                  placeholder="Last name"
-                  disabled
-                />
-              </div>
-              }
-              <div class="form-control mb-3">
-                <span class="text-2xs font-semibold uppercase text-base-content/50">Email Address *</span>
-                <input
-                  aria-label="Email address"
-                  type="text"
-                  class="input input-bordered input-xs"
-                  placeholder="you@example.com"
-                  disabled
-                />
-              </div>
-              @if (selectedFields().includes('mobile')) {
-              <div class="form-control mb-3">
-                <span class="text-2xs font-semibold uppercase text-base-content/50">Mobile / Phone</span>
-                <input
-                  aria-label="Mobile / phone"
-                  type="text"
-                  class="input input-bordered input-xs"
-                  placeholder="Phone number"
-                  disabled
-                />
-              </div>
-              } @if (selectedFields().includes('notes')) {
-              <div class="form-control mb-3">
-                <span class="text-2xs font-semibold uppercase text-base-content/50">Notes / Message</span>
-                <textarea
-                  aria-label="Notes / message"
-                  class="textarea textarea-bordered textarea-xs"
-                  placeholder="How can we help?"
-                  disabled
-                ></textarea>
-              </div>
-              }
+            }
+            <div class="form-control mb-3">
+              <span class="text-2xs font-semibold text-base-content/50">Email Address *</span>
+              <input
+                aria-label="Email address"
+                type="text"
+                class="input input-bordered input-xs"
+                placeholder="you@example.com"
+                disabled
+              />
             </div>
+            @if (selectedFields().includes('mobile')) {
+            <div class="form-control mb-3">
+              <span class="text-2xs font-semibold text-base-content/50">Mobile / Phone</span>
+              <input
+                aria-label="Mobile / phone"
+                type="text"
+                class="input input-bordered input-xs"
+                placeholder="Phone number"
+                disabled
+              />
+            </div>
+            } @if (selectedFields().includes('notes')) {
+            <div class="form-control mb-3">
+              <span class="text-2xs font-semibold text-base-content/50">Notes / Message</span>
+              <textarea
+                aria-label="Notes / message"
+                class="textarea textarea-bordered textarea-xs"
+                placeholder="How can we help?"
+                disabled
+              ></textarea>
+            </div>
+            }
           </div>
-        </pc-tab-panel>
-      </pc-tabs>
-    </div>
-  </div>
+        </div>
+      </pc-tab-panel>
+    </pc-tabs>
+  </pc-record-columns>
   }
 </pc-detail-layout>

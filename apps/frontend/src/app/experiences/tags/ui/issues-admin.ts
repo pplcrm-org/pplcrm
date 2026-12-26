@@ -11,6 +11,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { AddIssueDialog } from './add-issue';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
@@ -75,8 +76,7 @@ export class IssuesAdmin implements OnInit {
       this.rows.set(rows);
       this.peopleSharedCount.set(peopleSharedCount);
     },
-    onError: (err) =>
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load issues."),
+    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, "Couldn't load issues.")),
   });
 
   /** Ranked by PEOPLE INTERESTED, descending — `getAdminList` already returns this order. */

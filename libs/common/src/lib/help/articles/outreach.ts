@@ -127,8 +127,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Dynamic lists shine here',
-        text: 'An audience built on a dynamic list is evaluated fresh. Whoever matches on send day gets the email. No stale rosters.',
+        title: 'Use a smart list to stay up to date',
+        text: 'A smart list is checked again when the newsletter is sent. Everyone who matches on that day gets the email.',
       },
       { kind: 'h2', id: 'send', text: 'Send now or schedule for later' },
       {

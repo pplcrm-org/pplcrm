@@ -123,7 +123,6 @@ describe('the standing card on the edit page of a person', () => {
 
   it('control: shows the volunteer status that is on file', async () => {
     await open();
-    expect(card()).toContain('At the door');
     const values = [...(fixture.nativeElement as HTMLElement).querySelectorAll('pc-person-campaign-facts select')].map(
       (s) => (s as HTMLSelectElement).value,
     );

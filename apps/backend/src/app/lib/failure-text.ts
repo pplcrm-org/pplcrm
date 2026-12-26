@@ -20,7 +20,12 @@ export const IMPORT_UNREADABLE_MESSAGE =
   'This file could not be read as a CSV. Re-export it as CSV (UTF-8) and try again.';
 export const EXPORT_FAILED_MESSAGE =
   'This export could not be finished because of a problem on our side. Please try again.';
+export const AUTOMATION_STEP_FAILED_MESSAGE =
+  'This step could not be finished because of a problem on our side, so it was left out.';
+export const AUTOMATION_EMAIL_FAILED_MESSAGE = 'This email could not be sent because of a problem on our side.';
 export const EXPORT_TIMED_OUT_MESSAGE = 'Export processing timed out';
+
+const HTTP_SERVER_ERROR = 500;
 
 /** Between the distinct messages of one import. The over-limit message contains it too. */
 const IMPORT_MESSAGE_JOINER = '; ';
@@ -65,6 +70,11 @@ export function importSkipReasonText(reason: string): string {
 export function exportFailureText(text: string): string {
   const known = text === STATEMENT_TIMEOUT_MESSAGE || text === EXPORT_TIMED_OUT_MESSAGE;
   return known || EXPORT_FILTER_PROBLEM.test(text) ? text : EXPORT_FAILED_MESSAGE;
+}
+
+/** The reason of a refusal (a 4xx error of ours), or `fallback` for a fault. The caller logs the error. */
+export function refusalText(err: unknown, fallback: string): string {
+  return isAppErrorLike(err) && err.status < HTTP_SERVER_ERROR && err.message ? err.message : fallback;
 }
 
 /** For a request: the text we wrote for this refusal, or `fallback`. The caller logs the error. */

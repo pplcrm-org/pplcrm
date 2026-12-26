@@ -181,8 +181,8 @@ describe.each(KINDS)('the times of an $kind', ({ form, view, service }) => {
     await open(view, zone, { start_time: '2027-08-01T22:00:00Z', end_time: '2027-08-02T00:00:00Z' });
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(text()).toContain('Start:');
+      expect(text()).toContain('Starts');
     });
-    expect(text()).toContain(`Start: ${start} End: ${end}`);
+    expect(text()).toContain(`Starts ${start} Ends ${end}`);
   });
 });

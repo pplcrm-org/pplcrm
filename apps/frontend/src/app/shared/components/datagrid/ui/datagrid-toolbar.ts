@@ -56,9 +56,6 @@ export class DataGridToolbarComponent {
     return `Export ${this.countFormatter.format(count)} ${matching}${noun}`;
   });
 
-  /** The last group of the toolbar has something in it. */
-  readonly hasViewButtons = computed(() => this.grid.showColumnsButton() || this.grid.showArchiveIcon());
-
   /** Solid-primary create-button label (UX-GUIDELINES "Buttons"), e.g. "New person". Falls back
    *  to "New" when the grid config carries no specific entity noun. */
   readonly addLabel = computed(() => {

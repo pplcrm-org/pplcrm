@@ -1,6 +1,6 @@
 <!-- Dashboard layout template combining sidebar, navbar, and routed content -->
 <!-- Sidebar -->
-<div class="drawer drawer-open bg-base-200 h-screen overflow-hidden">
+<div class="drawer drawer-open bg-frame h-screen overflow-hidden">
   <input class="drawer-toggle" />
   <div class="drawer-side">
     <!-- translate-none/will-change-auto: undo daisyUI's `.drawer-side > *` translate/will-change,
@@ -27,74 +27,80 @@
          only reads changes to a live region that was already there. -->
     <p class="sr-only" role="status" aria-live="polite">{{ pageAnnouncement() }}</p>
     <pc-navbar></pc-navbar>
-    <!--
+    <!-- The page panel: white with a thin edge, on the grey of the menu and the top bar. A phone has no
+         room for the edge, so the page fills the screen there. -->
+    <div
+      class="bg-base-100 border-line flex min-h-0 flex-1 flex-col overflow-hidden sm:mr-2 sm:mb-2 sm:rounded-xl sm:border"
+    >
+      <!--
       Offline banner (§2, narrate state rather than hide it). Saying so up front is the difference
       between "this app is broken" and "my wifi dropped": the user knows why the next save will
       fail before they attempt it, and that their work is still on screen.
     -->
-    @if (!online()) {
-    <div
-      class="flex items-center gap-2 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs sm:text-sm"
-      role="status"
-      aria-live="polite"
-    >
-      <pc-icon name="exclamation-triangle" [size]="4" class="shrink-0 text-warning"></pc-icon>
-      <span i18n="Dashboard|Banner shown while the browser is offline@@dashboard.offline.banner">
-        You’re offline. Reconnect before saving changes.
-      </span>
-    </div>
-    } @if (isViewer()) {
-    <div
-      class="flex items-center justify-between gap-4 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs sm:text-sm"
-    >
-      <div class="flex items-center gap-2">
-        <pc-icon name="exclamation-circle" [size]="5" class="shrink-0 text-warning"></pc-icon>
-        <span>You are in read-only <strong>viewer mode</strong>. Changes cannot be made.</span>
-      </div>
-      <a routerLink="/profile" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
-        >Manage profile</a
+      @if (!online()) {
+      <div
+        class="flex items-center gap-2 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs"
+        role="status"
+        aria-live="polite"
       >
-    </div>
-    } @if (isDemo()) {
-    <div
-      class="flex items-center justify-between gap-4 border-b border-primary/20 bg-primary/8 px-4 py-2 text-xs sm:text-sm"
-    >
-      <div class="flex items-center gap-2">
-        <pc-icon name="information-circle" [size]="5" class="shrink-0 text-primary"></pc-icon>
-        <span
-          >You’re exploring <strong>demo data</strong>. @if (!isViewer()) { Everything is safe to change or delete.
-          }</span
+        <pc-icon name="exclamation-triangle" [size]="4" class="shrink-0 text-warning"></pc-icon>
+        <span i18n="Dashboard|Banner shown while the browser is offline@@dashboard.offline.banner">
+          You’re offline. Reconnect before saving changes.
+        </span>
+      </div>
+      } @if (isViewer()) {
+      <div class="flex items-center justify-between gap-4 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs">
+        <div class="flex items-center gap-2">
+          <pc-icon name="exclamation-circle" [size]="5" class="shrink-0 text-warning"></pc-icon>
+          <span>You are in read-only <strong>viewer mode</strong>. Changes cannot be made.</span>
+        </div>
+        <a
+          routerLink="/profile"
+          class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
+          >Manage profile</a
         >
       </div>
-      <!-- Same door as the dashboard demo card's primary action: the go-live wizard removes the
+      } @if (isDemo()) {
+      <div class="flex items-center justify-between gap-4 border-b border-primary/20 bg-primary/8 px-4 py-2 text-xs">
+        <div class="flex items-center gap-2">
+          <pc-icon name="information-circle" [size]="5" class="shrink-0 text-primary"></pc-icon>
+          <span
+            >You’re exploring <strong>demo data</strong>. @if (!isViewer()) {
+            <span class="max-sm:hidden">Everything is safe to change or delete.</span> }</span
+          >
+        </div>
+        <!-- Same door as the dashboard demo card's primary action: the go-live wizard removes the
            demo data, then walks plan, address and sending identity. -->
-      @if (canSetUp()) {
-      <a routerLink="/go-live" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
-        >Set up my workspace</a
-      >
+        @if (canSetUp()) {
+        <a
+          routerLink="/go-live"
+          class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
+          >Set up my workspace</a
+        >
+        }
+      </div>
       }
-    </div>
-    }
-    <pc-setup-return-bar></pc-setup-return-bar>
-    <pc-module-off-bar></pc-module-off-bar>
-    <pc-alerts></pc-alerts>
-    <div class="flex-1 min-h-0 relative" [class.hidden]="isMobileOpen()">
-      <!-- Slim route-transition bar: only appears when a navigation outlasts the loading gate -->
-      @if (navPending()) {
-      <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>
-      }
-      <main
-        #mainContent
-        data-keep-scroll
-        id="main-content"
-        [class.pc-read-only]="isViewer()"
-        tabindex="-1"
-        class="h-full overflow-y-auto transition-opacity duration-300"
-        [class.opacity-50]="navPending()"
-        [class.pointer-events-none]="navPending()"
-      >
-        <router-outlet></router-outlet>
-      </main>
+      <pc-setup-return-bar></pc-setup-return-bar>
+      <pc-module-off-bar></pc-module-off-bar>
+      <pc-alerts></pc-alerts>
+      <div class="flex-1 min-h-0 relative" [class.hidden]="isMobileOpen()">
+        <!-- Slim route-transition bar: only appears when a navigation outlasts the loading gate -->
+        @if (navPending()) {
+        <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>
+        }
+        <main
+          #mainContent
+          data-keep-scroll
+          id="main-content"
+          [class.pc-read-only]="isViewer()"
+          tabindex="-1"
+          class="h-full overflow-y-auto transition-opacity"
+          [class.opacity-50]="navPending()"
+          [class.pointer-events-none]="navPending()"
+        >
+          <router-outlet></router-outlet>
+        </main>
+      </div>
     </div>
   </div>
 </div>

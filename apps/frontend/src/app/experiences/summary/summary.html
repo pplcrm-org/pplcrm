@@ -1,14 +1,13 @@
-<div class="mx-auto max-w-7xl space-y-6 p-6">
+<div class="pc-page space-y-8">
   <!-- Header: date · greeting · briefing (numbers are inline links, §1 "where am I going") -->
   <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
     <div class="min-w-0">
-      <div class="text-xs text-base-content/50">{{ todayLabel() }}</div>
-      <h1 class="mt-0.5 text-2xl font-bold tracking-tight text-base-content">{{ greeting() }}</h1>
+      <h1 class="text-xl font-semibold tracking-tight text-base-content sm:text-2xl">{{ greeting() }}</h1>
       @if (statsState() === 'loading') {
       <div class="skeleton mt-3 h-4 w-96 max-w-full rounded"></div>
       } @else if (statsState() === 'ready') {
-      <p class="mt-2 max-w-3xl text-xs leading-relaxed text-base-content/70">
-        @if (totalEmailSlaBreaches() > 0) {
+      <p class="mt-1 max-w-3xl text-xs text-base-content/70">
+        {{ todayLabel() }}. @if (totalEmailSlaBreaches() > 0) {
         <button
           type="button"
           class="cursor-pointer font-medium underline underline-offset-2"
@@ -22,6 +21,8 @@
         waited longer than your response target of {{ emailSlaHours() }} working hours. } @else { No conversation has
         waited longer than your response target of {{ emailSlaHours() }} working hours. }
       </p>
+      } @else {
+      <p class="mt-1 text-xs text-base-content/70">{{ todayLabel() }}</p>
       }
     </div>
 
@@ -84,31 +85,25 @@
     @if (totalTaskSlaBreaches() > 0) {
     <button
       type="button"
-      class="rounded-xl bg-warning p-5 text-left text-warning-content transition-opacity hover:opacity-90"
+      class="pc-panel flex cursor-pointer flex-col items-start p-5 text-left hover:border-base-300"
       (click)="toggleSlaDetails('tasks')"
     >
-      <div class="text-2xs font-semibold uppercase tracking-wider opacity-70">Needs attention</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums">{{ totalTaskSlaBreaches() }}</span>
-        <span class="text-sm font-semibold"
-          >{{ totalTaskSlaBreaches() === 1 ? "Task past its target" : "Tasks past their target" }}</span
-        >
-      </div>
-      <div class="mt-1 text-xs opacity-70">
-        {{ unassignedTaskSlaBreaches() }} unassigned · target: closed within {{ taskSlaHours() }} working hours
-      </div>
-      <div class="mt-3 text-sm font-semibold underline underline-offset-2">
-        View the {{ totalTaskSlaBreaches() }} {{ totalTaskSlaBreaches() === 1 ? "task" : "tasks" }}
-      </div>
+      <span class="text-xs text-base-content/70"
+        >{{ totalTaskSlaBreaches() === 1 ? "Task past its target" : "Tasks past their target" }}</span
+      >
+      <span class="mt-1 text-3xl font-semibold tabular-nums text-warning">{{ totalTaskSlaBreaches() }}</span>
+      <span class="mt-1 text-xs text-base-content/70"
+        >{{ unassignedTaskSlaBreaches() }} unassigned · target: closed within {{ taskSlaHours() }} working hours</span
+      >
+      <span class="mt-auto pt-3 text-xs font-medium text-primary"
+        >View the {{ totalTaskSlaBreaches() }} {{ totalTaskSlaBreaches() === 1 ? "task" : "tasks" }}</span
+      >
     </button>
     } @else {
     <div class="pc-panel p-5">
-      <div class="pc-eyebrow">On track</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums text-success">0</span>
-        <span class="text-sm font-semibold text-base-content">Tasks open longer than your target</span>
-      </div>
-      <div class="mt-1 text-xs text-base-content/50">
+      <div class="text-xs text-base-content/70">Tasks open longer than your target</div>
+      <div class="mt-1 text-3xl font-semibold tabular-nums text-success">0</div>
+      <div class="mt-1 text-xs text-base-content/70">
         Target: closed within {{ taskSlaHours() }} working hours of being added. Due dates are not counted here.
       </div>
     </div>
@@ -119,29 +114,23 @@
     <a
       routerLink="/inbox"
       [queryParams]="{ folder: 'unassigned' }"
-      class="rounded-xl border border-info/30 bg-info/10 p-5 text-base-content transition-colors hover:border-info/60"
+      class="pc-panel flex flex-col items-start p-5 hover:border-base-300"
     >
-      <div class="pc-eyebrow">Waiting for an owner</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums">{{ unassignedOpenCount() }}</span>
-        <span class="text-sm font-semibold">Unassigned conversations</span>
-      </div>
-      <div class="mt-1 text-xs text-base-content/60">
+      <span class="text-xs text-base-content/70">Conversations without an owner</span>
+      <span class="mt-1 text-3xl font-semibold tabular-nums text-warning">{{ unassignedOpenCount() }}</span>
+      <span class="mt-1 text-xs text-base-content/70">
         @if (oldestUnassignedAgeHours() != null) { Oldest arrived {{ roundedHours(oldestUnassignedAgeHours()) }} ago ·
         {{ firstResponseText() }} } @else { Awaiting first response }
-      </div>
-      <div class="mt-3 text-sm font-semibold underline underline-offset-2">
-        {{ canWrite() ? 'Triage the inbox' : 'Open the inbox' }}
-      </div>
+      </span>
+      <span class="mt-auto pt-3 text-xs font-medium text-primary"
+        >{{ canWrite() ? 'Triage the inbox' : 'Open the inbox' }}</span
+      >
     </a>
     } @else {
     <div class="pc-panel p-5">
-      <div class="pc-eyebrow">Inbox clear</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums text-success">0</span>
-        <span class="text-sm font-semibold text-base-content">Unassigned conversations</span>
-      </div>
-      <div class="mt-1 text-xs text-base-content/50">Everything open has an owner</div>
+      <div class="text-xs text-base-content/70">Conversations without an owner</div>
+      <div class="mt-1 text-3xl font-semibold tabular-nums text-success">0</div>
+      <div class="mt-1 text-xs text-base-content/70">Everything open has an owner</div>
     </div>
     }
 
@@ -149,32 +138,26 @@
     @if (draftNewsletter(); as draft) {
     <a
       [routerLink]="['/newsletters', draft.id]"
-      class="pc-panel p-5 text-base-content transition-colors hover:border-primary/40"
+      class="pc-panel flex min-w-0 flex-col items-start p-5 hover:border-base-300"
     >
-      <div class="pc-eyebrow">Not sent yet</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums">1</span>
-        <span class="text-sm font-semibold">Draft newsletter</span>
-      </div>
-      <div class="mt-1 truncate text-xs text-base-content/60">
-        "{{ draft.name }}"@if (draft.total_recipients > 0) { · {{ draft.total_recipients }} {{ draft.total_recipients
-        === 1 ? "person" : "people" }} chosen}
-      </div>
-      <div class="mt-3 text-sm font-semibold underline underline-offset-2">
-        {{ canWrite() ? 'Review and send' : 'Open the newsletter' }}
-      </div>
+      <span class="text-xs text-base-content/70">Newsletter not sent yet</span>
+      <span class="mt-1 text-3xl font-semibold tabular-nums text-base-content">1</span>
+      <span class="mt-1 max-w-full truncate text-xs text-base-content/70"
+        >"{{ draft.name }}"@if (draft.total_recipients > 0) { · {{ draft.total_recipients }} {{ draft.total_recipients
+        === 1 ? "person" : "people" }} chosen}</span
+      >
+      <span class="mt-auto pt-3 text-xs font-medium text-primary"
+        >{{ canWrite() ? 'Review and send' : 'Open the newsletter' }}</span
+      >
     </a>
     } @else {
-    <a routerLink="/newsletters" class="pc-panel p-5 text-base-content transition-colors hover:border-primary/40">
-      <div class="pc-eyebrow">Reach your people</div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-[26px] font-bold leading-none tabular-nums">0</span>
-        <span class="text-sm font-semibold">Draft newsletters</span>
-      </div>
-      <div class="mt-1 text-xs text-base-content/50">No drafts waiting</div>
-      <div class="mt-3 text-sm font-semibold underline underline-offset-2">
-        {{ canWrite() ? 'Start a newsletter' : 'Open newsletters' }}
-      </div>
+    <a routerLink="/newsletters" class="pc-panel flex flex-col items-start p-5 hover:border-base-300">
+      <span class="text-xs text-base-content/70">Draft newsletters</span>
+      <span class="mt-1 text-3xl font-semibold tabular-nums text-base-content">0</span>
+      <span class="mt-1 text-xs text-base-content/70">No drafts waiting</span>
+      <span class="mt-auto pt-3 text-xs font-medium text-primary"
+        >{{ canWrite() ? 'Start a newsletter' : 'Open newsletters' }}</span
+      >
     </a>
     }
   </div>
@@ -203,174 +186,134 @@
   />
   }
 
-  <pc-your-tasks-card #yourTasks />
+  <div class="grid grid-cols-1 gap-x-10 gap-y-8" [class.lg:grid-cols-[3fr_2fr]]="showFieldCard()">
+    <pc-your-tasks-card class="min-w-0" #yourTasks />
 
-  <!-- Field operations: live knock/turf/sign/volunteer counts, each row a link.
+    <!-- Field operations: live knock/turf/sign/volunteer counts, each row a link.
        Rendered only when this workspace's modules and plan allow field ops. -->
-  @if (showFieldCard()) {
-  <div class="pc-panel p-4">
-    <div class="flex items-start justify-between">
-      <div class="pc-eyebrow">Field operations</div>
-      <pc-icon name="map-pin" [size]="4" class="shrink-0 text-primary"></pc-icon>
-    </div>
-    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      @if (showCanvassingRows() && statsState() !== 'failed') {
-      <a
-        routerLink="/canvassing"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="hand-thumb-up" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span class="block text-[17px] font-bold leading-tight tabular-nums">
-            {{ fieldStats()?.doorsKnocked7d ?? '—' }}
+    @if (showFieldCard()) {
+    <section class="min-w-0" aria-labelledby="field-operations-title">
+      <div class="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id="field-operations-title" class="text-sm font-semibold text-base-content">Field operations</h2>
+        <a routerLink="/canvassing" class="text-xs font-medium text-primary hover:underline">Open canvassing</a>
+      </div>
+      <div class="-mx-2 grid grid-cols-2 gap-x-2 gap-y-1">
+        @if (showCanvassingRows() && statsState() !== 'failed') {
+        <a routerLink="/canvassing" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span class="block text-xl font-semibold tabular-nums"> {{ fieldStats()?.doorsKnocked7d ?? '—' }} </span>
+            <span class="block text-xs text-base-content/70">
+              Doors knocked · 7 days@if (fieldStats(); as field) { ({{ field.conversations7d }} conversations)}
+            </span>
           </span>
-          <span class="block truncate text-2xs text-base-content/45">
-            Doors knocked · 7 days@if (fieldStats(); as field) { ({{ field.conversations7d }} conversations)}
+        </a>
+        <a routerLink="/canvassing" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span class="block text-xl font-semibold tabular-nums"> {{ fieldStats()?.turfsKnockingNow ?? '—' }} </span>
+            <span class="block text-xs text-base-content/70">Turfs knocking right now</span>
           </span>
-        </span>
-      </a>
-      <a
-        routerLink="/canvassing"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="map" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span class="block text-[17px] font-bold leading-tight tabular-nums">
-            {{ fieldStats()?.turfsKnockingNow ?? '—' }}
+        </a>
+        <a routerLink="/canvassing" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span class="block text-xl font-semibold tabular-nums">
+              {{ fieldStats()?.turfDoorsKnocked ?? '—' }} / {{ fieldStats()?.turfDoorsTotal ?? '—' }}
+            </span>
+            <span class="block text-xs text-base-content/70">
+              Doors covered, all live turfs@if (turfCoveragePct() !== null) { ({{ turfCoveragePct() }}%)}
+            </span>
           </span>
-          <span class="block truncate text-2xs text-base-content/45">Turfs knocking right now</span>
-        </span>
-      </a>
-      <a
-        routerLink="/canvassing"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="check-circle" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span class="block text-[17px] font-bold leading-tight tabular-nums">
-            {{ fieldStats()?.turfDoorsKnocked ?? '—' }} / {{ fieldStats()?.turfDoorsTotal ?? '—' }}
+        </a>
+        } @if (showDeliveriesRow()) {
+        <!-- Delivery requests live on the Canvassing page's Requests tab now. -->
+        <a routerLink="/canvassing" [queryParams]="{ tab: 'requests' }" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span class="block text-xl font-semibold tabular-nums">{{ signsReady() ?? '—' }}</span>
+            <span class="block text-xs text-base-content/70">Sign requests ready to go out</span>
           </span>
-          <span class="block truncate text-2xs text-base-content/45">
-            Doors covered, all live turfs@if (turfCoveragePct() !== null) { ({{ turfCoveragePct() }}%)}
+        </a>
+        @if (statsState() !== 'failed') {
+        <a routerLink="/canvassing" [queryParams]="{ tab: 'requests' }" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span class="block text-xl font-semibold tabular-nums"> {{ fieldStats()?.signsDelivered7d ?? '—' }} </span>
+            <span class="block text-xs text-base-content/70">Signs delivered · 7 days</span>
           </span>
-        </span>
-      </a>
-      } @if (showDeliveriesRow()) {
-      <!-- Delivery requests live on the Canvassing page's Requests tab now. -->
-      <a
-        routerLink="/canvassing"
-        [queryParams]="{ tab: 'requests' }"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="yard-sign" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span class="block text-[17px] font-bold leading-tight tabular-nums">{{ signsReady() ?? '—' }}</span>
-          <span class="block truncate text-2xs text-base-content/45">Sign requests ready to go out</span>
-        </span>
-      </a>
-      @if (statsState() !== 'failed') {
-      <a
-        routerLink="/canvassing"
-        [queryParams]="{ tab: 'requests' }"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="check-circle" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span class="block text-[17px] font-bold leading-tight tabular-nums">
-            {{ fieldStats()?.signsDelivered7d ?? '—' }}
-          </span>
-          <span class="block truncate text-2xs text-base-content/45">Signs delivered · 7 days</span>
-        </span>
-      </a>
-      } } @if (showVolunteersRow()) {
-      <!-- Privileged roles only: /volunteer-access is role-guarded, and a Viewer's click would
+        </a>
+        } } @if (showVolunteersRow()) {
+        <!-- Privileged roles only: /volunteer-access is role-guarded, and a Viewer's click would
            silently bounce to the dashboard (REVIEW7 D5). -->
-      <a
-        routerLink="/volunteer-access"
-        class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
-      >
-        <pc-icon name="identification" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        <span class="min-w-0">
-          <span
-            class="block text-[17px] font-bold leading-tight tabular-nums"
-            [class.text-warning]="(volunteersWaiting() ?? 0) > 0"
-          >
-            {{ volunteersWaiting() ?? '—' }}
+        <a routerLink="/volunteer-access" class="rounded-lg px-2 py-2 hover:bg-base-200">
+          <span class="block min-w-0">
+            <span
+              class="block text-xl font-semibold tabular-nums"
+              [class.text-warning]="(volunteersWaiting() ?? 0) > 0"
+            >
+              {{ volunteersWaiting() ?? '—' }}
+            </span>
+            <span class="block text-xs text-base-content/70">Volunteers waiting for approval</span>
           </span>
-          <span class="block truncate text-2xs text-base-content/45">Volunteers waiting for approval</span>
-        </span>
-      </a>
+        </a>
+        }
+      </div>
+      @if (signsReadyFailed() || volunteersFailed()) {
+      <div role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-base-content/70">
+        <span
+          >We couldn’t load {{ signsReadyFailed() && volunteersFailed() ? "the sign request and volunteer counts" :
+          signsReadyFailed() ? "the sign request count" : "the volunteer count" }}.</span
+        >
+        <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="retryFieldCounts()">Try again</button>
+      </div>
       }
-    </div>
-    @if (signsReadyFailed() || volunteersFailed()) {
-    <div role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-base-content/70">
-      <span
-        >We couldn’t load {{ signsReadyFailed() && volunteersFailed() ? "the sign request and volunteer counts" :
-        signsReadyFailed() ? "the sign request count" : "the volunteer count" }}.</span
-      >
-      <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="retryFieldCounts()">Try again</button>
-    </div>
+    </section>
     }
   </div>
-  } @if (statsState() !== 'failed') {
+
+  @if (statsState() !== 'failed') {
   <!-- Quiet stat tiles: LIVE numbers only, neutral values, primary icons (§5).
        Each tile links to the page that explains its number. -->
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3" [class.lg:grid-cols-4]="showDonationsTile()">
-    <a routerLink="/inbox" [queryParams]="{ folder: 'open' }" class="pc-panel p-4 hover:border-primary/40">
-      <div class="flex items-start justify-between">
-        <div class="pc-eyebrow">Open emails</div>
-        <pc-icon name="envelope" [size]="4" class="shrink-0 text-primary"></pc-icon>
-      </div>
+  <div
+    class="grid grid-cols-2 gap-2 border-y border-line py-4"
+    [class.sm:grid-cols-3]="!showDonationsTile()"
+    [class.lg:grid-cols-4]="showDonationsTile()"
+  >
+    <a routerLink="/inbox" [queryParams]="{ folder: 'open' }" class="rounded-lg px-3 py-2 hover:bg-base-200">
+      <div class="text-xs text-base-content/70">Open emails</div>
       @if (isInitialLoading()) {
       <div class="skeleton mt-2 h-6 w-14 rounded"></div>
       } @else {
-      <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-base-content">{{ totalOpenCount() }}</div>
+      <div class="mt-1 text-xl font-semibold tabular-nums text-base-content">{{ totalOpenCount() }}</div>
       }
-      <div class="mt-1 text-2xs text-base-content/45">All open inbox conversations</div>
+      <div class="text-2xs text-base-content/60">All open inbox conversations</div>
     </a>
 
-    <a routerLink="/inbox" [queryParams]="{ folder: 'unassigned' }" class="pc-panel p-4 hover:border-primary/40">
-      <div class="flex items-start justify-between">
-        <div class="pc-eyebrow">Unassigned open</div>
-        <pc-icon name="exclamation-circle" [size]="4" class="shrink-0 text-primary"></pc-icon>
-      </div>
+    <a routerLink="/inbox" [queryParams]="{ folder: 'unassigned' }" class="rounded-lg px-3 py-2 hover:bg-base-200">
+      <div class="text-xs text-base-content/70">Unassigned open</div>
       @if (isInitialLoading()) {
       <div class="skeleton mt-2 h-6 w-14 rounded"></div>
       } @else {
-      <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-warning">{{ unassignedOpenCount() }}</div>
+      <div class="mt-1 text-xl font-semibold tabular-nums text-base-content">{{ unassignedOpenCount() }}</div>
       }
-      <div class="mt-1 text-2xs text-base-content/45">Awaiting assignment</div>
+      <div class="text-2xs text-base-content/60">Awaiting assignment</div>
     </a>
 
-    <a routerLink="/people" class="pc-panel p-4 hover:border-primary/40">
-      <div class="flex items-start justify-between">
-        <div class="pc-eyebrow">Contacts growth</div>
-        <pc-icon name="user-plus" [size]="4" class="shrink-0 text-primary"></pc-icon>
-      </div>
+    <a routerLink="/people" class="rounded-lg px-3 py-2 hover:bg-base-200">
+      <div class="text-xs text-base-content/70">Contacts growth</div>
       @if (isInitialLoading()) {
       <div class="skeleton mt-2 h-6 w-14 rounded"></div>
       } @else {
-      <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-secondary">
-        +{{ activeContactsCount() }}
-      </div>
+      <div class="mt-1 text-xl font-semibold tabular-nums text-base-content">+{{ activeContactsCount() }}</div>
       }
-      <div class="mt-1 text-2xs text-base-content/45">New in the last 30 days</div>
+      <div class="text-2xs text-base-content/60">New in the last 30 days</div>
     </a>
 
     @if (showDonationsTile()) {
-    <a routerLink="/donations" class="pc-panel p-4 hover:border-primary/40">
-      <div class="flex items-start justify-between">
-        <div class="pc-eyebrow">Donated this month</div>
-        <pc-icon name="currency-dollar" [size]="4" class="shrink-0 text-primary"></pc-icon>
-      </div>
+    <a routerLink="/donations" class="rounded-lg px-3 py-2 hover:bg-base-200">
+      <div class="text-xs text-base-content/70">Donated this month</div>
       @if (isInitialLoading()) {
       <div class="skeleton mt-2 h-6 w-14 rounded"></div>
       } @else {
-      <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-base-content">
-        {{ donatedThisMonth() }}
-      </div>
+      <div class="mt-1 text-xl font-semibold tabular-nums text-base-content">{{ donatedThisMonth() }}</div>
       }
-      <div class="mt-1 text-2xs text-base-content/45">
+      <div class="text-2xs text-base-content/60">
         @if (donationsMonth(); as donations) { {{ donations.thisMonthCount }} gifts · } same numbers as the Donations
         page
       </div>
@@ -379,9 +322,9 @@
   </div>
 
   <!-- Growth chart (2fr) + Coming up (1fr) -->
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
     <!-- New contacts line chart -->
-    <div class="pc-panel p-6 lg:col-span-2">
+    <div class="min-w-0 lg:col-span-2">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
         <span class="text-xs text-base-content/50"
@@ -457,7 +400,7 @@
 
         @if (hoveredPoint(); as p) {
         <div
-          class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-line bg-base-100 px-3 py-2 shadow-lg"
+          class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg pc-overlay px-3 py-2"
           [style.left.%]="(p.x / 600) * 100"
           [style.top.%]="(p.y / 200) * 100"
         >
@@ -481,10 +424,10 @@
     </div>
 
     <!-- Coming up -->
-    <div class="pc-panel flex flex-col p-6">
+    <div class="flex min-w-0 flex-col">
       <div class="mb-4 flex items-baseline justify-between gap-3">
         <h2 class="text-sm font-semibold text-base-content">Coming up</h2>
-        <a routerLink="/shifts" class="text-sm font-medium text-primary underline underline-offset-2">See all shifts</a>
+        <a routerLink="/shifts" class="text-xs font-medium text-primary hover:underline">See all shifts</a>
       </div>
 
       @if (upcomingEvents().length > 0) {
@@ -525,7 +468,7 @@
 
   <!-- Statistics: retrospective tiles + per-user table, both keyed to the selected window
        (REVIEW6 T1-3) — computed nightly by a background job, stale-tolerant, refreshable on demand -->
-  <div class="pc-panel p-6">
+  <div class="border-t border-line pt-6">
     <div class="mb-1 flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-sm font-semibold text-base-content">Statistics · {{ windowLabel() }}</h2>
       <pc-tab-bar
@@ -553,7 +496,7 @@
       <button
         *pcCanWrite
         type="button"
-        class="cursor-pointer font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+        class="cursor-pointer font-medium text-primary hover:underline"
         (click)="refreshStats()"
       >
         Refresh
@@ -564,7 +507,7 @@
       <button
         *pcCanWrite
         type="button"
-        class="cursor-pointer font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+        class="cursor-pointer font-medium text-primary hover:underline"
         (click)="refreshStats()"
       >
         Refresh
@@ -574,46 +517,31 @@
 
     @if (hasSnapshot()) {
     <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <div class="pc-panel p-4">
-        <div class="flex items-start justify-between">
-          <div class="pc-eyebrow">Avg first response</div>
-          <pc-icon name="clock" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        </div>
-        <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-base-content">
-          {{ avgFirstResponse() }}
-        </div>
-        <div class="mt-1 text-2xs text-base-content/45">Time to reply or comment</div>
+      <div>
+        <div class="text-xs text-base-content/70">Avg first response</div>
+        <div class="text-xl font-semibold tabular-nums text-base-content">{{ avgFirstResponse() }}</div>
+        <div class="text-2xs text-base-content/60">Time to reply or comment</div>
       </div>
 
-      <div class="pc-panel p-4">
-        <div class="flex items-start justify-between">
-          <div class="pc-eyebrow">Avg time to close</div>
-          <pc-icon name="check-circle" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        </div>
-        <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-base-content">
-          {{ avgTimeToClose() }}
-        </div>
-        <div class="mt-1 text-2xs text-base-content/45">Arrival to closed status</div>
+      <div>
+        <div class="text-xs text-base-content/70">Avg time to close</div>
+        <div class="text-xl font-semibold tabular-nums text-base-content">{{ avgTimeToClose() }}</div>
+        <div class="text-2xs text-base-content/60">Arrival to closed status</div>
       </div>
 
-      <div class="pc-panel p-4">
-        <div class="flex items-start justify-between">
-          <div class="pc-eyebrow">Resolution rate</div>
-          <pc-icon name="chart-pie" [size]="4" class="shrink-0 text-primary"></pc-icon>
-        </div>
-        <div class="mt-1 text-[23px] font-bold leading-tight tabular-nums text-base-content">
-          {{ resolutionRate() }}%
-        </div>
-        <div class="mt-1 text-2xs text-base-content/45">Closed vs. currently open</div>
+      <div>
+        <div class="text-xs text-base-content/70">Resolution rate</div>
+        <div class="text-xl font-semibold tabular-nums text-base-content">{{ resolutionRate() }}%</div>
+        <div class="text-2xs text-base-content/60">Closed vs. currently open</div>
       </div>
     </div>
 
-    <h3 class="mb-3 text-xs font-semibold uppercase tracking-wide text-base-content/50">Representative performance</h3>
+    <h3 class="mb-3 text-xs font-semibold text-base-content">Representative performance</h3>
 
     <div class="overflow-x-auto">
       <table class="table pc-table w-full">
         <thead>
-          <tr class="border-b border-line text-left text-2xs font-medium uppercase tracking-wide text-base-content/50">
+          <tr class="text-left">
             <th class="py-2 pr-4 font-medium">Representative</th>
             <th class="py-2 pr-4 text-right font-medium">Open</th>
             <th class="py-2 pr-4 text-right font-medium">Closed</th>

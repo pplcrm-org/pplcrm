@@ -80,7 +80,7 @@ const METHOD_LABELS: Record<string, string> = {
       }
 
       @if (receipts().length > 0) {
-        <div class="border-t border-base-200 pt-4">
+        <div class="border-t border-line pt-4">
           <p class="pc-eyebrow mb-2">Receipts and documents</p>
           <ul class="flex flex-col gap-2">
             @for (receipt of receipts(); track receipt.id) {

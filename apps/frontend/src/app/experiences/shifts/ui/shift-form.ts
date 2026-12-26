@@ -6,7 +6,6 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { EntityOverview as PcEntityOverview } from '@uxcommon/components/entity-overview/entity-overview';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -19,7 +18,6 @@ import {
   UpdateVolunteerEventType,
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
-import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -28,6 +26,7 @@ import { ShiftsService } from '../services/shifts-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
@@ -43,7 +42,6 @@ function isZeroCapacity(capacity: number | null): boolean {
   selector: 'pc-shift-form',
   imports: [
     LoadingBlock,
-    PcDateTimePipe,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
@@ -51,7 +49,6 @@ function isZeroCapacity(capacity: number | null): boolean {
     RouterModule,
     Icon,
     PcDetailHeader,
-    PcEntityOverview,
     PcCard,
     FieldsSelector,
     PublicLinkPanel,
@@ -223,7 +220,7 @@ export class ShiftFormComponent implements OnInit {
       this.form().reset();
       await this.router.navigate(['/shifts']);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete the shift');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete the shift'));
     } finally {
       this.saving.set(false);
     }
@@ -235,7 +232,7 @@ export class ShiftFormComponent implements OnInit {
       await this.times.waitForZone();
       return true;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the time zone');
+      this.error.set(getUserErrorMessage(err, 'Failed to load the time zone'));
       this.alerts.showError(this.error()!);
       return false;
     }
@@ -293,7 +290,7 @@ export class ShiftFormComponent implements OnInit {
       const [start, end] = [this.times.start(), this.times.end()];
       this.stored = start && end ? this.values(start, end) : null;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the shift');
+      this.error.set(getUserErrorMessage(err, 'Failed to load the shift'));
       this.alerts.showError(this.error()!);
     }
   }
@@ -403,7 +400,7 @@ export class ShiftFormComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to save the shift');
+      this.error.set(getUserErrorMessage(err, 'Failed to save the shift'));
       this.alerts.showError(this.error()!);
       return false;
     } finally {

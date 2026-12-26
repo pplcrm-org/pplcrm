@@ -8,6 +8,7 @@ import type { FastifyRequest } from 'fastify';
 import type { Context } from './context';
 import { isAppErrorLike, toTRPCError } from './app/errors/to-trpc-errors';
 import { isSafeRequestId } from './app/lib/request-id';
+import { validationMessageFor } from './app/lib/validation-message';
 import superjson from 'superjson';
 import { logger } from './app/logger';
 import { GENERIC_SIGNIN_ERROR, isPrivilegedRole } from '../../../libs/common/src';
@@ -58,7 +59,7 @@ function requestIdOf(ctx: Context | undefined): string | undefined {
 
 /**
  * Adds the request id to the error data that the client receives, so a user can quote it and it can
- * be matched to the `reqId` of the log lines. The id is the only thing added.
+ * be matched to the `reqId` of the log lines. Nothing else about the request is added.
  */
 function withRequestId<S extends { data: object }>(shape: S, requestId: string | undefined): S {
   if (requestId === undefined) return shape;
@@ -114,12 +115,18 @@ const trpc = initTRPC.context<Context>().create({
 
     let finalShape = shape;
     if (isZod) {
+      // Input only: a result that fails its own schema (a 500) is no mistake of the person's.
+      const validationMessage =
+        error.code === 'BAD_REQUEST' && !isSignIn && error.cause instanceof ZodError
+          ? validationMessageFor(error.cause)
+          : undefined;
       finalShape = {
         ...shape,
         data: {
           ...shape.data,
           code: 'BAD_REQUEST',
           isZodError: true,
+          ...(validationMessage === undefined ? {} : { validationMessage }),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export shape.data's type; see pplcrm-any-exceptions
         } as any,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export the error-shape type; see pplcrm-any-exceptions

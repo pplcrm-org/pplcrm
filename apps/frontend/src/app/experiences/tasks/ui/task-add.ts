@@ -172,7 +172,7 @@ export class TaskAddComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to create task';
+      const msg = getUserErrorMessage(err, 'Unable to create task');
       this.error.set(msg);
       this.alertSvc.showError(msg);
       return false;

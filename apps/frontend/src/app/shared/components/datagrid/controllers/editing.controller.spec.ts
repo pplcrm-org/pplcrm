@@ -118,7 +118,7 @@ describe('EditingController', () => {
       expect(mockApi.update).toHaveBeenCalledWith('1', { name: 'Bob' });
       expect(fakeGrid.updateEditedRowInCaches).toHaveBeenCalledWith('1', 'name', 'Bob', 'Alice');
       expect(fakeGrid.updateTableWindow).toHaveBeenCalledWith(0, 25);
-      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Row updated');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Saved');
     });
 
     it('reverts the row locally and toasts when the update fails server-side — WITHOUT touching the undo stack', async () => {

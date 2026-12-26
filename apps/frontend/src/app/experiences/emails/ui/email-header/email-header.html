@@ -1,5 +1,5 @@
 <header class="px-4 pb-2">
-  <div class="flex items-center gap-2 min-w-0 border-b-2 border-base-200 pb-2">
+  <div class="flex items-center gap-2 min-w-0 border-b-2 border-line pb-2">
     <h2 class="text-xl font-semibold truncate">{{ email()!.subject }}</h2>
   </div>
   <div class="flex items-start gap-3 mt-2">
@@ -33,7 +33,7 @@
           <ul
             pcMenu
             #replyMenu="pcMenu"
-            class="menu dropdown dropdown-end w-44 select-none rounded-[16px] border border-base-200 bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
+            class="menu dropdown dropdown-end w-44 select-none rounded-[16px] border border-line bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
           >
             <li>
               <button
@@ -120,7 +120,7 @@
         <ul
           pcMenu
           #moreMenu="pcMenu"
-          class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-base-200 sm:rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
+          class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-line sm:rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
         >
           <li *pcCanWrite>
             <button
@@ -358,7 +358,7 @@
                     <button
                       *pcCanWrite
                       type="button"
-                      class="btn btn-ghost btn-xs btn-circle opacity-60 transition-opacity group-hover:opacity-100 max-sm:opacity-100"
+                      class="btn btn-ghost btn-xs btn-circle"
                       aria-label="Edit name"
                       (click)="startEditName(person)"
                     >

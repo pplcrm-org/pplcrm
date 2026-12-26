@@ -85,20 +85,21 @@ definite-height box (list-form's `h-96` preview) it fills the box and scrolls in
 The filter **entry points** live in the **filter-chip row** in `ui/datagrid-filter-chips.html` (the
 `<pc-dg-filter-chips />` tag in `datagrid.html`, rendered when
 `showToolbar()` and any of `allowFilter()/showTagFilter()/showIssueFilter()/showListFilter()`),
-**not** in the desktop toolbar. The row is: a muted funnel marker · the active `filterChips()`
-(soft-primary `bg-primary/10` pills with an ✕, removed via `removeFilterChip`) · `Clear all` ·
-then four always-present **dashed-border pills** — `+ Add filter`, `Tags`, `Issues`, `Lists`.
-The Tags/Issues/Lists pills are DaisyUI `<details class="dropdown">` hosting the same
+**not** in the desktop toolbar. The row is: the active `filterChips()` (soft-primary `bg-primary/10`
+chips with an ✕, removed via `removeFilterChip`) · `Clear all` · `Save as smart list` · then four
+always-present buttons — `+ Add filter`, `Tags`, `Issues`, `Lists` — in the shared `pc-filter-btn`
+style (`pc-filter-btn-on` while it holds a choice) · the count sentence at the right. On a phone the
+row stands behind one **Filters** button. The Tags/Issues/Lists buttons are DaisyUI `<details class="dropdown">` hosting the same
 `pc-dg-filter-dropdown` + `pc-multiselect-filter`/`pc-singleselect-filter` pickers the toolbar
 used to own, bound to the grid's `selectedTags/selectedIssues/selectedListId` + toggle methods.
 `+ Add filter` is a quick field→operator→value popover that writes one entry into the shared
 `filterValues` model (`applyAddFilter`) — the same model column/panel filters use, so it lands
 as one removable `kind:'column'` chip; it does **not** fork a parallel filter representation.
 
-The **desktop toolbar** (`ui/datagrid-toolbar.html`) is now a single rounded/bordered button
-group — Refresh · Undo · Redo · │ · Import/Export · │ · Filter-funnel (`onToggleFilters`, tinted
+The **desktop toolbar** (`ui/datagrid-toolbar.html`) is a row of icon buttons
+without a frame — Refresh · Undo · Redo · │ · Import/Export · │ · Filter-funnel (`onToggleFilters`, tinted
 via `anyFilterActive()`) · Filter-panel (query builder) · │ · Columns · Archive — with the solid
-`+ New {noun}` button **outside** the group, always right-most. The Tags/Issues/Lists icon buttons were removed from
+`New {noun}` button after them, always right-most. The Tags/Issues/Lists icon buttons were removed from
 the desktop toolbar (the mobile toolbar still has its own combined filter dropdown).
 
 The query builder edits a draft (`advFilter.draftRoot`). Only Apply copies it into `advFilterRoot`,
@@ -197,7 +198,7 @@ also has to reload.
 `EditingController.commitSingleCell` is the whole story: honor `valueSetter` if present,
 otherwise assign; skip if unchanged; call `AbstractAPIService.update(id, payload)`; **on failure
 revert the row, pop the undo snapshot, toast "Update failed"**; on success update row caches,
-toast "Row updated", and flash the cell (`triggerCellFlash` → `td.cell-flash` keyframe in
+toast "Saved", and flash the cell (`triggerCellFlash` → `td.cell-flash` keyframe in
 `datagrid.css`, the canonical success-feedback motion from `pplcrm-design-principles` §7).
 Undo/redo (`undo-redo-mgr.ts`) snapshots rows/selection/filters/sorting/paging as
 `GridSnapshot` (`types.ts`) around every commit — if you add a new mutation path, push a
@@ -243,14 +244,14 @@ General Vitest conventions → `pplcrm-testing`.
 
 ## Shared visual contract with `pc-table`
 
-The grid's **look** (micro-caps header, cell density, shell border/radius) is not its own — it
+The grid's **look** (header, cell density, row hover, shell border/radius) is not its own — it
 comes from the global `.pc-table` / `.pc-table-shell` token contract in `styles.css`, which the
 lighter `pc-table` shell also consumes so bespoke tables (Tags/Issues/Donations) stay identical.
 The grid's `<table>` carries `class="table pc-table …"`, its `<th>` deliberately omits font/size
-utilities (the shared `.pc-table thead th` rule supplies the micro-caps), and `datagrid.css`
-reads `--pc-table-cell-py` for density. The grid keeps its **zebra + `hover:bg-base-300/40`** as a
-scale adaptation that overrides the shared subtle hover — base-300 as the hue because a base-200
-tint would vanish on the base-200 zebra stripes, at 40% opacity so hovering is a wash, not a flash. If you change the grid's table
+utilities (the shared `.pc-table thead th` rule supplies them), and `datagrid.css`
+reads `--pc-table-cell-py` for density. No table has stripes: rows are
+separated by lines, and the row under the pointer gets the shared pale fill. Pinned cells have their own
+background, so `datagrid.css` repeats that fill for them. If you change the grid's table
 typography/density/border, you are changing every table in the app — do it in the token contract,
 not inline. Full details in **`pplcrm-table`**.
 

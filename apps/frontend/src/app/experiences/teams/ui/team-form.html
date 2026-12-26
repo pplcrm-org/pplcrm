@@ -5,10 +5,10 @@
 } @else if (!isNew() && !detail()) {
 <div class="max-w-4xl p-6"><pc-loading-block shape="form" label="Loading the team" [count]="6" /></div>
 } @else {
-<section class="max-w-4xl space-y-6 p-6">
+<section class="pc-page space-y-6">
   <pc-detail-header
     [title]="isNew() ? 'New team' : (detail()?.name || 'Team')"
-    [eyebrow]="isNew() ? 'New' : 'Editing'"
+    [eyebrow]="isNew() ? '' : 'Edit team'"
     [crumbs]="crumbs()"
     subtitle="Teams group volunteers for easier coordination."
     [form]="form"
@@ -64,11 +64,7 @@
     </pc-card>
 
     <!-- Volunteers Section -->
-    <pc-card
-      icon="user-group"
-      title="Volunteers"
-      subtitle="Search your volunteers and tick everyone who belongs to this team."
-    >
+    <pc-card title="Volunteers" subtitle="Search your volunteers and tick everyone who belongs to this team.">
       <pc-entity-picker
         label="Team volunteers"
         plural="volunteers"
@@ -105,7 +101,6 @@
 
     <!-- Assigned target constituent lists section -->
     <pc-card
-      icon="queue-list"
       title="Target constituent lists"
       subtitle="Pick the lists of people or households this team is responsible for contacting."
     >
@@ -141,7 +136,7 @@
         <pc-icon name="plus" [size]="3"></pc-icon> Add task
       </a>
 
-      <div class="overflow-x-auto rounded border border-base-200">
+      <div class="overflow-x-auto rounded border border-line">
         @if (teamTasks().length === 0) {
         <pc-empty-state icon="task" [bordered]="false" title="No tasks assigned to this team yet">
           <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id() }">
@@ -149,7 +144,7 @@
           </a>
         </pc-empty-state>
         } @else {
-        <table class="table pc-table table-zebra w-full">
+        <table class="table pc-table w-full">
           <thead>
             <tr>
               <th>Task</th>

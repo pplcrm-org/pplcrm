@@ -2,11 +2,8 @@
   <!-- Header -->
   <!-- Stacks below sm so the action buttons drop under the title instead of
        painting over the wrapped heading. -->
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-base-200 px-6 py-4">
-    <h1 class="text-xl font-bold flex items-center gap-2">
-      <pc-icon name="currency-dollar" [size]="5" class="text-primary"></pc-icon>
-      {{ isNew() ? 'New donation page' : 'Edit donation page' }}
-    </h1>
+  <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 pt-4 sm:px-6">
+    <h1 class="text-xl font-semibold tracking-tight">{{ isNew() ? 'New donation page' : 'Edit donation page' }}</h1>
     <pc-form-actions
       [isLoading]="saving()"
       [signalForm]="form"
@@ -21,60 +18,60 @@
   </header>
 
   <!-- Main Content -->
-  <div class="flex-1 overflow-y-auto px-6 pb-10 pt-6">
+  <div class="flex-1 overflow-y-auto px-4 pb-10 sm:px-6 pt-6">
     @if (pageState() === 'loading') {
-    <div class="mx-auto max-w-4xl space-y-4">
+    <div class="max-w-4xl space-y-4">
       <div class="skeleton h-8 w-1/3"></div>
       <div class="skeleton h-12 w-full"></div>
       <div class="skeleton h-12 w-full"></div>
       <div class="skeleton h-24 w-full"></div>
     </div>
     } @else if (pageState() === 'failed') {
-    <div class="mx-auto max-w-5xl">
-      <div class="alert alert-error shadow-sm" role="alert">
+    <div class="max-w-6xl">
+      <div class="alert alert-error" role="alert">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <span>{{ pageError() }}</span>
         <button type="button" class="btn btn-sm" (click)="loadPageDetails()">Try again</button>
       </div>
     </div>
     } @else { @if (!stripeConnected()) {
-    <div class="mx-auto max-w-5xl mb-6">
-      <div class="alert alert-warning shadow-sm">
+    <div class="mb-6 max-w-6xl">
+      <div class="alert alert-warning">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <div>
-          <span class="font-bold">Connect Stripe to accept donations</span>
-          <p class="text-sm mt-0.5">
+          <span class="font-semibold">Connect Stripe to accept donations</span>
+          <p class="mt-0.5 text-xs">
             Donation pages need a connected Stripe account to process payments.
-            <a routerLink="/workspace/donations" class="link link-primary font-bold">Connect Stripe</a>
+            <a routerLink="/workspace/donations" class="link link-primary font-semibold">Connect Stripe</a>
           </p>
         </div>
       </div>
     </div>
     } @if (!residencyAcknowledged()) {
-    <div class="mx-auto max-w-5xl mb-6">
-      <div class="alert alert-warning shadow-sm">
+    <div class="mb-6 max-w-6xl">
+      <div class="alert alert-warning">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <div>
-          <span class="font-bold">Donations are paused</span>
-          <p class="text-sm mt-0.5">
+          <span class="font-semibold">Donations are paused</span>
+          <p class="mt-0.5 text-xs">
             Confirm residency restrictions in
-            <a routerLink="/workspace/donations" class="link link-primary font-bold">Workspace → Donations</a>
+            <a routerLink="/workspace/donations" class="link link-primary font-semibold">Workspace → Donations</a>
             before this page can accept gifts.
           </p>
         </div>
       </div>
     </div>
     } @if (error()) {
-    <div class="mx-auto max-w-5xl mb-6">
-      <div class="alert alert-error shadow-sm">
+    <div class="mb-6 max-w-6xl">
+      <div class="alert alert-error">
         <pc-icon name="shield-exclamation" [size]="6"></pc-icon>
         <span>{{ error() }}</span>
       </div>
     </div>
     }
 
-    <div class="mx-auto max-w-5xl">
-      <div class="grid gap-8 md:grid-cols-12">
+    <div class="max-w-6xl">
+      <div class="grid gap-x-10 gap-y-8 md:grid-cols-12">
         <!-- Left Column: Page Configuration -->
         <div class="space-y-6 md:col-span-7">
           <form (submit)="save($event)">
@@ -88,13 +85,13 @@
                     <input
                       type="radio"
                       name="donationType"
-                      class="radio radio-success radio-sm"
+                      class="radio radio-primary radio-sm"
                       [checked]="!isRecurring()"
                       (change)="setType('donation')"
                     />
                     <div>
-                      <span class="text-sm font-semibold">One-Time</span>
-                      <p class="text-xs text-base-content/50">Single donation via Stripe Checkout</p>
+                      <span class="text-xs font-semibold">One-time</span>
+                      <p class="text-xs text-base-content/70">Single donation via Stripe Checkout</p>
                     </div>
                   </label>
                   <label class="flex items-center gap-2.5 cursor-pointer">
@@ -106,22 +103,22 @@
                       (change)="setType('recurring_donation')"
                     />
                     <div>
-                      <span class="text-sm font-semibold">Recurring</span>
-                      <p class="text-xs text-base-content/50">Monthly pledge via Stripe Subscription</p>
+                      <span class="text-xs font-semibold">Recurring</span>
+                      <p class="text-xs text-base-content/70">Monthly pledge via Stripe Subscription</p>
                     </div>
                   </label>
                 </div>
                 } @else {
-                <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-base-200">
+                <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-line">
                   @if (isRecurring()) {
                   <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
-                  <span class="font-medium text-sm">Recurring (Monthly Pledge)</span>
+                  <span class="font-medium text-sm">Recurring (monthly pledge)</span>
                   } @else {
                   <pc-icon name="currency-dollar" class="text-success" [size]="5"></pc-icon>
-                  <span class="font-medium text-sm">One-Time Donation</span>
+                  <span class="font-medium text-sm">One-time donation</span>
                   }
                 </div>
-                <p class="text-xs text-base-content/50 mt-1">Donation type cannot be changed after creation.</p>
+                <p class="text-xs text-base-content/70 mt-1">Donation type cannot be changed after creation.</p>
                 }
               </div>
 
@@ -168,7 +165,7 @@
                   class="label text-xs font-semibold py-1 flex items-center justify-between"
                 >
                   <span>Redirect URL (After Payment)</span>
-                  <span class="text-2xs text-base-content/50 font-normal">Optional</span>
+                  <span class="text-2xs text-base-content/70 font-normal">Optional</span>
                 </label>
                 <input
                   id="fundraising-form-redirect-url-after-payment-o"
@@ -182,7 +179,7 @@
                 @for (err of form.redirect_url().errors(); track err) {
                 <p class="mt-1 text-xs text-error">{{ err.message }}</p>
                 } }
-                <p class="mt-1 text-xs text-base-content/50">
+                <p class="mt-1 text-xs text-base-content/70">
                   Donors go here after they pay. If blank, they see a standard thank-you page.
                 </p>
               </div>
@@ -237,10 +234,8 @@
 
               <!-- Form Fields (donation forms have fixed required fields) -->
               <div class="form-control">
-                <h2 class="text-base font-semibold uppercase tracking-wide text-base-content/60 mb-3">Form fields</h2>
-                <div
-                  class="space-y-2 bg-base-200/30 rounded-xl p-4 border border-base-200 text-xs text-base-content/70"
-                >
+                <h2 class="text-base font-semibold text-base-content/60 mb-3">Form fields</h2>
+                <div class="space-y-2 bg-base-200/30 rounded-xl p-4 border border-line text-xs text-base-content/70">
                   <p class="font-bold text-primary flex items-center gap-1">
                     <pc-icon name="information-circle" [size]="4"></pc-icon>
                     Donation pages always collect:
@@ -256,9 +251,7 @@
 
               <div class="divider my-1"></div>
 
-              <h2 class="text-base font-semibold uppercase tracking-wide text-base-content/60">
-                Target audience actions
-              </h2>
+              <h2 class="text-base font-semibold text-base-content/60">Target audience actions</h2>
 
               <!-- Lists mapping -->
               <div class="form-control">
@@ -273,7 +266,7 @@
                   </button>
                 </div>
                 } @else { @if (!choosableLists().length) {
-                <p class="text-xs text-base-content/50">
+                <p class="text-xs text-base-content/70">
                   No static lists of people yet. Donors can still be tagged below.
                 </p>
                 } @else {
@@ -287,11 +280,11 @@
                   <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
                   }
                 </select>
-                <p class="mt-1 text-xs text-base-content/50">Only static lists of people are offered.</p>
+                <p class="mt-1 text-xs text-base-content/70">Only static lists of people are offered.</p>
                 }
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   @if (!selectedLists().length && choosableLists().length) {
-                  <span class="text-2xs text-base-content/50">No lists selected.</span>
+                  <span class="text-2xs text-base-content/70">No lists selected.</span>
                   } @else { @for (listId of selectedLists(); track listId) {
                   <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
                   } }
@@ -302,7 +295,7 @@
               <!-- Tags mapping -->
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1">Apply Tags to donors</label>
-                <div class="rounded border border-base-200 bg-base-50 p-2">
+                <div class="rounded border border-line bg-base-50 p-2">
                   <pc-tags
                     [tags]="selectedTags()"
                     [enableAutoComplete]="true"
@@ -310,7 +303,7 @@
                     (tagsChange)="handleTagsChange($event)"
                   ></pc-tags>
                 </div>
-                <p class="mt-1 text-xs text-base-content/50">
+                <p class="mt-1 text-xs text-base-content/70">
                   A system tag <code class="badge badge-sm badge-neutral">Source: [Page Name]</code> will be applied
                   automatically.
                 </p>
@@ -322,8 +315,8 @@
         <!-- Right Column: Preview & Snippet -->
         <div class="space-y-6 md:col-span-5">
           <!-- Live Form Preview -->
-          <pc-card title="Live preview" subtitle="Real-time preview of the donation page layout." icon="eye">
-            <div class="rounded-2xl border border-base-200 bg-base-200/30 p-6 mt-1 relative">
+          <pc-card title="Live preview" subtitle="Real-time preview of the donation page layout.">
+            <div class="rounded-2xl border border-line bg-base-200/30 p-6 mt-1 relative">
               <div class="text-center mb-6">
                 <h4
                   class="text-lg font-bold bg-gradient-to-br from-base-content to-base-content/75 bg-clip-text text-transparent"
@@ -347,7 +340,7 @@
                     placeholder="E.g. 50"
                     disabled
                   />
-                  <p class="mt-1 text-xs text-base-content/50">Give {{ limitsLabel() }}.</p>
+                  <p class="mt-1 text-xs text-base-content/70">Give {{ limitsLabel() }}.</p>
                 </div>
                 <div class="form-control">
                   <label for="fundraising-form-first-name" class="label text-2xs font-semibold py-0.5"
@@ -513,7 +506,7 @@
 
             <div class="divider my-1"></div>
 
-            <div class="rounded-lg bg-base-50 p-4 border border-base-200">
+            <div class="rounded-lg bg-base-50 p-4 border border-line">
               <h4 class="pc-eyebrow flex items-center gap-1.5 mb-2">
                 <pc-icon name="check-circle" class="text-success"></pc-icon>
                 Spam & BOT Protection Included

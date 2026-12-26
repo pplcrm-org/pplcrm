@@ -9,6 +9,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 function randomHexColor(): string {
   return (
@@ -123,7 +124,7 @@ export class AddTagDialog {
           this.saved.emit();
           this.close();
         } catch (err) {
-          this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'We couldn’t add this tag.');
+          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add this tag.'));
         } finally {
           end();
         }

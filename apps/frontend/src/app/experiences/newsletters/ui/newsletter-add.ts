@@ -9,7 +9,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../../auth/auth-service';
-import { isBrowserOffline, isServerUnreachable } from '../../../services/api/user-message';
+import { isBrowserOffline, isServerUnreachable, getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { SettingsService } from '../../settings/services/settings-service';
@@ -19,7 +19,6 @@ import {
   ONLY_SUBSCRIBED_TEXT,
   UNTITLED_NEWSLETTER,
   cancelledSchedule,
-  errorMessage,
   estimatedPeopleLabel,
   extractId,
   lastChangedAt,
@@ -46,6 +45,7 @@ import { NewsletterAddReviewStepComponent } from './parts/newsletter-add-review-
 import { NewsletterAddSaveTemplateDialogComponent } from './parts/newsletter-add-save-template-dialog';
 import { NewsletterAddTemplateStepComponent } from './parts/newsletter-add-template-step';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Stepper } from '@uxcommon/components/stepper/stepper';
 
 const STEP_LABELS = ['Template', 'Content', 'Audience & details', 'Review & send'] as const;
 const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
@@ -63,6 +63,7 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
 @Component({
   selector: 'pc-newsletter-add',
   imports: [
+    Stepper,
     LoadingBlock,
     EmptyState,
     RouterLink,
@@ -204,12 +205,18 @@ export class NewsletterAddComponent implements OnInit {
   private readonly requiresScheduleDate = this.compose.requiresScheduleDate;
 
   protected readonly stepIds: readonly WizardStepId[] = ['template', 'content', 'audience', 'review'];
-  protected readonly steps: readonly string[] = STEP_LABELS;
   /** What the current step number means — the template switches on this. */
   protected readonly currentStepId = computed<WizardStepId>(() => this.stepIds[this.currentStep() - 1] ?? 'template');
   protected readonly isLastStep = computed(() => this.currentStep() >= this.stepIds.length);
 
-  protected readonly lockedStepTooltip = LOCKED_STEP_TOOLTIP;
+  protected readonly stepperSteps = computed(() =>
+    this.stepIds.map((id, index) => ({
+      id,
+      label: STEP_LABELS[index] ?? id,
+      locked: !this.canReachStep(index + 1),
+      lockedReason: LOCKED_STEP_TOOLTIP,
+    })),
+  );
   protected readonly subjectCoach = SUBJECT_COACH;
   protected readonly fromNameCoach = FROM_NAME_COACH;
   protected readonly fromAddressCoach = FROM_ADDRESS_COACH;
@@ -348,6 +355,10 @@ export class NewsletterAddComponent implements OnInit {
     }
   }
 
+  protected openStep(id: string): void {
+    this.goToStep(this.stepIds.findIndex((step) => step === id) + 1);
+  }
+
   protected handleBack(): void {
     if (this.mustWaitForImage()) return;
     const step = this.currentStep();
@@ -454,7 +465,7 @@ export class NewsletterAddComponent implements OnInit {
         this.alertSvc.showInfo(`Deliverability score ${result.score} — details on the review step.`);
       }
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not run the deliverability check. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not run the deliverability check. Try again.'));
     } finally {
       this.preflightRunning.set(false);
     }
@@ -569,7 +580,7 @@ export class NewsletterAddComponent implements OnInit {
     // The shared no-reply wording ("check before trying again") is written for one-off actions;
     // a draft save is retried on its own, so it only needs to say what happened.
     if (isServerUnreachable(err)) return 'pplCRM did not answer.';
-    return errorMessage(err, 'We could not save your draft. Try again.');
+    return getUserErrorMessage(err, 'We could not save your draft. Try again.');
   }
 
   // --- Send / schedule (with preflight) -------------------------------------
@@ -613,7 +624,7 @@ export class NewsletterAddComponent implements OnInit {
     try {
       await this.waitForScheduleZone();
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not schedule this newsletter. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not schedule this newsletter. Try again.'));
       return;
     }
 
@@ -679,7 +690,7 @@ export class NewsletterAddComponent implements OnInit {
       }
       this.close();
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not send this newsletter. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not send this newsletter. Try again.'));
       // "Send now" first saves a draft. When the send is then refused, the newsletter has lost its schedule.
       // Without an answer it may have been sent, so nothing is said about that.
       if (scheduleCancelled && !isServerUnreachable(err)) this.alertSvc.showWarn(scheduleCancelledText(subject));
@@ -725,7 +736,7 @@ export class NewsletterAddComponent implements OnInit {
       this.dirty.set(false);
     } catch (err) {
       if (this.destroyed) return;
-      this.alertSvc.showError(errorMessage(err, 'We could not open this draft. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not open this draft. Try again.'));
       this.close();
     } finally {
       end();

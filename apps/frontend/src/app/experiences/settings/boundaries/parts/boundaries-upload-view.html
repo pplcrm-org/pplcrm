@@ -3,11 +3,7 @@
   <span class="text-xs text-base-content/60">Upload a GeoJSON file published by whoever draws the boundaries.</span>
 </div>
 
-<pc-card
-  title="Choose the file"
-  subtitle="GeoJSON only. Most open-data portals offer it directly."
-  icon="arrow-up-tray"
->
+<pc-card title="Choose the file" subtitle="GeoJSON only. Most open-data portals offer it directly.">
   <div class="flex flex-wrap items-center gap-3">
     <input
       type="file"
@@ -51,7 +47,6 @@
 <pc-card
   title="Which property holds the area name"
   subtitle="No two publishers agree, so pick the one whose sample values look like area names."
-  icon="table-cells"
 >
   <div class="grid gap-4 md:grid-cols-2">
     <pc-select label="Name property" [formField]="uploadForm().nameProperty">
@@ -81,7 +76,7 @@
   }
 </pc-card>
 
-<pc-card title="Describe the map" subtitle="What it covers, so the right campaigns are matched against it." icon="map">
+<pc-card title="Describe the map" subtitle="What it covers, so the right campaigns are matched against it.">
   <div class="grid gap-4 md:grid-cols-2">
     <pc-input
       label="Map name"

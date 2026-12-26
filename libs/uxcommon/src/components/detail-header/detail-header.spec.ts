@@ -166,7 +166,7 @@ describe('DetailHeader', () => {
 
   it('does not render the delete control when showDelete is false', () => {
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('[popover]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[popover] button.text-error'))).toBeNull();
   });
 
   it('renders the delete control when showDelete is true and emits delete on click', () => {

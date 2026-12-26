@@ -77,7 +77,7 @@ stopped being tags (§15). Both **nullable with no default**: `senior = NULL` me
 queries anyone runs. Wired into the smart-list rule builder as `senior` /
 `deceased` (`persons.repo` columnMapping + `list-rule-fields.ts` + `list-rule-builder-fields.ts`
 — a rule field needs **all three** or it is silently dropped; see `pplcrm-lists`),
-and onto the person page's standing card under "At the door".
+and onto the person page under **Campaign standing**.
 
 Written from `applyPersonResultSideEffects` / `applySurveySideEffects`:
 

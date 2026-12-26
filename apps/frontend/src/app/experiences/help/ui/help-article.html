@@ -15,9 +15,9 @@
       @if (neighbors().prev || neighbors().next) {
       <nav class="mt-12 grid gap-3 sm:grid-cols-2" aria-label="More in this category">
         @if (neighbors().prev; as prev) {
-        <a [routerLink]="['/help', prev.id]" class="card pc-panel transition-all duration-150 hover:border-primary/40">
+        <a [routerLink]="['/help', prev.id]" class="card pc-panel transition-all hover:border-primary/40">
           <div class="card-body gap-0.5 p-4">
-            <span class="flex items-center gap-1 text-2xs uppercase tracking-wide text-base-content/50">
+            <span class="flex items-center gap-1 text-2xs text-base-content/50">
               <pc-icon name="chevron-left" [size]="4"></pc-icon>
               Previous
             </span>
@@ -27,12 +27,9 @@
         } @else {
         <span class="hidden sm:block" aria-hidden="true"></span>
         } @if (neighbors().next; as next) {
-        <a
-          [routerLink]="['/help', next.id]"
-          class="card pc-panel text-right transition-all duration-150 hover:border-primary/40"
-        >
+        <a [routerLink]="['/help', next.id]" class="card pc-panel text-right transition-all hover:border-primary/40">
           <div class="card-body items-end gap-0.5 p-4">
-            <span class="flex items-center gap-1 text-2xs uppercase tracking-wide text-base-content/50">
+            <span class="flex items-center gap-1 text-2xs text-base-content/50">
               Next
               <pc-icon name="chevron-right" [size]="4"></pc-icon>
             </span>
@@ -49,7 +46,7 @@
         <h2 class="pc-eyebrow">Related articles</h2>
         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           @for (rel of related(); track rel.id) {
-          <a [routerLink]="['/help', rel.id]" class="card pc-panel transition-all duration-150 hover:border-primary/40">
+          <a [routerLink]="['/help', rel.id]" class="card pc-panel transition-all hover:border-primary/40">
             <div class="card-body gap-1 p-4">
               <h3 class="text-sm font-semibold leading-5 text-base-content">{{ rel.title }}</h3>
               <p class="line-clamp-2 text-xs leading-5 text-base-content/60">{{ rel.summary }}</p>

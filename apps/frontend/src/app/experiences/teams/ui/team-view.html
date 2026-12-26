@@ -19,188 +19,138 @@
   (nextRecord)="recordNav.goToNext()"
 >
   @if (team()) {
-  <!-- Main Content Grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left Column: Team Card -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <!-- Elegant Team Card -->
-      <pc-profile-card iconName="user-group">
-        <!-- Name -->
-        <h2 class="text-2xl font-bold text-base-content text-center mb-4 leading-tight">{{ team().name }}</h2>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Details">
+        <pc-detail-item label="Team captain" [value]="captainName()"></pc-detail-item>
+        <pc-detail-item label="Team lead" [value]="leadName()"></pc-detail-item>
+        <pc-detail-item label="Active tasks" [value]="'' + activeTasksCount()"></pc-detail-item>
+      </pc-section>
+      @if (team().description) {
+      <pc-section title="Description">
+        <p class="whitespace-pre-line text-xs text-base-content">{{ team().description }}</p>
+      </pc-section>
+      }
+      <pc-section>
+        <pc-system-metadata
+          [createdAt]="getCreatedAt() | pcDate: 'compact'"
+          [createdBy]="getUserName(team().createdby_id)"
+          [updatedAt]="getUpdatedAt() | pcDate: 'compact'"
+          [updatedBy]="getUserName(team().updatedby_id)"
+        ></pc-system-metadata>
+      </pc-section>
+    </div>
 
-        <!-- Details List -->
-        <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
-          @if (team().description) {
-          <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">{{ team().description }}</div>
+    <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'teams'" [entityId]="team().id"></pc-record-activities>
+      </pc-tab-panel>
+
+      <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-3">
+          @if (volunteers().length === 0) {
+          <pc-empty-state
+            icon="user-group"
+            [bordered]="false"
+            title="No volunteers assigned to this team yet"
+            hint="Use Edit team to assign volunteers."
+          />
+          } @else {
+          <ul class="divide-y divide-line">
+            @for (volunteer of volunteers(); track volunteer.id) {
+            <li class="flex items-center justify-between py-2.5">
+              <div>
+                <p class="font-medium text-base-content">{{ volunteer.first_name }} {{ volunteer.last_name }}</p>
+                @if (volunteer.email) {
+                <p class="text-xs text-base-content/50">{{ volunteer.email }}</p>
+                }
+              </div>
+              <a [routerLink]="['/people', volunteer.id]" class="btn btn-xs btn-ghost text-primary">View profile</a>
+            </li>
+            }
+          </ul>
           }
-
-          <pc-detail-row icon="user-circle" iconClass="text-primary">
-            <span>Team Captain:</span>
-            <span pc-row-action class="font-bold">{{ captainName() }}</span>
-          </pc-detail-row>
-
-          <pc-detail-row icon="user-circle" iconClass="text-primary">
-            <span>Team Lead:</span>
-            <span pc-row-action class="font-bold">{{ leadName() }}</span>
-          </pc-detail-row>
         </div>
+      </pc-tab-panel>
 
-        <!-- System Metadata -->
-        <div
-          class="w-full mt-6 pt-4 border-t border-base-200 text-2xs text-base-content/40 flex justify-between leading-normal"
-        >
-          <span>Created by {{ getUserName(team().createdby_id) }} on {{ getCreatedAt() | pcDate: 'compact' }}</span>
-          <span>Updated {{ getUpdatedAt() | pcDate: 'compact' }} by {{ getUserName(team().updatedby_id) }}</span>
+      <pc-tab-panel id="lists" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-3">
+          @if (!listCount()) {
+          <pc-empty-state
+            icon="queue-list"
+            [bordered]="false"
+            title="No target constituent lists assigned yet"
+            hint="Use Edit team to assign the lists this team contacts."
+          />
+          } @else {
+          <ul class="divide-y divide-line">
+            @for (list of team().lists; track list.id) {
+            <li class="flex items-center justify-between py-2.5">
+              <div>
+                <p class="font-medium text-base-content">{{ list.name }}</p>
+                <p class="text-xs text-base-content/50">
+                  {{ list.is_dynamic ? 'Dynamic' : 'Static' }} • Target: {{ list.object }}
+                </p>
+              </div>
+              <a [routerLink]="['/lists', list.id]" class="btn btn-xs btn-ghost text-primary">Open list</a>
+            </li>
+            }
+          </ul>
+          @if (otherCampaignListCount(); as count) {
+          <p class="text-sm text-base-content/60">
+            {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}. You can’t open
+            {{ count === 1 ? 'it' : 'them' }}.
+          </p>
+          } }
         </div>
-      </pc-profile-card>
-    </div>
+      </pc-tab-panel>
 
-    <!-- Right Column: Stats & Tabs -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Stats Panel -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <pc-stat-card
-          [title]="'Volunteers'"
-          [value]="volunteers().length"
-          [description]="'Teammate members'"
-          [icon]="'user-group'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-
-        <pc-stat-card
-          [title]="'Target lists'"
-          [value]="listCount()"
-          [description]="'Assigned lists'"
-          [icon]="'queue-list'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-
-        <pc-stat-card
-          [title]="'Active tasks'"
-          [value]="activeTasksCount()"
-          [description]="'Tasks assigned'"
-          [icon]="'document-check'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-      </div>
-
-      <!-- Tabs Panel -->
-      <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'teams'" [entityId]="team().id"></pc-record-activities>
+      <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-4">
+          @if (teamTasks().length === 0) {
+          <pc-empty-state
+            icon="task"
+            [bordered]="false"
+            title="No tasks assigned to this team yet"
+            hint="Use Edit team to add tasks for this team."
+          />
+          } @else {
+          <div class="pc-table-shell overflow-x-auto">
+            <table class="table pc-table w-full">
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Due date</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (task of teamTasks(); track task.id) {
+                <tr class="hover:bg-base-200/50">
+                  <td class="font-semibold">
+                    <a [routerLink]="['/tasks', task.id]" class="link hover:no-underline text-primary">
+                      {{ task.name }}
+                    </a>
+                  </td>
+                  <td>
+                    <pc-task-priority-badge [priority]="task.priority" />
+                  </td>
+                  <td>
+                    <pc-status-badge [type]="getStatusType(task.status)">
+                      {{ (task.status || 'todo') | sentenceLabel }}
+                    </pc-status-badge>
+                  </td>
+                  <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
+                </tr>
+                }
+              </tbody>
+            </table>
           </div>
-        </pc-tab-panel>
-
-        <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-3">
-            @if (volunteers().length === 0) {
-            <pc-empty-state
-              icon="user-group"
-              [bordered]="false"
-              title="No volunteers assigned to this team yet"
-              hint="Use Edit team to assign volunteers."
-            />
-            } @else {
-            <ul class="divide-y divide-base-200">
-              @for (volunteer of volunteers(); track volunteer.id) {
-              <li class="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <p class="font-medium text-base-content">{{ volunteer.first_name }} {{ volunteer.last_name }}</p>
-                  @if (volunteer.email) {
-                  <p class="text-xs text-base-content/50">{{ volunteer.email }}</p>
-                  }
-                </div>
-                <a [routerLink]="['/people', volunteer.id]" class="btn btn-xs btn-ghost text-primary">View profile</a>
-              </li>
-              }
-            </ul>
-            }
-          </div>
-        </pc-tab-panel>
-
-        <pc-tab-panel id="lists" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-3">
-            @if (!listCount()) {
-            <pc-empty-state
-              icon="queue-list"
-              [bordered]="false"
-              title="No target constituent lists assigned yet"
-              hint="Use Edit team to assign the lists this team contacts."
-            />
-            } @else {
-            <ul class="divide-y divide-base-200">
-              @for (list of team().lists; track list.id) {
-              <li class="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <p class="font-medium text-base-content">{{ list.name }}</p>
-                  <p class="text-xs text-base-content/50">
-                    {{ list.is_dynamic ? 'Dynamic' : 'Static' }} • Target: {{ list.object }}
-                  </p>
-                </div>
-                <a [routerLink]="['/lists', list.id]" class="btn btn-xs btn-ghost text-primary">Open list</a>
-              </li>
-              }
-            </ul>
-            @if (otherCampaignListCount(); as count) {
-            <p class="text-sm text-base-content/60">
-              {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}. You can’t open
-              {{ count === 1 ? 'it' : 'them' }}.
-            </p>
-            } }
-          </div>
-        </pc-tab-panel>
-
-        <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4">
-            @if (teamTasks().length === 0) {
-            <pc-empty-state
-              icon="task"
-              [bordered]="false"
-              title="No tasks assigned to this team yet"
-              hint="Use Edit team to add tasks for this team."
-            />
-            } @else {
-            <div class="overflow-x-auto rounded-lg border border-base-300 shadow-sm">
-              <table class="table pc-table table-zebra w-full">
-                <thead>
-                  <tr class="bg-base-200 text-base-content/70">
-                    <th>Task</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                    <th>Due date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (task of teamTasks(); track task.id) {
-                  <tr class="hover:bg-base-200/50">
-                    <td class="font-semibold">
-                      <a [routerLink]="['/tasks', task.id]" class="link hover:no-underline text-primary">
-                        {{ task.name }}
-                      </a>
-                    </td>
-                    <td>
-                      <pc-task-priority-badge [priority]="task.priority" />
-                    </td>
-                    <td>
-                      <pc-status-badge [type]="getStatusType(task.status)">
-                        {{ (task.status || 'todo') | sentenceLabel }}
-                      </pc-status-badge>
-                    </td>
-                    <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
-                  </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            }
-          </div>
-        </pc-tab-panel>
-      </pc-tabs>
-    </div>
-  </div>
+          }
+        </div>
+      </pc-tab-panel>
+    </pc-tabs>
+  </pc-record-columns>
   }
 </pc-detail-layout>

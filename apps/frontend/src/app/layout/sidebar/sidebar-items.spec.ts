@@ -18,12 +18,6 @@ describe('SidebarItems', () => {
     }
   });
 
-  it('gives every navigable item an icon', () => {
-    for (const item of navigable) {
-      expect(item.icon, `item "${item.name}" is missing an icon`).toBeTruthy();
-    }
-  });
-
   it('does not repeat the same route across entries', () => {
     const routes = navigable.map((item) => item.route);
     const unique = new Set(routes);
@@ -54,8 +48,8 @@ describe('SidebarItems', () => {
     }
   });
 
-  it('marks the admin-only ADMIN section as adminOnly', () => {
-    const admin = SidebarItems.find((item) => item.name === 'ADMIN');
+  it('marks the admin-only Admin section as adminOnly', () => {
+    const admin = SidebarItems.find((item) => item.name === 'Admin');
     expect(admin?.adminOnly).toBe(true);
   });
 

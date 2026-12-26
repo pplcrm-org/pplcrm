@@ -1,4 +1,4 @@
-<div class="flex min-h-full flex-col bg-base-200/50 p-6">
+<div class="pc-page flex min-h-full flex-col">
   <div class="w-full max-w-7xl">
     <pc-detail-header
       [title]="isNewMode() ? 'New company' : company()?.name || 'Edit company'"
@@ -24,7 +24,7 @@
     } @else if (waitingForRecord()) {
     <pc-loading-block class="mt-6" shape="form" label="Loading the company" [count]="6" />
     } @else {
-    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-3">
       <!-- Form Section -->
       <form (submit)="save($event)" [attr.inert]="saving() ? '' : null" novalidate class="lg:col-span-2">
         <fieldset [disabled]="isLoading() || waitingForRecord()">

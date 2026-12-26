@@ -316,15 +316,7 @@ ${countries}
       this.alertSvc.showSuccess('Donation page deleted');
       await this.router.navigate(['/donations']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete donation page';
+      const message = getUserErrorMessage(err, 'Unable to delete donation page');
       this.alertSvc.showError(message);
     } finally {
       this.saving.set(false);
@@ -402,7 +394,7 @@ ${countries}
             }
           }
         } catch (err) {
-          const msg = err instanceof Error && err.message ? err.message : 'An error occurred while saving.';
+          const msg = getUserErrorMessage(err, 'An error occurred while saving.');
           this.error.set(msg);
           this.alertSvc.showError(msg);
         } finally {
@@ -502,10 +494,6 @@ ${countries}
 /** The database stores 'published' for a page that is live, which this form calls 'active'. */
 function pageStatus(stored: unknown): DonationPageStatus {
   return stored === 'archived' || stored === 'draft' ? stored : 'active';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 /** Order is ignored: reordering saves nothing. */

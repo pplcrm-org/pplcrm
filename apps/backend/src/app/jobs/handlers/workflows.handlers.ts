@@ -14,6 +14,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { AUTOMATION_STEP_FAILED_MESSAGE, refusalText } from '../../lib/failure-text';
 import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
@@ -42,6 +43,10 @@ const ENROLLMENT_BATCH_SIZE = 500;
 /** The recipient must not be emailed (unsubscribed/suppressed/DNC). Recorded as a 'skipped'
  * run — not a failure — and the sequence advances past the step. */
 class SkipStepError extends Error {}
+
+/** The step cannot run until somebody changes the automation, the contact or the workspace. Its
+ * message is written for them and shown on the automation page; see stepFailureText for the rest. */
+class StepRefusedError extends Error {}
 
 /** The tenant temporarily can't send (paused/suspended/payment hold/allowance exhausted).
  * The enrollment is deferred an hour WITHOUT advancing — the email is delayed, never lost. */
@@ -466,7 +471,6 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 );
                 return;
               }
-              const message = err instanceof Error ? err.message : String(err);
               await recordRun(trx, {
                 tenantId: lockedEnrollment.tenant_id,
                 workflowId: lockedEnrollment.workflow_id,
@@ -475,7 +479,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 stepNumber: step.step_number,
                 stepKind: step.kind,
                 status: err instanceof SkipStepError ? 'skipped' : 'failed',
-                error: message,
+                error: stepFailureText(err),
               });
               if (!(err instanceof SkipStepError)) {
                 logger.error({ err }, `Workflow ${lockedEnrollment.workflow_id} step ${step.step_number} failed`);
@@ -1146,13 +1150,19 @@ async function pendingAutomationSendCount(trx: Transaction<Models>, tenantId: st
 // Executes a single action step. Throws with a human-readable message on failure so the caller
 // records a failed run whose `error` narrates what went wrong (surfaced on the list + editor).
 // Exported for unit tests (the drip handler is the only production caller).
+/** What the automation page says about a step that did not run. The error itself goes to the log. */
+function stepFailureText(err: unknown): string {
+  if (err instanceof SkipStepError || err instanceof StepRefusedError) return err.message;
+  return refusalText(err, AUTOMATION_STEP_FAILED_MESSAGE);
+}
+
 export async function executeActionStep(trx: Transaction<Models>, ctx: ActionContext): Promise<ActionOutcome> {
   const { step, person } = ctx;
   const config = readConfig(step.config);
 
   switch (step.kind) {
     case 'send_email': {
-      if (!person?.email) throw new Error('Contact has no email address to send to');
+      if (!person?.email) throw new StepRefusedError('Contact has no email address to send to');
       // An empty step must fail loudly, not fall back to a canned "this is an automated
       // message" body — a placeholder email to a real supporter damages trust.
       // Cleaned and filled in here because the delivery handler sends the payload as it is.
@@ -1163,7 +1173,8 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       });
       const recipient = { ...person, email: person.email, unsubscribeUrl };
       const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
-      if (!text && !html) throw new Error('This email step has no content — edit the step and add a message');
+      if (!text && !html)
+        throw new StepRefusedError('This email step has no content — edit the step and add a message');
       // Uploaded images in this step are now in a sent email and must never be swept.
       await markNewsletterImagesSent(trx, ctx.tenantId, step.html_content);
 
@@ -1228,12 +1239,12 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // platform address), and on Free a verified mobile number. Both need the user to act, so
       // the run fails with the fix named rather than deferring forever.
       if (!(await hasVerifiedSendingDomain(trx, ctx.tenantId))) {
-        throw new Error(
+        throw new StepRefusedError(
           'Verify a sending domain (Workspace → Domain verification) and choose a From address (Workspace → Communications) so automation emails can send. This email was not sent.',
         );
       }
       if (needsPhoneVerification(tenant)) {
-        throw new Error(AUTOMATION_PHONE_UNVERIFIED_MESSAGE);
+        throw new StepRefusedError(AUTOMATION_PHONE_UNVERIFIED_MESSAGE);
       }
       // Marketing-class automations are commercial mail, so they carry the same postal-address
       // requirement as newsletters (CAN-SPAM/CASL footer). Relationship mail is transactional
@@ -1242,7 +1253,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       switch (ctx.messageClass) {
         case 'marketing':
           if (!(await hasOrganizationAddress(trx, ctx.tenantId))) {
-            throw new Error(
+            throw new StepRefusedError(
               'Set your organization’s mailing address (Workspace → Organization) so marketing automation emails can send — anti-spam laws (like CAN-SPAM and CASL) require it in the footer. This email was not sent.',
             );
           }
@@ -1319,10 +1330,10 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'add_tag': {
-      if (!person) throw new Error('No contact to tag');
+      if (!person) throw new StepRefusedError('No contact to tag');
       const tagId = str(config['tag_id']);
-      if (!tagId) throw new Error('No tag configured for this step');
-      if (!ctx.actorId) throw new Error('Automation has no owner to attribute the tag to');
+      if (!tagId) throw new StepRefusedError('No tag configured for this step');
+      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to attribute the tag to');
       // The tag may have been deleted after the step was saved. Inserting the mapping would then
       // violate the foreign key, so check first and skip the step with an honest reason.
       const tag = await trx
@@ -1366,24 +1377,24 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'add_to_list': {
-      if (!person) throw new Error('No contact to add to the list');
+      if (!person) throw new StepRefusedError('No contact to add to the list');
       const listId = str(config['list_id']);
-      if (!listId) throw new Error('No list configured for this step');
-      if (!ctx.actorId) throw new Error('Automation has no owner to attribute the list change to');
+      if (!listId) throw new StepRefusedError('No list configured for this step');
+      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to attribute the list change to');
       const list = await trx
         .selectFrom('lists')
         .select(['id', 'is_dynamic', 'object'])
         .where('tenant_id', '=', ctx.tenantId)
         .where('id', '=', listId)
         .executeTakeFirst();
-      if (!list) throw new Error('The configured list no longer exists');
+      if (!list) throw new StepRefusedError('The configured list no longer exists');
       // Smart lists compute their own members from rules; hand-adding a row would be
       // overwritten by the next refresh. The editor only offers static people lists, but the
       // list could have been swapped out from under a saved step — refuse honestly.
       if (list.is_dynamic)
-        throw new Error('The configured list is a smart list — add-to-list steps need a static list');
+        throw new StepRefusedError('The configured list is a smart list — add-to-list steps need a static list');
       if (list.object !== 'people')
-        throw new Error('The configured list is a household list — the enrolled contact is a person');
+        throw new StepRefusedError('The configured list is a household list — the enrolled contact is a person');
       const already = await trx
         .selectFrom('map_lists_persons')
         .select('person_id')
@@ -1416,7 +1427,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'create_task': {
-      if (!ctx.actorId) throw new Error('Automation has no owner to assign the task to');
+      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to assign the task to');
       const title = str(config['task_title']) || 'Follow up';
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : '';
       await trx
@@ -1444,7 +1455,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     case 'notify_team': {
       const chosenUserId = str(config['notify_user_id']);
       const targetUserId = chosenUserId || ctx.actorId;
-      if (!targetUserId) throw new Error('No team member configured to notify');
+      if (!targetUserId) throw new StepRefusedError('No team member configured to notify');
       // The foreign key accepts a user of any workspace, so check whose user this is.
       const user = await trx
         .selectFrom('authusers')
@@ -1456,7 +1467,9 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         .executeTakeFirst();
       if (!user) {
         const who = chosenUserId ? 'The person to notify' : 'The owner of this automation';
-        throw new Error(`${who} is no longer an active user of this workspace. Edit the step and choose someone else.`);
+        throw new StepRefusedError(
+          `${who} is no longer an active user of this workspace. Edit the step and choose someone else.`,
+        );
       }
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'a contact';
       const message = str(config['notify_message']) || `Automation update for ${contactName}`;

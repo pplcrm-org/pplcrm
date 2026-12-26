@@ -1,8 +1,8 @@
 <div class="grid gap-6 md:grid-cols-2">
   <!-- Review -->
   <div class="pc-panel p-5">
-    <h3 class="mb-3 border-b border-base-200 pb-3 pc-eyebrow">Review</h3>
-    <dl class="divide-y divide-base-200 text-sm">
+    <h3 class="mb-3 border-b border-line pb-3 pc-eyebrow">Review</h3>
+    <dl class="divide-y divide-line text-sm">
       @if (selectedTemplateName(); as templateName) {
       <div class="flex items-center justify-between gap-4 py-2.5">
         <dt class="text-base-content/60">Template</dt>
@@ -68,10 +68,10 @@
 
   <!-- Send timing -->
   <div class="pc-panel p-5">
-    <h3 class="mb-3 border-b border-base-200 pb-3 pc-eyebrow">Send timing</h3>
+    <h3 class="mb-3 border-b border-line pb-3 pc-eyebrow">Send timing</h3>
     <div class="space-y-3">
       <label
-        class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-200 p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+        class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
       >
         <input
           type="radio"
@@ -87,7 +87,7 @@
         </span>
       </label>
       <label
-        class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-200 p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+        class="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
       >
         <input
           type="radio"
@@ -148,7 +148,7 @@
 
 <!-- Deliverability check -->
 <section class="pc-panel mt-6 p-5">
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-3">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
     <h3 class="pc-eyebrow">Deliverability check</h3>
     <button
       type="button"
@@ -194,7 +194,7 @@
         keep sending to people who asked to hear from you.
       </p>
       } @else {
-      <ul class="divide-y divide-base-200">
+      <ul class="divide-y divide-line">
         @for (f of preflightView().findings; track f.code) {
         <li class="flex items-start gap-3 py-2.5">
           <span [class]="preflightSeverityClass(f.severity)">

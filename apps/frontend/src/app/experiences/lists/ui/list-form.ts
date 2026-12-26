@@ -34,6 +34,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
+import { Stepper } from '@uxcommon/components/stepper/stepper';
 
 /** For the calls whose failure this page shows itself. */
 const QUIET = { skipErrorHandler: true };
@@ -166,7 +167,7 @@ export class PeopleFilterGrid {
 
 @Component({
   selector: 'pc-list-form',
-  imports: [FormField, FormActions, PeopleFilterGrid, HouseholdFilterGrid, Icon, QueryBuilderComponent],
+  imports: [FormField, FormActions, PeopleFilterGrid, HouseholdFilterGrid, Icon, QueryBuilderComponent, Stepper],
   templateUrl: './list-form.html',
 })
 export class ListForm implements OnInit {
@@ -493,6 +494,18 @@ export class ListForm implements OnInit {
   protected back() {
     const s = this.step();
     if (s > 1) this.goto((s - 1) as unknown as 1 | 2 | 3 | 4);
+  }
+
+  protected readonly wizardSteps = [
+    { id: '1', label: 'Type' },
+    { id: '2', label: 'Mode' },
+    { id: '3', label: 'Filters' },
+    { id: '4', label: 'Preview' },
+  ];
+
+  protected openStep(id: string): void {
+    const target = ([1, 2, 3, 4] as const).find((step) => String(step) === id);
+    if (target) this.goto(target);
   }
 
   protected goto(step: 1 | 2 | 3 | 4) {

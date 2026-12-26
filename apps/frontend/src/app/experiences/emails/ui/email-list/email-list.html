@@ -27,7 +27,7 @@
       <ul
         pcMenu
         #sortMenu="pcMenu"
-        class="dropdown dropdown-end pc-dropdown-sheet menu p-1 shadow bg-base-100 sm:rounded-box sm:w-28 text-xs border border-base-200"
+        class="dropdown dropdown-end pc-dropdown-sheet menu p-1 shadow bg-base-100 sm:rounded-box sm:w-28 text-xs border border-line"
       >
         <li>
           <button type="button" (click)="setSortOrder('newest')" [class.active]="sortOrder() === 'newest'">
@@ -49,7 +49,7 @@
     <li
       (contextmenu)="onContextMenu($event, email)"
       [class.bg-primary/10]="isSelected(email.id)"
-      class="relative border-b border-base-300 hover:bg-primary/5 transition-colors duration-150 ease-in-out"
+      class="relative border-b border-base-300 hover:bg-primary/5 transition-colors ease-in-out"
     >
       @if (selection.available()) {
       <!-- Beside the row's button, not inside it: ticking an email does not open it. -->
@@ -174,7 +174,7 @@
       </pc-empty-state>
     </li>
     } } @if (isLoadingMore()) {
-    <li class="flex justify-center p-3 border-b border-base-200">
+    <li class="flex justify-center p-3 border-b border-line">
       <span class="loading loading-spinner loading-sm text-primary"></span>
     </li>
     }
@@ -182,7 +182,7 @@
 
   @if (showContextMenu() && contextMenuEmail()) {
   <div
-    class="fixed bg-base-100 border border-base-200 rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] w-[220px] py-1 z-[100] select-none"
+    class="fixed bg-base-100 border border-line rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] w-[220px] py-1 z-[100] select-none"
     [style.left.px]="contextMenuPosition().x"
     [style.top.px]="contextMenuPosition().y"
   >

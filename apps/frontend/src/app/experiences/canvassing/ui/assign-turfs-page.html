@@ -1,4 +1,4 @@
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
+<div class="pc-page flex flex-col gap-4">
   @if (loadFailed() && !loaded()) {
   <pc-empty-state icon="exclamation-triangle" title="The turfs could not be loaded" hint="Nothing was changed.">
     <button type="button" class="btn btn-primary btn-sm" (click)="load()">Try again</button>
@@ -23,7 +23,7 @@
   } @else {
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div class="min-w-0">
-      <h1 class="text-xl font-bold">{{ heading() }}</h1>
+      <h1 class="text-xl font-semibold tracking-tight">{{ heading() }}</h1>
       <p class="text-xs text-base-content/60" aria-live="polite">{{ summary() }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -66,18 +66,13 @@
 
   @if (step() === 'choose') { @if (staffedCount() > 0) {
   <label class="flex cursor-pointer items-center gap-2 self-start text-xs">
-    <input
-      type="checkbox"
-      class="checkbox checkbox-primary checkbox-sm"
-      [checked]="showAll()"
-      (change)="showAll.set(!showAll())"
-    />
+    <input type="checkbox" class="checkbox checkbox-sm" [checked]="showAll()" (change)="showAll.set(!showAll())" />
     Also show the {{ staffedCount() }} {{ staffedCount() === 1 ? 'turf that already has' : 'turfs that already have' }}
     canvassers
   </label>
   }
   <div class="flex flex-col items-stretch gap-4 lg:flex-row lg:items-start">
-    <section class="pc-panel min-w-0 flex-1 overflow-x-auto" aria-label="Turfs">
+    <section class="pc-table-shell min-w-0 flex-1" aria-label="Turfs">
       <table class="table pc-table">
         <thead>
           <tr>
@@ -88,7 +83,7 @@
         </thead>
         <tbody>
           @for (row of rows(); track row.turf.id) {
-          <tr [class.bg-primary/10]="row.active">
+          <tr [class.bg-primary/5]="row.active">
             <td>
               <span class="block font-medium">{{ row.turf.name }}</span>
               <span class="block text-xs text-base-content/60"
@@ -162,7 +157,7 @@
     }
   </div>
   } @else {
-  <section class="pc-panel overflow-x-auto" aria-label="Links">
+  <section class="pc-table-shell" aria-label="Links">
     <table class="table pc-table">
       <thead>
         <tr>

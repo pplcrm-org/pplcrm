@@ -2,21 +2,20 @@ import { LowerCasePipe } from '@angular/common';
 import { Component, effect, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
-import { PcIconNameType } from '@icons/icons.index';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 
 @Component({
   selector: 'pc-duplicate-page-shell',
-  imports: [LoadingBlock, EmptyState, RouterLink, Icon, LowerCasePipe],
+  imports: [GridHeaderComponent, LoadingBlock, EmptyState, RouterLink, Icon, LowerCasePipe],
   templateUrl: './merge-summary.html',
 })
 export class DuplicatePageShellComponent {
   private readonly breadcrumbs = inject(BreadcrumbsService);
 
   title = input.required<string>();
-  icon = input.required<PcIconNameType>();
   description = input.required<string>();
   entityRoute = input.required<string>();
   isLoading = input.required<boolean>();
@@ -49,7 +48,7 @@ export class DuplicatePageShellComponent {
   selector: 'pc-merge-summary',
   imports: [Icon],
   template: `
-    <div class="card bg-base-300/40 border border-base-300 flex flex-col justify-between h-full">
+    <div class="flex h-full flex-col justify-between rounded-xl bg-base-200/60">
       <div class="card-body p-5">
         <h4 class="font-bold text-base-content mb-2 flex items-center gap-2">
           <pc-icon name="information-circle" class="text-warning" [size]="5"></pc-icon>

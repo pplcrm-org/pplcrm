@@ -1,6 +1,6 @@
 ---
 name: pplcrm-table
-description: The lightweight presentational table shell (pc-table) and the shared .pc-table token contract in styles.css that every tabular surface obeys. USE WHEN building a non-datagrid table (an admin/vocabulary/ledger list), styling any table, deciding between pc-datagrid and pc-table, or changing table header/density/border look. EXAMPLES 'add a table to the settings page', 'why are my table headers not micro-caps', 'change the table row density everywhere'.
+description: The lightweight presentational table shell (pc-table) and the shared .pc-table token contract in styles.css that every tabular surface obeys. USE WHEN building a non-datagrid table (an admin/vocabulary/ledger list), styling any table, deciding between pc-datagrid and pc-table, or changing table header/density/border look. EXAMPLES 'add a table to the settings page', 'why do my table headers look different', 'change the table row density everywhere'.
 ---
 
 # pc-table & the shared table token contract
@@ -14,7 +14,7 @@ typography). Pick the right one, and never hand-roll a third table look.
 | Use                                                                    | When                                                                                                                                                                                                                                                            | It owns                                                                                                                                                  |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`pc-datagrid`** (`apps/frontend/src/app/shared/components/datagrid`) | A generic, homogeneous "rolodex" of records: persons, companies, households, lists, events, shifts, tasks, teams, campaigns, deliveries, forms, files, workflows.                                                                                               | Server-side fetch/sort/filter, inline editing + undo, selection → bulk actions, CSV export/import, grid→detail record-navigation. See `pplcrm-datagrid`. |
-| **`pc-table`** (`libs/uxcommon/src/components/table/table.ts`)         | A bespoke table whose interaction idiom does **not** fit a generic column grid — admin/vocabulary tables (Tags, Issues), a financial ledger (Donations, Pledges), anything with merge/rename actions, callouts, proportional bars, aggregates, or custom cells. | **Chrome only**: the bordered shell, the micro-caps header row, cell density, the skeleton-loading idiom, an optional footer. Nothing else.              |
+| **`pc-table`** (`libs/uxcommon/src/components/table/table.ts`)         | A bespoke table whose interaction idiom does **not** fit a generic column grid — admin/vocabulary tables (Tags, Issues), a financial ledger (Donations, Pledges), anything with merge/rename actions, callouts, proportional bars, aggregates, or custom cells. | **Chrome only**: the bordered shell, the header style header row, cell density, the skeleton-loading idiom, an optional footer. Nothing else.            |
 
 **Do not force a bespoke table into `pc-datagrid`** — you will re-implement its escape hatches
 and lose. **Do not hand-roll a raw `<table>`** — you will drift off the shared look (this is
@@ -26,15 +26,15 @@ shells, header styles, hovers and loading treatments before the 2026-07-09 unifi
 Defined **globally** in `apps/frontend/src/styles.css` — a `:root` custom-property block plus a
 `@layer components` block with `.pc-table-shell` and `.pc-table`:
 
-- `--pc-table-header-size` (10.5px) / `--pc-table-header-tracking` (0.07em) → the refined
-  micro-caps header eyebrow (§8). Applied via `.pc-table thead th`.
+- `--pc-table-header-size` (`text-2xs`, 11px) → the header: medium weight, muted, in sentence case (no
+  capitals), on a `base-50` fill. Applied via `.pc-table thead th`.
 - `--pc-table-body-size` (0.75rem = `text-xs`) → **the default size of every body cell**,
   applied via `.pc-table tbody`. DaisyUI's `.table` would otherwise leave bodies at `text-sm`.
   **Never add `text-sm` to a data cell** — that re-introduces the pre-contract drift. Prose
   inside a body (a guided empty state) may still opt up with a per-instance `text-sm` utility.
 - `--pc-table-cell-py` (0.375rem) → row density. Applied via `.pc-table :where(th, td)`.
-- `--pc-table-radius` (0.75rem) + `border-base-300` + `bg-base-100` → the `.pc-table-shell`.
-- `.pc-table tbody tr:hover` → a subtle `base-200` row hover.
+- `--pc-table-radius` (0.75rem) + `--color-panel-line` + `bg-base-100` → the `.pc-table-shell`.
+- `.pc-table tbody tr:hover` → a pale `base-200` row hover (80 ms).
 
 **Change a value here and every table — both `pc-table` and the datagrid — moves together.**
 That is the whole point. Never re-introduce a per-table header size, shell border, or hover.
@@ -47,12 +47,11 @@ lets one contract cover both.
 ### How the datagrid consumes it
 
 `datagrid.html`'s `<table>` carries `class="table pc-table …"` and its `<th>` no longer sets
-`text-xs uppercase font-medium` (the `.pc-table thead th` rule now provides the micro-caps);
+`text-xs uppercase font-medium` (the `.pc-table thead th` rule provides the header style);
 its `<tbody>` likewise no longer sets `text-xs` (the `.pc-table tbody` body-size rule provides it);
-`datagrid.css` reads `padding-block: var(--pc-table-cell-py)`; the scroller border is
-`border-base-300`. The datagrid keeps its **zebra striping + `hover:bg-base-300`** — a deliberate
-scale adaptation for long data tables that overrides the shared hover from the Tailwind utilities
-layer. Zebra is _not_ part of the shared chrome; short admin tables don't want it.
+`datagrid.css` reads `padding-block: var(--pc-table-cell-py)`; the scroller has
+the same line round it. **No table has stripes**, the datagrid included: rows are separated by lines and
+share one hover fill.
 
 ## Using pc-table
 
@@ -111,7 +110,7 @@ Inputs: `columns` (required — colspan for skeleton rows), `loading` (default f
    supplies the border (e.g. canvassing's turf/coverage/team tables inside `card` sections, the
    list-view newsletter table). Wrapping those in `<pc-table>` would double the border, so
    instead put `class="table pc-table"` on the raw `<table>`: the global rules still give it the
-   shared micro-caps header + density, and the card stays the container. Also the right choice
+   shared header + density, and the card stays the container. Also the right choice
    for a **non-list comparison matrix** (duplicates-people: fields-as-rows), where the component's
    header slot doesn't fit — the class binds it to the density token without imposing list chrome.
 

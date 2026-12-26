@@ -2,7 +2,7 @@
   <!-- Summary Bar -->
   @if (showSummary()) {
   <div
-    class="text-xs text-base-content/70 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3 bg-base-200/40 rounded-xl border border-base-200"
+    class="text-xs text-base-content/70 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3 bg-base-200/40 rounded-xl border border-line"
   >
     <div class="min-w-0">
       <span class="font-medium mr-1">Summary:</span>
@@ -25,7 +25,7 @@
 
   <!-- Group Header / Conjunction Toggle & Controls -->
   <div
-    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-base-200/30 p-2 rounded-lg border border-base-200/50"
+    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-base-200/30 p-2 rounded-lg border border-line"
   >
     <div class="flex items-center gap-2">
       <span class="pc-eyebrow">Conjunction:</span>
@@ -65,7 +65,7 @@
     <!-- Below sm: two-column grid (field + remove, then operator and value
          full-width). From sm up: the original wrapping inline row. -->
     <div
-      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2 bg-base-200/10 hover:bg-base-200/20 rounded-lg border border-base-200/30 transition-colors sm:flex sm:flex-wrap"
+      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2 bg-base-200/10 hover:bg-base-200/20 rounded-lg border border-line transition-colors sm:flex sm:flex-wrap"
     >
       <!-- Field Selector -->
       <select

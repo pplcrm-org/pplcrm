@@ -159,12 +159,8 @@ libs/
           detail-item.ts
         detail-layout/
           detail-layout.ts
-        detail-row/
-          detail-row.ts
         empty-state/
           empty-state.ts
-        entity-overview/
-          entity-overview.ts
         entity-picker/
           entity-picker.css
           entity-picker.ts
@@ -199,8 +195,6 @@ libs/
           modal-shell.ts
         not-found/
           not-found.ts
-        profile-card/
-          profile-card.ts
         progress-bar/
           progress-bar.ts
         public-link-panel/
@@ -208,6 +202,8 @@ libs/
           public-link-panel.ts
         qr/
           qr.ts
+        record-columns/
+          record-columns.ts
         rich-text-editor/
           legacy-quill-html.ts
           rich-text-editor.css
@@ -217,6 +213,8 @@ libs/
           rte-glyph.ts
         row-actions/
           row-actions.ts
+        section/
+          section.ts
         select/
           select.ts
         side-drawer/
@@ -242,6 +240,8 @@ libs/
           tagitem.ts
         textarea/
           textarea.ts
+        title-tooltips/
+          title-tooltips.ts
         toggle/
           toggle.ts
         user-avatar/

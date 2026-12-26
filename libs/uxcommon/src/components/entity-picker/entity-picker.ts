@@ -38,7 +38,7 @@ export interface PcPickerOption {
 
       <div class="pc-panel overflow-hidden">
         <!-- Search -->
-        <div class="relative border-b border-base-200">
+        <div class="relative border-b border-line">
           <!-- pc-icon copies its own class onto an inner div, so positioning utilities put
                on it would apply twice. Position the wrapper, colour the icon. -->
           <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40">
@@ -56,7 +56,7 @@ export interface PcPickerOption {
 
         <!-- Current selection, removable. This IS the "currently assigned" list. -->
         @if (selectedOptions().length) {
-          <div class="flex flex-wrap items-center gap-1.5 border-b border-base-200 bg-base-200/40 px-2.5 py-2">
+          <div class="flex flex-wrap items-center gap-1.5 border-b border-line bg-base-200/40 px-2.5 py-2">
             @for (option of selectedOptions(); track option.id) {
               <button
                 type="button"
@@ -118,7 +118,7 @@ export interface PcPickerOption {
 
         <!-- Bulk action, scoped to what the search actually shows -->
         @if (selectableMatches().length > 1) {
-          <div class="border-t border-base-200 px-2.5 py-1.5 text-right">
+          <div class="border-t border-line px-2.5 py-1.5 text-right">
             <button type="button" class="btn btn-ghost btn-xs" (click)="selectAllMatching()">
               Select {{ search() ? 'all ' + selectableMatches().length + ' matching' : 'all ' + plural() }}
             </button>

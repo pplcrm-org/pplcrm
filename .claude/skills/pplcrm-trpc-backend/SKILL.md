@@ -85,7 +85,7 @@ Raw `new TRPCError({ code, message })` belongs to the tRPC layer: the auth/permi
 **The request id (added 2026-12-19).** Every HTTP request has one id, Fastify's `req.id`, made by `requestIdFor` in `apps/backend/src/app/lib/request-id.ts` (12 characters, `0-9A-F`; an inbound `x-request-id` is kept only when it matches `^[A-Za-z0-9_-]{8,64}$`). The `errorFormatter` reads it from `ctx.req.id` and does two things with it: logs it as `reqId` on the `'tRPC Error'` / `'tRPC Error Cause'` lines, and adds it to the client error as `data.requestId`. Every response also has it in the `x-request-id` header. You do not write any code for this in a procedure. The client error shape is therefore:
 
 ```ts
-{ message, code, data: { code, httpStatus, path, requestId, ...AppError.data } } // + isZodError for input errors
+{ message, code, data: { code, httpStatus, path, requestId, ...AppError.data } } // + isZodError and validationMessage for input errors
 ```
 
 `requestId` is absent only when the context has no request (specs that call a procedure through `createCaller`). It is the **only** field the formatter adds for tracing — do not add the cause, the stack or a query to `data`. The frontend shows it as "Reference: <id>" on `INTERNAL_SERVER_ERROR` toasts only (`withSupportReference` in `apps/frontend/src/app/services/api/user-message.ts`).

@@ -7,6 +7,7 @@ import { DateFormatService } from '../../../../shared/services/date-format.servi
 import { connectionText } from '../../connection-text';
 import { isEventTimeField } from '../../event-time-fields';
 import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
+import { continueSentence } from '../../activity-sentence';
 
 type ActivityRows = Awaited<ReturnType<ActivityService['getActivities']>>['rows'];
 
@@ -341,6 +342,8 @@ export class RecordActivities {
       case 'meeting':
         return `logged a meeting${this.getNoteSuffix(meta)}`;
       default:
+        // Some activities are stored as a written sentence, others as one word.
+        if (act.activity.includes(' ')) return continueSentence(act.activity);
         return `performed ${act.activity} on this ${ent}`;
     }
   }

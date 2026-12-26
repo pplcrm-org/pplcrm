@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'kysely';
 
+import { AUTOMATION_STEP_FAILED_MESSAGE } from '../../lib/failure-text';
 import { BaseRepository } from '../../lib/base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import {
@@ -128,7 +129,7 @@ describe('an automation step while the person is merged', () => {
       .mockRejectedValue(Object.assign(new Error('cancelled'), { code }));
     await handleProcessDripWorkflows(db);
     expect(add).toHaveBeenCalledTimes(runs);
-    expect(await outcome()).toEqual({ runs: ['failed: cancelled'], tagged: 0 });
+    expect(await outcome()).toEqual({ runs: [`failed: ${AUTOMATION_STEP_FAILED_MESSAGE}`], tagged: 0 });
     const enrollment = await db
       .selectFrom('workflow_enrollments')
       .select('status')

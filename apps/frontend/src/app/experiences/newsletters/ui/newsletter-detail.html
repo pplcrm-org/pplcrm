@@ -114,26 +114,25 @@
     </div>
     }
     <!-- Stat tiles -->
-    <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="pc-stat-strip mb-6 grid-cols-2 lg:grid-cols-4">
       @for (tile of tiles(); track tile.label) {
-      <div class="stats border border-base-200 bg-base-100 shadow-sm">
-        <div class="stat p-4">
-          <div class="stat-title pc-eyebrow">{{ tile.label }}</div>
-          <div class="stat-value mt-1 text-xl font-extrabold tabular-nums sm:text-2xl" [class]="tile.valueClass">
-            {{ tile.value }}
-          </div>
-          <div class="stat-desc mt-1 text-2xs tabular-nums text-base-content/40">{{ tile.sub }}</div>
-        </div>
-      </div>
+      <pc-stat-card
+        [title]="tile.label"
+        [value]="tile.value"
+        [description]="tile.sub"
+        [valueColorClass]="tile.valueClass"
+      />
       }
     </div>
 
-    <div class="grid items-start gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-1 items-start gap-x-10 gap-y-6 lg:grid-cols-3">
       <!-- ============================== main column ============================== -->
-      <div class="flex flex-col gap-6 lg:col-span-2">
+      <div class="lg:col-span-2">
         <!-- How the send resolved -->
-        <section class="pc-panel p-5">
-          <h2 class="pc-eyebrow">{{ nothingSent() ? 'Delivery results' : 'How the send resolved' }}</h2>
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">
+            {{ nothingSent() ? 'Delivery results' : 'How the send resolved' }}
+          </h2>
           @if (funnel().length > 0) {
           <div class="mt-4 flex flex-col gap-3">
             @for (row of funnel(); track row.label) {
@@ -169,9 +168,9 @@
 
         <!-- Bounced addresses -->
         @if (report(); as rep) {
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">
+            <h2 class="text-sm font-semibold text-base-content">
               Bounced addresses @if (rep.bounces.total > 0) { · {{ formatNumber(rep.bounces.total) }} }
             </h2>
             @if (rep.bounces.rows.length > 0) {
@@ -181,7 +180,7 @@
             }
           </div>
           @if (bounceRowsShown().length > 0) {
-          <ul class="mt-3 divide-y divide-base-200">
+          <ul class="mt-3 divide-y divide-line">
             @for (bounce of bounceRowsShown(); track bounce.email) {
             <li class="flex items-center justify-between gap-3 py-2.5">
               <div class="min-w-0">
@@ -208,7 +207,7 @@
             </li>
             }
           </ul>
-          <p class="mt-3 border-t border-base-200 pt-3 text-xs text-base-content/50">
+          <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/50">
             Showing {{ bounceRowsShown().length }} of {{ formatNumber(rep.bounces.total) }} · hard bounces are
             suppressed from future sends; soft bounces are retried by the provider.
           </p>
@@ -224,9 +223,9 @@
         }
 
         <!-- Engagement · first 48 hours -->
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">Engagement · first 48 hours</h2>
+            <h2 class="text-sm font-semibold text-base-content">Engagement · first 48 hours</h2>
             <div class="flex items-center gap-3 text-2xs font-semibold text-base-content/70">
               <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Opens</span>
               <span class="flex items-center gap-1"
@@ -251,7 +250,7 @@
             </div>
             }
           </div>
-          <div class="mt-1 flex justify-between border-t border-base-200 pt-1 text-2xs text-base-content/40">
+          <div class="mt-1 flex justify-between border-t border-line pt-1 text-2xs text-base-content/40">
             <span>Send</span><span>12h</span><span>24h</span><span>36h</span><span>48h</span>
           </div>
           @if (opensIn24hSentence(); as sentence) {
@@ -267,15 +266,15 @@
         </section>
 
         <!-- Top links clicked -->
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">Top links clicked</h2>
+            <h2 class="text-sm font-semibold text-base-content">Top links clicked</h2>
             @if (topLinks().length > 0) {
             <span class="text-2xs tabular-nums text-base-content/50">{{ linksSentence() }}</span>
             }
           </div>
           @if (topLinks().length > 0) {
-          <ul class="mt-3 divide-y divide-base-200">
+          <ul class="mt-3 divide-y divide-line">
             @for (link of topLinks(); track link.url) {
             <li class="flex items-center gap-4 py-2.5">
               <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content" [title]="link.url">
@@ -301,8 +300,8 @@
 
         <!-- Vs previous sends -->
         @if (!nothingSent() && comparison().length > 0) {
-        <section class="pc-panel p-5">
-          <h2 class="pc-eyebrow">Vs previous sends</h2>
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">Vs previous sends</h2>
           <div class="mt-4 flex flex-col gap-4">
             @for (row of comparison(); track row.label) {
             <div class="flex items-center gap-4">
@@ -326,7 +325,7 @@
             </div>
             }
           </div>
-          <p class="mt-4 border-t border-base-200 pt-3 text-xs text-base-content/50">
+          <p class="mt-4 border-t border-line pt-3 text-xs text-base-content/50">
             The last {{ previousSendCount() + 1 }} sends in this campaign, oldest to newest. This send is the solid bar.
             Deltas compare against the send before it.
           </p>
@@ -335,11 +334,11 @@
       </div>
 
       <!-- ============================== side column ============================== -->
-      <div class="flex flex-col gap-6">
+      <div>
         <!-- What to do next -->
         @if (report(); as rep) { @if (!nothingSent()) {
-        <section class="pc-panel p-5">
-          <h2 class="pc-eyebrow">What to do next</h2>
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">What to do next</h2>
           <span
             *pcCanWrite
             class="mt-3 block"
@@ -361,7 +360,7 @@
             A static snapshot. Target the next send at the people who acted on this one.
           </p>
 
-          <div class="mt-4 flex items-center justify-between gap-3 border-t border-base-200 pt-4">
+          <div class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
             <div>
               <p class="text-xs font-semibold text-base-content">Read the replies</p>
               <p class="mt-0.5 text-xs text-base-content/50">They are in the Inbox when your mailbox is connected</p>
@@ -370,8 +369,8 @@
           </div>
 
           @if (mostEngaged().length > 0) {
-          <div class="mt-4 border-t border-base-200 pt-4">
-            <h3 class="pc-eyebrow">Most engaged</h3>
+          <div class="mt-4 border-t border-line pt-4">
+            <h3 class="text-xs font-semibold">Most engaged</h3>
             <ul class="mt-2 flex flex-col gap-2.5">
               @for (person of mostEngaged(); track person.email) {
               <li class="flex items-center gap-3">
@@ -404,8 +403,8 @@
         }
 
         <!-- Audience at send, or the expected one before that -->
-        <section class="pc-panel p-5">
-          <h2 class="pc-eyebrow">{{ nothingSent() ? 'Audience' : 'Audience at send' }}</h2>
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">{{ nothingSent() ? 'Audience' : 'Audience at send' }}</h2>
           @if (rep.audience.lists.length > 0) {
           <ul class="mt-3 flex flex-col gap-2 text-xs">
             @for (list of rep.audience.lists; track list.id) {
@@ -433,7 +432,7 @@
             </li>
             }
           </ul>
-          <div class="mt-3 flex items-center justify-between gap-3 border-t border-base-200 pt-3 text-xs">
+          <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs">
             <span class="font-bold text-base-content"
               >{{ isUnsent() ? 'People chosen' : nothingSent() ? 'Estimated total' : 'Total' }}</span
             >
@@ -455,9 +454,9 @@
         </section>
 
         <!-- Unsubscribe reasons -->
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">
+            <h2 class="text-sm font-semibold text-base-content">
               Unsubscribe reasons @if (rep.unsubscribes.total > 0) { · {{ formatNumber(rep.unsubscribes.total) }} }
             </h2>
             @if (unsubscribeRate(); as rate) {
@@ -487,9 +486,9 @@
         </section>
 
         <!-- Spam reports -->
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">
+            <h2 class="text-sm font-semibold text-base-content">
               Spam reports @if (rep.spam_reports.total > 0) { · {{ formatNumber(rep.spam_reports.total) }} }
             </h2>
             @if (spamRate() != null) {
@@ -509,7 +508,7 @@
             <pc-status-badge type="neutral">Suppressed</pc-status-badge>
           </div>
           }
-          <p class="mt-3 border-t border-base-200 pt-3 text-xs text-base-content/50">
+          <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/50">
             Reporters are suppressed from every future send automatically. Providers throttle senders above 0.1%. @if
             (spamRateIsSafe()) { This send is well clear. } @else { This send is over that line. Review the audience
             before the next send. }
@@ -521,28 +520,30 @@
         }
 
         <!-- What was sent -->
-        <section class="pc-panel p-5">
-          <h2 class="pc-eyebrow">{{ nothingSent() ? 'What will be sent' : 'What was sent' }}</h2>
+        <section class="pc-part">
+          <h2 class="text-sm font-semibold text-base-content">
+            {{ nothingSent() ? 'What will be sent' : 'What was sent' }}
+          </h2>
           <div class="mt-3 flex flex-col gap-3 text-xs">
             <div>
-              <div class="pc-eyebrow">Subject</div>
+              <div class="text-base-content/70">Subject</div>
               <p class="mt-0.5 font-semibold text-base-content">{{ em.subject || '—' }}</p>
             </div>
             @if (em.preview_text) {
             <div>
-              <div class="pc-eyebrow">Preview text</div>
+              <div class="text-base-content/70">Preview text</div>
               <p class="mt-0.5 text-base-content/80">{{ em.preview_text }}</p>
             </div>
             } @if (report()?.from; as from) {
             <div>
-              <div class="pc-eyebrow">From</div>
+              <div class="text-base-content/70">From</div>
               <p class="mt-0.5 text-base-content/80">{{ from.name }} @if (from.email) { &lt;{{ from.email }}&gt; }</p>
             </div>
             }
           </div>
           @if (em.html_content || em.plain_text_content) {
           <div
-            class="mt-3 overflow-auto rounded border border-base-200 bg-base-200/20 p-3 text-xs"
+            class="mt-3 overflow-auto rounded border border-line bg-base-200/20 p-3 text-xs"
             [class.max-h-56]="!emailExpanded()"
           >
             @if (em.html_content) {
@@ -565,9 +566,11 @@
 
         <!-- Attachments (manageable until the newsletter goes out) -->
         @if (attachmentCount() > 0 || originalAttachmentsFailed() || canManageAttachments()) {
-        <section class="pc-panel p-5">
+        <section class="pc-part">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">Attachments @if (attachmentCount() > 0) { · {{ attachmentCount() }} }</h2>
+            <h2 class="text-sm font-semibold text-base-content">
+              Attachments @if (attachmentCount() > 0) { · {{ attachmentCount() }} }
+            </h2>
             @if (canManageAttachments()) {
             <input
               aria-label="Attach a file"
@@ -594,7 +597,7 @@
           @if (attachmentCount() === 0 && !originalAttachmentsFailed()) {
           <p class="mt-3 py-4 text-center text-xs text-base-content/60">No files attached to this newsletter.</p>
           } @if (attachments().length > 0) {
-          <ul class="mt-2 divide-y divide-base-200">
+          <ul class="mt-2 divide-y divide-line">
             @for (attachment of attachments(); track attachment.id) {
             <li class="flex items-center justify-between gap-3 py-2">
               <div class="min-w-0">
@@ -619,7 +622,7 @@
           </ul>
           } @if (originalAttachments().length > 0) {
           <p class="mt-3 text-xs text-base-content/60">From the original newsletter. These files are sent too.</p>
-          <ul class="mt-1 divide-y divide-base-200">
+          <ul class="mt-1 divide-y divide-line">
             @for (attachment of originalAttachments(); track attachment.id) {
             <li class="min-w-0 py-2">
               <p class="truncate text-xs font-medium" [title]="attachment.filename">{{ attachment.filename }}</p>

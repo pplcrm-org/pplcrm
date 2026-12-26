@@ -6,7 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { AuthService } from '../../../../auth/auth-service';
 import { NewslettersService } from '../../services/newsletters-service';
-import { errorMessage } from '../newsletter-add.helpers';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { COMMS_SETTINGS_LINK, DEMO_SEND_TOOLTIP, type RegularNewsletterPayload } from '../newsletter-add.model';
 import { NewsletterComposeState } from '../newsletter-add.state';
 import { VisualNewsletterEditorComponent } from '../visual-newsletter-editor';
@@ -97,7 +97,7 @@ export class NewsletterAddContentStepComponent {
       });
       this.alertSvc.showSuccess(`Sent a test of "${subject}" to ${to}`);
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not send the test email. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not send the test email. Try again.'));
     } finally {
       this.sendingTest.set(false);
     }

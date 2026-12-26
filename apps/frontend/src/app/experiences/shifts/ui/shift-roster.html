@@ -21,7 +21,7 @@
       @if (matches().length > 0) {
       <ul
         aria-label="Matching volunteers"
-        class="absolute z-10 mt-1 max-h-60 w-full divide-y divide-base-200 overflow-y-auto rounded-md border border-base-300 bg-base-100 shadow-lg"
+        class="absolute z-10 mt-1 max-h-60 w-full divide-y divide-line overflow-y-auto rounded-md border border-base-300 bg-base-100 shadow-lg"
       >
         @for (person of matches(); track person.id) {
         <li>
@@ -72,7 +72,7 @@
   @if (roster().length === 0) {
   <pc-empty-state icon="user-group" [bordered]="false" title="No volunteers have signed up yet" />
   } @else {
-  <ul aria-label="Volunteers on this shift" class="divide-y divide-base-200 rounded-lg border border-base-300">
+  <ul aria-label="Volunteers on this shift" class="divide-y divide-line rounded-lg border border-base-300">
     @for (row of roster(); track row.id) {
     <li
       class="grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_minmax(0,1fr)_2rem]"

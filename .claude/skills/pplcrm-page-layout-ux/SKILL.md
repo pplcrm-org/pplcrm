@@ -12,8 +12,8 @@ the orientation rules (below) fall out for free.
 ## The shell: `pc-detail-layout`
 
 `libs/uxcommon/src/components/detail-layout/detail-layout.ts` is the outer frame for every record
-view. It owns the padded `bg-base-200/50` container, the loading/error/not-found states, and a
-content slot. **Do not hand-roll a page frame** — pass inputs to this and project your body into it.
+view. It owns the page padding, the loading/error/not-found states, and a
+content slot. The page is one white surface: nothing on it stands in a box of its own. **Do not hand-roll a page frame** — pass inputs to this and project your body into it.
 
 Key inputs (`detail-layout.ts`): `title` (required), `gate` (required), `eyebrow`, `crumbs`,
 `icon`, `hasRecord`, `error`, `notFoundTitle`, `notFoundText`, `showDelete`, `deleteText`, `btn1Text`, `btn1Icon`,
@@ -22,6 +22,19 @@ plus the pager inputs `positionLabel`/`hasPrev`/`hasNext`/`prevLabel`/`nextLabel
 
 It internally renders `pc-detail-header`, which renders `pc-breadcrumbs`. You almost never
 reference the header or breadcrumbs directly on a page — you feed the layout and it wires them.
+
+### Inside the shell: `pc-record-columns`, `pc-section`, `pc-prop`
+
+- **`pc-record-columns`** (`libs/uxcommon/src/components/record-columns/record-columns.ts`) is the body of a
+  record page: tabs and working parts on the left, properties in a narrow column on the right
+  (`[pc-record-aside]`). On a phone the properties stand above the tabs; `[workFirst]="true"` puts the
+  working part first (a turf, which people open on site).
+- **`pc-section`** (`section/section.ts`) is one titled part of that column, separated from the next by a line.
+- **`pc-prop`** with `pc-prop-label` / `pc-prop-select` (`styles.css`) is one property: name left, value right.
+  `pc-prop-select` looks like the value it holds until the pointer or the focus is on it.
+- **`pc-stat-strip`** holds `pc-stat-card`s: one number each, between two lines, without a box or a colour.
+- **`pc-card`** (`card/card.ts`) is a titled part of a **form**. In spite of its name it has no box.
+- Pages that are not record pages use the `pc-page` utility for their edges and `pc-part` for their parts.
 
 ### Loading, not-found and refetch — the layout owns all of it
 
@@ -103,7 +116,7 @@ Then bind the handle straight through to the layout (`company-view.html`):
 (nextRecord)="recordNav.goToNext()"
 ```
 
-The pager renders **inside the detail header card** (`pc-detail-header`), left of the action
+The pager renders **inside the detail header** (`pc-detail-header`), left of the action
 buttons — matching the design source. The navbar breadcrumb strip shows the trail only; the
 header deliberately publishes a null pager to `BreadcrumbsService` so there is no duplicate.
 `J`/`K` keys navigate next/prev while the page is open — but **only when `positionLabel` is set**
@@ -266,9 +279,7 @@ Every page must answer three orientation questions:
       via `AlertService` toasts — never `window.alert` or inline banners.
 - [ ] **Semantic DaisyUI tokens only** — `text-base-content`, `bg-primary`, `badge-neutral`, etc.
       No hardcoded Tailwind hues (`text-teal-500`, `text-amber-500`, `bg-[#0a66c2]`) — they break
-      the dark theme. NOTE: some current views still violate this — stat-card hues and
-      social-link brand colors in `company-view` and `person-view`; the design track lists
-      converting these to semantic tokens as pending cleanup — don't copy them as the pattern.
+      the dark theme.
 - [ ] **Disclosure over suppression** — a disabled control says _why_ (or is hidden if it would be
       misleading); buttons state exactly what they do; no hover-only affordances; no dead/misleading
       affordances (e.g. a bookmark star on a record page that doesn't bookmark the record).

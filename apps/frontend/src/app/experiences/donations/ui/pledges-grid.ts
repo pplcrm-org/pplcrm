@@ -17,10 +17,13 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { countryDisplayName } from '@common';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
 @Component({
   selector: 'pc-pledges-grid',
   imports: [
+    StatCard,
     CanWriteDirective,
     EmptyState,
     RouterLink,
@@ -116,7 +119,7 @@ export class PledgesGridComponent implements OnInit {
       this.alertSvc.showSuccess('Pledge cancelled.');
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to cancel pledge.');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to cancel pledge.'));
     } finally {
       this.cancelling.set(null);
       release();

@@ -2,8 +2,8 @@
   <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off. -->
   <a
     *pcAnimateIf="getVisibilitySignal(nav); enter: 'animate-none'; exit: 'animate-exit-left'"
-    class="group/nav flex flex-auto items-center pb-1 pl-2 pr-2 font-normal hover:rounded-lg max-sm:min-h-11 max-sm:pb-0"
-    [class]="nav.dimmed ? 'opacity-40 cursor-default' : 'hover:text-primary !cursor-pointer'"
+    class="group/nav mx-2 flex h-[31px] flex-auto items-center rounded-lg px-2.5 max-sm:mx-0 max-sm:h-11"
+    [class]="nav.dimmed ? 'opacity-40 cursor-default' : isNavActive(nav) ? '!cursor-pointer' : 'hover:bg-base-content/6 !cursor-pointer'"
     [class.animate-up]="nav.justPinned"
     [class.tooltip]="isEffectivelyNarrow() || nav.dimmed"
     [class.tooltip-right]="isEffectivelyNarrow() || nav.dimmed"
@@ -17,30 +17,30 @@
     [routerLink]="nav.dimmed ? null : nav.route"
     [class.!font-semibold]="isNavActive(nav)"
     [class.!text-primary]="isNavActive(nav)"
+    [class.bg-primary/10]="isNavActive(nav)"
+    [attr.aria-current]="isNavActive(nav) ? 'page' : null"
   >
-    <pc-icon [size]="5" [name]="nav.icon!"></pc-icon>
+    <pc-icon class="shrink-0" [size]="5" [name]="nav.icon!"></pc-icon>
     <span
-      class="indicator whitespace-nowrap pl-2 text-sm tracking-[0.03em] max-sm:pl-3 max-sm:text-base"
+      class="flex min-w-0 flex-1 items-center whitespace-nowrap pl-2.5 max-sm:pl-3 max-sm:text-base"
       [class.invisible]="isEffectivelyNarrow()"
     >
       {{ label(nav) }} @if (nav.indicator) {
       <span class="indicator-item status status-primary"></span>
       } @if (nav.badgeCount) {
       <span
-        class="badge badge-xs border-primary/20 bg-primary/10 text-primary ml-1 tabular-nums"
+        data-badge
+        class="ml-auto pl-2 text-2xs font-medium tabular-nums text-base-content/60"
         [attr.title]="
           nav.badgeCount +
           (nav.route === '/tasks' ? ' past their target' : nav.route === '/inbox' ? ' open assigned to you' : ' waiting')
         "
-        >{{ nav.badgeCount }}</span
+        >{{ nav.badgeCount.toLocaleString() }}</span
       >
       }
     </span>
     @if (nav.shortcut && !isEffectivelyNarrow() && !isMobileOpen()) {
-    <span
-      class="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover/nav:opacity-100"
-      aria-hidden="true"
-    >
+    <span class="ml-2 hidden items-center gap-0.5 group-hover/nav:flex" aria-hidden="true">
       <kbd class="kbd kbd-xs">g</kbd>
       <kbd class="kbd kbd-xs">{{ nav.shortcut }}</kbd>
     </span>
@@ -49,19 +49,19 @@
 </ng-template>
 
 <!-- max-sm: when the mobile menu is open this becomes a full-screen overlay pinned
-     below the navbar (top-16 = the navbar's 4rem min-height), keeping the navbar's
+     below the navbar (top-14 = the navbar's 3.5rem min-height), keeping the navbar's
      X button reachable to close it. Inert at sm+ and when closed (hidden wins). -->
 <nav
   aria-label="Main"
   i18n-aria-label="@@sidebar.navAriaLabel"
-  class="bg-base-100 border-line group min-h-full flex-col border-r text-sm font-normal sm:flex transition-all duration-50 max-sm:fixed max-sm:inset-x-0 max-sm:top-16 max-sm:bottom-0 max-sm:z-40 max-sm:min-h-0 max-sm:w-full max-sm:overflow-y-auto max-sm:pb-10"
+  class="bg-frame group min-h-full flex-col text-xs font-normal sm:flex max-sm:fixed max-sm:inset-x-0 max-sm:top-14 max-sm:bottom-0 max-sm:z-40 max-sm:min-h-0 max-sm:w-full max-sm:overflow-y-auto max-sm:pb-10"
   [class.hidden]="!this.isMobileOpen()"
-  [class.w-44]="!isEffectivelyNarrow() || this.isMobileOpen()"
-  [class.w-10]="isEffectivelyNarrow() && !this.isMobileOpen()"
+  [class.w-52]="!isEffectivelyNarrow() || this.isMobileOpen()"
+  [class.w-14]="isEffectivelyNarrow() && !this.isMobileOpen()"
 >
   <a
     [class.hidden]="isEffectivelyNarrow()"
-    class="mx-4 mb-5 mt-2.5 block max-w-44 flex-none cursor-pointer rounded-lg px-2 py-1 max-sm:mx-auto max-sm:mt-6 max-sm:mb-8"
+    class="mx-4 mb-3 mt-3 block w-28 flex-none cursor-pointer rounded-lg max-sm:mx-auto max-sm:mt-6 max-sm:mb-8 max-sm:w-40"
     routerLink="/dashboard"
     aria-label="Go to dashboard"
     i18n-aria-label="@@sidebar.logoHomeAriaLabel"
@@ -72,7 +72,7 @@
 
   <a
     [class.hidden]="!isEffectivelyNarrow() || this.isMobileOpen()"
-    class="bg-primary/12 text-primary mx-1 mb-5 mt-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-sm font-bold"
+    class="bg-primary/12 text-primary mx-3 mb-3 mt-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-sm font-bold"
     routerLink="/dashboard"
     aria-label="Go to dashboard"
     i18n-aria-label="@@sidebar.logoHomeAriaLabelCompact"
@@ -87,18 +87,18 @@
   <div class="flex-none max-sm:mx-auto max-sm:w-64" [class.hidden]="!!item.hidden || !!item.hiddenByFavourite">
     @if (item['type'] === 'subheading' || item['type'] === 'bookmark') {
     <div
-      class="text-base-content/68 font-medium flex items-center justify-between pl-2 uppercase text-2xs tracking-[0.09em] max-sm:mt-6 max-sm:mb-1 max-sm:text-xs"
+      class="text-base-content/68 mt-3 mb-1 flex items-center justify-between pl-4.5 text-2xs font-medium max-sm:mt-6 max-sm:pl-2.5 max-sm:text-xs"
       [class.hover:cursor-pointer]="!isEffectivelyNarrow() && !isMobileOpen()"
       (click)="!isEffectivelyNarrow() && !isMobileOpen() && toggleCollapse(item.name)"
     >
       <span class="flex-1 min-w-0">
         @if (isEffectivelyNarrow()) {
-        <hr class="text-neutral my-2 w-6" />
+        <hr class="text-neutral my-1 w-5" />
         } @else { {{ label(item) }} }
       </span>
       @if (item.children?.length) {
       <pc-swap
-        class="mr-2 max-sm:hidden"
+        class="text-base-content/40 hover:text-base-content mr-4 max-sm:hidden"
         [class.hidden]="isEffectivelyNarrow()"
         swapOnIcon="chevron-right"
         swapOffIcon="chevron-down"
@@ -113,7 +113,7 @@
     </div>
 
     @if (item.children && !isVisuallyCollapsed(item.name)) {
-    <div class="flex flex-col space-y-1">
+    <div class="flex flex-col gap-px">
       @for (child of item.children; track child.name) {
       <ng-container *ngTemplateOutlet="navLink; context: { $implicit: child }"></ng-container>
       }
@@ -127,7 +127,7 @@
   <div class="hidden flex-auto grow items-start flex-col sm:flex">
     <span class="min-h-full grow"></span>
     <pc-swap
-      class="hover:text-primary text-base-content/40 group-hover:visible hidden lg:inline-flex"
+      class="hover:text-base-content text-base-content/60 mx-4.5 mb-4 hidden lg:inline-flex"
       swapOffIcon="arrow-right-end-on-rectangle"
       swapOnIcon="arrow-left-start-on-rectangle"
       [checked]="isDrawerFull()"

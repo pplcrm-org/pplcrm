@@ -152,8 +152,8 @@ describe('PersonCampaignFacts', () => {
     });
 
     it('still records volunteer and staff standing', () => {
-      expect(text()).toContain('Volunteer status');
-      expect(text()).toContain('Staff status');
+      expect(text()).toContain('Volunteer');
+      expect(text()).toContain('Staff');
     });
 
     it('still offers the do-not-contact override', () => {
@@ -233,20 +233,20 @@ describe('PersonCampaignFacts', () => {
     };
 
     it('does not carry one person’s saved status over to a next person with the same stored value', async () => {
-      choose('Volunteer status', 'active');
+      choose('Volunteer', 'active');
       await settle();
-      expect(select('Volunteer status').value).toBe('active');
+      expect(select('Volunteer').value).toBe('active');
 
       fixture.componentRef.setInput('personId', 'p2');
       fixture.detectChanges();
       await settle();
 
-      expect(select('Volunteer status').value).toBe('');
+      expect(select('Volunteer').value).toBe('');
     });
 
     it.each([
-      ['Volunteer status', 'active'],
-      ['Staff status', 'active'],
+      ['Volunteer', 'active'],
+      ['Staff', 'active'],
       ['Senior (65+)', 'true'],
     ])('puts %s back when the save fails', async (label, value) => {
       updatePerson.mockRejectedValueOnce(new Error('no connection'));
@@ -261,16 +261,16 @@ describe('PersonCampaignFacts', () => {
       'leaves the next person’s status alone when the first save finishes late (%s)',
       async (outcome) => {
         const save = pendingUpdate();
-        choose('Volunteer status', 'active');
+        choose('Volunteer', 'active');
         fixture.componentRef.setInput('personId', 'p2');
         fixture.detectChanges();
-        expect(select('Volunteer status').value).toBe('');
+        expect(select('Volunteer').value).toBe('');
 
         save[outcome]();
         await settle();
 
         expect(updatePerson).toHaveBeenCalledWith('p1', { volunteer_status: 'active' });
-        expect(select('Volunteer status').value).toBe('');
+        expect(select('Volunteer').value).toBe('');
       },
     );
 

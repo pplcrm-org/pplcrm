@@ -1,7 +1,7 @@
 <!-- Mobile toolbar -->
 <!-- z-40: the toolbar's stacking context must clear the table's sticky
      headers (z-30, later in DOM) so an open dropdown sheet paints above them. -->
-<ul class="menu menu-horizontal flex lg:hidden flex-row pl-0 relative z-40 gap-0.5">
+<ul class="menu menu-horizontal flex lg:hidden flex-row pl-0 max-sm:-mr-3 max-sm:p-0 relative z-40 gap-0.5">
   <!-- Below sm the whole toolbar folds into the single ⋮ menu at the end
        ([phoneCollapsed]); sm–lg keeps this icon row. -->
   <pc-grid-tool-btn
@@ -65,7 +65,7 @@
     <!-- Bottom sheet on touch via pc-dropdown-sheet (grab handle included);
          reverts to an anchored dropdown card on sm+ (§4 touch pickers). -->
     <div
-      class="dropdown-content pc-dropdown-sheet bg-base-100 border-base-200 z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto border p-3 text-left shadow-lg sm:static sm:w-72 sm:rounded-box sm:pb-3"
+      class="dropdown-content pc-dropdown-sheet bg-base-100 border-line z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto border p-3 text-left shadow-lg sm:static sm:w-72 sm:rounded-box sm:pb-3"
     >
       <h3 class="pc-eyebrow mb-2 px-1 sm:hidden">Filters</h3>
       <!-- Hidden on phones: the dashed chip-row pills (Tags / Issues / Lists)
@@ -126,7 +126,7 @@
         }
       </div>
       @if (grid.allowFilter()) {
-      <div class="sm:border-t border-base-200 sm:pt-1 flex flex-col">
+      <div class="sm:border-t border-line sm:pt-1 flex flex-col">
         <button
           class="btn btn-ghost btn-sm justify-start gap-2 text-xs"
           [class.text-primary]="grid.showFiltersState() || (grid.hasActiveFilters() && !grid.hasActiveAdvancedFilters())"
@@ -191,7 +191,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.canUndo()"
-        [class.text-neutral-400]="!grid.canUndo()"
+        [class.text-base-content/40]="!grid.canUndo()"
         [class.pointer-events-none]="!grid.canUndo()"
       >
         <button type="button" class="disabled:text-inherit" [disabled]="!grid.canUndo()" (click)="onUndo()">
@@ -201,7 +201,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.canRedo()"
-        [class.text-neutral-400]="!grid.canRedo()"
+        [class.text-base-content/40]="!grid.canRedo()"
         [class.pointer-events-none]="!grid.canRedo()"
       >
         <button type="button" class="disabled:text-inherit" [disabled]="!grid.canRedo()" (click)="onRedo()">
@@ -213,7 +213,7 @@
       <li
         [class.disabled]="grid.disableRefresh() || grid.isRefreshing()"
         [class.cursor-not-allowed]="grid.disableRefresh()"
-        [class.text-neutral-400]="grid.disableRefresh()"
+        [class.text-base-content/40]="grid.disableRefresh()"
         [class.pointer-events-none]="grid.disableRefresh()"
       >
         <button
@@ -231,7 +231,7 @@
       <li
         [class.disabled]="!grid.hasSingleSelection()"
         [class.cursor-not-allowed]="!grid.hasSingleSelection()"
-        [class.text-neutral-400]="!grid.hasSingleSelection()"
+        [class.text-base-content/40]="!grid.hasSingleSelection()"
         [class.pointer-events-none]="!grid.hasSingleSelection()"
       >
         <button
@@ -253,7 +253,7 @@
       <li
         [class.disabled]="grid.getCountRowSelected() !== 2"
         [class.cursor-not-allowed]="grid.getCountRowSelected() !== 2"
-        [class.text-neutral-400]="grid.getCountRowSelected() !== 2"
+        [class.text-base-content/40]="grid.getCountRowSelected() !== 2"
         [class.pointer-events-none]="grid.getCountRowSelected() !== 2"
       >
         <button
@@ -320,7 +320,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.hasSelectionState()"
-        [class.text-neutral-400]="!grid.hasSelectionState()"
+        [class.text-base-content/40]="!grid.hasSelectionState()"
         [class.pointer-events-none]="!grid.hasSelectionState()"
       >
         <button
@@ -348,12 +348,10 @@
   </pc-grid-tool-btn>
 </ul>
 
-<!-- Desktop toolbar: one rounded/bordered group + a separate solid-primary Add button (spec §5).
-     Tags / Issues / Lists left the toolbar — they are now the dashed pills in the filter-chip row. -->
-<div class="hidden lg:flex items-center gap-3 rounded-lg">
-  <ul
-    class="menu menu-horizontal bg-base-100 flex-row items-center rounded-lg border border-neutral px-0 py-0.5 relative z-30"
-  >
+<!-- Desktop toolbar: a row of icon buttons and a separate solid-primary Add button (spec §5).
+     Tags / Issues / Lists left the toolbar: they are buttons in the filter row. -->
+<div class="hidden lg:flex items-center gap-3">
+  <ul class="menu menu-horizontal relative z-30 flex-row items-center gap-0.5 p-0 text-base-content/70">
     <!-- Delete / Merge / Clone live in the bulk action bar (shown on selection), not the toolbar (§2). -->
     <pc-grid-tool-btn
       [enabled]="!grid.disableRefresh() && !grid.isRefreshing()"
@@ -367,7 +365,6 @@
     <pc-grid-tool-btn [enabled]="!!grid.canRedo()" [tip]="'Redo'" icon="arrow-uturn-right" (action)="onRedo()" />
     }
 
-    <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
     <!-- Import + export merged into one dropdown (arrows-up-down-tray). -->
     <pc-grid-tool-btn
       icon="arrows-up-down-tray"
@@ -378,7 +375,7 @@
       [hidden]="!grid.canImport() && !grid.canExport()"
     >
       <ul
-        class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box border-base-200 z-[50] sm:w-72 gap-1 border p-2 shadow-lg"
+        class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box border-line z-[50] sm:w-72 gap-1 border p-2 shadow-lg"
       >
         @if (grid.canImport()) {
         <li>
@@ -408,11 +405,6 @@
       </ul>
     </pc-grid-tool-btn>
 
-    <!-- A divider stands between two groups, never at the end of the row. -->
-    @if ((grid.canImport() || grid.canExport()) && (grid.allowFilter() || hasViewButtons())) {
-    <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
-    }
-
     <!-- Filter funnel — tinted primary whenever any filter is applied (spec §5). -->
     <pc-grid-tool-btn
       icon="funnel"
@@ -430,10 +422,6 @@
       [enabled]="!grid.hasActiveFilters() || grid.hasActiveAdvancedFilters()"
       (action)="grid.openAdvancedFilterBuilder()"
     />
-
-    @if (grid.allowFilter() && hasViewButtons()) {
-    <li class="pointer-events-none flex items-center px-0 text-neutral">|</li>
-    }
 
     <pc-grid-tool-btn
       [icon]="'view-column'"

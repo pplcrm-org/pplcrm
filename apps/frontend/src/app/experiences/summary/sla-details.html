@@ -1,6 +1,6 @@
-<div class="card pc-panel overflow-hidden mt-6 transition-all duration-300 animate-fade-in">
+<div class="card pc-panel overflow-hidden mt-6 transition-all animate-fade-in">
   <div class="card-body p-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-base-200 pb-4 mb-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4 mb-4">
       <div>
         <h3 class="font-bold text-lg text-base-content flex items-center gap-2">
           <pc-icon name="clock" class="text-primary" [size]="5"></pc-icon>
@@ -12,7 +12,7 @@
       <div class="join border border-base-300 bg-base-100 self-start sm:self-auto shadow-xs">
         <button
           type="button"
-          class="btn btn-xs join-item font-semibold transition-all duration-200"
+          class="btn btn-xs join-item font-semibold transition-all"
           [class.btn-active]="activeTab() === 'emails'"
           [class.btn-neutral]="activeTab() === 'emails'"
           [class.btn-ghost]="activeTab() !== 'emails'"
@@ -22,7 +22,7 @@
         </button>
         <button
           type="button"
-          class="btn btn-xs join-item font-semibold transition-all duration-200"
+          class="btn btn-xs join-item font-semibold transition-all"
           [class.btn-active]="activeTab() === 'tasks'"
           [class.btn-neutral]="activeTab() === 'tasks'"
           [class.btn-ghost]="activeTab() !== 'tasks'"
@@ -53,8 +53,8 @@
       <h4 class="font-bold text-sm text-base-content">No conversations are past their response target.</h4>
     </div>
     } } @else {
-    <div class="overflow-x-auto rounded-lg border border-base-200">
-      <table class="table pc-table table-zebra w-full">
+    <div class="overflow-x-auto rounded-lg border border-line">
+      <table class="table pc-table w-full">
         <thead>
           <tr class="bg-base-200/50">
             <th class="font-bold text-base-content/70">Sender / Contact</th>
@@ -137,8 +137,8 @@
       <h4 class="font-bold text-sm text-base-content">No tasks are past their resolution target.</h4>
     </div>
     } } @else {
-    <div class="overflow-x-auto rounded-lg border border-base-200">
-      <table class="table pc-table table-zebra w-full">
+    <div class="overflow-x-auto rounded-lg border border-line">
+      <table class="table pc-table w-full">
         <thead>
           <tr class="bg-base-200/50">
             <th class="font-bold text-base-content/70">Task name</th>

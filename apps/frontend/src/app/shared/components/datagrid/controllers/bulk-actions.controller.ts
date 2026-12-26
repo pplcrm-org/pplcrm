@@ -12,6 +12,7 @@ import type { GridRow } from '../types';
 import { FetchController } from './fetch.controller';
 import { QueueExportInputType } from '../../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.models';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 interface MergeableService {
   merge?(target: string, source: string): Promise<unknown>;
@@ -133,7 +134,7 @@ export class BulkActionsController {
       await this.grid.reloadAfterChange();
     } catch (err) {
       console.error(err);
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Merge failed');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Merge failed'));
     } finally {
       end();
     }

@@ -1,5 +1,5 @@
 <!-- Template for person edit/add view -->
-<div class="flex min-h-full flex-col bg-base-200/50 p-6">
+<div class="pc-page flex min-h-full flex-col">
   <div class="w-full max-w-7xl">
     <pc-detail-header
       [title]="isNewMode() ? 'New person' : formName() || 'Edit person'"
@@ -25,7 +25,7 @@
     } @else if (waitingForRecord()) {
     <pc-loading-block class="mt-6" shape="form" label="Loading the person" [count]="6" />
     } @else {
-    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-3">
       <form (submit)="save()" [attr.inert]="saving() ? '' : null" novalidate class="flex flex-col gap-6 lg:col-span-2">
         <fieldset [disabled]="isLoading() || waitingForRecord()" class="flex flex-col gap-6">
           <pc-card>
@@ -191,7 +191,7 @@
             ></pc-textarea>
 
             <!-- Secondary fields, disclosed on demand (§2 disclosure over suppression) -->
-            <details class="group border-t border-base-200 pt-3">
+            <details class="group border-t border-line pt-3">
               <summary
                 class="flex cursor-pointer list-none select-none items-center gap-2 py-1 text-sm font-medium text-base-content/60 hover:text-base-content"
               >
@@ -282,7 +282,7 @@
       <div class="flex flex-col gap-6">
         @if (person()?.id && person(); as p) {
         <pc-card>
-          <h3 class="block pc-eyebrow">Overview</h3>
+          <h3 class="block text-sm font-semibold">Overview</h3>
 
           <dl class="flex flex-col gap-3 text-sm">
             <div class="flex items-center justify-between gap-4">
@@ -303,7 +303,7 @@
             </div>
           </dl>
 
-          <dl class="flex flex-col gap-2 border-t border-base-200 pt-3 text-sm">
+          <dl class="flex flex-col gap-2 border-t border-line pt-3 text-sm">
             <div class="flex items-center justify-between">
               <dt class="text-base-content/60">Contact owner</dt>
               <dd class="font-medium">{{ p.assigned_to ? getUserName(p.assigned_to) : '—' }}</dd>
@@ -314,7 +314,7 @@
             </div>
           </dl>
 
-          <p class="border-t border-base-200 pt-3 text-xs leading-snug text-base-content/45">
+          <p class="border-t border-line pt-3 text-xs leading-snug text-base-content/45">
             People in home counts everyone sharing this person's address. Edit it from the household record.
           </p>
         </pc-card>
@@ -364,7 +364,7 @@
       />
       <div class="text-xs text-base-content/60" [class.hidden]="!householdsLoading()">Searching households…</div>
       <div
-        class="divide-y divide-base-300 rounded-box border border-base-300 max-h-[60vh] overflow-y-auto"
+        class="divide-y divide-line rounded-box border border-base-300 max-h-[60vh] overflow-y-auto"
         [class.hidden]="householdsLoading() && householdResults().length === 0"
       >
         @for (h of householdResults(); track h.id) {

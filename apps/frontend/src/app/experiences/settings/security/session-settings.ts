@@ -8,6 +8,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthService } from '../../../auth/auth-service';
 import { describeUserAgent } from './user-agent-label';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface SessionRow {
@@ -74,7 +75,7 @@ export class SessionSettingsComponent implements OnInit {
         })),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not load your sessions.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load your sessions.'));
     } finally {
       end();
     }
@@ -96,7 +97,7 @@ export class SessionSettingsComponent implements OnInit {
       this.sessions.update((list) => list.filter((s) => s.id !== session.id));
       this.alerts.showSuccess('That device has been signed out.');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not sign that device out.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not sign that device out.'));
       // Whatever went wrong, the list on screen may no longer match the server.
       await this.loadSessions();
     } finally {
@@ -126,9 +127,7 @@ export class SessionSettingsComponent implements OnInit {
         result.revoked === 1 ? '1 other device was signed out.' : `${result.revoked} other devices were signed out.`,
       );
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Could not sign the other devices out.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Could not sign the other devices out.'));
       await this.loadSessions();
     } finally {
       this.revokingOthers.set(false);

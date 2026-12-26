@@ -84,7 +84,7 @@ export class EditingController {
       }
       this.grid.updateEditedRowInCaches(id, col.field, currentValue, before[key]);
       this.grid.updateTableWindow(this.grid.startIndex(), this.grid.endIndex());
-      this.alertSvc.showSuccess('Row updated');
+      this.alertSvc.showSuccess('Saved');
       return true;
     } catch {
       Object.assign(row, { [key]: before[key] });

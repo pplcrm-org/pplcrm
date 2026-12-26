@@ -276,6 +276,17 @@ describe('errorFormatter: Zod and AppError metadata', () => {
     expect(out.data['isZodError']).toBe(true);
   });
 
+  it('gives the client the reason only for refused input, and never on sign-in', () => {
+    const cause = z.object({ email: z.email('Invalid email address') }).safeParse({ email: 'nope' }).error;
+    const reasonFor = (code: 'BAD_REQUEST' | 'INTERNAL_SERVER_ERROR', path: string): unknown => {
+      const error = new TRPCError({ code, cause });
+      return errorFormatter({ shape: shapeFor(error, path), error }).data['validationMessage'];
+    };
+    expect(reasonFor('BAD_REQUEST', 'persons.update')).toBe('Invalid email address');
+    expect(reasonFor('INTERNAL_SERVER_ERROR', 'persons.update')).toBeUndefined();
+    expect(reasonFor('BAD_REQUEST', 'auth.signIn')).toBeUndefined();
+  });
+
   it('forwards AppError data (retryAfterSec) into shape.data for the client', () => {
     const appError = new TooManyRequestsError('Too many attempts', { retryAfterSec: 42 });
     const error = toTRPCError(appError);

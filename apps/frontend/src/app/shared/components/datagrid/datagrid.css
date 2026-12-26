@@ -20,14 +20,18 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  background-color: var(--color-base-100);
+  background-color: var(--color-base-50);
 }
 
-/* A pinned cell has its own background, so the row's hover colour is painted on it as well. */
+/* A pinned cell covers the cells that scroll under it, so it has its own background, and the row's hover
+   colour is painted on that. */
+:host tbody td.sticky {
+  background-color: var(--color-base-100);
+}
 :host tbody tr:hover > td.sticky {
   background-image: linear-gradient(
-    color-mix(in oklab, var(--color-base-300) 40%, transparent),
-    color-mix(in oklab, var(--color-base-300) 40%, transparent)
+    color-mix(in oklch, var(--color-base-200) 70%, transparent),
+    color-mix(in oklch, var(--color-base-200) 70%, transparent)
   );
 }
 
@@ -58,10 +62,10 @@
 /* ── Row saved flash ─────────────────────────────────────────────── */
 @keyframes row-saved-flash {
   0% {
-    background-color: color-mix(in srgb, var(--color-success) 50%, transparent);
+    background-color: color-mix(in srgb, var(--color-success) 22%, transparent);
   }
   60% {
-    background-color: color-mix(in srgb, var(--color-success) 20%, transparent);
+    background-color: color-mix(in srgb, var(--color-success) 14%, transparent);
   }
   100% {
     background-color: transparent;
@@ -72,13 +76,13 @@
   animation: row-saved-flash 1.2s ease-out forwards;
 }
 
-/* ── Pencil cursor for inline-editable cells ──────────────────────── */
-/* SVG: HeroIcons solid pencil. White stroke ensures visibility on dark backgrounds.
-   Hotspot (1 13) places the interaction point at the pencil tip (bottom-left). */
-:host .cursor-pencil,
-:host .cursor-pencil * {
-  cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16'%3E%3Cpath d='M21.731 2.269a2.625 2.625 0 00-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 000-3.712zM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 00-1.32 2.214l-.8 2.685a.75.75 0 00.933.933l2.685-.8a5.25 5.25 0 002.214-1.32L19.513 8.2z' fill='%231e293b' stroke='white' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E")
-      1 13,
-    default !important;
+/* ── Cells that can be edited ─────────────────────────────────────── */
+/* One click edits the cell, so it shows the outline of a field before the click. */
+:host td.pc-cell-editable {
+  cursor: text;
+}
+:host td.pc-cell-editable:hover:not(:focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--color-base-content) 30%, transparent);
+  outline-offset: -3px;
+  background-color: var(--color-base-100);
 }

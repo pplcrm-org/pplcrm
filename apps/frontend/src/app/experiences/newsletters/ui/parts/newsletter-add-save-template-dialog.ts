@@ -4,7 +4,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 
 import { NewslettersService } from '../../services/newsletters-service';
-import { errorMessage } from '../newsletter-add.helpers';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { NewsletterComposeState } from '../newsletter-add.state';
 
 /**
@@ -73,7 +73,7 @@ export class NewsletterAddSaveTemplateDialogComponent {
       this.saveTemplateOpen.set(false);
       this.alertSvc.showSuccess('Template saved');
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not save this template. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not save this template. Try again.'));
     } finally {
       this.savingTemplate.set(false);
     }

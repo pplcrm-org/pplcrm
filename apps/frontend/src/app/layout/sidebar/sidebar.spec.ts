@@ -79,27 +79,16 @@ describe('Sidebar Component', () => {
     expect(mockSidebarSvc.getItems).toHaveBeenCalled();
   });
 
-  it('should call closeMobile on service when triggered', () => {
-    component['closeMobile']();
-    expect(mockSidebarSvc.closeMobile).toHaveBeenCalled();
-  });
-
   it('should check if section is collapsed', () => {
     expect(component['isCollapsed']('section1')).toBe(false);
     expect(mockSidebarSvc.isCollapsed).toHaveBeenCalledWith('section1');
-  });
-
-  it('should accurately return drawer state', () => {
-    expect(component['isDrawerFull']()).toBe(true);
-    expect(component['isDrawerHalf']()).toBe(false);
-    expect(component['isMobileOpen']()).toBe(true);
   });
 
   it('should hide adminOnly sections from editors', () => {
     mockAuthService.getUser.mockReturnValue({ role: 'user' });
     mockSidebarSvc.getItems.mockReturnValue(
       signal([
-        { name: 'ADMIN', type: 'subheading', adminOnly: true, children: [] },
+        { name: 'Admin', type: 'subheading', adminOnly: true, children: [] },
         { name: 'People', route: '/people' },
       ]),
     );
@@ -127,16 +116,6 @@ describe('Sidebar Component', () => {
     // Mobile closed + small screen (matchMedia mock reports matches: false) = narrow rail
     mockSidebarSvc.isMobileOpen.mockReturnValue(false);
     expect(component['isVisuallyCollapsed']('section1')).toBe(false);
-  });
-
-  it('should toggle collapse state of a section', () => {
-    component['toggleCollapse']('section1');
-    expect(mockSidebarSvc.toggleCollapsed).toHaveBeenCalledWith('section1');
-  });
-
-  it('should toggle the drawer state', () => {
-    component['toggleDrawer']();
-    expect(mockSidebarSvc.toggleDrawer).toHaveBeenCalled();
   });
 
   /**
@@ -346,7 +325,7 @@ describe('Sidebar Component', () => {
 
     /** The number shown on the Inbox entry, or null when the entry carries no badge. */
     function inboxBadge(): string | null {
-      return inboxLink().querySelector('.badge')?.textContent?.trim() ?? null;
+      return inboxLink().querySelector('[data-badge]')?.textContent?.trim() ?? null;
     }
 
     /** A request the test settles by hand, to control when the answer arrives. */

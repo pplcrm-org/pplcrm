@@ -53,7 +53,7 @@ button (white fill, 45% outline, 6% tint and full outline under the pointer) com
 | Secondary action     | `btn btn-outline btn-primary`                       | Everything actionable that isn't the main action, cancel, archive, or delete. The outline **is** the demotion, so a secondary action wears the same primary hue as the main action beside it rather than introducing a second color. Never `btn-outline btn-accent` (that reads as Cancel) or `btn-outline btn-secondary` (retired 2026-07-30: the teal read as a different _kind_ of action, not a quieter one) |
 | Archive / unarchive  | `btn btn-outline btn-warning`                       | Never solid `btn-warning`                                                                                                                                                                                                                                                                                                                                                                                        |
 | Delete / destructive | `btn btn-outline btn-error`                         | Never solid `btn-error`, never a bare `text-error` label styled as a button. Inside a ⋯ overflow menu, a plain `text-error` menu item is the idiom                                                                                                                                                                                                                                                               |
-| Icon-only tertiary   | `btn btn-ghost btn-xs btn-circle` (or `btn-square`) | Needs a `title`/tooltip; color at rest if it means something (`text-error` for a per-row trash) — **never** hover-only color (`hover:btn-error`)                                                                                                                                                                                                                                                                 |
+| Icon-only tertiary   | `btn btn-ghost btn-xs btn-circle` (or `btn-square`) | Needs a `title` (shown by `TitleTooltips`); color at rest if it means something (`text-error` for a per-row trash) — **never** hover-only color (`hover:btn-error`)                                                                                                                                                                                                                                              |
 
 **Sizes:** `btn-sm` at page/toolbar level (the default); `btn-xs` in dense inline contexts
 (detail-header actions, in-grid rows); `w-full` allowed on auth pages and full-width card CTAs.
@@ -94,7 +94,8 @@ The numeric scale behind SKILL.md §8. Weight is hierarchy — reach for it befo
   `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text 12px (`text-xs`);
   chips, counts, captions and timestamps `text-2xs` (11px, defined in
   `themes.css`), never a sentence. Do not write one-off pixel sizes such as `text-[10px]`.
-- Tabular numerals on every count, range, and money value. Touch targets ≥44px.
+- Tabular numerals on every count, range, and money value. Touch targets ≥44px: `readable.css` gives
+  buttons, fields and tabs that size on touch screens, so do not enlarge them per page.
 - Font is **Inter** at body weight 400, self-hosted via `@fontsource-variable/inter` (imported in
   `styles.css`, bundled at build) — never add a `fonts.googleapis.com` link to the SPA.
   Monospace stays `ui-monospace` / system mono, for IDs, routes, and kbd hints.

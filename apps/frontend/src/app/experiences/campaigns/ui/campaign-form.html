@@ -5,10 +5,10 @@
 } @else if (!isNew() && !detail()) {
 <div class="max-w-4xl p-6"><pc-loading-block shape="form" label="Loading the campaign" [count]="6" /></div>
 } @else {
-<section class="max-w-4xl space-y-6 p-6">
+<section class="pc-page space-y-6">
   <pc-detail-header
     [title]="isNew() ? 'New campaign' : (detailName() || 'Campaign')"
-    [eyebrow]="isNew() ? 'New' : 'Editing'"
+    [eyebrow]="isNew() ? '' : 'Edit campaign'"
     [crumbs]="crumbs()"
     [subtitle]="
       isOfficeContext()
@@ -66,7 +66,6 @@
     -->
     @if (isElectoral()) {
     <pc-card
-      icon="map-pin"
       title="What office is this campaign for?"
       subtitle="This decides the words the app uses for your areas, and which maps your households are matched against. You can change it later."
     >

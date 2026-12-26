@@ -1,8 +1,9 @@
-<div class="p-6 max-w-7xl mx-auto">
+<div class="pc-page">
   <pc-grid-header
     title="Receipts &amp; statements"
     description="Official donation receipts and year-end giving statements — numbered, immutable, and kept even when cancelled."
     helpArticle="donation-receipts"
+    totalSentence="Official receipts and year-end summaries"
   >
     <button class="btn btn-outline btn-primary btn-sm gap-2" (click)="refresh()">
       <pc-icon name="arrow-path" [size]="4"></pc-icon>
@@ -10,7 +11,7 @@
     </button>
   </pc-grid-header>
 
-  <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
+  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
 
   @if (!isAdmin()) {
   <pc-empty-state
@@ -56,11 +57,11 @@
   } }
 
   <!-- Year-end run panel -->
-  <div class="card pc-panel mb-8">
-    <div class="card-body p-5">
+  <div class="mb-8 border-b border-line pb-6">
+    <div>
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 class="font-bold text-base-content">Year-end run</h3>
+          <h2 class="text-sm font-semibold text-base-content">Year-end run</h2>
           <p class="text-xs text-base-content/60 mt-1 max-w-xl">
             One document per donor covering a calendar year — emailed where possible, marked for printing where not.
             Donors this workspace can receipt get a numbered official tax receipt; everyone else gets a giving summary,
@@ -87,8 +88,8 @@
       </div>
 
       @if (runs().length > 0) {
-      <div class="overflow-x-auto mt-4">
-        <table class="table table-sm">
+      <div class="pc-table-shell mt-4">
+        <table class="table pc-table">
           <thead>
             <tr>
               <th>Year</th>
@@ -150,7 +151,7 @@
 
   <!-- Receipts ledger -->
   <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-    <h3 class="font-bold text-base-content">Tax receipts and statements</h3>
+    <h2 class="text-sm font-semibold text-base-content">Tax receipts and statements</h2>
     <div class="flex items-center gap-4">
       <label class="label cursor-pointer gap-2 text-xs" title="One is sent for every gift, so they are hidden here">
         <span>Show acknowledgements</span>
@@ -185,7 +186,7 @@
     </ng-container>
 
     @for (r of receipts(); track r.id) {
-    <tr class="hover:bg-base-200/30 transition-all duration-200">
+    <tr class="hover:bg-base-200/30 transition-all">
       <td class="font-semibold tabular-nums">{{ r.receipt_number || '—' }}</td>
       <td>{{ kindLabel(r.kind) }}</td>
       <td>

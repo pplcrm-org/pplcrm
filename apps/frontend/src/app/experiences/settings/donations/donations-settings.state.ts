@@ -14,6 +14,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DonationsService } from '../../../services/api/donations-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { SettingsService } from '../services/settings-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import type { DonationPeriod, ResidencyContext, StripeConnectStatus, TaxCreditTier } from './donations-settings.model';
 
 const ALLOWED_COUNTRIES_KEY = 'donations.allowed_countries';
@@ -309,9 +310,7 @@ export class DonationsSettingsState {
       await this.store(entries);
       this.alerts.showSuccess('Donation settings saved.');
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Failed to save donations configuration',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to save donations configuration'));
     } finally {
       this.isSaving.set(false);
     }

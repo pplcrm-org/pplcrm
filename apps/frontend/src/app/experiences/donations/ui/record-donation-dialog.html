@@ -94,7 +94,7 @@
         @for (p of donorResults(); track p.id) {
         <button
           type="button"
-          class="w-full text-left px-3 py-2.5 hover:bg-base-200 transition-colors flex items-center gap-2.5 border-b border-base-200 last:border-0"
+          class="w-full text-left px-3 py-2.5 hover:bg-base-200 transition-colors flex items-center gap-2.5 border-b border-line last:border-0"
           (click)="selectDonor(p)"
         >
           <pc-user-avatar [name]="nameOf(p)" [size]="7" />

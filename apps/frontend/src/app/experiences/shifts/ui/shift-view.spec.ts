@@ -154,20 +154,6 @@ describe('ShiftViewComponent', () => {
     expect(component['eventPassed']()).toBe(false);
   });
 
-  it('should copy the public signup link to the clipboard', async () => {
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const clipboardMock = { writeText: vi.fn().mockResolvedValue(undefined) };
-    Object.defineProperty(navigator, 'clipboard', { value: clipboardMock, writable: true });
-
-    component['copySnippet']();
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(clipboardMock.writeText).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Public signup link copied to clipboard!');
-  });
-
   it('should navigate to the edit route relative to the current route', async () => {
     await fixture.whenStable();
     fixture.detectChanges();

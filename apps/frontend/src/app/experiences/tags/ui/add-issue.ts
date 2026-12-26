@@ -2,6 +2,7 @@ import { Component, ElementRef, inject, output, signal, viewChild } from '@angul
 import { form, submit, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { AddTagObj } from '../../../../../../../libs/common/src';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -127,7 +128,7 @@ export class AddIssueDialog {
           this.saved.emit();
           this.close();
         } catch (err) {
-          this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'We couldn’t add this issue.');
+          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add this issue.'));
         } finally {
           end();
         }

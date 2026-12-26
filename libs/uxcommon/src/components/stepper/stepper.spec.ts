@@ -76,9 +76,9 @@ describe('Stepper', () => {
   });
 
   it('treats steps before the current one as done by default', () => {
-    // The first step is behind the current one, so it renders with the success marker.
-    expect(buttons()[0].querySelector('pc-icon')).not.toBeNull();
-    expect(buttons()[2].querySelector('pc-icon')).toBeNull();
+    // The first step is behind the current one, so it has a tick instead of its number.
+    expect(buttons()[0].textContent).toContain('✓');
+    expect(buttons()[2].textContent).not.toContain('✓');
   });
 
   /**

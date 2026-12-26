@@ -10,6 +10,7 @@ import { UserService } from '../../../services/user.service';
 import { ThemePreference, ThemeService } from '../../../layout/theme/theme-service';
 import { PasskeySettingsComponent } from '../security/passkey-settings';
 import { SessionSettingsComponent } from '../security/session-settings';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 interface NotifRow {
   /** Stable row identity — the email key where there is one, else the channel key. */
@@ -276,7 +277,7 @@ export class PersonalSettingsDialog {
       if (this.lastChange.get(key) === change) {
         this.prefs.update((shown) => ({ ...shown, [key]: this.storedPrefs[key] ?? !value }));
       }
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not save your preference.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not save your preference.'));
     }
   }
 

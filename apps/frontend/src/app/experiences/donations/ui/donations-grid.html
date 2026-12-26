@@ -1,4 +1,4 @@
-<div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col p-6">
+<div class="pc-page flex h-full min-h-0 flex-col">
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Donations"
@@ -29,8 +29,7 @@
     </button>
   </pc-grid-header>
 
-  <!-- Tabs (the standard pill tab bar; route-linked) -->
-  <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
+  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
 
   <!-- A failed summary fetch is not a workspace that has raised nothing: say so instead of
        printing five tiles of zeros derived from a response that never arrived. -->
@@ -41,76 +40,39 @@
   </div>
   } @else if (!summary()) {
   <!-- Totals that have not arrived are not totals of zero: hold the place of the five tiles. -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6" aria-hidden="true">
+  <div class="pc-stat-strip mb-4 grid-cols-2 lg:grid-cols-5" aria-hidden="true">
     @for (tile of [1, 2, 3, 4, 5]; track tile) {
-    <div class="skeleton h-26 w-full"></div>
+    <div class="skeleton mx-3 h-16"></div>
     }
   </div>
   } @else {
-  <!-- Stats Grid (Fig. 15: TOTAL RAISED, THIS MONTH, AVERAGE GIFT, monthly-donor, receipt-status).
-       Computed server-side (getLedgerSummary) — the grid below only holds one page of rows. -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Total raised</div>
-        <div class="stat-value text-xl font-extrabold text-primary sm:text-2xl mt-1 tabular-nums">
-          {{ totalRaised() }}
-        </div>
-        <div class="stat-desc text-2xs text-base-content/40 mt-1">
-          all time · {{ totalGiftCount() }} {{ totalGiftCount() === 1 ? 'gift' : 'gifts' }}
-        </div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">This month</div>
-        <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ thisMonthTotal() }}
-        </div>
-        <div class="stat-desc text-2xs mt-1">
-          @if (monthOverMonthDelta() !== null) {
-          <span [class.text-success]="monthOverMonthDelta()! >= 0" [class.text-error]="monthOverMonthDelta()! < 0">
-            {{ monthOverMonthDelta()! >= 0 ? '+' : '' }}{{ monthOverMonthDelta() }}% vs last month
-          </span>
-          } @else if (hasSeveralCurrencies()) {
-          <span class="text-base-content/40">Gifts in more than one currency</span>
-          } @else {
-          <span class="text-base-content/40">No prior month to compare</span>
-          }
-        </div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Average gift</div>
-        <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ averageGift() }}
-        </div>
-        <div class="stat-desc text-2xs text-base-content/40 mt-1">across {{ thisMonthCount() }} gifts</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Monthly donors</div>
-        <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ monthlyDonorCount() }}
-        </div>
-        <div class="stat-desc text-2xs text-base-content/40 mt-1">active pledges</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Acknowledged</div>
-        <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
-          {{ acknowledgedThisMonth() }}/{{ thisMonthCount() }}
-        </div>
-        <div class="stat-desc text-2xs text-base-content/40 mt-1">gifts thanked this month</div>
-      </div>
-    </div>
+  <!-- Computed server-side (getLedgerSummary): the table below only holds one page of rows. -->
+  <div class="pc-stat-strip mb-4 grid-cols-2 lg:grid-cols-5">
+    <pc-stat-card
+      title="Total raised"
+      [value]="totalRaised()"
+      [description]="'all time · ' + totalGiftCount().toLocaleString() + (totalGiftCount() === 1 ? ' gift' : ' gifts')"
+    />
+    <pc-stat-card title="This month" [value]="thisMonthTotal()">
+      <span pc-stat-desc>
+        @if (monthOverMonthDelta() !== null) {
+        <span [class.text-success]="monthOverMonthDelta()! >= 0" [class.text-error]="monthOverMonthDelta()! < 0">
+          {{ monthOverMonthDelta()! >= 0 ? '+' : '' }}{{ monthOverMonthDelta() }}% vs last month
+        </span>
+        } @else if (hasSeveralCurrencies()) { Gifts in more than one currency } @else { No prior month to compare }
+      </span>
+    </pc-stat-card>
+    <pc-stat-card
+      title="Average gift"
+      [value]="averageGift()"
+      [description]="'across ' + thisMonthCount() + ' gifts'"
+    />
+    <pc-stat-card title="Monthly donors" [value]="monthlyDonorCount()" description="active pledges" />
+    <pc-stat-card
+      title="Acknowledged"
+      [value]="acknowledgedThisMonth() + '/' + thisMonthCount()"
+      description="gifts thanked this month"
+    />
   </div>
   }
 

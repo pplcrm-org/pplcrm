@@ -219,8 +219,3 @@ export function lastChangedAt(newsletter: unknown): Date | undefined {
 export function cancelledSchedule(saved: unknown): boolean {
   return !!saved && typeof saved === 'object' && 'schedule_cancelled' in saved && saved.schedule_cancelled === true;
 }
-
-/** The error's own message when it has one, otherwise the fallback sentence. */
-export function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
-}

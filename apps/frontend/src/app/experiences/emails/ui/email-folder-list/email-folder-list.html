@@ -1,14 +1,14 @@
 <!-- The aside is a size container: its labels and counts show when it is wide enough for them (@[8rem]),
      whether it is wide because it is pinned open, hovered, or filling a phone screen. -->
 <aside
-  class="@container absolute inset-y-0 left-0 z-30 flex w-full flex-col border-r border-base-300 bg-base-100 transition-[width] duration-150 md:w-12 md:hover:delay-150 md:has-[:focus-visible]:w-48"
+  class="@container absolute inset-y-0 left-0 z-30 flex w-full flex-col border-r border-base-300 bg-base-100 transition-[width] md:w-12 md:hover:delay-150 md:has-[:focus-visible]:w-48"
   [class.xl:w-48]="!foldersCollapsed()"
   [class.md:hover:w-48]="!shrunk()"
   (mouseleave)="shrunk.set(false)"
 >
   <!-- Header and expand / collapse icon -->
   <div class="flex items-center justify-between @[8rem]:pl-4">
-    <span class="hidden text-xs text-accent uppercase @[8rem]:block">Triage</span>
+    <span class="hidden text-xs text-accent @[8rem]:block">Triage</span>
 
     <pc-swap
       swapOffIcon="chevron-double-right"
@@ -24,7 +24,7 @@
   </div>
   <div class="p-2 border-b border-base-300 flex flex-col gap-2 shrink-0">
     <button *pcCanWrite class="btn btn-sm btn-primary w-full" (click)="emitNewEmail()" title="New email">
-      <pc-icon name="pencil-square"></pc-icon>
+      <pc-icon name="pencil-square" [size]="4"></pc-icon>
       <span class="hidden @[8rem]:inline">New email</span>
     </button>
     <button
@@ -34,7 +34,7 @@
       (click)="store.syncEmails()"
       title="Sync now"
     >
-      <pc-icon name="arrow-path" [class.animate-spin]="store.isSyncing()"></pc-icon>
+      <pc-icon name="arrow-path" [size]="4" [class.animate-spin]="store.isSyncing()"></pc-icon>
       <span class="hidden @[8rem]:inline"> {{ store.isSyncing() ? 'Syncing…' : 'Sync now' }} </span>
     </button>
     <!-- Evidence line: background work narrates itself (§2) -->
@@ -77,7 +77,7 @@
     <li>
       <button
         type="button"
-        class="hidden w-full cursor-pointer select-none items-center justify-between py-1.5 pl-3 text-2xs font-bold tracking-wider text-base-content/70 uppercase hover:text-primary focus-visible:-outline-offset-2! @[8rem]:flex"
+        class="hidden w-full cursor-pointer select-none items-center justify-between py-1.5 pl-3 text-2xs font-bold text-base-content/70 hover:text-primary focus-visible:-outline-offset-2! @[8rem]:flex"
         [attr.aria-expanded]="!realFoldersCollapsed()"
         (click)="toggleRealFolders()"
       >

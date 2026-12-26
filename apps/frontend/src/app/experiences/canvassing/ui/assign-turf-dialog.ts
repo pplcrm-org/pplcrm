@@ -304,7 +304,7 @@ export class AssignTurfDialog implements OnInit {
       this.alerts.showSuccess(`Removed ${c.name} from this turf.`);
       await this.loadRoster();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to remove the canvasser.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove the canvasser.'));
     } finally {
       this.busyPersonId.set(null);
     }

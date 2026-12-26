@@ -61,11 +61,17 @@ A procedure throws → the client shows a toast. Every hop:
    `'tRPC Error Cause'` line is the gold** — its serialized stack points at the file:line that
    actually threw. A 4xx (refused request) gets one `warn` line with `code`, `path`, `reqId` and
    `message`, and no stack. The formatter then adds `requestId` to the `data` the client receives;
-   that is the only thing it adds. (`errorFormatter` also collapses all sign-in failures to a
+   for refused input it also adds `isZodError` and, when the schema rule that failed has a message
+   written for people, `validationMessage` (`validationMessageFor` in
+   `apps/backend/src/app/lib/validation-message.ts`; Zod's own texts are left out). (`errorFormatter` also collapses all sign-in failures to a
    generic message, so a bad-password toast is deliberately vague; that's not a bug.)
 5. **Client receives** — `TRPCClientError` in the frontend link (`apps/frontend/src/app/services/api/trpc-service.ts`)
    is wrapped into `ApiError(msg, err)`, then `errorSvc.handle(finalErr)`. For an
-   `INTERNAL_SERVER_ERROR`, `msg` is the server's message followed by `Reference: <requestId>`.
+   `INTERNAL_SERVER_ERROR`, `msg` is the server's message followed by `Reference: <requestId>`. For
+   refused input it is `validationMessage`, or "Check the information you entered and try again."
+   A page turns the error into text with `getUserErrorMessage(err, 'We couldn’t save the …')`, never with
+   `err.message`: for an `INTERNAL_SERVER_ERROR` or a browser error that gives the page's own words (in
+   development too, so read the real cause in the console), for a refusal the server's reason.
 6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) passes the
    message to `HeldErrors` (`libs/uxcommon/src/components/alerts/held-errors.ts`), which holds it for
    `GENERAL_ERROR_HOLD_MS` (250 ms). If the page reports the same failure with its own text in that

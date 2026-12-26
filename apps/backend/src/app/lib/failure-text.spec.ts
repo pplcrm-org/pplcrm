@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BadRequestError } from '../errors/app-errors';
+import { BadRequestError, InternalError } from '../errors/app-errors';
 import {
   EXPORT_FAILED_MESSAGE,
   IMPORT_FAILED_MESSAGE,
@@ -11,6 +11,7 @@ import {
   importFailureText,
   importRowsFailureText,
   importSkipReasonText,
+  refusalText,
   requestFailureText,
 } from './failure-text';
 import { STATEMENT_TIMEOUT_MESSAGE } from './statement-timeout';
@@ -46,6 +47,12 @@ describe('failure text', () => {
     const filters = 'This export cannot apply these filters: Ward. Nothing was exported. Remove them and try again.';
     expect(exportFailureText(filters)).toBe(filters);
     expect(exportFailureText(`Export failed after all retries. Last error: ${RAW}`)).toBe(EXPORT_FAILED_MESSAGE);
+  });
+
+  it('gives the reason of a refusal and never the text of a fault', () => {
+    expect(refusalText(new BadRequestError('Pick a tag.'), 'Try again.')).toBe('Pick a tag.');
+    expect(refusalText(new InternalError('SendGrid refused the request'), 'Try again.')).toBe('Try again.');
+    expect(refusalText(new Error(RAW), 'Try again.')).toBe('Try again.');
   });
 
   it('answers a request with our own refusal, never with another error', () => {

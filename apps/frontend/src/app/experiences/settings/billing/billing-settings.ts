@@ -33,6 +33,7 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** The interval a first purchase starts on. */
@@ -377,7 +378,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       await this.auth.getCurrentUser().catch(() => undefined);
     } catch (err) {
       console.error(err);
-      const message = err instanceof Error && err.message ? err.message : 'Failed to load subscription details.';
+      const message = getUserErrorMessage(err, 'Failed to load subscription details.');
       this.loadError.set(message);
       this.alerts.showError(message);
     } finally {
@@ -477,7 +478,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
         throw new Error('No redirect URL returned from billing engine.');
       }
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Checkout failed. Please try again.');
+      this.alerts.showError(getUserErrorMessage(err, 'Checkout failed. Please try again.'));
       this.pendingPlan.set(null);
     }
   }
@@ -593,9 +594,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess(`You’re on ${plan.name} (${interval === 'year' ? 'annual' : 'monthly'} billing) now.`);
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Could not switch plans. Please try again.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Could not switch plans. Please try again.'));
     } finally {
       this.pendingPlan.set(null);
     }
@@ -685,9 +684,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('You’re on the Free plan. You can upgrade whenever you need to.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Could not switch to the Free plan. Please try again.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Could not switch to the Free plan. Please try again.'));
     } finally {
       this.pendingPlan.set(null);
     }
@@ -729,9 +726,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       }
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Could not cancel the subscription. Please try again.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Could not cancel the subscription. Please try again.'));
     } finally {
       this.cancelPending.set(false);
     }
@@ -745,9 +740,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('Your subscription will keep renewing as before.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Could not resume the subscription. Please try again.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'Could not resume the subscription. Please try again.'));
     } finally {
       this.cancelPending.set(false);
     }
@@ -780,7 +773,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
         throw new Error('No redirect URL returned from billing portal.');
       }
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not open billing portal.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not open billing portal.'));
       this.portalPending.set(false);
     }
   }
@@ -806,7 +799,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess(`Success! [Mock Mode] activated your "${plan.toUpperCase()}" plan.`);
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Mock plan activation failed.');
+      this.alerts.showError(getUserErrorMessage(err, 'Mock plan activation failed.'));
     } finally {
       end();
       this.clearQueryParams();
@@ -827,7 +820,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('Mock subscription has been canceled.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'We couldn’t cancel the plan.');
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the plan.'));
     } finally {
       end();
     }

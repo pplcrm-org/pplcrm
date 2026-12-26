@@ -209,7 +209,7 @@ describe('TaskView', () => {
 
     expect(mockTasks.update).toHaveBeenCalledWith('t1', { name: 'Updated Task Name' });
     expect(mockTasks.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task updated.');
+    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Saved');
   });
 
   describe('when a change cannot be saved', () => {

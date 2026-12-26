@@ -8,6 +8,7 @@ import type { DeliveryPurpose } from '../../../../../../../libs/common/src';
 import { DELIVERY_PURPOSE_LABELS, MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
 import { ListsService } from '../../lists/services/lists-service';
 import { DeliveriesRequestsService } from '../services/deliveries-requests-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 interface ListOption {
   id: string;
@@ -131,7 +132,7 @@ export class AddFromListDialog implements OnInit {
       this.alerts.showSuccess(this.resultMessage(res));
       if (isOnPage()) this.done.emit(res.created);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not create the requests.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not create the requests.'));
       if (this.closedWhileSaving && isOnPage()) this.done.emit(0);
     } finally {
       this.saving.set(false);
@@ -171,7 +172,7 @@ export class AddFromListDialog implements OnInit {
         }),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load lists.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load lists.'));
     }
   }
 }

@@ -1,4 +1,4 @@
-<div class="space-y-8">
+<div class="space-y-6">
   <!-- Compliance Disclaimer (top priority) -->
   <div class="flex items-start gap-3 rounded-xl border border-info/30 bg-info/5 p-3 text-xs text-base-content">
     <pc-icon name="information-circle" [size]="5" class="shrink-0 mt-0.5 text-info"></pc-icon>
@@ -38,7 +38,7 @@
   <pc-donations-stripe-card></pc-donations-stripe-card>
 
   <!-- Donation Limit & Residency Restrictions Section -->
-  <div class="grid gap-6 md:grid-cols-2">
+  <div class="grid gap-x-10 gap-y-8 border-y border-line py-6 md:grid-cols-2">
     <!-- Donation Periods card -->
     <pc-donations-periods-card></pc-donations-periods-card>
 
@@ -53,7 +53,7 @@
   <pc-donations-receipts-card></pc-donations-receipts-card>
 
   <!-- Action buttons footer -->
-  <div class="border-t border-base-200 pt-6 mt-8 flex items-center justify-between">
+  <div class="border-t border-line pt-6 mt-8 flex items-center justify-between">
     <div>
       @if (isSaving()) {
       <span class="text-xs font-medium text-base-content/60 flex items-center">

@@ -42,7 +42,7 @@
   </div>
 
   <!-- Email consent for the active context (§15). Consent needs an address to matter. -->
-  <div class="mt-4 border-t border-base-200 pt-3">
+  <div class="mt-4 border-t border-line pt-3">
     <span class="mb-2 block pc-eyebrow" i18n>Email consent</span>
     @if (hasEmail()) {
     <label class="flex items-start gap-2 text-xs" [class.opacity-50]="doNotContact() || readonlyContext()">
@@ -64,7 +64,7 @@
   </div>
 
   <!-- Global do-not-contact override — a plain person field, saved with the person. -->
-  <div class="mt-4 border-t border-base-200 pt-3">
+  <div class="mt-4 border-t border-line pt-3">
     <label class="flex items-start gap-2 text-xs" [class.opacity-50]="readonlyContext()">
       <input
         type="checkbox"
@@ -84,7 +84,7 @@
   }
 
   <!-- Global volunteer & staff standing (§15) — first-class person status, not campaign-scoped. -->
-  <div class="mt-4 border-t border-base-200 pt-3">
+  <div class="mt-4 border-t border-line pt-3">
     <span class="mb-2 block pc-eyebrow" i18n>Volunteer &amp; staff</span>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="flex flex-col gap-1">

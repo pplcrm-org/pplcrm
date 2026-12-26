@@ -2,12 +2,11 @@ import { Component, DestroyRef, computed, effect, inject, input, signal, untrack
 import { Router, RouterLink } from '@angular/router';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
 import type { PcMapMarker, PcMapPolygon, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
-import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -48,7 +47,7 @@ import {
   turfRenameIntent,
 } from './turf-vocabulary';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
@@ -56,6 +55,11 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
@@ -121,6 +125,11 @@ const MAX_PIN_LABEL = 99;
 @Component({
   selector: 'pc-turf-detail-page',
   imports: [
+    EmptyState,
+    StatCard,
+    DetailHeader,
+    Section,
+    RecordColumns,
     LoadingBlock,
     ProgressBar,
     CanWriteDirective,
@@ -128,7 +137,6 @@ const MAX_PIN_LABEL = 99;
     Icon,
     PcMap,
     RouterLink,
-    RowActions,
     StatusBadge,
     RecordActivities,
     AssignTurfDialog,
@@ -147,7 +155,6 @@ export class TurfDetailPage {
   private readonly svc = inject(CanvassingService);
   private readonly joinCodes = inject(JoinCodesService);
   private readonly alerts = inject(AlertService);
-  private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly dates = inject(DateFormatService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly router = inject(Router);
@@ -177,6 +184,7 @@ export class TurfDetailPage {
   /** Guards the header button while the code is fetched or created — a double click must not mint two codes. */
   protected readonly copyingJoinLink = signal(false);
 
+  protected readonly canWrite = inject(CAN_WRITE);
   protected readonly canRefresh = canRefreshTurf;
   protected readonly everyone = EVERYONE;
   protected readonly statusLabel = TURF_STATUS_LABEL;
@@ -206,21 +214,13 @@ export class TurfDetailPage {
       if (!document.hidden) void this.loadLive();
     }, LIVE_POLL_MS);
     this.destroyRef.onDestroy(() => clearInterval(liveTimer));
-
-    // The parent crumb is worded by the tenant's organization mode, matching the
-    // sidebar entry and the route's own `data.breadcrumb` term — this trail overwrites
-    // that default, so hardcoding it here showed "Canvassing" to an office workspace
-    // that had just clicked "Door knocking". Reading the term inside the effect keeps
-    // it live if the mode changes.
-    effect(() => {
-      const d = this.detail();
-      if (!d) return;
-      this.breadcrumbs.setCrumbs([
-        { label: this.orgMode.term('nav.canvassing'), route: '/canvassing' },
-        { label: d.name },
-      ]);
-    });
   }
+
+  /** The parent is worded by the workspace's kind of organization, like the entry in the side menu. */
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
+    { label: this.orgMode.term('nav.canvassing'), route: '/canvassing' },
+    { label: this.detail()?.name ?? 'Turf' },
+  ]);
 
   /** Conversations per door attempted. The field report's rate counts results instead: a door can have several. */
   protected readonly contactRatePct = computed<number>(() => {
@@ -483,7 +483,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res));
       await this.load();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to refresh turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to refresh turf.'));
     } finally {
       end();
     }
@@ -510,7 +510,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess(renameResultMessage(d.name, intent.name));
       await this.load();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to rename turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename turf.'));
     } finally {
       end();
     }
@@ -530,7 +530,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess('Turf retired.');
       await this.router.navigate(['/canvassing']);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to retire turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to retire turf.'));
     }
   }
 }

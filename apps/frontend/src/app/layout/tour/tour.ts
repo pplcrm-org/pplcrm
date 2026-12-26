@@ -41,7 +41,7 @@ import { TourService } from './tour.service';
           <p class="mt-1.5 text-xs text-base-content/50">Included on {{ stop.planChip }} and higher plans.</p>
         }
 
-        <div class="mt-3.5 flex items-center justify-between gap-3 border-t border-base-200 pt-3">
+        <div class="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
           <div class="flex items-center gap-1" role="presentation">
             @for (s of tour.stops(); track s.id; let i = $index) {
               <button

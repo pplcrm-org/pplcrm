@@ -24,6 +24,8 @@ export interface ColumnDef {
   doorColumn?: boolean;
   /** Optional muted second line under a door cell (e.g. "3 people" under a household address). */
   doorSubtitle?: (p: CellParams) => string | null;
+  /** Background class (`bg-success`) of a small dot before the text, for a value on a scale. The text stays. */
+  dot?: (value: unknown) => string | null;
   editable?: boolean;
   equals?: (a: unknown, b: unknown) => boolean;
   /**
@@ -33,6 +35,8 @@ export interface ColumnDef {
   exportParts?: readonly string[];
   field?: string;
   headerName?: string;
+  /** On a door column of people: a small circle with the person's initials before the name. */
+  initials?: boolean;
   hide?: boolean;
   /** Column cannot be hidden by the user (identity columns like the Name door). */
   noHide?: boolean;

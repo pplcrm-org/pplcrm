@@ -20,7 +20,6 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { EntityOverview as PcEntityOverview } from '@uxcommon/components/entity-overview/entity-overview';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -42,7 +41,7 @@ import { MoveButtons } from '@frontend/shared/components/move-buttons/move-butto
 import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { centsToPrice, priceToCents } from './ticket-price';
 import { changedValues } from '../../../shared/changed-values';
-import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
@@ -70,7 +69,6 @@ interface TicketDraft {
   selector: 'pc-event-form',
   imports: [
     LoadingBlock,
-    PcDateTimePipe,
     NgTemplateOutlet,
     TimeZoneLabelPipe,
     FormField,
@@ -79,7 +77,6 @@ interface TicketDraft {
     RouterModule,
     Icon,
     PcDetailHeader,
-    PcEntityOverview,
     PcCard,
     FieldsSelector,
     PublicLinkPanel,
@@ -278,7 +275,7 @@ export class EventFormComponent implements OnInit {
       this.form().reset();
       await this.router.navigate(['/events']);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete event'));
     } finally {
       this.saving.set(false);
     }
@@ -300,7 +297,7 @@ export class EventFormComponent implements OnInit {
         ),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to reorder ticket types');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to reorder ticket types'));
     }
   }
 
@@ -317,7 +314,7 @@ export class EventFormComponent implements OnInit {
       this.alerts.showSuccess('Ticket type deleted');
       await this.loadTicketTypes();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete ticket type');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete ticket type'));
     }
   }
 
@@ -331,7 +328,7 @@ export class EventFormComponent implements OnInit {
       await this.times.waitForZone();
       return true;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the time zone');
+      this.error.set(getUserErrorMessage(err, 'Failed to load the time zone'));
       this.alerts.showError(this.error()!);
       return false;
     }
@@ -368,7 +365,7 @@ export class EventFormComponent implements OnInit {
       this.stored = start && end ? this.values(start, end) : null;
       await this.loadTicketTypes();
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load event');
+      this.error.set(getUserErrorMessage(err, 'Failed to load event'));
       this.alerts.showError(this.error()!);
     }
   }
@@ -487,7 +484,7 @@ export class EventFormComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to save event');
+      this.error.set(getUserErrorMessage(err, 'Failed to save event'));
       this.alerts.showError(this.error()!);
       return false;
     } finally {
@@ -531,7 +528,7 @@ export class EventFormComponent implements OnInit {
       await this.loadTicketTypes();
       return true;
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to save the ticket type');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to save the ticket type'));
       return false;
     } finally {
       this.savingTicket.set(false);

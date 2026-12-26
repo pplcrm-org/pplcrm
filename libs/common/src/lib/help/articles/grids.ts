@@ -94,7 +94,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Look for the funnel above the grid to see which filters are active and how many rows match. Use the dashed controls to add a filter. Remove individual filters or select **Clear all** to remove them together. On a phone, select **Filters** to see them. The number on the button is how many are active.',
+        text: 'The line above the table shows which filters are active and how many rows match. Select **Add filter**, **Tags**, **Issues** or **Lists** there to add one. Remove individual filters or select **Clear all** to remove them together. On a phone, select **Filters** to see them. The number on the button is how many are active.',
       },
       { kind: 'h2', id: 'quick-filters', text: 'Filter by field, tag, issue or list' },
       {

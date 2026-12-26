@@ -6,7 +6,7 @@ import { Icon } from '@icons/icon';
   imports: [Icon],
   styleUrl: './tagitem.css',
   template: `<div
-    class="badge rounded-lg px-0 gap-1 pl-2"
+    class="badge px-0 gap-1 pl-2"
     [class.badge-compact]="compact()"
     [class.tag-tinted]="!!tagColor()"
     [style.--pc-tag-color]="tagColor()"

@@ -3,6 +3,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { SettingsService } from '../services/settings-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 /** Mirror of settings.getPhoneVerificationStatus — phones arrive masked from the backend. */
 export interface PhoneVerificationStatus {
@@ -144,7 +145,7 @@ export class PhoneVerification implements OnInit {
       this.code.set('');
       this.alerts.showSuccess(`We texted a verification code to ${result.phone}.`);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not send the code.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not send the code.'));
     } finally {
       this.busy.set(false);
     }
@@ -163,7 +164,7 @@ export class PhoneVerification implements OnInit {
       await this.load();
       this.verified.emit();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not verify the code.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not verify the code.'));
     } finally {
       this.busy.set(false);
     }

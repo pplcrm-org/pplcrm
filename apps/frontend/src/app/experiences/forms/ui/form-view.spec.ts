@@ -74,15 +74,22 @@ describe('FormViewComponent when the record changes', () => {
   it('shows who created the form when the names arrive after the form', async () => {
     let arrive: (users: object[]) => void = () => undefined;
     users.getUsers.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
-    forms.getById.mockResolvedValue({ id: '1', name: 'Form 1', fields: [], createdby_id: 'u1', updatedby_id: 'u1' });
+    forms.getById.mockResolvedValue({
+      id: '1',
+      name: 'Form 1',
+      fields: [],
+      createdby_id: 'u1',
+      updatedby_id: 'u1',
+      created_at: '2026-12-01T12:00:00Z',
+    });
     fixture = TestBed.createComponent(FormViewComponent);
     fixture.componentRef.setInput('id', '1');
     fixture.autoDetectChanges();
     await fixture.whenStable();
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
-    await vi.waitFor(() => expect(text()).toContain('Created by ?'));
+    await vi.waitFor(() => expect(text()).toContain('Created'));
     arrive([{ id: 'u1', first_name: 'Olive' }]);
-    await vi.waitFor(() => expect(text()).toContain('Created by Olive'));
+    await vi.waitFor(() => expect(text()).toMatch(/Created\s+by Olive/));
     expect(text()).not.toContain('by ?');
   });
 

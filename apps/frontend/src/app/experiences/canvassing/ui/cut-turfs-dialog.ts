@@ -27,6 +27,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { ListsService } from '../../lists/services/lists-service';
 import { CanvassingService, type CutPreview, type CutResult } from '../services/canvassing-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 interface UniverseOption {
   id: string;
@@ -218,7 +219,7 @@ export class CutTurfsDialog implements OnInit {
         }),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load lists.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load lists.'));
     } finally {
       end();
     }
@@ -296,7 +297,7 @@ export class CutTurfsDialog implements OnInit {
       await this.refreshPreview();
     } catch (err) {
       if (!isCurrent()) return;
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to prepare that universe.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to prepare that universe.'));
     } finally {
       if (isCurrent()) this.resolving.set(false);
     }
@@ -345,7 +346,7 @@ export class CutTurfsDialog implements OnInit {
       if (isCurrent()) this.preview.set(preview);
     } catch (err) {
       if (!isCurrent()) return;
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to preview cut.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to preview cut.'));
       this.preview.set(null);
     } finally {
       if (isCurrent()) this.previewing.set(false);
@@ -366,7 +367,7 @@ export class CutTurfsDialog implements OnInit {
       });
       if (isOnPage()) this.done.emit(res);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to cut turfs.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to cut turfs.'));
       if (this.closedWhileSaving && isOnPage()) this.done.emit(null);
     } finally {
       this.saving.set(false);

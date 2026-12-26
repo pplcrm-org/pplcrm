@@ -110,6 +110,18 @@ describe('getUserErrorMessage', () => {
     expect(getUserErrorMessage(new ApiError('Could not save the person'), FALLBACK)).toBe('Could not save the person');
   });
 
+  it('says what failed, with the reference, for an unexpected server error', () => {
+    const server = serverAuthoredTRPCError(FALLBACK, 'INTERNAL_SERVER_ERROR', 500);
+    Object.assign(server.data as object, { requestId: '3F2A9C1B7D4E' });
+    const linked = new ApiError(`${FALLBACK}. Reference: 3F2A9C1B7D4E`, server);
+    const page = 'Could not save the household. Please try again.';
+    for (const error of [server, linked, reWrappedError(linked)]) {
+      expect(getUserErrorMessage(error, page)).toBe(`${page} Reference: 3F2A9C1B7D4E`);
+    }
+    // A caller without words of its own still gets a sentence.
+    expect(getUserErrorMessage(linked, '')).toBe(`${FALLBACK}. Reference: 3F2A9C1B7D4E`);
+  });
+
   it('falls back when an ApiError has an empty message', () => {
     expect(getUserErrorMessage(new ApiError(''), FALLBACK)).toBe(FALLBACK);
   });

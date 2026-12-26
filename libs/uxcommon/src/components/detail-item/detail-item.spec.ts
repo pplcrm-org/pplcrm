@@ -33,7 +33,7 @@ describe('DetailItem Component', () => {
     fixture.componentRef.setInput('value', '<b>bold</b> & more');
     fixture.detectChanges();
 
-    const valueEl = fixture.debugElement.query(By.css('.text-sm.font-medium')).nativeElement as HTMLElement;
+    const valueEl = fixture.debugElement.query(By.css('[data-value]')).nativeElement as HTMLElement;
     expect(valueEl.textContent?.trim()).toBe('<b>bold</b> & more');
     expect(valueEl.querySelector('b')).toBeNull();
   });
@@ -142,7 +142,7 @@ describe('DetailItem Component', () => {
     fixture.componentRef.setInput('value', null);
     fixture.detectChanges();
 
-    const labelEl = fixture.debugElement.query(By.css('span.pc-eyebrow'));
+    const labelEl = fixture.debugElement.query(By.css('.pc-prop-label'));
     expect(labelEl.nativeElement.textContent.trim()).toBe('Test Label');
 
     const valueEl = fixture.debugElement.query(By.css('span[data-empty]'));
@@ -154,7 +154,7 @@ describe('DetailItem Component', () => {
     fixture.componentRef.setInput('value', 'test@example.com');
     fixture.detectChanges();
 
-    const valueEl = fixture.debugElement.query(By.css('.text-sm.font-medium'));
+    const valueEl = fixture.debugElement.query(By.css('[data-value]'));
     expect(valueEl.nativeElement.textContent.trim()).toBe('test@example.com');
   });
 

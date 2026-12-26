@@ -27,6 +27,7 @@ import { environment } from '../../../../environments/environment';
 import { CanvassingService, type TurfDetail, type TurfDoor } from '../services/canvassing-service';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type DoorStatus = TurfDoor['status'];
@@ -454,7 +455,7 @@ export class TurfWalkSheet {
       this.turfLoaded.emit(detail);
       await this.loadQr(detail);
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load this turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load this turf.'));
     } finally {
       this.read.set(true);
       end();

@@ -58,6 +58,7 @@ import {
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface SectionFieldState {
@@ -535,9 +536,7 @@ export class SettingsPage implements OnInit {
       this.alerts.showSuccess('Checking addresses for duplicates. This can take a few minutes.');
       await this.loadLastFingerprintRecomputeTime();
     } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'We couldn’t start the address check. Try again.',
-      );
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t start the address check. Try again.'));
     } finally {
       this.recomputingFingerprints.set(false);
     }
@@ -604,15 +603,7 @@ export class SettingsPage implements OnInit {
 
       this.alerts.showSuccess('Settings updated.');
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Failed to save settings';
+      const message = getUserErrorMessage(err, 'Failed to save settings');
       this.alerts.showError(message);
     } finally {
       this.savingSectionId.set(null);
@@ -662,7 +653,7 @@ export class SettingsPage implements OnInit {
         `Verification email sent to ${email}. Please check your inbox (and spam folder) and click the verification link.`,
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to send verification email.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to send verification email.'));
     } finally {
       this.verifyingEmail.set(null);
     }
@@ -887,8 +878,4 @@ export class SettingsPage implements OnInit {
       }
     }, 1000);
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

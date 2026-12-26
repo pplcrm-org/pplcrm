@@ -6,7 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { NewslettersService } from '../../services/newsletters-service';
 import type { SavedNewsletterTemplate } from '../../services/newsletters-service';
-import { errorMessage } from '../newsletter-add.helpers';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { TEMPLATE_OPTIONS, type TemplatePreset } from '../newsletter-add.model';
 import { NewsletterComposeState } from '../newsletter-add.state';
 import { compileTemplateHtml } from '../newsletter-templates';
@@ -110,7 +110,7 @@ export class NewsletterAddTemplateStepComponent {
       this.savedTemplates.update((list) => list.filter((t) => t.id !== template.id));
       this.alertSvc.showSuccess(`Deleted template "${template.name}"`);
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not delete this template. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not delete this template. Try again.'));
     }
   }
 }

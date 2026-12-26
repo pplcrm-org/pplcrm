@@ -81,7 +81,7 @@ describe('PledgesGridComponent', () => {
     let answer: (value: typeof pledges) => void = () => undefined;
     mockDonationsSvc.listPledges.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const tiles = () =>
-      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.stat')].map((tile) =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('pc-stat-card')].map((tile) =>
         (tile.textContent ?? '').replace(/\s+/g, ' ').trim(),
       );
     fixture.detectChanges();
@@ -90,7 +90,7 @@ describe('PledgesGridComponent', () => {
     answer(pledges);
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(tiles()).toEqual(['Active pledges1', 'Monthly committedCA$20.00', 'Total pledges2']);
+      expect(tiles()).toEqual(['Active pledges1', 'Committed each monthCA$20.00', 'Total pledges2']);
     });
   });
 
@@ -190,14 +190,6 @@ describe('PledgesGridComponent', () => {
       day: 'numeric',
     });
     expect(cells[4]?.textContent?.trim()).toBe(expected);
-  });
-
-  it('should map pledge status to the correct badge class', () => {
-    expect(component['statusBadgeClass']('active')).toBe('badge-success');
-    expect(component['statusBadgeClass']('past_due')).toBe('badge-warning');
-    expect(component['statusBadgeClass']('cancelled')).toBe('badge-ghost');
-    expect(component['statusBadgeClass']('unpaid')).toBe('badge-error');
-    expect(component['statusBadgeClass']('unknown')).toBe('badge-neutral');
   });
 
   it('should format currency and dates defensively', () => {

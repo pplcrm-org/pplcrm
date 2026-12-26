@@ -17,6 +17,20 @@
      "a person, now" must never be confusable with either. */
   --color-live: #5c4fe0;
   --color-live-content: #ffffff;
+  /* Registered so Tailwind generates bg-frame; the value is set per theme below. */
+  --color-frame: #f5f6f8;
+  /* One speed for every colour change under the pointer. */
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: ease;
+  /* Three levels of shadow: none for what sits on the page, a small one for a card under the
+     pointer (shadow-md), a large one for what floats over the page. */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: var(--raised-shadow);
+  --shadow: var(--overlay-shadow);
+  --shadow-lg: var(--overlay-shadow);
+  --shadow-xl: var(--overlay-shadow);
+  --shadow-2xl: var(--overlay-shadow);
   /* The smallest text size, for chips, counts and captions. Sentences use text-xs. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1.4;
@@ -51,8 +65,8 @@
   --color-neutral-content: #1f2937;
   --color-base-50: #fbfbfc; /* card wash — between base-100 and base-200 */
   --color-base-100: #ffffff;
-  --color-base-200: #f8f8f8ff;
-  --color-base-300: rgb(226, 226, 226);
+  --color-base-200: #f5f6f8;
+  --color-base-300: #dfe3e8;
   --color-base-content: #1f2937;
   --color-info: #38bdf8;
   --color-success: #2dd4bf;
@@ -68,7 +82,7 @@
   --color-live-content: #ffffff;
 
   /* Hairline border token — one line color app-wide, per theme (design §5). */
-  --color-line: #e7e5e4;
+  --color-line: #e6e8ec;
 
   /* Readable text shades of the feedback colours. The fills above are too light to be text on
      white (1.9 to 2.1:1), so words and small icons use these instead: each is at least 4.5:1 on
@@ -82,27 +96,35 @@
      Text stays at 4.5:1 or better, borders at 3:1 or better. */
   --muted-text: 65%;
   --muted-text-strong: 68%;
-  --field-border: 50%;
+  --field-border: 51%;
 
   /* Card outline and shadow for the CRM's .pc-panel. */
   --color-panel-line: #e3e6ea;
-  --panel-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  --panel-shadow: none;
+  /* A card under the pointer. The third level is --overlay-shadow; there is no other shadow. */
+  --raised-shadow: 0 4px 14px rgb(15 23 42 / 0.08);
+
+  /* The area behind the page panel: the side menu and the top bar. */
+  --color-frame: #f5f6f8;
 
   /* Floating-overlay elevation — see the .pc-overlay utility at the bottom of this
      file for why these are per-theme tokens and not `bg-base-100 + shadow-lg`. */
   --color-overlay: #ffffff;
   --color-overlay-line: rgb(15 23 42 / 0.1);
-  --overlay-shadow: 0 10px 32px rgb(15 23 42 / 0.18);
-  --color-scrim: rgb(15 23 42 / 0.35);
+  --overlay-shadow: 0 10px 30px rgb(15 23 42 / 0.13);
+  --color-scrim: rgb(15 23 42 / 0.32);
 
-  /* Button/input rounding — the app-wide "slight rounded edge". Pinned explicitly so the
+  /* Button/input rounding — one radius for all of them. Pinned explicitly so the
      look survives DaisyUI default changes; per-button rounded-* utilities are forbidden
      (UX-GUIDELINES "Buttons"). */
-  --radius-field: 0.375rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  /* No bevel or coloured shadow on buttons and fields. */
+  --depth: 0;
 
   --tooltip-bg: #333333;
   --tooltip-color: #eeeeee;
-  --color-placeholder: #6b7280;
+  --color-placeholder: #67707e;
 }
 
 @plugin "daisyui/theme" {
@@ -167,6 +189,8 @@
   /* Card outline for the CRM's .pc-panel. No shadow: a dark shadow is invisible on this page. */
   --color-panel-line: #1f3250;
   --panel-shadow: none;
+  --raised-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  --color-frame: #080e1a;
 
   /* Floating-overlay elevation. Deliberately LIGHTER than base-100/200/300: on a dark
      page a raised surface is read by how much light it catches, not by its shadow.
@@ -178,7 +202,10 @@
   --color-scrim: rgb(0 0 0 / 0.55);
 
   /* Button/input rounding — keep identical to the light theme (UX-GUIDELINES "Buttons"). */
-  --radius-field: 0.375rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  /* No bevel or coloured shadow on buttons and fields. */
+  --depth: 0;
 
   /* Live-canvasser accent — lifted for dark so the dot doesn't sink into the page. */
   --color-live: #8b7ff7;
@@ -202,6 +229,12 @@
    DaisyUI's own radius is half the width of the small size, which draws a circle. */
 .checkbox {
   border-radius: 0.1875rem;
+  --input-color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+  &:checked,
+  &:indeterminate {
+    --input-color: var(--color-primary);
+    color: var(--color-primary-content);
+  }
 }
 
 /* Loading placeholders: light enough that a page full of them does not look like content. */
@@ -239,4 +272,62 @@
 }
 .pc-appear-late {
   animation: appear 0.15s ease-out 0.3s both;
+}
+
+/* ── How controls respond ──────────────────────────────────────────────────
+   One set of speeds for both apps: 120 ms for a colour, 80 ms for a press, 120 ms for a menu,
+   200 ms for a dialog to come and 120 ms to go. Only colour, opacity and transform move. */
+.btn {
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease,
+    scale 80ms ease;
+}
+.btn:active:not(:disabled, .btn-disabled, .btn-active) {
+  translate: none;
+  scale: 0.98;
+}
+.dropdown-content,
+[popover].dropdown {
+  animation-duration: 120ms;
+  transition-duration: 120ms;
+}
+.modal,
+.modal::backdrop,
+.modal .modal-box {
+  transition-duration: 120ms;
+}
+.modal:is([open], .modal-open, :popover-open),
+.modal:is([open], .modal-open, :popover-open)::backdrop,
+.modal:is([open], .modal-open, :popover-open) .modal-box {
+  transition-duration: 200ms;
+}
+
+/* A field answers the pointer with a darker border, and the cursor with the primary colour and a
+   soft ring. The transparent outline is what Windows high-contrast mode draws. */
+:is(.input, .select, .textarea, .file-input) {
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+:is(.input, .select, .textarea, .file-input):hover:not(
+    :focus,
+    :focus-within,
+    :disabled,
+    .input-error,
+    .select-error,
+    .textarea-error
+  ) {
+  border-color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+:is(.input, .select, .textarea, .file-input):is(:focus, :focus-within) {
+  --pc-ring: var(--color-primary);
+  border-color: var(--pc-ring);
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-ring) 18%, transparent);
+}
+:is(.input-error, .select-error, .textarea-error):is(:focus, :focus-within) {
+  --pc-ring: var(--color-error);
 }

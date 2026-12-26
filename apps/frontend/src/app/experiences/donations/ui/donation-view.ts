@@ -6,8 +6,6 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
@@ -29,6 +27,10 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { giftStatusBadge, receiptBadge, receiptStateBadge } from './donation-badges';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 
 type DonationDetail = Awaited<ReturnType<DonationsService['getDonation']>>;
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
@@ -43,7 +45,7 @@ const OFFICIAL_KINDS: readonly string[] = OFFICIAL_RECEIPT_KINDS;
  */
 @Component({
   selector: 'pc-donation-view',
-  imports: [RouterModule, Icon, RecordActivities, DetailLayout, DetailRow, ProfileCard, StatusBadge],
+  imports: [DetailItem, Section, RecordColumns, RouterModule, Icon, RecordActivities, DetailLayout, StatusBadge],
   templateUrl: './donation-view.html',
 })
 export class DonationViewComponent {
@@ -271,7 +273,7 @@ export class DonationViewComponent {
       await action();
       await this.load(this.id());
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Something went wrong');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Something went wrong'));
     } finally {
       this.acting.set(false);
     }
@@ -293,7 +295,7 @@ export class DonationViewComponent {
       }
     } catch (err) {
       if (!isCurrent()) return;
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to load this gift');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load this gift'));
       void this.router.navigate(['/donations']);
     } finally {
       end();

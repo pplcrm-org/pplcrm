@@ -10,6 +10,7 @@ import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 interface ListStep {
   kind: 'wait' | 'send_email' | 'add_tag' | 'create_task' | 'notify_team';
@@ -123,9 +124,7 @@ export class WorkflowsGridComponent implements OnInit {
     } catch (err) {
       this.patchRow(row.id, { status: row.status });
       // The server says which step or setting stops the automation from being turned on.
-      this.alertSvc.showError(
-        err instanceof Error && err.message ? err.message : 'Could not change the automation status. Please try again.',
-      );
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not change the automation status. Please try again.'));
     } finally {
       release();
     }

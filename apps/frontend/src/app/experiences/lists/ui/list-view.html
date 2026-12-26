@@ -1,74 +1,58 @@
-<div class="flex min-h-full flex-col bg-base-200/50 p-4 sm:p-6 lg:p-8">
-  <!-- Title -->
-  <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-base-300 pb-4">
-    <div class="flex items-center gap-3">
-      <div>
-        <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold tracking-tight text-base-content flex items-center gap-2">
-            <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
-            {{ listData()?.name ?? 'List' }}
-          </h1>
-          <!-- Nothing is said about the list before it has been read. -->
-          @if (listData()) { @if (listData()?.is_dynamic) {
-          <span class="badge badge-primary font-semibold">Dynamic list</span>
-          } @else {
-          <span class="badge badge-neutral font-semibold">Static list</span>
-          } @if (isSystem()) {
-          <span class="badge badge-ghost font-semibold">Built in</span>
-          } }
-        </div>
-        @if (listData(); as list) {
-        <p class="text-xs text-base-content/60 mt-1">{{ list.description || 'No description provided' }}</p>
-        }
-      </div>
+<div class="flex min-h-full w-full flex-col gap-6 p-4 sm:p-6">
+  <!-- Built-in lists (§8) can't be deleted, so the menu item is absent rather than present-and-failing.
+       Editing stays open: the description is. -->
+  <pc-detail-header
+    [title]="listData()?.name ?? 'List'"
+    eyebrow="List"
+    [subtitle]="listData()?.description"
+    [crumbs]="crumbs()"
+    [isLoading]="loading()"
+    [hideActions]="!listData()"
+    [showCancel]="false"
+    buttonsToShow="two"
+    btn1Text="Edit list"
+    btn1Icon="pencil-square"
+    [showDelete]="!isSystem()"
+    deleteText="Delete list"
+    (save)="editList()"
+    (delete)="deleteList()"
+  >
+    <!-- Nothing is said about the list before it has been read. -->
+    <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
+      @if (listData(); as list) {
+      <pc-status-badge type="neutral">{{ list.is_dynamic ? 'Smart list' : 'Static list' }}</pc-status-badge>
+      @if (isSystem()) {
+      <pc-status-badge type="neutral">Built in</pc-status-badge>
+      } }
     </div>
-
-    <!-- Actions (Refresh for Dynamic lists & Edit/Delete Buttons) -->
-    <div class="flex flex-wrap items-center gap-2 self-start sm:self-center">
-      @if (listData()?.is_dynamic) {
-      <div class="text-xs text-base-content/60 text-right hidden md:block mr-2">
-        <div>Last refreshed</div>
-        <div class="font-semibold text-base-content">{{ formatDate(listData()?.last_refreshed_at) }}</div>
-      </div>
-      <button
-        *pcCanWrite
-        class="btn btn-outline btn-primary btn-sm gap-2 mr-2"
-        [disabled]="refreshing() || loading()"
-        (click)="refreshList()"
-      >
-        @if (refreshing()) {
-        <span class="loading loading-spinner loading-xs"></span>
-        Refreshing… } @else {
-        <pc-icon name="arrow-path" [size]="4"></pc-icon>
-        Refresh now }
-      </button>
-      } @if (canSendNewsletter()) {
-      <a
-        *pcCanWrite
-        class="btn btn-outline btn-primary btn-sm gap-2"
-        routerLink="/newsletters/add"
-        [queryParams]="{ list: id() }"
-      >
-        <pc-icon name="megaphone" [size]="4"></pc-icon>
-        Send newsletter
-      </a>
-      } @if (listData()) {
-      <!-- Built-in lists (§8) can't be deleted, so the button is absent rather
-           than present-and-failing. Editing stays open — the description is. -->
-      <pc-form-actions
-        [isLoading]="loading()"
-        [btn1Text]="'Edit list'"
-        [btn1Icon]="'pencil-square'"
-        [showCancel]="false"
-        buttonsToShow="two"
-        [showDelete]="!isSystem()"
-        [deleteText]="'Delete list'"
-        (deleteClicked)="deleteList()"
-        (btn1Clicked)="editList()"
-      ></pc-form-actions>
-      }
-    </div>
-  </div>
+    @if (listData()?.is_dynamic) {
+    <button
+      *pcCanWrite
+      pc-actions-prefix
+      type="button"
+      class="btn btn-outline btn-primary btn-sm gap-2"
+      [disabled]="refreshing() || loading()"
+      (click)="refreshList()"
+    >
+      @if (refreshing()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      Refreshing… } @else {
+      <pc-icon name="arrow-path" [size]="4"></pc-icon>
+      Refresh now }
+    </button>
+    } @if (listData() && canSendNewsletter()) {
+    <a
+      *pcCanWrite
+      pc-actions-prefix
+      class="btn btn-outline btn-primary btn-sm gap-2"
+      routerLink="/newsletters/add"
+      [queryParams]="{ list: id() }"
+    >
+      <pc-icon name="megaphone" [size]="4"></pc-icon>
+      Send newsletter
+    </a>
+    }
+  </pc-detail-header>
 
   @if (loading() && !stats()) {
   <pc-loading-block shape="page" label="Loading the list" />
@@ -81,8 +65,8 @@
     <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="loadListDetails()">Try again</button>
   </pc-empty-state>
   } @else { @if (hasUnfinishedRule()) {
-  <div class="alert alert-warning mb-6 text-sm">
-    <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+  <div class="alert border border-warning/30 bg-warning/10 text-xs">
+    <pc-icon name="exclamation-triangle" [size]="5" class="text-warning"></pc-icon>
     <span>
       One of the rules of this list has no value. That rule is skipped, so the list can hold more {{ object() }} than
       you meant. Newsletters cannot be sent to it, and turfs and automations cannot use it. The rules of a saved list
@@ -90,49 +74,33 @@
     </span>
   </div>
   }
-  <!-- KPI Stats Cards -->
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+  <div class="pc-stat-strip grid-cols-2 lg:grid-cols-4">
     <pc-stat-card
-      [title]="'List size'"
-      [value]="memberCount()"
-      [description]="'Targeting ' + (isPeople() ? 'People' : 'Households')"
-      [icon]="'users'"
-      [iconBgClass]="'bg-primary/10'"
-      [iconColorClass]="'text-primary'"
+      title="List size"
+      [value]="memberCount().toLocaleString()"
+      [description]="
+        listData()?.is_dynamic
+          ? 'Refreshed ' + formatDate(listData()?.last_refreshed_at)
+          : isPeople()
+            ? 'People'
+            : 'Households'
+      "
     ></pc-stat-card>
-
     <pc-stat-card
-      [title]="'Newsletters sent'"
+      title="Newsletters sent"
       [value]="stats()?.totalNewsletters || 0"
-      [description]="'Sent to this list'"
-      [icon]="'megaphone'"
-      [iconBgClass]="'bg-secondary/10'"
-      [iconColorClass]="'text-secondary'"
+      description="Sent to this list"
     ></pc-stat-card>
-
     <pc-stat-card
-      [title]="'Avg open rate'"
+      title="Average open rate"
       [value]="formatPercent(stats()?.avgOpenRate)"
-      [icon]="'envelope'"
-      [iconBgClass]="'bg-accent/10'"
-      [iconColorClass]="'text-accent'"
-    >
-      <div pc-stat-desc class="w-full bg-base-200 rounded-full h-1.5 mt-2">
-        <div class="bg-accent h-1.5 rounded-full" [style.width]="(stats()?.avgOpenRate || 0) + '%'"></div>
-      </div>
-    </pc-stat-card>
-
+      description="Opens per delivery"
+    ></pc-stat-card>
     <pc-stat-card
-      [title]="'Avg click rate'"
+      title="Average click rate"
       [value]="formatPercent(stats()?.avgClickRate)"
-      [icon]="'chart-pie'"
-      [iconBgClass]="'bg-info/10'"
-      [iconColorClass]="'text-info'"
-    >
-      <div pc-stat-desc class="w-full bg-base-200 rounded-full h-1.5 mt-2">
-        <div class="bg-info h-1.5 rounded-full" [style.width]="(stats()?.avgClickRate || 0) + '%'"></div>
-      </div>
-    </pc-stat-card>
+      description="Clicks per delivery"
+    ></pc-stat-card>
   </div>
 
   <!-- Tabs Panel -->
@@ -156,69 +124,61 @@
     </pc-tab-panel>
 
     <pc-tab-panel id="newsletters" [activeTab]="tabs.tab()">
-      <div class="card pc-panel overflow-hidden">
-        <div class="px-6 py-4 border-b border-base-200 flex justify-between items-center bg-base-100/50">
-          <h2 class="text-lg font-bold text-base-content">Newsletter history</h2>
-          <span class="text-xs text-base-content/50">Sent newsletters targeting this list</span>
-        </div>
-
-        <div class="overflow-x-auto">
-          @if (!stats()?.newsletters || stats()?.newsletters?.length === 0) {
-          <div class="p-12 text-center text-base-content/50">
-            <pc-icon name="megaphone" [size]="12" class="flex justify-center mb-3 opacity-30"></pc-icon>
-            <p class="font-medium text-base">No newsletters sent to this list</p>
-            <p class="text-xs mt-1">
-              Sent newsletters targeting this list will appear here with engagement statistics.
-            </p>
-          </div>
-          } @else {
-          <table class="table pc-table w-full">
-            <thead>
-              <tr>
-                <th>Newsletter name</th>
-                <th>Subject</th>
-                <th>Send date</th>
-                <th class="text-right">Recipients</th>
-                <th class="text-right">Open rate</th>
-                <th class="text-right">Click rate</th>
-                <th class="text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (n of stats().newsletters; track n.id) {
-              <tr class="hover:bg-base-200/40 transition-colors">
-                <td class="font-bold text-base-content">{{ n.name }}</td>
-                <td class="text-base-content/80 italic">"{{ n.subject }}"</td>
-                <td class="text-xs text-base-content/70">{{ formatDate(n.send_date) }}</td>
-                <td class="text-right font-medium text-base-content/85">{{ n.total_recipients || 0 }}</td>
-                <td class="text-right">
-                  <div class="flex items-center justify-end gap-1.5">
-                    <span class="font-semibold text-accent">{{ formatPercent(n.open_rate) }}</span>
-                  </div>
-                </td>
-                <td class="text-right">
-                  <div class="flex items-center justify-end gap-1.5">
-                    <span class="font-semibold text-info">{{ formatPercent(n.click_rate) }}</span>
-                  </div>
-                </td>
-                <td class="text-center">
-                  <a [routerLink]="['/newsletters', n.id]" class="btn btn-outline btn-primary btn-xs gap-1">
-                    <pc-icon name="presentation-chart-line" [size]="4"></pc-icon>
-                    View report
-                  </a>
-                </td>
-              </tr>
-              }
-            </tbody>
-          </table>
-          }
-        </div>
+      @if (!stats()?.newsletters || stats()?.newsletters?.length === 0) {
+      <pc-empty-state
+        icon="megaphone"
+        [bordered]="false"
+        title="No newsletters sent to this list yet"
+        hint="Each one sent to it appears here, with how many people opened it."
+      />
+      } @else {
+      <div class="pc-table-shell overflow-x-auto">
+        <table class="table pc-table w-full">
+          <thead>
+            <tr>
+              <th>Newsletter name</th>
+              <th>Subject</th>
+              <th>Send date</th>
+              <th class="text-right">Recipients</th>
+              <th class="text-right">Open rate</th>
+              <th class="text-right">Click rate</th>
+              <th class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (n of stats().newsletters; track n.id) {
+            <tr>
+              <td class="font-medium text-base-content">{{ n.name }}</td>
+              <td class="text-base-content/80">{{ n.subject }}</td>
+              <td class="text-xs text-base-content/70">{{ formatDate(n.send_date) }}</td>
+              <td class="text-right font-medium text-base-content/85">{{ n.total_recipients || 0 }}</td>
+              <td class="text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                  <span class="font-medium tabular-nums">{{ formatPercent(n.open_rate) }}</span>
+                </div>
+              </td>
+              <td class="text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                  <span class="font-medium tabular-nums">{{ formatPercent(n.click_rate) }}</span>
+                </div>
+              </td>
+              <td class="text-center">
+                <a [routerLink]="['/newsletters', n.id]" class="btn btn-outline btn-primary btn-xs gap-1">
+                  <pc-icon name="presentation-chart-line" [size]="4"></pc-icon>
+                  View report
+                </a>
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
       </div>
+      }
+    </pc-tab-panel>
+
+    <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+      <pc-record-activities [entity]="'lists'" [entityId]="listData()!.id"></pc-record-activities>
     </pc-tab-panel>
   </pc-tabs>
-  } @if (listData() && listData()?.id) {
-  <div class="mt-8 border-t border-base-250 pt-6">
-    <pc-record-activities [entity]="'lists'" [entityId]="listData()!.id"></pc-record-activities>
-  </div>
   }
 </div>

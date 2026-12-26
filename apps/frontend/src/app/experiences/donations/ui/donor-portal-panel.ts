@@ -27,7 +27,7 @@ interface PortalLinkStatus {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CanWriteDirective, PcDatePipe],
   template: `
-    <div class="pc-panel flex flex-col gap-3 p-4">
+    <div class="flex flex-col gap-3">
       <h3 class="text-sm font-semibold text-base-content">Giving portal</h3>
 
       @if (!loaded()) {

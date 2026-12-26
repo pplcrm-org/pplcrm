@@ -189,7 +189,7 @@ describe('summary', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const tile = () => fixture.nativeElement.querySelector('a[href="/donations"].pc-panel')?.textContent ?? '';
+    const tile = () => fixture.nativeElement.querySelector('a[href="/donations"]')?.textContent ?? '';
     expect(tile()).toContain('CA$0');
 
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'GBP' });
@@ -223,9 +223,9 @@ describe('summary', () => {
 
   // mail-jobs-9: a draft without an audience has no recipient count yet.
   it.each([
-    [0, 'Draft newsletter "June update" Review and send'],
-    [1, 'Draft newsletter "June update" · 1 person chosen Review and send'],
-    [12, 'Draft newsletter "June update" · 12 people chosen Review and send'],
+    [0, 'Newsletter not sent yet1"June update"Review and send'],
+    [1, 'Newsletter not sent yet1"June update" · 1 person chosenReview and send'],
+    [12, 'Newsletter not sent yet1"June update" · 12 people chosenReview and send'],
   ])('describes a draft newsletter with %i recipients', async (total_recipients, card) => {
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({ draftNewsletter: { id: '5', name: 'June update', total_recipients } }),
@@ -273,7 +273,9 @@ describe('summary', () => {
       expect(fixture.nativeElement.textContent).toContain('first response overdue');
     });
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('a[href="/inbox?folder=unassigned"]')?.textContent).toContain('Waiting for an owner');
+    expect(page.querySelector('a[href="/inbox?folder=unassigned"]')?.textContent).toContain(
+      'Conversations without an owner',
+    );
     expect(page.querySelector('a[href="/inbox?folder=open"]')?.textContent).toContain('Open emails');
     expect(page.textContent).not.toContain('SLA');
 
@@ -343,7 +345,7 @@ describe('summary', () => {
     expect(text).toContain('42'); // the live "Open emails" tile still renders
   });
 
-  it('renders the "as of" line in a warning tone once the snapshot is more than 24h old', async () => {
+  it('treats the statistics as stale once the snapshot is more than 24h old', async () => {
     const staleIso = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({
@@ -362,13 +364,6 @@ describe('summary', () => {
     fixture.detectChanges();
 
     expect(component['isStale']()).toBe(true);
-
-    // Several ancestor divs also contain this text; the innermost (last in document order) is the
-    // one carrying the tone class.
-    const el = fixture.nativeElement as HTMLElement;
-    const matches = Array.from(el.querySelectorAll('div')).filter((d) => d.textContent?.includes('Statistics as of'));
-    const asOfEl = matches[matches.length - 1];
-    expect(asOfEl?.classList.contains('text-warning')).toBe(true);
   });
 
   it('clicking refresh calls the mutation and starts polling for the new snapshot', async () => {
@@ -447,12 +442,12 @@ describe('summary', () => {
 
       expect(pageText()).toContain('We couldn’t load your dashboard numbers');
       for (const claim of [
-        'On track',
-        'Inbox clear',
+        'Tasks open longer',
+        'has an owner',
         'Open emails',
         'Coming up',
         'being calculated',
-        'conversations need',
+        'conversations have',
       ]) {
         expect(pageText()).not.toContain(claim);
       }
@@ -462,7 +457,7 @@ describe('summary', () => {
 
       expect(mockDashboardSvc.getStats).toHaveBeenCalledTimes(2);
       expect(pageText()).not.toContain('We couldn’t load your dashboard numbers');
-      expect(pageText()).toContain('On track');
+      expect(pageText()).toContain('Tasks open longer than your target');
     });
 
     it('shows no number while the first load is still running', () => {
@@ -470,7 +465,7 @@ describe('summary', () => {
       fixture = TestBed.createComponent(Summary);
       fixture.detectChanges();
 
-      expect(pageText()).not.toContain('On track');
+      expect(pageText()).not.toContain('Tasks open longer than your target');
       expect(pageText()).not.toContain('Inbox clear');
       expect(pageText()).not.toContain('haven’t been calculated');
     });

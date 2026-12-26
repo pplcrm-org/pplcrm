@@ -29,6 +29,7 @@ import {
 import { InviteUserDialog, type SeatUsage } from './invite-user-dialog';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 export interface UserRow {
   id: string;
@@ -273,7 +274,7 @@ export class UsersPageComponent implements OnInit {
       this.alerts.showSuccess(`${this.displayName(row)} now works in ${this.campaignName(campaignId)}`);
     } catch (err) {
       select.value = row.campaign_id ?? '';
-      const message = err instanceof Error && err.message ? err.message : 'Unable to update the campaign';
+      const message = getUserErrorMessage(err, 'Unable to update the campaign');
       this.alerts.showError(message);
     } finally {
       this.savingIds.update((ids) => {
@@ -301,7 +302,7 @@ export class UsersPageComponent implements OnInit {
       this.alerts.showSuccess(`Role updated. ${this.displayName(row)} is now ${this.roleLabel(role)}`);
     } catch (err) {
       select.value = row.role ?? '';
-      const message = err instanceof Error && err.message ? err.message : 'Unable to update the role';
+      const message = getUserErrorMessage(err, 'Unable to update the role');
       this.alerts.showError(message);
     } finally {
       this.savingIds.update((ids) => {
@@ -320,7 +321,7 @@ export class UsersPageComponent implements OnInit {
       await this.users.adminTriggerPasswordReset(row.id);
       this.alerts.showSuccess(`Password reset email sent to ${row.email}`);
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'We couldn’t send the reset email.';
+      const message = getUserErrorMessage(err, 'We couldn’t send the reset email.');
       this.alerts.showError(message);
     } finally {
       this.resettingIds.update((ids) => new Set([...ids].filter((id) => id !== row.id)));

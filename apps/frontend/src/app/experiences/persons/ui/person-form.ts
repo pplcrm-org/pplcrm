@@ -444,15 +444,7 @@ export class PersonForm implements OnInit {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/people']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete person';
+      const message = getUserErrorMessage(err, 'Unable to delete person');
       this.alertSvc.showError(message);
     } finally {
       end();

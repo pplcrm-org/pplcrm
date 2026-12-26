@@ -188,15 +188,11 @@
         [class]="isCurrentPlan(plan) ? 'border-2 border-primary bg-base-100 rounded-2xl shadow-md' : 'pc-panel hover:border-primary/30'"
       >
         @if (isCurrentPlan(plan)) {
-        <div
-          class="absolute top-0 right-0 bg-primary text-primary-content text-2xs uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
-        >
+        <div class="absolute top-0 right-0 bg-primary text-primary-content text-2xs font-bold px-3 py-1 rounded-bl-xl">
           Current plan
         </div>
         } @else if (plan.featured) {
-        <div
-          class="absolute top-0 right-0 bg-base-content/70 text-base-100 text-2xs uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
-        >
+        <div class="absolute top-0 right-0 bg-base-content/70 text-base-100 text-2xs font-bold px-3 py-1 rounded-bl-xl">
           Popular
         </div>
         }
@@ -217,7 +213,7 @@
             }
           </div>
 
-          <ul class="space-y-2.5 border-t border-base-200 pt-4 text-xs text-base-content/80">
+          <ul class="space-y-2.5 border-t border-line pt-4 text-xs text-base-content/80">
             @for (feature of plan.features; track feature) {
             <li class="flex items-center gap-2">
               <pc-icon name="check-circle" class="text-primary shrink-0" />

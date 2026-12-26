@@ -19,6 +19,7 @@ import { Card as PcCard } from '@uxcommon/components/card/card';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = {
@@ -282,15 +283,7 @@ export class CompanyForm {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/companies']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete company';
+      const message = getUserErrorMessage(err, 'Unable to delete company');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -343,15 +336,7 @@ export class CompanyForm {
       await this.closeForm(editing, done, stayPut);
       return true;
     } catch (err: unknown) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to save company';
+      const message = getUserErrorMessage(err, 'Unable to save company');
       this.alertSvc.showError(message);
       return false;
     } finally {
@@ -375,8 +360,4 @@ export class CompanyForm {
       await this.router.navigate(editing ? ['/companies', editing] : ['/companies']);
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

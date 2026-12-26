@@ -24,7 +24,6 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
@@ -45,6 +44,8 @@ import {
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
 
 /**
  * The one user page — view and edit in place, no separate edit route (approved design,
@@ -61,13 +62,14 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-user-view',
   imports: [
+    Section,
+    RecordColumns,
     Icon,
     RecordActivities,
     DetailLayout,
     StatCard,
     StatusBadge,
     DetailItem,
-    PcCard,
     PcInput,
     PcDatePipe,
     PcDateTimePipe,
@@ -335,28 +337,28 @@ export class UserViewComponent {
       {
         key: 'emails',
         title: 'Emails assigned',
-        value: s.emails_assigned.total,
+        value: s.emails_assigned.total.toLocaleString(),
         subtitle: `${s.emails_assigned.open} open · ${s.emails_assigned.closed} closed`,
         asOf: null,
       },
       {
         key: 'contacts',
         title: 'Contacts added',
-        value: s.contacts_added.total,
+        value: s.contacts_added.total.toLocaleString(),
         subtitle: s.contacts_added.last_created_at ? 'Last new contact' : 'No contacts yet',
         asOf: s.contacts_added.last_created_at,
       },
       {
         key: 'imports',
         title: 'Files imported',
-        value: s.files_imported.count,
+        value: s.files_imported.count.toLocaleString(),
         subtitle: `${s.files_imported.total_rows} people imported`,
         asOf: s.files_imported.last_activity_at,
       },
       {
         key: 'exports',
         title: 'Files exported',
-        value: s.files_exported.count,
+        value: s.files_exported.count.toLocaleString(),
         subtitle: `${s.files_exported.total_rows} rows exported`,
         asOf: s.files_exported.last_activity_at,
       },

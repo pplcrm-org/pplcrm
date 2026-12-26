@@ -39,7 +39,7 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
   imports: [Icon, RouterLink],
   template: `
     @if (visible()) {
-      <div class="pc-panel animate-drop card mb-5">
+      <div class="pc-panel animate-drop card mb-8">
         <div class="card-body gap-3 p-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="pc-eyebrow">
@@ -60,7 +60,7 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
                   [class]="item.deferred ? 'text-warning' : 'text-primary'"
                 ></pc-icon>
                 <span class="min-w-0">
-                  <a routerLink="/go-live" class="text-sm font-semibold text-primary hover:underline">
+                  <a routerLink="/go-live" class="text-xs font-semibold text-primary hover:underline">
                     {{ item.label }}
                   </a>
                   <span class="block text-xs text-base-content/55">

@@ -4,9 +4,7 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
 import { Icon } from '@icons/icon';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
@@ -26,6 +24,10 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 /** How many scheduled newsletters the archive confirmation names before it only counts the rest. */
 const MAX_NAMED_NEWSLETTERS = 5;
@@ -60,7 +62,17 @@ function archiveMessage(scheduled: readonly string[]): string {
  */
 @Component({
   selector: 'pc-campaign-view',
-  imports: [RouterModule, RecordActivities, DetailLayout, ProfileCard, DetailRow, Icon, PcDayPipe],
+  imports: [
+    StatusBadge,
+    DetailItem,
+    Section,
+    RecordColumns,
+    RouterModule,
+    RecordActivities,
+    DetailLayout,
+    Icon,
+    PcDayPipe,
+  ],
   templateUrl: './campaign-view.html',
 })
 export class CampaignViewComponent {

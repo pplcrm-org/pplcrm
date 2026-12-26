@@ -61,6 +61,17 @@ describe('DuplicatePageShellComponent', () => {
   let component: DuplicatePageShellComponent;
   let fixture: ComponentFixture<DuplicatePageShellComponent>;
 
+  /** The two buttons that change the page, in the order in which they stand. */
+  const pageButtons = (): HTMLButtonElement[] =>
+    ['Previous', 'Next'].map((word) => {
+      const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'));
+      const found = buttons.find((b) =>
+        `${b.textContent} ${b.ariaLabel ?? b.getAttribute('aria-label')}`.includes(word),
+      );
+      if (!found) throw new Error(`No button "${word}"`);
+      return found;
+    });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DuplicatePageShellComponent],
@@ -107,8 +118,7 @@ describe('DuplicatePageShellComponent', () => {
     expect(text).toContain('Page');
     expect(text).toContain('25 duplicate groups total');
 
-    const prevBtn: HTMLButtonElement = fixture.nativeElement.querySelectorAll('button')[0];
-    const nextBtn: HTMLButtonElement = fixture.nativeElement.querySelectorAll('button')[1];
+    const [prevBtn, nextBtn] = pageButtons();
     expect(prevBtn.disabled).toBe(false);
     expect(nextBtn.disabled).toBe(false);
   });
@@ -123,9 +133,7 @@ describe('DuplicatePageShellComponent', () => {
     fixture.componentRef.setInput('totalPages', 3);
     fixture.detectChanges();
 
-    const buttons = fixture.nativeElement.querySelectorAll('button');
-    (buttons[0] as HTMLButtonElement).click();
-    (buttons[1] as HTMLButtonElement).click();
+    pageButtons().forEach((button) => button.click());
 
     expect(prevHandler).toHaveBeenCalledTimes(1);
     expect(nextHandler).toHaveBeenCalledTimes(1);
@@ -139,7 +147,6 @@ describe('DuplicatePageShellComponent', () => {
     fixture.componentRef.setInput('totalPages', 3);
     fixture.detectChanges();
 
-    const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'));
-    expect(buttons.map((button) => button.disabled)).toEqual(disabled);
+    expect(pageButtons().map((button) => button.disabled)).toEqual(disabled);
   });
 });

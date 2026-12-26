@@ -17,7 +17,7 @@ import { Component, input, model, output } from '@angular/core';
         <span class="text-base-300">|</span>
         <button i18n class="hover:underline cursor-pointer font-medium" (click)="clearVisible.emit()">Clear</button>
       </div>
-      <div class="border-t border-base-200 my-0.5"></div>
+      <div class="border-t border-line my-0.5"></div>
       <div class="overflow-y-auto flex flex-col gap-0.5 pr-1 email-scrollbar" [style.max-height.rem]="maxHeight()">
         @if (options().length === 0) {
           <div i18n class="px-3 py-3 text-xs text-neutral-400 text-center">No {{ label().toLowerCase() }} found</div>
@@ -28,7 +28,7 @@ import { Component, input, model, output } from '@angular/core';
             >
               <input
                 type="checkbox"
-                class="checkbox checkbox-primary checkbox-xs shrink-0"
+                class="checkbox checkbox-xs shrink-0"
                 [checked]="selected().includes(opt)"
                 (change)="optionToggle.emit({ value: opt, checked: $any($event.target).checked })"
               />

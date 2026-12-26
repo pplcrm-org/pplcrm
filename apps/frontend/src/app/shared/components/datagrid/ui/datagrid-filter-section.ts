@@ -14,7 +14,7 @@ import { Icon } from '@icons/icon';
   selector: 'pc-dg-filter-section',
   imports: [Icon],
   template: `
-    <details class="group" [class.border-t]="bordered()" [class.border-base-200]="bordered()" [open]="open()">
+    <details class="group" [class.border-t]="bordered()" [class.border-line]="bordered()" [open]="open()">
       <summary
         class="flex items-center justify-between px-1 py-2 cursor-pointer list-none select-none hover:bg-base-200 rounded text-xs font-semibold text-base-content/80"
       >

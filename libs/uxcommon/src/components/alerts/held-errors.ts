@@ -30,7 +30,7 @@ interface HeldFailure {
  * and `AlertService.showError` asks here which failure a page's message reports.
  *
  * A general message is dropped only when the page reports the same failure within
- * {@link GENERAL_ERROR_HOLD_MS}: with the same text, or, with any text, straight after the failure
+ * {@link GENERAL_ERROR_HOLD_MS}: with the same text or support reference, or, with any text, straight after the failure
  * and when no other failure could be meant. In every other case it is shown, so a failure can get a
  * message too many but never none.
  */
@@ -62,9 +62,12 @@ export class HeldErrors {
   public matchReport(text: string): string {
     if (this.showing) return text;
     // The newest: a page reports a failure right after it happened.
-    const sameText = this.held.filter((h) => h.text === text).at(-1);
-    if (sameText) {
-      this.release(sameText);
+    const reference = referenceOf(text);
+    const sameFailure = this.held
+      .filter((h) => h.text === text || (reference !== undefined && referenceOf(h.text) === reference))
+      .at(-1);
+    if (sameFailure) {
+      this.release(sameFailure);
       this.releaseReported();
       return text;
     }
@@ -116,6 +119,11 @@ export class HeldErrors {
       if (failure.kind === 'generic' && !REFERENCE_AT_END.test(failure.text)) this.release(failure);
     }
   }
+}
+
+/** The id in the support reference that `text` ends with. The server gives every request its own. */
+function referenceOf(text: string): string | undefined {
+  return REFERENCE_AT_END.exec(text)?.[1];
 }
 
 /** The one text for a failure that the page reports in its own words. */

@@ -1,32 +1,35 @@
-<pc-card>
-  @if (loadFailed()) {
-  <p class="mb-3 flex items-start gap-1.5 text-xs text-warning">
-    <pc-icon name="exclamation-triangle" [size]="3" class="mt-0.5 flex-shrink-0"></pc-icon>
-    <ng-container i18n
-      >This person's standing and consent could not be loaded, so the values shown below are not theirs. Reload the page
-      to try again.</ng-container
-    >
-  </p>
+<h2 class="mb-2 text-sm font-semibold text-base-content">
+  @if (isElectoral()) {<ng-container i18n>Campaign standing</ng-container>} @else {<ng-container i18n
+    >Consent and volunteering</ng-container
+  >}
+</h2>
+@if (loadFailed()) {
+<p class="mb-3 flex items-start gap-1.5 text-xs text-warning">
+  <pc-icon name="exclamation-triangle" [size]="3" class="mt-0.5 flex-shrink-0"></pc-icon>
+  <ng-container i18n
+    >This person's standing and consent could not be loaded, so the values shown below are not theirs. Reload the page
+    to try again.</ng-container
+  >
+</p>
+} @if (activeCampaign(); as campaign) { @if (isElectoral()) {
+<p class="mb-1 text-xs text-base-content/70">
+  <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70">{{ campaign.name }}</span>
+  @if (readonlyContext()) {
+  <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
   }
-  <!-- "Campaign standing" is the heading for the electoral block only. With that block hidden the
-       card holds consent and volunteering, which are not "standing" in any sense — so the title
-       goes with the fields it describes and the remaining blocks carry their own eyebrows. -->
+</p>
+} @if (isElectoral() || showYardSign()) {
+<div class="flex flex-col">
   @if (isElectoral()) {
-  <h3 class="mb-1 block pc-eyebrow" i18n>Campaign standing</h3>
-  } @if (activeCampaign(); as campaign) { @if (isElectoral()) {
-  <p class="mb-3 text-xs text-base-content/50">
-    <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70">{{ campaign.name }}</span>
-    @if (readonlyContext()) {
-    <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
-    }
-  </p>
-  } @if (isElectoral() || showYardSign()) {
-  <div class="grid gap-3 sm:grid-cols-2">
-    @if (isElectoral()) {
-    <label class="flex flex-col gap-1">
-      <span class="text-2xs font-medium text-base-content/60" i18n>Support level</span>
+  <label class="pc-prop">
+    <span class="pc-prop-label" i18n>Support level</span>
+    <span class="flex items-center">
+      @if (supportDot(); as dot) {
+      <span class="h-2 w-2 shrink-0 rounded-full" [class]="dot" aria-hidden="true"></span>
+      }
       <select
-        class="select select-bordered select-sm w-full"
+        class="select select-sm pc-prop-select"
+        [class.ml-0!]="!!supportDot()"
         [value]="activeFact()?.support_level ?? ''"
         [disabled]="!canWrite() || saving() || readonlyContext()"
         (change)="onSupportChange($event)"
@@ -39,239 +42,237 @@
         <option [value]="level" [selected]="level === activeFact()?.support_level">{{ supportLabels[level] }}</option>
         }
       </select>
-    </label>
+    </span>
+  </label>
 
-    <label class="flex flex-col gap-1">
-      <span class="text-2xs font-medium text-base-content/60" i18n>Voting status</span>
-      <select
-        class="select select-bordered select-sm w-full"
-        [value]="activeFact()?.voting_status ?? ''"
-        [disabled]="!canWrite() || saving() || readonlyContext()"
-        (change)="onVotingChange($event)"
-      >
-        <option value="" [selected]="!activeFact()?.voting_status" i18n>Unknown</option>
-        @for (status of votingStatuses; track status) {
-        <option [value]="status" [selected]="status === activeFact()?.voting_status">{{ votingLabels[status] }}</option>
-        }
-      </select>
-    </label>
-    }
-
-    <!-- Yard sign is household-level truth (one lawn, one sign) surfaced as personal standing. -->
-    @if (showYardSign()) {
-    <pc-yard-sign-standing [householdId]="householdId()" [personId]="personId()"></pc-yard-sign-standing>
-    }
-  </div>
-  } }
-
-  <!-- History across other campaigns -->
-  @if (isElectoral() && otherFacts().length) {
-  <div class="mt-4 border-t border-base-200 pt-3">
-    <span class="mb-2 block pc-eyebrow" i18n> Other campaigns </span>
-    <ul class="flex flex-col gap-1.5">
-      @for (fact of otherFacts(); track fact.campaign_id) {
-      <li class="flex items-center justify-between gap-2 text-xs">
-        <span class="min-w-0 truncate text-base-content/70">
-          @if (canOpenCampaign()) {
-          <a class="hover:text-primary" [routerLink]="['/workspace/campaigns', fact.campaign_id]"
-            >{{ fact.campaign_name }}</a
-          >
-          } @else {
-          <span>{{ fact.campaign_name }}</span>
-          } @if (fact.campaign_status === 'archived') {
-          <span class="text-base-content/40" i18n>(archived)</span>
-          }
-        </span>
-        <span class="flex shrink-0 items-center gap-1">
-          <span class="badge badge-xs" [class]="supportBadgeClass(fact.support_level)">
-            {{ supportLabel(fact.support_level) }}
-          </span>
-          @if (fact.voting_status) {
-          <span class="badge badge-ghost badge-xs">{{ votingLabel(fact.voting_status) }}</span>
-          }
-        </span>
-      </li>
+  <label class="pc-prop">
+    <span class="pc-prop-label" i18n>Voting status</span>
+    <select
+      class="select select-sm pc-prop-select"
+      [value]="activeFact()?.voting_status ?? ''"
+      [disabled]="!canWrite() || saving() || readonlyContext()"
+      (change)="onVotingChange($event)"
+    >
+      <option value="" [selected]="!activeFact()?.voting_status" i18n>Unknown</option>
+      @for (status of votingStatuses; track status) {
+      <option [value]="status" [selected]="status === activeFact()?.voting_status">{{ votingLabels[status] }}</option>
       }
-    </ul>
-  </div>
+    </select>
+  </label>
   }
 
-  <!-- Email consent for the active context (§15): one derived, honest state -->
-  <div [class]="isElectoral() ? 'mt-4 border-t border-base-200 pt-3' : ''">
-    <span class="mb-2 block pc-eyebrow" i18n> Email consent </span>
-    <div class="flex items-center justify-between gap-2">
-      <span
-        class="badge badge-sm"
-        [class.badge-success]="sendState().tone === 'ok'"
-        [class.badge-warning]="sendState().tone === 'warn'"
-        [class.badge-ghost]="sendState().tone === 'muted'"
-      >
-        {{ sendState().label }}
+  <!-- Yard sign is household-level truth (one lawn, one sign) surfaced as personal standing. -->
+  @if (showYardSign()) {
+  <pc-yard-sign-standing [householdId]="householdId()" [personId]="personId()"></pc-yard-sign-standing>
+  }
+</div>
+} }
+
+<!-- History across other campaigns -->
+@if (isElectoral() && otherFacts().length) {
+<div class="my-2 border-y border-line py-3">
+  <span class="mb-2 block pc-prop-label text-xs" i18n> Other campaigns </span>
+  <ul class="flex flex-col gap-1.5">
+    @for (fact of otherFacts(); track fact.campaign_id) {
+    <li class="flex items-center justify-between gap-2 text-xs">
+      <span class="min-w-0 truncate text-base-content/70">
+        @if (canOpenCampaign()) {
+        <a class="hover:text-primary" [routerLink]="['/workspace/campaigns', fact.campaign_id]"
+          >{{ fact.campaign_name }}</a
+        >
+        } @else {
+        <span>{{ fact.campaign_name }}</span>
+        } @if (fact.campaign_status === 'archived') {
+        <span class="text-base-content/40" i18n>(archived)</span>
+        }
       </span>
-      @if (hasEmail() && !readonlyContext() && !optedOutAt()) { @if (activeSubscription()?.status === 'subscribed') {
-      <button
-        *pcCanWrite
-        type="button"
-        class="btn btn-outline btn-primary btn-xs"
-        [disabled]="saving()"
-        (click)="setSubscription('unsubscribed')"
-        i18n
-      >
-        Unsubscribe
-      </button>
-      } @else if (activeSubscription()?.status !== 'pending') {
-      <button
-        *pcCanWrite
-        type="button"
-        class="btn btn-outline btn-primary btn-xs"
-        [disabled]="saving()"
-        (click)="setSubscription('subscribed')"
-        i18n
-      >
-        Subscribe
-      </button>
-      } }
-    </div>
-    @if (optedOutAt(); as optedOut) {
-    <p class="mt-1 text-xs text-base-content/70" i18n>
-      They unsubscribed on {{ optedOut | pcDate: 'compact' }} and get no newsletters or automation emails from any
-      campaign. Only they can subscribe again: ask them to fill in one of your signup forms and open the link in the
-      email they get.
-    </p>
-    } @if (activeSubscription(); as sub) {
-    <p class="mt-1 text-xs text-base-content/40">
-      <ng-container i18n>Consent via</ng-container> {{ sub.consent_source }}@if (sub.consent_at) {<ng-container i18n>
-        · </ng-container
-      >{{ sub.consent_at | pcDate: 'compact' }}}
-    </p>
+      <span class="flex shrink-0 items-center gap-1">
+        <span class="badge badge-xs" [class]="supportBadgeClass(fact.support_level)">
+          {{ supportLabel(fact.support_level) }}
+        </span>
+        @if (fact.voting_status) {
+        <span class="badge badge-ghost badge-xs">{{ votingLabel(fact.voting_status) }}</span>
+        }
+      </span>
+    </li>
     }
-  </div>
+  </ul>
+</div>
+}
 
-  <!-- Global volunteer & staff standing (§15) — first-class person status, not a tag. -->
-  <div class="mt-4 border-t border-base-200 pt-3">
-    <span class="mb-2 block pc-eyebrow" i18n>Volunteer &amp; staff</span>
-    <div class="grid gap-3 sm:grid-cols-2">
-      <label class="flex flex-col gap-1">
-        <span class="text-2xs font-medium text-base-content/60" i18n>Volunteer status</span>
-        <select
-          class="select select-bordered select-sm w-full"
-          [value]="volunteerSel()"
-          [disabled]="!canWrite() || saving()"
-          (change)="onVolunteerStatusChange($event)"
-        >
-          <option value="" [selected]="!volunteerSel()" i18n>Not a volunteer</option>
-          @for (status of volunteerStatuses; track status) {
-          <option [value]="status" [selected]="status === volunteerSel()">{{ volunteerLabels[status] }}</option>
-          }
-        </select>
-      </label>
-
-      <label class="flex flex-col gap-1">
-        <span class="text-2xs font-medium text-base-content/60" i18n>Staff status</span>
-        <select
-          class="select select-bordered select-sm w-full"
-          [value]="staffSel()"
-          [disabled]="!canWrite() || saving()"
-          (change)="onStaffStatusChange($event)"
-        >
-          <option value="" [selected]="!staffSel()" i18n>Not staff</option>
-          @for (status of staffStatuses; track status) {
-          <option [value]="status" [selected]="status === staffSel()">{{ staffLabels[status] }}</option>
-          }
-        </select>
-      </label>
-    </div>
-  </div>
-
-  <!-- Facts a canvasser can record at the door (§13). -->
-  <div class="mt-4 border-t border-base-200 pt-3">
-    <span class="mb-2 block pc-eyebrow" i18n>At the door</span>
-
-    @if (deceased()) {
-    <div class="mb-3 flex items-start gap-2 rounded-lg border border-base-300 bg-base-200/60 px-3 py-2">
-      <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0 text-base-content/60"></pc-icon>
-      <div class="min-w-0 flex-1 space-y-0.5">
-        <p class="text-xs font-semibold" i18n>Reported deceased</p>
-        <p class="text-xs leading-snug text-base-content/70" i18n>
-          Recorded {{ deceasedAt() | pcDate: 'compact' }}. All outreach is suppressed.
-        </p>
-      </div>
-      <button
-        *pcCanWrite
-        type="button"
-        class="btn btn-ghost btn-xs shrink-0"
-        [disabled]="saving()"
-        (click)="toggleDeceased()"
-        i18n
-      >
-        Undo
-      </button>
-    </div>
-    }
-
-    <!-- Half width, matching the paired selects above it in this card. -->
-    <label class="flex flex-col gap-1 sm:w-[calc(50%-0.375rem)]">
-      <span class="text-2xs font-medium text-base-content/60" i18n>Senior (65+)</span>
-      <select
-        class="select select-bordered select-sm w-full"
-        [value]="seniorSel()"
-        [disabled]="!canWrite() || saving()"
-        (change)="onSeniorChange($event)"
-      >
-        <!-- "Not recorded" is a real answer, not a placeholder — nobody has asked. -->
-        <option value="" i18n>Not recorded</option>
-        <option value="true" i18n>65 or older</option>
-        <option value="false" i18n>Under 65</option>
-      </select>
-    </label>
-
-    @if (!deceased()) {
+<!-- Email consent for the active context (§15): one derived, honest state -->
+<div class="pc-prop">
+  <span class="pc-prop-label" i18n>Email consent</span>
+  <div class="flex items-center justify-between gap-2">
+    <span
+      class="badge badge-sm"
+      [class.badge-success]="sendState().tone === 'ok'"
+      [class.badge-warning]="sendState().tone === 'warn'"
+      [class.badge-ghost]="sendState().tone === 'muted'"
+    >
+      {{ sendState().label }}
+    </span>
+    @if (hasEmail() && !readonlyContext() && !optedOutAt()) { @if (activeSubscription()?.status === 'subscribed') {
     <button
       *pcCanWrite
       type="button"
-      class="mt-3 text-left text-2xs text-base-content/45 hover:text-error hover:underline"
+      class="btn btn-outline btn-primary btn-xs"
+      [disabled]="saving()"
+      (click)="setSubscription('unsubscribed')"
+      i18n
+    >
+      Unsubscribe
+    </button>
+    } @else if (activeSubscription()?.status !== 'pending') {
+    <button
+      *pcCanWrite
+      type="button"
+      class="btn btn-outline btn-primary btn-xs"
+      [disabled]="saving()"
+      (click)="setSubscription('subscribed')"
+      i18n
+    >
+      Subscribe
+    </button>
+    } }
+  </div>
+</div>
+@if (optedOutAt() || activeSubscription()) {
+<div class="mb-2">
+  @if (optedOutAt(); as optedOut) {
+  <p class="mt-1 text-xs text-base-content/70" i18n>
+    They unsubscribed on {{ optedOut | pcDate: 'compact' }} and get no newsletters or automation emails from any
+    campaign. Only they can subscribe again: ask them to fill in one of your signup forms and open the link in the email
+    they get.
+  </p>
+  } @if (activeSubscription(); as sub) {
+  <p class="mt-1 text-xs text-base-content/60">
+    <ng-container i18n>Consent via</ng-container> {{ sub.consent_source }}@if (sub.consent_at) {<ng-container i18n>
+      · </ng-container
+    >{{ sub.consent_at | pcDate: 'compact' }}}
+  </p>
+  }
+</div>
+}
+
+<!-- Global volunteer & staff standing (§15) — first-class person status, not a tag. -->
+<div class="flex flex-col">
+  <label class="pc-prop">
+    <span class="pc-prop-label" i18n>Volunteer</span>
+    <select
+      class="select select-sm pc-prop-select"
+      [value]="volunteerSel()"
+      [disabled]="!canWrite() || saving()"
+      (change)="onVolunteerStatusChange($event)"
+    >
+      <option value="" [selected]="!volunteerSel()" i18n>Not a volunteer</option>
+      @for (status of volunteerStatuses; track status) {
+      <option [value]="status" [selected]="status === volunteerSel()">{{ volunteerLabels[status] }}</option>
+      }
+    </select>
+  </label>
+
+  <label class="pc-prop">
+    <span class="pc-prop-label" i18n>Staff</span>
+    <select
+      class="select select-sm pc-prop-select"
+      [value]="staffSel()"
+      [disabled]="!canWrite() || saving()"
+      (change)="onStaffStatusChange($event)"
+    >
+      <option value="" [selected]="!staffSel()" i18n>Not staff</option>
+      @for (status of staffStatuses; track status) {
+      <option [value]="status" [selected]="status === staffSel()">{{ staffLabels[status] }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+<!-- Facts a canvasser can record at the door (§13). -->
+<div>
+  @if (deceased()) {
+  <div class="mb-3 flex items-start gap-2 rounded-lg border border-base-300 bg-base-200/60 px-3 py-2">
+    <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0 text-base-content/60"></pc-icon>
+    <div class="min-w-0 flex-1 space-y-0.5">
+      <p class="text-xs font-semibold" i18n>Reported deceased</p>
+      <p class="text-xs leading-snug text-base-content/70" i18n>
+        Recorded {{ deceasedAt() | pcDate: 'compact' }}. All outreach is suppressed.
+      </p>
+    </div>
+    <button
+      *pcCanWrite
+      type="button"
+      class="btn btn-ghost btn-xs shrink-0"
       [disabled]="saving()"
       (click)="toggleDeceased()"
       i18n
     >
-      Told they have died? Mark as deceased
+      Undo
     </button>
-    }
   </div>
+  }
 
-  <!-- Global do-not-contact override -->
-  <div class="mt-4 border-t border-base-200 pt-3">
-    @if (doNotContact()) {
-    <div class="flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-2">
-      <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-error"></pc-icon>
-      <div class="min-w-0 flex-1 space-y-0.5">
-        <p class="text-xs font-semibold text-error" i18n>Do not contact</p>
-        <p class="text-xs leading-snug text-base-content/70" i18n>
-          All outreach is suppressed. Every channel, every campaign.
-        </p>
-      </div>
-      <button
-        *pcCanWrite
-        type="button"
-        class="btn btn-ghost btn-xs shrink-0"
-        [disabled]="saving()"
-        (click)="toggleDnc()"
-        i18n
-      >
-        Undo
-      </button>
+  <label class="pc-prop">
+    <span class="pc-prop-label" i18n>Senior (65+)</span>
+    <select
+      class="select select-sm pc-prop-select"
+      [value]="seniorSel()"
+      [disabled]="!canWrite() || saving()"
+      (change)="onSeniorChange($event)"
+    >
+      <!-- "Not recorded" is a real answer, not a placeholder — nobody has asked. -->
+      <option value="" i18n>Not recorded</option>
+      <option value="true" i18n>65 or older</option>
+      <option value="false" i18n>Under 65</option>
+    </select>
+  </label>
+
+  @if (!deceased()) {
+  <button
+    *pcCanWrite
+    type="button"
+    class="mt-3 text-left text-xs text-base-content/70 hover:text-error hover:underline"
+    [disabled]="saving()"
+    (click)="toggleDeceased()"
+    i18n
+  >
+    Told they have died? Mark as deceased
+  </button>
+  }
+</div>
+
+<!-- Global do-not-contact override -->
+<div class="mt-2">
+  @if (doNotContact()) {
+  <div class="flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-2">
+    <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-error"></pc-icon>
+    <div class="min-w-0 flex-1 space-y-0.5">
+      <p class="text-xs font-semibold text-error" i18n>Do not contact</p>
+      <p class="text-xs leading-snug text-base-content/70" i18n>
+        All outreach is suppressed. Every channel, every campaign.
+      </p>
     </div>
-    } @else {
     <button
       *pcCanWrite
       type="button"
-      class="text-left text-2xs text-base-content/45 hover:text-error hover:underline"
+      class="btn btn-ghost btn-xs shrink-0"
       [disabled]="saving()"
       (click)="toggleDnc()"
       i18n
     >
-      Asked us to stop contacting them? Mark as do-not-contact
+      Undo
     </button>
-    }
   </div>
-</pc-card>
+  } @else {
+  <button
+    *pcCanWrite
+    type="button"
+    class="text-left text-xs text-base-content/70 hover:text-error hover:underline"
+    [disabled]="saving()"
+    (click)="toggleDnc()"
+    i18n
+  >
+    Asked us to stop contacting them? Mark as do-not-contact
+  </button>
+  }
+</div>

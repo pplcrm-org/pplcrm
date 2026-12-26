@@ -19,6 +19,7 @@ import { TokenService } from '../../../services/api/token-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DONATION_TABS } from './donation-tabs';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
@@ -92,8 +93,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.runs.set(runs);
       this.settingsStatus.set(status);
     },
-    onError: (err) =>
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to load receipts'),
+    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load receipts')),
   });
 
   protected readonly isAdmin = computed(() => {
@@ -166,7 +166,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.alertSvc.showSuccess('Generating the PDF again — refresh in a moment to download it.');
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Could not retry the PDF');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not retry the PDF'));
     } finally {
       this.retrying.set(false);
     }
@@ -217,7 +217,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.alertSvc.showSuccess(`${year} year-end run started. You'll be notified when it completes.`);
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Could not start the run');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not start the run'));
     } finally {
       this.running.set(false);
     }

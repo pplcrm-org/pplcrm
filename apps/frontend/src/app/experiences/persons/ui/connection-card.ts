@@ -36,7 +36,7 @@ const BADGE_CLASSES: Record<string, string> = {
   selector: 'pc-connection-card',
   imports: [CanWriteDirective, RouterModule, Icon],
   template: `
-    <div class="flex items-center gap-3 p-3 rounded-xl border border-base-200 hover:bg-base-50 transition-colors group">
+    <div class="flex items-center gap-3 p-3 rounded-xl border border-line hover:bg-base-50 transition-colors group">
       <!-- Avatar -->
       <div class="avatar placeholder shrink-0">
         <div class="bg-neutral text-neutral-content rounded-full w-10 h-10 flex items-center justify-center">
@@ -65,7 +65,8 @@ const BADGE_CLASSES: Record<string, string> = {
       <button
         *pcCanWrite
         type="button"
-        class="btn btn-ghost btn-xs btn-circle text-error/50 hover:text-error opacity-0 group-hover:opacity-100 transition-opacity"
+        class="btn btn-ghost btn-xs btn-circle tooltip tooltip-left text-base-content/70 hover:text-error"
+        aria-label="Remove connection"
         (click)="remove.emit(connection().id)"
         data-tip="Remove connection"
         i18n-data-tip

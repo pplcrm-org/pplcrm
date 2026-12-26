@@ -2,9 +2,11 @@
      full 24px below it would just steal height from the grid. -->
 <div
   class="flex h-full w-full flex-col"
-  [class.px-6]="displayTitle() || grainLayout()"
-  [class.pt-6]="displayTitle() || grainLayout()"
-  [class.pb-2]="displayTitle() || grainLayout()"
+  [class.px-4]="showToolbar() && (displayTitle() || grainLayout())"
+  [class.sm:px-6]="showToolbar() && (displayTitle() || grainLayout())"
+  [class.pt-4]="showToolbar() && (displayTitle() || grainLayout())"
+  [class.sm:pt-6]="showToolbar() && (displayTitle() || grainLayout())"
+  [class.pb-2]="showToolbar() && (displayTitle() || grainLayout())"
 >
   @if (grainLayout()) { @if (displayTitle(); as heading) {
   <h1 class="sr-only">{{ heading }}</h1>
@@ -13,10 +15,10 @@
        (right) share one band. No in-grid title/ⓘ — redundant with the sidebar + breadcrumb. -->
   <!-- flex-wrap: on narrow screens the toolbar drops below the tabs instead of
        painting over them (tabs can't shrink; toolbar is shrink-0). -->
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-    <div class="min-w-0"><ng-content select="[pcGridBelowHeader]"></ng-content></div>
+  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-3 sm:gap-y-2 sm:border-b sm:border-line">
+    <div class="min-w-0 max-sm:w-full"><ng-content select="[pcGridBelowHeader]"></ng-content></div>
     @if (showToolbar()) {
-    <div class="shrink-0"><pc-dg-toolbar /></div>
+    <div class="shrink-0 max-sm:ml-auto sm:pb-2"><pc-dg-toolbar /></div>
     }
   </div>
   } @else { @if (displayTitle()) {
@@ -32,8 +34,11 @@
     @if (showToolbar()) { <pc-dg-toolbar /> }
   </pc-grid-header>
   } @else if (showToolbar()) {
-  <!-- The page has its own header: the toolbar stands on the right, as on every other table. -->
-  <div class="mb-3 flex sm:justify-end"><pc-dg-toolbar /></div>
+  <!-- The page has its own header: the filters and the toolbar share one row. -->
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+    @if (showsFilterRow()) { <pc-dg-filter-chips class="min-w-0" /> }
+    <div class="shrink-0 sm:ml-auto"><pc-dg-toolbar /></div>
+  </div>
   } } @if (showNarrowTypeFilter()) {
   <!-- System views: segmented control with per-view counts (composes AND with filters) -->
   <div class="mb-2 flex flex-wrap items-center gap-2">
@@ -53,12 +58,15 @@
       }
     </div>
   </div>
-  } @if (showToolbar() && (allowFilter() || showTagFilter() || showIssueFilter() || showListFilter())) {
-  <pc-dg-filter-chips />
+  } @if (showsFilterRow() && (grainLayout() || displayTitle())) {
+  <!-- On a phone the filter button stands on the same line as the actions of a grain page. -->
+  <pc-dg-filter-chips class="mb-3 block" [class.max-sm:-mt-[2.375rem]]="grainLayout()" />
   }
-  <!-- Count sentence: below the filter row in grain layout (owner screenshot). -->
+  <!-- Count sentence: it stands at the end of the filter row; without that row, and on a phone, here. -->
   @if (grainLayout() && countSentence()) {
-  <p class="mb-3 text-xs tabular-nums text-base-content/60" aria-live="polite">{{ countSentence() }}</p>
+  <p [class.sm:hidden]="showsFilterRow()" class="mb-3 text-xs tabular-nums text-base-content/60" aria-live="polite">
+    {{ countSentence() }}
+  </p>
   } @if (isPageFullySelected() && displayedCount() < totalCountAll()) {
   <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
     <span i18n="Datagrid|Message indicating all rows on page are selected@@datagrid.selection.allPageSelected"
@@ -128,14 +136,14 @@
   <!-- Refetch (filter/sort/page) dims the stale rows under the thin line; first load has nothing to dim -->
   <div
     #scroller
-    class="flex-1 overflow-auto border border-base-300 rounded relative rounded-xl transition-opacity duration-300"
+    class="relative flex-1 overflow-auto rounded-xl border border-line transition-opacity"
     [class.opacity-50]="isLoading() && hasLoaded()"
     [class.pointer-events-none]="isLoading() && hasLoaded()"
     (scroll)="onScroll($event)"
   >
     <table #gridTable class="table pc-table w-full" [style.minWidth.px]="tableMinWidthPx()">
       <thead>
-        <tr class="bg-base-100 text-xs">
+        <tr>
           @if (canSelect()) {
           <th
             class="pl-2 selection-col left-0 z-31!"
@@ -171,10 +179,9 @@
           >
             <div class="flex items-center gap-2" data-header-content>
               @if (isSortable(getColDefById(h.column.id))) {
-              <!-- text-transform: a button does not inherit the header's capitals by itself -->
               <button
                 type="button"
-                class="flex-grow cursor-pointer text-left [text-transform:inherit]"
+                class="flex-grow cursor-pointer text-left"
                 [class.text-right!]="getColDefById(h.column.id)?.alignRight"
                 data-header-label
                 (click)="toggleHeaderSort(h, $event)"
@@ -198,7 +205,7 @@
               >
                 <button
                   type="button"
-                  class="btn btn-xs min-h-6 min-w-6 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-60"
+                  class="btn btn-xs min-h-6 min-w-6 opacity-70 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                   [class.!opacity-100]="isColFiltered(h.column.id) || openColumnMenu() === h.column.id"
                   [class.btn-ghost]="!isColFiltered(h.column.id)"
                   [class.btn-primary]="isColFiltered(h.column.id)"
@@ -211,10 +218,7 @@
                   <pc-icon [name]="isColFiltered(h.column.id) ? 'funnel' : 'ellipsis-vertical'"></pc-icon>
                 </button>
                 @if (openColumnMenu() === h.column.id) {
-                <!-- normal-case: the header around the menu is in capitals -->
-                <ul
-                  class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 font-normal normal-case tracking-normal shadow"
-                >
+                <ul class="dropdown-content menu pc-overlay rounded-box w-60 p-2 font-normal">
                   @let col = getColDefById(h.column.id); @if (offersFilter(h.column.id, 'columns')) {
                   <li>
                     <details name="pc-dg-column-submenu">
@@ -430,16 +434,14 @@
         } } @let recordLinks = recordLinkBase(); @let tabStop = cellTabStop(); @for (r of visibleTableRows(); let i =
         $index; track r.id) {
         <tr
-          class="group hover:bg-base-300/40"
+          class="group"
           [class.cursor-pointer]="rowNavigatesToDetail()"
           (mouseover)="onCellMouseOver(r.original)"
           [attr.data-row-id]="toId(r.original)"
-          [class.bg-base-200]="(i % 2) === 1"
         >
           @if (canSelect()) {
           <td
             class="sticky left-0 z-20 pl-2"
-            [style.backgroundColor]="rowBgForIndex(i)"
             [style.width.px]="selectionStickyWidth()"
             [style.minWidth.px]="selectionStickyWidth()"
             [style.maxWidth.px]="selectionStickyWidth()"
@@ -485,14 +487,13 @@
             [class.sticky]="pinState(cell) !== false"
             [style.left.px]="pinState(cell) === 'left' ? leftOffsetPx(cell.column.id) : null"
             [style.right.px]="pinState(cell) === 'right' ? rightOffsetPx(cell.column.id) : null"
-            [style.backgroundColor]="pinState(cell) !== false ? rowBgForIndex(i) : null"
             [style.zIndex]="pinState(cell) !== false ? 10 : null"
             [class.overflow-hidden]="!(isTagColumn(col) && isEditing)"
             [class.overflow-visible]="isTagColumn(col) && isEditing"
             [class]="cellClassFor(col, r.original)"
             class="min-w-0 px-2 relative"
             [class.pl-4]="cellIdx === 0 && !canSelect()"
-            [class.cursor-pencil]="isCellEditable(r.original, col) && !isEditing"
+            [class.pc-cell-editable]="isCellEditable(r.original, col) && !isEditing"
             [class.cursor-pointer]="isCellPointerInteractive(r.original, col)"
             [attr.data-col-id]="cell.column.id"
             [style.width.px]="fixedWidthPx(cell.column.id)"
@@ -502,7 +503,7 @@
             (isTagColumn(col)) {
             <!-- Tag column: checkbox multi-select panel -->
             <div
-              class="relative z-50 flex flex-col bg-base-100 border border-base-300 rounded-lg shadow-lg min-w-44 max-h-56"
+              class="pc-overlay relative z-50 flex max-h-56 min-w-44 flex-col rounded-lg"
               (click)="$event.stopPropagation()"
             >
               <!-- Search box — pinned, never scrolls -->
@@ -528,7 +529,7 @@
                 >
                   <input
                     type="checkbox"
-                    class="checkbox checkbox-xs checkbox-primary"
+                    class="checkbox checkbox-xs"
                     [checked]="isTagChecked(tag)"
                     (change)="toggleTagInEditor(tag, $any($event.target).checked)"
                   />
@@ -625,39 +626,54 @@
             } @else if (col.valueFormatter) { @let formattedVal = callValueFormatter(r.original, col); @if (formattedVal
             === null || formattedVal === undefined || formattedVal === '') {
             <span class="text-base-content/30">—</span>
+            } @else if (dotClassFor(r.original, col); as dot) {
+            <span class="flex items-center gap-2">
+              <span class="h-2 w-2 shrink-0 rounded-full" [class]="dot" aria-hidden="true"></span>
+              <span class="min-w-0 truncate">{{ formattedVal }}</span>
+            </span>
             } @else { {{ formattedVal }} } } @else { @if (col.doorColumn) { @let doorSubtitle =
             callDoorSubtitle(r.original, col);
-            <!-- Name is the door: underlined at rest, primary on hover; opens the record on click. A real link,
-                 so it takes focus and Enter; the cell's click handler does the opening (onDoorLinkClick). -->
-            <div class="flex flex-col gap-0.5">
-              @if (rawValue) {
-              <a
-                data-record-link
-                [attr.href]="recordHref(recordLinks, toId(r.original))"
-                (click)="onDoorLinkClick($event)"
-                class="w-fit max-w-full cursor-pointer font-semibold underline decoration-base-content/20 underline-offset-[3px] transition-colors group-hover:text-primary hover:decoration-primary"
-                >{{ rawValue }}</a
+            <!-- Name is the door: primary with the pointer on the row, underlined with the pointer on the name; opens
+                 the record on click. A real link, so it takes focus and Enter; the cell's click handler does the
+                 opening (onDoorLinkClick). -->
+            <div class="flex min-w-0 items-center gap-2">
+              @if (col.initials) {
+              <span
+                class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
+                aria-hidden="true"
+                >{{ initialsOf(rawValue) }}</span
               >
-              } @else {
-              <a
-                data-record-link
-                [attr.href]="recordHref(recordLinks, toId(r.original))"
-                (click)="onDoorLinkClick($event)"
-                class="w-fit max-w-full cursor-pointer text-base-content/55 underline decoration-base-content/20 underline-offset-[3px]"
-                i18n="Datagrid|Fallback label for a record with no name@@datagrid.rows.unnamed"
-                >Unnamed person</a
-              >
-              } @if (doorSubtitle) {
-              <span class="text-xs text-base-content/55">{{ doorSubtitle }}</span>
               }
+              <div class="flex min-w-0 flex-col gap-0.5">
+                @if (rawValue) {
+                <a
+                  data-record-link
+                  [attr.href]="recordHref(recordLinks, toId(r.original))"
+                  (click)="onDoorLinkClick($event)"
+                  class="w-fit max-w-full cursor-pointer font-medium underline-offset-[3px] transition-colors group-hover:text-primary hover:underline"
+                  >{{ rawValue }}</a
+                >
+                } @else {
+                <a
+                  data-record-link
+                  [attr.href]="recordHref(recordLinks, toId(r.original))"
+                  (click)="onDoorLinkClick($event)"
+                  class="w-fit max-w-full cursor-pointer text-base-content/55 underline-offset-[3px] hover:underline"
+                  i18n="Datagrid|Fallback label for a record with no name@@datagrid.rows.unnamed"
+                  >Unnamed person</a
+                >
+                } @if (doorSubtitle) {
+                <span class="text-2xs text-base-content/60">{{ doorSubtitle }}</span>
+                }
+              </div>
             </div>
             } @else if (col.field === 'address') {
-            <!-- Address underlines only when the row links to a real (non-placeholder) household. -->
             <!-- Static (non-absolute) so wrapped 2-line addresses grow the row instead of being clipped. -->
             <div [attr.title]="rawValue">
               <div
-                class="whitespace-normal break-words decoration-base-content/30 underline-offset-[3px]"
-                [class.underline]="!!rawValue && isCellPointerInteractive(r.original, col)"
+                class="whitespace-normal break-words underline-offset-[3px]"
+                [class.hover:underline]="!!rawValue && isCellPointerInteractive(r.original, col)"
+                [class.text-base-content/30]="!rawValue"
               >
                 {{ rawValue || '—' }}
               </div>
@@ -737,19 +753,19 @@
     <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
          would otherwise read as data that failed to load. -->
     <div class="sticky left-0 bg-base-100 px-2 py-2">
-      <div class="flex items-center gap-3 py-2 text-2xs text-base-content/40">
-        <span class="h-px flex-1 bg-base-300"></span>
+      <div class="flex items-center gap-3 py-2 text-2xs text-base-content/50">
+        <span class="h-px flex-1 bg-line"></span>
         <span
           class="whitespace-nowrap tabular-nums"
           i18n="Datagrid|Marker under the last row showing the list is complete@@datagrid.rows.endOfList"
           >End of list · {{ totalCountAll() }} {{ nounFor(totalCountAll()) }}</span
         >
-        <span class="h-px flex-1 bg-base-300"></span>
+        <span class="h-px flex-1 bg-line"></span>
       </div>
     </div>
     }
   </div>
-  <div class="flex flex-wrap items-center justify-between mt-2 gap-x-3 gap-y-1 text-xs text-neutral-500">
+  <div class="flex flex-wrap items-center justify-between mt-2 gap-x-3 gap-y-1 text-xs text-base-content/60">
     <div class="min-w-0"><ng-content select="[pcGridFooterStart]"></ng-content></div>
     <!-- Below sm the page size and the first/last buttons are left out, so that "next page" fits. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -852,7 +868,7 @@
   [boxClass]="'w-11/12 max-w-3xl pc-modal-fullscreen'"
 >
   <p
-    class="text-xs text-neutral-400 -mt-4 mb-4"
+    class="text-xs text-base-content/60 -mt-4 mb-4"
     i18n="Datagrid|Description of the advanced filter builder modal@@datagrid.advancedFilter.description"
   >
     Build complex matching rules with custom operators and conjunction logic.

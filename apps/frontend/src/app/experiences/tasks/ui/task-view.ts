@@ -42,7 +42,6 @@ import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avata
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
 import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
-import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective, WriteFieldsDirective } from '@uxcommon/write-access';
 import { MOD_KEY_WORD } from '../../../shared/platform-keys';
 import { TaskPriorityBadge } from './task-priority-badge';
@@ -50,6 +49,9 @@ import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 
 /** This page shows every failure itself, so the shared request code must not show it as well. */
 const QUIET = { context: { skipErrorHandler: true } };
@@ -57,10 +59,12 @@ const QUIET = { context: { skipErrorHandler: true } };
 @Component({
   selector: 'pc-task-view',
   imports: [
+    SystemMetadata,
+    Section,
+    RecordColumns,
     WriteFieldsDirective,
     ReadOnlyDirective,
     CanWriteDirective,
-    EmptyState,
     DecimalPipe,
     SlicePipe,
     DetailLayout,
@@ -327,7 +331,7 @@ export class TaskView {
         const v = patch.team_id;
         this.teamId.set(v == null || v === '' ? '' : String(v));
       }
-      this.alertSvc.showSuccess('Task updated.');
+      this.alertSvc.showSuccess('Saved');
       this.refreshActivities();
       return true;
     } catch (err) {

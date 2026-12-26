@@ -10,6 +10,7 @@ import { EmailsStore } from '../../services/store/emailstore';
 import { EmailStateStore } from '../../services/store/email-state.store';
 import { PersonsService } from '../../../persons/services/persons-service';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 interface RailTag {
   color?: string | null;
@@ -105,7 +106,7 @@ export class EmailPersonRail {
       await this.store.refreshEmailHeader(e.id);
       this.alertSvc.showSuccess(`Added ${e.from_email} to your contacts.`);
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error ? err.message : 'Unable to add contact');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to add contact'));
     } finally {
       this.addingToContacts.set(false);
     }

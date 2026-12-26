@@ -152,11 +152,11 @@ export class ListsGridComponent implements OnInit {
       headerName: 'List',
       cellRenderer: (p: CellParams) => {
         const name = String(p?.value ?? p?.data?.['name'] ?? 'Untitled list');
-        const link = `<span class="cursor-pointer text-xs font-semibold underline decoration-base-content/20 underline-offset-[3px] transition-colors hover:text-primary hover:decoration-primary">${escapeHtml(name)}</span>`;
+        const link = `<span class="cursor-pointer text-xs font-medium hover:text-primary hover:underline">${escapeHtml(name)}</span>`;
         // Built-in lists (§8) carry the badge rather than a disabled-looking row:
         // say what it is up front instead of only explaining after a failed delete.
         if (p?.data?.['system_key']) {
-          return `<span class="inline-flex items-center gap-1.5">${link}<span class="badge badge-ghost badge-xs font-medium" title="Built in — always here, and can’t be deleted">Built in</span></span>`;
+          return `<span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">${link}<span class="badge badge-ghost badge-xs whitespace-nowrap font-medium" title="Built in — always here, and can’t be deleted">Built in</span></span>`;
         }
         return link;
       },
@@ -167,8 +167,8 @@ export class ListsGridComponent implements OnInit {
       cellRenderer: (p: CellParams) => {
         const isSmart = p?.data?.['is_dynamic'] === true;
         return isSmart
-          ? `<span class="badge badge-primary badge-sm font-semibold">Smart</span>`
-          : `<span class="badge badge-neutral badge-sm font-semibold">Static</span>`;
+          ? `<span class="badge badge-sm border-transparent bg-primary/10 font-medium text-primary">Smart</span>`
+          : `<span class="badge badge-ghost badge-sm font-medium">Static</span>`;
       },
     },
     {

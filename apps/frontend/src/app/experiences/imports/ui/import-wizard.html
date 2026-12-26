@@ -1,41 +1,25 @@
-<div class="p-6 max-w-4xl mx-auto">
+<div class="pc-page max-w-5xl">
   <!-- Where am I? / Where was I? -->
   <div class="mb-6">
-    <p class="pc-eyebrow">Import / export</p>
-    <h1 class="text-xl font-bold tracking-tight text-base-content mt-1">Import {{ config().noun }} from CSV</h1>
-    <p class="text-sm text-base-content/60 mt-1">{{ config().subtitle }}</p>
+    <h1 class="text-xl font-semibold tracking-tight text-base-content">Import {{ config().noun }} from CSV</h1>
+    <p class="text-xs text-base-content/60 mt-1">{{ config().subtitle }}</p>
   </div>
 
   <!-- Step indicator -->
-  <ul class="steps steps-horizontal w-full mb-8">
-    @for (s of stepOrder; track s; let idx = $index) {
-    <li
-      class="step"
-      [class.step-primary]="idx <= currentStepIndex()"
-      [class.cursor-pointer]="canReachStep(s)"
-      [attr.aria-current]="idx === currentStepIndex() ? 'step' : null"
-      (click)="canReachStep(s) && goToStep(s)"
-    >
-      @if (canReachStep(s)) {
-      <!-- No handler here: the click bubbles to the li, so the numbered circle is clickable too. -->
-      <button type="button" class="cursor-pointer">{{ stepLabels[s] }}</button>
-      } @else { {{ stepLabels[s] }} }
-    </li>
-    }
-  </ul>
+  <pc-stepper class="mb-6 block" [steps]="wizardSteps()" [currentId]="step()" (stepSelected)="goToStepId($event)" />
 
   <!-- ============ UPLOAD ============ -->
   @if (step() === 'upload') {
-  <div class="flex flex-col gap-4">
+  <div>
     <!-- What are you importing? -->
-    <div class="card pc-panel">
-      <div class="card-body gap-3">
-        <p class="pc-eyebrow">What are you importing?</p>
+    <div class="pc-part">
+      <div class="flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-base-content">What are you importing?</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           @for (t of entityTypes; track t) {
           <button
             type="button"
-            class="rounded-lg border p-3 text-left transition-colors duration-150 cursor-pointer flex flex-col gap-1.5"
+            class="rounded-lg border p-3 text-left transition-colors cursor-pointer flex flex-col gap-1.5"
             [class.border-primary]="entity() === t"
             [class.bg-primary/5]="entity() === t"
             [class.border-base-300]="entity() !== t"
@@ -55,11 +39,11 @@
       </div>
     </div>
 
-    <div class="card pc-panel">
-      <div class="card-body gap-4">
+    <div class="pc-part">
+      <div class="flex flex-col gap-4">
         @if (!fileName()) {
         <div
-          class="border-2 border-dashed rounded-xl p-10 text-center transition-colors duration-150"
+          class="border-2 border-dashed rounded-xl p-10 text-center transition-colors"
           [class.border-primary]="dragOver()"
           [class.bg-primary/5]="dragOver()"
           [class.border-base-300]="!dragOver()"
@@ -74,13 +58,13 @@
             <input type="file" accept=".csv,text/csv" class="hidden" (change)="onFileSelected($event)" />
           </label>
           @if (parsing()) {
-          <p class="text-sm text-base-content/60 mt-4 flex items-center justify-center gap-2">
+          <p class="text-xs text-base-content/60 mt-4 flex items-center justify-center gap-2">
             <pc-icon name="arrow-path" class="animate-spin" [size]="4"></pc-icon>
             Reading and parsing the file…
           </p>
           }
         </div>
-        <ul class="text-sm text-base-content/60 space-y-1 list-disc list-inside">
+        <ul class="text-xs text-base-content/60 space-y-1 list-disc list-inside">
           <li>First row must have column headers. They drive the automatic mapping on the next step.</li>
           @if (config().supportsEmailReview) {
           <li>Duplicates are matched by email, so we'll catch them on the review step, not silently.</li>
@@ -101,7 +85,7 @@
           <button type="button" class="btn btn-ghost btn-sm" (click)="chooseAnotherFile()">Choose another file</button>
         </div>
         <div class="flex justify-end">
-          <button type="button" class="btn btn-primary gap-2" [disabled]="!rowCount()" (click)="goToStep('map')">
+          <button type="button" class="btn btn-primary btn-sm gap-2" [disabled]="!rowCount()" (click)="goToStep('map')">
             Continue to column mapping
             <pc-icon name="chevron-right" [size]="4"></pc-icon>
           </button>
@@ -114,14 +98,14 @@
 
   <!-- ============ MAP COLUMNS ============ -->
   @if (step() === 'map') {
-  <div class="card pc-panel">
-    <div class="card-body gap-4">
-      <p class="text-sm text-base-content/70">
+  <div class="pc-part">
+    <div class="flex flex-col gap-4">
+      <p class="text-xs text-base-content/70">
         {{ mappedColumnCount() }} of {{ columnCount() }} columns mapped · {{ skippedColumnCount() }} will be skipped ·
         matching by the header row
       </p>
 
-      <div class="divide-y divide-base-300 border border-base-300 rounded-lg overflow-hidden">
+      <div class="divide-y divide-line border border-base-300 rounded-lg overflow-hidden">
         @for (header of headers(); track header; let idx = $index) {
         <div class="flex flex-col md:flex-row md:items-center gap-3 p-3 bg-base-100">
           <div class="flex-1 min-w-0">
@@ -161,11 +145,16 @@
       }
 
       <div class="flex justify-between">
-        <button type="button" class="btn btn-ghost gap-2" (click)="goToStep('upload')">
+        <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="goToStep('upload')">
           <pc-icon name="chevron-left" [size]="4"></pc-icon>
           Back
         </button>
-        <button type="button" class="btn btn-primary gap-2" [disabled]="!canContinueToReview()" (click)="goToReview()">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm gap-2"
+          [disabled]="!canContinueToReview()"
+          (click)="goToReview()"
+        >
           Continue to review
           <pc-icon name="chevron-right" [size]="4"></pc-icon>
         </button>
@@ -178,16 +167,16 @@
   @if (step() === 'review') {
   <div class="flex flex-col gap-4">
     @if (checkingDuplicates()) {
-    <div class="card pc-panel">
-      <div class="card-body">
+    <div class="pc-part">
+      <div class="flex flex-col">
         <p class="text-xs text-base-content/60">Checking for people you already have…</p>
         <pc-loading-block shape="rows" label="Checking for people you already have" [gated]="true" />
       </div>
     </div>
     } @else {
     <!-- What will happen, in numbers -->
-    <div class="card pc-panel">
-      <div class="card-body gap-2">
+    <div class="pc-part">
+      <div class="flex flex-col gap-2">
         @if (previewMode()) {
         <p class="text-sm text-base-content">
           This file is large, so only its first {{ rowCount() }} rows were read to set up the column mapping.
@@ -214,10 +203,10 @@
     @if (config().supportsEmailReview && previewMode()) {
     <!-- Preview mode: the duplicate pre-check did not run, and this says so plainly. The
          decision below still applies — the server enforces it while the import runs. -->
-    <div class="card pc-panel">
-      <div class="card-body gap-3">
-        <p class="pc-eyebrow">Duplicates</p>
-        <p class="text-sm text-base-content/70">
+    <div class="pc-part">
+      <div class="flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-base-content">Duplicates</h2>
+        <p class="text-xs text-base-content/70">
           This file was not checked for duplicates ahead of time; it is too large to scan in the browser. Rows with an
           email address that you already have, or that an earlier row of the file has, are handled during the import by
           the choice below and reported in the completion summary.
@@ -239,10 +228,12 @@
       <span>No duplicate emails and no email problems found in this file.</span>
     </div>
     } @if (duplicateCheckFailed() || duplicateChoiceRowCount()) {
-    <div class="card pc-panel">
-      <div class="card-body gap-3">
+    <div class="pc-part">
+      <div class="flex flex-col gap-3">
         @if (duplicateMatches().length > 0) {
-        <p class="pc-eyebrow">{{ duplicateRowCount() }} rows match people you already have</p>
+        <h2 class="text-sm font-semibold text-base-content">
+          {{ duplicateRowCount() }} rows match people you already have
+        </h2>
         <ul class="space-y-1">
           @for (match of duplicateMatches(); track match.person_id) {
           <li class="text-sm flex items-center gap-2">
@@ -264,9 +255,9 @@
           }
         </ul>
         } @else {
-        <p class="pc-eyebrow">Duplicates</p>
+        <h2 class="text-sm font-semibold text-base-content">Duplicates</h2>
         } @if (repeatedEmailRowCount() > 0) {
-        <p class="text-sm text-base-content/70">
+        <p class="text-xs text-base-content/70">
           {{ repeatedEmailRowCount() }} {{ repeatedEmailRowCount() === 1 ? 'row repeats' : 'rows repeat' }} an email
           address of an earlier row in this file. The choice below also applies to them: people who share an address
           become one person when they are merged.
@@ -277,9 +268,9 @@
       </div>
     </div>
     } @if (badEmailRows().length > 0) {
-    <div class="card pc-panel">
-      <div class="card-body gap-3">
-        <p class="pc-eyebrow">{{ badEmailRows().length }} rows have email problems</p>
+    <div class="pc-part">
+      <div class="flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-base-content">{{ badEmailRows().length }} rows have email problems</h2>
         <ul class="space-y-1">
           @for (row of badEmailRows(); track row.idx) {
           <li class="text-sm">
@@ -298,8 +289,8 @@
 
     <!-- Tags / list options -->
     @if (config().supportsTags || config().supportsList) {
-    <div class="card pc-panel">
-      <div class="card-body gap-4">
+    <div class="pc-part">
+      <div class="flex flex-col gap-4">
         @if (config().supportsTags) {
         <label class="form-control gap-1">
           <span class="text-sm font-medium text-base-content">Tag everything in this import (optional)</span>
@@ -334,13 +325,13 @@
     }
 
     <div class="flex justify-between">
-      <button type="button" class="btn btn-ghost gap-2" (click)="goToStep('map')">
+      <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="goToStep('map')">
         <pc-icon name="chevron-left" [size]="4"></pc-icon>
         Back
       </button>
       <button
         type="button"
-        class="btn btn-primary gap-2"
+        class="btn btn-primary btn-sm gap-2"
         [disabled]="duplicateCheck() === 'running'"
         (click)="goToStep('confirm')"
       >
@@ -354,8 +345,8 @@
 
   <!-- ============ CONFIRM & RUN ============ -->
   @if (step() === 'confirm') {
-  <div class="card pc-panel">
-    <div class="card-body gap-4">
+  <div class="pc-part">
+    <div class="flex flex-col gap-4">
       @let r = run(); @switch (r.status) { @case ('idle') {
       <div class="space-y-2 text-sm text-base-content">
         <p class="font-mono text-base-content/70">
@@ -385,11 +376,11 @@
         </p>
       </div>
       <div class="flex justify-between">
-        <button type="button" class="btn btn-ghost gap-2" (click)="goToStep('review')">
+        <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="goToStep('review')">
           <pc-icon name="chevron-left" [size]="4"></pc-icon>
           Back
         </button>
-        <button type="button" class="btn btn-primary gap-2" (click)="runImport()">
+        <button type="button" class="btn btn-primary btn-sm gap-2" (click)="runImport()">
           <pc-icon name="paper-airplane" [size]="4"></pc-icon>
           @if (previewMode()) { Import {{ config().noun }} from {{ fileName() }} } @else { Import {{ finalRowCount() }}
           {{ config().noun }} }
@@ -400,15 +391,15 @@
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
         @if (uploading()) {
         <p class="text-base-content font-medium">Uploading {{ fileName() }}…</p>
-        <p class="text-sm text-base-content/60">Keep this browser tab open until the file has been uploaded.</p>
+        <p class="text-xs text-base-content/60">Keep this browser tab open until the file has been uploaded.</p>
         } @else { @if (previewMode()) {
         <p class="text-base-content font-medium">Importing {{ fileName() }}…</p>
         } @else {
         <p class="text-base-content font-medium">Importing {{ finalRowCount() }} rows…</p>
         }
         <ng-container [ngTemplateOutlet]="rowsDoneBar" />
-        <p class="text-sm text-base-content/60">{{ runningHint() }}</p>
-        <p class="text-sm text-base-content/60">
+        <p class="text-xs text-base-content/60">{{ runningHint() }}</p>
+        <p class="text-xs text-base-content/60">
           You can leave this page. The import keeps running in the background and its result lands in import history.
         </p>
         <button type="button" class="btn btn-ghost btn-sm gap-2 mt-2" (click)="backToHistory()">
@@ -423,7 +414,7 @@
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
         <p class="text-base-content font-medium">This import has not finished yet</p>
         <ng-container [ngTemplateOutlet]="rowsDoneBar" />
-        <p class="text-sm text-base-content/60 max-w-lg">
+        <p class="text-xs text-base-content/60 max-w-lg">
           It is taking longer than usual and continues in the background. You do not need to import the file again. The
           result appears here and in the import history.
         </p>
@@ -442,7 +433,7 @@
           </span>
         </div>
         <div>
-          <button type="button" class="btn btn-primary gap-2" (click)="backToHistory()">
+          <button type="button" class="btn btn-primary btn-sm gap-2" (click)="backToHistory()">
             <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
             Go to import history
           </button>
@@ -454,7 +445,7 @@
           <pc-icon name="check-circle" class="text-success" [size]="8"></pc-icon>
           <h2 class="text-xl font-bold text-base-content">Imported {{ r.inserted }} {{ config().noun }}</h2>
         </div>
-        <ul class="text-sm text-base-content/70 space-y-1">
+        <ul class="text-xs text-base-content/70 space-y-1">
           <li>{{ r.inserted }} imported</li>
           @if (r.merged > 0) {
           <li>{{ r.merged }} merged into existing people</li>
@@ -467,13 +458,13 @@
           }
         </ul>
         @if (showGeocodePacingNote()) {
-        <p class="text-sm text-base-content/60">
+        <p class="text-xs text-base-content/60">
           Imported addresses are located gradually in the background over the coming days, within your workspace's daily
           lookup budget — results appear on household pages as they complete.
         </p>
         }
         <div class="flex flex-wrap gap-2 mt-2">
-          <button type="button" class="btn btn-primary gap-2" (click)="viewImported()">
+          <button type="button" class="btn btn-primary btn-sm gap-2" (click)="viewImported()">
             <pc-icon [name]="config().icon" [size]="4"></pc-icon>
             View imported {{ config().noun }}
           </button>
@@ -494,7 +485,7 @@
           <span>{{ r.message }}</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary gap-2" (click)="runImport()">
+          <button type="button" class="btn btn-primary btn-sm gap-2" (click)="runImport()">
             <pc-icon name="arrow-path" [size]="4"></pc-icon>
             Try again
           </button>

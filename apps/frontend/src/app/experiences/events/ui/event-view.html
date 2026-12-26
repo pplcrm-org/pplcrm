@@ -18,87 +18,54 @@
   (prevRecord)="recordNav.goToPrev()"
   (nextRecord)="recordNav.goToNext()"
 >
+  <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
+    @if (event()) { @if (event().is_published) {
+    <pc-status-badge type="success">Published</pc-status-badge>
+    } @else {
+    <pc-status-badge type="warning">Draft</pc-status-badge>
+    } @if (eventPassed()) {
+    <pc-status-badge type="neutral">Past</pc-status-badge>
+    } @else {
+    <pc-status-badge type="info">Upcoming</pc-status-badge>
+    } }
+  </div>
+
   @if (event()) {
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left: Event Info Card -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <pc-profile-card iconName="calendar">
-        <h2 class="text-xl font-bold text-base-content text-center mb-1 leading-tight">{{ event().name }}</h2>
-        <div class="flex flex-wrap gap-2 mb-4 justify-center">
-          @if (event().is_published) {
-          <pc-status-badge type="success">Published</pc-status-badge>
-          } @else {
-          <pc-status-badge type="warning">Draft</pc-status-badge>
-          } @if (eventPassed()) {
-          <pc-status-badge type="neutral">Past</pc-status-badge>
-          } @else {
-          <pc-status-badge type="info">Upcoming</pc-status-badge>
-          }
-        </div>
+  <pc-record-columns [workFirst]="true">
+    <div pc-record-aside>
+      <pc-section title="Details">
+        <pc-detail-item label="Starts" [value]="event().start_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Ends" [value]="event().end_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Location" [value]="event().location_address"></pc-detail-item>
+        @if (event().contact_email) {
+        <pc-detail-item label="Contact email" [value]="event().contact_email" [copyable]="true"></pc-detail-item>
+        } @if (event().contact_phone) {
+        <pc-detail-item label="Contact phone" [value]="event().contact_phone" [copyable]="true"></pc-detail-item>
+        }
+      </pc-section>
 
-        <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
-          @if (event().description) {
-          <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">{{ event().description }}</div>
-          }
-
-          <pc-detail-row icon="map-pin" iconClass="text-error">
-            <span class="text-xs">
-              <strong>Location:</strong> {{ event().location_address || 'No Address Provided' }}
-            </span>
-          </pc-detail-row>
-
-          <pc-detail-row icon="calendar" iconClass="text-info">
-            <div class="text-xs flex flex-col">
-              <span> <strong>Start:</strong> {{ event().start_time | pcDateTime }} </span>
-              <span> <strong>End:</strong> {{ event().end_time | pcDateTime }} </span>
-            </div>
-          </pc-detail-row>
-
-          @if (event().contact_email || event().contact_phone) {
-          <div class="divider my-1"></div>
-          <div class="pc-eyebrow px-1">Organizer contact</div>
-          @if (event().contact_email) {
-          <pc-detail-row icon="envelope" iconClass="text-base-content/40">
-            <span class="text-xs">{{ event().contact_email }}</span>
-          </pc-detail-row>
-          } @if (event().contact_phone) {
-          <pc-detail-row icon="phone" iconClass="text-base-content/40">
-            <span class="text-xs">{{ event().contact_phone }}</span>
-          </pc-detail-row>
-          } } @if (ticketTypes().length > 0) {
-          <div class="divider my-1"></div>
-          <div class="pc-eyebrow px-1">Ticket types</div>
-          @for (ticket of ticketTypes(); track ticket.id) {
-          <div class="flex justify-between text-xs px-1">
-            <span class="font-semibold">{{ ticket.name }}</span>
-            <span class="text-base-content/60">
-              {{ formatPrice(ticket.price_cents) }} @if (ticket.capacity) { · {{ ticket.capacity }} max }
-            </span>
-          </div>
-          } }
-        </div>
-      </pc-profile-card>
-
-      @if (publicUrl()) {
-      <pc-card title="Public RSVP Link" icon="globe-americas">
-        <button pc-card-actions class="btn btn-xs btn-outline btn-primary" (click)="copyPublicUrl()">
-          <pc-icon name="document-duplicate" [size]="3"></pc-icon> Copy
-        </button>
-        <div class="flex gap-2">
-          <input
-            aria-label="Public page address"
-            type="text"
-            [value]="publicUrl()"
-            readonly
-            class="input input-bordered input-xs flex-1 font-mono text-2xs"
-          />
-          <a [href]="publicUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
-            <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
-          </a>
-        </div>
+      @if (event().description) {
+      <pc-section title="Description">
+        <p class="whitespace-pre-line text-xs text-base-content">{{ event().description }}</p>
+      </pc-section>
+      } @if (ticketTypes().length > 0) {
+      <pc-section title="Ticket types">
+        @for (ticket of ticketTypes(); track ticket.id) {
+        <pc-detail-item
+          [label]="ticket.name"
+          [value]="formatPrice(ticket.price_cents) + (ticket.capacity ? ' · ' + ticket.capacity + ' max' : '')"
+        ></pc-detail-item>
+        }
+      </pc-section>
+      } @if (publicUrl(); as url) {
+      <pc-public-link-panel
+        [url]="url"
+        label="Public RSVP link"
+        subtitle="Share this link so people can RSVP for the event."
+      >
         @if (!event().is_published) {
-        <div class="alert alert-warning py-2 text-xs flex gap-2 mt-1">
-          <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
+        <div class="alert mt-3 flex items-center gap-2 border border-warning/30 bg-warning/10 py-2 text-xs">
+          <pc-icon name="exclamation-circle" [size]="4" class="text-warning"></pc-icon>
           <span class="flex-1">This event is not published yet. Publish it to make the RSVP page live.</span>
           <button
             *pcCanWrite
@@ -111,294 +78,263 @@
           </button>
         </div>
         }
-      </pc-card>
+      </pc-public-link-panel>
       }
     </div>
 
-    <!-- Right: Stats + Tabs -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Stats -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <pc-stat-card
-          [title]="'Registered'"
-          [value]="activeCount()"
-          [description]="'Active registrations'"
-          [icon]="'user-group'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
+    <div class="pc-stat-strip grid-cols-3">
+      <pc-stat-card title="Registered" [value]="activeCount()" description="Active registrations"></pc-stat-card>
+      <pc-stat-card title="Attended" [value]="attendedCount()" description="Checked in"></pc-stat-card>
+      <pc-stat-card
+        title="Places left"
+        [value]="remainingCapacity()"
+        [description]="event().capacity == null ? 'No limit set' : 'of ' + event().capacity"
+      ></pc-stat-card>
+    </div>
 
-        <pc-stat-card
-          [title]="'Attended'"
-          [value]="attendedCount()"
-          [description]="'Checked in'"
-          [icon]="'check-circle'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-
-        <pc-stat-card
-          [title]="'Capacity left'"
-          [value]="remainingCapacity()"
-          [description]="'of ' + (event().capacity ?? 'unlimited') + ' total'"
-          [icon]="'adjustments-horizontal'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-      </div>
-
-      <!-- Tabs -->
-      <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="attendees" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4">
-            <!-- Add Registration -->
-            <pc-card *pcCanWrite title="Add registration" icon="user-plus">
-              @if (addingPerson()) {
-              <pc-new-person-inline
-                [typed]="personSearch()"
-                [saveLabel]="doorsOpen() ? 'Add and check in' : 'Add and register'"
-                (added)="registerNewPerson($event)"
-                (cancelled)="addingPerson.set(false)"
-              ></pc-new-person-inline>
-              }
-              <div
-                class="flex flex-col flex-wrap sm:flex-row gap-3 items-stretch sm:items-end"
-                [hidden]="addingPerson()"
-              >
-                <div class="relative flex-1 min-w-48 space-y-1">
-                  <label
-                    for="event-view-search-people"
-                    class="label text-xs font-semibold text-base-content/65 uppercase"
-                    >Search people</label
-                  >
-                  <div class="relative">
-                    <input
-                      id="event-view-search-people"
-                      type="text"
-                      class="input input-bordered input-sm w-full pl-9"
-                      placeholder="Search by name or email..."
-                      [value]="personSearch()"
-                      (input)="onPersonSearchInput($event)"
-                    />
-                    <div
-                      class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-base-content/40"
-                    >
-                      <pc-icon name="magnifying-glass" [size]="4"></pc-icon>
-                    </div>
-                  </div>
-                  @if (personSearchResults().length > 0) {
+    <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="attendees" [activeTab]="tabs.tab()">
+        <div class="flex flex-col gap-4">
+          <!-- Add Registration -->
+          <pc-section *pcCanWrite title="Add registration">
+            @if (addingPerson()) {
+            <pc-new-person-inline
+              [typed]="personSearch()"
+              [saveLabel]="doorsOpen() ? 'Add and check in' : 'Add and register'"
+              (added)="registerNewPerson($event)"
+              (cancelled)="addingPerson.set(false)"
+            ></pc-new-person-inline>
+            }
+            <div class="flex flex-col flex-wrap sm:flex-row gap-3 items-stretch sm:items-end" [hidden]="addingPerson()">
+              <div class="relative flex-1 min-w-48 space-y-1">
+                <label for="event-view-search-people" class="label text-xs font-semibold text-base-content/65"
+                  >Search people</label
+                >
+                <div class="relative">
+                  <input
+                    id="event-view-search-people"
+                    type="text"
+                    class="input input-bordered input-sm w-full pl-9"
+                    placeholder="Search by name or email..."
+                    [value]="personSearch()"
+                    (input)="onPersonSearchInput($event)"
+                  />
                   <div
-                    class="absolute z-10 w-full mt-0.5 bg-base-100 border border-base-300 rounded-md shadow-lg max-h-48 overflow-y-auto divide-y divide-base-200"
+                    class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-base-content/40"
                   >
-                    @for (p of personSearchResults(); track p.id) {
-                    <button
-                      type="button"
-                      (click)="selectPerson(p)"
-                      class="block w-full px-3 py-2 text-left hover:bg-base-200 cursor-pointer focus-visible:-outline-offset-2!"
-                    >
-                      <span class="block font-semibold text-sm">{{ p.first_name }} {{ p.last_name }}</span>
-                      <span class="block text-xs text-base-content/60">{{ p.email || 'No email' }}</span>
-                    </button>
-                    }
+                    <pc-icon name="magnifying-glass" [size]="4"></pc-icon>
                   </div>
+                </div>
+                @if (personSearchResults().length > 0) {
+                <div
+                  class="absolute z-10 w-full mt-0.5 bg-base-100 border border-base-300 rounded-md shadow-lg max-h-48 overflow-y-auto divide-y divide-line"
+                >
+                  @for (p of personSearchResults(); track p.id) {
+                  <button
+                    type="button"
+                    (click)="selectPerson(p)"
+                    class="block w-full px-3 py-2 text-left hover:bg-base-200 cursor-pointer focus-visible:-outline-offset-2!"
+                  >
+                    <span class="block font-semibold text-sm">{{ p.first_name }} {{ p.last_name }}</span>
+                    <span class="block text-xs text-base-content/60">{{ p.email || 'No email' }}</span>
+                  </button>
                   }
                 </div>
-
-                @if (ticketTypes().length > 0) {
-                <div class="space-y-1 w-40">
-                  <label for="event-view-ticket-type" class="label text-xs font-semibold text-base-content/65 uppercase"
-                    >Ticket type</label
-                  >
-                  <select
-                    id="event-view-ticket-type"
-                    class="select select-bordered select-sm w-full"
-                    [value]="selectedTicketTypeId() ?? ''"
-                    (change)="onTicketTypeChange($event)"
-                  >
-                    <option value="">No ticket</option>
-                    @for (t of ticketTypes(); track t.id) {
-                    <option [value]="t.id">{{ t.name }}</option>
-                    }
-                  </select>
-                </div>
-                }
-
-                <button
-                  type="button"
-                  class="btn btn-sm shrink-0"
-                  [class]="doorsOpen() ? 'btn-outline btn-primary' : 'btn-primary'"
-                  [disabled]="!selectedPersonId() || addingRegistration()"
-                  (click)="addRegistration()"
-                >
-                  @if (addingRegistration()) {
-                  <span class="loading loading-spinner loading-xs"></span>
-                  } @else {
-                  <pc-icon name="plus" [size]="4"></pc-icon>
-                  } Register
-                </button>
-                @if (doorsOpen()) {
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm shrink-0"
-                  [disabled]="!selectedPersonId() || addingRegistration()"
-                  (click)="addRegistration({ checkIn: true })"
-                >
-                  Register and check in
-                </button>
                 }
               </div>
-              @if (canAddPerson()) {
-              <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                @if (personSearchResults().length === 0) {
-                <span class="text-base-content/70">Nobody in your workspace matches.</span>
-                }
-                <button
-                  type="button"
-                  class="btn btn-outline btn-primary btn-xs h-auto min-w-0 max-w-full py-1"
-                  (click)="addingPerson.set(true)"
+
+              @if (ticketTypes().length > 0) {
+              <div class="space-y-1 w-40">
+                <label for="event-view-ticket-type" class="label text-xs font-semibold text-base-content/65"
+                  >Ticket type</label
                 >
-                  <pc-icon name="plus" [size]="3"></pc-icon>
-                  <span class="min-w-0 break-words">Add {{ personSearch().trim() }} as a new person</span>
-                </button>
+                <select
+                  id="event-view-ticket-type"
+                  class="select select-bordered select-sm w-full"
+                  [value]="selectedTicketTypeId() ?? ''"
+                  (change)="onTicketTypeChange($event)"
+                >
+                  <option value="">No ticket</option>
+                  @for (t of ticketTypes(); track t.id) {
+                  <option [value]="t.id">{{ t.name }}</option>
+                  }
+                </select>
               </div>
               }
-            </pc-card>
 
-            <!-- Attendees Table -->
-            <div class="flex flex-wrap justify-between items-center gap-2">
-              <h4 class="font-semibold text-sm text-base-content/70">Attendee list</h4>
-              @if (registrations().length > 0) {
-              <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
-                <span class="text-xs text-base-content/70 tabular-nums" role="status">
-                  @if (attendeeFilter().trim()) { {{ shownRegistrations().length }} of {{ registrations().length }}
-                  shown }
-                </span>
-                <label class="input input-bordered input-sm w-full sm:w-64">
-                  <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/70"></pc-icon>
-                  <input
-                    type="search"
-                    aria-label="Find an attendee"
-                    placeholder="Find an attendee"
-                    autocomplete="off"
-                    [value]="attendeeFilter()"
-                    (input)="onAttendeeFilter($event)"
-                  />
-                </label>
-                <button type="button" class="btn btn-sm btn-outline btn-primary gap-1" (click)="exportCsv()">
-                  <pc-icon name="arrow-down-tray" [size]="3"></pc-icon> Export CSV
-                </button>
-              </div>
+              <button
+                type="button"
+                class="btn btn-sm shrink-0"
+                [class]="doorsOpen() ? 'btn-outline btn-primary' : 'btn-primary'"
+                [disabled]="!selectedPersonId() || addingRegistration()"
+                (click)="addRegistration()"
+              >
+                @if (addingRegistration()) {
+                <span class="loading loading-spinner loading-xs"></span>
+                } @else {
+                <pc-icon name="plus" [size]="4"></pc-icon>
+                } Register
+              </button>
+              @if (doorsOpen()) {
+              <button
+                type="button"
+                class="btn btn-primary btn-sm shrink-0"
+                [disabled]="!selectedPersonId() || addingRegistration()"
+                (click)="addRegistration({ checkIn: true })"
+              >
+                Register and check in
+              </button>
               }
             </div>
-
-            @if (registrations().length === 0) {
-            <pc-empty-state
-              icon="user-group"
-              title="No registrations yet for this event"
-              [hint]="canWrite() ? 'Pick a person above and hit Register to start the attendee list.' : undefined"
-            />
-            } @else if (shownRegistrations().length === 0) {
-            <pc-empty-state
-              icon="magnifying-glass"
-              title="No attendee matches “{{ attendeeFilter().trim() }}”"
-              [hint]="canWrite() ? 'They may not have registered. Add them above.' : undefined"
-            >
-              @if (canWrite()) {
-              <button type="button" class="btn btn-primary btn-sm" (click)="lookUpInPeople()">Look in People</button>
+            @if (canAddPerson()) {
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              @if (personSearchResults().length === 0) {
+              <span class="text-base-content/70">Nobody in your workspace matches.</span>
               }
-            </pc-empty-state>
-            } @else {
-            <div class="overflow-x-auto rounded-lg border border-base-300 shadow-sm">
-              <table class="table pc-table w-full">
-                <thead>
-                  <tr class="bg-base-200 text-base-content/70">
-                    <th>Name</th>
-                    <th>Ticket</th>
-                    <th>Status</th>
-                    <th>Checked in</th>
-                    <th class="text-center">@if (canWrite()) { Actions }</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (reg of shownRegistrations(); track reg.id) {
-                  <tr class="hover:bg-base-200/50" [class.opacity-50]="reg.status === 'cancelled'">
-                    <td>
-                      <a [routerLink]="['/people', reg.person_id]" class="link link-primary font-bold">
-                        {{ reg.first_name }} {{ reg.last_name }}
-                      </a>
-                      <div class="text-2xs text-base-content/50 mt-0.5">{{ reg.email || 'No email' }}</div>
-                      @if (reg.notes) {
-                      <p class="mt-1 max-w-xs whitespace-pre-line break-words text-xs">{{ reg.notes }}</p>
-                      }
-                    </td>
-                    <td>
-                      @if (reg.ticket_type_name) {
-                      <span class="badge badge-ghost badge-sm">{{ reg.ticket_type_name }}</span>
-                      } @else {
-                      <span class="text-base-content/30">—</span>
-                      }
-                    </td>
-                    <td>
-                      <select
-                        attr.aria-label="Status of {{ reg.first_name }} {{ reg.last_name }}"
-                        class="select select-bordered select-xs font-medium"
-                        [disabled]="!canWrite()"
-                        [value]="reg.status"
-                        (change)="onStatusChange(reg, $event)"
-                        [class.select-success]="reg.status === 'attended'"
-                        [class.select-warning]="reg.status === 'registered'"
-                        [class.select-error]="reg.status === 'no_show'"
-                      >
-                        <option value="registered">Registered</option>
-                        <option value="attended">Attended</option>
-                        <option value="no_show">No show</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                    </td>
-                    <td class="font-mono text-2xs">
-                      {{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'time') : '—' }}
-                    </td>
-                    <td>
-                      <div class="flex items-center justify-center gap-1">
-                        @if (reg.status === 'registered' || reg.status === 'cancelled') {
-                        <button
-                          *pcCanWrite
-                          type="button"
-                          class="btn btn-outline btn-primary btn-xs whitespace-nowrap"
-                          attr.aria-label="Check in {{ reg.first_name }} {{ reg.last_name }}"
-                          (click)="checkIn(reg)"
-                        >
-                          Check in
-                        </button>
-                        }
-                        <button
-                          *pcCanWrite
-                          type="button"
-                          class="btn btn-ghost btn-xs text-error"
-                          title="Remove"
-                          attr.aria-label="Remove {{ reg.first_name }} {{ reg.last_name }}"
-                          (click)="deleteRegistration(reg)"
-                        >
-                          <pc-icon name="trash" [size]="4"></pc-icon>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  }
-                </tbody>
-              </table>
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-xs h-auto min-w-0 max-w-full py-1"
+                (click)="addingPerson.set(true)"
+              >
+                <pc-icon name="plus" [size]="3"></pc-icon>
+                <span class="min-w-0 break-words">Add {{ personSearch().trim() }} as a new person</span>
+              </button>
+            </div>
+            }
+          </pc-section>
+
+          <!-- Attendees Table -->
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h2 class="text-sm font-semibold text-base-content">Attendee list</h2>
+            @if (registrations().length > 0) {
+            <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+              <span class="text-xs text-base-content/70 tabular-nums" role="status">
+                @if (attendeeFilter().trim()) { {{ shownRegistrations().length }} of {{ registrations().length }} shown
+                }
+              </span>
+              <label class="input input-bordered input-sm w-full sm:w-64">
+                <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/70"></pc-icon>
+                <input
+                  type="search"
+                  aria-label="Find an attendee"
+                  placeholder="Find an attendee"
+                  autocomplete="off"
+                  [value]="attendeeFilter()"
+                  (input)="onAttendeeFilter($event)"
+                />
+              </label>
+              <button type="button" class="btn btn-sm btn-outline btn-primary gap-1" (click)="exportCsv()">
+                <pc-icon name="arrow-down-tray" [size]="3"></pc-icon> Export CSV
+              </button>
             </div>
             }
           </div>
-        </pc-tab-panel>
 
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'events'" [entityId]="event().id"></pc-record-activities>
+          @if (registrations().length === 0) {
+          <pc-empty-state
+            icon="user-group"
+            title="No registrations yet for this event"
+            [hint]="canWrite() ? 'Pick a person above and hit Register to start the attendee list.' : undefined"
+          />
+          } @else if (shownRegistrations().length === 0) {
+          <pc-empty-state
+            icon="magnifying-glass"
+            title="No attendee matches “{{ attendeeFilter().trim() }}”"
+            [hint]="canWrite() ? 'They may not have registered. Add them above.' : undefined"
+          >
+            @if (canWrite()) {
+            <button type="button" class="btn btn-primary btn-sm" (click)="lookUpInPeople()">Look in People</button>
+            }
+          </pc-empty-state>
+          } @else {
+          <div class="pc-table-shell overflow-x-auto">
+            <table class="table pc-table w-full">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Ticket</th>
+                  <th>Status</th>
+                  <th>Checked in</th>
+                  <th class="text-center">@if (canWrite()) { Actions }</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (reg of shownRegistrations(); track reg.id) {
+                <tr class="hover:bg-base-200/50" [class.opacity-50]="reg.status === 'cancelled'">
+                  <td>
+                    <a [routerLink]="['/people', reg.person_id]" class="link link-primary font-bold">
+                      {{ reg.first_name }} {{ reg.last_name }}
+                    </a>
+                    <div class="text-2xs text-base-content/50 mt-0.5">{{ reg.email || 'No email' }}</div>
+                    @if (reg.notes) {
+                    <p class="mt-1 max-w-xs whitespace-pre-line break-words text-xs">{{ reg.notes }}</p>
+                    }
+                  </td>
+                  <td>
+                    @if (reg.ticket_type_name) {
+                    <span class="badge badge-ghost badge-sm">{{ reg.ticket_type_name }}</span>
+                    } @else {
+                    <span class="text-base-content/30">—</span>
+                    }
+                  </td>
+                  <td>
+                    <select
+                      attr.aria-label="Status of {{ reg.first_name }} {{ reg.last_name }}"
+                      class="select select-bordered select-xs font-medium"
+                      [disabled]="!canWrite()"
+                      [value]="reg.status"
+                      (change)="onStatusChange(reg, $event)"
+                      [class.select-success]="reg.status === 'attended'"
+                      [class.select-warning]="reg.status === 'registered'"
+                      [class.select-error]="reg.status === 'no_show'"
+                    >
+                      <option value="registered">Registered</option>
+                      <option value="attended">Attended</option>
+                      <option value="no_show">No show</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </td>
+                  <td class="font-mono text-2xs">
+                    {{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'time') : '—' }}
+                  </td>
+                  <td>
+                    <div class="flex items-center justify-center gap-1">
+                      @if (reg.status === 'registered' || reg.status === 'cancelled') {
+                      <button
+                        *pcCanWrite
+                        type="button"
+                        class="btn btn-outline btn-primary btn-xs whitespace-nowrap"
+                        attr.aria-label="Check in {{ reg.first_name }} {{ reg.last_name }}"
+                        (click)="checkIn(reg)"
+                      >
+                        Check in
+                      </button>
+                      }
+                      <button
+                        *pcCanWrite
+                        type="button"
+                        class="btn btn-ghost btn-xs text-error"
+                        title="Remove"
+                        attr.aria-label="Remove {{ reg.first_name }} {{ reg.last_name }}"
+                        (click)="deleteRegistration(reg)"
+                      >
+                        <pc-icon name="trash" [size]="4"></pc-icon>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                }
+              </tbody>
+            </table>
           </div>
-        </pc-tab-panel>
-      </pc-tabs>
-    </div>
-  </div>
+          }
+        </div>
+      </pc-tab-panel>
+
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'events'" [entityId]="event().id"></pc-record-activities>
+      </pc-tab-panel>
+    </pc-tabs>
+  </pc-record-columns>
   }
 </pc-detail-layout>

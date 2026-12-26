@@ -3,11 +3,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { buildDeleteConfirmMessage, deletionRefusal } from '@experiences/lists/services/list-consumers';
 import { ListsType, hasUnfinishedRule } from '../../../../../../../libs/common/src';
-import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
-import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
@@ -21,6 +20,8 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 /** Refresh status: every 1.5 s for the first minute, then every 10 s. */
 const QUICK_POLL_MS = 1500;
@@ -33,10 +34,11 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-list-view',
   imports: [
+    StatusBadge,
+    DetailHeader,
     EmptyState,
     LoadingBlock,
     CanWriteDirective,
-    FormActions,
     Icon,
     RouterLink,
     RecordActivities,
@@ -52,7 +54,6 @@ export class ListView implements OnDestroy {
   readonly id = input.required<string>();
 
   private readonly alerts = inject(AlertService);
-  private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly lists = inject(ListsService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -66,11 +67,18 @@ export class ListView implements OnDestroy {
   protected stats = signal<any>(null);
   // Active tab state
   /** The open tab, kept in the address. */
-  protected readonly tabs = injectTabInAddress(['members', 'newsletters']);
+  protected readonly tabs = injectTabInAddress(['members', 'newsletters', 'activity']);
 
   protected readonly listTabs = computed<PcTabOption[]>(() => [
     { id: 'members', label: 'Members', badge: this.memberCount() },
     { id: 'newsletters', label: 'Newsletters', badge: this.stats()?.newsletters?.length || 0 },
+    // Activity is the record's history — last tab in every view.
+    { id: 'activity', label: 'Activity' },
+  ]);
+
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
+    { label: 'Lists', route: '/lists' },
+    { label: this.listData()?.name || 'List' },
   ]);
 
   private readonly history = viewChild(RecordActivities);
@@ -105,13 +113,6 @@ export class ListView implements OnDestroy {
         this.stats.set(null);
         if (currentId) void this.loadListDetails();
       });
-    });
-
-    // This page doesn't use pc-detail-layout, so it publishes its own trail: the strip
-    // has to name the list, not just say "Lists". Runs after NavigationEnd, so it wins
-    // over the route-driven default.
-    effect(() => {
-      this.breadcrumbs.setCrumbs([{ label: 'Lists', route: '/lists' }, { label: this.listData()?.name || 'List' }]);
     });
   }
 
@@ -263,7 +264,7 @@ export class ListView implements OnDestroy {
     if (!value) return '—';
     const date = value instanceof Date ? value : new Date(value);
     if (isNaN(date.getTime())) return '—';
-    return this.dates.formatDateTime(date);
+    return this.dates.formatDateTime(date, 'compact');
   }
 
   protected formatPercent(value: number | null | undefined): string {

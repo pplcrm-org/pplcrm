@@ -14,6 +14,8 @@ import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { localDateKey } from '@experiences/tasks/services/task-due-date';
+import { continueSentence } from '../activity-sentence';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** On these rows `metadata.name` is the tag, not the person. */
 const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
@@ -29,7 +31,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', 
 
 @Component({
   selector: 'pc-activity-feed',
-  imports: [EmptyState, RouterLink, Icon, GridHeaderComponent, PcDateTimePipe],
+  imports: [LoadingBlock, EmptyState, RouterLink, Icon, GridHeaderComponent, PcDateTimePipe],
   templateUrl: './activity-feed.html',
   styles: [
     `
@@ -106,9 +108,6 @@ export class ActivityFeed implements OnInit {
 
   protected readonly isLoading = computed(() => this.activitiesResource.isLoading());
   protected readonly loadFailed = computed(() => !this.isLoading() && this.activitiesResource.error() !== undefined);
-
-  /** Placeholder cards for the first-load skeleton (mirrors pc-table's default of 5). */
-  protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
 
   constructor() {
     effect(() => {
@@ -246,50 +245,10 @@ export class ActivityFeed implements OnInit {
     return null;
   }
 
-  // Short kind chip label paired with getActivityClass() colour.
-  protected getKindLabel(activity: string): string {
-    switch (activity) {
-      case 'create':
-        return 'Created';
-      case 'update':
-        return 'Updated';
-      case 'delete':
-        return 'Deleted';
-      case 'merge':
-        return 'Merged';
-      case 'import':
-        return 'Imported';
-      case 'export':
-        return 'Exported';
-      case 'assign':
-        return 'Assigned';
-      case 'unassign':
-        return 'Unassigned';
-      case 'close':
-        return 'Closed';
-      case 'reopen':
-        return 'Reopened';
-      case 'send':
-        return 'Sent';
-      case 'submission':
-      case 'signup':
-        return 'Submitted';
-      default:
-        return activity.charAt(0).toUpperCase() + activity.slice(1);
-    }
-  }
-
   /** The log stores the form's creator on a public submission, but a visitor sent it. */
   protected actorName(act: any): string {
     if (act.metadata?.actor === 'anonymous_visitor') return 'A visitor';
     return `${act.first_name ?? ''} ${act.last_name ?? ''}`.trim();
-  }
-
-  protected getUserInitials(act: any): string {
-    if (act.metadata?.actor === 'anonymous_visitor') return 'V';
-    const fn = act.first_name || '';
-    const ln = act.last_name || '';
-    return `${fn.charAt(0)}${ln.charAt(0)}`.toUpperCase() || '?';
   }
 
   protected getActivityIcon(activity: string): PcIconNameType {
@@ -316,33 +275,6 @@ export class ActivityFeed implements OnInit {
         return 'arrow-path';
       default:
         return 'information-circle';
-    }
-  }
-
-  protected getActivityClass(activity: string): string {
-    switch (activity) {
-      case 'create':
-        return 'border-success text-success';
-      case 'update':
-        return 'border-info text-info';
-      case 'delete':
-        return 'border-error text-error';
-      case 'merge':
-        return 'border-warning text-warning';
-      case 'import':
-        return 'border-secondary text-secondary';
-      case 'export':
-        return 'border-primary text-primary';
-      case 'assign':
-        return 'border-accent text-accent';
-      case 'unassign':
-        return 'border-base-content/40 text-base-content/60';
-      case 'close':
-        return 'border-success text-success';
-      case 'reopen':
-        return 'border-warning text-warning';
-      default:
-        return 'border-base-content/40 text-base-content/60';
     }
   }
 
@@ -446,6 +378,8 @@ export class ActivityFeed implements OnInit {
         return ' updated ';
       }
       default:
+        // Some activities are stored as a written sentence, others as one word.
+        if (act.activity.includes(' ')) return ` ${continueSentence(act.activity)} for `;
         return ` performed ${act.activity} on `;
     }
   }
@@ -469,6 +403,8 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') typePrefix = 'shift ';
     else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'shift sign-up ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
+    else if (entLower === 'turf' || entLower === 'turfs') typePrefix = 'turf ';
+    else if (entLower === 'workflow' || entLower === 'workflows') typePrefix = 'automation ';
 
     const storedId = act.entity_id || meta.id;
     const id = UUID.test(String(storedId ?? '')) ? null : storedId;
@@ -522,7 +458,8 @@ export class ActivityFeed implements OnInit {
     const connection = connectionText(meta);
     if (connection) return ` to ${connection}`;
     if (act.activity === 'assign') {
-      const assignee = meta['assigned_to_name'] ?? meta['person_name'] ?? 'someone';
+      const assignee =
+        meta['assigned_to_name'] ?? meta['person_name'] ?? (meta['volunteer_person_id'] ? 'a volunteer' : 'someone');
       return ` to ${assignee}`;
     }
     if (act.activity === 'update' && meta.changes) {
@@ -572,6 +509,9 @@ export class ActivityFeed implements OnInit {
       case 'volunteer_shift':
         // A shift has no page of its own, and `id` here is the shift: link only when the row names its event.
         return metadata.event_id ? { path: `/shifts/${metadata.event_id}`, label: undefined } : null;
+      case 'turf':
+      case 'turfs':
+        return { path: `/canvassing/${id}`, label: undefined };
       case 'newsletter':
       case 'newsletters':
         return { path: `/newsletters/${id}`, label: undefined };

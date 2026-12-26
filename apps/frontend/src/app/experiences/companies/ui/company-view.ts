@@ -28,7 +28,6 @@ import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Tabs as PcTabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -40,6 +39,8 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -47,6 +48,8 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    Section,
+    RecordColumns,
     PcDatePipe,
     ReadOnlyDirective,
     CanWriteDirective,
@@ -56,7 +59,6 @@ const QUIET = { skipErrorHandler: true };
     LogInteraction,
     LogInteractionWindow,
     DetailLayout,
-    PcCard,
     PcTabs,
     TabPanel,
     DetailItem,
@@ -245,15 +247,7 @@ export class CompanyView {
       this.alertSvc.showSuccess('Company deleted');
       await this.router.navigate(['/companies']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete company';
+      const message = getUserErrorMessage(err, 'Unable to delete company');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -276,8 +270,4 @@ export class CompanyView {
     if (!id) return '?';
     return this.usersById().get(String(id))?.first_name ?? '?';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

@@ -47,10 +47,10 @@ export function toPersonTask(row: Record<string, unknown>): PersonTask {
         hint="A task you create on this page or from one of their emails is listed here."
       />
     } @else {
-      <ul class="pc-panel divide-y divide-base-200">
+      <ul class="pc-panel divide-y divide-line">
         @for (task of tasks(); track task.id) {
           @let done = task.status === 'done';
-          <li class="hover:bg-base-300/40 flex items-center gap-3 px-4 py-3 text-xs">
+          <li class="hover:bg-base-200/70 flex items-center gap-3 px-4 py-3 text-xs">
             <span
               *pcReadOnly
               class="flex h-6 w-6 shrink-0 items-center justify-center"
