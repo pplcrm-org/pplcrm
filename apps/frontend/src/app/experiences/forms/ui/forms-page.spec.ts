@@ -172,6 +172,61 @@ describe('FormsPageComponent — field reorder', () => {
     expect(Object.keys((component as any).pendingPatch)).toHaveLength(0);
   });
 
+  describe('deleting a draft', () => {
+    const confirm = () => TestBed.inject(ConfirmDialogService).confirm as ReturnType<typeof vi.fn>;
+    const alerts = () => TestBed.inject(AlertService) as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+    beforeEach(() => {
+      mockFormsSvc.deleteDraft = vi.fn().mockResolvedValue(true);
+      seed([field('email', { required: true })]);
+    });
+
+    it('deletes the open draft after a yes, and only then takes it off the page', async () => {
+      confirm().mockResolvedValue(true);
+      await (component as any).deleteDraft();
+      expect(mockFormsSvc.deleteDraft.mock.calls).toEqual([['form-1']]);
+      expect((component as any).forms()).toEqual([]);
+      expect(alerts()['showSuccess']).toHaveBeenCalledWith('Deleted “June signup”.');
+    });
+
+    it('keeps it when the user says no, and when the server refuses', async () => {
+      confirm().mockResolvedValueOnce(false).mockResolvedValue(true);
+      await (component as any).deleteDraft();
+      expect(mockFormsSvc.deleteDraft).not.toHaveBeenCalled();
+
+      mockFormsSvc.deleteDraft.mockRejectedValue(new Error('A response has just arrived.'));
+      await (component as any).deleteDraft();
+      expect(alerts()['showError']).toHaveBeenCalledWith('A response has just arrived.');
+      expect(alerts()['showSuccess']).not.toHaveBeenCalled();
+      expect((component as any).forms()).toHaveLength(1);
+    });
+
+    it.each([
+      ['has a response', { submission_count: 1 }],
+      ['is published', { status: 'published' }],
+    ])('does not even ask for a form that %s', async (_name, change) => {
+      confirm().mockResolvedValue(true);
+      (component as any).forms.update((forms: FormDetail[]) => forms.map((form) => ({ ...form, ...change })));
+      await (component as any).deleteDraft();
+      expect(confirm()).not.toHaveBeenCalled();
+      expect(mockFormsSvc.deleteDraft).not.toHaveBeenCalled();
+    });
+  });
+
+  it('creates one form on a double click, and keeps the typed name when the server refuses it', async () => {
+    mockFormsSvc.createForm = vi.fn().mockRejectedValue(new Error('This name is in use.'));
+    (component as any).newFormName.set('June signup');
+    await Promise.all([(component as any).createForm(), (component as any).createForm()]);
+
+    expect(mockFormsSvc.createForm).toHaveBeenCalledTimes(1);
+    expect((component as any).newFormError()).toBe('This name is in use.');
+    expect((component as any).newFormName()).toBe('June signup');
+
+    // The page can be used again after the refusal.
+    await (component as any).createForm();
+    expect(mockFormsSvc.createForm).toHaveBeenCalledTimes(2);
+  });
+
   describe('shown again from the cache', () => {
     const email = field('email', { required: true });
     const other = { ...formDetail([email]), id: 'form-2', name: 'Other form' };

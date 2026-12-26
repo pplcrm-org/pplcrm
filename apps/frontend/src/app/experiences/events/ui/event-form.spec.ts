@@ -130,6 +130,27 @@ describe('EventFormComponent', () => {
     expect(component['ticketTypes']()).toEqual([{ id: 't1', name: 'General', price_cents: 1500 }]);
   });
 
+  describe('the ticket types of a stored event', () => {
+    const shown = async (): Promise<string> => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload });
+      await createComponent('e-1');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('control: says that an event without ticket types is free', async () => {
+      expect(await shown()).toContain('No ticket types defined');
+    });
+
+    // KNOWN DEFECT TR-A8-1: when the ticket types cannot be read, the form says that the event has none
+    // and is free (event-form.ts, loadTicketTypes only writes the failure to the console).
+    it.fails('does not say that an event is free when its ticket types could not be read', async () => {
+      mockEventsSvc.getTicketTypes.mockRejectedValue(new Error('Could not reach the server'));
+      expect(await shown()).not.toContain('No ticket types defined');
+    });
+  });
+
   it('should not save when the form is invalid', async () => {
     await createComponent();
     await fixture.whenStable();
@@ -184,6 +205,20 @@ describe('EventFormComponent', () => {
     expect(mockEventsFrontendSvc.triggerRefresh).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/pages', 'new-event-id']);
+  });
+
+  it('creates one event on a double click, and keeps what was typed when the server refuses it', async () => {
+    mockEventsFrontendSvc.add.mockRejectedValue(new Error('The plan allows no more events.'));
+    await createComponent();
+    await fixture.whenStable();
+    component['payload'].set(validPayload);
+
+    await Promise.all([component['save'](), component['save']()]);
+
+    expect(mockEventsFrontendSvc.add).toHaveBeenCalledTimes(1);
+    expect(component['payload']()).toEqual(validPayload);
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
   });
 
   it('should update an existing event and navigate back to it on success', async () => {
@@ -575,6 +610,19 @@ describe('EventFormComponent', () => {
       expect(mockEventsFrontendSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event deleted');
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/events']);
+    });
+
+    it('keeps the event and its registrations when the user says no', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+      mockConfirmDialogSvc.confirm.mockResolvedValue(false);
+      await createComponent('e-1');
+      await fixture.whenStable();
+
+      await component['deleteEvent']();
+
+      expect(mockConfirmDialogSvc.confirm).toHaveBeenCalledTimes(1);
+      expect(mockEventsFrontendSvc.delete).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
 

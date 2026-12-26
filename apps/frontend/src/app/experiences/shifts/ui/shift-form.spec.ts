@@ -195,6 +195,52 @@ describe('ShiftFormComponent', () => {
     });
   });
 
+  it('deletes nothing when the user says no, and keeps the page when the server refuses', async () => {
+    mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload });
+    mockConfirmDialogSvc.confirm.mockResolvedValueOnce(false);
+    await createComponent('v-1');
+    await fixture.whenStable();
+
+    await component['deleteEvent']();
+    expect(mockConfirmDialogSvc.confirm).toHaveBeenCalledTimes(1);
+    expect(mockShiftsSvc.delete).not.toHaveBeenCalled();
+
+    mockShiftsSvc.delete.mockRejectedValue(new Error('This shift has already started.'));
+    await component['deleteEvent']();
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('This shift has already started.');
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('creates one shift on a double click, and keeps what was typed when the server refuses it', async () => {
+    mockShiftsSvc.add.mockRejectedValueOnce(new Error('pplCRM did not answer.')).mockResolvedValue({ id: 'v-9' });
+    await createComponent();
+    await fixture.whenStable();
+    component['payload'].set(validPayload);
+
+    expect(await Promise.all([component['save'](), component['save']()])).toEqual([false, false]);
+    expect(mockShiftsSvc.add).toHaveBeenCalledTimes(1);
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('pplCRM did not answer.');
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(component['payload']()).toEqual(validPayload);
+
+    expect(await component['save']()).toBe(true);
+    expect(mockShiftsSvc.add).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not turn a typed capacity of 0 into an unlimited shift', async () => {
+    mockShiftsSvc.add.mockResolvedValue({ id: 'v-9' });
+    await createComponent();
+    await fixture.whenStable();
+    component['payload'].set({ ...validPayload, capacity: 0 });
+    expect(await component['save']()).toBe(false);
+    expect(mockShiftsSvc.add).not.toHaveBeenCalled();
+
+    component['payload'].set({ ...validPayload, capacity: 1 });
+    expect(await component['save']()).toBe(true);
+    expect(mockShiftsSvc.add.mock.calls[0]?.[0].capacity).toBe(1);
+  });
+
   // F2:OPS-15, the same fault on the page for shifts
   it('asks nothing about edits of an event that was just deleted', async () => {
     mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload, fields: ['email', 'notes'] });
