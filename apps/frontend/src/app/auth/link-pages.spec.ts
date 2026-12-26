@@ -16,18 +16,22 @@ import { VerifyEmailPage } from './verify-email-page/verify-email-page';
  * so the page offers to try again; only a refusal by the server may call the link invalid.
  */
 const open = vi.fn();
-const PAGES: [string, Type<unknown>][] = [
-  ['verify email', VerifyEmailPage],
-  ['confirm subscription', ConfirmSubscriptionPage],
-  ['cancel workspace deletion', CancelDeletionPage],
+const PAGES: [string, Type<unknown>, unknown, string][] = [
+  ['verify email', VerifyEmailPage, { code: 'link-code' }, 'Email verified'],
+  ['confirm subscription', ConfirmSubscriptionPage, 'link-token', 'Subscription confirmed'],
+  ['cancel workspace deletion', CancelDeletionPage, { tenantId: '12', token: 'link-token' }, 'Deletion cancelled'],
 ];
+const PARAMS = { code: 'link-code', token: 'link-token', tid: '12' };
 const refusal = (code: string, message: string) => Object.assign(new TRPCClientError(message), { data: { code } });
 
-async function show(page: Type<unknown>) {
+async function show(page: Type<unknown>, params: Record<string, string> = PARAMS) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'link-code' } } } },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { queryParamMap: { get: (name: string) => params[name] ?? null } } },
+      },
       { provide: ConfirmSubscriptionService, useValue: { confirmSubscription: open } },
       {
         provide: AuthService,
@@ -59,7 +63,7 @@ async function show(page: Type<unknown>) {
 const retryButton = (host: HTMLElement) =>
   [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Try again'));
 
-describe.each(PAGES)('%s page', (_name, page) => {
+describe.each(PAGES)('%s page', (_name, page, sent, done) => {
   afterEach(() => open.mockReset());
 
   it.each([
@@ -77,10 +81,26 @@ describe.each(PAGES)('%s page', (_name, page) => {
     expect(retryButton(host)).toBeUndefined();
   });
 
+  it('sends what the link holds, once, and says that it worked', async () => {
+    open.mockResolvedValue({ success: true });
+    const { text } = await show(page);
+    expect(open.mock.calls).toEqual([[sent]]);
+    expect(text).toContain(done);
+  });
+
   it('shows why the server refused the link, and no button to try again', async () => {
     open.mockRejectedValue(refusal('BAD_REQUEST', 'This link is invalid or has expired.'));
     const { host, text } = await show(page);
     expect(text).toContain('This link is invalid or has expired.');
     expect(retryButton(host)).toBeUndefined();
   });
+});
+
+it.each([
+  ['verify email', VerifyEmailPage],
+  ['confirm subscription', ConfirmSubscriptionPage],
+])('the %s page asks for the full link when the code is missing, and sends nothing', async (_name, page) => {
+  const { text } = await show(page, {});
+  expect(open).not.toHaveBeenCalled();
+  expect(text).toContain('This link is incomplete.');
 });

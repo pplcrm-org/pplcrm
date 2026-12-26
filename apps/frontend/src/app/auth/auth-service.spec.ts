@@ -187,6 +187,70 @@ describe('AuthService', () => {
     });
   });
 
+  describe.each([
+    ['a second factor', (): Promise<unknown> => service.verify2FA({ email: 'a@b.com', code: '123456' })],
+    ['a passkey', (): Promise<unknown> => service.signInWithPasskey()],
+  ])('signing in with %s', (_way, signIn) => {
+    beforeEach(() => {
+      mockApi.auth.verify2FA.mutate.mockResolvedValue({ auth_token: 'a1' });
+      mockApi.auth.passkeyAuthenticationOptions.query.mockResolvedValue({ options: {}, nonce: 'nonce-1' });
+      vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred-1' } as any);
+      mockApi.auth.verifyPasskeyAuthentication.mutate.mockResolvedValue({ auth_token: 'a1' });
+    });
+
+    it.each([
+      [{ tenant_deletion_scheduled_at: '2030-01-01' }, '/cancel-deletion'],
+      [{ tenant_paused_at: '2030-01-01' }, '/resume-account'],
+    ])('for a workspace with %o goes to %s', async (state, address) => {
+      mockApi.auth.currentUser.query.mockResolvedValue({ ...mockUser, ...state });
+      await signIn();
+      expect(mockRouter.navigate.mock.calls).toEqual([[[address]]]);
+    });
+
+    it('leaves the choice of page to the sign-in page for an active workspace', async () => {
+      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+      await signIn();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('signUp', () => {
+    const input = { email: 'new@example.com', password: 'secret-word' } as any;
+
+    it('starts no session for a workspace that waits for approval', async () => {
+      mockApi.auth.signUp.mutate.mockResolvedValue({ approval_pending: true });
+
+      await expect(service.signUp(input)).resolves.toEqual({ user: null, approvalPending: true });
+
+      expect(mockTokenService.set).not.toHaveBeenCalled();
+      expect(mockApi.auth.currentUser.query).not.toHaveBeenCalled();
+    });
+
+    it('signs in to a workspace that needs no approval', async () => {
+      mockApi.auth.signUp.mutate.mockResolvedValue({ auth_token: 'a1' });
+      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+
+      await expect(service.signUp(input)).resolves.toEqual({ user: mockUser, approvalPending: false });
+
+      expect(mockTokenService.set).toHaveBeenCalledWith({ auth_token: 'a1' });
+    });
+  });
+
+  it('drops the saved list filters of the previous account when somebody else signs in on this browser', async () => {
+    const saved = (): unknown => JSON.parse(localStorage.getItem('pcdg:/people') ?? 'null');
+    localStorage.setItem('pc-storage-owner', mockUser.id);
+    localStorage.setItem('pcdg:/people', JSON.stringify({ pageSize: 50, filters: { last_name: 'Doe' } }));
+    mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+    await service.getCurrentUser();
+    expect(saved()).toEqual({ pageSize: 50, filters: { last_name: 'Doe' } });
+
+    mockApi.auth.currentUser.query.mockResolvedValue({ ...mockUser, id: '2' });
+    await service.getCurrentUser();
+
+    expect(saved()).toEqual({ pageSize: 50, filters: {} });
+    localStorage.clear();
+  });
+
   describe('verify2FA / updateTokensAndGetCurrentUser', () => {
     it('stores the returned token and resolves the current user', async () => {
       mockApi.auth.verify2FA.mutate.mockResolvedValue({ auth_token: 'a1', refresh_token: 'r1' });
@@ -473,6 +537,26 @@ describe('AuthService', () => {
     });
   });
 
+  // Every "Viewers may not change this" on the pages reads canWrite. The bare instances above have no canWrite.
+  it.each([
+    [null, false],
+    [{ ...mockUser, role: 'viewer' }, false],
+    [{ ...mockUser, role: 'user' }, true],
+    [{ ...mockUser, role: 'admin' }, true],
+    [{ ...mockUser, role: 'owner' }, true],
+  ])('canWrite for %o is %s', (user, allowed) => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ErrorService, useValue: {} },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+      ],
+    });
+    const realService = TestBed.inject(AuthService);
+    (realService as any).user.set(user);
+
+    expect(realService.canWrite()).toBe(allowed);
+  });
+
   describe('discardSession', () => {
     it('drops local session state and navigates without asking the server', () => {
       (service as any).user.set(mockUser);
@@ -516,26 +600,32 @@ describe('AuthService', () => {
       expect(service.getUser()).toBeNull();
     });
 
-    it('sign-in waits for the start-up retry of an unfinished sign-out', async () => {
+    it.each([
+      ['sign-in', (): Promise<unknown> => service.signIn({ email: 'b@b.com', password: 'pw' })],
+      ['sign-up', (): Promise<unknown> => service.signUp({ email: 'b@b.com', password: 'pw' } as any)],
+      ['a passkey sign-in', (): Promise<unknown> => service.signInWithPasskey()],
+    ])('%s waits for the start-up retry of an unfinished sign-out', async (_way, start) => {
       mockTokenService.markSignOutPending();
       let finishRefresh: (token: string | null) => void = () => undefined;
       vi.mocked(silentRefresh).mockReturnValue(new Promise((resolve) => (finishRefresh = resolve)));
       mockApi.auth.signOut.mutate.mockResolvedValue({ success: true });
-      mockApi.auth.signIn.mutate.mockResolvedValue({ auth_token: 'b1' });
+      const request = vi.fn().mockResolvedValue({ auth_token: 'b1' });
+      mockApi.auth.signIn.mutate = mockApi.auth.signUp.mutate = request;
+      mockApi.auth.verifyPasskeyAuthentication.mutate = request;
+      mockApi.auth.passkeyAuthenticationOptions.query.mockResolvedValue({ options: {}, nonce: 'nonce-1' });
+      vi.mocked(startAuthentication).mockResolvedValue({ id: 'cred-1' } as any);
       mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
 
       await service.init();
-      const signingIn = service.signIn({ email: 'b@b.com', password: 'pw' });
-      await Promise.resolve();
-      expect(mockApi.auth.signIn.mutate).not.toHaveBeenCalled();
+      const signingIn = start();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(request).not.toHaveBeenCalled();
 
       finishRefresh('old-account-token');
       await signingIn;
 
       expect(service.getUser()).toEqual(mockUser);
-      expect(mockTokenService.clearAll.mock.invocationCallOrder[0]).toBeLessThan(
-        mockApi.auth.signIn.mutate.mock.invocationCallOrder[0],
-      );
+      expect(mockTokenService.clearAll.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
     });
   });
 

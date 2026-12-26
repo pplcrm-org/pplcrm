@@ -65,6 +65,14 @@ describe('NewPasswordPage', () => {
     expect(component['error']()).toBe(false);
   });
 
+  it('offers a new link instead of the form when the link has no code', async () => {
+    mockRoute.snapshot.queryParamMap.get.mockReturnValue(null);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('input')).toBeNull();
+    expect(page.textContent).toContain('Request a new link');
+  });
+
   it('says at the field what is missing, moves the cursor there and sends nothing', async () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();

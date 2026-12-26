@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { type Route, Router, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuthService } from './auth/auth-service';
+import { roleGuard } from './auth/role-guard';
 import { dashboardRoutes } from './dashboard.routes';
+import { unsavedChangesGuard } from './services/unsaved-changes-guard';
 
 /**
  * These assert the URL SHAPE the app hands the user — that every page has an address
@@ -80,4 +82,38 @@ describe('dashboardRoutes — URLs', () => {
   it('serves a list at /lists/:id, which is where opening a list now goes', async () => {
     expect(await go('/lists/186')).toBe('/lists/186');
   });
+});
+
+describe('dashboardRoutes — guards', () => {
+  /** Every route with its full address. */
+  const all = (routes: Route[], parent = ''): { address: string; route: Route }[] =>
+    routes.flatMap((route) => {
+      const address = [parent, route.path].filter(Boolean).join('/');
+      return [{ address, route }, ...all(route.children ?? [], address)];
+    });
+
+  it('opens these parts of the app to admins only', () => {
+    const adminOnly = all(dashboardRoutes).filter(({ route }) => route.canActivate?.includes(roleGuard));
+    expect(adminOnly.map(({ address }) => address).sort()).toEqual([
+      'activity',
+      'go-live',
+      'users',
+      'volunteer-access',
+      'workspace',
+    ]);
+  });
+
+  it('asks before leaving every page that can hold text that was not saved', async () => {
+    const holdsText: string[] = [];
+    const leavesSilently: string[] = [];
+    for (const { address, route } of all(dashboardRoutes)) {
+      const page = (await route.loadComponent?.()) as { prototype: object } | undefined;
+      if (!page || !('canDeactivate' in page.prototype)) continue;
+      holdsText.push(address);
+      if (!route.canDeactivate?.includes(unsavedChangesGuard)) leavesSilently.push(address);
+    }
+    expect(leavesSilently).toEqual([]);
+    expect(holdsText.length).toBeGreaterThan(25);
+    // Loads every page of the app.
+  }, 60_000);
 });
