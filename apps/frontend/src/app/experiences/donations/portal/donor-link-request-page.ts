@@ -1,5 +1,5 @@
 import { Icon } from '@icons/icon';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 
 import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from './donor-portal-api';
 
@@ -11,7 +11,6 @@ import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from '.
 @Component({
   selector: 'pc-donor-link-request-page',
   imports: [Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
       @if (sent()) {

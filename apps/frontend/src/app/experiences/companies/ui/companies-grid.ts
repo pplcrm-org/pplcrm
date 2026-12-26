@@ -34,7 +34,7 @@ import { CompaniesService } from '../services/companies-service';
         [disableImport]="false"
         [filterFields]="filterFields"
         [showQueryBuilder]="false"
-        [addRoute]="'add'"
+        addRoute="add"
         [totalSentence]="totalSentence()"
         (importCSV)="openImportWizard()"
         (reloading)="reloadTotals()"

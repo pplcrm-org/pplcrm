@@ -1,4 +1,4 @@
-import { DOCUMENT, DestroyRef, Injectable, inject } from '@angular/core';
+import { DOCUMENT, DestroyRef, Service, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
@@ -30,7 +30,7 @@ interface SeoInput {
  * data; components with dynamic content (e.g. a docs article) can call
  * {@link applyRoute} themselves.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class SeoService {
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
@@ -99,7 +99,7 @@ export class SeoService {
  * their component (the strategy runs first, the component's effect runs during
  * render), so the most specific value wins.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class SeoTitleStrategy extends TitleStrategy {
   private readonly seo = inject(SeoService);
 

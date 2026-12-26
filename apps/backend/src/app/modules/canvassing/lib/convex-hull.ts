@@ -9,7 +9,7 @@ export const MIN_HULL_POINTS = 3;
  */
 export function convexHull(points: LatLng[]): LatLng[] {
   if (points.length < MIN_HULL_POINTS) return points;
-  const pts = [...points].sort((a, b) => a.lng - b.lng || a.lat - b.lat);
+  const pts = points.toSorted((a, b) => a.lng - b.lng || a.lat - b.lat);
   const cross = (o: LatLng, a: LatLng, b: LatLng): number =>
     (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
 
@@ -18,11 +18,11 @@ export function convexHull(points: LatLng[]): LatLng[] {
     const acc: LatLng[] = [];
     for (const p of seq) {
       let a = acc[acc.length - 2];
-      let b = acc[acc.length - 1];
+      let b = acc.at(-1);
       while (a && b && cross(a, b, p) <= 0) {
         acc.pop();
         a = acc[acc.length - 2];
-        b = acc[acc.length - 1];
+        b = acc.at(-1);
       }
       acc.push(p);
     }
@@ -30,5 +30,5 @@ export function convexHull(points: LatLng[]): LatLng[] {
     return acc;
   };
 
-  return half(pts).concat(half([...pts].reverse()));
+  return half(pts).concat(half(pts.toReversed()));
 }

@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  type OnInit,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, DestroyRef, type OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -36,7 +26,6 @@ interface StaticList {
  */
 @Component({
   selector: 'pc-add-to-list-dialog',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingBlock, ModalShell],
   template: `
     <pc-modal-shell

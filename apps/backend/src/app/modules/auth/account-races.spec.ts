@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 
 import type { IAuthKeyPayload } from '@common';
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { hashToken } from '../../lib/token-hash';
@@ -46,12 +47,21 @@ function meetAfter(proto: any, name: string): void {
   });
 }
 
-/** Resolves once `count` connections to this database wait for a lock that another one holds. */
-async function waitForBlockedConnections(count: number): Promise<void> {
+/**
+ * Resolves once `count` connections wait, directly or behind one another, for the transaction `holder`.
+ * Spec files share the database, so a lock that another file waits for must not count.
+ */
+async function waitForBlockedConnections(count: number, holder: Transaction<Models>): Promise<void> {
+  const own = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(holder);
+  const holderPid = own.rows[0]?.pid ?? 0;
   for (let i = 0; i < LOCK_POLLS; i += 1) {
     const { rows } = await sql<{ blocked: number }>`
-      SELECT count(*)::int AS blocked FROM pg_stat_activity
-       WHERE datname = current_database() AND wait_event_type = 'Lock'`.execute(db);
+      WITH RECURSIVE waiting(pid) AS (
+        SELECT ${holderPid}::int
+        UNION
+        SELECT a.pid FROM pg_stat_activity a JOIN waiting ON waiting.pid = ANY (pg_blocking_pids(a.pid))
+      )
+      SELECT count(*)::int - 1 AS blocked FROM waiting`.execute(db);
     if ((rows[0]?.blocked ?? 0) >= count) return;
     await sleep(LOCK_POLL_MS);
   }
@@ -210,7 +220,9 @@ describe('account actions at the same moment', () => {
           (err: unknown) => err,
         );
         // Without the lock it does not wait, and has ended the old session by now.
-        await waitForBlockedConnections(1).catch(() => undefined);
+        const renewal = args[2];
+        if (!renewal) throw new Error('A renewal checks its session inside its transaction');
+        await waitForBlockedConnections(1, renewal).catch(() => undefined);
         return found;
       });
       await new AuthController().renewAuthToken(`ref-${b}`);
@@ -237,7 +249,7 @@ describe('account actions at the same moment', () => {
       try {
         expect(await new AuthUsersRepo().lockForNewSession({ user_id: b, tenant_id: tenantId }, renewal)).toBe(true);
         const scheduling = new AuthController().scheduleAccountDeletion(authOf(b));
-        await waitForBlockedConnections(1);
+        await waitForBlockedConnections(1, renewal);
         await renewal
           .insertInto('sessions')
           .values({
@@ -278,7 +290,7 @@ describe('account actions at the same moment', () => {
       try {
         await holder.selectFrom('profiles').select('id').where('auth_id', '=', a).forUpdate().execute();
         running = saves.map((save) => save());
-        await waitForBlockedConnections(saves.length);
+        await waitForBlockedConnections(saves.length, holder);
       } finally {
         await holder.commit().execute();
       }
@@ -377,7 +389,7 @@ describe('account actions at the same moment', () => {
           (err: unknown) => err,
         );
       try {
-        await waitForBlockedConnections(1);
+        await waitForBlockedConnections(1, promotion);
         await promotion.updateTable('authusers').set({ role: 'owner' }).where('id', '=', b).execute();
       } finally {
         await promotion.commit().execute();

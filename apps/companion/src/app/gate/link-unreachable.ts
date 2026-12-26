@@ -1,11 +1,10 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 
 import { Icon } from '@icons/icon';
 
 /** Shown when the server could not say whether a link works: no connection, or a fault on its side. */
 @Component({
   selector: 'pc-link-unreachable',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">

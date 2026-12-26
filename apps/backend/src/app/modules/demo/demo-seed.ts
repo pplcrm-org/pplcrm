@@ -832,7 +832,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
   const turfAssignmentIds: string[] = [];
   const turfKnockIds: string[] = [];
   for (const turf of dataset.turfs) {
-    const coords = turf.households.map((k) => householdGeoByKey.get(k)).filter((c): c is LatLng => c != null);
+    const coords = turf.households.map((k) => householdGeoByKey.get(k)).filter((c) => c != null);
     const centroid_lat = coords.length > 0 ? coords.reduce((s, c) => s + c.lat, 0) / coords.length : null;
     const centroid_lng = coords.length > 0 ? coords.reduce((s, c) => s + c.lng, 0) / coords.length : null;
     // A turf is whole streets, so its name is those streets in the seeded pack's own words —
@@ -1256,7 +1256,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
 
     const receiptIdByRef = new Map<number, string>();
     const nextSerialByYear = new Map<number, number>();
-    const oldestFirst = [...dataset.receipts].sort((a, b) => b.issuedDaysAgo - a.issuedDaysAgo);
+    const oldestFirst = dataset.receipts.toSorted((a, b) => b.issuedDaysAgo - a.issuedDaysAgo);
     for (const def of oldestFirst) {
       const donationDef = dataset.donations[def.donation];
       const donationId = donationIds[def.donation];

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /** Shown when the organization's name has no letters to take initials from. */
 const FALLBACK_INITIALS = 'pC';
@@ -6,7 +6,6 @@ const FALLBACK_INITIALS = 'pC';
 /** The organization's initials and name at the top of every public supporter page. */
 @Component({
   selector: 'pc-public-org-header',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex items-center gap-2.5">
       <div

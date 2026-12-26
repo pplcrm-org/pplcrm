@@ -1,5 +1,5 @@
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { FormField } from '../../../../../../../libs/common/src';
 
 import { FormDetail } from '../services/forms-service';
@@ -12,7 +12,6 @@ import { FormDetail } from '../services/forms-service';
 @Component({
   selector: 'pc-form-render',
   imports: [PublicOrgHeader],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto w-full max-w-[440px] pc-panel p-8" [class.opacity-70]="closed()">
       <pc-public-org-header class="mb-4 block" [name]="orgName()" />

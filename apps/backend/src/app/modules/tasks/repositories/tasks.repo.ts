@@ -193,7 +193,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
                 )`;
               return sql<boolean>`${fullNameSql('au_assign')} ILIKE ${'%' + escapeLike(val) + '%'}`;
             })
-            .filter((p): p is RawBuilder<boolean> => p !== null);
+            .filter((p) => p !== null);
           if (!parts.length) return q;
           const orExpr = parts.reduce((acc, cur) => sql<boolean>`${acc} OR ${cur}`);
           return q.where(sql<boolean>`(${orExpr})`);
@@ -213,7 +213,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
                 )`;
               return sql<boolean>`${fullNameSql('au_created')} ILIKE ${'%' + escapeLike(val) + '%'}`;
             })
-            .filter((p): p is RawBuilder<boolean> => p !== null);
+            .filter((p) => p !== null);
           if (!parts.length) return q;
           const orExpr = parts.reduce((acc, cur) => sql<boolean>`${acc} OR ${cur}`);
           return q.where(sql<boolean>`(${orExpr})`);

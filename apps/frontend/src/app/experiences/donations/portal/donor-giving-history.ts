@@ -1,6 +1,6 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { formatMoney, RECEIPT_KIND_LABELS, toWorkspaceCurrency } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
@@ -28,7 +28,6 @@ const METHOD_LABELS: Record<string, string> = {
  */
 @Component({
   selector: 'pc-donor-giving-history',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SentenceLabelPipe, DatePipe, StatusBadge],
   template: `
     <div class="pc-panel flex flex-col gap-4 p-5">

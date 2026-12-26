@@ -1,16 +1,6 @@
 import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   ADDRESS_COUNTRIES,
@@ -85,11 +75,11 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
  */
 @Component({
   selector: 'pc-public-event',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, PublicOrgHeader, RouterLink],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
         @case ('loading') {
           <span class="loading loading-spinner loading-lg mt-20 text-primary"></span>
         }
@@ -300,6 +290,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
             <p class="text-sm text-base-content/60">This event doesn’t exist or hasn’t been published yet.</p>
           </div>
         }
+        @default never;
       }
     </div>
   `,

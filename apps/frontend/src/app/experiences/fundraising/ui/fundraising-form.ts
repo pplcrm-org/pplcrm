@@ -537,5 +537,5 @@ function pageStatus(stored: unknown): DonationPageStatus {
 
 /** Order is ignored: reordering saves nothing. */
 function selectionKey(values: string[]): string {
-  return JSON.stringify([...values].sort());
+  return JSON.stringify(values.toSorted());
 }

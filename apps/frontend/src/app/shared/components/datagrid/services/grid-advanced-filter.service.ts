@@ -77,7 +77,7 @@ export class GridAdvancedFilterService {
     } else {
       const activeChildren = node.rules
         .map((child) => this.cleanFilterTree(child, keepBlanks))
-        .filter((child): child is QueryBuilderNode => child !== null);
+        .filter((child) => child !== null);
       if (activeChildren.length === 0) return null;
       return {
         ...node,

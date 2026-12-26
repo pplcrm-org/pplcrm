@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -86,7 +86,6 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
  */
 @Component({
   selector: 'pc-newsletters-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     StatCard,
     CanWriteDirective,

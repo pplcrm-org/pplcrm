@@ -68,7 +68,7 @@ export async function claimNextPendingJob(
     const busyTenantIds = processingCounts
       .filter((row) => Number(row.cnt) >= inFlightCap)
       .map((row) => row.tenant_id)
-      .filter((id): id is string => id != null);
+      .filter((id) => id != null);
 
     let query = trx
       .selectFrom('background_jobs')

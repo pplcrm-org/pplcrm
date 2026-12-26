@@ -29,12 +29,12 @@
       [isLoading]="isLoading() || saving()"
       [signalForm]="form"
       (btn1Clicked)="save()"
-      [buttonsToShow]="'two'"
+      buttonsToShow="two"
       [btn1Text]="storedStatus() === 'draft' ? 'Save draft' : 'Save automation'"
       [btn1Primary]="storedStatus() === 'active'"
-      [btn1Icon]="'save'"
+      btn1Icon="save"
       [showDelete]="!isNew()"
-      [deleteText]="'Delete automation'"
+      deleteText="Delete automation"
       (deleteClicked)="deleteWorkflow()"
     >
       @if (storedStatus() !== 'active') {
@@ -494,7 +494,7 @@
                   </option>
                   }
                 </select>
-                } }
+                } @default never; }
               </fieldset>
               @if (step.kind === 'send_email') {
               <button
@@ -830,7 +830,7 @@
 
   @if (!isNew() && workflowId()) {
   <div class="mt-8 border-t border-line pt-6">
-    <pc-record-activities [entity]="'workflows'" [entityId]="workflowId()!"></pc-record-activities>
+    <pc-record-activities entity="workflows" [entityId]="workflowId()!"></pc-record-activities>
   </div>
   } } }
 </div>

@@ -170,7 +170,7 @@ export async function discardLocalEmail(
         .execute()
     )
       .map((r) => r.file_id)
-      .filter((id): id is NonNullable<typeof id> => id != null)
+      .filter((id) => id != null)
       .map(String);
     await db.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', '=', emailId).execute();
     await purgeUnreferencedFiles(db, storage, tenantId, [...new Set(fileIds)]);

@@ -24,7 +24,7 @@
 
     <div class="w-full min-w-0 flex-1">
       <section class="space-y-5">
-        @switch (currentId()) {
+        @let openStep = currentId(); @switch (openStep) {
 
         <!-- ─────────────────────────── Plan ─────────────────────────── -->
         @case ('plan') {
@@ -442,7 +442,7 @@
           <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="back()">Back</button>
           <button type="button" class="btn btn-primary btn-sm" (click)="finish()">Go to my dashboard</button>
         </div>
-        } }
+        } @default never; }
       </section>
     </div>
   </div>

@@ -152,10 +152,10 @@ export class TurfReadsService extends CanvassingService {
   private surveyNotesByDoor(surveys: DoorSurvey[]): Map<string, DoorSurveyNote[]> {
     const byDoor = new Map<string, DoorSurveyNote[]>();
     const lastShown = new Map<string, { note: string | null; issues: string }>();
-    for (const survey of [...surveys].reverse()) {
+    for (const survey of surveys.toReversed()) {
       const who = `${survey.household_id}:${survey.person_id ?? ''}`;
       const last = lastShown.get(who);
-      const issues = JSON.stringify([...survey.issues].sort());
+      const issues = JSON.stringify(survey.issues.toSorted());
       if (last && issues === last.issues && (survey.note == null || survey.note === last.note)) continue;
       lastShown.set(who, { note: survey.note ?? last?.note ?? null, issues });
       const { person_name, canvasser_name, recorded_at, note } = survey;

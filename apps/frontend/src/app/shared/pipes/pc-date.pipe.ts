@@ -9,7 +9,6 @@ import { DateFormatService, type DateStyle, type DateValue } from '../services/d
  */
 @Pipe({
   name: 'pcDate',
-  standalone: true,
   pure: false,
 })
 export class PcDatePipe implements PipeTransform {

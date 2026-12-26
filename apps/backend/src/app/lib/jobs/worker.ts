@@ -481,9 +481,7 @@ export class BackgroundJobWorker {
       // pruning, scheduled deletions, the ops watchdog itself. rescheduleCronJobOnFailure no-ops
       // for non-cron types and scheduleNextRun dedups under an advisory lock, so calling it for
       // every distinct dead-lettered type is safe.
-      const deadLetteredTypes = new Set(
-        deadLettered.map((row) => row.type).filter((type): type is string => type != null),
-      );
+      const deadLetteredTypes = new Set(deadLettered.map((row) => row.type).filter((type) => type != null));
       for (const type of deadLetteredTypes) {
         await this.rescheduleCronJobOnFailure(type);
       }

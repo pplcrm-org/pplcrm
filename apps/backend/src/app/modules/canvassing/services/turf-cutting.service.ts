@@ -485,7 +485,7 @@ export class TurfCuttingService extends CanvassingService {
     let chainStart: { lat: number; lng: number } | null = null;
     if (turf.travel === 'drive' && candidates.length > 0) {
       const doors = await this.turfHouseholds.getDoors({ tenant_id: auth.tenant_id, turf_id: turf.id });
-      for (const d of [...doors].reverse()) {
+      for (const d of doors.toReversed()) {
         if (!removedSet.has(d.household_id) && d.lat != null && d.lng != null) {
           chainStart = { lat: d.lat, lng: d.lng };
           break;

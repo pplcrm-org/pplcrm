@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 
 import { PcBreadcrumb } from './breadcrumbs';
 
@@ -29,7 +29,7 @@ export interface BreadcrumbTrail {
  * after NavigationEnd, so the page's trail wins. No page needs to clear on destroy
  * anymore; the next navigation's default replaces whatever was published.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class BreadcrumbsService {
   private readonly _trail = signal<BreadcrumbTrail | null>(null);
   public readonly trail = this._trail.asReadonly();

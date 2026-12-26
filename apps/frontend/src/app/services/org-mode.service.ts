@@ -1,4 +1,4 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Service, computed, inject } from '@angular/core';
 
 import {
   DEFAULT_ORG_MODE,
@@ -34,7 +34,7 @@ import { SettingsService } from '../experiences/settings/services/settings-servi
  * settings only once it is on screen), and would stay wrong when that request fails. In steady state both sources hold the same value,
  * so the snapshot arriving later resolves to the same string and nothing moves.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class OrgModeService {
   private readonly auth = inject(AuthService);
   private readonly settings = inject(SettingsService);

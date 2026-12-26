@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, type OnInit, inject, output, signal } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -26,7 +26,6 @@ interface ListOption {
  */
 @Component({
   selector: 'pc-add-from-list-dialog',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ModalShell],
   template: `
     <pc-modal-shell

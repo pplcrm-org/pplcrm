@@ -96,12 +96,12 @@ function snakeOrder(points: readonly (DoorPoint & { lat: number; lng: number })[
   if (n <= 2) return [...points];
 
   const bandCount = Math.max(1, Math.round(Math.sqrt(n)));
-  const byLat = [...points].sort((a, b) => a.lat - b.lat);
+  const byLat = points.toSorted((a, b) => a.lat - b.lat);
   const bands = evenChunks(byLat, bandCount);
 
   const ordered: (DoorPoint & { lat: number; lng: number })[] = [];
   bands.forEach((band, index) => {
-    const sorted = [...band].sort((a, b) => a.lng - b.lng);
+    const sorted = band.toSorted((a, b) => a.lng - b.lng);
     if (index % 2 === 1) sorted.reverse(); // alternate direction each band
     ordered.push(...sorted);
   });

@@ -3,7 +3,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 import type { IAuthUser } from '../../../common/src/lib/auth';
 import { findMentions } from '../../../common/src/lib/mentions';
 
-@Pipe({ name: 'mentionify', standalone: true })
+@Pipe({ name: 'mentionify' })
 export class MentionifyPipe implements PipeTransform {
   public transform(text: string | null | undefined, users: IAuthUser[] | null | undefined): string {
     if (!text) return '';

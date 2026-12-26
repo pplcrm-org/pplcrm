@@ -182,7 +182,7 @@
       </p>
       } @case ('archived') {
       <p class="text-sm text-base-content/60">No responses yet. Anything collected stayed on people’s records.</p>
-      } }
+      } @default never; }
     </div>
     } }
   </div>
@@ -731,7 +731,7 @@
 }
 
 <!-- Embed dialog -------------------------------------------------------------->
-<pc-modal-shell #embedDialog title="Embed this form" icon="file-code" [boxClass]="'max-w-2xl'">
+<pc-modal-shell #embedDialog title="Embed this form" icon="file-code" boxClass="max-w-2xl">
   <div class="join mb-3">
     <button
       class="btn join-item btn-sm"
@@ -772,7 +772,7 @@
   #confirmEmailDialog
   title="Confirmation email"
   icon="envelope"
-  [boxClass]="'max-w-lg'"
+  boxClass="max-w-lg"
   [dismissible]="false"
 >
   <form

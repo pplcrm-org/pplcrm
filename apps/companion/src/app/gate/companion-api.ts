@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 
 import type {
   CompanionAccessKind,
@@ -102,7 +102,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return payload as T;
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class CompanionSessionService {
   /** Current device-session token (null until verified on this device). */
   public readonly sessionToken = signal<string | null>(readStoredSession()?.token ?? null);

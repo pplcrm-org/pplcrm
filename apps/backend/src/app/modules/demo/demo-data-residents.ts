@@ -58,7 +58,7 @@ function pick<T>(rng: () => number, entries: readonly (readonly [T, number])[]):
     roll -= weight;
     if (roll <= 0) return value;
   }
-  const last = entries[entries.length - 1];
+  const last = entries.at(-1);
   if (!last) throw new Error('pick() needs at least one entry');
   return last[0];
 }

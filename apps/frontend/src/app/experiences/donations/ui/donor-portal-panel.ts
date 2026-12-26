@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -24,7 +24,6 @@ interface PortalLinkStatus {
  */
 @Component({
   selector: 'pc-donor-portal-panel',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CanWriteDirective, PcDatePipe],
   template: `
     <div class="flex flex-col gap-3">

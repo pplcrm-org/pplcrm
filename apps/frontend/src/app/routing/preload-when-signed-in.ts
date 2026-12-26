@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import type { PreloadingStrategy, Route } from '@angular/router';
 import { EMPTY, type Observable, catchError } from 'rxjs';
 
@@ -13,7 +13,7 @@ import { AuthService } from '../auth/auth-service';
  *
  * The router asks again after every navigation, so the download starts right after sign-in.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PreloadWhenSignedIn implements PreloadingStrategy {
   private readonly auth = inject(AuthService);
 

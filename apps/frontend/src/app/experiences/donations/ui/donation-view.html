@@ -1,6 +1,6 @@
 <pc-detail-layout
   [title]="donorName() ? 'Gift from ' + donorName() : 'Gift'"
-  [eyebrow]="'Donation'"
+  eyebrow="Donation"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!donation()"
@@ -283,7 +283,7 @@
 
       <!-- Activity log (mandatory on every mutating view) -->
       <pc-section title="Activity">
-        <pc-record-activities [entity]="'persons'" [entityId]="d.person_id ?? ''"></pc-record-activities>
+        <pc-record-activities entity="persons" [entityId]="d.person_id ?? ''"></pc-record-activities>
       </pc-section>
     </div>
   </pc-record-columns>

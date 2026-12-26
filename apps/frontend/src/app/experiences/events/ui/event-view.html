@@ -1,13 +1,13 @@
 <pc-detail-layout
   [title]="event()?.name || 'Event'"
-  [eyebrow]="'Event'"
+  eyebrow="Event"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!event()"
   [showDelete]="true"
-  [deleteText]="'Delete event'"
-  [btn1Text]="'Edit event'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete event"
+  btn1Text="Edit event"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -332,7 +332,7 @@
       </pc-tab-panel>
 
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'events'" [entityId]="e.id"></pc-record-activities>
+        <pc-record-activities entity="events" [entityId]="e.id"></pc-record-activities>
       </pc-tab-panel>
     </pc-tabs>
   </pc-record-columns>

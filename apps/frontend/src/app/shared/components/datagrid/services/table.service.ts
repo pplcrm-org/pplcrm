@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import {
   createTable,
   getCoreRowModel,
@@ -11,7 +11,7 @@ import {
 import type { ColumnDef as ColDef } from '../grid-defaults';
 import type { GridRow } from '../types';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridTableService {
   updateTableWindow(
     table: Table<GridRow> | undefined,
