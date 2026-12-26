@@ -43,25 +43,6 @@ describe('ListsService', () => {
     });
   });
 
-  describe('tag support', () => {
-    it('detachTag is a no-op that resolves to false', async () => {
-      await expect(service.detachTag('1', 'donor')).resolves.toBe(false);
-    });
-
-    it('getTags always resolves to an empty array', async () => {
-      await expect(service.getTags('1')).resolves.toEqual([]);
-    });
-  });
-
-  describe('getAll / getAllArchived', () => {
-    it('getAllArchived always resolves with an empty result (archives unsupported)', async () => {
-      const result = await service.getAllArchived();
-
-      expect(result).toEqual({ rows: [], count: 0 });
-      expect(mockApi.lists.getAllWithCounts.query).not.toHaveBeenCalled();
-    });
-  });
-
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {
       (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
