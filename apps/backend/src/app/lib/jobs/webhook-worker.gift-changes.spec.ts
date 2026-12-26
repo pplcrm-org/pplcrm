@@ -329,15 +329,19 @@ describe('WebhookEventWorker: what happens to a gift after the checkout page was
   });
 
   describe('the staff confirmation page records the payment before Stripe reports it', () => {
+    const paidPage = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+      id: `cs_${tag}`,
+      payment_status: 'paid',
+      payment_intent: `pi_${tag}`,
+      currency: 'cad',
+      customer_details: billing,
+      metadata: { tenantId, personId, amount: String(GIFT_CENTS) },
+      ...overrides,
+    });
     const confirm = async (donorId: string): Promise<unknown> => {
-      stripe.retrieveSession.mockResolvedValue({
-        id: `cs_${tag}`,
-        payment_status: 'paid',
-        payment_intent: `pi_${tag}`,
-        currency: 'cad',
-        customer_details: billing,
-        metadata: { tenantId, personId: donorId, amount: String(GIFT_CENTS) },
-      });
+      stripe.retrieveSession.mockResolvedValue(
+        paidPage({ metadata: { tenantId, personId: donorId, amount: String(GIFT_CENTS) } }),
+      );
       // As in a signed-in request: row security hides the people of other workspaces.
       return runWithTenant(tenantId, () =>
         new DonationsController().confirmDonation(tenantId, home.adminId, `cs_${tag}`),
@@ -355,6 +359,32 @@ describe('WebhookEventWorker: what happens to a gift after the checkout page was
           updatedby_id: home.adminId,
         })
         .execute();
+    });
+
+    it('as Stripe charged it: the amount, the currency, and the payment that a later refund names', async () => {
+      stripe.retrieveSession.mockResolvedValue(paidPage({ currency: 'usd' }));
+      const confirmOnce = () =>
+        runWithTenant(tenantId, () => new DonationsController().confirmDonation(tenantId, home.adminId, `cs_${tag}`));
+      await confirmOnce();
+      await confirmOnce(); // the page was loaded again
+
+      expect(await gifts()).toHaveLength(1);
+      expect((await gifts())[0]).toMatchObject({
+        person_id: personId,
+        amount: GIFT_CENTS,
+        currency: 'USD',
+        stripe_session_id: `cs_${tag}`,
+        stripe_payment_intent_id: `pi_${tag}`,
+      });
+      expect(stripe.retrieveSession).toHaveBeenCalledExactlyOnceWith(`cs_${tag}`, {}, { stripeAccount: ACCOUNT });
+    });
+
+    it('but not while Stripe has not confirmed the payment', async () => {
+      stripe.retrieveSession.mockResolvedValue(paidPage({ payment_status: 'unpaid' }));
+      await expect(
+        runWithTenant(tenantId, () => new DonationsController().confirmDonation(tenantId, home.adminId, `cs_${tag}`)),
+      ).rejects.toThrow('Stripe has not confirmed this payment yet');
+      expect(await gifts()).toHaveLength(0);
     });
 
     it('without a person when the donor was deleted while paying', async () => {
