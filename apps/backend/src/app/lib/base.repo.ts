@@ -233,7 +233,7 @@ export class BaseRepository<T extends keyof Models> {
   }
 
   public async count(tenant_id: TypeTenantId<T>, trx?: Transaction<Models>): Promise<number> {
-    let query = this.getSelect(trx).select(({ fn }) => [fn.countAll<number>().as('count')]);
+    let query = this.getSelect(trx).select(({ fn }) => [fn.countAll<string>().as('count')]);
     if (this.table !== 'tenants') {
       query = query.where('tenant_id' as ReferenceExpression<Models, T>, '=', tenant_id);
     }
@@ -282,7 +282,7 @@ export class BaseRepository<T extends keyof Models> {
     const campaignId = this.campaignPin();
     if (!campaignId || input.ids.length === 0) return;
     const outside = await this.getSelect(trx)
-      .select(({ fn }) => [fn.countAll<number>().as('count')])
+      .select(({ fn }) => [fn.countAll<string>().as('count')])
       .where('id' as ReferenceExpression<Models, T>, 'in', input.ids)
       .where('tenant_id' as ReferenceExpression<Models, T>, '=', input.tenant_id)
       .where('campaign_id' as ReferenceExpression<Models, T>, 'is distinct from', campaignId)
@@ -416,7 +416,7 @@ export class BaseRepository<T extends keyof Models> {
     const campaignId = this.campaignScope(options);
     if (!campaignId) return this.count(tenant_id, trx);
     const result = await this.getSelect(trx)
-      .select(({ fn }) => [fn.countAll<number>().as('count')])
+      .select(({ fn }) => [fn.countAll<string>().as('count')])
       .where('tenant_id' as ReferenceExpression<Models, T>, '=', tenant_id)
       .where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId)
       .executeTakeFirst();

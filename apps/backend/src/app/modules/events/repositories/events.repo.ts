@@ -93,7 +93,7 @@ export class EventsRepo extends BaseRepository<'events'> {
           .selectFrom('event_registrations')
           .whereRef('event_registrations.event_id', '=', 'events.id')
           .where('event_registrations.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('event_registrations.id').as('registrations_count')])
+          .select(({ fn }) => [fn.count<string>('event_registrations.id').as('registrations_count')])
           .as('registrations_count'),
       ])
       .$if(!!options.sortModel?.length, (qb) =>
@@ -435,7 +435,7 @@ export class EventsRepo extends BaseRepository<'events'> {
   ): Promise<number> {
     const row = await trx
       .selectFrom('event_registrations')
-      .select(({ fn }) => fn.count<number>('id').as('taken'))
+      .select(({ fn }) => fn.count<string>('id').as('taken'))
       .where('tenant_id', '=', input.tenant_id)
       .where('event_id', '=', input.event_id)
       .where('status', '!=', 'cancelled')
@@ -583,7 +583,7 @@ export class EventsRepo extends BaseRepository<'events'> {
     const campaignId = this.campaignPin();
     const result = await db
       .selectFrom('event_registrations')
-      .select(({ fn }) => [fn.count<number>('id').as('events_count')])
+      .select(({ fn }) => [fn.count<string>('id').as('events_count')])
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'attended')

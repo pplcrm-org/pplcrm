@@ -1139,7 +1139,7 @@ function str(value: unknown): string | null {
 async function pendingAutomationSendCount(trx: Transaction<Models>, tenantId: string): Promise<number> {
   const row = await trx
     .selectFrom('background_jobs')
-    .select((eb) => eb.fn.countAll<number>().as('total'))
+    .select((eb) => eb.fn.countAll<string>().as('total'))
     .where('tenant_id', '=', tenantId)
     .where('status', 'in', ['pending', 'processing'])
     .where(sql`payload->>'type'`, '=', 'send-automation-email')

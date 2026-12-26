@@ -27,6 +27,15 @@ type JsonObject = { [K in string]?: JsonValue };
 type JsonPrimitive = boolean | number | string | null;
 type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 type Timestamp = ColumnType<Date, Date | string, Date | string>;
+/**
+ * A `date` column that its repository hands on as 'YYYY-MM-DD' text. A query of your own gets what `pg`
+ * returns, a Date at local midnight, so handle both.
+ */
+type DateColumn = ColumnType<Date | string, string, string>;
+/** A `bigint` column. `pg` returns it as text, because a number cannot hold every value. */
+type Bigint = ColumnType<string, number | string, number | string>;
+/** A `numeric` column. `pg` returns it as text for the same reason. */
+type Numeric = ColumnType<string, number | string, number | string>;
 type Generated<T> =
   T extends ColumnType<infer S, infer I, infer U> ? ColumnType<S, I | undefined, U> : ColumnType<T, T | undefined, T>;
 /** A column Postgres computes (GENERATED ALWAYS AS … STORED). It can be read but never written. */
@@ -330,8 +339,8 @@ interface Campaigns extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
   admin_id: string;
   createdby_id: string;
   description: string | null;
-  startdate: string | null;
-  enddate: string | null;
+  startdate: DateColumn | null;
+  enddate: DateColumn | null;
   name: string;
   notes: string | null;
   /** 'office' = the permanent constituency-office context; 'election' = a time-bounded run. */
@@ -1500,8 +1509,8 @@ interface Newsletters extends RecordType {
   total_recipients: Generated<number>;
   delivered_count: Generated<number>;
   bounce_count: Generated<number>;
-  open_rate: Generated<number>;
-  click_rate: Generated<number>;
+  open_rate: Generated<Numeric>;
+  click_rate: Generated<Numeric>;
   unique_opens: Generated<number>;
   unique_clicks: Generated<number>;
   unsubscribe_count: Generated<number>;
@@ -1689,7 +1698,7 @@ interface EmailAttachments extends RecordType {
   email_id: string;
   filename: string;
   content_type: string;
-  size_bytes: number;
+  size_bytes: Bigint;
   cid: string | null;
   is_inline: boolean;
   pos: number;
@@ -1786,7 +1795,7 @@ interface DataImports extends RecordType {
   tags_applied: Generated<Json>;
   /** Storage key for the retained original upload — kept 90 days so History can offer a re-download. */
   source_file_key: string | null;
-  source_file_size: number | null;
+  source_file_size: Bigint | null;
   /** Per-row reasons for skipped rows, so History can offer a "download skipped rows" CSV. */
   skip_reasons: Generated<Json>;
   /**
@@ -1950,7 +1959,7 @@ export interface TaskAttachments extends RecordType {
   task_id: string;
   filename: string;
   content_type: string | null;
-  size_bytes: number | null;
+  size_bytes: Bigint | null;
   url: string | null;
 }
 
@@ -1974,7 +1983,7 @@ export interface Files {
   tenant_id: string;
   filename: string;
   mime_type: string | null;
-  size_bytes: number | null;
+  size_bytes: Bigint | null;
   storage_key: string;
   sha256_hex: string | null;
   uploaded_by: string | null;
@@ -1997,7 +2006,7 @@ export interface NewsletterImages {
   file_id: string;
   /** Decided from the file's first bytes on the server: image/jpeg, image/png or image/gif. */
   content_type: string;
-  size_bytes: number;
+  size_bytes: Bigint;
   /** Where the image was first uploaded; informational, null once that newsletter is deleted. */
   newsletter_id: string | null;
   /** Set the first time any send includes the image; a sent image is never swept. */
@@ -2054,7 +2063,7 @@ export interface VolunteerShifts extends RecordType {
   event_id: string;
   person_id: string;
   status: 'signed_up' | 'attended' | 'no_show' | 'cancelled';
-  hours_worked: number | null;
+  hours_worked: Numeric | null;
   notes: string | null;
 }
 
@@ -2201,7 +2210,7 @@ interface Passkeys {
   tenant_id: string;
   credential_id: string;
   public_key: string;
-  counter: Generated<number>;
+  counter: Generated<Bigint>;
   device_type: string;
   backed_up: Generated<boolean>;
   transports: string[] | null;

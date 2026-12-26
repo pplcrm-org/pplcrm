@@ -55,7 +55,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countArchived(tenant_id: string) {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tasks.tenant_id', '=', tenant_id)
       .where('tasks.status', '=', 'archived')
       .execute();
@@ -65,7 +65,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countExcludingArchived(tenant_id: string) {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', '!=', 'archived')
       .execute();
@@ -97,7 +97,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpen(tenant_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .execute();
@@ -106,7 +106,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpenUnassigned(tenant_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .where('assigned_to', 'is', null)
@@ -116,7 +116,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async countOpenAssignedTo(tenant_id: string, user_id: string): Promise<number> {
     const res = await this.getSelect()
-      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .select(({ fn }) => [fn.count<string>('id').as('total')])
       .where('tenant_id', '=', tenant_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .where('assigned_to', '=', user_id)
@@ -280,8 +280,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
   public async getAllArchivedWithCount(tenant_id: string, options?: QueryParams<'tasks'>, trx?: Transaction<Models>) {
     const rows = (await this.buildTasksQueryBuilder(tenant_id, true, options, trx)
-      .select(() => [sql<number>`count(*) over()`.as('total')])
-      .execute()) as Array<Record<string, unknown> & { total: number }>;
+      .select(() => [sql<string>`count(*) over()`.as('total')])
+      .execute()) as Array<Record<string, unknown> & { total: string }>;
     const count = Number(rows[0]?.total ?? 0);
     return { rows: rows.map(({ total: _total, ...rest }) => rest), count };
   }
@@ -296,8 +296,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     trx?: Transaction<Models>,
   ) {
     const rows = (await this.buildTasksQueryBuilder(tenant_id, false, options, trx)
-      .select(() => [sql<number>`count(*) over()`.as('total')])
-      .execute()) as Array<Record<string, unknown> & { total: number }>;
+      .select(() => [sql<string>`count(*) over()`.as('total')])
+      .execute()) as Array<Record<string, unknown> & { total: string }>;
     const count = Number(rows[0]?.total ?? 0);
     return { rows: rows.map(({ total: _total, ...rest }) => rest), count };
   }

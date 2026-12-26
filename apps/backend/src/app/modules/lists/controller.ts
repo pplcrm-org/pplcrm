@@ -321,8 +321,8 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
         send_date: n.send_date,
         total_recipients: n.total_recipients,
         delivered_count: n.delivered_count,
-        open_rate: n.open_rate,
-        click_rate: n.click_rate,
+        open_rate: Number(n.open_rate),
+        click_rate: Number(n.click_rate),
       })),
     };
   }
