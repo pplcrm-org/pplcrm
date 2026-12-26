@@ -37,21 +37,6 @@
     ],
     "sharedGlobals": []
   },
-  "generators": {
-    "@nx/angular:application": {
-      "e2eTestRunner": "playwright",
-      "linter": "eslint",
-      "style": "scss",
-      "unitTestRunner": "vitest"
-    },
-    "@nx/angular:library": {
-      "linter": "eslint",
-      "unitTestRunner": "vitest"
-    },
-    "@nx/angular:component": {
-      "style": "scss"
-    }
-  },
   "plugins": [
     {
       "plugin": "@nx/js/typescript",
