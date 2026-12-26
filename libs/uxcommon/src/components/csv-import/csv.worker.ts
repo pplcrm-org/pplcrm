@@ -179,7 +179,9 @@ if (ctx && typeof Window === 'undefined') {
       const { headers, rows } = parseCsvText(text);
       ctx.postMessage({ type: 'result', headers, rows });
     } catch (err) {
-      ctx.postMessage({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Parse failed' });
+      // The page that started the worker writes its own message: this error's text is not for users.
+      console.error('CSV parsing failed', err);
+      ctx.postMessage({ type: 'error' });
     }
   };
 }

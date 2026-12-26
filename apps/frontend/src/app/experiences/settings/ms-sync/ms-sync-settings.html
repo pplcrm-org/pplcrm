@@ -101,15 +101,15 @@
   <div class="rounded-xl border border-line bg-base-50 px-5 py-4 flex items-start gap-3">
     <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
     <p class="text-xs text-base-content/70">
-      Microsoft email sync isn't set up on this server, so Office 365 mailboxes can't be connected. Ask whoever runs
-      your pplCRM deployment to add the Microsoft OAuth credentials.
+      Microsoft email sync isn't set up on this server, so Microsoft mailboxes can't be connected. Ask whoever runs your
+      pplCRM deployment to add the Microsoft OAuth credentials.
     </p>
   </div>
   } @else {
   <!-- Disconnected state -->
   <div class="rounded-xl border border-line bg-base-50 px-5 py-4">
     <p class="text-xs text-base-content/70">
-      Connect your Office 365 account to automatically sync incoming emails into your pplcrm inbox.
+      Connect your Microsoft account to automatically sync incoming emails into your pplcrm inbox.
     </p>
     <p class="text-xs text-base-content/60 mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
@@ -134,7 +134,7 @@
       <path fill="#05a6f0" d="M1 12h10v10H1z" />
       <path fill="#ffba08" d="M12 12h10v10H12z" />
     </svg>
-    } Connect Office 365
+    } Connect Microsoft account
   </button>
 
   @if (connectError()) {

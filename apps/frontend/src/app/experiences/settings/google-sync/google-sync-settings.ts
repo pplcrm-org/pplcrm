@@ -149,8 +149,8 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
 
   protected async disconnect() {
     const confirmed = await this.dialogs.confirm({
-      title: 'Disconnect Google Suite',
-      message: 'Are you sure you want to disconnect your Google Suite account?',
+      title: 'Disconnect Google account',
+      message: 'Are you sure you want to disconnect your Google account?',
       variant: 'warning',
       confirmText: 'Disconnect',
     });
@@ -167,7 +167,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       await this.api.googleSync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: removeLocal });
       this.status.set({ connected: false, googleEmail: null, syncedAt: null });
       this.lastSyncResult.set(null);
-      this.alertSvc.showSuccess('Google Suite account disconnected.');
+      this.alertSvc.showSuccess('Google account disconnected.');
     } catch {
       this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');
     }
@@ -228,7 +228,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
             'The Google mailbox sync had errors, so some email may be missing. Try again in a few minutes.',
           );
         } else {
-          this.alertSvc.showSuccess('Google Suite mailbox sync completed.');
+          this.alertSvc.showSuccess('Google mailbox sync completed.');
         }
       }
     } catch (err) {

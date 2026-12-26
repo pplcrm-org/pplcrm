@@ -71,7 +71,8 @@ A procedure throws → the client shows a toast. Every hop:
    refused input it is `validationMessage`, or "Check the information you entered and try again."
    A page turns the error into text with `getUserErrorMessage(err, 'We couldn’t save the …')`, never with
    `err.message`: for an `INTERNAL_SERVER_ERROR` or a browser error that gives the page's own words (in
-   development too, so read the real cause in the console), for a refusal the server's reason.
+   development too, so read the real cause in the console), for a refusal the server's reason. The lint
+   rule `local/no-raw-error-text` rejects a caught error's own text on screen (see `pplcrm-quality-gate`).
 6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) passes the
    message to `HeldErrors` (`libs/uxcommon/src/components/alerts/held-errors.ts`), which holds it for
    `GENERAL_ERROR_HOLD_MS` (250 ms). If the page reports the same failure with its own text in that

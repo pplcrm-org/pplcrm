@@ -197,7 +197,7 @@ layers a workspace's households are matched against.
   Child tables (form submissions, turf households/knocks, delivery route stops, event
   registrations) inherit context via their parent and are never scoped directly.
 - Inbox & mailboxes (per-campaign, §15): `ms_oauth_tokens` / `google_oauth_tokens` are
-  `UNIQUE (tenant_id, campaign_id)` — one Office 365 + one Gmail connection **per campaign**, not
+  `UNIQUE (tenant_id, campaign_id)` — one Microsoft + one Google connection **per campaign**, not
   per tenant. `emails` and `email_drafts` carry `campaign_id NOT NULL`. These are **not** in
   `CAMPAIGN_SCOPED_TABLES` (the inbox uses custom queries, not `BaseRepository.getAll`): the OAuth
   flow binds a connection to the campaign via the HMAC-signed `oauth-state` (`campaignId` field),
