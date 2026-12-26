@@ -2,6 +2,7 @@ import type { Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
+import { personActivityLabel } from '../../../lib/person-activity-label';
 import { BaseRepository, OUTSIDE_CAMPAIGN_MESSAGE } from '../../../lib/base.repo';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { appendNote } from '../../../lib/append-note';
@@ -541,14 +542,38 @@ export class EventsRepo extends BaseRepository<'events'> {
       .executeTakeFirst();
   }
 
-  public async deleteRegistration(input: { tenant_id: string; id: string }, trx?: Transaction<Models>) {
-    const db = trx || this.db;
-    const res = await db
+  /** Whose registration was deleted, and for which event; undefined when there was none. */
+  public async deleteRegistration(
+    input: { tenant_id: string; id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['event_registrations']>, 'event_id' | 'person_id'> | undefined> {
+    return (trx ?? this.db)
       .deleteFrom('event_registrations')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .returning(['event_id', 'person_id'])
       .executeTakeFirst();
-    return Number(res.numDeletedRows || 0) > 0;
+  }
+
+  /** The guest and the event of a registration by name, as the activity log stores them. */
+  public async findRegistrationNames(
+    input: { tenant_id: string; event_id: string; person_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<{ entity_label?: string; event_name?: string }> {
+    const db = trx ?? this.db;
+    const person = await db
+      .selectFrom('persons')
+      .select(['first_name', 'last_name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.person_id)
+      .executeTakeFirst();
+    const event = await db
+      .selectFrom('events')
+      .select('name')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.event_id)
+      .executeTakeFirst();
+    return { ...personActivityLabel(person), ...(event && { event_name: event.name }) };
   }
 
   public async getHistoryForPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {

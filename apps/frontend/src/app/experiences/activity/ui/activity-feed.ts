@@ -2,7 +2,9 @@ import { Component, inject, signal, OnInit, linkedSignal, resource, computed, ef
 import { RouterLink } from '@angular/router';
 import { ActivityService } from '../services/activity.service';
 import { connectionText } from '../connection-text';
-import { isEventTimeField } from '../event-time-fields';
+import { changeText } from '../change-text';
+import { registrationText } from '../registration-text';
+import { isCalendarDayField, isEventTimeField } from '../event-time-fields';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
@@ -37,6 +39,9 @@ function textOf(value: unknown): string | undefined {
 
 /** On these rows `metadata.name` is the tag, not the person. */
 const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
+
+/** The entity of a row about a guest of an event. */
+const REGISTRATION = 'event_registrations';
 
 /** Ids that are only useful to the database, such as a form's. */
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -299,6 +304,7 @@ export class ActivityFeed implements OnInit {
   private formatValue(field: string, val: unknown): string {
     if (val === null || val === undefined || val === '') return 'none';
     if (isEventTimeField(field)) return this.dates.formatDateTime(String(val));
+    if (isCalendarDayField(field)) return this.dates.formatDay(String(val), 'compact');
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -314,6 +320,7 @@ export class ActivityFeed implements OnInit {
   protected getActivityPrefix(act: ActivityRow): string {
     const meta = metadataOf(act);
     const ent = act.entity ?? 'record';
+    if (act.entity === REGISTRATION) return ` ${registrationText(act.activity, meta).before} `;
 
     switch (act.activity) {
       case 'create':
@@ -404,6 +411,7 @@ export class ActivityFeed implements OnInit {
   protected getEntityLabelText(act: ActivityRow): string {
     const entLower = (act.entity ?? '').toLowerCase();
     const meta = metadataOf(act);
+    if (act.entity === REGISTRATION) return textOf(meta['entity_label']) ?? 'a guest';
     if (entLower === 'email' || entLower === 'emails') {
       return 'email';
     }
@@ -480,6 +488,7 @@ export class ActivityFeed implements OnInit {
 
   protected getActivitySuffix(act: ActivityRow): string {
     const meta = metadataOf(act);
+    if (act.entity === REGISTRATION) return ` ${registrationText(act.activity, meta).after}`;
     const connection = connectionText(meta);
     if (connection) return ` to ${connection}`;
     if (act.activity === 'assign') {
@@ -493,11 +502,7 @@ export class ActivityFeed implements OnInit {
       const keys = Object.keys(changes);
       if (keys.length > 0) {
         for (const key of keys) {
-          const change = recordOf(changes[key]);
-          const fieldName = key.replace(/_/g, ' ');
-          const fromVal = this.formatValue(key, change['from']);
-          const toVal = this.formatValue(key, change['to']);
-          parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
+          parts.push(changeText(key, recordOf(changes[key]), (field, val) => this.formatValue(field, val)));
         }
         return ` (changed ${parts.join(', ')})`;
       }
@@ -507,6 +512,10 @@ export class ActivityFeed implements OnInit {
 
   protected getEntityLink(act: ActivityRow): { path: string; params?: Record<string, string>; label?: string } | null {
     const metadata = metadataOf(act);
+    if (act.entity === REGISTRATION) {
+      const personId = textOf(metadata['person_id']);
+      return personId ? { path: `/people/${personId}` } : null;
+    }
     const eventId = textOf(metadata['event_id']);
     const id = act.entity_id || textOf(metadata['id']) || eventId;
     if (!id) return null;

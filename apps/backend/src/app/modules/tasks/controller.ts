@@ -11,7 +11,7 @@ import { BaseController } from '../../lib/base.controller';
 
 import { TasksRepo } from './repositories/tasks.repo';
 import type { TaskBulkRow } from './repositories/tasks.repo';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { QueryParams } from '../../lib/base.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
@@ -250,6 +250,33 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       ]);
     }
     return updated;
+  }
+
+  /** The log shows the team and the person by name, not by id. */
+  protected override async nameChangedRecords(
+    changes: Record<string, unknown>,
+    tenant_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>> {
+    const named = { ...changes };
+    try {
+      for (const [field, table] of [
+        ['team_id', 'teams'],
+        ['person_id', 'persons'],
+      ] as const) {
+        const change = changes[field] as { from: string | null; to: string | null } | undefined;
+        if (!change) continue;
+        const ids = [change.from, change.to].filter((id) => id !== null);
+        const names = await this.getRepo().findNames({ tenant_id, table, ids }, trx);
+        const nameOf = (id: string | null) => (id === null ? null : (names.get(id) ?? `#${id}`));
+        named[field] = { ...change, from_name: nameOf(change.from), to_name: nameOf(change.to) };
+      }
+    } catch (err) {
+      // A failed statement cancels the caller's whole transaction, so it must hear about it.
+      if (trx) throw err;
+      logger.error({ err }, 'Failed to look up names for the activity log');
+    }
+    return named;
   }
 
   /**

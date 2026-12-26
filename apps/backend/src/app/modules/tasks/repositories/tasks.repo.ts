@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import type { QueryParams } from '../../../lib/base.repo';
 import { fullNameSql } from '../../../lib/full-name';
 import { escapeLike } from '../../../lib/like-escape';
+import { personActivityLabel } from '../../../lib/person-activity-label';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TASK_OPEN_FIRST_SORT, TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
@@ -508,5 +509,36 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .where('id', '=', input.import_id)
       .where('processed_row_offset', '=', input.from_offset)
       .executeTakeFirst();
+  }
+
+  /** The names of teams or persons, by id. One without a name, or that is gone, is left out. */
+  public async findNames(
+    input: { tenant_id: string; table: 'teams' | 'persons'; ids: string[] },
+    trx?: Transaction<Models>,
+  ): Promise<Map<string, string>> {
+    const { tenant_id, table, ids } = input;
+    if (ids.length === 0) return new Map();
+    const db = trx ?? this.db;
+    if (table === 'teams') {
+      const teams = await db
+        .selectFrom('teams')
+        .select(['id', 'name'])
+        .where('tenant_id', '=', tenant_id)
+        .where('id', 'in', ids)
+        .execute();
+      return new Map(teams.map((team) => [team.id, team.name]));
+    }
+    const persons = await db
+      .selectFrom('persons')
+      .select(['id', 'first_name', 'last_name'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', ids)
+      .execute();
+    return new Map(
+      persons.flatMap((p) => {
+        const name = personActivityLabel(p).entity_label;
+        return name ? [[p.id, name] as const] : [];
+      }),
+    );
   }
 }
