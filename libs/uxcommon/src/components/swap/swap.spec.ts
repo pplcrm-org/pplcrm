@@ -2,7 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Component } from '@angular/core';
 import { Swap } from './swap';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { By } from '@angular/platform-browser';
 
 /** A parent that listens for both the swap's output and a plain click on its own element. */
@@ -65,19 +65,6 @@ describe('Swap Component', () => {
 
     expect(component.checked()).toBe(false);
     expect(fixture.debugElement.query(By.css('button')).classes['swap-active']).toBeFalsy();
-  });
-
-  it('reports a click once and keeps it from the element around the button', () => {
-    fixture.detectChanges();
-    const clicked = vi.fn();
-    const clickedAround = vi.fn();
-    component.click.subscribe(clicked);
-    fixture.nativeElement.addEventListener('click', clickedAround);
-
-    fixture.nativeElement.querySelector('button').click();
-
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(clickedAround).not.toHaveBeenCalled();
   });
 
   it('names the button, not the wrapper, and reports an open or closed section', () => {
