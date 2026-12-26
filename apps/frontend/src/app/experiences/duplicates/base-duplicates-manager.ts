@@ -5,6 +5,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordListsService, type RecordKind } from '../../services/record-lists.service';
 import { DuplicatesService } from './services/duplicates-service';
 import { DateFormatService } from '../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../services/api/user-message';
 
 export interface DuplicateGroup<T> {
   reason: string;
@@ -253,7 +254,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
       await this.refreshAfterResolve();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Merge failed');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Merge failed'));
     }
   }
 
@@ -274,7 +275,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
       await this.refreshAfterResolve();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't dismiss this pair.");
+      this.alertSvc.showError(getUserErrorMessage(err, "Couldn't dismiss this pair."));
     }
   }
 

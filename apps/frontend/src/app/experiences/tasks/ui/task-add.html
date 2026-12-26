@@ -1,10 +1,12 @@
-<section class="pc-panel max-w-2xl mx-auto my-8 p-8 space-y-6">
+<section class="pc-page space-y-6">
   <!-- Stacks below sm so the action buttons drop under the title instead of
        painting over the wrapped heading. -->
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-base-200/60 pb-5">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <h1 class="text-xl font-bold text-base-content">New task</h1>
-      <p class="mt-1 text-sm text-base-content/65">Add a new task to assign, track priority, status, and deadlines.</p>
+      <h1 class="text-xl font-semibold tracking-tight text-base-content">New task</h1>
+      <p class="mt-0.5 text-xs text-base-content/70">
+        Add a new task to assign, track priority, status, and deadlines.
+      </p>
     </div>
     <pc-form-actions
       [isLoading]="submitting()"
@@ -26,7 +28,7 @@
         id="name"
         type="text"
         placeholder="Enter task name..."
-        class="input input-bordered w-full focus:input-primary transition-all duration-200"
+        class="input input-bordered w-full focus:input-primary transition-all"
         [formField]="form.name"
         [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
         autofocus
@@ -48,7 +50,7 @@
       <textarea
         id="details"
         placeholder="Describe the task details, requirements, or instructions..."
-        class="textarea textarea-bordered h-32 w-full focus:textarea-primary transition-all duration-200 resize-y"
+        class="textarea textarea-bordered h-32 w-full focus:textarea-primary transition-all resize-y"
         [formField]="form.details"
         [class.textarea-error]="form.details().invalid() && (form.details().dirty() || form.details().touched())"
       ></textarea>
@@ -69,7 +71,7 @@
         </label>
         <select
           id="status"
-          class="select select-bordered w-full focus:select-primary transition-all duration-200"
+          class="select select-bordered w-full focus:select-primary transition-all"
           [formField]="form.status"
         >
           @for (s of statuses; track s) {
@@ -85,7 +87,7 @@
         </label>
         <select
           id="priority"
-          class="select select-bordered w-full focus:select-primary transition-all duration-200"
+          class="select select-bordered w-full focus:select-primary transition-all"
           [formField]="form.priority"
         >
           @for (p of priorities; track p) {
@@ -136,7 +138,7 @@
         </label>
         <select
           id="assigned_to"
-          class="select select-bordered w-full focus:select-primary transition-all duration-200"
+          class="select select-bordered w-full focus:select-primary transition-all"
           [formField]="form.assigned_to"
         >
           <option value="">Unassigned</option>
@@ -155,7 +157,7 @@
         </label>
         <select
           id="team_id"
-          class="select select-bordered w-full focus:select-primary transition-all duration-200"
+          class="select select-bordered w-full focus:select-primary transition-all"
           [formField]="form.team_id"
         >
           <option value="">No team</option>

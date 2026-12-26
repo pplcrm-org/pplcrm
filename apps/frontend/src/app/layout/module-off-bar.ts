@@ -34,9 +34,7 @@ const MODULE_ITEMS: readonly ModuleNavItem[] = SidebarItems.flatMap((item) => [i
   imports: [Icon, RouterLink],
   template: `
     @if (offItem(); as item) {
-      <div
-        class="flex items-center justify-between gap-4 border-b border-base-300 bg-base-200 px-4 py-2 text-xs sm:text-sm"
-      >
+      <div class="flex items-center justify-between gap-4 border-b border-base-300 bg-base-200 px-4 py-2 text-xs">
         <div class="flex min-w-0 items-center gap-2">
           <pc-icon name="eye-slash" [size]="5" class="shrink-0 text-base-content/60"></pc-icon>
           <span class="truncate text-base-content/80">

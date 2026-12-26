@@ -134,7 +134,7 @@ describe('Summary SLA drill-down request count', () => {
   }
 
   /** The card of the tasks past their target; it opens the drill-down on the tasks tab. */
-  const TASKS_CONTROL = 'Needs attention';
+  const TASKS_CONTROL = 'Task';
   /** The emails tab inside the open drill-down. */
   const EMAILS_TAB = 'Conversations (0)';
 

@@ -1,4 +1,4 @@
-<div class="p-6 max-w-5xl space-y-6">
+<div class="pc-page max-w-7xl space-y-6">
   @if (error() && !detail() && !isNew()) {
   <div class="alert alert-error m-4">
     <span>{{ error() }}</span>
@@ -9,7 +9,7 @@
   <div class="space-y-6">
     <pc-detail-header
       [title]="isNew() ? 'New event' : detail()?.name || 'Event'"
-      [eyebrow]="isNew() ? 'New' : 'Editing'"
+      [eyebrow]="isNew() ? '' : 'Edit event'"
       [crumbs]="crumbs()"
       [subtitle]="isNew() ? 'Create a public event page for RSVPs and ticketing.' : 'Manage event settings and ticket types.'"
       [form]="form"
@@ -124,7 +124,6 @@
         <pc-card
           title="Ticket types"
           subtitle="Define ticket tiers for this event. Leave empty for a free, unticketed RSVP."
-          icon="tag"
         >
           <button
             pc-card-actions
@@ -241,7 +240,7 @@
                 </tr>
               </thead>
               <tbody
-                class="divide-y divide-base-200"
+                class="divide-y divide-line"
                 cdkDropList
                 [cdkDropListDisabled]="ticketDraft() !== null"
                 (cdkDropListDropped)="onTicketDrop($event)"
@@ -397,14 +396,6 @@
             </label>
           </div>
         </pc-card>
-
-        @if (!isNew()) {
-        <pc-entity-overview
-          title="Event overview"
-          [createdAt]="detail()?.created_at | pcDateTime: 'compact'"
-          createdBy="Representative"
-        ></pc-entity-overview>
-        }
       </div>
 
       <!-- Right col: Fields & Public Link -->

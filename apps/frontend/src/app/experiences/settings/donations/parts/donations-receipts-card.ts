@@ -15,6 +15,7 @@ import { CampaignContextService } from '../../../../services/campaign-context.se
 import { openPendingWindow } from '../../../../shared/pending-window';
 import { FilesService } from '../../../files/services/files.service';
 import { DonationsSettingsState } from '../donations-settings.state';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 /**
  * The "Donation receipts" card of the donations settings page: the receipting regime picker with
@@ -118,7 +119,7 @@ export class DonationsReceiptsCardComponent {
       this.receiptSignatureFileId.set(String(registered?.id ?? ''));
       this.alerts.showSuccess('Signature uploaded. Save the configuration to apply it.');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to upload the signature');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to upload the signature'));
     } finally {
       this.uploadingSignature.set(false);
     }
@@ -140,7 +141,7 @@ export class DonationsReceiptsCardComponent {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
       tab.close();
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Save the configuration first');
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t open the sample receipt. Try again.'));
     } finally {
       this.previewingReceipt.set(false);
     }

@@ -1,7 +1,7 @@
 <div class="grid gap-6 md:grid-cols-2">
   <!-- Email details -->
   <div class="pc-panel space-y-4 p-5">
-    <div class="flex items-center gap-2 border-b border-base-200 pb-3">
+    <div class="flex items-center gap-2 border-b border-line pb-3">
       <pc-icon name="document-text" [size]="4" class="text-primary"></pc-icon>
       <h3 class="pc-eyebrow">Email details</h3>
     </div>
@@ -89,7 +89,7 @@
 
   <!-- Audience -->
   <div class="pc-panel space-y-5 p-5">
-    <div class="flex items-center gap-2 border-b border-base-200 pb-3">
+    <div class="flex items-center gap-2 border-b border-line pb-3">
       <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
       <h3 class="pc-eyebrow">Audience</h3>
     </div>
@@ -103,19 +103,20 @@
       <div class="flex flex-wrap gap-1.5">
         @for (id of includeListIds(); track id) {
         <span
-          class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+          class="inline-flex h-8 items-center gap-1 rounded-lg bg-primary/10 pl-2.5 pr-1 text-xs font-medium text-primary"
         >
           <span class="tabular-nums">{{ listName(id) }} · {{ formatCount(listSize(id)) }}</span>
-          <button type="button" (click)="removeIncludeList(id)" aria-label="Remove list">
+          <button
+            type="button"
+            class="grid h-6 w-6 cursor-pointer place-items-center rounded-md hover:bg-base-content/10"
+            (click)="removeIncludeList(id)"
+            aria-label="Remove list"
+          >
             <pc-icon name="x-mark" [size]="3"></pc-icon>
           </button>
         </span>
         } @for (l of includeListSuggestions(); track l.id) {
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-primary hover:text-primary"
-          (click)="addIncludeList(l.id)"
-        >
+        <button type="button" class="pc-filter-btn" (click)="addIncludeList(l.id)">
           <pc-icon name="plus" [size]="3"></pc-icon>
           <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
         </button>
@@ -135,19 +136,20 @@
       <div class="flex flex-wrap gap-1.5">
         @for (name of includeTagsList(); track name) {
         <span
-          class="inline-flex items-center gap-1 rounded-full bg-secondary/15 px-2.5 py-1 text-xs font-medium text-secondary"
+          class="inline-flex h-8 items-center gap-1 rounded-lg bg-secondary/15 pl-2.5 pr-1 text-xs font-medium text-secondary"
         >
           <span class="tabular-nums">{{ name }} · {{ formatCount(tagUsage(name)) }}</span>
-          <button type="button" (click)="removeIncludeTag(name)" aria-label="Remove tag">
+          <button
+            type="button"
+            class="grid h-6 w-6 cursor-pointer place-items-center rounded-md hover:bg-base-content/10"
+            (click)="removeIncludeTag(name)"
+            aria-label="Remove tag"
+          >
             <pc-icon name="x-mark" [size]="3"></pc-icon>
           </button>
         </span>
         } @for (t of includeTagSuggestions(); track t.id) {
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-secondary hover:text-secondary"
-          (click)="addIncludeTag(t.name)"
-        >
+        <button type="button" class="pc-filter-btn" (click)="addIncludeTag(t.name)">
           <pc-icon name="plus" [size]="3"></pc-icon>
           <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
         </button>
@@ -165,19 +167,20 @@
       <div class="flex flex-wrap gap-1.5">
         @for (id of excludeListIds(); track id) {
         <span
-          class="inline-flex items-center gap-1 rounded-full bg-error/10 px-2.5 py-1 text-xs font-medium text-error"
+          class="inline-flex h-8 items-center gap-1 rounded-lg bg-error/10 pl-2.5 pr-1 text-xs font-medium text-error"
         >
           <span class="tabular-nums">{{ listName(id) }} · {{ formatCount(listSize(id)) }}</span>
-          <button type="button" (click)="removeExcludeList(id)" aria-label="Remove exclusion">
+          <button
+            type="button"
+            class="grid h-6 w-6 cursor-pointer place-items-center rounded-md hover:bg-base-content/10"
+            (click)="removeExcludeList(id)"
+            aria-label="Remove exclusion"
+          >
             <pc-icon name="x-mark" [size]="3"></pc-icon>
           </button>
         </span>
         } @for (l of excludeListSuggestions(); track l.id) {
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-error hover:text-error"
-          (click)="addExcludeList(l.id)"
-        >
+        <button type="button" class="pc-filter-btn" (click)="addExcludeList(l.id)">
           <pc-icon name="plus" [size]="3"></pc-icon>
           <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
         </button>
@@ -195,19 +198,20 @@
       <div class="flex flex-wrap gap-1.5">
         @for (name of excludeTagsList(); track name) {
         <span
-          class="inline-flex items-center gap-1 rounded-full bg-error/10 px-2.5 py-1 text-xs font-medium text-error"
+          class="inline-flex h-8 items-center gap-1 rounded-lg bg-error/10 pl-2.5 pr-1 text-xs font-medium text-error"
         >
           <span class="tabular-nums">{{ name }} · {{ formatCount(tagUsage(name)) }}</span>
-          <button type="button" (click)="removeExcludeTag(name)" aria-label="Remove exclusion">
+          <button
+            type="button"
+            class="grid h-6 w-6 cursor-pointer place-items-center rounded-md hover:bg-base-content/10"
+            (click)="removeExcludeTag(name)"
+            aria-label="Remove exclusion"
+          >
             <pc-icon name="x-mark" [size]="3"></pc-icon>
           </button>
         </span>
         } @for (t of excludeTagSuggestions(); track t.id) {
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-error hover:text-error"
-          (click)="addExcludeTag(t.name)"
-        >
+        <button type="button" class="pc-filter-btn" (click)="addExcludeTag(t.name)">
           <pc-icon name="plus" [size]="3"></pc-icon>
           <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
         </button>

@@ -14,6 +14,7 @@ import { WorkspaceCurrencyService } from '../../../../shared/services/currency.s
 import type { DonationPeriod } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 /**
  * The "Donation Limit Periods" card of the donations settings page: the list of periods with
@@ -138,7 +139,7 @@ export class DonationsPeriodsCardComponent {
       this.showAddPeriod.set(false);
       await this.state.loadPeriods();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to create donation period');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to create donation period'));
     } finally {
       this.isSavingPeriod.set(false);
     }
@@ -155,7 +156,7 @@ export class DonationsPeriodsCardComponent {
     } catch (err) {
       // The period did not change, so Angular sees nothing to draw: put the switch back here.
       toggle.checked = period.is_active;
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to update period');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to update period'));
     }
   }
 
@@ -173,7 +174,7 @@ export class DonationsPeriodsCardComponent {
       this.alerts.showSuccess('Period deleted');
       await this.state.loadPeriods();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete period');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete period'));
     }
   }
 

@@ -71,6 +71,7 @@ import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
 import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 interface OptionRow {
   id: string;
@@ -894,9 +895,7 @@ export class WorkflowFormComponent implements OnInit {
               }
             }
           } catch (err) {
-            this.alertSvc.showError(
-              err instanceof Error && err.message ? err.message : 'Could not save the automation.',
-            );
+            this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the automation.'));
             // Only an automation that is on refuses unfinished emails. When somebody switched it on elsewhere,
             // this page must show that, or it offers no way to pause it.
             const id = this.workflowId();
@@ -989,7 +988,7 @@ export class WorkflowFormComponent implements OnInit {
       this.alertSvc.showSuccess('Automation deleted');
       if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Could not delete the automation.');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not delete the automation.'));
     } finally {
       end();
     }

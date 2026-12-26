@@ -62,7 +62,7 @@
     <table class="table table-sm">
       <tbody>
         @for (row of block.rows; track $index) {
-        <tr class="border-base-200">
+        <tr class="border-line">
           <td class="w-40 whitespace-nowrap">
             @for (key of row.keys; track $index; let last = $last) {
             <kbd class="kbd kbd-sm">{{ key }}</kbd>@if (!last) {

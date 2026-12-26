@@ -7,11 +7,8 @@ import { getServerErrorCode } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AuthService } from '../../../auth/auth-service';
@@ -32,6 +29,10 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -47,6 +48,10 @@ function personName(person: { first_name?: string | null; last_name?: string | n
 @Component({
   selector: 'pc-event-view',
   imports: [
+    PublicLinkPanel,
+    DetailItem,
+    Section,
+    RecordColumns,
     CanWriteDirective,
     NewPersonInline,
     StatusBadge,
@@ -60,9 +65,6 @@ function personName(person: { first_name?: string | null; last_name?: string | n
     Tabs,
     TabPanel,
     StatCard,
-    ProfileCard,
-    DetailRow,
-    PcCard,
   ],
   templateUrl: './event-view.html',
   providers: [EventsService],
@@ -216,15 +218,6 @@ export class EventViewComponent {
     }
   }
 
-  protected copyPublicUrl() {
-    const url = this.publicUrl();
-    if (!url) return;
-    navigator.clipboard.writeText(url).then(
-      () => this.alertSvc.showSuccess('Public RSVP link copied to clipboard!'),
-      () => this.alertSvc.showError('Failed to copy to clipboard.'),
-    );
-  }
-
   /** Puts the RSVP page online from the notice that says it is not. */
   protected async publish(): Promise<void> {
     const id = this.recordId();
@@ -265,7 +258,7 @@ export class EventViewComponent {
       this.alertSvc.showSuccess('Event deleted');
       await this.router.navigate(['/events']);
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Unable to delete event');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete event'));
     } finally {
       end();
     }
@@ -365,7 +358,7 @@ export class EventViewComponent {
       this.clearRegistrationForm();
       await this.reloadRegistrations();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to add registration');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to add registration'));
     } finally {
       this.addingRegistration.set(false);
     }
@@ -408,14 +401,14 @@ export class EventViewComponent {
       await this.reloadRegistrations();
       return true;
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to check in');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to check in'));
       return false;
     }
   }
 
   private confirmOverCapacity(reg: any, err: unknown): Promise<boolean> {
     const name = personName(reg) || 'this person';
-    const reason = err instanceof Error && err.message ? err.message : 'This event is at full capacity.';
+    const reason = getUserErrorMessage(err, 'This event is at full capacity.');
     return this.dialogs.confirm({
       title: 'Check in anyway?',
       message: `${reason} Checking in ${name} goes over the limit. The limit itself does not change.`,
@@ -432,7 +425,7 @@ export class EventViewComponent {
       await this.reloadRegistrations();
       return true;
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to update status');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to update status'));
       return false;
     }
   }
@@ -450,7 +443,7 @@ export class EventViewComponent {
       this.alertSvc.showSuccess('Registration removed');
       await this.reloadRegistrations();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to remove registration');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to remove registration'));
     }
   }
 

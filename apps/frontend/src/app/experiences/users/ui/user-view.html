@@ -42,10 +42,136 @@
     </button>
   </li>
   } @if (detail()) {
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left column: identity form, stats, activity log -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <pc-card title="Profile" subtitle="Their name appears on tasks, notes and the Activity log.">
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Access">
+        <div class="flex flex-col gap-4">
+          <!-- Lifecycle context strip: names the limbo state, offers its one exit (§3) -->
+          @if (lifecycleStrip(); as strip) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs"
+            [class]="strip.tone === 'warning' ? 'bg-warning/15' : 'bg-base-200 text-base-content/70'"
+          >
+            <span>{{ strip.text }}</span>
+            @if (strip.action === 'resend') {
+            <button
+              type="button"
+              class="btn btn-outline btn-primary btn-xs gap-1"
+              (click)="resendInvite()"
+              [disabled]="lifecycleBusy()"
+            >
+              <pc-icon name="paper-airplane" [size]="3"></pc-icon>
+              {{ strip.actionLabel }}
+            </button>
+            } @else if (strip.action === 'reactivate') {
+            <button
+              type="button"
+              class="btn btn-outline btn-warning btn-xs gap-1"
+              (click)="reactivateUser()"
+              [disabled]="lifecycleBusy()"
+            >
+              <pc-icon name="arrow-path" [size]="3"></pc-icon>
+              {{ strip.actionLabel }}
+            </button>
+            }
+          </div>
+          }
+
+          <!-- Role: instant-apply with explained locks (§2) -->
+          <div>
+            <label class="mb-1 block text-xs font-medium text-base-content/70" for="user-role">Role</label>
+            @if (roleLock(); as reason) {
+            <select
+              id="user-role"
+              class="select select-bordered select-sm w-full"
+              disabled
+              [attr.aria-label]="'Role: ' + reason"
+            >
+              <option>{{ roleLabel() }}</option>
+            </select>
+            <p class="mt-1 text-xs text-warning">{{ reason }}</p>
+            } @else {
+            <select
+              id="user-role"
+              class="select select-bordered select-sm w-full"
+              [class.animate-saved-flash]="roleFlash()"
+              [disabled]="roleSaving()"
+              [attr.aria-label]="'Role for ' + displayName()"
+              (change)="changeRole($event)"
+            >
+              @for (r of roleChoices(); track r) {
+              <option [value]="r" [selected]="r === targetRole()">{{ roleLabelFor(r) }}</option>
+              }
+            </select>
+            <p class="mt-1 text-xs text-base-content/70">Applies immediately. No save needed.</p>
+            }
+          </div>
+
+          <!-- Campaign assignment (§15): instant-apply, hidden until an election campaign exists -->
+          @if (showCampaignControl()) {
+          <div>
+            <label class="mb-1 block text-xs font-medium text-base-content/70" for="user-campaign">Campaign</label>
+            @if (!targetIsCampaignScoped()) {
+            <select
+              id="user-campaign"
+              class="select select-bordered select-sm w-full"
+              disabled
+              aria-label="Campaign: admins and owners can work in every campaign"
+            >
+              <option>All campaigns</option>
+            </select>
+            <p class="mt-1 text-xs text-base-content/70">Admins and owners can work in every campaign.</p>
+            } @else {
+            <select
+              id="user-campaign"
+              class="select select-bordered select-sm w-full"
+              [class.animate-saved-flash]="campaignFlash()"
+              [disabled]="campaignSaving()"
+              [attr.aria-label]="'Campaign for ' + displayName()"
+              (change)="changeCampaign($event)"
+            >
+              @for (c of campaignOptions(); track c.id) {
+              <option
+                [value]="c.kind === 'office' ? '' : c.id"
+                [selected]="(c.kind === 'office' ? null : c.id) === (detail()?.campaign_id ?? null)"
+              >
+                {{ c.name }}
+              </option>
+              }
+            </select>
+            <p class="mt-1 text-xs text-base-content/70">
+              Everything they see and do stays in this campaign. Applies immediately.
+            </p>
+            }
+          </div>
+          }
+
+          <div>
+            <pc-detail-item
+              label="Two-factor auth"
+              [value]="detail()?.two_factor_enabled ? 'Enabled' : 'Not set up'"
+            ></pc-detail-item>
+            <pc-detail-item label="Last active" [value]="lastActiveLabel()"></pc-detail-item>
+            <pc-detail-item label="Email verified" [value]="detail()?.verified ? 'Yes' : 'Not yet'"></pc-detail-item>
+          </div></div
+      ></pc-section>
+
+      <pc-section title="Account">
+        <pc-detail-item label="User ID" [value]="detail()?.id" [copyable]="true"></pc-detail-item>
+        <pc-detail-item
+          label="Member since"
+          [value]="detail()?.created_at ? (detail()?.created_at | pcDate: 'compact') : null"
+        ></pc-detail-item>
+        <pc-detail-item
+          label="Last updated"
+          [value]="detail()?.updated_at ? (detail()?.updated_at | pcDateTime: 'compact') : null"
+        ></pc-detail-item>
+      </pc-section>
+    </div>
+
+    <div>
+      <pc-section title="Profile" class="border-b-0!">
+        <p class="mb-3 text-xs text-base-content/70">Their name appears on tasks, notes and the Activity log.</p>
         <form class="space-y-4" (submit)="save($event)" novalidate>
           <div class="grid gap-4 sm:grid-cols-2">
             <pc-input id="first_name" label="First name" [formField]="form.first_name" autocomplete="off"></pc-input>
@@ -67,7 +193,7 @@
           </div>
 
           <!-- Dirty state narrated, not implied (§2) -->
-          <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-4">
+          <div class="flex items-center justify-between gap-3 border-t border-line pt-4">
             <p class="text-xs text-base-content/60">
               @if (unsavedChanges.dirtyCount() > 0) {
               <span class="inline-flex items-center gap-1.5 font-medium text-warning">
@@ -96,10 +222,10 @@
             </div>
           </div>
         </form>
-      </pc-card>
+      </pc-section>
 
       @if (stats()) {
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="pc-stat-strip grid-cols-2 xl:grid-cols-4">
         @for (card of activityCards(); track card.key) {
         <pc-stat-card [title]="card.title" [value]="card.value" [description]="card.subtitle">
           @if (card.asOf) {
@@ -110,143 +236,10 @@
       </div>
       }
 
-      <pc-card title="Activity log">
-        <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-          <pc-record-activities [entity]="'authusers'" [entityId]="detail()!.id"></pc-record-activities>
-        </div>
-      </pc-card>
+      <pc-section title="Activity log">
+        <pc-record-activities [entity]="'authusers'" [entityId]="detail()!.id"></pc-record-activities>
+      </pc-section>
     </div>
-
-    <!-- Right column: access + account -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <pc-card title="Access" subtitle="Role, security and sign-in facts.">
-        <!-- Lifecycle context strip: names the limbo state, offers its one exit (§3) -->
-        @if (lifecycleStrip(); as strip) {
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs"
-          [class]="strip.tone === 'warning' ? 'bg-warning/15' : 'bg-base-200 text-base-content/70'"
-        >
-          <span>{{ strip.text }}</span>
-          @if (strip.action === 'resend') {
-          <button
-            type="button"
-            class="btn btn-outline btn-primary btn-xs gap-1"
-            (click)="resendInvite()"
-            [disabled]="lifecycleBusy()"
-          >
-            <pc-icon name="paper-airplane" [size]="3"></pc-icon>
-            {{ strip.actionLabel }}
-          </button>
-          } @else if (strip.action === 'reactivate') {
-          <button
-            type="button"
-            class="btn btn-outline btn-warning btn-xs gap-1"
-            (click)="reactivateUser()"
-            [disabled]="lifecycleBusy()"
-          >
-            <pc-icon name="arrow-path" [size]="3"></pc-icon>
-            {{ strip.actionLabel }}
-          </button>
-          }
-        </div>
-        }
-
-        <!-- Role: instant-apply with explained locks (§2) -->
-        <div>
-          <label class="mb-1 block text-xs font-medium text-base-content/70" for="user-role">Role</label>
-          @if (roleLock(); as reason) {
-          <select
-            id="user-role"
-            class="select select-bordered select-sm w-full"
-            disabled
-            [attr.aria-label]="'Role: ' + reason"
-          >
-            <option>{{ roleLabel() }}</option>
-          </select>
-          <p class="mt-1 text-xs text-warning">{{ reason }}</p>
-          } @else {
-          <select
-            id="user-role"
-            class="select select-bordered select-sm w-full"
-            [class.animate-saved-flash]="roleFlash()"
-            [disabled]="roleSaving()"
-            [attr.aria-label]="'Role for ' + displayName()"
-            (change)="changeRole($event)"
-          >
-            @for (r of roleChoices(); track r) {
-            <option [value]="r" [selected]="r === targetRole()">{{ roleLabelFor(r) }}</option>
-            }
-          </select>
-          <p class="mt-1 text-xs text-base-content/50">Applies immediately. No save needed.</p>
-          }
-        </div>
-
-        <!-- Campaign assignment (§15): instant-apply, hidden until an election campaign exists -->
-        @if (showCampaignControl()) {
-        <div>
-          <label class="mb-1 block text-xs font-medium text-base-content/70" for="user-campaign">Campaign</label>
-          @if (!targetIsCampaignScoped()) {
-          <select
-            id="user-campaign"
-            class="select select-bordered select-sm w-full"
-            disabled
-            aria-label="Campaign: admins and owners can work in every campaign"
-          >
-            <option>All campaigns</option>
-          </select>
-          <p class="mt-1 text-xs text-base-content/50">Admins and owners can work in every campaign.</p>
-          } @else {
-          <select
-            id="user-campaign"
-            class="select select-bordered select-sm w-full"
-            [class.animate-saved-flash]="campaignFlash()"
-            [disabled]="campaignSaving()"
-            [attr.aria-label]="'Campaign for ' + displayName()"
-            (change)="changeCampaign($event)"
-          >
-            @for (c of campaignOptions(); track c.id) {
-            <option
-              [value]="c.kind === 'office' ? '' : c.id"
-              [selected]="(c.kind === 'office' ? null : c.id) === (detail()?.campaign_id ?? null)"
-            >
-              {{ c.name }}
-            </option>
-            }
-          </select>
-          <p class="mt-1 text-xs text-base-content/50">
-            Everything they see and do stays in this campaign. Applies immediately.
-          </p>
-          }
-        </div>
-        }
-
-        <div class="border-t border-base-200 pt-4">
-          <pc-detail-item
-            label="Two-factor auth"
-            [value]="detail()?.two_factor_enabled ? 'Enabled' : 'Not set up'"
-            [icon]="detail()?.two_factor_enabled ? 'check-circle' : 'x-circle'"
-          ></pc-detail-item>
-          <pc-detail-item label="Last active" [value]="lastActiveLabel()"></pc-detail-item>
-          <pc-detail-item
-            label="Email verified"
-            [value]="detail()?.verified ? 'Yes' : 'Not yet'"
-            [icon]="detail()?.verified ? 'check-circle' : 'x-circle'"
-          ></pc-detail-item>
-        </div>
-      </pc-card>
-
-      <pc-card title="Account" subtitle="System identifiers and timestamps.">
-        <pc-detail-item label="User ID" [value]="detail()?.id" [copyable]="true"></pc-detail-item>
-        <pc-detail-item
-          label="Member since"
-          [value]="detail()?.created_at ? (detail()?.created_at | pcDate: 'compact') : null"
-        ></pc-detail-item>
-        <pc-detail-item
-          label="Last updated"
-          [value]="detail()?.updated_at ? (detail()?.updated_at | pcDateTime: 'compact') : null"
-        ></pc-detail-item>
-      </pc-card>
-    </div>
-  </div>
+  </pc-record-columns>
   }
 </pc-detail-layout>

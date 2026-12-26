@@ -53,79 +53,180 @@
   </li>
 
   @if (task(); as t) {
-  <!-- Main Content Grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left Column: Title, Description, Subtasks, Comments, Attachments -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Description -->
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-6">
-          <!-- Inline Edit Description -->
-          <div>
-            <div class="flex justify-between items-center mb-2">
-              <h3 class="pc-eyebrow">Description</h3>
-              @if (!isEditingDetails()) {
-              <button *pcCanWrite (click)="startEditingDetails()" class="btn btn-ghost btn-xs text-primary gap-1">
-                <pc-icon name="pencil-square" [size]="4"></pc-icon> Edit description
-              </button>
-              }
-            </div>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Details">
+        @if (t.person_id) {
+        <!-- Outside the fieldset below, so that a Viewer can follow the link too. -->
+        <div class="pc-prop">
+          <span class="pc-prop-label">About</span>
+          <span class="flex min-w-0 items-center justify-between gap-2">
+            <a class="min-w-0 truncate font-medium text-primary hover:underline" [routerLink]="['/people', t.person_id]"
+              >{{ t.person_name || 'Unnamed person' }}</a
+            >
+            <button *pcCanWrite type="button" class="btn btn-ghost btn-xs shrink-0" (click)="removePerson()">
+              Remove link
+            </button>
+          </span>
+        </div>
+        }
 
-            @if (isEditingDetails()) {
-            <div class="grid gap-2">
-              <!-- Created fresh for each edit session, so it opens with the buffered details. -->
-              <pc-rich-text-editor
-                class="rounded-lg border border-base-300 overflow-hidden"
-                height="220px"
-                label="Task description"
-                placeholder="Describe this task..."
-                [value]="tempDetails()"
-                (valueChange)="tempDetails.set($event)"
-              ></pc-rich-text-editor>
-              <div class="flex justify-end gap-2 mt-2">
-                <button
-                  (click)="cancelEditingDetails()"
-                  class="btn btn-outline btn-accent btn-sm"
-                  [disabled]="isSavingDetails()"
-                >
-                  Cancel
-                </button>
-                <button (click)="saveDetails()" class="btn btn-sm btn-primary" [disabled]="isSavingDetails()">
-                  Save description
-                </button>
-              </div>
+        <fieldset pcWriteFields class="flex min-w-0 flex-col">
+          <label class="pc-prop">
+            <span class="pc-prop-label">Status</span>
+            <select id="task-view-status" class="select select-sm pc-prop-select" (change)="onStatusChange($event)">
+              @for (s of statuses; track s) {
+              <option [value]="s" [selected]="s === (t.status || 'todo')">{{ statusLabels[s] }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="pc-prop">
+            <span class="pc-prop-label">Priority</span>
+            <select id="task-view-priority" class="select select-sm pc-prop-select" (change)="onPriorityChange($event)">
+              @for (p of priorities; track p) {
+              <option [value]="p" [selected]="p === (t.priority || 'medium')">{{ toTitleCase(p) }}</option>
+              }
+            </select>
+          </label>
+
+          <div class="pc-prop">
+            <span class="pc-prop-label">Due date</span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm -ml-2 h-7.5 min-h-0 justify-between px-2 text-xs font-medium"
+              [attr.aria-expanded]="isEditingDueDate()"
+              [attr.aria-label]="
+                'Due date: ' + (t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'none') + (canWrite() ? '. Change it' : '')
+              "
+              (click)="isEditingDueDate.set(!isEditingDueDate())"
+            >
+              {{ t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'No due date' }}
+              <pc-icon *pcCanWrite name="calendar" [size]="4" class="text-base-content/70"></pc-icon>
+            </button>
+          </div>
+          @if (isEditingDueDate()) {
+          <div class="my-1 flex flex-col gap-2 pc-panel p-2">
+            <calendar-date class="cally max-w-full p-1" [value]="dateOnly(t.due_at)" (change)="onDueDateChange($event)">
+              <calendar-month></calendar-month>
+            </calendar-date>
+            <div class="flex justify-end gap-1.5">
+              @if (t.due_at) {
+              <button type="button" (click)="removeDueDate()" class="btn btn-xs btn-ghost">Remove due date</button>
+              }
+              <button type="button" (click)="isEditingDueDate.set(false)" class="btn btn-xs btn-ghost">Close</button>
             </div>
-            } @else {
-            <div
-              *pcCanWrite
-              (click)="startEditingDetails()"
-              class="prose max-w-none text-sm text-base-content/80 leading-relaxed cursor-pointer hover:bg-base-200/50 p-3 rounded-lg min-h-[60px] border border-transparent hover:border-base-300 transition-all"
-              [innerHTML]="(detailsHtml() || defaultDetails) | sanitizeHtml"
-            ></div>
-            <div
-              *pcReadOnly
-              class="prose max-w-none min-h-[60px] p-3 text-sm leading-relaxed text-base-content/80"
-              [innerHTML]="(detailsHtml() || 'No description yet.') | sanitizeHtml"
-            ></div>
-            }
+          </div>
+          }
+
+          <div class="pc-prop">
+            <label for="task-view-assigned-to" class="pc-prop-label">Assigned to</label>
+            <span class="flex items-center gap-1">
+              <select
+                id="task-view-assigned-to"
+                class="select select-sm pc-prop-select min-w-0"
+                (change)="onAssignedChange($event)"
+              >
+                <option value="" [selected]="assignedTo() === ''">Unassigned</option>
+                @for (u of users(); track u.id) {
+                <option [value]="'' + u.id" [selected]="'' + u.id === assignedTo()">
+                  {{ u.first_name }} {{ u.last_name || '' }}
+                </option>
+                }
+              </select>
+              <button *pcCanWrite type="button" (click)="assignToMe()" class="btn btn-ghost btn-xs shrink-0">
+                Assign to me
+              </button>
+            </span>
+          </div>
+
+          <label class="pc-prop">
+            <span class="pc-prop-label">Team</span>
+            <select id="task-view-team" class="select select-sm pc-prop-select" (change)="onTeamChange($event)">
+              <option value="" [selected]="teamId() === ''">No team</option>
+              @for (team of teamsList(); track team.id) {
+              <option [value]="'' + team.id" [selected]="'' + team.id === teamId()">{{ team.name }}</option>
+              }
+            </select>
+          </label>
+        </fieldset>
+      </pc-section>
+
+      <pc-section>
+        <pc-system-metadata
+          [createdAt]="asDate(t.created_at) | pcDate: 'compact'"
+          [createdBy]="userName(t.createdby_id)"
+          [updatedAt]="asDate(t.updated_at) | pcDate: 'compact'"
+        ></pc-system-metadata>
+      </pc-section>
+    </div>
+
+    <div>
+      <!-- Description -->
+      <pc-section title="Description">
+        @if (!isEditingDetails()) {
+        <button
+          *pcCanWrite
+          pc-section-actions
+          type="button"
+          (click)="startEditingDetails()"
+          class="btn btn-ghost btn-xs gap-1"
+        >
+          <pc-icon name="pencil-square" [size]="4"></pc-icon> Edit description
+        </button>
+        } @if (isEditingDetails()) {
+        <div class="grid gap-2">
+          <!-- Created fresh for each edit session, so it opens with the buffered details. -->
+          <pc-rich-text-editor
+            class="rounded-lg border border-base-300 overflow-hidden"
+            height="220px"
+            label="Task description"
+            placeholder="Describe this task..."
+            [value]="tempDetails()"
+            (valueChange)="tempDetails.set($event)"
+          ></pc-rich-text-editor>
+          <div class="flex justify-end gap-2 mt-2">
+            <button
+              (click)="cancelEditingDetails()"
+              class="btn btn-outline btn-accent btn-sm"
+              [disabled]="isSavingDetails()"
+            >
+              Cancel
+            </button>
+            <button (click)="saveDetails()" class="btn btn-sm btn-primary" [disabled]="isSavingDetails()">
+              Save description
+            </button>
           </div>
         </div>
-      </div>
+        } @else {
+        <div
+          *pcCanWrite
+          (click)="startEditingDetails()"
+          class="prose -mx-2 min-h-10 max-w-none cursor-pointer rounded-lg px-2 py-1 text-xs leading-relaxed text-base-content hover:bg-base-200/70"
+          [innerHTML]="(detailsHtml() || defaultDetails) | sanitizeHtml"
+        ></div>
+        <div
+          *pcReadOnly
+          class="prose max-w-none text-xs leading-relaxed text-base-content"
+          [innerHTML]="(detailsHtml() || 'No description yet.') | sanitizeHtml"
+        ></div>
+        }
+      </pc-section>
 
       <!-- Subtasks Card -->
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
-          <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="document-check" [size]="4" class="text-primary"></pc-icon>
-            Subtasks ({{ subtasks().length }})
-          </h3>
-          <button class="btn btn-ghost btn-xs text-base-content/60" (click)="showSubtasks.set(!showSubtasks())">
-            {{ showSubtasks() ? 'Hide' : 'Show' }}
-          </button>
-        </div>
+      <pc-section [title]="'Subtasks' + (subtasks().length ? ' ' + subtasks().length : '')">
+        <button
+          pc-section-actions
+          type="button"
+          [attr.aria-label]="(showSubtasks() ? 'Hide ' : 'Show ') + 'subtasks'"
+          class="btn btn-ghost btn-xs"
+          (click)="showSubtasks.set(!showSubtasks())"
+        >
+          {{ showSubtasks() ? 'Hide' : 'Show' }}
+        </button>
 
         @if (showSubtasks()) {
-        <div class="p-6 flex flex-col gap-4">
+        <div class="flex flex-col gap-4">
           @if (subtasks().length > 0) {
           <div class="grid gap-2.5" cdkDropList (cdkDropListDropped)="onSubtaskDrop($event)">
             @for (s of subtasks(); track s.id; let i = $index) {
@@ -142,17 +243,17 @@
                 <pc-icon name="bars-3" [size]="4"></pc-icon>
               </button>
               <label
-                class="flex flex-1 items-center gap-3 p-2 hover:bg-base-200/40 rounded-lg cursor-pointer transition-colors border border-base-100 hover:border-base-200"
+                class="flex flex-1 items-center gap-3 p-2 hover:bg-base-200/40 rounded-lg cursor-pointer transition-colors border border-base-100 hover:border-line"
               >
                 <input
                   type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
+                  class="checkbox checkbox-sm"
                   [checked]="s.status === 'done'"
                   [disabled]="!canWrite()"
                   (change)="toggleSubtask(s, $any($event.target))"
                 />
                 <span
-                  class="text-sm font-medium text-base-content"
+                  class="text-xs font-medium text-base-content"
                   [class.line-through]="s.status === 'done'"
                   [class.opacity-50]="s.status === 'done'"
                 >
@@ -170,12 +271,9 @@
             }
           </div>
           } @else {
-          <pc-empty-state
-            icon="clipboard-document-list"
-            [bordered]="false"
-            title="No subtasks yet"
-            [hint]="canWrite() ? 'Add one below to break this task down.' : undefined"
-          />
+          <p class="text-xs text-base-content/70">
+            No subtasks yet.@if (canWrite()) { Add one below to break this task down.}
+          </p>
           }
 
           <div *pcCanWrite class="flex gap-2 mt-2">
@@ -193,22 +291,22 @@
           </div>
         </div>
         }
-      </div>
+      </pc-section>
 
       <!-- Comments / Collaboration Panel -->
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
-          <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="chat-bubble-bottom-center-text" [size]="4" class="text-primary"></pc-icon>
-            Discussion ({{ comments().length }})
-          </h3>
-          <button class="btn btn-ghost btn-xs text-base-content/60" (click)="showComments.set(!showComments())">
-            {{ showComments() ? 'Hide' : 'Show' }}
-          </button>
-        </div>
+      <pc-section [title]="'Discussion' + (comments().length ? ' ' + comments().length : '')">
+        <button
+          pc-section-actions
+          type="button"
+          [attr.aria-label]="(showComments() ? 'Hide ' : 'Show ') + 'discussion'"
+          class="btn btn-ghost btn-xs"
+          (click)="showComments.set(!showComments())"
+        >
+          {{ showComments() ? 'Hide' : 'Show' }}
+        </button>
 
         @if (showComments()) {
-        <div class="p-6 flex flex-col gap-6">
+        <div class="flex flex-col gap-4">
           @if (comments().length > 0) {
           <div class="space-y-4 max-h-[400px] overflow-y-auto pr-2">
             @for (c of comments(); track c.id) {
@@ -235,7 +333,7 @@
               </div>
 
               <div
-                class="chat-bubble text-sm shadow-sm"
+                class="chat-bubble text-xs"
                 [class.chat-bubble-primary]="(c.author_id || c.createdby_id) === myUserId()"
                 [innerHTML]="c.comment | mentionify:users() | sanitizeHtml"
               ></div>
@@ -243,22 +341,19 @@
             }
           </div>
           } @else {
-          <pc-empty-state
-            icon="chat-bubble-bottom-center-text"
-            [bordered]="false"
-            title="No comments yet"
-            [hint]="canWrite() ? 'Start the conversation below. Use @ to mention colleagues.' : undefined"
-          />
+          <p class="text-xs text-base-content/70">
+            No comments yet.@if (canWrite()) { Start the conversation below. Use @ to mention colleagues.}
+          </p>
           }
 
           <!-- Comment Composer with User Mentions -->
-          <div *pcCanWrite class="form-control relative mt-2 border-t border-base-200 pt-4">
+          <div *pcCanWrite class="form-control relative">
             <textarea
               aria-label="Write a comment"
               #taskComposer
               [value]="newComment()"
               placeholder="Write a comment... (use @ to mention colleagues, {{ submitComboHint }} to submit)"
-              class="textarea textarea-bordered w-full text-sm min-h-[80px]"
+              class="textarea textarea-bordered w-full min-h-[80px]"
               (input)="onComposerInput($event)"
               (keydown)="onComposerKeydown($event)"
               (click)="onComposerClick($event)"
@@ -308,27 +403,27 @@
           </div>
         </div>
         }
-      </div>
+      </pc-section>
 
       <!-- Attachments Card -->
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-4 border-b border-base-200 bg-base-50/50 flex justify-between items-center select-none">
-          <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="paper-clip" [size]="4" class="text-primary"></pc-icon>
-            Attachments ({{ attachments().length }})
-          </h3>
-          <button class="btn btn-ghost btn-xs text-base-content/60" (click)="showAttachments.set(!showAttachments())">
-            {{ showAttachments() ? 'Hide' : 'Show' }}
-          </button>
-        </div>
+      <pc-section [title]="'Attachments' + (attachments().length ? ' ' + attachments().length : '')">
+        <button
+          pc-section-actions
+          type="button"
+          [attr.aria-label]="(showAttachments() ? 'Hide ' : 'Show ') + 'attachments'"
+          class="btn btn-ghost btn-xs"
+          (click)="showAttachments.set(!showAttachments())"
+        >
+          {{ showAttachments() ? 'Hide' : 'Show' }}
+        </button>
 
         @if (showAttachments()) {
-        <div class="p-6 flex flex-col gap-4">
+        <div class="flex flex-col gap-4">
           @if (attachments().length > 0) {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @for (a of attachments(); track a.id) {
             <div
-              class="p-3 border border-base-300 rounded-xl bg-base-50 hover:bg-base-200/30 transition-colors flex items-center justify-between gap-3"
+              class="p-3 border border-line rounded-lg hover:bg-base-200/30 transition-colors flex items-center justify-between gap-3"
             >
               <div class="min-w-0 flex-1">
                 <div class="font-medium text-xs truncate text-base-content">{{ a.filename }}</div>
@@ -350,15 +445,12 @@
             }
           </div>
           } @else {
-          <pc-empty-state
-            icon="paper-clip"
-            [bordered]="false"
-            title="No files attached to this task"
-            [hint]="canWrite() ? 'Add one below with a name and, if you have one, a link.' : undefined"
-          />
+          <p class="text-xs text-base-content/70">
+            No files attached to this task.@if (canWrite()) { Add one below with a name and, if you have one, a link.}
+          </p>
           }
 
-          <div *pcCanWrite class="flex flex-col sm:flex-row gap-2 mt-2 border-t border-base-200 pt-4">
+          <div *pcCanWrite class="flex flex-col sm:flex-row gap-2">
             <input
               aria-label="File name"
               class="input input-bordered input-sm grow"
@@ -379,180 +471,14 @@
           </div>
         </div>
         }
-      </div>
-    </div>
+      </pc-section>
 
-    <!-- Right Column: Sidebar (Metadata dropdowns, Date, Assignee, Activity) -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <!-- Task Status & Detail Settings Card -->
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-4 border-b border-base-200 bg-base-50/50">
-          <h3 class="pc-eyebrow">Task management</h3>
-        </div>
-
-        @if (t.person_id) {
-        <!-- Outside the fieldset below, so that a Viewer can follow the link too. -->
-        <div class="flex items-end justify-between gap-2 px-6 pt-6">
-          <div class="min-w-0">
-            <p class="pc-eyebrow mb-1">About</p>
-            <a
-              class="text-primary flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline"
-              [routerLink]="['/people', t.person_id]"
-            >
-              <pc-icon name="user-circle" [size]="4" class="shrink-0"></pc-icon>
-              <span class="truncate">{{ t.person_name || 'Unnamed person' }}</span>
-            </a>
-          </div>
-          <button *pcCanWrite type="button" class="btn btn-ghost btn-xs shrink-0" (click)="removePerson()">
-            Remove link
-          </button>
-        </div>
-        }
-
-        <fieldset pcWriteFields class="min-w-0 p-6 flex flex-col gap-4">
-          <!-- Status Dropdown Selector -->
-          <div class="form-control w-full">
-            <label for="task-view-status" class="label pt-0"><span class="label-text pc-eyebrow">Status</span></label>
-            <select
-              id="task-view-status"
-              class="select select-bordered select-sm w-full font-medium"
-              (change)="onStatusChange($event)"
-            >
-              @for (s of statuses; track s) {
-              <option [value]="s" [selected]="s === (t.status || 'todo')">{{ statusLabels[s] }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Priority Dropdown Selector -->
-          <div class="form-control w-full">
-            <label for="task-view-priority" class="label"><span class="label-text pc-eyebrow">Priority</span></label>
-            <select
-              id="task-view-priority"
-              class="select select-bordered select-sm w-full font-medium"
-              (change)="onPriorityChange($event)"
-            >
-              @for (p of priorities; track p) {
-              <option [value]="p" [selected]="p === (t.priority || 'medium')">{{ toTitleCase(p) }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Due Date Calendar Picker -->
-          <div class="form-control w-full">
-            <label class="label pt-0"><span class="label-text pc-eyebrow">Due date</span></label>
-            @if (!isEditingDueDate()) {
-            <button
-              type="button"
-              [attr.title]="canWrite() ? 'Change due date' : null"
-              (click)="isEditingDueDate.set(true)"
-              class="flex w-full items-center justify-between p-2.5 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors cursor-pointer text-sm font-medium text-base-content border border-base-300"
-            >
-              <span class="flex items-center gap-2">
-                <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
-                <span>{{ t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'No due date' }}</span>
-              </span>
-              <pc-icon *pcCanWrite name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
-            </button>
-            } @else {
-            <div class="flex flex-col gap-2 p-2 border border-base-300 rounded-xl bg-base-100 shadow-inner">
-              <calendar-date
-                class="cally pc-panel p-1 max-w-full"
-                [value]="dateOnly(t.due_at)"
-                (change)="onDueDateChange($event)"
-              >
-                <calendar-month></calendar-month>
-              </calendar-date>
-              <div class="flex justify-end gap-1.5 mt-1">
-                @if (t.due_at) {
-                <button type="button" (click)="removeDueDate()" class="btn btn-xs btn-ghost">Remove due date</button>
-                }
-                <button (click)="isEditingDueDate.set(false)" class="btn btn-xs btn-ghost">Close</button>
-              </div>
-            </div>
-            }
-          </div>
-
-          <!-- Assigned User Selector -->
-          <div class="form-control w-full">
-            <label for="task-view-assigned-to" class="label"
-              ><span class="label-text pc-eyebrow">Assigned to</span></label
-            >
-            <div class="flex gap-2">
-              <select
-                id="task-view-assigned-to"
-                class="select select-bordered select-sm grow font-medium"
-                (change)="onAssignedChange($event)"
-              >
-                <option value="" [selected]="assignedTo() === ''">Unassigned</option>
-                @for (u of users(); track u.id) {
-                <option [value]="'' + u.id" [selected]="'' + u.id === assignedTo()">
-                  {{ u.first_name }} {{ u.last_name || '' }}
-                </option>
-                }
-              </select>
-              <button
-                *pcCanWrite
-                (click)="assignToMe()"
-                class="btn btn-outline btn-primary btn-sm"
-                title="Assign to me"
-              >
-                Me
-              </button>
-            </div>
-          </div>
-
-          <!-- Associated Team Selector -->
-          <div class="form-control w-full">
-            <label for="task-view-team" class="label"><span class="label-text pc-eyebrow">Team</span></label>
-            <select
-              id="task-view-team"
-              class="select select-bordered select-sm w-full font-medium"
-              (change)="onTeamChange($event)"
-            >
-              <option value="" [selected]="teamId() === ''">No team</option>
-              @for (team of teamsList(); track team.id) {
-              <option [value]="'' + team.id" [selected]="'' + team.id === teamId()">{{ team.name }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Divider -->
-          <div class="divider my-1"></div>
-
-          <!-- System Information Metadata -->
-          <div class="text-2xs text-base-content/60 flex flex-col gap-1.5 leading-snug">
-            <div class="flex justify-between">
-              <span>Created by</span>
-              <span class="font-medium text-base-content/70">{{ userName(t.createdby_id) }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span>Created</span>
-              <span class="font-medium text-base-content/70">{{ asDate(t.created_at) | pcDate: 'compact' }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span>Updated</span>
-              <span class="font-medium text-base-content/70">{{ asDate(t.updated_at) | pcDate: 'compact' }}</span>
-            </div>
-          </div>
-        </fieldset>
-      </div>
-
-      <!-- Task Audit Log Component -->
       @if (recordId(); as taskId) {
-      <div class="card pc-panel overflow-hidden">
-        <div class="p-4 border-b border-base-200 bg-base-50/50">
-          <h3 class="pc-eyebrow flex items-center gap-1.5">
-            <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
-            Activity history
-          </h3>
-        </div>
-        <div class="p-4 max-h-[350px] overflow-y-auto">
-          <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="taskId"></pc-record-activities>
-        </div>
-      </div>
+      <pc-section title="Activity">
+        <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="taskId"></pc-record-activities>
+      </pc-section>
       }
     </div>
-  </div>
+  </pc-record-columns>
   }
 </pc-detail-layout>

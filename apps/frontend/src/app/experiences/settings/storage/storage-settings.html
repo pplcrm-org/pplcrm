@@ -1,13 +1,11 @@
-<div class="space-y-8">
+<div>
   @if (!loaded()) {
   <pc-loading-block shape="form" label="Loading storage use" />
   } @else {
-  <div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
-    <div class="border-b border-base-200 pb-3">
-      <h3 class="pc-eyebrow">Usage</h3>
-    </div>
+  <div class="pc-part space-y-3">
+    <h3 class="text-sm font-semibold text-base-content">Usage</h3>
 
-    <div class="pt-2">
+    <div>
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <span class="font-semibold text-base-content">
           {{ formatBytes(usedBytes()) }} of {{ formatBytes(quotaBytes()) }} used · {{ planLabel() }}
@@ -29,10 +27,8 @@
     </div>
   </div>
 
-  <div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
-    <div class="border-b border-base-200 pb-3">
-      <h3 class="pc-eyebrow">Largest files</h3>
-    </div>
+  <div class="pc-part space-y-3">
+    <h3 class="text-sm font-semibold text-base-content">Largest files</h3>
 
     @if (loaded() && largestFiles().length === 0) {
     <pc-empty-state
@@ -42,7 +38,7 @@
       hint="Files you attach across pplcrm show up here, largest first."
     />
     } @else {
-    <ul class="divide-y divide-base-200">
+    <ul class="divide-y divide-line">
       @for (file of largestFiles(); track file.id) {
       <li class="flex items-center justify-between gap-4 py-3">
         <div class="flex items-center gap-3 min-w-0">

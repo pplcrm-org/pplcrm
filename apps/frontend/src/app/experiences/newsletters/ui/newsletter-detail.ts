@@ -34,6 +34,7 @@ import { downloadCsv } from '../../../shared/csv-download';
 import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
 const STATUS_TONE: Record<string, PcStatusType> = {
   archived: 'ghost',
@@ -111,7 +112,7 @@ interface CompareRow {
 
 @Component({
   selector: 'pc-newsletter-detail',
-  imports: [ProgressBar, CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
+  imports: [StatCard, ProgressBar, CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
   templateUrl: './newsletter-detail.html',
 })
 export class NewsletterDetailComponent {

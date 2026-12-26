@@ -9,7 +9,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { injectWorkspaceZone } from '../../../shared/workspace-zone';
 import { NewslettersService } from '../services/newsletters-service';
 import type { SavedNewsletterTemplate } from '../services/newsletters-service';
-import { errorMessage } from './newsletter-add.helpers';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import {
   EMPTY_REGULAR_PAYLOAD,
   TEMPLATE_OPTIONS,
@@ -239,7 +239,7 @@ export class NewsletterComposeState {
       );
       return true;
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not load lists. Try again later.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not load lists. Try again later.'));
       return false;
     } finally {
       this.loadingLists.set(false);
@@ -285,7 +285,7 @@ export class NewsletterComposeState {
           })),
       );
     } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not load tags. Try again later.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We could not load tags. Try again later.'));
     } finally {
       this.loadingTags.set(false);
     }

@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, DefaultUrlSerializer, Router, convertToParamMap } from '@angular/router';
+import { TRPCClientError } from '@trpc/client';
 import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -173,15 +174,17 @@ describe('ImportsPage', () => {
     expect(mockAlertSvc.showError).toHaveBeenCalledWith('Network down');
   });
 
-  it('should extract a tRPC error message when loading fails without a plain Error', async () => {
+  it('says what failed, with the support reference, when the server had a fault', async () => {
     fixture.destroy();
-    mockImportsSvc.list.mockRejectedValue({ data: { message: 'Server exploded' } });
+    const data = { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, requestId: '3F2A9C1B7D4E' };
+    const message = 'Something went wrong, please try again';
+    mockImportsSvc.list.mockRejectedValue(TRPCClientError.from({ error: { message, code: -32603, data } } as never));
 
     fixture = TestBed.createComponent(ImportsPage);
     component = fixture.componentInstance;
     await fixture.whenStable();
 
-    expect(component['error']()).toBe('Server exploded');
+    expect(component['error']()).toBe('Failed to load imports. Reference: 3F2A9C1B7D4E');
   });
 
   it('should compute the this-year summary sentence counts', async () => {

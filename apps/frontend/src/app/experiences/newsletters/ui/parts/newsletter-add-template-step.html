@@ -9,7 +9,7 @@
     [class.hover:border-primary/50]="!isPresetSelected(t.id)"
     (click)="selectTemplate(t.id)"
   >
-    <div class="h-40 overflow-hidden border-b border-base-200 bg-base-200/40">
+    <div class="h-40 overflow-hidden border-b border-line bg-base-200/40">
       <pc-template-thumb [html]="presetPreviewHtml(t.id)"></pc-template-thumb>
     </div>
     <div class="p-4">
@@ -45,7 +45,7 @@
       [class.hover:border-primary/50]="!isSavedSelected(tpl.id)"
     >
       <button type="button" class="block w-full text-left" (click)="selectSavedTemplate(tpl)">
-        <div class="h-40 overflow-hidden border-b border-base-200 bg-base-200/40">
+        <div class="h-40 overflow-hidden border-b border-line bg-base-200/40">
           <pc-template-thumb [html]="tpl.html_content"></pc-template-thumb>
         </div>
         <div class="p-4 pr-12">
@@ -71,7 +71,7 @@
 }
 
 <!-- Cross-link: per-person triggered email is the Automations page's job, not a newsletter. -->
-<div class="rounded-lg border border-base-200 bg-base-200/40 p-4">
+<div class="rounded-lg border border-line bg-base-200/40 p-4">
   <p class="text-xs text-base-content/60">
     Want to email each supporter when <span class="font-semibold">they</span> do something (join, donate, sign up to
     volunteer)? That's an <a routerLink="/automations" class="link link-primary font-medium">Automation</a>.

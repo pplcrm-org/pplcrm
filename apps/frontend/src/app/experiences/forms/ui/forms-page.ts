@@ -55,6 +55,7 @@ import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
 import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { Stepper } from '@uxcommon/components/stepper/stepper';
 
 interface TemplateCard {
   type: FormType;
@@ -180,6 +181,7 @@ const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead
   selector: 'pc-forms-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Stepper,
     CanWriteDirective,
     StatusBadge,
     Icon,
@@ -642,6 +644,15 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     this.newFormType.set(type);
     this.newFormError.set(null);
     this.newFormStep.set(2);
+  }
+
+  protected readonly newFormSteps = computed(() => [
+    { id: '1', label: 'Template' },
+    { id: '2', label: 'Name', locked: this.newFormStep() < 2, lockedReason: 'Choose a template first' },
+  ]);
+
+  protected openNewFormStep(id: string): void {
+    if (id === '1') this.backToTemplates();
   }
 
   protected backToTemplates(): void {

@@ -81,7 +81,7 @@ describe('PledgesGridComponent', () => {
     let answer: (value: typeof pledges) => void = () => undefined;
     mockDonationsSvc.listPledges.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const tiles = () =>
-      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.stat')].map((tile) =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('pc-stat-card')].map((tile) =>
         (tile.textContent ?? '').replace(/\s+/g, ' ').trim(),
       );
     fixture.detectChanges();
@@ -90,7 +90,7 @@ describe('PledgesGridComponent', () => {
     answer(pledges);
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(tiles()).toEqual(['Active pledges1', 'Monthly committedCA$20.00', 'Total pledges2']);
+      expect(tiles()).toEqual(['Active pledges1', 'Committed each monthCA$20.00', 'Total pledges2']);
     });
   });
 

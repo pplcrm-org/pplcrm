@@ -1,4 +1,4 @@
-<div class="mx-auto w-full max-w-7xl px-4 py-8 md:px-8">
+<div class="pc-page max-w-7xl">
   <!-- Loading State -->
   @if (error() && !detail()) {
   <div class="alert alert-error m-4 shadow-sm rounded-xl">
@@ -11,7 +11,7 @@
 
   <div class="space-y-6">
     <!-- Identity header card -->
-    <div class="pc-panel p-6">
+    <div>
       <div class="flex items-center gap-5">
         <!-- Avatar (click to upload; the pencil badge is the always-visible affordance, §2) -->
         <div class="relative shrink-0">
@@ -28,7 +28,7 @@
             [class.pointer-events-none]="uploadingAvatar()"
             title="Change profile photo"
           >
-            <pc-user-avatar [name]="displayName()" [avatarUrl]="avatarUrl()" [size]="18" />
+            <pc-user-avatar [name]="displayName()" [avatarUrl]="avatarUrl()" [size]="14" />
             @if (uploadingAvatar()) {
             <span class="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
               <span class="loading loading-spinner loading-sm text-white"></span>
@@ -45,7 +45,7 @@
           @if (avatarUrl() && !uploadingAvatar()) {
           <button
             type="button"
-            class="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs text-base-content/50 hover:text-error transition-colors duration-150 leading-none"
+            class="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs text-base-content/50 hover:text-error transition-colors leading-none"
             (click)="removeAvatar()"
           >
             Remove photo
@@ -55,16 +55,16 @@
 
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-bold tracking-tight">{{ displayName() }}</h1>
+            <h1 class="text-xl font-semibold tracking-tight">{{ displayName() }}</h1>
             <span class="badge badge-ghost text-xs font-medium">{{ roleLabel() }}</span>
             @if (detail()?.verified) {
-            <span class="badge badge-success badge-outline gap-1 text-xs font-medium">
+            <span class="badge badge-success gap-1 text-xs font-medium">
               <pc-icon name="check-circle" [size]="3"></pc-icon>
               Verified
             </span>
             }
           </div>
-          <p class="mt-0.5 truncate text-sm text-base-content/60">
+          <p class="mt-0.5 truncate text-xs text-base-content/70">
             {{ detail()?.email }} @if (detail()?.created_at) { · Member since {{ detail()?.created_at | pcDate:
             'compact' }} }
           </p>
@@ -77,8 +77,8 @@
       <div class="flex items-center gap-3">
         <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
         <div>
-          <h3 i18n class="font-bold text-warning-content">Verification pending</h3>
-          <div i18n class="text-xs text-warning-content/80">
+          <h3 i18n class="font-semibold">Verification pending</h3>
+          <div i18n class="text-xs text-base-content/80">
             A verification link was sent to your new email. You will not be able to make changes until verified.
           </div>
         </div>
@@ -92,148 +92,127 @@
     </div>
     }
 
-    <div class="grid items-start gap-6 lg:grid-cols-3">
-      <!-- Left column: profile form + notifications -->
-      <div class="space-y-6 lg:col-span-2">
-        <!-- Profile card (explicit save) -->
-        <div class="pc-panel p-6">
-          <h2 class="text-lg font-semibold tracking-tight">Profile</h2>
-          <p class="mt-0.5 text-xs text-base-content/60">Your name appears on tasks, notes and the Activity log.</p>
+    <pc-record-columns>
+      <!-- Profile card (explicit save) -->
+      <pc-section title="Your details">
+        <p class="text-xs text-base-content/70">Your name appears on tasks, notes and the Activity log.</p>
 
-          <form (submit)="save($event)" class="mt-5 space-y-4" novalidate>
-            <div class="grid gap-4 md:grid-cols-2">
+        <form (submit)="save($event)" class="mt-5 space-y-4" novalidate>
+          <div class="grid gap-4 md:grid-cols-2">
+            <pc-input
+              label="First name"
+              placeholder="Your first name"
+              [formField]="form.first_name"
+              autocomplete="given-name"
+            ></pc-input>
+
+            <pc-input
+              label="Last name"
+              placeholder="Your last name"
+              [formField]="form.last_name"
+              autocomplete="family-name"
+            ></pc-input>
+
+            <div class="md:col-span-2">
               <pc-input
-                label="First name"
-                placeholder="Your first name"
-                [formField]="form.first_name"
-                autocomplete="given-name"
+                label="Email address"
+                type="email"
+                placeholder="you@example.com"
+                [formField]="form.email"
+                autocomplete="email"
+                hint="Email is how you sign in. Changing it sends a confirmation to the new address first."
               ></pc-input>
+            </div>
 
-              <pc-input
-                label="Last name"
-                placeholder="Your last name"
-                [formField]="form.last_name"
-                autocomplete="family-name"
-              ></pc-input>
-
-              <div class="md:col-span-2">
-                <pc-input
-                  label="Email address"
-                  type="email"
-                  placeholder="you@example.com"
-                  [formField]="form.email"
-                  autocomplete="email"
-                  hint="Email is how you sign in. Changing it sends a confirmation to the new address first."
-                ></pc-input>
-              </div>
-
-              <!-- Optional, and the hint says exactly what a number here is used for — the only
+            <!-- Optional, and the hint says exactly what a number here is used for — the only
                    reason to give us one is being texted, so say who does the texting (§3). -->
-              <div class="md:col-span-2">
-                <pc-input
-                  label="Mobile number (optional)"
-                  type="tel"
-                  placeholder="(613) 555-0142"
-                  [formField]="form.mobile"
-                  autocomplete="tel"
-                  hint="Only used to text you: volunteers waiting for your approval, and QR sign-up pages you send to yourself. Never shown to volunteers or contacts."
-                ></pc-input>
-              </div>
-            </div>
-
-            <!-- Dirty state narrated, not implied (§2) -->
-            <div *pcCanWrite class="flex items-center justify-between gap-3 pt-2">
-              <p class="text-xs text-base-content/50">
-                @if (dirtyFieldCount() > 0) {
-                <span class="inline-flex items-center gap-1.5 font-medium text-warning">
-                  <span class="inline-block h-2 w-2 rounded-full bg-warning"></span>
-                  Unsaved changes · {{ dirtyFieldCount() }} {{ dirtyFieldCount() === 1 ? 'field' : 'fields' }}
-                </span>
-                } @else {
-                <span>No unsaved changes</span>
-                }
-              </p>
-              <div class="flex items-center gap-2">
-                <button
-                  class="btn btn-outline btn-accent btn-sm"
-                  type="button"
-                  (click)="resetForm()"
-                  [disabled]="saving() || !form().dirty()"
-                >
-                  Reset
-                </button>
-                <!-- Save stays enabled on invalid input — submitting coaches the fields instead (§3) -->
-                <button class="btn btn-primary btn-sm" type="submit" [disabled]="saving() || loading()">
-                  @if (saving()) {
-                  <span class="loading loading-spinner loading-xs mr-2"></span>
-                  } Save changes
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <!-- Right column: account facts + activity -->
-      <div class="space-y-6">
-        <div class="pc-panel p-6">
-          <h2 class="pc-eyebrow">Account</h2>
-          <div class="mt-2">
-            <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 border-b border-base-200 py-2.5 text-xs">
-              <span class="text-base-content/60">Role</span>
-              <span class="text-sm font-medium">{{ roleWithAccess() }}</span>
-            </div>
-            <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 border-b border-base-200 py-2.5 text-xs">
-              <span class="text-base-content/60">Campaign</span>
-              <span class="text-sm font-medium">{{ campaignLabel() }}</span>
-            </div>
-            <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 border-b border-base-200 py-2.5 text-xs">
-              <span class="text-base-content/60">User ID</span>
-              <span class="text-sm font-medium tabular-nums">{{ detail()?.id }}</span>
-            </div>
-            <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 border-b border-base-200 py-2.5 text-xs">
-              <span class="text-base-content/60">Member since</span>
-              <span class="text-sm font-medium">{{ detail()?.created_at | pcDate: 'compact' }}</span>
-            </div>
-            <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 py-2.5 text-xs">
-              <span class="text-base-content/60">Last update</span>
-              <span class="text-sm font-medium">{{ detail()?.updated_at | pcDate: 'compact' }}</span>
+            <div class="md:col-span-2">
+              <pc-input
+                label="Mobile number (optional)"
+                type="tel"
+                placeholder="(613) 555-0142"
+                [formField]="form.mobile"
+                autocomplete="tel"
+                hint="Only used to text you: volunteers waiting for your approval, and QR sign-up pages you send to yourself. Never shown to volunteers or contacts."
+              ></pc-input>
             </div>
           </div>
+
+          <!-- Dirty state narrated, not implied (§2) -->
+          <div *pcCanWrite class="flex items-center justify-between gap-3 pt-2">
+            <p class="text-xs text-base-content/50">
+              @if (dirtyFieldCount() > 0) {
+              <span class="inline-flex items-center gap-1.5 font-medium text-warning">
+                <span class="inline-block h-2 w-2 rounded-full bg-warning"></span>
+                Unsaved changes · {{ dirtyFieldCount() }} {{ dirtyFieldCount() === 1 ? 'field' : 'fields' }}
+              </span>
+              } @else {
+              <span>No unsaved changes</span>
+              }
+            </p>
+            <div class="flex items-center gap-2">
+              <button
+                class="btn btn-outline btn-accent btn-sm"
+                type="button"
+                (click)="resetForm()"
+                [disabled]="saving() || !form().dirty()"
+              >
+                Reset
+              </button>
+              <!-- Save stays enabled on invalid input — submitting coaches the fields instead (§3) -->
+              <button class="btn btn-primary btn-sm" type="submit" [disabled]="saving() || loading()">
+                @if (saving()) {
+                <span class="loading loading-spinner loading-xs mr-2"></span>
+                } Save changes
+              </button>
+            </div>
+          </div>
+        </form>
+      </pc-section>
+
+      <div pc-record-aside>
+        <pc-section title="Account">
+          <div class="pc-prop">
+            <span class="pc-prop-label">Role</span><span class="font-medium">{{ roleWithAccess() }}</span>
+          </div>
+          <div class="pc-prop">
+            <span class="pc-prop-label">Campaign</span><span class="font-medium">{{ campaignLabel() }}</span>
+          </div>
+          <div class="pc-prop">
+            <span class="pc-prop-label">User ID</span><span class="font-medium">{{ detail()?.id }}</span>
+          </div>
+          <div class="pc-prop">
+            <span class="pc-prop-label">Member since</span
+            ><span class="font-medium">{{ detail()?.created_at | pcDate: 'compact' }}</span>
+          </div>
+          <div class="pc-prop">
+            <span class="pc-prop-label">Last update</span
+            ><span class="font-medium">{{ detail()?.updated_at | pcDate: 'compact' }}</span>
+          </div>
           <!-- Role/campaign are not self-editable here: point to where they're actually managed (§3 guide) -->
-          <p class="mt-3 border-t border-base-200 pt-3 text-xs leading-relaxed text-base-content/50">
+          <p class="mt-2 text-xs leading-relaxed text-base-content/60">
             You can't demote yourself. Roles @if (isCampaignScoped()) { and campaign assignments } are managed by an
             admin@if (!isCampaignScoped()) { in <a routerLink="/users" class="link link-hover text-primary">Users</a>}.
           </p>
-        </div>
-
+        </pc-section>
         @if (stats()) {
-        <div class="pc-panel p-6">
-          <h2 class="pc-eyebrow">Your activity</h2>
-          <div class="mt-1">
-            @for (row of activityRows(); track row.key) {
-            <div class="flex items-center gap-3 border-b border-base-200 py-3 text-xs last:border-b-0">
-              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <pc-icon [name]="row.icon" [size]="4"></pc-icon>
-              </span>
-              <p class="leading-relaxed">
-                @if (row.link) {
-                <a
-                  [routerLink]="row.link"
-                  class="font-semibold text-base-content underline decoration-base-content/25 underline-offset-[3px] hover:text-primary"
-                  >{{ row.count }}</a
-                >
-                } @else {
-                <span class="font-semibold">{{ row.count }}</span>
-                } {{ row.rest }}
-              </p>
-            </div>
-            }
+        <pc-section title="Your activity">
+          @for (row of activityRows(); track row.key) {
+          <div class="flex items-center gap-2.5 py-1.5 text-xs">
+            <pc-icon [name]="row.icon" [size]="4" class="shrink-0 text-base-content/60"></pc-icon>
+            <p>
+              @if (row.link) {
+              <a [routerLink]="row.link" class="font-medium text-primary hover:underline">{{ row.count }}</a>
+              } @else {
+              <span class="font-medium">{{ row.count }}</span>
+              } {{ row.rest }}
+            </p>
           </div>
-        </div>
+          }
+        </pc-section>
         }
       </div>
-    </div>
+    </pc-record-columns>
   </div>
   }
 

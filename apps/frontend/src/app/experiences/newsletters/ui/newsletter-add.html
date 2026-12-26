@@ -1,15 +1,6 @@
 <div class="flex h-full flex-col bg-base-100">
-  <header class="border-b border-base-200 px-6 py-4">
-    <button
-      type="button"
-      class="mb-2 flex items-center gap-1 text-xs text-base-content/60 hover:text-primary"
-      (click)="close()"
-    >
-      <pc-icon name="chevron-left" [size]="3"></pc-icon>
-      Newsletters
-    </button>
-    <p class="pc-eyebrow">{{ isEditing ? 'Edit draft' : 'Newsletter' }}</p>
-    <h1 class="text-xl font-bold text-base-content">
+  <header class="border-b border-line px-4 py-4 sm:px-6">
+    <h1 class="text-xl font-semibold tracking-tight text-base-content">
       {{ isEditing ? editName() || 'Untitled newsletter' : 'New newsletter' }}
     </h1>
     @if (startedFrom(); as list) {
@@ -19,48 +10,16 @@
     </p>
     }
 
-    <!-- Pill steps: current = solid, already-reached = tint & clickable, not-yet-reached = muted & locked
-         (narrates why). Reachability is the high-water mark, not the current step, so stepping Back
-         doesn't re-lock a step you already completed. -->
-    <ol class="mt-4 hidden flex-wrap gap-2 sm:flex">
-      @for (label of steps; track label; let idx = $index) { @let stepNo = idx + 1; @let isCurrent = currentStep() ===
-      stepNo; @let isDone = currentStep() > stepNo; @let isLocked = !canReachStep(stepNo); @let isUnlocked = !isCurrent
-      && !isLocked;
-      <li>
-        <button
-          type="button"
-          class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium transition-colors"
-          [class.bg-primary]="isCurrent"
-          [class.text-primary-content]="isCurrent"
-          [class.bg-primary/10]="isUnlocked"
-          [class.text-primary]="isUnlocked"
-          [class.cursor-pointer]="isUnlocked"
-          [class.hover:bg-primary/20]="isUnlocked"
-          [class.bg-base-200]="isLocked"
-          [class.text-base-content/50]="isLocked"
-          [class.cursor-not-allowed]="isLocked"
-          [class.tooltip]="isLocked"
-          [class.tooltip-bottom]="isLocked"
-          [attr.data-tip]="isLocked ? lockedStepTooltip : null"
-          [attr.aria-disabled]="isLocked"
-          (click)="goToStep(stepNo)"
-        >
-          <span
-            class="flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold"
-            [class.bg-primary-content/25]="isCurrent"
-            [class.bg-primary/15]="isUnlocked"
-            [class.bg-base-300]="isLocked"
-          >
-            @if (isDone) { <pc-icon name="check-circle" [size]="3"></pc-icon> } @else { {{ stepNo }} }
-          </span>
-          <span>{{ label }}</span>
-        </button>
-      </li>
-      }
-    </ol>
+    <!-- Every step already reached can be opened again, so stepping Back locks nothing. -->
+    <pc-stepper
+      class="mt-3 hidden sm:block"
+      [steps]="stepperSteps()"
+      [currentId]="currentStepId()"
+      (stepSelected)="openStep($event)"
+    />
   </header>
 
-  <div class="flex-1 overflow-y-auto px-6 py-6">
+  <div class="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
     <!-- The wizard needs desktop real estate; on a phone we say so instead of rendering a broken editor. -->
     <div class="sm:hidden">
       <pc-empty-state
@@ -130,7 +89,7 @@
 
   <!-- Persistent footer: Back/Cancel · Save draft · [spacer] · Next / Send newsletter -->
   @if (!isEditing || editLoaded()) {
-  <footer class="hidden items-center gap-3 border-t border-base-200 bg-base-100 px-6 py-4 sm:flex">
+  <footer class="hidden items-center gap-3 border-t border-line bg-base-100 px-6 py-4 sm:flex">
     <button type="button" class="btn btn-ghost btn-sm" (click)="handleBack()">
       <pc-icon name="chevron-left" [size]="4"></pc-icon>
       Back

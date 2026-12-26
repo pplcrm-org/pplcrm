@@ -20,6 +20,7 @@ import { TeamsService } from '../../../teams/services/teams-service';
 import { TasksService } from '../../../tasks/services/tasks-service';
 import { dateKeyToUtcDate, formatDueDate } from '../../../tasks/services/task-due-date';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 @Component({
   selector: 'pc-email-create-task-dialog',
@@ -157,7 +158,7 @@ export class EmailCreateTaskDialog {
       );
       this.close();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to create task';
+      const msg = getUserErrorMessage(err, 'Unable to create task');
       this.error.set(msg);
       this.alertSvc.showError(msg);
     } finally {

@@ -1,9 +1,9 @@
-<!-- Filter chip row (spec §5): muted funnel marker · active chips · Clear all · dashed entry pills.
-       No surrounding box — sits directly on the page. -->
+<!-- Filter row (spec §5): active chips · Clear all · one button per filter · the count sentence.
+       No surrounding box: it sits directly on the page. -->
 <!-- On a phone the row stands behind one button that says how many filters are active. -->
 <button
   type="button"
-  class="btn btn-sm btn-outline btn-primary mb-2 gap-1.5 sm:hidden"
+  class="btn btn-sm btn-outline btn-primary gap-1.5 sm:hidden"
   [attr.aria-expanded]="openOnPhone()"
   (click)="openOnPhone.set(!openOnPhone())"
 >
@@ -13,11 +13,9 @@
   <span class="badge badge-primary badge-sm tabular-nums">{{ active }}</span>
   }
 </button>
-<div class="mb-2 flex flex-wrap items-center gap-2 text-xs" [class.max-sm:hidden]="!openOnPhone()">
-  <pc-icon name="funnel" [size]="4" class="shrink-0 text-base-content/40 max-sm:hidden"></pc-icon>
-
+<div class="flex flex-wrap items-center gap-2 text-xs max-sm:mt-2" [class.max-sm:hidden]="!openOnPhone()">
   @for (chip of grid.filterChips(); track chip.kind + ':' + chip.key) {
-  <span class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-primary">
+  <span class="inline-flex h-8 items-center gap-1 rounded-lg bg-primary/10 pl-2.5 pr-1 text-primary">
     @if (chip.kind === 'advanced') {
     <button type="button" class="hover:underline" (click)="grid.openAdvancedFilterBuilder()">{{ chip.label }}</button>
     } @else {
@@ -25,7 +23,7 @@
     }
     <button
       type="button"
-      class="opacity-70 hover:opacity-100"
+      class="grid h-6 w-6 place-items-center rounded-md hover:bg-primary/15"
       [attr.aria-label]="'Remove filter: ' + chip.label"
       (click)="grid.removeFilterChip(chip)"
     >
@@ -35,7 +33,7 @@
   } @if (grid.filterChips().length) {
   <button
     type="button"
-    class="link text-primary hover:no-underline"
+    class="h-6 text-primary underline-offset-[3px] hover:underline"
     (click)="grid.clearAllFilters()"
     i18n="Datagrid|Button clearing every active filter@@datagrid.chips.clearAll"
   >
@@ -44,7 +42,7 @@
   } @if (grid.canSaveAsSmartList()) {
   <button
     type="button"
-    class="link text-primary hover:no-underline"
+    class="h-6 text-primary underline-offset-[3px] hover:underline"
     (click)="grid.onSaveAsSmartList()"
     i18n="Datagrid|Button making a smart list from the filters@@datagrid.chips.saveAsSmartList"
   >
@@ -55,15 +53,11 @@
   <!-- + Add filter: quick single field → operator → value chip entry -->
   @if (grid.allowFilter()) {
   <details class="dropdown" name="pc-dg-dropdown" #addFilterDd>
-    <summary
-      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-base-content/60 transition-colors hover:border-primary/40 hover:text-primary"
-    >
-      <pc-icon name="plus" [size]="3"></pc-icon>
+    <summary class="pc-filter-btn">
+      <pc-icon name="plus" [size]="4"></pc-icon>
       <span i18n="Datagrid|Add-filter pill label@@datagrid.pills.addFilter">Add filter</span>
     </summary>
-    <div
-      class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box border border-base-200 bg-base-100 p-3 shadow-lg"
-    >
+    <div class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box pc-overlay p-3">
       <select
         class="select select-bordered select-xs w-full"
         aria-label="Field"
@@ -149,14 +143,10 @@
   </details>
   }
 
-  <!-- Tags dashed pill — opens the OR checkbox picker -->
+  <!-- Tags button — opens the OR checkbox picker -->
   @if (grid.showTagFilter()) {
   <details class="dropdown" name="pc-dg-dropdown">
-    <summary
-      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-base-content/60 transition-colors hover:border-primary/40 hover:text-primary"
-      [class.!border-primary]="grid.selectedTags().length > 0"
-      [class.!text-primary]="grid.selectedTags().length > 0"
-    >
+    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedTags().length > 0">
       <pc-icon name="label" [size]="4"></pc-icon>
       <span i18n="Datagrid|Tags filter pill label@@datagrid.pills.tags">Tags</span>
       @if (grid.selectedTags().length) {
@@ -180,7 +170,7 @@
         (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-xs leading-snug text-base-content/50"
+        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
         i18n="Datagrid|Explainer that checked tags combine with OR@@datagrid.tags.orFooter"
       >
         Checked tags combine with OR and land as one chip.
@@ -189,14 +179,10 @@
   </details>
   }
 
-  <!-- Issues dashed pill -->
+  <!-- Issues button -->
   @if (grid.showIssueFilter()) {
   <details class="dropdown" name="pc-dg-dropdown">
-    <summary
-      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-base-content/60 transition-colors hover:border-primary/40 hover:text-primary"
-      [class.!border-primary]="grid.selectedIssues().length > 0"
-      [class.!text-primary]="grid.selectedIssues().length > 0"
-    >
+    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedIssues().length > 0">
       <pc-icon name="shield-exclamation" [size]="4"></pc-icon>
       <span i18n="Datagrid|Issues filter pill label@@datagrid.pills.issues">Issues</span>
       @if (grid.selectedIssues().length) {
@@ -220,7 +206,7 @@
         (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-xs leading-snug text-base-content/50"
+        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
         i18n="Datagrid|Explainer that checked issues combine with OR@@datagrid.issues.orFooter"
       >
         Checked issues combine with OR and land as one chip.
@@ -229,14 +215,10 @@
   </details>
   }
 
-  <!-- Lists dashed pill — apply a saved list as a chip -->
+  <!-- Lists button — apply a saved list as a chip -->
   @if (grid.showListFilter()) {
   <details class="dropdown" name="pc-dg-dropdown">
-    <summary
-      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-base-content/60 transition-colors hover:border-primary/40 hover:text-primary"
-      [class.!border-primary]="grid.selectedListId() !== null"
-      [class.!text-primary]="grid.selectedListId() !== null"
-    >
+    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedListId() !== null">
       <pc-icon name="queue-list" [size]="4"></pc-icon>
       <span i18n="Datagrid|Lists filter pill label@@datagrid.pills.lists">Lists</span>
     </summary>
@@ -255,5 +237,7 @@
       />
     </pc-dg-filter-dropdown>
   </details>
+  } @if (grid.grainLayout() && grid.countSentence(); as sentence) {
+  <p class="ml-1 tabular-nums text-base-content/60 max-sm:hidden" aria-live="polite">{{ sentence }}</p>
   }
 </div>

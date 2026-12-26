@@ -285,15 +285,7 @@ export class HouseholdForm {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/households']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete household';
+      const message = getUserErrorMessage(err, 'Unable to delete household');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -459,8 +451,4 @@ export class HouseholdForm {
       this.saving.set(false);
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

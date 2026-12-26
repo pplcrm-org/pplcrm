@@ -4,6 +4,7 @@ vi.mock('../../../env', () => ({
   env: { apiUrl: 'https://api.test', sharedSecret: 'test-secret', sendgridFreeTierSubuser: '', sendgridApiKey: '' },
 }));
 
+import { AUTOMATION_EMAIL_FAILED_MESSAGE } from '../../lib/failure-text';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
 import { buildAutomationFooter, handleSendAutomationEmail } from './automation-mail.handlers';
 
@@ -139,7 +140,8 @@ describe('handleSendAutomationEmail quota metering', () => {
     // ...and the run says so rather than continuing to claim the email was sent.
     const settled = updates.filter((u) => u.table === 'workflow_runs');
     expect(settled.map((u) => u.values['status'])).toEqual(['failed', 'failed']);
-    expect(settled[1].values['error']).toBe('sendgrid 500');
+    // The provider's text stays in the log.
+    expect(settled[1].values['error']).toBe(AUTOMATION_EMAIL_FAILED_MESSAGE);
   });
 
   it('does not ask for a retry when the email may have been sent, and records that', async () => {

@@ -4,6 +4,7 @@ import { AuthLayoutComponent } from '../auth-layout';
 import { TRPCService } from '../../services/api/trpc-service';
 import { AuthService } from '../auth-service';
 import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
+import { getUserErrorMessage } from '../../services/api/user-message';
 
 @Component({
   selector: 'pc-resume-account-page',
@@ -36,9 +37,7 @@ export class ResumeAccountPage extends TRPCService<any> {
       await this.auth.getCurrentUser();
       void this.router.navigate(['/']);
     } catch (err) {
-      this.errorMessage.set(
-        err instanceof Error && err.message ? err.message : 'Failed to reactivate account. Please try again.',
-      );
+      this.errorMessage.set(getUserErrorMessage(err, 'Failed to reactivate account. Please try again.'));
     } finally {
       this.actionPending.set(false);
     }

@@ -24,7 +24,7 @@ import { SidebarService } from '../sidebar/sidebar-service';
     @if (visible()) {
       <button
         type="button"
-        class="btn btn-circle btn-ghost btn-sm tooltip tooltip-bottom"
+        class="btn btn-square btn-ghost btn-sm tooltip tooltip-bottom"
         [attr.aria-label]="tooltip()"
         [attr.data-tip]="tooltip()"
         (mouseenter)="hovered.set(true)"
@@ -40,7 +40,7 @@ import { SidebarService } from '../sidebar/sidebar-service';
         <pc-icon
           [name]="iconName()"
           [size]="5"
-          [class]="pinnable() ? 'text-base-content/60 hover:text-primary' : 'text-base-content/60 opacity-40'"
+          [class]="pinnable() ? 'text-base-content/70' : 'text-base-content/60 opacity-40'"
           [class.text-primary]="favourite() && pinnable()"
         ></pc-icon>
       </button>

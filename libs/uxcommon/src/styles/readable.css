@@ -112,6 +112,16 @@ label.select pc-icon {
       border-color: var(--btn-color);
     }
   }
+  /* The two everyday secondary buttons, and Cancel, are neutral: only the main button of a page
+     has the primary colour. */
+  .btn-outline:is(.btn-primary, .btn-accent):not(:disabled, .btn-disabled, .btn-active) {
+    color: var(--color-base-content);
+    border-color: color-mix(in srgb, var(--color-base-content) 20%, var(--color-base-100));
+    &:hover {
+      background-color: color-mix(in srgb, var(--color-base-content) 5%, var(--color-base-100));
+      border-color: color-mix(in srgb, var(--color-base-content) 34%, var(--color-base-100));
+    }
+  }
   .btn-success {
     --btn-ink: var(--color-success-text);
   }
@@ -120,5 +130,33 @@ label.select pc-icon {
   }
   .btn-info {
     --btn-ink: var(--color-info-text);
+  }
+}
+
+/* ── Room for a finger ─────────────────────────────────────────────────────
+   On a touch screen a button reacts in an area of at least 44 by 44 pixels, without looking larger:
+   an invisible edge around it belongs to it. Fields and tabs are that high themselves. */
+@media (pointer: coarse) {
+  @layer components {
+    .btn:not(.tooltip, .join-item) {
+      position: relative;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: min(0px, (100% - 2.75rem) / 2);
+      }
+    }
+    /* A tooltip uses the same invisible edge, so these buttons are larger. */
+    .btn.tooltip {
+      min-width: 2.25rem;
+      min-height: 2.25rem;
+    }
+    .input:not(.input-xs),
+    .select:not(.select-xs, .pc-prop-select) {
+      min-height: 2.75rem;
+    }
+    pc-tab-bar :is(a, button) {
+      min-height: 2.75rem;
+    }
   }
 }

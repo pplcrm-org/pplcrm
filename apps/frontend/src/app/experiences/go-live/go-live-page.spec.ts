@@ -157,7 +157,7 @@ describe('GoLivePage', () => {
       const page = await open();
       await page['selectStep']('sending');
       await settle();
-      const notYet = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.pc-panel button')).find((b) =>
+      const notYet = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('section button')).find((b) =>
         b.textContent?.includes('Not yet'),
       );
       expect(notYet?.textContent).toContain('Newsletters stay locked');

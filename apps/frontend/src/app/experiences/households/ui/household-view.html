@@ -45,22 +45,19 @@
     [entityId]="h.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
-  <!-- Summary band: three equal-height fact cards in a row (map, details + yard sign, door notes),
-       then the full-width tabs workspace below. [&>pc-card>.card]:h-full stretches pc-card's inner card to
-       the row height so the bottom edges line up. -->
-  <div class="flex flex-col gap-6">
-    <pc-household-do-not-contact
-      class="empty:hidden"
-      [householdId]="h.id"
-      [marked]="h.do_not_contact"
-      [markedAt]="h.do_not_contact_at"
-      [markedBy]="h.do_not_contact_by"
-      (cleared)="onDoNotContactCleared($event)"
-    ></pc-household-do-not-contact>
-    <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3 [&>pc-card>.card]:h-full">
-      <!-- Map card — static Google map; clicking opens the maps app. Ward + address chips overlay it. (§6) -->
-      <pc-card>
-        <div class="relative h-56 w-full overflow-hidden rounded-lg">
+  <pc-household-do-not-contact
+    class="empty:hidden"
+    [householdId]="h.id"
+    [marked]="h.do_not_contact"
+    [markedAt]="h.do_not_contact_at"
+    [markedBy]="h.do_not_contact_by"
+    (cleared)="onDoNotContactCleared($event)"
+  ></pc-household-do-not-contact>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <!-- Static Google map; clicking opens the maps app. Ward + address chips overlay it. (§6) -->
+      <pc-section>
+        <div class="relative h-48 w-full overflow-hidden rounded-lg">
           @if (hasMap()) {
           <pc-map
             class="block h-full w-full"
@@ -107,15 +104,15 @@
           }
         </div>
         <!-- Geocoding status — binding chip (Located / Locating… / Waiting: daily limit / Address problem), never hidden -->
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="whitespace-nowrap text-base-content/60">Geocoding status</span>
+        <div class="pc-prop mt-2">
+          <span class="pc-prop-label">On the map</span>
           <span class="flex flex-wrap items-center gap-2">
+            <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
             <pc-geocode-retry
               [householdId]="h.id"
               [status]="h.geocoding_status"
               (queued)="onLookupQueued($event)"
             ></pc-geocode-retry>
-            <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
           </span>
         </div>
         @if (waitingForDailyLimit()) {
@@ -123,76 +120,54 @@
           Today's address lookups are used up. This address is looked up automatically on a later day.
         </p>
         }
-      </pc-card>
+        <pc-detail-item label="City" [value]="cityLine()"></pc-detail-item>
+        <pc-detail-item
+          label="First seen"
+          [value]="(h.created_at | pcDate: 'month') + (h.file_id ? ' · imported' : '')"
+        ></pc-detail-item>
+      </pc-section>
 
-      <!-- Details card -->
-      <pc-card>
-        <h3 class="mb-3 block pc-eyebrow">Details</h3>
-        <dl class="flex flex-col divide-y divide-base-200 text-sm">
-          <div class="flex items-start justify-between gap-4 py-2 first:pt-0">
-            <dt class="text-base-content/50">City</dt>
-            <dd class="text-right font-medium text-base-content">{{ cityLine() || '—' }}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-4 py-2">
-            <dt class="text-base-content/50">First seen</dt>
-            <dd class="text-right font-medium text-base-content">
-              {{ h.created_at | pcDate: 'month' }}@if (h.file_id) { · imported }
-            </dd>
-          </div>
-        </dl>
-
-        <!-- Yard sign standing (Deliveries §14): the sign lives at this door; scoped to the active
-             campaign. Folded into this card so the row has three cards of similar height. -->
-        <div class="mt-4 border-t border-base-200 pt-4">
-          <h3 class="mb-1 block pc-eyebrow" i18n>Yard sign</h3>
-          @if (campaignContext.activeCampaign(); as campaign) {
-          <p class="mb-3 text-xs text-base-content/50">
-            <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70"
-              >{{ campaign.name }}</span
-            >
-            @if (campaignContext.isArchivedContext()) {
-            <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
-            }
-          </p>
+      <!-- The sign lives at this door; scoped to the active campaign (Deliveries §14). -->
+      <pc-section title="Campaign standing">
+        @if (campaignContext.activeCampaign(); as campaign) {
+        <p class="mb-1 text-xs text-base-content/70">
+          <ng-container i18n>In</ng-container>&nbsp;{{ campaign.name }} @if (campaignContext.isArchivedContext()) {
+          <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
           }
-          <pc-yard-sign-standing [householdId]="householdRecordId()" [showLabel]="false"></pc-yard-sign-standing>
-        </div>
-
-        <p class="mt-4 text-xs text-base-content/50">
-          Members are grouped by address. Change a member’s address and the household follows.
         </p>
-      </pc-card>
-
-      <!-- Door notes card -->
-      <pc-card>
-        <h3 class="mb-2 block pc-eyebrow">Door notes</h3>
-        @if (h.notes) {
-        <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ h.notes }}</p>
-        } @else {
-        <pc-empty-state
-          icon="document-text"
-          [bordered]="false"
-          title="No door notes recorded yet"
-          hint="Use Edit household to jot down what matters at this door."
-        />
         }
-      </pc-card>
+        <pc-yard-sign-standing [householdId]="householdRecordId()"></pc-yard-sign-standing>
+      </pc-section>
+
+      <pc-section title="Door notes">
+        @if (h.notes) {
+        <p class="whitespace-pre-line text-xs text-base-content">{{ h.notes }}</p>
+        } @else {
+        <p *pcReadOnly class="text-xs text-base-content/70">No door notes yet.</p>
+        <button
+          *pcCanWrite
+          type="button"
+          class="text-left text-xs text-primary hover:underline"
+          (click)="editHousehold()"
+        >
+          No door notes yet. Add what matters at this door
+        </button>
+        }
+      </pc-section>
     </div>
 
-    <!-- Full-width tabs workspace (§1 "numbers before clicks") -->
-    <div class="flex flex-col gap-6">
-      <pc-tabs [tabs]="householdTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-            <pc-record-activities class="flex-1" [entity]="'households'" [entityId]="h.id"></pc-record-activities>
-          </div>
-        </pc-tab-panel>
+    <pc-tabs [tabs]="householdTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'households'" [entityId]="h.id"></pc-record-activities>
+      </pc-tab-panel>
 
-        <pc-tab-panel id="members" [activeTab]="tabs.tab()">
-          <pc-people-in-household [householdId]="h.id"></pc-people-in-household>
-        </pc-tab-panel>
-      </pc-tabs>
-    </div>
-  </div>
+      <pc-tab-panel id="members" [activeTab]="tabs.tab()">
+        <pc-people-in-household [householdId]="h.id"></pc-people-in-household>
+      </pc-tab-panel>
+    </pc-tabs>
+    <p class="text-xs text-base-content/70">
+      Members are grouped by address. Change a member’s address and the household follows.
+    </p>
+  </pc-record-columns>
   } }
 </pc-detail-layout>

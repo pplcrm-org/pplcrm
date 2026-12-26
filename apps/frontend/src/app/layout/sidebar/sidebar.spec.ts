@@ -88,7 +88,7 @@ describe('Sidebar Component', () => {
     mockAuthService.getUser.mockReturnValue({ role: 'user' });
     mockSidebarSvc.getItems.mockReturnValue(
       signal([
-        { name: 'ADMIN', type: 'subheading', adminOnly: true, children: [] },
+        { name: 'Admin', type: 'subheading', adminOnly: true, children: [] },
         { name: 'People', route: '/people' },
       ]),
     );
@@ -325,7 +325,7 @@ describe('Sidebar Component', () => {
 
     /** The number shown on the Inbox entry, or null when the entry carries no badge. */
     function inboxBadge(): string | null {
-      return inboxLink().querySelector('.badge')?.textContent?.trim() ?? null;
+      return inboxLink().querySelector('[data-badge]')?.textContent?.trim() ?? null;
     }
 
     /** A request the test settles by hand, to control when the answer arrives. */

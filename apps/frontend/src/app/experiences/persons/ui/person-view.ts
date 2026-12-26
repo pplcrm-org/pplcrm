@@ -45,7 +45,7 @@ import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { Card as PcCard } from '@uxcommon/components/card/card';
+import { Section } from '@uxcommon/components/section/section';
 import { Tabs as PcTabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -66,6 +66,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -88,6 +89,7 @@ type PersonSection = (typeof PERSON_SECTIONS)[number];
 @Component({
   selector: 'pc-person-view',
   imports: [
+    RecordColumns,
     ProgressBar,
     CanWriteDirective,
     SentenceLabelPipe,
@@ -102,7 +104,7 @@ type PersonSection = (typeof PERSON_SECTIONS)[number];
     AddPersonTask,
     PersonTasks,
     DetailLayout,
-    PcCard,
+    Section,
     PcTabs,
     TabPanel,
     StatusBadge,
@@ -329,6 +331,12 @@ export class PersonView {
         return null;
       }
     },
+  });
+
+  /** The address under the name. Nothing while there is none: the property list says so. */
+  protected readonly addressLine = computed(() => {
+    const address = this.addressString();
+    return address === 'No Address Assigned' ? null : address;
   });
 
   protected readonly addressString = computed(() => {
@@ -862,7 +870,7 @@ export class PersonView {
         this.alertSvc.showError('Failed to initialize payment gateway.');
       }
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Verification check failed.');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Verification check failed.'));
     } finally {
       this.isCheckingEligibility.set(false);
     }
@@ -891,15 +899,7 @@ export class PersonView {
       this.alertSvc.showSuccess('Person deleted');
       await this.router.navigate(['/people']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete person';
+      const message = getUserErrorMessage(err, 'Unable to delete person');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -988,8 +988,4 @@ export class PersonView {
 
 function without(names: ReadonlySet<PersonSection>, name: PersonSection): ReadonlySet<PersonSection> {
   return new Set([...names].filter((other) => other !== name));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

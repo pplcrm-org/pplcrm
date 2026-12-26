@@ -16,7 +16,7 @@ import { placesTaken } from './places-taken';
   imports: [DataGrid],
   host: { class: 'block h-full' },
   template: `
-    <div class="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col">
+    <div class="flex h-full min-h-0 w-full flex-col">
       <pc-datagrid
         class="min-h-0 flex-1"
         title="Events"

@@ -96,9 +96,10 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
                 // Server formatter should already do this; this is just a client fallback
                 msg = GENERIC_SIGNIN_ERROR;
               } else if (code === 'BAD_REQUEST') {
-                const isValidationError = (err.data as { isZodError?: boolean })?.isZodError;
-                if (isValidationError) {
-                  msg = GENERIC_INPUT_MSG;
+                const data = err.data as { isZodError?: boolean; validationMessage?: string } | undefined;
+                if (data?.isZodError) {
+                  // Set by the server only when the rule that failed has a message written for people.
+                  msg = data.validationMessage || GENERIC_INPUT_MSG;
                 }
               }
               finalErr =

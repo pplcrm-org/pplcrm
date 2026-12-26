@@ -38,7 +38,7 @@
           @if (row.emailKey; as emailKey) {
           <input
             type="checkbox"
-            class="checkbox checkbox-primary checkbox-sm"
+            class="checkbox checkbox-sm"
             [checked]="isOn(emailKey, row.defaultOn)"
             [disabled]="!canEditNotifications()"
             (change)="toggle(emailKey, row.defaultOn)"
@@ -50,7 +50,7 @@
           @if (row.inAppKey; as inAppKey) {
           <input
             type="checkbox"
-            class="checkbox checkbox-primary checkbox-sm"
+            class="checkbox checkbox-sm"
             [checked]="isOn(inAppKey, row.defaultOn)"
             [disabled]="!canEditNotifications()"
             (change)="toggle(inAppKey, row.defaultOn)"
@@ -62,7 +62,7 @@
           @if (row.smsKey; as smsKey) {
           <input
             type="checkbox"
-            class="checkbox checkbox-primary checkbox-sm"
+            class="checkbox checkbox-sm"
             [checked]="isOn(smsKey, row.defaultOn)"
             [disabled]="!canEditNotifications()"
             (change)="toggle(smsKey, row.defaultOn)"
@@ -88,7 +88,7 @@
     }
   </div>
 
-  <div class="my-4 border-t border-base-200"></div>
+  <div class="my-4 border-t border-line"></div>
 
   <!-- APPEARANCE -->
   <div>
@@ -110,7 +110,7 @@
     </div>
   </div>
 
-  <div class="my-4 border-t border-base-200"></div>
+  <div class="my-4 border-t border-line"></div>
 
   <!-- PASSKEYS -->
   <div>
@@ -120,7 +120,7 @@
     </div>
   </div>
 
-  <div class="my-4 border-t border-base-200"></div>
+  <div class="my-4 border-t border-line"></div>
 
   <!-- ACTIVE SESSIONS -->
   <div>
@@ -130,7 +130,7 @@
     </div>
   </div>
 
-  <div class="my-4 border-t border-base-200"></div>
+  <div class="my-4 border-t border-line"></div>
 
   <!-- Footer contract (§5a) -->
   <p

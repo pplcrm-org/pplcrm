@@ -48,8 +48,8 @@ describe('SidebarItems', () => {
     }
   });
 
-  it('marks the admin-only ADMIN section as adminOnly', () => {
-    const admin = SidebarItems.find((item) => item.name === 'ADMIN');
+  it('marks the admin-only Admin section as adminOnly', () => {
+    const admin = SidebarItems.find((item) => item.name === 'Admin');
     expect(admin?.adminOnly).toBe(true);
   });
 

@@ -18,12 +18,12 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
   // Block, so the vertical spacing a page puts between its sections also applies to this one.
   host: { class: 'block' },
   template: `
-    <div class="flex flex-col gap-2 pc-panel p-5">
+    <div class="flex flex-col gap-2">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 items-center gap-3">
           @if (avatarText()) {
             <span
-              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary"
+              class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary"
               aria-hidden="true"
               >{{ avatarText() }}</span
             >
@@ -31,14 +31,16 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
             <pc-icon [name]="icon()!" class="text-primary" [size]="iconSize()"></pc-icon>
           }
           <div class="min-w-0">
-            @if (eyebrow()) {
-              <p class="pc-eyebrow">{{ eyebrow() }}</p>
+            @if (eyebrow() && eyebrow() !== title()) {
+              <!-- On a wide screen the trail in the top bar already says what kind of record this is. -->
+              <p class="pc-eyebrow" [class.sm:sr-only]="crumbs().length > 0">{{ eyebrow() }}</p>
             }
-            <div class="flex min-w-0 items-center gap-2">
-              <h1 class="truncate text-xl font-bold">{{ title() }}</h1>
+            <!-- On a phone the title takes the lines it needs and the badges go under it. -->
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+              <h1 class="min-w-0 break-words text-xl sm:truncate font-semibold tracking-tight">{{ title() }}</h1>
               @if (statusChip()) {
                 <span
-                  class="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success whitespace-nowrap"
+                  class="shrink-0 rounded-md bg-success/15 px-2 py-0.5 text-xs font-medium text-success whitespace-nowrap"
                   >{{ statusChip() }}</span
                 >
               }
@@ -51,7 +53,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 Unsaved changes · {{ dirtyFieldCount() }} field{{ dirtyFieldCount() === 1 ? '' : 's' }}
               </p>
             } @else if (subtitle()) {
-              <p class="mt-0.5 text-sm text-base-content/60">{{ subtitle() }}</p>
+              <p class="mt-0.5 text-xs text-base-content/60">{{ subtitle() }}</p>
             }
           </div>
         </div>
@@ -138,64 +140,62 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 (btn1Clicked)="save.emit($event)"
               ></pc-form-actions>
             }
-            @if (isMobile() || canDelete()) {
-              <!-- Self-hides when the menu would be empty (a page with no actions at all). -->
-              <div class="[&:not(:has([popover]_li,[popover]_.btn))]:hidden">
-                @if (isMobile()) {
-                  <!-- Labeled trigger on phones: a bare ⋮ does not read as a menu. -->
-                  <button
-                    type="button"
-                    [pcMenuTrigger]="menu"
-                    class="btn btn-outline btn-primary btn-sm gap-1"
-                    aria-label="More actions"
-                  >
-                    <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
-                    Actions
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    [pcMenuTrigger]="menu"
-                    class="btn btn-circle btn-ghost btn-sm"
-                    aria-label="More actions"
-                  >
-                    <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
-                  </button>
-                }
-                <div
-                  pcMenu
-                  #menu="pcMenu"
-                  class="dropdown dropdown-end pc-dropdown-sheet sm:mt-1 border border-base-200 bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
+            <!-- Self-hides when the menu would be empty (a page with nothing to put in it). -->
+            <div class="[&:not(:has([popover]_li,[popover]_.btn))]:hidden">
+              @if (isMobile()) {
+                <!-- Labeled trigger on phones: a bare ⋮ does not read as a menu. -->
+                <button
+                  type="button"
+                  [pcMenuTrigger]="menu"
+                  class="btn btn-outline btn-primary btn-sm gap-1"
+                  aria-label="More actions"
                 >
-                  @if (isMobile()) {
-                    <!-- The inline action cluster, restacked as full-width rows. The div[…] rules
+                  <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
+                  Actions
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  [pcMenuTrigger]="menu"
+                  class="btn btn-circle btn-ghost btn-sm"
+                  aria-label="More actions"
+                >
+                  <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
+                </button>
+              }
+              <div
+                pcMenu
+                #menu="pcMenu"
+                class="dropdown dropdown-end pc-dropdown-sheet sm:mt-1 border border-line bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
+              >
+                @if (isMobile()) {
+                  <!-- The inline action cluster, restacked as full-width rows. The div[…] rules
                          unroll pages' own row wrappers (e.g. <div pc-actions-suffix class="flex …">).
                          min-h-11 + text-sm match the 44px/14px menu rows below so the sheet reads
                          as one action sheet, not a pile of toolbar buttons. -->
-                    <div
-                      class="flex flex-col items-stretch gap-2 empty:hidden [&_.btn]:w-full [&_.btn]:justify-start [&_.btn]:min-h-11 [&_.btn]:text-sm [&_.dropdown]:w-full [&_pc-form-actions>div]:flex-col [&_div[pc-actions-prefix]]:flex-col [&_div[pc-actions-prefix]]:items-stretch [&_div[pc-actions-suffix]]:flex-col [&_div[pc-actions-suffix]]:items-stretch"
-                    >
-                      <ng-container
-                        [ngTemplateOutlet]="actionCluster"
-                        [ngTemplateOutletContext]="{ includeForm: false }"
-                      />
-                    </div>
+                  <div
+                    class="flex flex-col items-stretch gap-2 empty:hidden [&_.btn]:w-full [&_.btn]:justify-start [&_.btn]:min-h-11 [&_.btn]:text-sm [&_.dropdown]:w-full [&_pc-form-actions>div]:flex-col [&_div[pc-actions-prefix]]:flex-col [&_div[pc-actions-prefix]]:items-stretch [&_div[pc-actions-suffix]]:flex-col [&_div[pc-actions-suffix]]:items-stretch"
+                  >
+                    <ng-container
+                      [ngTemplateOutlet]="actionCluster"
+                      [ngTemplateOutletContext]="{ includeForm: false }"
+                    />
+                  </div>
+                }
+                <ul class="menu w-full p-0 max-sm:mt-1 max-sm:border-t max-sm:border-line max-sm:pt-1">
+                  <!-- Page-supplied overflow items (e.g. Export vCard, Merge…) render above Delete (§3) -->
+                  <ng-content select="[pc-overflow-extra]"></ng-content>
+                  @if (canDelete()) {
+                    <li>
+                      <button type="button" class="text-error" [disabled]="isLoading()" (click)="delete.emit()">
+                        <pc-icon name="trash" [size]="4"></pc-icon>
+                        {{ deleteText() }}
+                      </button>
+                    </li>
                   }
-                  <ul class="menu w-full p-0 max-sm:mt-1 max-sm:border-t max-sm:border-base-200 max-sm:pt-1">
-                    <!-- Page-supplied overflow items (e.g. Export vCard, Merge…) render above Delete (§3) -->
-                    <ng-content select="[pc-overflow-extra]"></ng-content>
-                    @if (canDelete()) {
-                      <li>
-                        <button type="button" class="text-error" [disabled]="isLoading()" (click)="delete.emit()">
-                          <pc-icon name="trash" [size]="4"></pc-icon>
-                          {{ deleteText() }}
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                </div>
+                </ul>
               </div>
-            }
+            </div>
           </div>
         </div>
       </div>

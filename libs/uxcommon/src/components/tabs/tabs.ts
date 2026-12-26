@@ -27,22 +27,24 @@ export interface PcTabOption {
 /** Which of the two house tab looks a bar renders in. */
 export type PcTabVariant = 'pill' | 'underline';
 
-const PILL_ROW = 'flex flex-wrap gap-1.5';
+// On a phone a long row of tabs stays on one line and scrolls sideways.
+const PHONE_ROW = 'max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[scrollbar-width:none]';
+const PILL_ROW = `flex flex-wrap gap-1 ${PHONE_ROW}`;
 const PILL_BASE =
-  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none';
-const PILL_ACTIVE = 'border-primary/30 bg-primary/10 text-primary';
-const PILL_INACTIVE = 'border-base-200 bg-base-100 text-base-content/70';
-const PILL_BADGE_ACTIVE = 'rounded-full px-1.5 text-xs font-semibold tabular-nums bg-primary/20 text-primary';
-const PILL_BADGE_INACTIVE = 'rounded-full px-1.5 text-xs font-semibold tabular-nums bg-base-200 text-base-content/50';
+  'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-8 rounded-lg px-3 text-xs font-medium transition-colors';
+const PILL_ACTIVE = 'bg-primary/10 text-primary';
+const PILL_INACTIVE = 'text-base-content/70';
+const PILL_BADGE_ACTIVE = 'text-2xs font-medium tabular-nums';
+const PILL_BADGE_INACTIVE = 'text-2xs font-medium tabular-nums text-base-content/60';
 
-const UNDERLINE_ROW = 'flex flex-wrap items-center gap-1 border-b border-base-300';
+const UNDERLINE_ROW = `flex flex-wrap items-center gap-x-5 border-b border-line ${PHONE_ROW}`;
 // The base carries no border/text color: those come from the state classes below, because two
 // competing color utilities on one element resolve by stylesheet order, not by class order.
 const UNDERLINE_BASE =
-  '-mb-px flex items-center gap-1.5 border-b-2 bg-transparent px-3 py-2 text-sm tracking-[0.03em] transition-colors focus:outline-none';
-const UNDERLINE_ACTIVE = 'border-primary font-semibold text-primary';
-const UNDERLINE_INACTIVE = 'border-transparent text-base-content/70 hover:text-primary';
-const UNDERLINE_BADGE = 'text-xs tabular-nums opacity-70';
+  '-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 max-sm:mb-0 bg-transparent px-0.5 py-2 text-xs transition-colors';
+const UNDERLINE_ACTIVE = 'border-primary font-semibold text-base-content';
+const UNDERLINE_INACTIVE = 'border-transparent font-medium text-base-content/70 hover:text-base-content';
+const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-base-content/60';
 
 /**
  * The house tab bar (design §4) in its two looks, with count badges ("numbers before
@@ -116,14 +118,14 @@ export class TabBar {
   /** Classes routerLinkActive adds on the matching route; `!` so they beat the base state. */
   protected readonly activeLinkClass = computed(() =>
     this.variant() === 'underline'
-      ? '!border-primary !font-semibold !text-primary'
-      : '!border-primary/30 !bg-primary/10 !text-primary',
+      ? '!border-primary !font-semibold !text-base-content'
+      : '!bg-primary/10 !text-primary',
   );
 
   protected readonly linkClass = computed(() =>
     this.variant() === 'underline'
       ? `${UNDERLINE_BASE} ${UNDERLINE_INACTIVE} cursor-pointer`
-      : `${PILL_BASE} ${PILL_INACTIVE} cursor-pointer hover:bg-base-200/60`,
+      : `${PILL_BASE} ${PILL_INACTIVE} cursor-pointer hover:bg-base-content/5`,
   );
 
   protected badgeClass(active: boolean, live = false): string {
@@ -144,19 +146,19 @@ export class TabBar {
       const inactiveClass = tab.live ? 'border-transparent text-base-content/70 hover:text-live' : UNDERLINE_INACTIVE;
       return `${UNDERLINE_BASE} ${active ? activeClass : inactiveClass} ${cursor}`;
     }
-    const hover = !tab.disabled && !active ? 'hover:bg-base-200/60' : '';
+    const hover = !tab.disabled && !active ? 'hover:bg-base-content/5' : '';
     return `${PILL_BASE} ${active ? PILL_ACTIVE : PILL_INACTIVE} ${cursor} ${hover}`;
   }
 }
 
-/** Pill tab bar + the standard content card (the person-view composition) with projected pc-tab-panels. */
+/** The sections of a record: an underlined tab row with the content of the open section directly under it. */
 @Component({
   selector: 'pc-tabs',
   imports: [TabBar],
-  host: { class: 'flex flex-grow flex-col gap-6' },
+  host: { class: 'flex flex-grow flex-col gap-5' },
   template: `
     <pc-tab-bar [tabs]="tabs()" [(activeTab)]="activeTab" [variant]="variant()" />
-    <div class="card pc-panel p-6">
+    <div>
       <ng-content></ng-content>
     </div>
   `,
@@ -164,7 +166,7 @@ export class TabBar {
 export class Tabs {
   public tabs = input.required<PcTabOption[]>();
   public activeTab = model.required<string>();
-  public variant = input<PcTabVariant>('pill');
+  public variant = input<PcTabVariant>('underline');
 }
 
 @Component({

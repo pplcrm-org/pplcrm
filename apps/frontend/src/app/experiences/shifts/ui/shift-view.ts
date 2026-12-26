@@ -1,7 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { ShiftsService } from '../services/shifts-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
@@ -12,11 +11,8 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
@@ -25,6 +21,10 @@ import { confirmDiscard } from '@frontend/services/unsaved-changes-guard';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type RosterRow, ShiftRoster, toRosterRow } from './shift-roster';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -32,18 +32,18 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-shift-view',
   imports: [
+    PublicLinkPanel,
+    DetailItem,
+    Section,
+    RecordColumns,
     PcDateTimePipe,
     ShiftRoster,
-    Icon,
     RecordActivities,
     DetailLayout,
     Tabs,
     TabPanel,
     StatusBadge,
     StatCard,
-    ProfileCard,
-    DetailRow,
-    PcCard,
   ],
   templateUrl: './shift-view.html',
   providers: [VolunteerService],
@@ -183,31 +183,10 @@ export class ShiftViewComponent {
       this.rosterTab()?.discardTyped();
       await this.router.navigate(['/shifts']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete the shift';
+      const message = getUserErrorMessage(err, 'Unable to delete the shift');
       this.alertSvc.showError(message);
     } finally {
       end();
     }
   }
-
-  protected copySnippet(): void {
-    const url = this.publicUrl();
-    if (!url) return;
-    navigator.clipboard.writeText(url).then(
-      () => this.alertSvc.showSuccess('Public signup link copied to clipboard!'),
-      () => this.alertSvc.showError('Failed to copy to clipboard.'),
-    );
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

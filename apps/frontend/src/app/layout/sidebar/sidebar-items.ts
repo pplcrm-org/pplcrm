@@ -102,12 +102,12 @@ export const SidebarItems: ISidebarItem[] = [
     shortcut: 'h',
   },
   {
-    name: `PINS`,
+    name: `Pins`,
     type: 'bookmark',
     hidden: true,
   },
   {
-    name: `WORK`,
+    name: `Work`,
     type: 'subheading',
     children: [
       {
@@ -163,7 +163,7 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
   {
-    name: `OUTREACH`,
+    name: `Outreach`,
     type: 'subheading',
     children: [
       {
@@ -207,11 +207,11 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
   {
-    // Headed VOLUNTEERS rather than FIELD in every mode: every entry is
+    // Headed "Volunteers" rather than FIELD in every mode: every entry is
     // volunteer-powered work or volunteer administration, which is equally true of a
     // church, a campaign and a constituency office. Teams is deliberately NOT an
     // optional module, so the section can never empty out.
-    name: `VOLUNTEERS`,
+    name: `Volunteers`,
     type: 'subheading',
     children: [
       // One field surface: Canvassing (§13) absorbed Deliveries (§14) — delivery work is
@@ -245,7 +245,7 @@ export const SidebarItems: ISidebarItem[] = [
         shortcut: 'k',
       },
       {
-        // "Approvals", not "Volunteer access": under a VOLUNTEERS heading the qualifier
+        // "Approvals", not "Volunteer access": under a Volunteers heading the qualifier
         // was redundant, and this is the queue you come here to clear — which is also
         // exactly what the badge counts. ("Access" was rejected: Workspace settings
         // already has a "Teams & access" section.)
@@ -264,7 +264,7 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
   {
-    name: `DATA`,
+    name: `Data`,
     type: 'subheading',
     children: [
       {
@@ -299,7 +299,7 @@ export const SidebarItems: ISidebarItem[] = [
     ],
   },
   {
-    name: `ADMIN`,
+    name: `Admin`,
     type: 'subheading',
     adminOnly: true,
     collapsed: true,

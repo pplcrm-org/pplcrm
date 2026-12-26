@@ -34,9 +34,7 @@ export function keepSetup(router: Router): Record<string, string> {
   imports: [Icon, RouterLink],
   template: `
     @if (visible()) {
-      <div
-        class="flex items-center justify-between gap-4 border-b border-primary/20 bg-primary/10 px-4 py-2 text-xs sm:text-sm"
-      >
+      <div class="flex items-center justify-between gap-4 border-b border-primary/20 bg-primary/10 px-4 py-2 text-xs">
         <div class="flex min-w-0 items-center gap-2">
           <pc-icon name="arrow-left" [size]="5" class="shrink-0 text-primary"></pc-icon>
           <span class="truncate text-base-content/80">

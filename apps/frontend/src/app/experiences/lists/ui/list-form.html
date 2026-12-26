@@ -6,17 +6,14 @@
   </div>
   } @else if (!isNew()) {
   <!-- Simple Edit Form -->
-  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" [attr.inert]="saving() ? '' : null" (submit)="save($event)">
-    <div class="flex items-center justify-between border-b border-base-200 pb-4 mb-6">
-      <div class="flex items-center gap-3">
-        <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
-        <div>
-          <h1 class="text-xl font-bold">Edit {{ payload().name || 'List' }}</h1>
-          <p class="text-sm text-base-content/60 mt-0.5">
-            @if (isSystem()) { You can edit the description of this built-in list. Its name and rules are fixed. } @else
-            { Modify the name and description of this list. }
-          </p>
-        </div>
+  <form class="pc-page flex flex-col gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Edit {{ payload().name || 'List' }}</h1>
+        <p class="mt-0.5 text-xs text-base-content/70">
+          @if (isSystem()) { You can edit the description of this built-in list. Its name and rules are fixed. } @else {
+          Modify the name and description of this list. }
+        </p>
       </div>
       <pc-form-actions
         [isLoading]="isLoading() || saving()"
@@ -30,7 +27,7 @@
       ></pc-form-actions>
     </div>
 
-    <section class="pc-panel grid gap-6 p-6">
+    <section class="grid max-w-3xl gap-6">
       <div class="space-y-2">
         <label class="text-sm font-medium text-base-content/80" for="list-name">List name</label>
         <!-- Built-in lists (§8) are found by name; renaming one would break that
@@ -41,7 +38,7 @@
           class="input input-bordered w-full"
           [formField]="form.name"
           [readOnly]="isSystem()"
-          [class.bg-base-200]="isSystem()"
+          [class.bg-primary/5]="isSystem()"
           [class.cursor-not-allowed]="isSystem()"
           [class.opacity-70]="isSystem()"
           [class.input-error]="nameMissing()"
@@ -73,130 +70,48 @@
   </form>
   } @else {
   <!-- Stepper Form for New Lists -->
-  <form class="mx-5 my-8 flex flex-col gap-6 sm:mx-10" [attr.inert]="saving() ? '' : null">
+  <form class="pc-page flex flex-col gap-6" [attr.inert]="saving() ? '' : null">
     <!-- Header -->
-    <div class="flex items-center justify-between border-b border-base-200 pb-4">
-      <div class="flex items-center gap-3">
-        <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
-        <div>
-          <h1 class="text-xl font-bold">New list</h1>
-          <p class="text-sm text-base-content/60 mt-0.5">
-            A smart list that refreshes itself, or a static snapshot you curate once.
-          </p>
-        </div>
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">New list</h1>
+        <p class="mt-0.5 text-xs text-base-content/70">
+          A smart list that refreshes itself, or a static snapshot you curate once.
+        </p>
       </div>
     </div>
 
-    <!-- Stepper -->
-    <div class="w-full">
-      <ol class="flex items-center w-full text-sm">
-        <li class="flex-1">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2"
-            [class.cursor-pointer]="isNew()"
-            [disabled]="!isNew()"
-            [attr.aria-current]="step() === 1 ? 'step' : null"
-            (click)="goto(1)"
-          >
-            <span
-              class="w-7 h-7 rounded-full flex items-center justify-center"
-              [class.bg-primary]="step() >= 1"
-              [class.bg-base-300]="step() < 1"
-            >
-              <span class="text-base-100 font-bold">1</span>
-            </span>
-            <span class="font-medium">Type</span>
-          </button>
-        </li>
-        <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 1" [class.bg-base-300]="step() <= 1"></div>
-        <li class="flex-1">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2"
-            [class.cursor-pointer]="isNew()"
-            [disabled]="!isNew()"
-            [attr.aria-current]="step() === 2 ? 'step' : null"
-            (click)="goto(2)"
-          >
-            <span
-              class="w-7 h-7 rounded-full flex items-center justify-center"
-              [class.bg-primary]="step() >= 2"
-              [class.bg-base-300]="step() < 2"
-            >
-              <span class="text-base-100 font-bold">2</span>
-            </span>
-            <span class="font-medium">Mode</span>
-          </button>
-        </li>
-        <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 2" [class.bg-base-300]="step() <= 2"></div>
-        <li class="flex-1">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2 cursor-pointer"
-            [attr.aria-current]="step() === 3 ? 'step' : null"
-            (click)="goto(3)"
-          >
-            <span
-              class="w-7 h-7 rounded-full flex items-center justify-center"
-              [class.bg-primary]="step() >= 3"
-              [class.bg-base-300]="step() < 3"
-            >
-              <span class="text-base-100 font-bold">3</span>
-            </span>
-            <span class="font-medium">Filters</span>
-          </button>
-        </li>
-        <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 3" [class.bg-base-300]="step() <= 3"></div>
-        <li class="flex-1">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2 cursor-pointer"
-            [attr.aria-current]="step() === 4 ? 'step' : null"
-            (click)="goto(4)"
-          >
-            <span
-              class="w-7 h-7 rounded-full flex items-center justify-center"
-              [class.bg-primary]="step() >= 4"
-              [class.bg-base-300]="step() < 4"
-            >
-              <span class="text-base-100 font-bold">4</span>
-            </span>
-            <span class="font-medium">Preview</span>
-          </button>
-        </li>
-      </ol>
-    </div>
+    <pc-stepper [steps]="wizardSteps" [currentId]="'' + step()" (stepSelected)="openStep($event)" />
 
     <!-- Step 1: Type selection -->
     @if (step() === 1) {
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid max-w-3xl gap-4 sm:grid-cols-2">
       <button
         type="button"
-        class="card border border-base-300 hover:border-primary p-6 text-left"
-        [class.bg-base-200]="listType() === 'people'"
+        class="cursor-pointer rounded-xl border border-line p-4 text-left transition-colors hover:border-primary"
+        [class.bg-primary/5]="listType() === 'people'"
         (click)="setObject('people'); next()"
       >
         <div class="flex items-center gap-4">
-          <pc-icon name="users" [size]="10"></pc-icon>
+          <pc-icon name="users" [size]="6" class="text-primary"></pc-icon>
           <div>
             <div class="font-semibold">People list</div>
-            <div class="text-sm text-base-content/70">Individuals with contact and tag data.</div>
+            <div class="text-xs text-base-content/70">Individuals with contact and tag data.</div>
           </div>
         </div>
       </button>
 
       <button
         type="button"
-        class="card border border-base-300 hover:border-primary p-6 text-left"
-        [class.bg-base-200]="listType() === 'households'"
+        class="cursor-pointer rounded-xl border border-line p-4 text-left transition-colors hover:border-primary"
+        [class.bg-primary/5]="listType() === 'households'"
         (click)="setObject('households'); next()"
       >
         <div class="flex items-center gap-4">
-          <pc-icon name="house-modern" [size]="10"></pc-icon>
+          <pc-icon name="house-modern" [size]="6" class="text-primary"></pc-icon>
           <div>
             <div class="font-semibold">Household list</div>
-            <div class="text-sm text-base-content/70">Households grouped by address.</div>
+            <div class="text-xs text-base-content/70">Households grouped by address.</div>
           </div>
         </div>
       </button>
@@ -205,41 +120,41 @@
 
     <!-- Step 2: Mode selection — Smart vs Static (§8) -->
     @if (step() === 2) {
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid max-w-3xl gap-4 sm:grid-cols-2">
       <button
         type="button"
-        class="card border border-base-300 hover:border-primary p-6 text-left"
+        class="cursor-pointer rounded-xl border border-line p-4 text-left transition-colors hover:border-primary"
         [class.border-primary]="isDynamic()"
-        [class.bg-base-200]="isDynamic()"
+        [class.bg-primary/5]="isDynamic()"
         (click)="setDynamic(true)"
       >
         <div class="flex items-center gap-2 mb-1">
           <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
           <span class="font-semibold">Smart list</span>
         </div>
-        <div class="text-sm text-base-content/70">
+        <div class="text-xs text-base-content/70">
           This list updates automatically to include the people or households that match your rules.
         </div>
       </button>
       <button
         type="button"
-        class="card border border-base-300 hover:border-primary p-6 text-left"
+        class="cursor-pointer rounded-xl border border-line p-4 text-left transition-colors hover:border-primary"
         [class.border-primary]="!isDynamic()"
-        [class.bg-base-200]="!isDynamic()"
+        [class.bg-primary/5]="!isDynamic()"
         (click)="setDynamic(false)"
       >
         <div class="flex items-center gap-2 mb-1">
           <pc-icon name="archive-box" class="text-primary" [size]="5"></pc-icon>
           <span class="font-semibold">Static list</span>
         </div>
-        <div class="text-sm text-base-content/70">
+        <div class="text-xs text-base-content/70">
           Keeps today’s matches. It does not change when people and households change.
         </div>
       </button>
     </div>
-    <div class="flex items-center justify-between mt-4">
-      <button type="button" class="btn" (click)="back()">Back</button>
-      <button type="button" class="btn btn-primary" (click)="next()">Next</button>
+    <div class="flex max-w-3xl items-center justify-between">
+      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="back()">Back</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="next()">Next</button>
     </div>
     }
 
@@ -272,11 +187,11 @@
       <!-- Matches are shown in the summary line above -->
       <div class="flex items-center justify-between mt-2">
         @if (isNew()) {
-        <button type="button" class="btn" (click)="back()">Back</button>
+        <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="back()">Back</button>
         } @else {
         <div></div>
         }
-        <button type="button" class="btn btn-primary" (click)="next()">Next</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="next()">Next</button>
       </div>
     </div>
     }
@@ -318,7 +233,7 @@
           }
           <span>{{ matchSentence() }}</span>
         </div>
-        <p class="mt-1 text-sm text-base-content/70">{{ modeNote() }}</p>
+        <p class="mt-1 text-xs text-base-content/70">{{ modeNote() }}</p>
       </div>
 
       <!-- A rule without a value is skipped by the server, so the grid would show too many. -->
@@ -344,7 +259,7 @@
       </div>
       }
       <div class="flex items-center justify-between">
-        <button type="button" class="btn" (click)="back()">Back</button>
+        <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="back()">Back</button>
         <pc-form-actions
           [isLoading]="isLoading() || saving()"
           [signalForm]="form"

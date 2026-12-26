@@ -18,129 +18,68 @@
   (prevRecord)="recordNav.goToPrev()"
   (nextRecord)="recordNav.goToNext()"
 >
+  <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
+    @if (event()) { @if (event().is_private) {
+    <pc-status-badge type="warning">Private</pc-status-badge>
+    } @else {
+    <pc-status-badge type="success">Public</pc-status-badge>
+    } @if (eventPassed()) {
+    <pc-status-badge type="neutral">Past</pc-status-badge>
+    } @else {
+    <pc-status-badge type="info">Upcoming</pc-status-badge>
+    } }
+  </div>
+
   @if (event()) {
-  <!-- Main Content Grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left Column: Shift Card -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <!-- Shift Details Card -->
-      <pc-profile-card iconName="clock">
-        <!-- Name & Status -->
-        <h2 class="text-xl font-bold text-base-content text-center mb-1 leading-tight">{{ event().name }}</h2>
-        <div class="flex gap-2 mb-4">
-          @if (event().is_private) {
-          <pc-status-badge type="warning">Private</pc-status-badge>
-          } @else {
-          <pc-status-badge type="success">Public</pc-status-badge>
-          } @if (eventPassed()) {
-          <pc-status-badge type="neutral">Passed</pc-status-badge>
-          } @else {
-          <pc-status-badge type="info">Upcoming</pc-status-badge>
-          }
-        </div>
+  <pc-record-columns [workFirst]="true">
+    <div pc-record-aside>
+      <pc-section title="Details">
+        <pc-detail-item label="Starts" [value]="event().start_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Ends" [value]="event().end_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Location" [value]="event().location_address"></pc-detail-item>
+        @if (event().contact_email) {
+        <pc-detail-item label="Contact email" [value]="event().contact_email" [copyable]="true"></pc-detail-item>
+        } @if (event().contact_phone) {
+        <pc-detail-item label="Contact phone" [value]="event().contact_phone" [copyable]="true"></pc-detail-item>
+        }
+      </pc-section>
 
-        <!-- Details and Settings List -->
-        <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
-          @if (event().description) {
-          <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">{{ event().description }}</div>
-          }
-
-          <pc-detail-row icon="map-pin" iconClass="text-error">
-            <span class="text-xs">
-              <strong>Location:</strong> {{ event().location_address || 'No Address Provided' }}
-            </span>
-          </pc-detail-row>
-
-          <pc-detail-row icon="calendar" iconClass="text-info">
-            <div class="text-xs flex flex-col">
-              <span> <strong>Start:</strong> {{ event().start_time | pcDateTime }} </span>
-              <span> <strong>End:</strong> {{ event().end_time | pcDateTime }} </span>
-            </div>
-          </pc-detail-row>
-
-          @if (event().contact_email || event().contact_phone) {
-          <div class="divider my-1"></div>
-          <div class="pc-eyebrow px-1">Coordinator contact</div>
-          @if (event().contact_email) {
-          <pc-detail-row icon="envelope" iconClass="text-primary">
-            <span>Email:</span>
-            <span pc-row-action class="font-semibold text-xs">{{ event().contact_email }}</span>
-          </pc-detail-row>
-          } @if (event().contact_phone) {
-          <pc-detail-row icon="phone" iconClass="text-primary">
-            <span>Phone:</span>
-            <span pc-row-action class="font-semibold text-xs">{{ event().contact_phone }}</span>
-          </pc-detail-row>
-          } }
-        </div>
-      </pc-profile-card>
-
-      <!-- Public Signup Link Card -->
-      @if (publicUrl()) {
-      <pc-card title="Public signup link" icon="globe-americas">
-        <button pc-card-actions class="btn btn-xs btn-outline btn-primary" (click)="copySnippet()">
-          <pc-icon name="document-duplicate" [size]="3"></pc-icon> Copy
-        </button>
-
-        <div class="form-control text-xs">
-          <div class="flex gap-2">
-            <input
-              aria-label="Public signup link"
-              type="text"
-              [value]="publicUrl()"
-              readonly
-              class="input input-bordered input-xs flex-1 font-mono text-2xs"
-            />
-            <a [href]="publicUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
-              <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
-            </a>
-          </div>
-        </div>
-      </pc-card>
+      @if (event().description) {
+      <pc-section title="Description">
+        <p class="whitespace-pre-line text-xs text-base-content">{{ event().description }}</p>
+      </pc-section>
+      } @if (publicUrl(); as url) {
+      <pc-public-link-panel
+        [url]="url"
+        label="Public signup link"
+        subtitle="Share this link so volunteers can sign up for the shift."
+      ></pc-public-link-panel>
       }
     </div>
 
-    <!-- Right Column: Stats & Tabs -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
-      <!-- Stats Panel -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <pc-stat-card
-          [title]="'Signed up'"
-          [value]="activeRoster().length"
-          [description]="'Volunteers scheduled'"
-          [icon]="'user-group'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-
-        <pc-stat-card
-          [title]="'Remaining capacity'"
-          [value]="remainingCapacity()"
-          [description]="'Total capacity: ' + (event().capacity ?? 'Unlimited')"
-          [icon]="'adjustments-horizontal'"
-          [valueColorClass]="'text-base-content'"
-          [iconColorClass]="'text-primary'"
-        ></pc-stat-card>
-      </div>
-
-      <!-- Tabs Panel -->
-      <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="roster" [activeTab]="tabs.tab()">
-          <pc-shift-roster
-            [eventId]="event().id"
-            [start]="event().start_time"
-            [end]="event().end_time"
-            [(roster)]="roster"
-          />
-        </pc-tab-panel>
-
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'volunteer_events'" [entityId]="event().id"></pc-record-activities>
-          </div>
-        </pc-tab-panel>
-      </pc-tabs>
+    <div class="pc-stat-strip grid-cols-2">
+      <pc-stat-card title="Signed up" [value]="activeRoster().length" description="Volunteers scheduled"></pc-stat-card>
+      <pc-stat-card
+        title="Places left"
+        [value]="remainingCapacity()"
+        [description]="event().capacity == null ? 'No limit set' : 'of ' + event().capacity"
+      ></pc-stat-card>
     </div>
-  </div>
+
+    <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="roster" [activeTab]="tabs.tab()">
+        <pc-shift-roster
+          [eventId]="event().id"
+          [start]="event().start_time"
+          [end]="event().end_time"
+          [(roster)]="roster"
+        />
+      </pc-tab-panel>
+
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'volunteer_events'" [entityId]="event().id"></pc-record-activities>
+      </pc-tab-panel>
+    </pc-tabs>
+  </pc-record-columns>
   }
 </pc-detail-layout>

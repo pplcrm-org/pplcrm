@@ -82,7 +82,7 @@ interface PickerRow {
             >
               <input
                 type="checkbox"
-                class="checkbox checkbox-primary checkbox-sm"
+                class="checkbox checkbox-sm"
                 [checked]="row.chosen || row.onTurf"
                 [disabled]="row.onTurf"
                 (change)="toggled.emit(row.volunteer)"

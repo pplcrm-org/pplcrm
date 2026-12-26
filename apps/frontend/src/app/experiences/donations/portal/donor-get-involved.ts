@@ -45,7 +45,7 @@ import {
       </div>
 
       @if (yardSignVisible()) {
-        <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3">
+        <div class="flex items-center justify-between gap-3 border-t border-line pt-3">
           @if (yardSignLine(); as line) {
             <span class="flex items-center gap-2 text-xs text-base-content">
               <pc-icon name="yard-sign" [size]="4" class="text-primary"></pc-icon>

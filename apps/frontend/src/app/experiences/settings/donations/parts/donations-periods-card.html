@@ -1,10 +1,12 @@
-<div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6 flex flex-col">
-  <div class="border-b border-base-200 pb-3 flex items-center justify-between">
-    <h3 class="text-lg font-semibold flex items-center gap-2">
-      <pc-icon name="calendar" class="text-primary" [size]="5"></pc-icon>
-      Donation limit periods
-    </h3>
-    <button type="button" class="btn btn-xs btn-primary" (click)="showAddPeriod.set(true)" [hidden]="showAddPeriod()">
+<div class="space-y-3 flex flex-col">
+  <div class="flex items-center justify-between">
+    <h3 class="text-sm font-semibold text-base-content">Donation limit periods</h3>
+    <button
+      type="button"
+      class="btn btn-xs btn-outline btn-primary"
+      (click)="showAddPeriod.set(true)"
+      [hidden]="showAddPeriod()"
+    >
       <pc-icon name="plus" [size]="3"></pc-icon>
       Add period
     </button>
@@ -17,7 +19,7 @@
   <!-- Existing periods list -->
   <div class="space-y-2">
     @for (period of donationPeriods(); track period.id) {
-    <div class="flex items-start justify-between gap-3 p-3 rounded-lg border border-base-200 bg-base-100 text-xs">
+    <div class="flex items-start justify-between gap-3 p-3 rounded-lg border border-line bg-base-100 text-xs">
       <div class="space-y-0.5 flex-1 min-w-0">
         <div class="font-bold text-base-content truncate">{{ period.name }}</div>
         @if (hasSeveralCampaigns() && campaignName(period)) {
@@ -154,7 +156,7 @@
   }
 
   <!-- Fallback annual limit (used when no period is active) -->
-  <div class="border-t border-base-200 pt-4 mt-2">
+  <div class="border-t border-line pt-4 mt-2">
     <p class="text-xs text-base-content/50 mb-2 font-semibold">Fallback: Calendar Year Limit</p>
     <p class="text-xs text-base-content/40 mb-2">
       Applies to each campaign separately when it has no period covering the current date. Required — must be at least

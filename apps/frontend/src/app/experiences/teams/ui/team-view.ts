@@ -5,9 +5,6 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
-import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { PcTabOption, TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -25,6 +22,10 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -32,17 +33,18 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-team-view',
   imports: [
+    SystemMetadata,
+    DetailItem,
+    Section,
+    RecordColumns,
     SentenceLabelPipe,
     EmptyState,
     RouterModule,
     RecordActivities,
     DetailLayout,
-    StatCard,
     Tabs,
     TabPanel,
     StatusBadge,
-    ProfileCard,
-    DetailRow,
     TaskPriorityBadge,
     PcDatePipe,
     PcDayPipe,
@@ -178,15 +180,7 @@ export class TeamViewComponent {
       this.alertSvc.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete team';
+      const message = getUserErrorMessage(err, 'Unable to delete team');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -223,8 +217,4 @@ export class TeamViewComponent {
         return 'ghost';
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

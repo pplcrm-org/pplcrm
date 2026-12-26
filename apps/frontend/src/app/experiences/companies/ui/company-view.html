@@ -28,37 +28,24 @@
     [entityId]="c.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
-  <!-- Main Content Grid -->
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-    <!-- Left Column: Contact, Google enrichment, Internal notes -->
-    <div class="flex flex-col gap-6 lg:col-span-1">
-      <!-- Contact card -->
-      <pc-card>
-        <h3 class="pc-eyebrow mb-3 block">Contact</h3>
-        <div class="flex w-full flex-col text-sm">
-          <pc-detail-item label="Website" [value]="c.website" icon="globe-americas" [copyable]="true"></pc-detail-item>
-          <pc-detail-item label="Email" [value]="c.email" icon="envelope" [copyable]="true"></pc-detail-item>
-          <pc-detail-item label="Phone" [value]="c.phone" icon="phone" [copyable]="true"></pc-detail-item>
-        </div>
-        <pc-system-metadata
-          [createdAt]="c.created_at | pcDate: 'compact'"
-          [createdBy]="getUserName(c.createdby_id)"
-          [updatedAt]="c.updated_at | pcDate: 'compact'"
-          [updatedBy]="getUserName(c.updatedby_id)"
-        ></pc-system-metadata>
-      </pc-card>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Contact">
+        <pc-detail-item label="Website" [value]="c.website" [copyable]="true"></pc-detail-item>
+        <pc-detail-item label="Email" [value]="c.email" [copyable]="true"></pc-detail-item>
+        <pc-detail-item label="Phone" [value]="c.phone" [copyable]="true"></pc-detail-item>
+      </pc-section>
 
       <!-- Google enrichment card (§7) -->
-      <pc-card>
-        <div class="mb-2 flex items-center justify-between">
-          <h3 class="pc-eyebrow block">Google enrichment</h3>
+      <pc-section title="Google enrichment">
+        <span pc-section-actions>
           @if (isEnriched()) {
           <pc-status-badge type="success">Enriched</pc-status-badge>
           } @else {
           <pc-status-badge type="neutral">Not enriched</pc-status-badge>
           }
-        </div>
-        <p class="text-sm leading-relaxed text-base-content/65">
+        </span>
+        <p class="text-xs text-base-content/70">
           Runs as a background job. A Places text search finds the business, then place details fill website, phone,
           industry and description <em>where they are blank</em>. Fields you typed are never overwritten.
         </p>
@@ -66,7 +53,7 @@
         <button
           type="button"
           *pcCanWrite
-          class="btn btn-sm btn-outline btn-primary mt-1 w-fit gap-2"
+          class="btn btn-sm btn-outline btn-primary mt-3 w-fit gap-2"
           [disabled]="enriching()"
           [title]="'Queue a Google Places lookup: fills website, phone, industry and description where blank'"
           (click)="enrichCompany()"
@@ -74,68 +61,71 @@
           <pc-icon name="arrow-path" [size]="4" [class.animate-spin]="enriching()"></pc-icon>
           {{ enrichLabel() }}
         </button>
-      </pc-card>
+      </pc-section>
 
       <!-- Internal notes card -->
-      <pc-card>
-        <h3 class="pc-eyebrow mb-2 block">Internal notes</h3>
+      <pc-section title="Internal notes">
         @if (c.notes) {
-        <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ c.notes }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ c.notes }}</p>
         } @else {
         <!-- Guided, not decorative: an empty field ends in the action that fills it (§3). -->
-        <p *pcReadOnly class="text-sm text-base-content/60">No notes yet.</p>
+        <p *pcReadOnly class="text-xs text-base-content/70">No notes yet.</p>
         <button
           *pcCanWrite
           type="button"
-          class="text-left text-sm text-primary hover:underline"
+          class="text-left text-xs text-primary hover:underline"
           (click)="editCompany()"
           i18n="CompanyView|Notes empty-state guided link@@company.notes.emptyLink"
         >
           No notes yet. Add what your team should know
         </button>
         }
-      </pc-card>
+      </pc-section>
+
+      <pc-section>
+        <pc-system-metadata
+          [createdAt]="c.created_at | pcDate: 'compact'"
+          [createdBy]="getUserName(c.createdby_id)"
+          [updatedAt]="c.updated_at | pcDate: 'compact'"
+          [updatedBy]="getUserName(c.updatedby_id)"
+        ></pc-system-metadata>
+      </pc-section>
     </div>
 
-    <!-- Right Column: the standard pill tabs + content card (§1 "numbers before clicks") -->
-    <div class="flex flex-col gap-6 lg:col-span-2">
-      <pc-tabs [tabs]="companyTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
-        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-          <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-            <pc-record-activities class="flex-1" [entity]="'companies'" [entityId]="c.id"></pc-record-activities>
-          </div>
-        </pc-tab-panel>
+    <pc-tabs [tabs]="companyTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+      <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
+        <pc-record-activities [entity]="'companies'" [entityId]="c.id"></pc-record-activities>
+      </pc-tab-panel>
 
-        <pc-tab-panel id="people" [activeTab]="tabs.tab()">
-          @defer (on viewport) {
-          <pc-people-in-company [companyId]="c.id"></pc-people-in-company>
-          } @placeholder {
-          <div class="skeleton h-32 w-full"></div>
-          }
-          <p class="mt-3 border-t border-base-200 pt-3 text-xs text-base-content/40">
-            Grouped from the employer field. Edit a person’s employer and they move companies.
-          </p>
-        </pc-tab-panel>
+      <pc-tab-panel id="people" [activeTab]="tabs.tab()">
+        @defer (on viewport) {
+        <pc-people-in-company [companyId]="c.id"></pc-people-in-company>
+        } @placeholder {
+        <div class="skeleton h-32 w-full"></div>
+        }
+        <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/70">
+          Grouped from the employer field. Edit a person’s employer and they move companies.
+        </p>
+      </pc-tab-panel>
 
-        <pc-tab-panel id="about" [activeTab]="tabs.tab()">
-          @if (c.description) {
-          <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ c.description }}</p>
-          } @else {
-          <p *pcReadOnly class="text-sm text-base-content/60">No description yet.</p>
-          <button
-            *pcCanWrite
-            type="button"
-            class="text-left text-sm text-primary hover:underline"
-            [disabled]="enriching()"
-            (click)="enrichCompany()"
-            i18n="CompanyView|Description empty-state guided link@@company.description.emptyLink"
-          >
-            No description yet. Check Google for one
-          </button>
-          }
-        </pc-tab-panel>
-      </pc-tabs>
-    </div>
-  </div>
+      <pc-tab-panel id="about" [activeTab]="tabs.tab()">
+        @if (c.description) {
+        <p class="whitespace-pre-line text-xs text-base-content">{{ c.description }}</p>
+        } @else {
+        <p *pcReadOnly class="text-xs text-base-content/70">No description yet.</p>
+        <button
+          *pcCanWrite
+          type="button"
+          class="text-left text-xs text-primary hover:underline"
+          [disabled]="enriching()"
+          (click)="enrichCompany()"
+          i18n="CompanyView|Description empty-state guided link@@company.description.emptyLink"
+        >
+          No description yet. Check Google for one
+        </button>
+        }
+      </pc-tab-panel>
+    </pc-tabs>
+  </pc-record-columns>
   }
 </pc-detail-layout>

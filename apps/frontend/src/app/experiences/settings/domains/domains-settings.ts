@@ -5,6 +5,7 @@ import { SettingsService } from '../services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
@@ -223,7 +224,7 @@ export class DomainSettingsComponent implements OnInit {
       this.expandedDomain.set(domainVal); // Auto-expand to show DNS records
       this.alerts.showSuccess(`${domainVal} added. Next, add the DNS records shown below.`);
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Failed to add domain.';
+      const errMsg = getUserErrorMessage(err, 'Failed to add domain.');
       this.alerts.showError(errMsg);
     } finally {
       this.addingDomain.set(false);
@@ -265,7 +266,7 @@ export class DomainSettingsComponent implements OnInit {
       this.editingLinkFor.set(null);
       this.alerts.showSuccess(`Branded links now use ${label}.${domainName}. Add the new CNAME, then check again.`);
     } catch (err) {
-      this.alerts.showError(err instanceof Error ? err.message : 'Could not change the link subdomain.');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not change the link subdomain.'));
     } finally {
       this.savingLinkSubdomain.set(false);
     }
@@ -319,7 +320,7 @@ export class DomainSettingsComponent implements OnInit {
         );
       }
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Failed to verify domain.';
+      const errMsg = getUserErrorMessage(err, 'Failed to verify domain.');
       this.alerts.showError(errMsg);
     } finally {
       this.verifyingDomain.set(null);
@@ -339,7 +340,7 @@ export class DomainSettingsComponent implements OnInit {
       await this.settingsSvc.deleteVerifiedDomain(domainName);
       this.alerts.showSuccess(`Domain ${domainName} removed.`);
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Failed to remove domain.';
+      const errMsg = getUserErrorMessage(err, 'Failed to remove domain.');
       this.alerts.showError(errMsg);
     }
   }

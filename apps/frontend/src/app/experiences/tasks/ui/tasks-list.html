@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-4 p-4">
+<div class="pc-page flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <!-- Visible title lives in the navbar breadcrumb; keep an accessible heading only. -->
@@ -84,40 +84,40 @@
   } @else {
   <div class="flex flex-col gap-5 transition-opacity" [class.opacity-60]="loading()">
     @for (group of groups(); track group.key) {
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col gap-2">
       <div class="flex items-center gap-2 px-4">
         <input
           *pcCanWrite
           type="checkbox"
-          class="checkbox checkbox-xs checkbox-primary"
+          class="checkbox checkbox-xs"
           [attr.aria-label]="'Select all tasks in ' + group.meta.label"
           [checked]="allSelected(group.rows)"
           [indeterminate]="someSelected(group.rows)"
           (change)="toggleGroup(group.rows)"
         />
         <span
-          class="pc-eyebrow"
+          class="text-xs font-semibold"
           [class.text-error]="group.meta.tone === 'error'"
           [class.text-warning]="group.meta.tone === 'warning'"
           [class.text-info]="group.meta.tone === 'info'"
-          [class.text-base-content/50]="group.meta.tone === 'neutral'"
+          [class.text-base-content/70]="group.meta.tone === 'neutral'"
         >
           {{ group.meta.label }}
         </span>
         <span class="badge badge-xs tabular-nums">{{ group.rows.length }}</span>
       </div>
 
-      <div class="pc-panel divide-y divide-base-200">
+      <div class="pc-table-shell divide-y divide-line">
         @for (t of group.rows; track t.id) { @let badge = slaBadge(t); @let reason = waitingReason(t); @let assignee =
         assigneeName(t.assigned_to);
         <div
-          class="hover:bg-base-300/40 flex items-center gap-3 px-4 py-3 text-xs first:rounded-t-xl last:rounded-b-xl"
+          class="hover:bg-base-200/70 flex items-center gap-3 px-4 py-3 text-xs first:rounded-t-xl last:rounded-b-xl"
           [class.animate-saved-flash]="isFlashed(t.id)"
         >
           <input
             *pcCanWrite
             type="checkbox"
-            class="checkbox checkbox-xs checkbox-primary shrink-0"
+            class="checkbox checkbox-xs shrink-0"
             [attr.aria-label]="'Select ' + t.name"
             [checked]="isSelected(t.id)"
             (change)="toggleSelected(t.id)"
@@ -191,11 +191,15 @@
           } @if (t.assigned_to) {
           <span class="shrink-0" [attr.title]="assignee"><pc-user-avatar [name]="assignee ?? ''" [size]="6" /></span>
           } @else {
-          <span *pcReadOnly class="badge badge-outline shrink-0 border-dashed text-xs">Unassigned</span>
+          <span
+            *pcReadOnly
+            class="badge badge-outline shrink-0 border-dashed border-base-300 text-xs font-normal text-base-content/70"
+            >Unassigned</span
+          >
           <button
             *pcCanWrite
             type="button"
-            class="badge badge-outline shrink-0 border-dashed text-xs"
+            class="badge badge-outline shrink-0 border-dashed border-base-300 text-xs font-normal text-base-content/70"
             title="Take this task. One click assigns it to you"
             (click)="takeTask(t); $event.stopPropagation()"
           >

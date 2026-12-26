@@ -1,37 +1,31 @@
-<div class="p-6 max-w-7xl mx-auto">
+<div class="pc-page">
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Monthly pledges"
     description="Track monthly gifts from your supporters."
     helpArticle="donations"
-    [open]="true"
+    [totalSentence]="
+      _loading.loaded() && !loadFailed()
+        ? activePledgeCount() + (activePledgeCount() === 1 ? ' active pledge' : ' active pledges')
+        : null
+    "
   ></pc-grid-header>
 
-  <!-- Tabs (the standard pill tab bar; route-linked) -->
-  <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
+  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
 
   <!-- Summary stats. Hidden after a failed load: zeros derived from nothing read are not facts. -->
   @if (!loadFailed() && !_loading.loaded()) {
   <!-- Pledges that have not arrived are not zero pledges: hold the place of the three tiles. -->
-  <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6" aria-hidden="true">
+  <div class="pc-stat-strip mb-4 grid-cols-3" aria-hidden="true">
     @for (tile of [1, 2, 3]; track tile) {
-    <div class="skeleton h-22 w-full"></div>
+    <div class="skeleton mx-3 h-12"></div>
     }
   </div>
   } @else if (!loadFailed()) {
-  <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-    <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Active pledges</div>
-      <div class="stat-value text-2xl text-success tabular-nums">{{ activePledgeCount() }}</div>
-    </div>
-    <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Monthly committed</div>
-      <div class="stat-value text-2xl text-primary tabular-nums">{{ totalMonthlyCommitted() }}</div>
-    </div>
-    <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Total pledges</div>
-      <div class="stat-value text-2xl tabular-nums">{{ pledges().length }}</div>
-    </div>
+  <div class="pc-stat-strip mb-4 grid-cols-3">
+    <pc-stat-card title="Active pledges" [value]="activePledgeCount()" />
+    <pc-stat-card title="Committed each month" [value]="totalMonthlyCommitted()" />
+    <pc-stat-card title="Total pledges" [value]="pledges().length" />
   </div>
   }
 

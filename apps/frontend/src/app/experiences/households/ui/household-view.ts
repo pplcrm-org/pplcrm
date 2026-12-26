@@ -29,7 +29,6 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { YardSignStanding } from '../../deliveries/ui/yard-sign-standing';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Tabs as PcTabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
@@ -38,11 +37,13 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
-import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
 
@@ -54,8 +55,11 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-household-view',
   imports: [
+    DetailItem,
+    Section,
+    RecordColumns,
     CanWriteDirective,
-    EmptyState,
+    ReadOnlyDirective,
     RouterModule,
     PeopleInHousehold,
     Icon,
@@ -63,7 +67,6 @@ const QUIET = { skipErrorHandler: true };
     LogInteraction,
     LogInteractionWindow,
     DetailLayout,
-    PcCard,
     PcTabs,
     TabPanel,
     PcMap,
@@ -404,15 +407,7 @@ export class HouseholdView {
       this.alertSvc.showSuccess('Household deleted');
       await this.router.navigate(['/households']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete household';
+      const message = getUserErrorMessage(err, 'Unable to delete household');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -428,8 +423,4 @@ export class HouseholdView {
     if (!id) return '?';
     return this.usersById.get(String(id))?.first_name ?? '?';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

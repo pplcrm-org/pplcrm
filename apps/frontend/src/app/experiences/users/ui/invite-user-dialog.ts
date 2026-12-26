@@ -12,6 +12,7 @@ import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { UserAdminService } from '../services/useradmin-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 export interface SeatUsage {
   plan: string;
@@ -119,7 +120,7 @@ export class InviteUserDialog {
       this.saved.emit();
       this.close();
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'Unable to send the invitation';
+      const message = getUserErrorMessage(err, 'Unable to send the invitation');
       this.alerts.showError(message);
     } finally {
       this.submitting.set(false);

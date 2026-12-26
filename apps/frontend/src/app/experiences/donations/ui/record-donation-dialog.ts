@@ -443,7 +443,7 @@ export class RecordDonationDialog {
       if (another) this.prepareNextGift();
       else this.close();
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to record donation');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to record donation'));
     } finally {
       this.submitting.set(false);
       end();

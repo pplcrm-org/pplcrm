@@ -9,11 +9,7 @@ import { ListsService } from '../../lists/services/lists-service';
 import { UserService } from '../../../services/user.service';
 import { MAX_PAGE_SIZE, ONLINE_DONATION_MAX_CENTS, ONLINE_DONATION_MIN_CENTS, type IAuthUser } from '@common';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
-import { StatCard } from '@uxcommon/components/stat-card/stat-card';
-import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
-import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -27,6 +23,11 @@ import { deleteTitle } from '@frontend/shared/delete-title';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
+import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
+import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -34,18 +35,19 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-form-view',
   imports: [
+    PublicLinkPanel,
+    SystemMetadata,
+    DetailItem,
+    Section,
+    RecordColumns,
     SentenceLabelPipe,
     StatusBadge,
     RouterModule,
     Icon,
     RecordActivities,
     DetailLayout,
-    PcCard,
     Tabs,
     TabPanel,
-    StatCard,
-    ProfileCard,
-    DetailRow,
     PcDatePipe,
   ],
   templateUrl: './form-view.html',

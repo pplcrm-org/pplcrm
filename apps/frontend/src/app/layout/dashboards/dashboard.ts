@@ -27,6 +27,7 @@ import { ModuleOffBar } from '../module-off-bar';
 import { Tour } from '../tour/tour';
 import { TourService } from '../tour/tour.service';
 import { KeyboardShortcutsService } from '../../services/keyboard-shortcuts.service';
+import { TitleTooltips } from '@uxcommon/components/title-tooltips/title-tooltips';
 import { BreadcrumbDefaultsService } from '../../services/breadcrumb-defaults.service';
 import { ConnectivityService } from '../../services/connectivity.service';
 import { TabTitleService } from '../../services/tab-title.service';
@@ -90,6 +91,9 @@ export class Dashboard implements OnInit {
 
     // Route-driven default breadcrumbs for every page the shell hosts.
     inject(BreadcrumbDefaultsService).start();
+
+    // Every icon button explains itself in the same tooltip.
+    inject(DestroyRef).onDestroy(inject(TitleTooltips).start());
 
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationStart) {

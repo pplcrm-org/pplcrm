@@ -28,7 +28,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'On the **Campaign standing** card, check which campaign is selected before you enter a **support level**, **voting status** or **email subscription**. These settings apply only to that campaign. **Do-not-contact** applies across all campaigns. You can leave the fields as “Unknown” and update them later on the person’s profile.',
+        text: 'In the **Campaign standing** section, check which campaign is selected before you enter a **support level**, **voting status** or **email subscription**. These settings apply only to that campaign. **Do-not-contact** applies across all campaigns. You can leave the fields as “Unknown” and update them later on the person’s profile.',
       },
       {
         kind: 'callout',
@@ -70,11 +70,11 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A row of cards across the top carries the record’s facts. The **Contact** card holds the essentials: email, phone, address (which links to the household), and preferred contact channel. Beside it, a second card collects tags, issues of interest, and the record’s notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
+        text: 'The record’s facts stand in sections beside the tabs, or above them on a narrow window. **Contact** holds the essentials: email, phone, address (which links to the household), and preferred contact channel. **Tags, issues and notes** holds the tags, the issues of interest and your notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
       },
       {
         kind: 'p',
-        text: 'The third card in the row, **Campaign standing**, holds what varies per campaign: this person’s **support level** (Strong through Against; “Unknown” just means never asked), their **voting status** during an election, their **yard sign** (whether their household requested one and whether it has been delivered; see [Deliveries](/help/deliveries)), their **email consent** for the context you are working in (or the date they unsubscribed from all your emails), and the global **do-not-contact** override. The card always shows the campaign you are working in — your assigned campaign, or, for admins, the context selected under **Workspace → Campaigns**.',
+        text: '**Campaign standing** holds what varies per campaign: this person’s **support level** (Strong through Against; “Unknown” just means never asked), their **voting status** during an election, their **yard sign** (whether their household requested one and whether it has been delivered; see [Deliveries](/help/deliveries)), their **email consent** for the context you are working in (or the date they unsubscribed from all your emails), and the global **do-not-contact** override. It always shows the campaign you are working in — your assigned campaign, or, for admins, the context selected under **Workspace → Campaigns**.',
       },
       {
         kind: 'p',
@@ -169,7 +169,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The household page shows a map card. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Alongside it in the same row of cards sit the household’s details, a **Yard sign** card showing this home’s sign request in the campaign you are working in, and the door notes. Set it right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
+        text: 'The household page shows a map. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Below the map are the household’s details, **Campaign standing** with this home’s **yard sign** request in the campaign you are working in, and the door notes. Set the yard sign right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
       },
       { kind: 'h2', id: 'do-not-contact', text: 'When a household asks not to be contacted' },
       {

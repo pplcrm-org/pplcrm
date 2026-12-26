@@ -6,6 +6,7 @@ import { Icon } from '@icons/icon';
 import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface PasskeyRow {
@@ -55,7 +56,7 @@ export class PasskeySettingsComponent implements OnInit {
         })),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load passkeys.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load passkeys.'));
     } finally {
       end();
     }
@@ -71,7 +72,7 @@ export class PasskeySettingsComponent implements OnInit {
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
-        this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to register passkey.');
+        this.alerts.showError(getUserErrorMessage(err, 'Failed to register passkey.'));
       }
     } finally {
       this.adding.set(false);
@@ -92,7 +93,7 @@ export class PasskeySettingsComponent implements OnInit {
       this.alerts.showSuccess('Passkey removed.');
       this.passkeys.update((list) => list.filter((p) => p.id !== passkey.id));
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to remove passkey.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove passkey.'));
     }
   }
 
@@ -119,7 +120,7 @@ export class PasskeySettingsComponent implements OnInit {
         list.map((p) => (p.id === passkey.id ? { ...p, friendly_name: name, editingName: false } : p)),
       );
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to rename passkey.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename passkey.'));
     }
   }
 }

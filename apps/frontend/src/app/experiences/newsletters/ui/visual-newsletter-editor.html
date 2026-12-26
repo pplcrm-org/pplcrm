@@ -88,7 +88,7 @@
       @if (editorMode() === 'visual') {
       <!-- EMAIL CANVAS WRAPPER -->
       <div
-        class="bg-white text-black shadow-md rounded-lg overflow-hidden transition-all duration-300 relative border border-slate-200"
+        class="bg-white text-black shadow-md rounded-lg overflow-hidden transition-all relative border border-slate-200"
         [style.width]="previewMode() === 'mobile' ? '375px' : '100%'"
         [style.max-width]="previewMode() === 'mobile' ? '375px' : '600px'"
         style="min-height: 500px"
@@ -113,7 +113,7 @@
             <div
               cdkDrag
               [cdkDragData]="block"
-              class="group/block relative border-2 transition-all duration-150 cursor-pointer"
+              class="group/block relative border-2 transition-all cursor-pointer"
               [class.border-primary]="selectedBlockId() === block.id"
               [class.border-transparent]="selectedBlockId() !== block.id"
               [class.hover:border-primary/50]="selectedBlockId() !== block.id"
@@ -139,7 +139,7 @@
                 ></div>
                 <button
                   type="button"
-                  class="btn btn-primary btn-circle btn-xs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover/seam:opacity-100 focus-visible:opacity-100 transition-opacity"
+                  class="btn btn-outline btn-primary btn-circle btn-xs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   [class.opacity-100]="insertMenuIndex() === idx"
                   (click)="toggleInsertMenu(idx, $event)"
                   title="Insert block here"
@@ -454,9 +454,7 @@
               title="This footer is added to every newsletter automatically and can't be removed. Administrators set the address and disclaimer under Workspace settings."
             >
               <div class="flex justify-center pt-3">
-                <span
-                  class="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-slate-300"
-                >
+                <span class="inline-flex items-center gap-1 text-2xs font-semibold text-slate-300">
                   <pc-icon name="lock-closed" [size]="3"></pc-icon>
                   Added to every send
                 </span>
@@ -558,7 +556,7 @@
       <!-- EDIT TAB -->
       @if (activeTab() === 'edit') { @if (selectedBlock(); as block) {
       <div class="space-y-4">
-        <div class="flex items-center justify-between border-b border-base-200 pb-2">
+        <div class="flex items-center justify-between border-b border-line pb-2">
           <span class="pc-eyebrow">Selected: {{ block.type }}</span>
           <button type="button" class="btn btn-xs btn-outline btn-error" (click)="deleteBlock(block.id)">
             Delete block
@@ -908,8 +906,8 @@
 
           <label class="label text-xs font-semibold py-1">Social networks</label>
           @for (social of block.socials; track social.platform) {
-          <div class="flex flex-col gap-1 border border-base-200 rounded p-2 bg-base-50">
-            <span class="text-2xs font-bold uppercase text-base-content/60">{{ social.platform }} URL</span>
+          <div class="flex flex-col gap-1 border border-line rounded p-2 bg-base-50">
+            <span class="text-2xs font-bold text-base-content/60">{{ social.platform }} URL</span>
             <input
               [attr.aria-label]="social.platform + ' address'"
               type="text"
@@ -938,11 +936,11 @@
         }
 
         <!-- COMMON BLOCK PADDING SETTINGS -->
-        <div class="border-t border-base-200 pt-3 mt-3">
+        <div class="border-t border-line pt-3 mt-3">
           <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="form-control">
-              <label for="block-padding-top-px" class="label text-2xs uppercase font-bold py-0">Padding Top (px)</label>
+              <label for="block-padding-top-px" class="label text-2xs font-bold py-0">Padding Top (px)</label>
               <input
                 id="block-padding-top-px"
                 type="number"
@@ -955,9 +953,7 @@
             </div>
 
             <div class="form-control">
-              <label for="block-padding-bottom-px" class="label text-2xs uppercase font-bold py-0"
-                >Padding Bottom (px)</label
-              >
+              <label for="block-padding-bottom-px" class="label text-2xs font-bold py-0">Padding Bottom (px)</label>
               <input
                 id="block-padding-bottom-px"
                 type="number"

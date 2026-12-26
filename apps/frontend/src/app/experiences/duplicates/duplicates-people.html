@@ -1,6 +1,5 @@
 <pc-duplicate-page-shell
   title="People"
-  icon="identification"
   description="Review and merge duplicate people records to keep your database clean."
   entityRoute="people"
   [isLoading]="isLoading()"
@@ -18,8 +17,8 @@
   <!-- Spec §9.3 Fig. 12 pair card: confidence chip, why-flagged sentence, side-by-side
            field grid with highlighted match rows, result preview, quiet/primary actions. -->
   @let left = group.items[0]!; @let right = group.items[1]!;
-  <div class="card pc-panel overflow-hidden">
-    <div class="bg-base-200/50 px-6 py-4 border-b border-base-300 flex items-center justify-between gap-4">
+  <div class="pc-table-shell">
+    <div class="border-b border-line px-4 py-3 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <span
           class="badge badge-sm font-semibold"
@@ -72,43 +71,43 @@
         </thead>
         <tbody>
           <tr [class]="rowHighlighted(group, 'name') ? 'bg-warning/10' : ''">
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Name</td>
+            <td class="text-xs text-base-content/50">Name</td>
             <td>{{ getItemDisplayName(left) }}</td>
             <td>{{ getItemDisplayName(right) }}</td>
             <td></td>
           </tr>
           <tr [class]="rowHighlighted(group, 'email') ? 'bg-warning/10' : ''">
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Email</td>
+            <td class="text-xs text-base-content/50">Email</td>
             <td>{{ left.email || '—' }}</td>
             <td>{{ right.email || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Secondary email</td>
+            <td class="text-xs text-base-content/50">Secondary email</td>
             <td>{{ left.email2 || '—' }}</td>
             <td>{{ right.email2 || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Mobile</td>
+            <td class="text-xs text-base-content/50">Mobile</td>
             <td>{{ left.mobile || '—' }}</td>
             <td>{{ right.mobile || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Home phone</td>
+            <td class="text-xs text-base-content/50">Home phone</td>
             <td>{{ left.home_phone || '—' }}</td>
             <td>{{ right.home_phone || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Company</td>
+            <td class="text-xs text-base-content/50">Company</td>
             <td>{{ left.company_name || '—' }}</td>
             <td>{{ right.company_name || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Notes</td>
+            <td class="text-xs text-base-content/50">Notes</td>
             <td class="whitespace-pre-line align-top text-xs">{{ left.notes || '—' }}</td>
             <td class="whitespace-pre-line align-top text-xs">{{ right.notes || '—' }}</td>
             <td></td>
@@ -117,25 +116,25 @@
             <!-- Every boundary each address falls inside, not one ward column. Two people in the
                  same ward but different ridings are not obviously the same person, so showing all
                  of them is what makes this row useful for deciding a merge. -->
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Electoral boundaries</td>
+            <td class="text-xs text-base-content/50">Electoral boundaries</td>
             <td>{{ left.any_electoral_area || '—' }}</td>
             <td>{{ right.any_electoral_area || '—' }}</td>
             <td></td>
           </tr>
           <tr>
-            <td class="text-xs text-base-content/50 uppercase tracking-wide">Tags</td>
+            <td class="text-xs text-base-content/50">Tags</td>
             <td>{{ left.tags.length ? left.tags.join(', ') : '—' }}</td>
             <td>{{ right.tags.length ? right.tags.join(', ') : '—' }}</td>
             <td></td>
           </tr>
           <tr *pcCanWrite class="text-xs">
-            <td class="text-base-content/50 uppercase tracking-wide">Keep as</td>
+            <td class="text-base-content/50">Keep as</td>
             <td>
               <div class="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class]="group.selectedTargetId === left.id ? 'btn-success' : 'btn-outline btn-primary'"
+                  [class]="group.selectedTargetId === left.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary'"
                   (click)="selectRole(gIdx, left.id, 'target')"
                 >
                   Keep primary
@@ -143,7 +142,7 @@
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class]="group.selectedSourceId === left.id ? 'btn-error' : 'btn-outline btn-primary'"
+                  [class]="group.selectedSourceId === left.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary'"
                   (click)="selectRole(gIdx, left.id, 'source')"
                 >
                   Merge away
@@ -155,7 +154,7 @@
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class]="group.selectedTargetId === right.id ? 'btn-success' : 'btn-outline btn-primary'"
+                  [class]="group.selectedTargetId === right.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary'"
                   (click)="selectRole(gIdx, right.id, 'target')"
                 >
                   Keep primary
@@ -163,7 +162,7 @@
                 <button
                   type="button"
                   class="btn btn-xs"
-                  [class]="group.selectedSourceId === right.id ? 'btn-error' : 'btn-outline btn-primary'"
+                  [class]="group.selectedSourceId === right.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary'"
                   (click)="selectRole(gIdx, right.id, 'source')"
                 >
                   Merge away
@@ -177,9 +176,7 @@
     </div>
 
     @if (group.selectedTargetId && group.selectedSourceId) {
-    <div
-      class="flex items-start gap-1.5 px-6 py-3 border-t border-base-300 bg-base-200/30 text-xs text-base-content/70"
-    >
+    <div class="flex items-start gap-1.5 px-4 py-3 border-t border-line text-xs text-base-content/70">
       <pc-icon name="information-circle" [size]="4" class="shrink-0"></pc-icon>
       <span>{{ resultPreview(group) }}</span>
     </div>
@@ -190,11 +187,10 @@
            same email) — the side-by-side pair card doesn't generalize past two records, so this
            keeps the prior N-way "keep/merge" card grid. Documented gap: no confidence chip / why
            -flagged sentence / field grid here yet. -->
-  <div class="card pc-panel overflow-hidden">
-    <div class="bg-base-200/50 px-6 py-4 border-b border-base-300 flex justify-between items-center">
+  <div class="pc-table-shell">
+    <div class="border-b border-line px-4 py-3 flex justify-between items-center">
       <div class="flex items-center gap-2">
-        <span class="badge badge-warning badge-sm">Warning</span>
-        <h3 class="font-bold text-base-content">{{ group.reason }}</h3>
+        <h3 class="text-sm font-semibold text-base-content">{{ group.reason }}</h3>
       </div>
       <div class="flex items-center gap-3">
         <span class="text-xs text-base-content/50">{{ group.items.length }} matching records</span>
@@ -204,22 +200,21 @@
       </div>
     </div>
 
-    <div class="card-body p-6">
+    <div class="card-body p-4">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         @for (person of group.items; track person.id) {
         <div
-          [class]="
-                        'card bg-base-200/40 border transition-all duration-200 ' +
+          [class]="'card border transition-colors ' +
                         (group.selectedTargetId === person.id
-                          ? 'border-success bg-success/5 shadow'
+                          ? 'border-primary bg-primary/5'
                           : group.selectedSourceId === person.id
-                            ? 'border-error bg-error/5 opacity-80'
-                            : 'border-base-300')
+                            ? 'border-dashed border-base-300 opacity-80'
+                            : 'border-line')
                       "
         >
           <div class="card-body p-4 justify-between h-full">
             <div>
-              <h4 class="font-bold text-lg text-base-content flex justify-between items-center">
+              <h4 class="font-semibold text-sm text-base-content flex justify-between items-center">
                 <span>{{ person.first_name }} {{ person.last_name }}</span>
                 <span class="text-xs text-base-content/40">ID: {{ person.id }}</span>
               </h4>
@@ -240,7 +235,7 @@
             <div *pcCanWrite class="flex gap-2 mt-4 pt-3 border-t border-base-300">
               <button
                 [class]="
-                              'btn btn-xs flex-1 ' + (group.selectedTargetId === person.id ? 'btn-success' : 'btn-outline btn-primary')
+                              'btn btn-xs flex-1 ' + (group.selectedTargetId === person.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary')
                             "
                 (click)="selectRole(gIdx, person.id, 'target')"
               >
@@ -248,7 +243,7 @@
               </button>
               <button
                 [class]="
-                              'btn btn-xs flex-1 ' + (group.selectedSourceId === person.id ? 'btn-error' : 'btn-outline btn-primary')
+                              'btn btn-xs flex-1 ' + (group.selectedSourceId === person.id ? 'btn-primary btn-soft' : 'btn-outline btn-primary')
                             "
                 (click)="selectRole(gIdx, person.id, 'source')"
               >

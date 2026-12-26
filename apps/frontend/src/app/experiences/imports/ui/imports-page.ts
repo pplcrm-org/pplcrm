@@ -25,6 +25,7 @@ import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
@@ -349,15 +350,7 @@ export class ImportsPage {
       await this.load();
       this.closeDeleteDialog(dialog);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Failed to delete import';
+      const message = getUserErrorMessage(err, 'Failed to delete import');
       this.alerts.showError(message);
     } finally {
       this.deleting.set(false);
@@ -397,15 +390,7 @@ export class ImportsPage {
       this.importWatch.observe(this.items());
       this.importsLoaded.set(true);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Failed to load imports';
+      const message = getUserErrorMessage(err, 'Failed to load imports');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -507,8 +492,4 @@ export class ImportsPage {
       end();
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

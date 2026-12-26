@@ -2,6 +2,8 @@ import type { Kysely } from 'kysely';
 
 import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { PreconditionFailedError } from '../../errors/app-errors';
+import { AUTOMATION_EMAIL_FAILED_MESSAGE, refusalText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 import type { SendNewsletterOptions } from '../../lib/mail/newsletter-mail.service';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
@@ -91,8 +93,9 @@ export async function handleSendAutomationEmail(
   try {
     await deliverAutomationEmail(db, payload);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await settleRun(db, payload.tenantId, payload.workflowRunId, 'failed', message);
+    // The worker logs the error. The run keeps only what the automation page may show.
+    const text = refusalText(err, AUTOMATION_EMAIL_FAILED_MESSAGE);
+    await settleRun(db, payload.tenantId, payload.workflowRunId, 'failed', text);
     throw err;
   }
 }
@@ -135,7 +138,9 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
   // has this set; fail loudly rather than send from the platform domain if it was bypassed.
   const fromEmail = settingsMap['communications.default_from_email'];
   if (!fromEmail) {
-    throw new Error(`Automation email for run ${payload.workflowRunId}: no verified From address`);
+    throw new PreconditionFailedError(
+      'No From address is set, so this email was not sent. Choose one under Workspace → Communications.',
+    );
   }
 
   // Delivery-time re-checks. The drip worker enforced consent/caps/pause when it ENQUEUED this job,

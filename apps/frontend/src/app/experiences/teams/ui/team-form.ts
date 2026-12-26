@@ -53,6 +53,7 @@ interface TeamListOption {
 
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** How many volunteers one request returns: the first list, and each search. */
@@ -360,15 +361,7 @@ export class TeamFormComponent implements OnInit {
       this.alerts.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete team';
+      const message = getUserErrorMessage(err, 'Unable to delete team');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -447,15 +440,7 @@ export class TeamFormComponent implements OnInit {
       this.alerts.showSuccess(this.isNew() ? 'Team created' : 'Team updated');
       return true;
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to save team';
+      const message = getUserErrorMessage(err, 'Unable to save team');
       this.error.set(message);
       this.alerts.showError(message);
       return false;
@@ -516,15 +501,7 @@ export class TeamFormComponent implements OnInit {
       } as any);
       this.teamTasks.set(res?.rows ?? []);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Failed to load team';
+      const message = getUserErrorMessage(err, 'Failed to load team');
       this.error.set(message);
       this.alerts.showError(message);
     }

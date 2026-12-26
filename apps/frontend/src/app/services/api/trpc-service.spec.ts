@@ -102,8 +102,9 @@ describe('TRPCService', () => {
     const REQUEST_ID = '3F2A9C1B7D4E';
 
     /** The body the backend sends for a failed procedure (superjson, no batching). */
-    function answerWith(httpStatus: number, code: string, message: string): void {
-      const body = { error: { json: { message, code: -32603, data: { code, httpStatus, requestId: REQUEST_ID } } } };
+    function answerWith(httpStatus: number, code: string, message: string, more: object = {}): void {
+      const data = { code, httpStatus, requestId: REQUEST_ID, ...more };
+      const body = { error: { json: { message, code: -32603, data } } };
       globalThis.fetch = vi
         .fn()
         .mockImplementation(() =>
@@ -135,6 +136,14 @@ describe('TRPCService', () => {
       answerWith(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong, please try again');
       const message = await toastedMessage((service['api'] as any).settings.getSnapshot.query());
       expect(message).toBe(`Something went wrong, please try again. Reference: ${REQUEST_ID}`);
+    });
+
+    it.each([
+      ['the server’s reason', { validationMessage: 'Invalid email address' }, 'Invalid email address'],
+      ['a general sentence without one', {}, 'Check the information you entered and try again.'],
+    ])('gives %s when a value was refused', async (_what, more, expected) => {
+      answerWith(400, 'BAD_REQUEST', '[{"code":"invalid_format"}]', { isZodError: true, ...more });
+      expect(await toastedMessage((service['api'] as any).settings.getSnapshot.query())).toBe(expected);
     });
 
     it('leaves the message of a refused request as the server wrote it', async () => {

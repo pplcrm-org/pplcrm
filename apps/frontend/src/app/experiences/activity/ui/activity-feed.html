@@ -1,4 +1,4 @@
-<div class="p-6 max-w-4xl mx-auto">
+<div class="pc-page">
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Activity feed"
@@ -6,6 +6,11 @@
     description="Real-time audit log of changes made to contacts, emails, tasks, and system settings."
     i18n-description="Activity feed page|Subtitle describing what the activity feed shows@@activityFeed.subtitle"
     helpArticle="activity-log"
+    [totalSentence]="
+      totalShown() > 0
+        ? 'Showing ' + totalShown().toLocaleString() + (totalShown() === 1 ? ' event' : ' events') + ' · pplCRM keeps the last 90 days of activity'
+        : 'pplCRM keeps the last 90 days of activity'
+    "
   >
     <button
       class="btn btn-outline btn-primary btn-sm gap-2"
@@ -23,104 +28,63 @@
   </pc-grid-header>
 
   <!-- Filters -->
-  <div class="card pc-panel mb-6">
-    <div class="card-body p-4 flex flex-col md:flex-row gap-4 items-end">
-      <!-- Actor filter -->
-      <div class="w-full">
-        <label for="activity-feed-actor" class="label py-1"
-          ><span class="label-text font-semibold text-xs text-base-content/70">Actor</span></label
-        >
-        <select
-          id="activity-feed-actor"
-          class="select select-bordered select-sm w-full font-medium"
-          [value]="selectedUser()"
-          (change)="onUserChange($event)"
-        >
-          <option value="">Everyone</option>
-          @for (u of users(); track u.id) {
-          <option [value]="u.id">{{ u.first_name }} {{ u.last_name || '' }}</option>
-          }
-        </select>
-      </div>
-
-      <!-- Item Type filter -->
-      <div class="w-full">
-        <label for="activity-feed-item-type" class="label py-1"
-          ><span class="label-text font-semibold text-xs text-base-content/70">Item type</span></label
-        >
-        <select
-          id="activity-feed-item-type"
-          class="select select-bordered select-sm w-full font-medium"
-          [value]="selectedEntity()"
-          (change)="onEntityChange($event)"
-        >
-          <option value="">All items</option>
-          <option value="persons">People</option>
-          <option value="households">Households</option>
-          <option value="tasks">Tasks</option>
-          <option value="emails">Emails</option>
-          <option value="newsletters">Newsletters</option>
-          <option value="web_forms">Forms</option>
-          <option value="volunteer_events">Volunteer shifts</option>
-          <option value="volunteer_shifts">Shift sign-ups</option>
-          <option value="companies">Companies</option>
-          <option value="teams">Teams</option>
-          <option value="tags">Tags</option>
-        </select>
-      </div>
-
-      <!-- Action filter -->
-      <div class="w-full">
-        <label for="activity-feed-action" class="label py-1"
-          ><span class="label-text font-semibold text-xs text-base-content/70">Action</span></label
-        >
-        <select
-          id="activity-feed-action"
-          class="select select-bordered select-sm w-full font-medium"
-          [value]="selectedActivity()"
-          (change)="onActivityChange($event)"
-        >
-          <option value="">All actions</option>
-          <option value="create">Create</option>
-          <option value="update">Update</option>
-          <option value="delete">Delete</option>
-          <option value="merge">Merge</option>
-          <option value="import">Import</option>
-          <option value="export">Export</option>
-          <option value="assign">Assign</option>
-          <option value="unassign">Unassign</option>
-          <option value="close">Close</option>
-          <option value="reopen">Reopen</option>
-        </select>
-      </div>
-
-      <!-- Reset Button -->
-      @if (hasActiveFilters()) {
-      <button
-        class="btn btn-ghost btn-sm text-error gap-1 px-2 w-full md:w-auto hover:bg-error/10"
-        (click)="clearFilters()"
-        title="Clear all filters"
-      >
-        <pc-icon name="x-mark" [size]="4"></pc-icon>
-        Clear
-      </button>
+  <div class="mb-4 flex flex-wrap items-center gap-2">
+    <select
+      aria-label="Who did it"
+      class="select select-sm w-auto"
+      [value]="selectedUser()"
+      (change)="onUserChange($event)"
+    >
+      <option value="">Everyone</option>
+      @for (u of users(); track u.id) {
+      <option [value]="u.id">{{ u.first_name }} {{ u.last_name || '' }}</option>
       }
-    </div>
+    </select>
+    <select
+      aria-label="Kind of record"
+      class="select select-sm w-auto"
+      [value]="selectedEntity()"
+      (change)="onEntityChange($event)"
+    >
+      <option value="">All records</option>
+      <option value="persons">People</option>
+      <option value="households">Households</option>
+      <option value="tasks">Tasks</option>
+      <option value="emails">Emails</option>
+      <option value="newsletters">Newsletters</option>
+      <option value="web_forms">Forms</option>
+      <option value="volunteer_events">Volunteer shifts</option>
+      <option value="volunteer_shifts">Shift sign-ups</option>
+      <option value="companies">Companies</option>
+      <option value="teams">Teams</option>
+      <option value="tags">Tags</option>
+    </select>
+    <select
+      aria-label="Kind of change"
+      class="select select-sm w-auto"
+      [value]="selectedActivity()"
+      (change)="onActivityChange($event)"
+    >
+      <option value="">All changes</option>
+      <option value="create">Created</option>
+      <option value="update">Updated</option>
+      <option value="delete">Deleted</option>
+      <option value="merge">Merged</option>
+      <option value="import">Imported</option>
+      <option value="export">Exported</option>
+      <option value="assign">Assigned</option>
+      <option value="unassign">Unassigned</option>
+      <option value="close">Closed</option>
+      <option value="reopen">Reopened</option>
+    </select>
+    @if (hasActiveFilters()) {
+    <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">Clear filters</button>
+    }
   </div>
 
   <!-- Loading State: first-load skeleton previewing the timeline shape (design §4) -->
   @if (isLoading() && activities().length === 0) {
-  <div class="space-y-3">
-    <div class="skeleton h-4 w-28"></div>
-    <div class="relative space-y-6 border-l-2 border-base-300 pl-6">
-      @for (i of skeletonRows; track i) {
-      <div class="relative">
-        <div class="skeleton absolute -left-[37px] top-1.5 h-6 w-6 rounded-full"></div>
-        <div class="skeleton h-24 w-full"></div>
-      </div>
-      }
-    </div>
-  </div>
+  <pc-loading-block shape="rows" label="Loading the activity log" [count]="8" />
   }
 
   <!-- Empty State -->
@@ -139,99 +103,44 @@
 
   <!-- Feed Timeline -->
   @if (activities().length > 0) {
-  <div class="space-y-6">
-    <!-- Retention summary (§2 disclosure + §19): what's shown and how far back we keep it -->
-    <p class="text-xs text-base-content/50">
-      Showing {{ totalShown() }} {{ totalShown() === 1 ? 'event' : 'events' }} · pplcrm keeps the last 90 days of
-      activity.
-    </p>
-
+  <div class="max-w-5xl space-y-6">
     @for (group of groupedActivities(); track group.key) {
-    <section class="space-y-3">
+    <section class="space-y-1">
       <!-- Day group header -->
-      <h2 class="pc-eyebrow">{{ group.label }}</h2>
+      <h2 class="text-sm font-semibold text-base-content">{{ group.label }}</h2>
 
-      <div class="relative pl-6 border-l-2 border-base-300 space-y-6">
+      <ul class="divide-y divide-line">
         @for (act of group.items; track act.id) {
-        <div class="relative group">
-          <!-- Icon Indicator -->
-          <div
-            [class]="
-                      'absolute -left-[37px] top-1.5 w-6 h-6 rounded-full border-2 bg-base-100 flex items-center justify-center transition-all duration-200 ' +
-                      getActivityClass(act.activity)
-                    "
+        <li class="flex items-start gap-3 py-2.5">
+          <span
+            class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-base-200 text-base-content/70"
+            [class.!text-error]="act.activity === 'delete'"
+            aria-hidden="true"
           >
             <pc-icon [name]="getActivityIcon(act.activity)" [size]="3"></pc-icon>
-          </div>
-
-          <!-- Activity Card -->
-          <div class="card pc-panel">
-            <div class="card-body p-4 sm:p-5 flex flex-row items-start gap-4">
-              <!-- User Avatar -->
-              <div class="avatar placeholder hidden sm:flex">
-                <div
-                  class="bg-neutral text-neutral-content rounded-full w-10 h-10 text-xs flex items-center justify-center font-semibold"
-                >
-                  {{ getUserInitials(act) }}
-                </div>
-              </div>
-
-              <!-- Event Details -->
-              <div class="flex-1 min-w-0">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                  <!-- Kind chip + sentence -->
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      [class]="
-                        'badge badge-sm badge-outline font-semibold shrink-0 ' + getActivityClass(act.activity)
-                      "
-                      >{{ getKindLabel(act.activity) }}</span
-                    >
-                    @if (getCustomMessage(act); as msg) {
-                    <!-- Honest attribution: backend-authored sentence surfaced verbatim -->
-                    <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ actorName(act) }}</span>
-                      @if (getEntityLink(act); as link) { —
-                      <a
-                        [routerLink]="link.path"
-                        [queryParams]="link.params"
-                        class="text-primary hover:underline font-semibold"
-                        >{{ msg }}</a
-                      >
-                      } @else { — <span class="text-base-content/85">{{ msg }}</span> }
-                    </p>
-                    } @else {
-                    <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ actorName(act) }}</span>
-                      {{ getActivityPrefix(act) }} @if (getEntityLink(act); as link) {
-                      <a
-                        [routerLink]="link.path"
-                        [queryParams]="link.params"
-                        class="text-primary hover:underline font-semibold"
-                      >
-                        {{ getEntityLabelText(act) }}
-                      </a>
-                      } @else {
-                      <span class="font-semibold text-base-content/85">{{ getEntityLabelText(act) }}</span>
-                      } {{ getActivitySuffix(act) }}
-                    </p>
-                    } @if (getViaLabel(act); as via) {
-                    <span class="badge badge-sm badge-ghost gap-1 text-base-content/60">
-                      <pc-icon name="globe-americas" [size]="3"></pc-icon>
-                      {{ via }}
-                    </span>
-                    }
-                  </div>
-                  <span class="text-2xs text-base-content/40 whitespace-nowrap"
-                    >{{ act.created_at | pcDateTime: 'compact' }}</span
-                  >
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          </span>
+          <p class="min-w-0 flex-1 py-1 text-xs text-base-content/80">
+            <span class="font-semibold text-base-content">{{ actorName(act) }}</span>
+            @if (getCustomMessage(act); as msg) {
+            <!-- The sentence as the server wrote it. -->
+            @if (getEntityLink(act); as link) {
+            <a [routerLink]="link.path" [queryParams]="link.params" class="text-primary hover:underline">{{ msg }}</a>
+            } @else { {{ msg }} } } @else { {{ getActivityPrefix(act) }} @if (getEntityLink(act); as link) {
+            <a [routerLink]="link.path" [queryParams]="link.params" class="font-medium text-primary hover:underline">
+              {{ getEntityLabelText(act) }}
+            </a>
+            } @else {
+            <span class="font-medium text-base-content">{{ getEntityLabelText(act) }}</span>
+            } {{ getActivitySuffix(act) }} } @if (getViaLabel(act); as via) {
+            <span class="text-base-content/60">· {{ via }}</span>
+            }
+          </p>
+          <time class="shrink-0 whitespace-nowrap py-1 text-2xs text-base-content/60">
+            {{ act.created_at | pcDateTime: 'compact' }}
+          </time>
+        </li>
         }
-      </div>
+      </ul>
     </section>
     }
 

@@ -838,8 +838,8 @@ describe('ImportWizard', () => {
 
     /** Clicks the numbered circle itself, which is there whether or not the step can be opened. */
     async function clickCircle(label: string): Promise<void> {
-      const circle = Array.from(page().querySelectorAll<HTMLElement>('li.step')).find(
-        (li) => li.textContent?.trim() === label,
+      const circle = Array.from(page().querySelectorAll<HTMLElement>('pc-stepper button')).find((step) =>
+        step.textContent?.trim().endsWith(label),
       );
       if (!circle) throw new Error(`No step "${label}".`);
       circle.click();

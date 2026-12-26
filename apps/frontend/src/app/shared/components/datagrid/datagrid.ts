@@ -819,6 +819,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return this.countFormatter.format(count);
   }
 
+  /** The row with the filter buttons is on the page. */
+  protected readonly showsFilterRow = computed(
+    () =>
+      this.showToolbar() &&
+      (this.allowFilter() || this.showTagFilter() || this.showIssueFilter() || this.showListFilter()),
+  );
+
   /** The "43 match your filters · 5,012 people total" sentence, rendered below the filter row in grain layout. */
   public readonly countSentence = computed<string | null>(() => {
     const count = this.knownTotal();
@@ -1465,6 +1472,18 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     const fn = col.doorSubtitle;
     if (typeof fn !== 'function') return null;
     return fn({ data: row, value: this.getCellValue(row, col), colDef: col });
+  }
+
+  /** The background class of the coloured dot before a cell's text, or null for a cell without one. */
+  protected dotClassFor(row: GridRow, col: ColDef): string | null {
+    return col.dot?.(this.getCellValue(row, col)) ?? null;
+  }
+
+  /** The first letters of the first and the last word of a name. */
+  protected initialsOf(name: unknown): string {
+    const words = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
+    const last = words.length > 1 ? words[words.length - 1] : '';
+    return `${words[0]?.charAt(0) ?? '?'}${last?.charAt(0) ?? ''}`.toUpperCase();
   }
 
   // canNext/canPrev are computed
@@ -2303,9 +2322,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   // A pinned cell needs its own background, or the cells scrolling under it show through.
-  protected rowBgForIndex(i: number): string {
-    return i % 2 === 1 ? 'var(--color-base-200)' : 'var(--color-base-100)';
-  }
   public resetAllWidthsPublic() {
     this.resetAllWidths();
   }

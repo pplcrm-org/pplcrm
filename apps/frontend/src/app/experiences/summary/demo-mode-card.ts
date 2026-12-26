@@ -28,19 +28,19 @@ import { DemoService } from './services/demo.service';
   imports: [Icon, RouterLink],
   template: `
     @if (visible()) {
-      <div class="animate-drop card pc-panel mb-5">
+      <div class="animate-drop card pc-panel mb-8">
         <div class="card-body gap-3 p-5">
           <div class="pc-eyebrow flex items-center gap-2">
             <pc-icon name="information-circle" [size]="4" class="text-primary"></pc-icon>
             Demo mode
           </div>
 
-          <p class="text-sm text-base-content/80">
+          <p class="text-xs text-base-content/80">
             Explore sample contacts and newsletter reports. During the demo, you can’t send emails, invite teammates,
             connect a mailbox or Stripe, or change your billing plan.
           </p>
           @if (canSetUp()) {
-            <p class="text-sm text-base-content/60">
+            <p class="text-xs text-base-content/70">
               Remove the demo data to choose a plan. You’ll keep the records you created.
             </p>
 
@@ -64,7 +64,7 @@ import { DemoService } from './services/demo.service';
               </button>
             </div>
           } @else {
-            <p class="text-sm text-base-content/60">Ask a workspace admin to remove the demo data and choose a plan.</p>
+            <p class="text-xs text-base-content/70">Ask a workspace admin to remove the demo data and choose a plan.</p>
           }
         </div>
       </div>

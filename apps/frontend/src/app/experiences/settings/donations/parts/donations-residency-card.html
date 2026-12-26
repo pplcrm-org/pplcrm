@@ -1,13 +1,6 @@
-<div
-  class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6"
-  id="residency-restrictions-card"
-  tabindex="-1"
->
-  <div class="border-b border-base-200 pb-3 flex items-center justify-between gap-2">
-    <h3 class="text-lg font-semibold flex items-center gap-2">
-      <pc-icon name="map-pin" class="text-primary" [size]="5"></pc-icon>
-      Residency restrictions
-    </h3>
+<div class="space-y-3" id="residency-restrictions-card" tabindex="-1">
+  <div class="flex items-center justify-between gap-2">
+    <h3 class="text-sm font-semibold text-base-content">Residency restrictions</h3>
     @if (residencyAcknowledged()) {
     <span class="badge badge-sm badge-success font-medium">Confirmed</span>
     } @else {
@@ -46,7 +39,7 @@
       <!-- Autocomplete Allowed Countries Picker -->
       <div class="flex flex-col gap-1.5 relative">
         <label class="text-xs font-semibold text-base-content/85"> Allowed countries </label>
-        <div class="flex flex-wrap gap-1.5 p-2 bg-base-200/30 rounded-lg border border-base-200">
+        <div class="flex flex-wrap gap-1.5 p-2 bg-base-200/30 rounded-lg border border-line">
           @for (cCode of selectedCountries(); track cCode) {
           <span class="badge badge-sm badge-primary gap-1.5 py-2 px-2.5 font-medium">
             {{ getCountryName(cCode) }}
@@ -89,9 +82,7 @@
       <!-- Allowed Province/State Checkboxes for Selected Countries -->
       @if (isCanadaSelected() || isUsaSelected() || isGermanySelected() || isFranceSelected() || isIndiaSelected()) {
       <div class="flex flex-col gap-3 p-4 pc-panel max-h-64 overflow-y-auto">
-        <label class="text-xs font-bold text-base-content/85 uppercase tracking-wide">
-          Allowed Provinces & States
-        </label>
+        <label class="text-xs font-bold text-base-content/85"> Allowed Provinces & States </label>
         <p class="text-xs text-base-content/60">
           When you select any here, only donors from the selected provinces and states can give. Donors from any other
           allowed country are then refused. Select none to accept donors from everywhere in the allowed countries.
@@ -105,7 +96,7 @@
             <label class="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="checkbox checkbox-xs"
                 [checked]="selectedRegions().includes(p.code)"
                 (change)="toggleRegion(p.code)"
               />
@@ -124,7 +115,7 @@
             <label class="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="checkbox checkbox-xs"
                 [checked]="selectedRegions().includes(s.code)"
                 (change)="toggleRegion(s.code)"
               />
@@ -143,7 +134,7 @@
             <label class="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="checkbox checkbox-xs"
                 [checked]="selectedRegions().includes(s.code)"
                 (change)="toggleRegion(s.code)"
               />
@@ -162,7 +153,7 @@
             <label class="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="checkbox checkbox-xs"
                 [checked]="selectedRegions().includes(r.code)"
                 (change)="toggleRegion(r.code)"
               />
@@ -182,7 +173,7 @@
             <label class="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="checkbox checkbox-xs"
                 [checked]="selectedRegions().includes(s.code)"
                 (change)="toggleRegion(s.code)"
               />
@@ -200,7 +191,7 @@
     <!-- Explicit confirm — the only control that lifts the fail-closed residency gate. Kept
          reachable whether or not "Enforce residency restrictions" is on, since deliberately
          allowing every country is itself a residency decision that must be confirmable. -->
-    <div class="flex items-center gap-3 pt-3 border-t border-base-200">
+    <div class="flex items-center gap-3 pt-3 border-t border-line">
       <button
         type="button"
         class="btn btn-sm btn-primary"

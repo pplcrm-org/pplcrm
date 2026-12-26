@@ -11,7 +11,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Use tags such as **major-donor** or **lawn-sign** to describe a record. Use issues for topics a supporter cares about, such as public transit. To mark someone as a volunteer or staff member, use the status fields on their standing card.',
+        text: 'Use tags such as **major-donor** or **lawn-sign** to describe a record. Use issues for topics a supporter cares about, such as public transit. To mark someone as a volunteer or staff member, use the status fields under **Campaign standing** on their page.',
       },
       { kind: 'h2', id: 'apply', text: 'Apply tags' },
       {

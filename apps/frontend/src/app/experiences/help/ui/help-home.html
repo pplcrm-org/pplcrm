@@ -48,12 +48,9 @@
     </p>
     <div class="mt-3 space-y-3">
       @for (result of results(); track result.article.id) {
-      <a
-        [routerLink]="['/help', result.article.id]"
-        class="card pc-panel block transition-all duration-150 hover:border-primary/40"
-      >
+      <a [routerLink]="['/help', result.article.id]" class="card pc-panel block transition-all hover:border-primary/40">
         <div class="card-body gap-1.5 p-4">
-          <p class="flex items-center gap-1.5 text-2xs uppercase tracking-wide text-base-content/50">
+          <p class="flex items-center gap-1.5 text-2xs text-base-content/50">
             <span>{{ categoryLabel(result.article) }}</span>
             <span aria-hidden="true">·</span>
             <span>{{ minutes(result.article) }} min read</span>
@@ -89,10 +86,10 @@
   </div>
   } } @else {
   <!-- Browse by category -->
-  <div class="mt-10 grid gap-4 sm:grid-cols-2">
+  <div class="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
     @for (section of sections; track section.category.id) {
-    <section class="card pc-panel">
-      <div class="card-body gap-3 p-5">
+    <section class="pc-panel">
+      <div class="card-body content-start justify-start gap-3 p-5">
         <div class="flex items-center gap-3">
           <div class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary/10 text-primary">
             <pc-icon [name]="section.icon" [size]="5"></pc-icon>
@@ -104,7 +101,7 @@
             </p>
           </div>
         </div>
-        <p class="text-sm leading-6 text-base-content/60">{{ section.category.blurb }}</p>
+        <p class="flex-none text-xs leading-5 text-base-content/70">{{ section.category.blurb }}</p>
         <ul class="mt-1 space-y-0.5">
           @for (article of section.articles; track article.id) {
           <li>

@@ -28,6 +28,7 @@ import { RecordDonationDialog } from './record-donation-dialog';
 
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
 /** Escape user data before it lands inside a cellRenderer HTML string. */
 function escapeHtml(value: string): string {
@@ -41,7 +42,7 @@ function escapeHtml(value: string): string {
 
 @Component({
   selector: 'pc-donations-grid',
-  imports: [CanWriteDirective, DataGrid, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
+  imports: [StatCard, CanWriteDirective, DataGrid, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
   templateUrl: './donations-grid.html',
   host: { class: 'block h-full' },
   providers: [

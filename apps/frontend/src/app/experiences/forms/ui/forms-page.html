@@ -6,7 +6,7 @@
     @if (isDonationForm(form)) {
     <!-- Donation forms don't write form_submissions, so there's no Responses tab; donors land in
          the Donations ledger. Editing keeps its Stripe-backed fundraising editor. -->
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 px-5 py-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
       <span class="pc-eyebrow">Donation page</span>
       <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openDonationEditor()" type="button">
         <pc-icon name="pencil-square" [size]="4"></pc-icon>
@@ -14,7 +14,7 @@
       </button>
     </div>
     } @else {
-    <div class="flex flex-wrap items-center justify-end gap-3 border-b border-base-200 px-5 py-4">
+    <div class="flex flex-wrap items-center justify-end gap-3 border-b border-line px-5 py-4">
       <div class="flex items-center gap-2">
         @if (showEdit) {
         <button *pcCanWrite class="btn btn-ghost btn-sm gap-1" (click)="enterEdit()" type="button">
@@ -88,12 +88,12 @@
 
     <!-- State banner -->
     @if (form.status === 'draft') {
-    <div class="border-b border-base-200 bg-info/10 px-5 py-2.5 text-xs text-base-content/80">
+    <div class="border-b border-line bg-info/10 px-5 py-2.5 text-xs text-base-content/80">
       @if (isDonationForm(form)) { Draft: only your team can see this preview. Open the editor to publish it. } @else {
       Draft: only your team can see this preview. Publish to accept responses. }
     </div>
     } @else if (form.status === 'archived') {
-    <div class="border-b border-base-200 bg-base-200 px-5 py-2.5 text-xs text-base-content/70">
+    <div class="border-b border-line bg-base-200 px-5 py-2.5 text-xs text-base-content/70">
       Archived: the public link shows a closed notice. Restore to edit or publish again.
     </div>
     }
@@ -239,7 +239,7 @@
   } @else {
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
     <!-- Left rail -->
-    <div class="flex flex-col gap-1 divide-y divide-base-200">
+    <div class="flex flex-col gap-1 divide-y divide-line">
       @for (form of activeForms(); track form.id) {
       <button
         class="bg-base-100 hover:bg-base-200 flex cursor-pointer flex-col gap-1 p-2 border rounded-xl border-neutral mb-2 text-left transition-colors"
@@ -305,7 +305,7 @@
 </div>
 } @else if (mode() === 'create') {
 <!-- ── Create mode — pick a template card, then name it (stepper) ───────── -->
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
+<div class="pc-page flex max-w-5xl flex-col gap-6">
   <div>
     <button
       class="mb-1 flex items-center gap-1 text-xs text-base-content/60 hover:text-base-content"
@@ -315,45 +315,11 @@
       <pc-icon name="arrow-left" [size]="3"></pc-icon>
       All forms
     </button>
-    <div class="flex items-center gap-3">
-      <div class="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <pc-icon name="add-form" [size]="5"></pc-icon>
-      </div>
-      <div>
-        <h2 class="text-xl font-semibold">New form</h2>
-        <p class="text-base-content/60 mt-0.5 text-sm">
-          Every form collects an email, so each response becomes a person.
-        </p>
-      </div>
-    </div>
+    <h2 class="text-xl font-semibold tracking-tight">New form</h2>
+    <p class="mt-0.5 text-xs text-base-content/70">Every form collects an email, so each response becomes a person.</p>
   </div>
 
-  <!-- Stepper -->
-  <ol class="flex w-full items-center text-sm">
-    <li class="flex-1">
-      <button type="button" class="flex w-full cursor-pointer items-center gap-2" (click)="backToTemplates()">
-        <span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary">
-          <span class="font-bold text-base-100">1</span>
-        </span>
-        <span class="font-medium">Template</span>
-      </button>
-    </li>
-    <div
-      class="mx-2 h-0.5 flex-1"
-      [class.bg-primary]="newFormStep() > 1"
-      [class.bg-base-300]="newFormStep() <= 1"
-    ></div>
-    <li class="flex flex-1 items-center gap-2">
-      <div
-        class="flex h-7 w-7 items-center justify-center rounded-full"
-        [class.bg-primary]="newFormStep() >= 2"
-        [class.bg-base-300]="newFormStep() < 2"
-      >
-        <span class="font-bold text-base-100">2</span>
-      </div>
-      <span class="font-medium">Name</span>
-    </li>
-  </ol>
+  <pc-stepper [steps]="newFormSteps()" [currentId]="'' + newFormStep()" (stepSelected)="openNewFormStep($event)" />
 
   <!-- Step 1: template cards -->
   @if (newFormStep() === 1) {
@@ -362,15 +328,15 @@
     <button
       type="button"
       (click)="selectTemplate(card.type)"
-      class="group flex cursor-pointer flex-col items-start gap-3 pc-panel p-5 text-left transition-all hover:border-primary hover:shadow-md"
+      class="group flex cursor-pointer flex-col items-start gap-2 pc-panel p-4 text-left transition-colors hover:border-primary"
     >
       <div
-        class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
+        class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
       >
         <pc-icon [name]="card.icon" [size]="5"></pc-icon>
       </div>
       <div class="flex flex-col gap-1">
-        <h3 class="font-semibold text-base-content">{{ card.title }}</h3>
+        <h3 class="text-sm font-semibold text-base-content">{{ card.title }}</h3>
         <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
       </div>
       <span class="mt-1 text-xs font-semibold text-primary">Select template →</span>
@@ -381,15 +347,15 @@
     <button
       type="button"
       (click)="openBuilder(card)"
-      class="group flex cursor-pointer flex-col items-start gap-3 pc-panel p-5 text-left transition-all hover:border-primary hover:shadow-md"
+      class="group flex cursor-pointer flex-col items-start gap-2 pc-panel p-4 text-left transition-colors hover:border-primary"
     >
       <div
-        class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
+        class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
       >
         <pc-icon [name]="card.icon" [size]="5"></pc-icon>
       </div>
       <div class="flex flex-col gap-1">
-        <h3 class="font-semibold text-base-content">{{ card.title }}</h3>
+        <h3 class="text-sm font-semibold text-base-content">{{ card.title }}</h3>
         <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
       </div>
       <span class="mt-1 text-xs font-semibold text-primary">{{ card.cta }} →</span>
@@ -400,9 +366,9 @@
 
   <!-- Step 2: name the draft -->
   @if (newFormStep() === 2) {
-  <div class="mx-auto flex w-full max-w-md flex-col gap-4">
+  <div class="flex w-full max-w-md flex-col gap-4">
     <!-- Chosen template summary -->
-    <div class="rounded-2xl border-y border-r border-l-4 border-base-300 border-l-primary bg-base-100 p-4">
+    <div class="rounded-xl border border-line p-4">
       <div class="flex items-center justify-between">
         <span class="pc-eyebrow">Template</span>
         <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="backToTemplates()">Change</button>
@@ -701,7 +667,7 @@
       </section>
 
       <!-- ARCHIVE -->
-      <section class="flex flex-col gap-3 border-t border-base-200 pt-4">
+      <section class="flex flex-col gap-3 border-t border-line pt-4">
         <h2 class="pc-eyebrow">Archive</h2>
         @if (canDelete(form)) {
         <p class="text-xs text-base-content/60">

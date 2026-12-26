@@ -25,7 +25,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { AuthService } from '../../../auth/auth-service';
-import { isServerUnreachable } from '../../../services/api/user-message';
+import { isServerUnreachable, getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { confirmDiscard, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { CompaniesService } from '../../companies/services/companies-service';
@@ -44,6 +44,7 @@ import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { Stepper } from '@uxcommon/components/stepper/stepper';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
 type WizardStep = 'upload' | 'map' | 'review' | 'confirm';
@@ -104,7 +105,7 @@ const MAX_IMPORT_FILE_MB = MAX_IMPORT_FILE_BYTES / (1024 * 1024);
 
 @Component({
   selector: 'pc-import-wizard',
-  imports: [ProgressBar, LoadingBlock, Icon, NgTemplateOutlet, RouterLink],
+  imports: [Stepper, ProgressBar, LoadingBlock, Icon, NgTemplateOutlet, RouterLink],
   templateUrl: './import-wizard.html',
 })
 export class ImportWizard {
@@ -168,6 +169,20 @@ export class ImportWizard {
     if (target === 'map') return this.rowCount() > 0;
     if (target === 'review') return this.canContinueToReview();
     return false;
+  }
+
+  protected readonly wizardSteps = computed(() =>
+    this.stepOrder.map((id) => ({
+      id,
+      label: this.stepLabels[id],
+      locked: !this.canReachStep(id),
+      lockedReason: this.importActive() ? 'The import is running' : 'Complete the current step first',
+    })),
+  );
+
+  protected goToStepId(id: string): void {
+    const target = this.stepOrder.find((step) => step === id);
+    if (target) this.goToStep(target);
   }
 
   // --- Upload ---
@@ -701,7 +716,7 @@ export class ImportWizard {
         this.run.set({ status: 'no_answer' });
         return;
       }
-      const message = err instanceof Error ? err.message : 'The import could not be started.';
+      const message = getUserErrorMessage(err, 'The import could not be started.');
       this.run.set({ status: 'error', message });
     }
   }

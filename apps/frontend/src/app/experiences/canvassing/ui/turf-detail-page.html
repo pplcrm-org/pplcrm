@@ -1,197 +1,184 @@
 @if (detail(); as d) {
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
-  <!-- Trail (Canvassing / turf name) renders in the navbar breadcrumb strip. -->
+<div class="flex w-full max-w-7xl flex-col gap-8 p-4 sm:p-6">
+  <pc-detail-header
+    [title]="d.name"
+    eyebrow="Turf"
+    [subtitle]="statusHint[d.status]"
+    [crumbs]="crumbs()"
+    [isLoading]="false"
+    [showActions]="false"
+  >
+    <div pc-title-suffix class="flex flex-wrap items-center gap-1.5">
+      <!-- Edit sits next to the thing it edits rather than among the buttons for the whole turf. -->
+      <button
+        *pcCanWrite
+        type="button"
+        class="btn btn-ghost btn-xs btn-circle tooltip tooltip-bottom"
+        [attr.aria-label]="'Rename ' + d.name"
+        data-tip="Rename turf"
+        (click)="rename()"
+      >
+        <pc-icon name="pencil-square" [size]="4" />
+      </button>
+      <span [title]="statusHint[d.status]">
+        <pc-status-badge [type]="tone(d.status)">{{ statusLabel[d.status] }}</pc-status-badge>
+      </span>
+      <!-- Only non-canvass outings wear a mode chip — the common case stays unlabelled. -->
+      @if (d.mode !== 'canvass') {
+      <pc-status-badge [type]="modeTone[d.mode]">{{ modeLabel[d.mode] }}</pc-status-badge>
+      } @if (liveNow().length > 0) {
+      <span class="rounded-full bg-live px-2 py-0.5 text-2xs font-semibold text-live-content">
+        Someone is on it now
+      </span>
+      }
+    </div>
+    <!-- Two actions up front with the main one last, everything else behind the ⋯ menu. -->
+    <button
+      *pcCanWrite
+      pc-actions-prefix
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="copyingJoinLink()"
+      (click)="copyJoinLink()"
+    >
+      <pc-icon name="document-duplicate" [size]="4" />
+      Copy join link
+    </button>
+    <button *pcCanWrite pc-actions-prefix type="button" class="btn btn-primary btn-sm" (click)="rosterOpen.set(true)">
+      <pc-icon name="user-plus" [size]="4" />
+      {{ d.canvassers.length > 0 ? 'Manage canvassers' : 'Add canvassers' }}
+    </button>
+    <li pc-overflow-extra><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
+    <li pc-overflow-extra><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
+    <!-- Only a turf cut from a list or from Everyone can be re-synced with it. Naming the list
+         in the label is what makes the action legible at all (§2/§3). A retired
+         turf takes no more doors, and is already retired. -->
+    @if (d.status !== 'retired') {
+    <li *pcCanWrite pc-overflow-extra>
+      <button
+        type="button"
+        [disabled]="!canRefresh(d)"
+        [attr.title]="canRefresh(d) ? null : 'This turf was built by hand, so there is no list to re-read.'"
+        (click)="refreshFromList()"
+      >
+        Refresh doors from {{ isDelivery() ? 'the request pool' : canRefresh(d) ? (d.list_name ?? everyone) : 'list' }}
+      </button>
+    </li>
+    } @if (d.status !== 'retired') {
+    <li *pcCanWrite pc-overflow-extra>
+      <button type="button" class="text-error" (click)="retire()">Retire turf</button>
+    </li>
+    }
+  </pc-detail-header>
 
-  <!-- Header -->
-  <section class="card pc-panel">
-    <div class="card-body gap-4 p-5">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex flex-col gap-1">
-          <p class="pc-eyebrow">Turf</p>
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-xl font-bold tracking-tight text-base-content">{{ d.name }}</h1>
-            <!-- Edit sits next to the thing it edits rather than in the action row, which is
-                 already full of turf-wide operations (design §4, one idiom per job). -->
-            <button
-              *pcCanWrite
-              type="button"
-              class="btn btn-ghost btn-xs btn-circle"
-              [attr.aria-label]="'Rename ' + d.name"
-              title="Rename turf"
-              (click)="rename()"
-            >
-              <pc-icon name="pencil-square" [size]="4" />
-            </button>
-            <span [title]="statusHint[d.status]">
-              <pc-status-badge [type]="tone(d.status)">{{ statusLabel[d.status] }}</pc-status-badge>
-            </span>
-            <!-- Only non-canvass outings wear a mode chip — the common case stays unlabelled. -->
-            @if (d.mode !== 'canvass') {
-            <pc-status-badge [type]="modeTone[d.mode]">{{ modeLabel[d.mode] }}</pc-status-badge>
-            } @if (liveNow().length > 0) {
-            <span class="rounded-full bg-live px-2 py-0.5 text-2xs font-bold tracking-wide text-live-content">
-              SOMEONE ON IT NOW
-            </span>
-            }
-          </div>
-          <p class="max-w-xl text-xs text-base-content/60">{{ statusHint[d.status] }}</p>
-        </div>
-        <!-- Two actions up front with the main one last, everything else behind the ⋯ menu. -->
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            *pcCanWrite
-            type="button"
-            class="btn btn-outline btn-primary btn-sm"
-            [disabled]="copyingJoinLink()"
-            (click)="copyJoinLink()"
-          >
-            <pc-icon name="document-duplicate" [size]="4" />
-            Copy join link
-          </button>
-          <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="rosterOpen.set(true)">
-            <pc-icon name="user-plus" [size]="4" />
-            {{ d.canvassers.length > 0 ? 'Manage canvassers' : 'Add canvassers' }}
-          </button>
-          <pc-row-actions [label]="'More actions for ' + d.name">
-            <li><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
-            <li><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
-            <!-- Only a turf cut from a list or from Everyone can be re-synced with it. Naming the list
-                 in the label is what makes the action legible at all (§2/§3). A retired
-                 turf takes no more doors, and is already retired. -->
-            @if (d.status !== 'retired') { @if (d.mode === 'delivery') {
-            <li *pcCanWrite>
-              <button type="button" (click)="refreshFromList()">Refresh doors from the request pool</button>
-            </li>
-            } @else if (canRefresh(d)) {
-            <li *pcCanWrite>
-              <button type="button" (click)="refreshFromList()">
-                Refresh doors from {{ d.list_name ?? everyone }}
-              </button>
-            </li>
-            } @else {
-            <li *pcCanWrite>
-              <button type="button" disabled title="This turf was built by hand, so there is no list to re-read.">
-                Refresh doors from list
-              </button>
-            </li>
-            }
-            <li *pcCanWrite><button type="button" class="text-error" (click)="retire()">Retire turf</button></li>
-            }
-          </pc-row-actions>
-        </div>
-      </div>
+  <div class="flex flex-col gap-2">
+    <div class="pc-stat-strip grid-cols-2 sm:grid-cols-4">
+      <pc-stat-card
+        title="Doors attempted"
+        [value]="d.attempted"
+        [description]="'of ' + d.door_count + ' doors'"
+      ></pc-stat-card>
+      <pc-stat-card title="Conversations" [value]="d.conversations" description="Somebody talked"></pc-stat-card>
+      @if (!isDelivery()) {
+      <pc-stat-card
+        title="Contact rate"
+        [value]="contactRatePct() + '%'"
+        description="Conversations per door attempted"
+      ></pc-stat-card>
+      }
+      <pc-stat-card
+        title="Last knock"
+        [value]="d.last_activity_at ? (d.last_activity_at | pcDateTime: 'short') : 'None yet'"
+      ></pc-stat-card>
+    </div>
+    <pc-progress-bar
+      label="Doors attempted"
+      [value]="d.attempted"
+      [max]="d.door_count"
+      [valueText]="d.attempted + ' of ' + d.door_count + ' doors'"
+    />
+  </div>
 
-      <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-        <div>
-          <p class="pc-eyebrow">Campaign</p>
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Details">
+        <div class="pc-prop">
+          <span class="pc-prop-label">Campaign</span>
           @if (d.campaign_id && canOpenCampaign()) {
-          <a class="text-primary" [routerLink]="['/workspace/campaigns', d.campaign_id]"
+          <a class="font-medium text-primary" [routerLink]="['/workspace/campaigns', d.campaign_id]"
             >{{ d.campaign_name || 'Campaign' }}</a
           >
           } @else {
-          <p class="text-base-content/80">{{ d.campaign_name || '—' }}</p>
+          <span class="font-medium">{{ d.campaign_name || '—' }}</span>
           }
         </div>
-        <!-- The eyebrow is the campaign's own word for the area, resolved on the server. A turf
+        <!-- The label is the campaign's own word for the area, resolved on the server. A turf
              with no area of its own is a normal state with two distinct causes, told apart by
              whether the turf records a map: cut against one but outside every area of it, or cut
              with no map at all. Each is named and explained rather than left as a dash. -->
-        <div>
-          <p class="pc-eyebrow">{{ d.boundary_label }}</p>
-          @if (d.boundary_name) {
-          <p class="text-base-content/80">{{ d.boundary_name }}</p>
-          } @else if (d.boundary_set_id) {
-          <p class="text-base-content/80">Outside every {{ d.boundary_label.toLowerCase() }}</p>
-          <p class="mt-0.5 text-xs text-base-content/50">
-            Cut against a boundary map, but its doors fall outside every area of it, so they were grouped by how close
-            they are to each other.
-          </p>
-          } @else {
-          <p class="text-base-content/80">Unbounded</p>
-          <p class="mt-0.5 text-xs text-base-content/50">
-            Cut with no boundary map, so its doors were grouped by how close they are to each other.
-            <a class="text-primary" [routerLink]="['/help', 'district-boundaries']">Get a boundary map</a>
-          </p>
-          }
+        <div class="pc-prop">
+          <span class="pc-prop-label">{{ d.boundary_label }}</span>
+          <span class="font-medium"
+            >{{ d.boundary_name || (d.boundary_set_id ? 'Outside every ' + d.boundary_label.toLowerCase() : 'Unbounded')
+            }}</span
+          >
         </div>
-        <div>
-          <p class="pc-eyebrow">{{ isDelivery() || cutFromEveryone(d) ? 'Cut from' : 'Cut from list' }}</p>
+        <div class="pc-prop">
+          <span class="pc-prop-label">{{ isDelivery() || cutFromEveryone(d) ? 'Cut from' : 'Cut from list' }}</span>
           @if (isDelivery()) {
-          <p class="text-base-content/80">The approved requests</p>
+          <span class="font-medium">The approved requests</span>
           } @else if (d.list_id) {
-          <a class="text-primary" [routerLink]="['/lists', d.list_id]">{{ d.list_name || 'List' }}</a>
+          <a class="font-medium text-primary" [routerLink]="['/lists', d.list_id]">{{ d.list_name || 'List' }}</a>
           } @else if (cutFromEveryone(d)) {
-          <p class="text-base-content/80">{{ everyone }} — the whole workspace</p>
+          <span class="font-medium">{{ everyone }}, the whole workspace</span>
           } @else {
-          <p class="text-base-content/50">Built by hand</p>
+          <span class="font-medium">Built by hand</span>
           }
         </div>
-        <div>
-          <p class="pc-eyebrow">Last knock</p>
-          <p class="text-base-content/80">
-            {{ d.last_activity_at ? (d.last_activity_at | pcDateTime: 'short') : 'No knocks yet' }}
-          </p>
+        @if (!d.boundary_name) {
+        <p class="mt-2 text-xs text-base-content/70">
+          @if (d.boundary_set_id) { Cut against a boundary map, but its doors fall outside every area of it, so they
+          were grouped by how close they are to each other. } @else { Cut with no boundary map, so its doors were
+          grouped by how close they are to each other.
+          <a class="text-primary" [routerLink]="['/help', 'district-boundaries']">Get a boundary map</a>
+          }
+        </p>
+        }
+      </pc-section>
+      <!-- On this turf now (Live). Renders only for admin/owner with live data; today only. -->
+      @if (liveNow().length > 0 || liveEarlier().length > 0) {
+      <pc-section title="On this turf now">
+        <span pc-section-actions class="text-xs text-base-content/70">Today only · positions clear at midnight</span>
+        <div class="flex flex-col gap-1 text-xs">
+          @for (c of liveNow(); track c.shift_id) {
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="inline-flex items-center gap-2 font-medium">
+              <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-live" aria-hidden="true"></span>
+              {{ c.name }}
+            </span>
+            <span class="text-xs text-base-content/60">
+              {{ c.location_state === 'off' ? 'Location off' : liveAgo(c.last_ping_at) }} · {{ c.doors }} doors · {{
+              liveDistance(c.distance_m) }} ·
+              <a class="text-primary hover:underline" [routerLink]="['/people', c.person_id]">Canvasser record</a>
+            </span>
+          </div>
+          } @for (w of liveEarlier(); track w.shift_id) {
+          <div class="flex flex-wrap items-baseline justify-between gap-2 text-base-content/50">
+            <span>
+              <a class="hover:text-primary" [routerLink]="['/people', w.person_id]">{{ w.name }}</a>
+            </span>
+            <span class="text-xs"
+              >Ended {{ liveTime(w.ended_at) }} · {{ w.doors }} doors · {{ liveDistance(w.distance_m) }}</span
+            >
+          </div>
+          }
         </div>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <p class="text-sm">
-            <span class="text-lg font-semibold tabular-nums">{{ d.attempted }}</span>
-            <span class="text-base-content/60"> of {{ d.door_count }} doors attempted</span>
-          </p>
-          <p class="text-sm text-base-content/60">
-            <span class="font-semibold tabular-nums text-base-content">{{ d.conversations }}</span> conversations @if
-            (!isDelivery()) { · {{ contactRatePct() }}% contact rate }
-          </p>
-        </div>
-        <pc-progress-bar
-          label="Doors attempted"
-          [value]="d.attempted"
-          [max]="d.door_count"
-          [valueText]="d.attempted + ' of ' + d.door_count + ' doors'"
-        />
-      </div>
-    </div>
-  </section>
-
-  <!-- On this turf now (Live). Renders only for admin/owner with live data; today only. -->
-  @if (liveNow().length > 0 || liveEarlier().length > 0) {
-  <section class="card pc-panel">
-    <div class="flex items-center justify-between p-4 pb-2">
-      <h2 class="text-sm font-semibold">On this turf now</h2>
-      <span class="text-xs text-base-content/50">Today only · positions clear at midnight</span>
-    </div>
-    <div class="flex flex-col gap-1 px-4 pb-4 text-sm">
-      @for (c of liveNow(); track c.shift_id) {
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <span class="inline-flex items-center gap-2 font-medium">
-          <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-live" aria-hidden="true"></span>
-          {{ c.name }}
-        </span>
-        <span class="text-xs text-base-content/60">
-          {{ c.location_state === 'off' ? 'Location off' : liveAgo(c.last_ping_at) }} · {{ c.doors }} doors · {{
-          liveDistance(c.distance_m) }} ·
-          <a class="text-primary hover:underline" [routerLink]="['/people', c.person_id]">Canvasser record</a>
-        </span>
-      </div>
-      } @for (w of liveEarlier(); track w.shift_id) {
-      <div class="flex flex-wrap items-baseline justify-between gap-2 text-base-content/50">
-        <span>
-          <a class="hover:text-primary" [routerLink]="['/people', w.person_id]">{{ w.name }}</a>
-        </span>
-        <span class="text-xs"
-          >Ended {{ liveTime(w.ended_at) }} · {{ w.doors }} doors · {{ liveDistance(w.distance_m) }}</span
-        >
-      </div>
+      </pc-section>
       }
     </div>
-  </section>
-  }
 
-  <!-- Where the doors are -->
-  <section class="card pc-panel">
-    <div class="card-body gap-2 p-4">
+    <!-- Where the doors are -->
+    <div class="flex flex-col gap-2">
       @if (markers().length > 0) {
       <pc-map
         class="block h-80 w-full rounded-lg"
@@ -238,21 +225,16 @@
       </div>
       }
     </div>
-  </section>
+  </pc-record-columns>
 
   <!-- Canvassers -->
-  <section class="card pc-panel">
-    <div class="flex items-center justify-between p-4 pb-2">
-      <h2 class="text-sm font-semibold">Canvassers</h2>
-      <button *pcCanWrite type="button" class="link link-primary text-sm" (click)="rosterOpen.set(true)">
-        {{ d.canvassers.length > 0 ? 'Manage' : 'Add canvassers' }}
-      </button>
-    </div>
+  <section>
+    <h2 class="mb-2 text-sm font-semibold">Canvassers</h2>
     @if (d.canvassers.length > 0) {
-    <div class="overflow-x-auto">
+    <div class="pc-table-shell overflow-x-auto">
       <table class="table pc-table">
         <thead>
-          <tr class="text-xs uppercase text-base-content/50">
+          <tr>
             <th>Canvasser</th>
             <th>Team</th>
             <th class="text-right">Doors</th>
@@ -294,23 +276,25 @@
         </tbody>
       </table>
     </div>
-    <p class="border-t border-base-300 p-3 text-xs text-base-content/60">
+    <p class="mt-2 text-xs text-base-content/70">
       Doors are credited by the name each volunteer's Companion signs its results with.
     </p>
     } @else {
-    <div class="p-8 text-center text-sm text-base-content/60">
-      Nobody is walking this turf yet.
-      <button *pcCanWrite type="button" class="link link-primary" (click)="rosterOpen.set(true)">
+    <pc-empty-state
+      icon="user-plus"
+      title="Nobody is walking this turf yet"
+      [hint]="canWrite() ? 'Add a canvasser to send them their Companion link.' : undefined"
+    >
+      <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="rosterOpen.set(true)">
         Add a canvasser
       </button>
-      <ng-container *pcCanWrite>to send them their Companion link.</ng-container>
-    </div>
+    </pc-empty-state>
     }
   </section>
 
   <!-- Doors -->
-  <section class="card pc-panel">
-    <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
+  <section>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">Doors</h2>
       <pc-tab-bar
         [tabs]="doorFilterTabs()"
@@ -319,10 +303,10 @@
         label="Filter doors"
       />
     </div>
-    <div class="overflow-x-auto">
+    <div class="pc-table-shell overflow-x-auto">
       <table class="table pc-table">
         <thead>
-          <tr class="text-xs uppercase text-base-content/50">
+          <tr>
             <th class="w-12">#</th>
             <th>Address</th>
             <th>Who lives here</th>
@@ -361,12 +345,12 @@
             <td>
               <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel()[door.status] }}</pc-status-badge>
             </td>
-            <td class="text-sm text-base-content/70">
+            <td class="text-base-content/70">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
               <span class="text-xs text-base-content/50">· {{ door.attempts }} visits</span>
               }
             </td>
-            <td class="text-sm text-base-content/70">{{ door.last_canvasser || '—' }}</td>
+            <td class="text-base-content/70">{{ door.last_canvasser || '—' }}</td>
             <td class="whitespace-nowrap text-xs text-base-content/60">
               {{ door.last_knocked_at ? (door.last_knocked_at | pcDateTime: 'short') : '—' }}
             </td>
@@ -374,7 +358,7 @@
           @for (survey of door.survey_notes; track $index) {
           <tr>
             <td></td>
-            <td colspan="6" class="text-sm">
+            <td colspan="6">
               <p class="text-xs text-base-content/60">
                 Survey of {{ survey.person_name || 'this household' }}@if (survey.canvasser_name) { by {{
                 survey.canvasser_name }}}, {{ survey.recorded_at | pcDateTime: 'short' }}
@@ -401,7 +385,10 @@
     </div>
   </section>
 
-  <pc-record-activities [entity]="'turf'" [entityId]="d.id" />
+  <section>
+    <h2 class="mb-2 text-sm font-semibold">Activity</h2>
+    <pc-record-activities [entity]="'turf'" [entityId]="d.id" />
+  </section>
 
   @if (rosterOpen()) {
   <pc-assign-turf-dialog [turfId]="d.id" [turfName]="d.name" (closed)="onRosterClosed()" />
@@ -423,7 +410,7 @@
   }
 </div>
 } @else if (loadFailure(); as failure) {
-<div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+<div class="pc-panel m-4 flex flex-wrap items-center justify-between gap-3 p-4 sm:m-6" role="alert">
   <p class="text-sm">
     @if (failure === 'missing') { We couldn’t find this turf. It may belong to another campaign. } @else { We couldn’t
     load this turf. }
@@ -436,7 +423,7 @@
   </div>
 </div>
 } @else {
-<div class="mx-auto w-full max-w-6xl p-4 sm:p-6">
+<div class="w-full p-4 sm:p-6">
   <pc-loading-block shape="page" label="Loading the turf" />
 </div>
 }

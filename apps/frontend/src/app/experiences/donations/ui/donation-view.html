@@ -8,67 +8,62 @@
   [showDelete]="false"
 >
   @if (donation(); as d) {
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Left: the gift itself -->
-    <div class="lg:col-span-1 flex flex-col gap-6">
-      <pc-profile-card iconName="currency-dollar">
-        <h2 class="text-2xl font-bold text-base-content text-center mb-1 leading-tight tabular-nums">
+  <pc-record-columns>
+    <div pc-record-aside>
+      <pc-section title="Gift">
+        <p class="mb-2 text-2xl font-semibold tabular-nums text-base-content">
           {{ formatCurrency(partlyRefunded() ? d.kept_amount : d.amount) }}
-        </h2>
+        </p>
         @if (partlyRefunded()) {
-        <p class="text-center text-xs text-base-content/70 mb-1 tabular-nums">
+        <p class="mb-2 text-xs tabular-nums text-base-content/70">
           {{ formatCurrency(d.refunded_amount) }} of {{ formatCurrency(d.amount) }} was refunded or charged back
         </p>
         }
-        <p class="text-center text-xs text-base-content/50 mb-4">{{ formatDate(d.created_at) }}</p>
-
-        <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
-          <pc-detail-row icon="user-circle" iconClass="text-primary">
-            <span>Donor:</span>
-            @if (d.person_id) {
-            <a pc-row-action class="font-bold text-primary hover:underline" [routerLink]="['/people', d.person_id]">
-              {{ donorName() || 'Deleted contact' }}
-            </a>
-            } @else {
-            <span pc-row-action class="font-bold">{{ donorName() || 'Deleted contact' }}</span>
-            }
-          </pc-detail-row>
-          <pc-detail-row icon="credit-card" iconClass="text-primary">
-            <span>Method:</span>
-            <span pc-row-action class="font-bold">
-              {{ methodLabel(d.method) }} @if (d.pledge_id) {
-              <span class="badge badge-outline badge-primary badge-sm ml-1">Monthly</span> }
-            </span>
-          </pc-detail-row>
-          <pc-detail-row icon="information-circle" iconClass="text-primary">
-            <span>Status:</span>
-            <span pc-row-action>
-              @let gift = giftStatusBadge(d.status, partlyRefunded());
-              <pc-status-badge [type]="gift.type" size="sm">{{ gift.label }}</pc-status-badge>
-            </span>
-          </pc-detail-row>
-          @if (d.campaign_name) {
-          <pc-detail-row icon="megaphone" iconClass="text-primary">
-            <span>Campaign:</span>
-            <span pc-row-action class="font-bold">{{ d.campaign_name }}</span>
-          </pc-detail-row>
-          } @if (d.street) {
-          <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">
-            <span class="pc-eyebrow block mb-1">Address at gift time</span>
-            {{ d.street }}@if (d.apt) {, {{ d.apt }}}<br />
-            {{ d.city }}, {{ d.state }} {{ d.zip }}<br />
-            {{ countryLabel(d.country) }}
-          </div>
+        <pc-detail-item label="Date" [value]="formatDate(d.created_at)"></pc-detail-item>
+        <div class="pc-prop">
+          <span class="pc-prop-label">Donor</span>
+          @if (d.person_id) {
+          <a
+            class="min-w-0 break-words font-medium text-primary hover:underline"
+            [routerLink]="['/people', d.person_id]"
+            >{{ donorName() || 'Deleted contact' }}</a
+          >
+          } @else {
+          <span class="font-medium">{{ donorName() || 'Deleted contact' }}</span>
           }
         </div>
-      </pc-profile-card>
+        <div class="pc-prop">
+          <span class="pc-prop-label">Method</span>
+          <span class="flex flex-wrap items-center gap-1.5 font-medium">
+            {{ methodLabel(d.method) }} @if (d.pledge_id) {
+            <pc-status-badge type="info" size="sm">Monthly</pc-status-badge> }
+          </span>
+        </div>
+        <div class="pc-prop">
+          <span class="pc-prop-label">Status</span>
+          @let gift = giftStatusBadge(d.status, partlyRefunded());
+          <span><pc-status-badge [type]="gift.type" size="sm">{{ gift.label }}</pc-status-badge></span>
+        </div>
+        @if (d.campaign_name) {
+        <pc-detail-item label="Campaign" [value]="d.campaign_name"></pc-detail-item>
+        }
+      </pc-section>
+      @if (d.street) {
+      <pc-section title="Address when they gave">
+        <p class="text-xs text-base-content">
+          {{ d.street }}@if (d.apt) {, {{ d.apt }}}<br />
+          {{ d.city }}, {{ d.state }} {{ d.zip }}<br />
+          {{ countryLabel(d.country) }}
+        </p>
+      </pc-section>
+      }
     </div>
 
-    <!-- Right: what the donor has been sent -->
-    <div class="lg:col-span-2 flex flex-col gap-6">
+    <!-- What the donor has been sent -->
+    <div>
       @if (needsReissue()) {
-      <div class="alert alert-warning text-sm">
-        <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+      <div class="alert mb-5 border border-warning/30 bg-warning/10 text-xs">
+        <pc-icon name="exclamation-triangle" [size]="5" class="text-warning"></pc-icon>
         <span>
           @if (partlyRefunded()) { Part of this gift was refunded or charged back, so its receipt was cancelled. } @else
           { The receipt for this gift was cancelled because an amount on it changed. } @if (isAdmin()) { Reissue it
@@ -78,226 +73,219 @@
       }
       <!-- The automatic acknowledgement, above the tax receipt because it always exists. -->
       @if (isAdmin()) {
-      <div class="card pc-panel">
-        <div class="card-body p-5">
-          <h3 class="font-bold text-base-content mb-2">Donation receipt</h3>
-          @if (acknowledgement(); as ack) {
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            <span class="font-semibold tabular-nums">{{ ack.receipt_number }}</span>
-            <span class="text-base-content/70">
-              @if (ack.emailed_at) { Emailed {{ formatDate(ack.emailed_at) }} } @else if (ack.email_failed_at) {
-              <span class="text-error"
-                >{{ ack.email_error || 'The email could not be delivered.' }} Download the PDF and send it.</span
-              >
-              } @else if (d.email) { Not emailed yet } @else { No email address on file — download and mail it }
-            </span>
-            <div class="ml-auto">
-              @if (ack.file_id) {
-              <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(ack)">
-                <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
-                PDF
-              </button>
-              } @else if (ack.pdf_failed_at) {
-              <button
-                class="btn btn-outline btn-error btn-xs gap-1"
-                [disabled]="acting()"
-                title="Generating the PDF failed. Try again."
-                (click)="retryPdf(ack)"
-              >
-                <pc-icon name="arrow-path" [size]="3"></pc-icon>
-                Retry PDF
-              </button>
-              } @else {
-              <button class="btn btn-ghost btn-xs gap-1" disabled title="The PDF is still being generated">
-                <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
-                PDF
-              </button>
-              }
-            </div>
-          </div>
-          @if (!ack.file_id && ack.pdf_failed_at) {
-          <p class="text-xs text-error mt-2">
-            The PDF could not be generated on {{ formatDate(ack.pdf_failed_at) }}. The receipt itself is valid and
-            numbered — only the document is missing. @if (ack.pdf_error) {
-            <span class="text-base-content/55">Reported: {{ ack.pdf_error }}</span>
-            }
-          </p>
-          }
-          <p class="text-xs text-base-content/55 mt-2">
-            @if (ack.replaces_receipt_id) { Replaces a cancelled receipt. } @else { Sent automatically when the gift was
-            recorded. } It confirms the gift and makes no tax claim.
-          </p>
-          } @else if (acknowledgementToReissue(); as old) {
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            <span class="font-semibold tabular-nums">{{ old.receipt_number }}</span>
-            <pc-status-badge [type]="reissueRequired.type" size="sm">{{ reissueRequired.label }}</pc-status-badge>
-            <button class="btn btn-ghost btn-xs ml-auto" [disabled]="acting()" (click)="reissueReceipt(old)">
-              Reissue
+      <pc-section title="Donation receipt">
+        @if (acknowledgement(); as ack) {
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+          <span class="font-semibold tabular-nums">{{ ack.receipt_number }}</span>
+          <span class="text-base-content/70">
+            @if (ack.emailed_at) { Emailed {{ formatDate(ack.emailed_at) }} } @else if (ack.email_failed_at) {
+            <span class="text-error"
+              >{{ ack.email_error || 'The email could not be delivered.' }} Download the PDF and send it.</span
+            >
+            } @else if (d.email) { Not emailed yet } @else { No email address on file. Download it and mail it }
+          </span>
+          <div class="ml-auto">
+            @if (ack.file_id) {
+            <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(ack)">
+              <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
+              PDF
             </button>
+            } @else if (ack.pdf_failed_at) {
+            <button
+              class="btn btn-outline btn-error btn-xs gap-1"
+              [disabled]="acting()"
+              title="Generating the PDF failed. Try again."
+              (click)="retryPdf(ack)"
+            >
+              <pc-icon name="arrow-path" [size]="3"></pc-icon>
+              Retry PDF
+            </button>
+            } @else {
+            <button class="btn btn-ghost btn-xs gap-1" disabled title="The PDF is still being generated">
+              <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
+              PDF
+            </button>
+            }
           </div>
-          <p class="text-xs text-base-content/55 mt-2">
-            Cancelled because the amount kept of this gift changed. The new receipt states {{
-            formatCurrency(d.kept_amount) }}.
-          </p>
-          } @else {
-          <p class="text-sm text-base-content/60">
-            @if (d.status !== 'succeeded') { This gift was refunded or disputed, so its receipt was cancelled. } @else {
-            No receipt has gone out yet. It is generated in the background a moment after the gift is recorded. }
-          </p>
-          }
         </div>
-      </div>
+        @if (!ack.file_id && ack.pdf_failed_at) {
+        <p class="text-xs text-error mt-2">
+          The PDF could not be generated on {{ formatDate(ack.pdf_failed_at) }}. The receipt itself is valid and
+          numbered, and only the document is missing.
+        </p>
+        }
+        <p class="text-xs text-base-content/70 mt-2">
+          @if (ack.replaces_receipt_id) { Replaces a cancelled receipt. } @else { Sent automatically when the gift was
+          recorded. } It confirms the gift and makes no tax claim.
+        </p>
+        } @else if (acknowledgementToReissue(); as old) {
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+          <span class="font-semibold tabular-nums">{{ old.receipt_number }}</span>
+          <pc-status-badge [type]="reissueRequired.type" size="sm">{{ reissueRequired.label }}</pc-status-badge>
+          <button class="btn btn-ghost btn-xs ml-auto" [disabled]="acting()" (click)="reissueReceipt(old)">
+            Reissue
+          </button>
+        </div>
+        <p class="text-xs text-base-content/70 mt-2">
+          Cancelled because the amount kept of this gift changed. The new receipt states {{
+          formatCurrency(d.kept_amount) }}.
+        </p>
+        } @else {
+        <p class="text-xs text-base-content/70">
+          @if (d.status !== 'succeeded') { This gift was refunded or disputed, so its receipt was cancelled. } @else {
+          No receipt has gone out yet. It is generated in the background a moment after the gift is recorded. }
+        </p>
+        }
+      </pc-section>
       }
 
-      <div class="card pc-panel">
-        <div class="card-body p-5">
-          <div class="flex items-center justify-between gap-3 mb-2">
-            <h3 class="font-bold text-base-content">Official tax receipt</h3>
-            @if (canIssue()) {
-            <button class="btn btn-primary btn-sm gap-2" [disabled]="acting()" (click)="issueReceipt()">
-              <pc-icon name="document-check" [size]="4"></pc-icon>
-              Issue receipt
-            </button>
-            }
-          </div>
-
-          @if (!isAdmin()) {
-          <!-- Non-admins see state only: issuing belongs to the workspace's declared signatory. -->
-          @switch (d.receipt_status) { @case ('receipted') {
-          <p class="text-sm text-base-content/70">
-            Receipted — <span class="font-semibold">{{ d.receipt_number }}</span>. An admin can download or replace it.
-          </p>
-          } @case ('reissue_required') {
-          <p class="text-sm text-base-content/70">
-            The receipt for this gift was cancelled after a refund. An admin must reissue it.
-          </p>
-          } @case ('cancelled') {
-          <p class="text-sm text-base-content/70">The receipt for this gift was cancelled. An admin can reissue it.</p>
-          } @case ('acknowledged') {
-          <p class="text-sm text-base-content/70">
-            The donor was sent a receipt for this gift. No official tax receipt has been issued yet — those go out with
-            the year-end run.
-          </p>
-          } @default {
-          <p class="text-sm text-base-content/70">Nothing has been sent to the donor for this gift yet.</p>
-          } } } @else { @if (taxReceipts().length === 0) {
-          <p class="text-sm text-base-content/60">
-            No official tax receipt for this gift. They are issued once a year by the year-end run, or here on request.
-            @if (d.status !== 'succeeded') { A refunded or disputed gift cannot be receipted. }
-          </p>
-          } @else {
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <thead>
-                <tr>
-                  <th>Number</th>
-                  <th>Kind</th>
-                  <th>Status</th>
-                  <th>Issued</th>
-                  <th class="text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of taxReceipts(); track r.id) {
-                <tr>
-                  <td class="font-semibold tabular-nums">{{ r.receipt_number || '—' }}</td>
-                  <td>{{ kindLabel(r.kind) }}</td>
-                  <td>
-                    @let badge = receiptBadge(r);
-                    <pc-status-badge [type]="badge.type" size="sm" [title]="badge.hint ?? ''"
-                      >{{ badge.label }}</pc-status-badge
+      <pc-section title="Official tax receipt">
+        @if (canIssue()) {
+        <button
+          pc-section-actions
+          type="button"
+          class="btn btn-primary btn-sm gap-2"
+          [disabled]="acting()"
+          (click)="issueReceipt()"
+        >
+          <pc-icon name="document-check" [size]="4"></pc-icon>
+          Issue receipt
+        </button>
+        } @if (!isAdmin()) {
+        <!-- Non-admins see state only: issuing belongs to the workspace's declared signatory. -->
+        @switch (d.receipt_status) { @case ('receipted') {
+        <p class="text-xs text-base-content/70">
+          Receipted: <span class="font-semibold">{{ d.receipt_number }}</span>. An admin can download or replace it.
+        </p>
+        } @case ('reissue_required') {
+        <p class="text-xs text-base-content/70">
+          The receipt for this gift was cancelled after a refund. An admin must reissue it.
+        </p>
+        } @case ('cancelled') {
+        <p class="text-xs text-base-content/70">The receipt for this gift was cancelled. An admin can reissue it.</p>
+        } @case ('acknowledged') {
+        <p class="text-xs text-base-content/70">
+          The donor was sent a receipt for this gift. No official tax receipt has been issued yet. Those go out with the
+          year-end run.
+        </p>
+        } @default {
+        <p class="text-xs text-base-content/70">Nothing has been sent to the donor for this gift yet.</p>
+        } } } @else { @if (taxReceipts().length === 0) {
+        <p class="text-xs text-base-content/70">
+          No official tax receipt for this gift. They are issued once a year by the year-end run, or here on request.
+          @if (d.status !== 'succeeded') { A refunded or disputed gift cannot be receipted. }
+        </p>
+        } @else {
+        <div class="pc-table-shell overflow-x-auto">
+          <table class="table pc-table">
+            <thead>
+              <tr>
+                <th>Number</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>Issued</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of taxReceipts(); track r.id) {
+              <tr>
+                <td class="font-semibold tabular-nums">{{ r.receipt_number || '—' }}</td>
+                <td>{{ kindLabel(r.kind) }}</td>
+                <td>
+                  @let badge = receiptBadge(r);
+                  <pc-status-badge [type]="badge.type" size="sm" [title]="badge.hint ?? ''"
+                    >{{ badge.label }}</pc-status-badge
+                  >
+                  @if (r.reissue_required) {
+                  <pc-status-badge class="ml-1" [type]="reissueRequired.type" size="sm"
+                    >{{ reissueRequired.label }}</pc-status-badge
+                  >
+                  }
+                </td>
+                <td class="text-xs tabular-nums">{{ formatDate(r.issued_at) }}</td>
+                <td class="text-right">
+                  <div class="flex justify-end gap-1">
+                    @if (r.file_id) {
+                    <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(r)">
+                      <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
+                      PDF
+                    </button>
+                    } @else if (r.pdf_failed_at) {
+                    <button
+                      class="btn btn-outline btn-error btn-xs gap-1"
+                      [disabled]="acting()"
+                      title="Generating the PDF failed. Try again."
+                      (click)="retryPdf(r)"
                     >
-                    @if (r.reissue_required) {
-                    <pc-status-badge class="ml-1" [type]="reissueRequired.type" size="sm"
-                      >{{ reissueRequired.label }}</pc-status-badge
-                    >
+                      <pc-icon name="arrow-path" [size]="3"></pc-icon>
+                      Retry PDF
+                    </button>
+                    } @else {
+                    <button class="btn btn-ghost btn-xs gap-1" disabled title="The PDF is still being generated">
+                      <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
+                      PDF
+                    </button>
+                    } @if (r.status === 'issued') {
+                    <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">
+                      Replace
+                    </button>
+                    <button class="btn btn-outline btn-error btn-xs" [disabled]="acting()" (click)="cancelReceipt(r)">
+                      Cancel receipt
+                    </button>
+                    } @else if (r.reissue_required || r.status === 'cancelled') {
+                    <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">
+                      Reissue
+                    </button>
                     }
-                  </td>
-                  <td class="text-xs tabular-nums">{{ formatDate(r.issued_at) }}</td>
-                  <td class="text-right">
-                    <div class="flex justify-end gap-1">
-                      @if (r.file_id) {
-                      <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(r)">
-                        <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
-                        PDF
-                      </button>
-                      } @else if (r.pdf_failed_at) {
-                      <button
-                        class="btn btn-outline btn-error btn-xs gap-1"
-                        [disabled]="acting()"
-                        [title]="'Generating the PDF failed. Try again. ' + (r.pdf_error || '')"
-                        (click)="retryPdf(r)"
-                      >
-                        <pc-icon name="arrow-path" [size]="3"></pc-icon>
-                        Retry PDF
-                      </button>
-                      } @else {
-                      <button class="btn btn-ghost btn-xs gap-1" disabled title="The PDF is still being generated">
-                        <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
-                        PDF
-                      </button>
-                      } @if (r.status === 'issued') {
-                      <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">
-                        Replace
-                      </button>
-                      <button class="btn btn-outline btn-error btn-xs" [disabled]="acting()" (click)="cancelReceipt(r)">
-                        Cancel receipt
-                      </button>
-                      } @else if (r.reissue_required || r.status === 'cancelled') {
-                      <button class="btn btn-ghost btn-xs" [disabled]="acting()" (click)="reissueReceipt(r)">
-                        Reissue
-                      </button>
-                      }
-                    </div>
-                  </td>
-                </tr>
-                @if (r.cancelled_reason) {
-                <tr>
-                  <td colspan="5" class="text-xs text-base-content/50 pt-0">
-                    Cancelled {{ formatDate(r.cancelled_at) }} — {{ r.cancelled_reason }}
-                  </td>
-                </tr>
-                } }
-              </tbody>
-            </table>
-          </div>
-          } }
+                  </div>
+                </td>
+              </tr>
+              @if (r.cancelled_reason) {
+              <tr>
+                <td colspan="5" class="text-xs text-base-content/50 pt-0">
+                  Cancelled {{ formatDate(r.cancelled_at) }} — {{ r.cancelled_reason }}
+                </td>
+              </tr>
+              } }
+            </tbody>
+          </table>
         </div>
-      </div>
+        } }
+      </pc-section>
 
       <!-- Year-end statements covering this gift: reference only. They belong to the donor's whole
            year, so cancelling or replacing one from a single gift is never offered here. -->
       @if (isAdmin() && coveringStatements().length > 0) {
-      <div class="card pc-panel">
-        <div class="card-body p-5">
-          <h3 class="font-bold text-base-content mb-2">Year-end giving statement covering this gift</h3>
-          @for (s of coveringStatements(); track s.id) {
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            <span class="font-semibold tabular-nums">{{ s.year }}</span>
-            <span class="text-base-content/70">
-              @if (s.status === 'issued') { Issued {{ formatDate(s.issued_at) }} } @else { Cancelled {{
-              formatDate(s.cancelled_at) }} }
-            </span>
-            @if (s.file_id) {
-            <div class="ml-auto">
-              <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(s)">
-                <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
-                PDF
-              </button>
-            </div>
-            }
+      <pc-section title="Year-end giving statement covering this gift">
+        @for (s of coveringStatements(); track s.id) {
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+          <span class="font-semibold tabular-nums">{{ s.year }}</span>
+          <span class="text-base-content/70">
+            @if (s.status === 'issued') { Issued {{ formatDate(s.issued_at) }} } @else { Cancelled {{
+            formatDate(s.cancelled_at) }} }
+          </span>
+          @if (s.file_id) {
+          <div class="ml-auto">
+            <button class="btn btn-ghost btn-xs gap-1" title="Download PDF" (click)="downloadReceipt(s)">
+              <pc-icon name="arrow-down-tray" [size]="3"></pc-icon>
+              PDF
+            </button>
           </div>
           }
-          <p class="text-xs text-base-content/55 mt-2">
-            A summary of the donor's whole year, not this gift's own receipt. Manage it from Receipts &amp; statements.
-          </p>
         </div>
-      </div>
+        }
+        <p class="text-xs text-base-content/70 mt-2">
+          A summary of the donor's whole year, not this gift's own receipt. Manage it from Receipts &amp; statements.
+        </p>
+      </pc-section>
       }
 
       <!-- Activity log (mandatory on every mutating view) -->
-      <pc-record-activities [entity]="'persons'" [entityId]="d.person_id ?? ''"></pc-record-activities>
+      <pc-section title="Activity">
+        <pc-record-activities [entity]="'persons'" [entityId]="d.person_id ?? ''"></pc-record-activities>
+      </pc-section>
     </div>
-  </div>
+  </pc-record-columns>
   }
 </pc-detail-layout>

@@ -1,5 +1,5 @@
 <!-- Navigation bar template with search, theme toggle, and user actions -->
-<div class="navbar bg-base-100 border-b border-line relative">
+<div class="navbar bg-frame relative min-h-14 py-0 max-sm:border-b max-sm:border-line">
   <div class="flex-1 sm:hidden">
     <button
       type="button"
@@ -61,37 +61,32 @@
       </label>
     </div>
 
-    <!-- Search icon (⌘K / Ctrl+K search · ⌘⇧K / Ctrl+Shift+K command palette) -->
-    <span class="tooltip tooltip-bottom" [class.hidden]="searchBarVisible()" [attr.data-tip]="searchTooltip">
-      <button type="button" class="block cursor-pointer" [attr.aria-label]="searchTooltip" (click)="showSearchBar()">
-        <pc-icon class="hover:text-primary text-base-content/60" name="magnifying-glass"></pc-icon>
+    <!-- Search looks like a field where there is room for one (⌘K / Ctrl+K search · ⌘⇧K / Ctrl+Shift+K
+         command palette). It opens the filter of the page's table, or the search of the whole workspace. -->
+    <button
+      type="button"
+      class="text-base-content/70 border-base-content/20 bg-base-100 hover:border-base-content/40 hidden h-9 w-72 items-center gap-2 rounded-lg border px-2.5 text-left lg:flex"
+      [class.lg:hidden]="searchBarVisible()"
+      [title]="searchTooltip"
+      (click)="showSearchBar()"
+    >
+      <pc-icon name="magnifying-glass" [size]="4"></pc-icon>
+      <span class="flex-1" i18n="Navbar|Search field that opens search@@navbar.search.open">Search</span>
+      <kbd class="kbd kbd-sm border-line">{{ searchCombo }}</kbd>
+    </button>
+    <span class="tooltip tooltip-bottom lg:hidden" [class.hidden]="searchBarVisible()" [attr.data-tip]="searchTooltip">
+      <button
+        type="button"
+        class="btn btn-ghost btn-square btn-sm max-sm:touch-target"
+        [attr.aria-label]="searchTooltip"
+        (click)="showSearchBar()"
+      >
+        <pc-icon class="text-base-content/70" name="magnifying-glass" [size]="5"></pc-icon>
       </button>
     </span>
 
-    <!-- Fullscreen + pin have no use on a phone (no fullscreen API, sidebar pins
-         are a desktop affordance) — hidden below sm -->
-    <pc-swap
-      class="hover:text-primary text-base-content/60 cursor-pointer max-sm:hidden"
-      swapOnIcon="arrows-pointing-out"
-      swapOffIcon="arrows-pointing-in"
-      [checked]="!isFullScreenMode()"
-      (click)="toggleFullScreen()"
-      aria-label="Toggle full screen"
-      i18n-aria-label="@@navbar.fullscreen.ariaLabel"
-    ></pc-swap>
-
     <!-- Favourite/bookmark current page (moves it under Bookmarks in the sidebar) -->
     <pc-favourite-toggle class="max-sm:hidden"></pc-favourite-toggle>
-
-    <!-- light / dark theme switcher -->
-    <pc-swap
-      swapOnIcon="sun"
-      swapOffIcon="moon"
-      [checked]="themeSvc.getTheme() === 'light'"
-      (click)="toggleTheme()"
-      aria-label="Toggle theme"
-      i18n-aria-label="@@navbar.theme.ariaLabel"
-    ></pc-swap>
 
     <!-- email sending status indicator -->
     @if (emailActions.sendingCount() > 0) {
@@ -110,13 +105,13 @@
     <div>
       <button
         type="button"
-        class="btn btn-ghost btn-circle relative"
+        class="btn btn-ghost btn-square btn-sm relative max-sm:touch-target"
         [pcMenuTrigger]="notificationsMenu"
         [attr.aria-label]="bellLabel()"
       >
-        <pc-icon class="hover:text-primary text-base-content/60 cursor-pointer" name="bell" />
+        <pc-icon class="text-base-content/70" name="bell" [size]="5" />
         @if (unreadCount() > 0) {
-        <span class="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full ring-2 ring-base-100"></span>
+        <span class="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full ring-2 ring-frame"></span>
         }
       </button>
 
@@ -126,10 +121,10 @@
         #notificationsMenu="pcMenu"
         [closeOnChoice]="false"
         (toggle)="onNotificationsToggle($event)"
-        class="dropdown dropdown-end sm:mt-3 card card-compact w-80 text-base-content bg-base-100/90 backdrop-blur-md border border-base-200/50 shadow-2xl rounded-xl max-sm:[position-area:none] max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
+        class="dropdown dropdown-end sm:mt-3 card card-compact w-80 text-base-content pc-overlay rounded-xl max-sm:[position-area:none] max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
       >
         <div class="card-body p-0 max-sm:min-h-0">
-          <div class="flex items-center justify-between px-4 py-3 border-b border-base-200/50">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-line">
             <h3
               class="font-semibold text-sm"
               i18n="Navbar|Heading for notifications list@@navbar.notifications.heading"
@@ -159,7 +154,7 @@
           </div>
 
           <div
-            class="max-h-80 overflow-y-auto divide-y divide-base-200/30 max-sm:max-h-none max-sm:flex-1 max-sm:min-h-0"
+            class="max-h-80 overflow-y-auto divide-y divide-line max-sm:max-h-none max-sm:flex-1 max-sm:min-h-0"
             (scroll)="onScroll($event)"
           >
             @if (notifications().length === 0) {
@@ -172,7 +167,7 @@
             } @else { @for (notif of notifications(); track notif.id) {
             <button
               type="button"
-              class="flex w-full gap-3 p-4 text-left focus-visible:-outline-offset-2! hover:bg-base-200/30 cursor-pointer transition-colors duration-150 relative group"
+              class="flex w-full gap-3 p-4 text-left focus-visible:-outline-offset-2! hover:bg-base-200/30 cursor-pointer transition-colors relative group"
               [class.bg-primary/5]="!notif.read"
               (click)="notificationsMenu.close(); clickNotification(notif)"
             >
@@ -216,7 +211,7 @@
               }
             </button>
             } } @if (isLoadingMore()) {
-            <div class="flex justify-center items-center py-3 border-t border-base-200/10">
+            <div class="flex justify-center items-center py-3 border-t border-line">
               <span class="loading loading-spinner loading-xs text-primary"></span>
             </div>
             }
@@ -229,14 +224,12 @@
     <div>
       <button
         type="button"
-        class="btn btn-ghost btn-circle avatar ml-2"
+        class="btn btn-ghost btn-circle avatar btn-sm ml-1 max-sm:touch-target"
         [pcMenuTrigger]="profileMenu"
         aria-label="Account menu"
         i18n-aria-label="Navbar|Account menu button@@navbar.profile.menuButton"
       >
-        <div
-          class="bg-base-100 border-primary hover:border-secondary w-10 rounded-full border-2 hover:border-2 overflow-hidden"
-        >
+        <div class="bg-base-100 w-8 overflow-hidden rounded-full">
           @if (currentUserAvatar()) {
           <img
             [src]="currentUserAvatar()!"
@@ -246,7 +239,7 @@
           />
           } @else {
           <span
-            class="flex h-full w-full items-center justify-center bg-primary/10 text-primary text-sm font-semibold select-none"
+            class="flex h-full w-full items-center justify-center bg-primary/10 text-primary text-xs font-semibold select-none"
             aria-hidden="true"
             >{{ userInitials() }}</span
           >
@@ -264,7 +257,7 @@
              /workspace is role-guarded and DaisyUI would otherwise give a plain child the
              hover highlight of a menu item it cannot act on (§2, no dead affordances). -->
         @if (canChangeOrgMode()) {
-        <li class="mb-1 border-b border-base-200">
+        <li class="mb-1 border-b border-line">
           <!-- The two lines live in one child span: DaisyUI lays a menu item's children out
                in grid columns, so [text block][chevron] is the shape it already expects. -->
           <a routerLink="/workspace/modules" class="hover:text-primary py-2.5">
@@ -280,7 +273,7 @@
           </a>
         </li>
         } @else {
-        <li class="menu-title mb-1 flex flex-col gap-0.5 border-b border-base-200">
+        <li class="menu-title mb-1 flex flex-col gap-0.5 border-b border-line">
           <span
             class="pc-eyebrow"
             i18n="Navbar|Eyebrow above the workspace organization mode@@navbar.profile.menu.workspaceEyebrow"
@@ -290,21 +283,50 @@
         </li>
         }
 
-        <li class="hover:text-primary">
+        <li>
           <a routerLink="/profile">
             <pc-icon name="user-circle"></pc-icon>
             <ng-container i18n="Navbar|User profile menu item@@navbar.profile.menu.profile">Profile</ng-container>
           </a>
         </li>
-        <li class="hover:text-primary">
+        <li>
           <button type="button" (click)="openSettings()">
             <pc-icon name="cog-6-tooth"></pc-icon>
             <ng-container i18n="Navbar|User settings menu item@@navbar.profile.menu.settings">Settings</ng-container>
           </button>
         </li>
+        <li>
+          <button type="button" (click)="toggleTheme()">
+            <pc-icon [name]="themeSvc.getTheme() === 'light' ? 'moon' : 'sun'"></pc-icon>
+            @if (themeSvc.getTheme() === 'light') {
+            <ng-container i18n="Navbar|Switch to the dark theme@@navbar.profile.menu.darkTheme"
+              >Dark theme</ng-container
+            >
+            } @else {
+            <ng-container i18n="Navbar|Switch to the light theme@@navbar.profile.menu.lightTheme"
+              >Light theme</ng-container
+            >
+            }
+          </button>
+        </li>
+        <!-- No use on a phone: its browser has no full screen for a page. -->
+        <li class="max-sm:hidden">
+          <button type="button" (click)="toggleFullScreen()">
+            <pc-icon [name]="isFullScreenMode() ? 'arrows-pointing-in' : 'arrows-pointing-out'"></pc-icon>
+            @if (isFullScreenMode()) {
+            <ng-container i18n="Navbar|Leave full screen@@navbar.profile.menu.exitFullScreen"
+              >Leave full screen</ng-container
+            >
+            } @else {
+            <ng-container i18n="Navbar|Show the app in full screen@@navbar.profile.menu.fullScreen"
+              >Full screen</ng-container
+            >
+            }
+          </button>
+        </li>
         <li class="base-neutral px-0 mx-0"></li>
         @if (pageHelpArticle(); as article) {
-        <li class="hover:text-primary">
+        <li>
           <a [routerLink]="['/help', article]">
             <pc-icon name="information-circle"></pc-icon>
             <ng-container i18n="Navbar|Guide for the current page@@navbar.profile.menu.helpThisPage"
@@ -313,14 +335,14 @@
           </a>
         </li>
         }
-        <li class="hover:text-primary">
+        <li>
           <a routerLink="/help">
             <pc-icon name="document-text"></pc-icon>
             <ng-container i18n="Navbar|Help center menu item@@navbar.profile.menu.help">Help center</ng-container>
           </a>
         </li>
         @if (showTourEntry()) {
-        <li class="hover:text-primary">
+        <li>
           <button type="button" (click)="startTour()">
             <pc-icon name="map-pin"></pc-icon>
             <ng-container i18n="Navbar|Restart product tour menu item@@navbar.profile.menu.tour"
@@ -329,7 +351,7 @@
           </button>
         </li>
         }
-        <li class="hover:text-primary">
+        <li>
           <button type="button" (click)="openBugReport()">
             <pc-icon name="bug-ant"></pc-icon>
             <ng-container i18n="Navbar|Report a bug menu item@@navbar.profile.menu.reportBug"
@@ -338,7 +360,7 @@
           </button>
         </li>
         <li class="base-neutral px-0 mx-0"></li>
-        <li class="hover:text-primary">
+        <li>
           <button type="button" (click)="signOut()">
             <pc-icon name="arrow-left-start-on-rectangle"></pc-icon>
             <ng-container i18n="Navbar|User sign out menu item@@navbar.profile.menu.signOut">Sign out</ng-container>

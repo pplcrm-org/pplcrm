@@ -26,7 +26,7 @@ interface MyTask {
   host: { class: 'block' },
   imports: [EmptyState, Icon, RouterLink],
   template: `
-    <section class="pc-panel p-5" aria-labelledby="your-tasks-title">
+    <section aria-labelledby="your-tasks-title">
       <div class="mb-3 flex items-baseline justify-between gap-3">
         <h2 id="your-tasks-title" class="text-sm font-semibold text-base-content">
           Your tasks
@@ -34,10 +34,7 @@ interface MyTask {
             <span class="ml-1 text-xs font-medium tabular-nums text-base-content/65">{{ count }} open</span>
           }
         </h2>
-        <a
-          routerLink="/tasks"
-          [queryParams]="{ tab: 'mine' }"
-          class="text-xs font-medium text-primary underline underline-offset-2"
+        <a routerLink="/tasks" [queryParams]="{ tab: 'mine' }" class="text-xs font-medium text-primary hover:underline"
           >See all your tasks</a
         >
       </div>
@@ -53,14 +50,13 @@ interface MyTask {
             <li class="border-b border-line last:border-0">
               <a
                 [routerLink]="['/tasks', task.id]"
-                class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 text-xs transition-colors hover:bg-base-200"
+                class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 text-xs hover:bg-base-200"
               >
-                <pc-icon name="document-check" [size]="4" class="shrink-0 text-primary"></pc-icon>
+                <pc-icon name="document-check" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
                 <span class="min-w-0 flex-1 truncate font-medium text-base-content">{{ task.name }}</span>
                 @if (dueText(task); as due) {
                   <span
                     class="shrink-0"
-                    [class.font-semibold]="task.overdue"
                     [class.text-error]="task.overdue"
                     [class.text-base-content/65]="!task.overdue"
                     >{{ due }}</span

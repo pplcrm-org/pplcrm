@@ -45,7 +45,7 @@ import { EmptyState } from '../empty-state/empty-state';
     '(document:keydown)': 'handleKeydown($event)',
   },
   template: `
-    <div class="flex min-h-full flex-col bg-base-200/50 p-6">
+    <div class="flex min-h-full flex-col p-4 sm:p-6">
       <div class="flex w-full max-w-7xl flex-col gap-6">
         <!-- Header -->
         <pc-detail-header
@@ -99,7 +99,7 @@ import { EmptyState } from '../empty-state/empty-state';
             </div>
           </div>
         } @else if (error()) {
-          <div class="alert alert-error shadow-md border-error/20 flex items-center gap-3">
+          <div class="alert alert-error border-error/20 flex items-center gap-3">
             <pc-icon name="exclamation-triangle" [size]="6"></pc-icon>
             <span>{{ error() }}</span>
           </div>
@@ -115,7 +115,7 @@ import { EmptyState } from '../empty-state/empty-state';
         } @else {
           <!-- Main Content Slot. Dimmed while a refetch is in flight so the record on
                screen is visibly stale rather than silently so. -->
-          <div class="flex flex-col gap-6 transition-opacity duration-200" [class.opacity-60]="busy()">
+          <div class="flex flex-col gap-6 transition-opacity" [class.opacity-60]="busy()">
             <ng-content></ng-content>
           </div>
         }

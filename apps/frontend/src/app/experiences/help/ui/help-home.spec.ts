@@ -28,7 +28,7 @@ describe('HelpHomePage', () => {
 
   it('renders a card for every category with its articles', () => {
     const fixture = render();
-    const cards = fixture.nativeElement.querySelectorAll('section.card');
+    const cards = fixture.nativeElement.querySelectorAll('section');
     expect(cards.length).toBe(HELP_CATEGORIES.length);
     expect(fixture.nativeElement.textContent as string).toContain('Getting started');
   });
@@ -49,6 +49,6 @@ describe('HelpHomePage', () => {
     const clear = fixture.nativeElement.querySelector('.btn-primary') as HTMLButtonElement;
     clear.click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('section.card').length).toBe(HELP_CATEGORIES.length);
+    expect(fixture.nativeElement.querySelectorAll('section').length).toBe(HELP_CATEGORIES.length);
   });
 });

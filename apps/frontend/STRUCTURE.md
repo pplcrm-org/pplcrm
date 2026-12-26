@@ -74,6 +74,7 @@ apps/
                 record-activities.ts
               activity-feed.html
               activity-feed.ts
+            activity-sentence.ts
             connection-text.ts
             event-time-fields.ts
           campaigns/
@@ -378,6 +379,7 @@ apps/
               persons-grid.html
               persons-grid.ts
               section-load-failed.ts
+              support-level-tone.ts
           profile/
             profile-page.html
             profile-page.ts

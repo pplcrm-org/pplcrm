@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { DonationsSettingsState } from '../donations-settings.state';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 /**
  * The "Residency Restrictions" card of the donations settings page: the switch that turns the
@@ -133,7 +134,7 @@ export class DonationsResidencyCardComponent {
       this.residencyContext.update((ctx) => (ctx ? { ...ctx, residencyAcknowledged: true } : ctx));
       this.alerts.showSuccess('Residency settings confirmed. Donations are no longer paused.');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to confirm residency settings');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to confirm residency settings'));
     } finally {
       this.isConfirmingResidency.set(false);
     }

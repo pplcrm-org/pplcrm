@@ -1,45 +1,31 @@
 import { Component, input } from '@angular/core';
-import { Icon } from '@icons/icon';
-import { PcIconNameType } from '@icons/icons.index';
 
+/** A titled part of a form, separated from the next one by a line and not by a box. */
 @Component({
   selector: 'pc-card',
-  imports: [Icon],
-  host: { class: 'block' },
+  host: { class: 'block border-b border-line pb-6 last:border-b-0 last:pb-0' },
   template: `
-    <div class="card pc-panel overflow-hidden w-full">
-      <div class="card-body p-6 space-y-4">
-        @if (title() || icon() || subtitle()) {
-          <div class="flex items-start justify-between gap-4 pb-2">
-            <div class="flex items-start gap-2.5">
-              @if (icon()) {
-                <pc-icon [name]="icon()!" class="text-primary mt-0.5" [size]="5"></pc-icon>
-              }
-              <div>
-                @if (title()) {
-                  <h3 class="font-bold text-base text-base-content leading-tight">{{ title() }}</h3>
-                }
-                @if (subtitle()) {
-                  <p class="text-xs text-base-content/60 mt-0.5 leading-normal">{{ subtitle() }}</p>
-                }
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <ng-content select="[pc-card-actions]"></ng-content>
-            </div>
-          </div>
-          <div class="border-b border-base-200 -mt-2"></div>
-        }
-
-        <div class="space-y-4">
-          <ng-content></ng-content>
+    @if (title() || subtitle()) {
+      <div class="mb-3 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          @if (title()) {
+            <h2 class="text-sm font-semibold text-base-content">{{ title() }}</h2>
+          }
+          @if (subtitle()) {
+            <p class="mt-0.5 text-xs text-base-content/70">{{ subtitle() }}</p>
+          }
+        </div>
+        <div class="flex items-center gap-2">
+          <ng-content select="[pc-card-actions]"></ng-content>
         </div>
       </div>
+    }
+    <div class="space-y-4">
+      <ng-content></ng-content>
     </div>
   `,
 })
 export class Card {
   public title = input<string>();
   public subtitle = input<string>();
-  public icon = input<PcIconNameType>();
 }

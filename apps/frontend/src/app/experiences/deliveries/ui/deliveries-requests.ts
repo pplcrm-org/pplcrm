@@ -31,6 +31,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 
 type Tab = 'open' | 'new' | 'approved' | 'delivered' | 'declined';
 
@@ -201,7 +202,7 @@ export class DeliveriesRequests implements OnInit {
       this.selected.update((now) => new Set([...now].filter((id) => !ids.includes(id))));
       await this.reload();
     } catch (err) {
-      this.alerts.showError(err instanceof Error ? err.message : 'Could not update the requests');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not update the requests'));
     } finally {
       end();
     }
@@ -226,7 +227,7 @@ export class DeliveriesRequests implements OnInit {
     } catch (err) {
       if (!isCurrent()) return;
       this.loadFailed.set(!this.loaded());
-      this.alerts.showError(err instanceof Error ? err.message : 'Could not load requests');
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load requests'));
     } finally {
       end();
     }

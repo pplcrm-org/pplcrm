@@ -1,24 +1,26 @@
-<pc-card [title]="label()" [subtitle]="subtitle()">
-  <div class="space-y-3">
-    <div class="flex gap-2">
-      <input
-        [attr.aria-label]="label()"
-        type="text"
-        [value]="url()"
-        readonly
-        class="input input-bordered input-sm flex-1 font-mono text-xs"
-      />
-      <a
-        [href]="url()"
-        target="_blank"
-        class="btn btn-sm btn-outline btn-primary px-3 flex items-center justify-center"
-        title="Open public page"
-      >
-        <pc-icon name="arrow-top-right-on-square"></pc-icon>
-      </a>
-      <button type="button" class="btn btn-sm btn-outline btn-primary px-3" (click)="copyUrl()" title="Copy link">
-        <pc-icon name="document-duplicate"></pc-icon>
-      </button>
-    </div>
+<pc-section [title]="label()">
+  <p class="mb-2 text-xs text-base-content/70">{{ subtitle() }}</p>
+  <div class="flex gap-2">
+    <input [attr.aria-label]="label()" type="text" [value]="url()" readonly class="input input-sm min-w-0 flex-1" />
+    <button
+      type="button"
+      class="btn btn-sm btn-square btn-outline btn-primary tooltip"
+      data-tip="Copy link"
+      aria-label="Copy link"
+      (click)="copyUrl()"
+    >
+      <pc-icon name="document-duplicate" [size]="4"></pc-icon>
+    </button>
+    <a
+      [href]="url()"
+      target="_blank"
+      rel="noopener"
+      class="btn btn-sm btn-square btn-outline btn-primary tooltip tooltip-left"
+      data-tip="Open the public page"
+      aria-label="Open the public page"
+    >
+      <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
+    </a>
   </div>
-</pc-card>
+  <ng-content></ng-content>
+</pc-section>

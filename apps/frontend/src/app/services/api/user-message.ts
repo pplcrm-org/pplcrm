@@ -143,7 +143,9 @@ function findServerErrorField(error: unknown, field: 'code' | 'reason' | 'reques
  * Returns a message that is safe to show to the user.
  *
  * Server errors (tRPC / JSend) are already sanitized by the backend, so their
- * message is shown as-is. A plain `new Error('…')` is app-authored copy and
+ * message is shown as-is. The exception is a fault the server did not expect: its
+ * text is the same general sentence for every request, so the caller's fallback,
+ * which says what failed, is shown with the support reference. A plain `new Error('…')` is app-authored copy and
  * passes through too. Anything else (TypeError, DOMException, third-party
  * errors) would leak internals into the UI, so the caller's fallback is shown
  * instead — the full error still goes to the console via the usual handlers.
@@ -155,6 +157,9 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
     return findNoReplyMessage(error, 0) ?? noReplyMessage(false);
   }
   if (error instanceof ApiError || error instanceof TRPCClientError) {
+    if (fallback && getServerErrorCode(error) === UNEXPECTED_SERVER_ERROR_CODE) {
+      return withSupportReference(fallback, error);
+    }
     return error.message || fallback;
   }
   if (error instanceof JSendServerError) {

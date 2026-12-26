@@ -14,7 +14,7 @@
     (click)="$event.stopPropagation()"
   >
     <!-- Query input -->
-    <div class="flex items-center gap-3 border-b border-base-200 px-4 py-3">
+    <div class="flex items-center gap-3 border-b border-line px-4 py-3">
       <pc-icon name="magnifying-glass" [size]="5" class="text-base-content/50"></pc-icon>
       <input
         aria-label="Search"
@@ -68,7 +68,7 @@
     </ul>
 
     <!-- Footer hint -->
-    <div class="flex items-center justify-between border-t border-base-200 px-4 py-2 text-xs text-base-content/50">
+    <div class="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-base-content/50">
       <span i18n="@@palette.footer.enter">Enter opens the highlighted result</span>
       <span class="flex items-center gap-1">
         <kbd class="kbd kbd-xs">{{ modKey }}</kbd><kbd class="kbd kbd-xs">{{ shiftKey }}</kbd

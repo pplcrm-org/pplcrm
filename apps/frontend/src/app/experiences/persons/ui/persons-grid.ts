@@ -39,7 +39,9 @@ import { seatStatusShortLabelFor } from '../../households/services/household-are
 import { injectListMemberActions } from '../../lists/services/list-member-actions';
 import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { DATA_TYPE, PersonsService } from '../services/persons-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { supportDotClass } from './support-level-tone';
 
 @Component({
   selector: 'pc-persons-grid',
@@ -106,6 +108,7 @@ export class PersonsGrid implements OnInit {
       headerName: 'Name',
       editable: false,
       doorColumn: true,
+      initials: true,
       noHide: true,
       width: 220,
       minWidth: 160,
@@ -157,7 +160,8 @@ export class PersonsGrid implements OnInit {
       field: 'support_level',
       headerName: 'Support level',
       editable: false,
-      width: 130,
+      dot: supportDotClass,
+      width: 150,
       valueFormatter: (params: CellParams) =>
         SUPPORT_LEVEL_LABELS[params.value as keyof typeof SUPPORT_LEVEL_LABELS] ?? '',
     },
@@ -554,15 +558,7 @@ export class PersonsGrid implements OnInit {
       // have deleted some. Say so: without it, "Cancel" below would read as "nobody was deleted".
       const deleted = deletedBeforeFailure(err);
       // Check if it's the captain error message
-      const errMsg =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : '';
+      const errMsg = getUserErrorMessage(err, this.config.messages.deleteFailed);
       if (errMsg.includes('team captains')) {
         // Ask the user if they want to proceed despite being a team captain
         const forceOk = await this.dialogs.confirm({
@@ -577,24 +573,14 @@ export class PersonsGrid implements OnInit {
             await this.personsService.deleteMany(ids.slice(deleted), true, true);
             this.alertSvc.showSuccess(deleteSuccessMessageFor(this.config.messages, ids.length));
           } catch (forceErr) {
-            const forceErrMsg =
-              forceErr instanceof Error && forceErr.message
-                ? forceErr.message
-                : isRecord(forceErr) &&
-                    isRecord(forceErr['data']) &&
-                    typeof forceErr['data']['message'] === 'string' &&
-                    forceErr['data']['message']
-                  ? forceErr['data']['message']
-                  : 'Delete failed';
+            const forceErrMsg = getUserErrorMessage(forceErr, 'Delete failed');
             this.alertSvc.showError(
               partialDeletePrefix(deleted + deletedBeforeFailure(forceErr), ids.length) + forceErrMsg,
             );
           }
         }
       } else {
-        this.alertSvc.showError(
-          partialDeletePrefix(deleted, ids.length) + (errMsg || this.config.messages.deleteFailed),
-        );
+        this.alertSvc.showError(partialDeletePrefix(deleted, ids.length) + errMsg);
       }
     } finally {
       end();
@@ -612,8 +598,4 @@ function deletedBeforeFailure(err: unknown): number {
 /** Opening sentence for a failure that came after some people were deleted; empty when none were. */
 function partialDeletePrefix(deleted: number, selected: number): string {
   return deleted > 0 ? `${deleted} of the ${selected} selected people were already deleted. ` : '';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

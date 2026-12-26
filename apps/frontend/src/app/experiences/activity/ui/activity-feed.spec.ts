@@ -277,7 +277,6 @@ describe('ActivityFeed', () => {
   it('credits a public form submission to a visitor, not to the person who made the form', () => {
     const row = activityRow('a3', 'submit', { metadata: { actor: 'anonymous_visitor' } });
     expect(component['actorName'](row)).toBe('A visitor');
-    expect(component['getUserInitials'](row)).toBe('V');
     expect(component['actorName'](activityRow('a4', 'create'))).toBe('Jane Doe');
   });
 

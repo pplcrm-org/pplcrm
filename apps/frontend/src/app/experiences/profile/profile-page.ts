@@ -24,11 +24,16 @@ import { changedValues } from '../../shared/changed-values';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
+import { getUserErrorMessage } from '../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { Section } from '@uxcommon/components/section/section';
 
 @Component({
   selector: 'pc-profile-page',
   imports: [
+    Section,
+    RecordColumns,
     LoadingBlock,
     CanWriteDirective,
     PcInput,
@@ -174,7 +179,7 @@ export class ProfilePage implements OnInit {
   protected readonly activityRows = computed(() => {
     const s = this.stats();
     if (!s) return [];
-    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
     const emails = s.emails_assigned;
     const emailRest =
       emails.total === 0
@@ -255,15 +260,7 @@ export class ProfilePage implements OnInit {
       this.form().reset();
       return true;
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to update profile';
+      const message = getUserErrorMessage(err, 'Unable to update profile');
       this.error.set(message);
       this.alerts.showError(message);
       return false;
@@ -280,15 +277,7 @@ export class ProfilePage implements OnInit {
       this.alerts.showSuccess('Email change canceled and reverted');
       await this.load();
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to cancel email change';
+      const message = getUserErrorMessage(err, 'Unable to cancel email change');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -412,7 +401,7 @@ export class ProfilePage implements OnInit {
       this.avatarUrl.set(this.userService.resolveAvatarUrl(data.avatar_url));
       this.alerts.showSuccess('Profile picture updated.');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to crop/upload avatar');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to crop/upload avatar'));
     } finally {
       this.uploadingAvatar.set(false);
     }
@@ -425,7 +414,7 @@ export class ProfilePage implements OnInit {
       this.avatarUrl.set(null);
       this.alerts.showSuccess('Profile picture removed');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to remove avatar');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove avatar'));
     } finally {
       this.uploadingAvatar.set(false);
     }
@@ -449,15 +438,7 @@ export class ProfilePage implements OnInit {
       this.setForm(user);
       this.form().reset();
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Failed to load profile';
+      const message = getUserErrorMessage(err, 'Failed to load profile');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -497,8 +478,4 @@ export class ProfilePage implements OnInit {
     // stayPut is implicit: save() never navigates, and the router is already mid-navigation.
     return this.unsavedChanges.confirmDiscardIfDirty('your profile', () => this.save());
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

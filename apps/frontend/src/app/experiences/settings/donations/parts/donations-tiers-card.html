@@ -1,8 +1,5 @@
-<div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
-  <h3 class="text-lg font-semibold flex items-center gap-2 border-b border-base-200 pb-3">
-    <pc-icon name="chart-pie" class="text-primary" [size]="5"></pc-icon>
-    Tax credit tiers
-  </h3>
+<div class="space-y-3">
+  <h3 class="text-sm font-semibold text-base-content">Tax credit tiers</h3>
   <p class="text-xs text-base-content/60">Define progressive tax credit brackets.</p>
 
   <!-- Table of existing tiers -->
@@ -35,7 +32,7 @@
 
   <!-- Progressive bracket summary -->
   @if (taxCreditTiers().length) {
-  <div class="mt-4 p-4 rounded-xl border border-base-200 bg-base-200/20 text-xs">
+  <div class="mt-4 p-4 rounded-xl border border-line bg-base-200/20 text-xs">
     <h4 class="font-bold text-base-content/85 flex items-center gap-1.5 mb-2">
       <pc-icon name="information-circle" class="text-primary" [size]="4"></pc-icon>
       Tax Credit Bracket Summary (Plain Language)

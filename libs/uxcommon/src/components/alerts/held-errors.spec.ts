@@ -130,4 +130,16 @@ describe('one failed request gives one message', () => {
     alerts.showError('Failed to delete file');
     expect(shown()).toEqual(['Failed to delete file. Reference: 3F2A9C1B7D4E']);
   });
+
+  it('knows a failure by its support reference when the page reports it later or among others', () => {
+    fail('Something went wrong. Reference: 3F2A9C1B7D4E');
+    fail('Something went wrong. Reference: 77AA88BB99CC');
+    nextTask();
+    alerts.showError('Could not load tags. Reference: 77AA88BB99CC');
+    alerts.showError('Could not load lists. Reference: 3F2A9C1B7D4E');
+    expect(shown()).toEqual([
+      'Could not load tags. Reference: 77AA88BB99CC',
+      'Could not load lists. Reference: 3F2A9C1B7D4E',
+    ]);
+  });
 });

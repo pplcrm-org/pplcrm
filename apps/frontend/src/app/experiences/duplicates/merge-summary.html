@@ -1,16 +1,10 @@
-<div class="p-6 max-w-7xl mx-auto">
-  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-    <div>
-      <h1 class="text-xl font-bold text-base-content flex items-center gap-2">
-        <pc-icon [name]="icon()" class="text-primary" [size]="5"></pc-icon>
-        Duplicate {{ title() | lowercase }}
-      </h1>
-      <p class="text-sm text-base-content/60 mt-1">{{ description() }}</p>
-      @if (!isLoading() && !loadFailed() && !isEmpty() && sweepSentence()) {
-      <p class="text-sm text-base-content/50 mt-1 tabular-nums">{{ sweepSentence() }}</p>
-      }
-    </div>
-  </div>
+<div class="pc-page">
+  <pc-grid-header
+    [title]="'Duplicate ' + (title() | lowercase)"
+    [description]="description()"
+    helpArticle="duplicates"
+    [totalSentence]="!isLoading() && !loadFailed() && !isEmpty() ? sweepSentence() : null"
+  />
 
   @if (isLoading()) {
   <pc-loading-block shape="rows" label="Looking for duplicates" [count]="6" [gated]="true" />
@@ -24,29 +18,22 @@
     <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="retry.emit()">Try again</button>
   </pc-empty-state>
   } @if (!isLoading() && !loadFailed() && isEmpty()) {
-  <div class="card pc-panel max-w-xl mx-auto mt-10">
-    <div class="card-body items-center text-center py-16">
-      <div class="w-20 h-20 rounded-full bg-success/15 flex items-center justify-center mb-4">
-        <pc-icon name="check-circle" class="text-success" [size]="10"></pc-icon>
-      </div>
-      <h2 class="card-title text-xl font-bold text-success">No duplicates waiting</h2>
-      <p class="text-base-content/60 mt-2 max-w-sm">
-        The sweep runs nightly at 3:00 AM. Imports catch most duplicates on the way in. This queue is for what slips
-        through.
-      </p>
-      <div class="card-actions mt-6">
-        <a [routerLink]="['/', entityRoute()]" class="btn btn-primary">Go to {{ title() }}</a>
-      </div>
-    </div>
-  </div>
+  <pc-empty-state
+    class="mx-auto mt-10 block max-w-xl"
+    icon="check-circle"
+    title="No duplicates waiting"
+    hint="The sweep runs nightly at 3:00 AM. Imports catch most duplicates on the way in. This queue is for what slips through."
+  >
+    <a [routerLink]="['/', entityRoute()]" class="btn btn-outline btn-primary btn-sm mt-1">Go to {{ title() }}</a>
+  </pc-empty-state>
   } @if (!isLoading() && !loadFailed() && !isEmpty()) {
   <div class="grid gap-6">
     <ng-content></ng-content>
   </div>
 
   @if (totalPages() > 1) {
-  <div class="flex flex-col sm:flex-row items-center justify-between mt-8 pc-panel p-4 gap-4">
-    <div class="text-sm text-base-content/60">
+  <div class="flex flex-col sm:flex-row items-center justify-between mt-4 gap-4">
+    <div class="text-xs text-base-content/60">
       Page <span class="font-semibold text-base-content">{{ currentPage() }}</span> of
       <span class="font-semibold text-base-content">{{ totalPages() }}</span>
       ({{ totalGroups() }} duplicate groups total)

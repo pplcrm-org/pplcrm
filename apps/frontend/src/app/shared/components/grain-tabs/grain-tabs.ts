@@ -22,7 +22,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 @Component({
   selector: 'pc-grain-tabs',
   imports: [TabBar],
-  host: { class: '-mt-1 mb-2 block' },
+  host: { class: 'block' },
   template: ` <pc-tab-bar [tabs]="tabs()" variant="underline" label="People, households and companies" /> `,
 })
 export class GrainTabs {

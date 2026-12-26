@@ -79,8 +79,10 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
 type TurfStatus = TurfListItem['status'];
 type Tab = 'turfs' | 'requests' | 'live' | 'report';
@@ -168,6 +170,7 @@ const RANGES: { key: ReportRange; label: string }[] = [
 @Component({
   selector: 'pc-canvassing-page',
   imports: [
+    StatCard,
     LoadingBlock,
     ProgressBar,
     CanWriteDirective,
@@ -450,7 +453,7 @@ export class CanvassingPage implements OnInit {
       this.loaded.set(true);
     } catch (err) {
       this.loadFailed.set(true);
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load canvassing.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load canvassing.'));
     } finally {
       end();
     }
@@ -478,7 +481,7 @@ export class CanvassingPage implements OnInit {
       this.frameCoverageMap();
     } catch (err) {
       if (seq !== this.coverageSeq) return;
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load field report.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to load field report.'));
     } finally {
       end();
     }
@@ -593,7 +596,7 @@ export class CanvassingPage implements OnInit {
       this.applyCoverage(coverage);
     } catch (err) {
       if (seq === this.coverageSeq) {
-        this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load coverage.');
+        this.alerts.showError(getUserErrorMessage(err, 'Failed to load coverage.'));
       }
     } finally {
       if (seq === this.coverageSeq) this.coverageRefreshing.set(false);
@@ -738,7 +741,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(universeName, res));
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to refresh turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to refresh turf.'));
     } finally {
       end();
     }
@@ -758,7 +761,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess(renameResultMessage(t.name, intent.name));
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to rename turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename turf.'));
     } finally {
       end();
     }
@@ -777,7 +780,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess('Turf retired.');
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to retire turf.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to retire turf.'));
     } finally {
       end();
     }
@@ -793,7 +796,7 @@ export class CanvassingPage implements OnInit {
       saveCsvText(filename, content);
       this.alerts.showSuccess('Report exported: doors, conversations and responses by team and by day (CSV).');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to export report.');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to export report.'));
     }
   }
 

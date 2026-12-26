@@ -1,7 +1,7 @@
 <div class="space-y-6">
   <!-- Add domain card -->
-  <div class="card border border-base-200 bg-base-50/50 p-6 rounded-xl">
-    <h3 class="text-lg font-semibold border-b border-base-200 pb-3 mb-4">Add a sending domain</h3>
+  <div class="border-b border-line pb-6">
+    <h3 class="mb-3 text-sm font-semibold text-base-content">Add a sending domain</h3>
     <form (submit)="addDomain(); $event.preventDefault();" class="flex flex-col sm:flex-row gap-3">
       <div class="flex-1">
         <label for="new-domain-input" class="sr-only">Domain name</label>
@@ -37,7 +37,7 @@
       Already using {{ defaultLinkSubdomain }}.yourdomain for something else?
     </button>
     } @else {
-    <div class="mt-3 space-y-1.5 rounded-lg border border-base-200 p-3">
+    <div class="mt-3 space-y-1.5 rounded-lg border border-line p-3">
       <label for="link-subdomain-input" class="block text-xs font-semibold text-base-content">Link subdomain</label>
       <p class="text-xs text-base-content/60">
         Links inside your emails are rewritten to this host so clicks stay on your domain. It has to be a name you
@@ -61,7 +61,7 @@
 
   <!-- Domains list -->
   <div class="space-y-4">
-    <h3 class="text-lg font-semibold border-b border-base-200 pb-2">Your domains</h3>
+    <h3 class="text-sm font-semibold text-base-content">Your domains</h3>
 
     @if (loadFailed()) {
     <div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
@@ -77,9 +77,9 @@
     } @else {
     <div class="space-y-3">
       @for (item of domainsList(); track item.domain) {
-      <div class="pc-panel overflow-hidden transition-all duration-200">
+      <div class="pc-panel overflow-hidden transition-all">
         <!-- Domain row -->
-        <div class="flex items-center justify-between p-4 flex-wrap gap-3 bg-base-50/30 border-b border-base-200/50">
+        <div class="flex items-center justify-between p-4 flex-wrap gap-3 bg-base-50/30 border-b border-line">
           <div class="flex items-center gap-3">
             <pc-icon name="globe-americas" class="text-base-content/60" [size]="5"></pc-icon>
             <span class="font-semibold text-base-content/95">{{ item.domain }}</span>
@@ -141,7 +141,7 @@
             </div>
 
             @for (rec of requiredRecords(item); track rec.title) {
-            <div class="border border-base-200/80 rounded-lg p-3 bg-base-50/20 space-y-2">
+            <div class="border border-line rounded-lg p-3 bg-base-50/20 space-y-2">
               <div class="flex items-start justify-between gap-3">
                 <div class="space-y-0.5">
                   <div class="text-xs font-semibold text-base-content/90">{{ rec.title }}</div>
@@ -187,7 +187,7 @@
               <!-- Guide, don't dead-end: a taken `email.<domain>` used to be unrecoverable, because
                    link branding is required for verified status and the label was hardcoded. -->
               @if (rec.title === 'Branded links' && !rec.found) { @if (editingLinkFor() === item.domain) {
-              <div class="flex flex-wrap items-center gap-1.5 border-t border-base-200/70 pt-2">
+              <div class="flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
                 <input
                   type="text"
                   aria-label="Link subdomain"
@@ -219,7 +219,7 @@
               } @else {
               <button
                 type="button"
-                class="link border-t border-base-200/70 pt-2 text-left text-xs text-base-content/60"
+                class="link border-t border-line pt-2 text-left text-xs text-base-content/60"
                 (click)="startEditingLink(item)"
               >
                 {{ linkSubdomainOf(item) }}.{{ item.domain }} already taken? Use a different name.
@@ -233,7 +233,7 @@
           <div class="space-y-3">
             <span class="pc-eyebrow">Recommended</span>
             @let dmarc = dmarcRecord(item);
-            <div class="border border-base-200/80 rounded-lg p-3 bg-base-50/20 space-y-2">
+            <div class="border border-line rounded-lg p-3 bg-base-50/20 space-y-2">
               <div class="flex items-start justify-between gap-3">
                 <div class="space-y-0.5">
                   <div class="text-xs font-semibold text-base-content/90">{{ dmarc.title }}</div>

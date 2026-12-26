@@ -9,6 +9,7 @@ import { ConfirmDialogService } from '../../../../services/shared-dialog.service
 import { openPendingWindow } from '../../../../shared/pending-window';
 import type { ProcessingNotice } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 /**
  * The Stripe card of the donations settings page: the connection badge, where donations are
@@ -73,7 +74,7 @@ export class DonationsStripeCardComponent {
       const { url } = await this.donationsSvc.startStripeOnboarding(this.stripeCountry());
       window.location.href = url;
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to start Stripe onboarding');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to start Stripe onboarding'));
       this.isConnectingStripe.set(false);
     }
   }
@@ -87,7 +88,7 @@ export class DonationsStripeCardComponent {
       tab.go(url);
     } catch (err) {
       tab.close();
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to open the Stripe dashboard');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to open the Stripe dashboard'));
     } finally {
       this.isOpeningStripeDashboard.set(false);
     }
@@ -116,7 +117,7 @@ export class DonationsStripeCardComponent {
       await this.state.loadStripeStatus();
       this.alerts.showSuccess('Stripe connection removed');
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to remove Stripe connection');
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove Stripe connection'));
     }
   }
 }

@@ -215,7 +215,7 @@ describe('TurfDetailPage', () => {
     it('says where its doors came from and offers the refresh', async () => {
       svc.getTurfDetail.mockResolvedValue(detail({ ...everyone, doors: [], door_count: 0 }));
       await open();
-      expect(text()).toContain('Everyone — the whole workspace');
+      expect(text()).toContain('Everyone, the whole workspace');
       expect(text().toLowerCase()).not.toContain('built by hand');
       expect(refreshButton()?.textContent?.trim()).toBe('Refresh doors from Everyone');
       expect(refreshButton()?.disabled).toBe(false);
