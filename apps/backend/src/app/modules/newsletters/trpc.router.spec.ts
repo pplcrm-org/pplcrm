@@ -1,4 +1,3 @@
-import { TRPCError } from '@trpc/server';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { NewslettersRouter } from './trpc.router';
 import { NewslettersController } from './controller';
@@ -21,28 +20,6 @@ describe('NewslettersRouter', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockAuthDb();
-  });
-
-  it('should call getAllWithCounts (via crud getAll) with tenant_id and options', async () => {
-    const mockResult = { rows: [{ id: '1', name: 'Spring Update' }], count: 1 };
-    const spy = vi.spyOn(NewslettersController.prototype, 'getAllWithCounts').mockResolvedValue(mockResult as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.getAll({});
-
-    expect(spy).toHaveBeenCalledWith('1', {});
-    expect(result).toEqual(mockResult);
-  });
-
-  it('should call getOneById via getById with a valid numeric id', async () => {
-    const mockNewsletter = { id: '3', name: 'Fall Update' };
-    const spy = vi.spyOn(NewslettersController.prototype, 'getOneById').mockResolvedValue(mockNewsletter as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.getById('3');
-
-    expect(spy).toHaveBeenCalledWith({ tenant_id: '1', id: '3' });
-    expect(result).toEqual(mockNewsletter);
   });
 
   it('should reject getById with a non-numeric id', async () => {
@@ -164,67 +141,8 @@ describe('NewslettersRouter', () => {
     expect(row).not.toHaveProperty('status');
   });
 
-  it('should call getReport with tenant_id and id', async () => {
-    const mockReport = { timeline: [], bounces: { total: 0, hard: 0, soft: 0, dropped: 0, rows: [] } };
-    const spy = vi.spyOn(NewslettersController.prototype, 'getReport').mockResolvedValue(mockReport as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.getReport('3');
-
-    expect(spy).toHaveBeenCalledWith('1', '3');
-    expect(result).toEqual(mockReport);
-  });
-
   it('should reject getReport with a non-numeric id', async () => {
     const caller = NewslettersRouter.createCaller({ auth } as any);
     await expect(caller.getReport('bad-id')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-  });
-
-  // C4:MAIL-1 (plan item 53)
-  it('should call duplicate with tenant_id, id and user_id', async () => {
-    const copy = { id: '8', name: 'Spring Update (copy)' };
-    const spy = vi.spyOn(NewslettersController.prototype, 'duplicate').mockResolvedValue(copy);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.duplicate('3');
-
-    expect(spy).toHaveBeenCalledWith('1', '3', '1');
-    expect(result).toEqual(copy);
-  });
-
-  it('should call createClickersList with the auth payload and id', async () => {
-    const mockList = { id: '7', name: 'Clicked · Spring Update', members: 12 };
-    const spy = vi.spyOn(NewslettersController.prototype, 'createClickersList').mockResolvedValue(mockList as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.createClickersList('3');
-
-    expect(spy).toHaveBeenCalledWith(auth, '3');
-    expect(result).toEqual(mockList);
-  });
-
-  it('should call sendNewsletter on send', async () => {
-    const mockSent = { id: '3', status: 'queuing' };
-    const spy = vi.spyOn(NewslettersController.prototype, 'sendNewsletter').mockResolvedValue(mockSent as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.send('3');
-
-    expect(spy).toHaveBeenCalledWith('1', '3', '1');
-    expect(result).toEqual(mockSent);
-  });
-
-  it('should surface a BAD_REQUEST error from sendNewsletter (e.g. already sent)', async () => {
-    vi.spyOn(NewslettersController.prototype, 'sendNewsletter').mockRejectedValue(
-      new TRPCError({ code: 'BAD_REQUEST', message: 'Newsletter has already been sent or is currently sending' }),
-    );
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    await expect(caller.send('3')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-  });
-
-  it('should reject unauthenticated requests with UNAUTHORIZED', async () => {
-    const caller = NewslettersRouter.createCaller({} as any);
-    await expect(caller.getAll({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 });

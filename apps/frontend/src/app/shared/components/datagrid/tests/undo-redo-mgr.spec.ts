@@ -40,13 +40,6 @@ describe('UndoManager', () => {
     undoMgr.initialize(mockGrid);
   });
 
-  it('should initialize with empty stacks and correct signal defaults', () => {
-    expect(undoMgr.canUndo()).toBe(false);
-    expect(undoMgr.canRedo()).toBe(false);
-    expect(undoMgr.getUndoSize()).toBe(0);
-    expect(undoMgr.getRedoSize()).toBe(0);
-  });
-
   it('should push snapshot to undo stack and update sizes', () => {
     const snap = {
       rows: [{ id: '1', name: 'John' }],

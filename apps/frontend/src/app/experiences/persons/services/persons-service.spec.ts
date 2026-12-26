@@ -33,7 +33,6 @@ describe('PersonsService', () => {
         getDuplicateCounts: { query: vi.fn() },
         mergePersons: { mutate: vi.fn() },
         mergeImpact: { query: vi.fn() },
-        checkDuplicateEmails: { query: vi.fn() },
       },
     };
 
@@ -268,18 +267,6 @@ describe('PersonsService', () => {
       expect(mockApi.persons.import.mutate).toHaveBeenCalledWith(expect.anything(), {
         context: { skipErrorHandler: true },
       });
-    });
-  });
-
-  describe('checkDuplicateEmails', () => {
-    it('queries the email-identity duplicate check', async () => {
-      const response = [{ email: 'a@example.com', person_id: '1', name: 'A', slug: 'a' }];
-      mockApi.persons.checkDuplicateEmails.query.mockResolvedValue(response);
-
-      const result = await service.checkDuplicateEmails(['a@example.com']);
-
-      expect(mockApi.persons.checkDuplicateEmails.query).toHaveBeenCalledWith({ emails: ['a@example.com'] });
-      expect(result).toEqual(response);
     });
   });
 

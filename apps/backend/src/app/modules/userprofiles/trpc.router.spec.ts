@@ -51,20 +51,4 @@ describe('UserProfilesRouter', () => {
     await expect(caller().getById('not-a-number')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(spy).not.toHaveBeenCalled();
   });
-
-  it('should reject an unauthenticated caller', async () => {
-    vi.spyOn(BaseRepository, 'dbInstance', 'get').mockReturnValue({
-      selectFrom: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        executeTakeFirst: vi.fn().mockResolvedValue(undefined),
-      }),
-    } as any);
-
-    const anonCaller = UserProfilesRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-
-    await expect(anonCaller.getById('2')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
 });

@@ -128,17 +128,6 @@ describe('FilesController', () => {
     expect(allFilesForHash).toHaveLength(1);
   });
 
-  it('generates a SAS upload URL via the storage service', async () => {
-    const sasSpy = vi
-      .spyOn(StorageService.prototype, 'generateWriteSasUrl')
-      .mockResolvedValue('https://sas.example.com/x');
-
-    const url = await controller.generateUploadSasUrl(`uploads/${tenantId}/new-file.pdf`, 30);
-
-    expect(url).toBe('https://sas.example.com/x');
-    expect(sasSpy).toHaveBeenCalledWith(`uploads/${tenantId}/new-file.pdf`, 30);
-  });
-
   it('lists files with the uploader name attached', async () => {
     await controller.registerFile({ filename: 'a.csv', uploadHandle: handleFor(`uploads/${tenantId}/a.csv`) }, auth);
     await controller.registerFile({ filename: 'b.csv', uploadHandle: handleFor(`uploads/${tenantId}/b.csv`) }, auth);

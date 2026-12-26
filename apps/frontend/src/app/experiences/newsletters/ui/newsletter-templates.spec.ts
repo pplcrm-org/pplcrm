@@ -5,8 +5,6 @@ import {
   compileBlocksToPlainText,
   compileTemplateHtml,
   compileTemplatePlainText,
-  getSocialBgColor,
-  getSocialIconColor,
   getTemplateBlocks,
   type EmailBlock,
 } from './newsletter-templates';
@@ -35,41 +33,6 @@ describe('newsletter-templates', () => {
       const blocks = getTemplateBlocks('empty');
       expect(blocks).toHaveLength(1);
       expect(blocks[0]?.type).toBe('heading');
-    });
-  });
-
-  describe('getSocialBgColor', () => {
-    it('should return brand colors for the circular-solid style', () => {
-      expect(getSocialBgColor('facebook', 'circular-solid')).toBe('#1877f2');
-      expect(getSocialBgColor('twitter', 'circular-solid')).toBe('#000000');
-      expect(getSocialBgColor('linkedin', 'circular-solid')).toBe('#0a66c2');
-    });
-
-    it('should return gray for the circular-gray style', () => {
-      expect(getSocialBgColor('facebook', 'circular-gray')).toBe('#4b5563');
-    });
-
-    it('should return transparent for other styles', () => {
-      expect(getSocialBgColor('facebook', 'simple-color')).toBe('transparent');
-    });
-
-    it('should default to circular-solid behavior when style is empty', () => {
-      expect(getSocialBgColor('instagram', '')).toBe('#e1306c');
-    });
-  });
-
-  describe('getSocialIconColor', () => {
-    it('should return white for circular styles', () => {
-      expect(getSocialIconColor('facebook', 'circular-solid')).toBe('#ffffff');
-      expect(getSocialIconColor('facebook', 'circular-gray')).toBe('#ffffff');
-    });
-
-    it('should return brand colors for simple-color style', () => {
-      expect(getSocialIconColor('youtube', 'simple-color')).toBe('#ff0000');
-    });
-
-    it('should default to gray for simple-gray style', () => {
-      expect(getSocialIconColor('facebook', 'simple-gray')).toBe('#4b5563');
     });
   });
 

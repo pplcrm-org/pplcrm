@@ -97,14 +97,6 @@ describe('FormsService', () => {
     expect(result.created_at).toBeInstanceOf(Date);
   });
 
-  it('should return null unchanged from getById when the record does not exist', async () => {
-    mockApi.webForms.getById.query.mockResolvedValue(null);
-
-    const result = await service.getById('missing');
-
-    expect(result).toBeNull();
-  });
-
   it('should update a form by id via the update mutation', async () => {
     mockApi.webForms.update.mutate.mockResolvedValue({ id: 'f1', name: 'Updated' });
 

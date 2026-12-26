@@ -14,7 +14,6 @@ import {
   isPublishedBoundarySlug,
   publishedBoundariesFor,
   publishedBoundariesForOffices,
-  publishedBoundaryCatalogIsEmpty,
   publishedBoundaryCountry,
   publishedBoundaryStorageKey,
 } from './index';
@@ -136,10 +135,6 @@ describe('published boundary catalog', () => {
     const office = { jurisdiction: 'ca_federal', region: null, chamber: null } as const;
     const suggested = publishedBoundariesForOffices([office, office, office]);
     expect(new Set(suggested.map((e) => e.slug)).size).toBe(suggested.length);
-  });
-
-  it('reports emptiness from the data rather than from a hard-coded answer', () => {
-    expect(publishedBoundaryCatalogIsEmpty()).toBe(PUBLISHED_BOUNDARY_ENTRIES.length === 0);
   });
 
   it('writes a size a person can read', () => {

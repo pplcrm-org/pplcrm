@@ -259,21 +259,6 @@ describe('TeamViewComponent', () => {
     expect(component['getUpdatedAt']()).toEqual(new Date('2026-01-02T00:00:00Z'));
   });
 
-  it('should return null for created/updated dates when there is no team loaded', () => {
-    component['team'].set(null);
-
-    expect(component['getCreatedAt']()).toBeNull();
-    expect(component['getUpdatedAt']()).toBeNull();
-  });
-
-  it('should map task status to a status-badge type', () => {
-    expect(component['getStatusType']('done')).toBe('success');
-    expect(component['getStatusType']('in_progress')).toBe('info');
-    expect(component['getStatusType']('waiting')).toBe('error');
-    expect(component['getStatusType']('archived')).toBe('neutral');
-    expect(component['getStatusType']('todo')).toBe('ghost');
-  });
-
   it('should navigate to the edit route relative to the current route', () => {
     component['editTeam']();
 

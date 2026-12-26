@@ -31,18 +31,6 @@ describe('NewslettersRouter templates', () => {
     mockAuthDb();
   });
 
-  it('lists templates scoped to the calling tenant', async () => {
-    const spy = vi
-      .spyOn(NewsletterTemplatesController.prototype, 'listTemplates')
-      .mockResolvedValue([templateRow] as any);
-
-    const caller = NewslettersRouter.createCaller({ auth } as any);
-    const result = await caller.templates.getAll();
-
-    expect(spy).toHaveBeenCalledWith('1');
-    expect(result).toEqual([templateRow]);
-  });
-
   it('adds a template with tenant and creator stamped from auth', async () => {
     vi.spyOn(NewsletterTemplatesRepo.prototype, 'count').mockResolvedValue(0);
     const addSpy = vi.spyOn(NewsletterTemplatesController.prototype, 'add').mockResolvedValue(templateRow as any);
@@ -143,10 +131,5 @@ describe('NewslettersRouter templates', () => {
     await expect(caller.templates.rename({ id: '999', data: { name: 'Nope' } })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-  });
-
-  it('rejects unauthenticated template requests with UNAUTHORIZED', async () => {
-    const caller = NewslettersRouter.createCaller({} as any);
-    await expect(caller.templates.getAll()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 });

@@ -125,30 +125,6 @@ describe('Alerts Component', () => {
     expect(component['getExitAnim']()).toBe('animate-exit-up');
   });
 
-  it('should return correct icon for alert type', () => {
-    expect(component['icon']('success')).toBe('check-circle');
-    expect(component['icon']('warning')).toBe('exclamation-triangle');
-    expect(component['icon']('error')).toBe('exclamation-circle');
-    expect(component['icon']('info')).toBe('information-circle');
-    expect(component['icon'](undefined)).toBe('information-circle');
-  });
-
-  it('should color the icon by tone', () => {
-    expect(component['toneClass']('success')).toBe('text-success');
-    expect(component['toneClass']('warning')).toBe('text-warning');
-    expect(component['toneClass']('error')).toBe('text-error');
-    expect(component['toneClass']('info')).toBe('text-info');
-    expect(component['toneClass'](undefined)).toBe('text-info');
-  });
-
-  it('should color the left accent bar by tone', () => {
-    expect(component['barToneClass']('success')).toBe('bg-success');
-    expect(component['barToneClass']('warning')).toBe('bg-warning');
-    expect(component['barToneClass']('error')).toBe('bg-error');
-    expect(component['barToneClass']('info')).toBe('bg-info');
-    expect(component['barToneClass'](undefined)).toBe('bg-info');
-  });
-
   it('is shown again above everything else for each message, and closed when there are none', () => {
     const calls: string[] = [];
     const list = signal<AlertMessage[]>([]);

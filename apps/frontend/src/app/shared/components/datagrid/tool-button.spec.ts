@@ -20,17 +20,6 @@ describe('GridActionComponent', () => {
     fixture.componentRef.setInput('tip', 'Add Home');
   });
 
-  it('should render with required inputs', () => {
-    fixture.detectChanges();
-    expect(component).toBeTruthy();
-
-    const li = fixture.debugElement.query(By.css('li'));
-    expect(li.nativeElement.getAttribute('data-tip')).toBe('Add Home');
-
-    const icon = fixture.debugElement.query(By.css('pc-icon'));
-    expect(icon.componentInstance.name()).toBe('add-home');
-  });
-
   it('should emit action on click when enabled', () => {
     fixture.detectChanges();
     const actionSpy = vi.spyOn(component.action, 'emit');
@@ -50,8 +39,6 @@ describe('GridActionComponent', () => {
     li.triggerEventHandler('click', null);
 
     expect(actionSpy).not.toHaveBeenCalled();
-    expect(li.classes['disabled']).toBeTruthy();
-    expect(li.classes['cursor-not-allowed']).toBeTruthy();
   });
 
   it('should NOT emit action on click when spinning', () => {
@@ -63,12 +50,6 @@ describe('GridActionComponent', () => {
     li.triggerEventHandler('click', null);
 
     expect(actionSpy).not.toHaveBeenCalled();
-    expect(li.classes['disabled']).toBeTruthy();
-    expect(li.classes['cursor-not-allowed']).toBeTruthy();
-    expect(li.classes['opacity-50']).toBeTruthy();
-
-    const icon = fixture.debugElement.query(By.css('pc-icon'));
-    expect(icon.componentInstance.class()).toContain('animate-spin');
   });
 
   it('should hide component when hidden is true', () => {

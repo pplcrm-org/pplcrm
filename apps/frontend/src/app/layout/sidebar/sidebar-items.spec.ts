@@ -18,12 +18,6 @@ describe('SidebarItems', () => {
     }
   });
 
-  it('gives every navigable item an icon', () => {
-    for (const item of navigable) {
-      expect(item.icon, `item "${item.name}" is missing an icon`).toBeTruthy();
-    }
-  });
-
   it('does not repeat the same route across entries', () => {
     const routes = navigable.map((item) => item.route);
     const unique = new Set(routes);

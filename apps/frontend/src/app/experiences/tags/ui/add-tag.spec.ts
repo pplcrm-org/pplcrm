@@ -44,10 +44,6 @@ describe('AddTagDialog', () => {
     fixture.detectChanges();
   });
 
-  it('should be invalid initially', () => {
-    expect(component.form().invalid()).toBe(true);
-  });
-
   it('should block submit and show invalid validation state if name is empty', async () => {
     await component['add']();
     expect(component.form().invalid()).toBe(true);

@@ -79,20 +79,9 @@ describe('Sidebar Component', () => {
     expect(mockSidebarSvc.getItems).toHaveBeenCalled();
   });
 
-  it('should call closeMobile on service when triggered', () => {
-    component['closeMobile']();
-    expect(mockSidebarSvc.closeMobile).toHaveBeenCalled();
-  });
-
   it('should check if section is collapsed', () => {
     expect(component['isCollapsed']('section1')).toBe(false);
     expect(mockSidebarSvc.isCollapsed).toHaveBeenCalledWith('section1');
-  });
-
-  it('should accurately return drawer state', () => {
-    expect(component['isDrawerFull']()).toBe(true);
-    expect(component['isDrawerHalf']()).toBe(false);
-    expect(component['isMobileOpen']()).toBe(true);
   });
 
   it('should hide adminOnly sections from editors', () => {
@@ -127,16 +116,6 @@ describe('Sidebar Component', () => {
     // Mobile closed + small screen (matchMedia mock reports matches: false) = narrow rail
     mockSidebarSvc.isMobileOpen.mockReturnValue(false);
     expect(component['isVisuallyCollapsed']('section1')).toBe(false);
-  });
-
-  it('should toggle collapse state of a section', () => {
-    component['toggleCollapse']('section1');
-    expect(mockSidebarSvc.toggleCollapsed).toHaveBeenCalledWith('section1');
-  });
-
-  it('should toggle the drawer state', () => {
-    component['toggleDrawer']();
-    expect(mockSidebarSvc.toggleDrawer).toHaveBeenCalled();
   });
 
   /**

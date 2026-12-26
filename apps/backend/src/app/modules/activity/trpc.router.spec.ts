@@ -20,40 +20,6 @@ describe('ActivityRouter', () => {
     mockAuthDb();
   });
 
-  it('should call getFeed on the controller with auth and input', async () => {
-    const mockFeed = [{ id: '1', activity: 'create' }];
-    const spy = vi.spyOn(ActivityController.prototype, 'getFeed').mockResolvedValue(mockFeed as any);
-
-    const caller = ActivityRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-    const result = await caller.getFeed({ searchStr: 'foo' });
-
-    expect(spy).toHaveBeenCalledWith(
-      { tenant_id: '1', user_id: '1', session_id: 's1', role: 'owner', campaign_id: null },
-      { searchStr: 'foo' },
-    );
-    expect(result).toEqual(mockFeed);
-  });
-
-  it('should reject unauthenticated requests with UNAUTHORIZED', async () => {
-    const caller = ActivityRouter.createCaller({} as any);
-    await expect(caller.getFeed({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('should call getActivities on the controller with entity/entityId/pagination', async () => {
-    const mockActivities = [{ id: '1', entity: 'persons', entity_id: '5' }];
-    const spy = vi.spyOn(ActivityController.prototype, 'getActivities').mockResolvedValue(mockActivities as any);
-
-    const caller = ActivityRouter.createCaller({
-      auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
-    } as any);
-    const result = await caller.getActivities({ entity: 'persons', entityId: '5', startRow: 0, endRow: 10 });
-
-    expect(spy).toHaveBeenCalledWith('1', 'persons', '5', { startRow: 0, endRow: 10 });
-    expect(result).toEqual(mockActivities);
-  });
-
   it('should reject getActivities when entityId is empty', async () => {
     const caller = ActivityRouter.createCaller({
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,

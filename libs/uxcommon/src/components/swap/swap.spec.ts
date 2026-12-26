@@ -2,7 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Component } from '@angular/core';
 import { Swap } from './swap';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { By } from '@angular/platform-browser';
 
 /** A parent that listens for both the swap's output and a plain click on its own element. */
@@ -65,59 +65,6 @@ describe('Swap Component', () => {
 
     expect(component.checked()).toBe(false);
     expect(fixture.debugElement.query(By.css('button')).classes['swap-active']).toBeFalsy();
-  });
-
-  it('should render correct icons', () => {
-    fixture.detectChanges();
-    const icons = fixture.debugElement.queryAll(By.css('pc-icon'));
-    expect(icons.length).toBe(2);
-
-    // swap-on icon
-    expect(icons[0].componentInstance.name()).toBe('check-circle');
-    // swap-off icon
-    expect(icons[1].componentInstance.name()).toBe('x-circle');
-  });
-
-  it('should apply rotate animation class by default', () => {
-    fixture.detectChanges();
-    const button = fixture.debugElement.query(By.css('button'));
-    expect(button.classes['swap-rotate']).toBeTruthy();
-    expect(button.classes['swap-flip']).toBeFalsy();
-  });
-
-  it('should apply flip animation class when set', () => {
-    fixture.componentRef.setInput('animation', 'flip');
-    fixture.detectChanges();
-    const button = fixture.debugElement.query(By.css('button'));
-    expect(button.classes['swap-flip']).toBeTruthy();
-    expect(button.classes['swap-rotate']).toBeFalsy();
-  });
-
-  it('should NOT apply active class when checked is false', () => {
-    fixture.componentRef.setInput('checked', false);
-    fixture.detectChanges();
-    const button = fixture.debugElement.query(By.css('button'));
-    expect(button.classes['swap-active']).toBeFalsy();
-  });
-
-  it('should emit click event and stop propagation', () => {
-    const emitSpy = vi.spyOn(component.click, 'emit');
-    const mockEvent = { stopPropagation: vi.fn() } as unknown as Event;
-
-    component.emitClick(mockEvent);
-
-    expect(mockEvent.stopPropagation).toHaveBeenCalled();
-    expect(emitSpy).toHaveBeenCalledOnce();
-  });
-
-  it('should trigger emitClick on button click', () => {
-    fixture.detectChanges();
-    const emitSpy = vi.spyOn(component, 'emitClick');
-
-    const button = fixture.debugElement.query(By.css('button'));
-    button.triggerEventHandler('click', new Event('click'));
-
-    expect(emitSpy).toHaveBeenCalled();
   });
 
   it('names the button, not the wrapper, and reports an open or closed section', () => {

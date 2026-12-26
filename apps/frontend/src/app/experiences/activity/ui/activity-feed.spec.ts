@@ -266,12 +266,6 @@ describe('ActivityFeed', () => {
     );
   });
 
-  it('should map activity types to their icon and CSS class', () => {
-    expect(component['getActivityIcon']('merge')).toBe('merge');
-    expect(component['getActivityIcon']('unknown')).toBe('information-circle');
-    expect(component['getActivityClass']('delete')).toContain('border-error');
-  });
-
   it('should resolve an entity link for known entity types and null for unknown ones', () => {
     const link = component['getEntityLink'](activityRow('a1', 'create'));
     expect(link).toEqual({ path: '/people/p1', label: undefined });

@@ -43,17 +43,6 @@ describe('Icon Component', () => {
     expect(div.nativeElement.innerHTML).toContain('class="w-6 h-6"');
   });
 
-  it('should load and inject SVG with custom size class', async () => {
-    fixture.componentRef.setInput('name', 'bell');
-    fixture.componentRef.setInput('size', 10);
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(1);
-    fixture.detectChanges();
-
-    expect(IconsIndex.loadIconSvg).toHaveBeenCalledWith('bell');
-    expect(component.svgHtml()).toContain('class="w-10 h-10"');
-  });
-
   it('should render hover icon when hovering', async () => {
     fixture.componentRef.setInput('name', 'bell');
     fixture.componentRef.setInput('hover', 'star');

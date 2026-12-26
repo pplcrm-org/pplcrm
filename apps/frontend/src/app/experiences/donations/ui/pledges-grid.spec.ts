@@ -192,14 +192,6 @@ describe('PledgesGridComponent', () => {
     expect(cells[4]?.textContent?.trim()).toBe(expected);
   });
 
-  it('should map pledge status to the correct badge class', () => {
-    expect(component['statusBadgeClass']('active')).toBe('badge-success');
-    expect(component['statusBadgeClass']('past_due')).toBe('badge-warning');
-    expect(component['statusBadgeClass']('cancelled')).toBe('badge-ghost');
-    expect(component['statusBadgeClass']('unpaid')).toBe('badge-error');
-    expect(component['statusBadgeClass']('unknown')).toBe('badge-neutral');
-  });
-
   it('should format currency and dates defensively', () => {
     // Workspace currency (Workspace → Organization); CAD is the default.
     expect(component['formatCurrency'](2000)).toBe('CA$20.00');

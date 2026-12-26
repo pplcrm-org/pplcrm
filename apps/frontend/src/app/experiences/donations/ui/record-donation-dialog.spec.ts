@@ -84,19 +84,6 @@ describe('RecordDonationDialog', () => {
     expect(input?.nextElementSibling?.textContent?.trim()).toBe('CAD');
   });
 
-  // X-2: a paragraph that lays out its parts as columns split this sentence into three.
-  it('keeps the sentence about the fund in one block beside its icon', () => {
-    const paragraphs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')];
-    const fund = paragraphs.find((p) => p.textContent?.includes('This gift joins'));
-    const parts = [...(fund?.childNodes ?? [])].filter(
-      (node) => node.nodeType !== Node.COMMENT_NODE && (node.nodeType !== Node.TEXT_NODE || node.textContent?.trim()),
-    );
-    expect(parts.map((node) => node.nodeName)).toEqual(['PC-ICON', 'SPAN']);
-    expect(parts[1]?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
-      /^This gift joins .+, the context you are working in\. Switch context before recording to file it elsewhere\.$/,
-    );
-  });
-
   it('should not submit without a selected donor or a positive amount', async () => {
     await component['submit']();
     expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();

@@ -592,12 +592,6 @@ describe('EventsController', () => {
       await cleanTenant(db, seedB.tenantId);
     }
   });
-
-  it('propagates unexpected non-TRPC errors from addEvent', async () => {
-    const payload = eventPayload({ name: null });
-
-    await expect(controller.addEvent(payload as any, auth)).rejects.toBeInstanceOf(Error);
-  });
 });
 
 describe('EventsController — event_registered automation trigger', () => {

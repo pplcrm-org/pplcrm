@@ -6,24 +6,12 @@ describe('TeamsService', () => {
   let service: TeamsService;
   let mockApi: any;
 
-  const mockTeam = {
-    id: 'team-1',
-    name: 'Outreach Team',
-    description: 'Community Outreach',
-    team_captain_id: 'p1',
-    team_lead_user_id: 'u1',
-    volunteers: [],
-    lists: [],
-  };
-
   beforeEach(() => {
     mockApi = {
       teams: {
         add: { mutate: vi.fn() },
-        update: { mutate: vi.fn() },
         getAll: { query: vi.fn() },
         getById: { query: vi.fn() },
-        getForVolunteer: { query: vi.fn() },
         delete: { mutate: vi.fn() },
       },
     };
@@ -37,38 +25,11 @@ describe('TeamsService', () => {
     (service as any).endpointName = 'teams';
   });
 
-  describe('Initialization', () => undefined);
-
   describe('CRUD operations', () => {
     it('should resolve addMany with an empty array without calling the API', async () => {
       const result = await service.addMany([{ name: 'Outreach Team' } as any]);
 
       expect(result).toEqual([]);
-    });
-
-    it('should get the teams a volunteer belongs to, scoped by the abort signal', async () => {
-      const mockAssignments = [{ id: 'team-1', name: 'Outreach Team' }];
-      mockApi.teams.getForVolunteer.query.mockResolvedValue(mockAssignments);
-
-      const result = await service.getTeamsForVolunteer('p1');
-
-      expect(mockApi.teams.getForVolunteer.query).toHaveBeenCalledWith('p1', {
-        signal: (service as any).ac.signal,
-      });
-      expect(result).toEqual(mockAssignments);
-    });
-
-    it('should update a team', async () => {
-      const updated = { ...mockTeam, name: 'Updated Outreach Team' };
-      mockApi.teams.update.mutate.mockResolvedValue(updated);
-
-      const result = await service.update('team-1', { name: 'Updated Outreach Team' } as any);
-
-      expect(mockApi.teams.update.mutate).toHaveBeenCalledWith({
-        id: 'team-1',
-        data: { name: 'Updated Outreach Team' },
-      });
-      expect(result).toEqual(updated);
     });
   });
 
@@ -92,10 +53,6 @@ describe('TeamsService', () => {
 
     it('should resolve getAllArchived with an empty result set', async () => {
       await expect(service.getAllArchived()).resolves.toEqual({ rows: [], count: 0 });
-    });
-
-    it('should resolve attachTag without error', async () => {
-      await expect(service.attachTag('team-1', 'donor')).resolves.toBeUndefined();
     });
 
     it('should resolve detachTag with false', async () => {

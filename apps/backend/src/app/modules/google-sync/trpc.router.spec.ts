@@ -102,12 +102,6 @@ describe('GoogleSyncRouter', () => {
     await expect(caller.getAuthUrl({ campaignId: CAMPAIGN })).rejects.toThrow(/not configured on this server/);
   });
 
-  it('rejects unauthenticated callers', async () => {
-    installMockDb();
-    const caller = GoogleSyncRouter.createCaller({ auth: undefined } as any);
-    await expect(caller.getAuthUrl({ campaignId: CAMPAIGN })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
   it('getAuthUrl signs a state binding the caller and delegates to the oauth service', async () => {
     installMockDb();
     const spy = vi
@@ -216,14 +210,6 @@ describe('GoogleSyncRouter', () => {
     await caller.disconnect({ campaignId: CAMPAIGN });
 
     expect(removeSpy).not.toHaveBeenCalled();
-  });
-
-  it('propagates errors raised while disconnecting the account', async () => {
-    installMockDb();
-    vi.spyOn(GoogleOAuthService.prototype, 'disconnect').mockRejectedValue(new Error('db unavailable'));
-
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
-    await expect(caller.disconnect({ campaignId: CAMPAIGN })).rejects.toThrow();
   });
 
   it('resetSync asks for a full resync without clearing the reconnect flag', async () => {

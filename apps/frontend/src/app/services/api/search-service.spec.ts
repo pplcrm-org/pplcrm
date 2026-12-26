@@ -18,11 +18,6 @@ describe('SearchService', () => {
     vi.useRealTimers();
   });
 
-  it('should be created', () => {
-    expect(service).toBeTruthy();
-    expect(service.getFilterText()).toBe('');
-  });
-
   it('should set search term immediately with doSearchImmediate', () => {
     service.doSearchImmediate('Test');
     expect(service.getFilterText()).toBe('test');

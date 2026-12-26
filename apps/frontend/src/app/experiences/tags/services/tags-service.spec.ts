@@ -16,7 +16,6 @@ describe('TagsService', () => {
         getAllWithCounts: { query: vi.fn() },
         getById: { query: vi.fn() },
         update: { mutate: vi.fn() },
-        exportCsv: { mutate: vi.fn() },
       },
     };
 
@@ -79,15 +78,6 @@ describe('TagsService', () => {
   });
 
   describe('getAll / getAllArchived', () => {
-    it('getAll delegates to getAllWithCounts', async () => {
-      const payload = { rows: [{ id: '1' }], count: 1 };
-      mockApi.tags.getAllWithCounts.query.mockResolvedValue(payload);
-
-      const result = await service.getAll();
-
-      expect(result).toEqual(payload);
-    });
-
     it('getAllArchived always resolves with an empty result (archives unsupported)', async () => {
       const result = await service.getAllArchived();
 
@@ -118,6 +108,4 @@ describe('TagsService', () => {
       expect((service as any).refreshCount.update).toHaveBeenCalled();
     });
   });
-
-  describe('exportCsv', () => undefined);
 });

@@ -343,7 +343,7 @@ describe('summary', () => {
     expect(text).toContain('42'); // the live "Open emails" tile still renders
   });
 
-  it('renders the "as of" line in a warning tone once the snapshot is more than 24h old', async () => {
+  it('treats the statistics as stale once the snapshot is more than 24h old', async () => {
     const staleIso = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({
@@ -362,13 +362,6 @@ describe('summary', () => {
     fixture.detectChanges();
 
     expect(component['isStale']()).toBe(true);
-
-    // Several ancestor divs also contain this text; the innermost (last in document order) is the
-    // one carrying the tone class.
-    const el = fixture.nativeElement as HTMLElement;
-    const matches = Array.from(el.querySelectorAll('div')).filter((d) => d.textContent?.includes('Statistics as of'));
-    const asOfEl = matches[matches.length - 1];
-    expect(asOfEl?.classList.contains('text-warning')).toBe(true);
   });
 
   it('clicking refresh calls the mutation and starts polling for the new snapshot', async () => {

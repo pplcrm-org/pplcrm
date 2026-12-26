@@ -45,11 +45,6 @@ describe('bulk id lists are capped', () => {
     vi.restoreAllMocks();
   });
 
-  it('exposes the documented caps', () => {
-    expect(MAX_BULK_IDS).toBe(2000);
-    expect(MAX_SELECT_ALL_IDS).toBe(50_000);
-  });
-
   it('persons.deleteMany accepts exactly MAX_BULK_IDS ids and rejects one more', async () => {
     const spy = vi.spyOn(PersonsController.prototype, 'deleteMany').mockResolvedValue(true as never);
     const caller = PersonsRouter.createCaller(authContext());

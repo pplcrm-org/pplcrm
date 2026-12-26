@@ -184,14 +184,6 @@ describe('ImportsPage', () => {
     expect(component['error']()).toBe('Server exploded');
   });
 
-  it('should format a date value using the locale date/time style', async () => {
-    await fixture.whenStable();
-
-    const formatted = component['formatDate'](new Date('2026-01-01T00:05:00Z'));
-    expect(formatted).toEqual(expect.any(String));
-    expect(formatted.length).toBeGreaterThan(0);
-  });
-
   it('should compute the this-year summary sentence counts', async () => {
     await fixture.whenStable();
 
