@@ -49,7 +49,11 @@ import type { ResolvedPortalLink } from './repositories/portal-links.repo';
  * call can happen on any path.
  */
 
-const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+/**
+ * An id for a seeded row. All backend specs insert into one database, so the range is as wide as a
+ * safe integer allows: out of 100 million, an id was now and then already taken.
+ */
+const rand = (): string => String(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER) + 1);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = (BaseRepository as any)._db;
