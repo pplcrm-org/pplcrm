@@ -74,6 +74,18 @@ describe('BreadcrumbDefaultsService', () => {
     expect(breadcrumbs.trail()?.crumbs).toEqual([]);
   });
 
+  it('keeps the trail a page made itself when only its query string changes, as when a tab is opened', async () => {
+    await router.navigateByUrl('/dashboard');
+    const own = [{ label: 'People', route: '/people' }, { label: 'Marc Tremblay' }];
+    breadcrumbs.setCrumbs(own);
+
+    await router.navigateByUrl('/dashboard?tab=activity');
+    expect(breadcrumbs.trail()?.crumbs).toEqual(own);
+
+    await router.navigateByUrl('/deliveries?tab=activity');
+    expect(breadcrumbs.trail()?.crumbs).toEqual([{ label: 'Deliveries', route: '/deliveries' }]);
+  });
+
   it('start() is idempotent', async () => {
     service.start();
     await router.navigateByUrl('/dashboard');

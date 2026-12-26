@@ -311,8 +311,8 @@ describe('FundraisingFormComponent', () => {
     const snippet = component['embedSnippet']();
     // The amount label names the workspace currency, so a donor is never asked for an amount
     // under one currency and then charged in another.
-    expect(snippet).toContain('Monthly Pledge Amount (CAD)');
-    expect(snippet).toContain('Start Monthly Pledge');
+    expect(snippet).toContain('Monthly amount (CAD)');
+    expect(snippet).toContain('Give monthly');
     expect(snippet).toContain('name="monthly_amount" min="5" max="10000" step="0.01"');
     expect(snippet).toContain(`/api/forms/submit/monthly-giving?t=testorg`);
   });
@@ -331,8 +331,8 @@ describe('FundraisingFormComponent', () => {
     await flush();
 
     const snippet = component['embedSnippet']();
-    expect(snippet).toContain('Donation Amount (CAD)');
-    expect(snippet).toContain('Donate Now');
+    expect(snippet).toContain('Donation amount (CAD)');
+    expect(snippet).toContain('>Donate</button>');
     expect(snippet).toContain('name="amount" min="5" max="10000" step="0.01"');
     expect(fixture.nativeElement.textContent).toContain('Give between $5.00 and $10,000.00 CAD.');
   });
@@ -401,7 +401,7 @@ describe('FundraisingFormComponent', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(writeText).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page snippet copied to clipboard!');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page code copied to your clipboard.');
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.

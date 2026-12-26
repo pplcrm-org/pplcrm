@@ -236,8 +236,8 @@ describe('web form submission notifications', () => {
       .execute();
     await handleSendWebformNotifications(payload(), ctx.trx);
     const [mail] = await queuedMail();
-    expect(mail?.subject).toBe('We received your answers: Volunteer interest');
-    expect(mail?.text).toContain('We received your answers to "Volunteer interest".');
+    expect(mail?.subject).toBe('We received your response: Volunteer interest');
+    expect(mail?.text).toContain('We received your response to "Volunteer interest".');
   });
 
   it('tells only the staff when this person already had their thank-you emails for today', async () => {

@@ -11,10 +11,18 @@
       (btn1Clicked)="save()"
       [buttonsToShow]="'two'"
       [btn1Text]="isNew() ? 'Create donation page' : 'Save donation page'"
-      [showDelete]="!isNew() && pageState() === 'loaded'"
-      [deleteText]="'Delete donation page'"
-      (deleteClicked)="deleteForm()"
-    ></pc-form-actions>
+    >
+      @if (!isNew() && pageState() === 'loaded') {
+      <pc-row-actions *pcCanWrite class="self-center" label="More actions for this donation page">
+        <li>
+          <button type="button" class="text-error" [disabled]="saving()" (click)="deleteForm()">
+            <pc-icon name="trash" [size]="4"></pc-icon>
+            Delete donation page
+          </button>
+        </li>
+      </pc-row-actions>
+      }
+    </pc-form-actions>
   </header>
 
   <!-- Main Content -->
@@ -27,7 +35,7 @@
       <div class="skeleton h-24 w-full"></div>
     </div>
     } @else if (pageState() === 'failed') {
-    <div class="max-w-6xl">
+    <div>
       <div class="alert alert-error" role="alert">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <span>{{ pageError() }}</span>
@@ -35,7 +43,7 @@
       </div>
     </div>
     } @else { @if (!stripeConnected()) {
-    <div class="mb-6 max-w-6xl">
+    <div class="mb-6">
       <div class="alert alert-warning">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <div>
@@ -48,7 +56,7 @@
       </div>
     </div>
     } @if (!residencyAcknowledged()) {
-    <div class="mb-6 max-w-6xl">
+    <div class="mb-6">
       <div class="alert alert-warning">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <div>
@@ -62,7 +70,7 @@
       </div>
     </div>
     } @if (error()) {
-    <div class="mb-6 max-w-6xl">
+    <div class="mb-6">
       <div class="alert alert-error">
         <pc-icon name="shield-exclamation" [size]="6"></pc-icon>
         <span>{{ error() }}</span>
@@ -70,458 +78,296 @@
     </div>
     }
 
-    <div class="max-w-6xl">
-      <div class="grid gap-x-10 gap-y-8 md:grid-cols-12">
-        <!-- Left Column: Page Configuration -->
-        <div class="space-y-6 md:col-span-7">
-          <form (submit)="save($event)">
-            <pc-card title="Page settings">
-              <!-- Donation Type -->
-              <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Donation type</label>
-                @if (isNew()) {
-                <div class="flex gap-6">
-                  <label class="flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="donationType"
-                      class="radio radio-primary radio-sm"
-                      [checked]="!isRecurring()"
-                      (change)="setType('donation')"
-                    />
-                    <div>
-                      <span class="text-xs font-semibold">One-time</span>
-                      <p class="text-xs text-base-content/70">Single donation via Stripe Checkout</p>
-                    </div>
-                  </label>
-                  <label class="flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="donationType"
-                      class="radio radio-primary radio-sm"
-                      [checked]="isRecurring()"
-                      (change)="setType('recurring_donation')"
-                    />
-                    <div>
-                      <span class="text-xs font-semibold">Recurring</span>
-                      <p class="text-xs text-base-content/70">Monthly pledge via Stripe Subscription</p>
-                    </div>
-                  </label>
-                </div>
+    <div>
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <!-- Settings, in the style of the form editor -->
+        <form class="flex flex-col gap-6" (submit)="save($event)">
+          <section class="flex flex-col gap-3">
+            <h2 class="pc-eyebrow">Donation page</h2>
+            <!-- Donation Type -->
+            <div class="form-control flex flex-col gap-1">
+              <span class="text-sm font-medium text-base-content">Donation type</span>
+              @if (isNew()) {
+              <div class="flex gap-6">
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="donationType"
+                    class="radio radio-primary radio-sm"
+                    [checked]="!isRecurring()"
+                    (change)="setType('donation')"
+                  />
+                  <div>
+                    <span class="text-sm font-medium text-base-content">One-time</span>
+                    <p class="text-xs text-base-content/60">Single donation via Stripe Checkout</p>
+                  </div>
+                </label>
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="donationType"
+                    class="radio radio-primary radio-sm"
+                    [checked]="isRecurring()"
+                    (change)="setType('recurring_donation')"
+                  />
+                  <div>
+                    <span class="text-sm font-medium text-base-content">Recurring</span>
+                    <p class="text-xs text-base-content/60">Monthly pledge via Stripe Subscription</p>
+                  </div>
+                </label>
+              </div>
+              } @else {
+              <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-line">
+                @if (isRecurring()) {
+                <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
+                <span class="font-medium text-sm">Recurring (monthly pledge)</span>
                 } @else {
-                <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-line">
-                  @if (isRecurring()) {
-                  <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
-                  <span class="font-medium text-sm">Recurring (monthly pledge)</span>
-                  } @else {
-                  <pc-icon name="currency-dollar" class="text-success" [size]="5"></pc-icon>
-                  <span class="font-medium text-sm">One-time donation</span>
-                  }
-                </div>
-                <p class="text-xs text-base-content/70 mt-1">Donation type cannot be changed after creation.</p>
+                <pc-icon name="currency-dollar" class="text-success" [size]="5"></pc-icon>
+                <span class="font-medium text-sm">One-time donation</span>
                 }
               </div>
-
-              <!-- Name -->
-              <div class="form-control">
-                <label for="fundraising-form-page-name" class="label text-xs font-semibold py-1"
-                  >Page name <span class="text-error" aria-hidden="true">*</span></label
-                >
-                <input
-                  id="fundraising-form-page-name"
-                  type="text"
-                  [formField]="form.name"
-                  class="input input-bordered w-full"
-                  placeholder="E.g., Spring Fundraiser"
-                  [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
-                />
-                @if (form.name().invalid() && (form.name().dirty() || form.name().touched())) { @for (err of
-                form.name().errors(); track err) {
-                <p class="mt-1 text-xs text-error">{{ err.message }}</p>
-                } }
-              </div>
-
-              <!-- Description -->
-              <div class="form-control">
-                <label for="fundraising-form-description" class="label text-xs font-semibold py-1">Description</label>
-                <textarea
-                  id="fundraising-form-description"
-                  [formField]="form.description"
-                  class="textarea textarea-bordered w-full"
-                  rows="2"
-                  placeholder="Donors see this text on the donation page"
-                  [class.textarea-error]="form.description().invalid() && (form.description().dirty() || form.description().touched())"
-                ></textarea>
-                @if (form.description().invalid() && (form.description().dirty() || form.description().touched())) {
-                @for (err of form.description().errors(); track err) {
-                <p class="mt-1 text-xs text-error">{{ err.message }}</p>
-                } }
-              </div>
-
-              <!-- Redirect URL -->
-              <div class="form-control">
-                <label
-                  for="fundraising-form-redirect-url-after-payment-o"
-                  class="label text-xs font-semibold py-1 flex items-center justify-between"
-                >
-                  <span>Redirect URL (After Payment)</span>
-                  <span class="text-2xs text-base-content/70 font-normal">Optional</span>
-                </label>
-                <input
-                  id="fundraising-form-redirect-url-after-payment-o"
-                  type="url"
-                  [formField]="form.redirect_url"
-                  class="input input-bordered w-full"
-                  placeholder="https://mywebsite.com/thank-you"
-                  [class.input-error]="form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())"
-                />
-                @if (form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())) {
-                @for (err of form.redirect_url().errors(); track err) {
-                <p class="mt-1 text-xs text-error">{{ err.message }}</p>
-                } }
-                <p class="mt-1 text-xs text-base-content/70">
-                  Donors go here after they pay. If blank, they see a standard thank-you page.
-                </p>
-              </div>
-
-              <!-- Status -->
-              <div class="form-control">
-                <label for="fundraising-form-status" class="label text-xs font-semibold py-1">Status</label>
-                <select id="fundraising-form-status" [formField]="form.status" class="select select-bordered w-full">
-                  @if (loadedAsDraft()) {
-                  <option value="draft">Draft</option>
-                  }
-                  <option value="active">Active</option>
-                  <option value="archived">Archived</option>
-                </select>
-              </div>
-
-              <div class="divider my-1"></div>
-
-              <!-- Send Confirmation Email Toggle -->
-              <div class="form-control">
-                <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-                  <div class="flex-1 min-w-0">
-                    <span class="label-text font-bold text-sm whitespace-normal">Send submission confirmation</span>
-                    <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                      Send a thank-you confirmation email to donors when they complete their donation.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    [formField]="form.send_confirmation"
-                    class="toggle toggle-primary mt-1 shrink-0"
-                  />
-                </label>
-              </div>
-
-              <div class="divider my-1"></div>
-
-              <!-- Send Lead Notification Email Toggle -->
-              <div class="form-control">
-                <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-                  <div class="flex-1 min-w-0">
-                    <span class="label-text font-bold text-sm whitespace-normal">Send new donor notification</span>
-                    <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                      Send email alert notifications to organization admins when a new donation is received.
-                    </p>
-                  </div>
-                  <input type="checkbox" [formField]="form.send_alert" class="toggle toggle-primary mt-1 shrink-0" />
-                </label>
-              </div>
-
-              <div class="divider my-1"></div>
-
-              <!-- Form Fields (donation forms have fixed required fields) -->
-              <div class="form-control">
-                <h2 class="text-base font-semibold text-base-content/60 mb-3">Form fields</h2>
-                <div class="space-y-2 bg-base-200/30 rounded-xl p-4 border border-line text-xs text-base-content/70">
-                  <p class="font-bold text-primary flex items-center gap-1">
-                    <pc-icon name="information-circle" [size]="4"></pc-icon>
-                    Donation pages always collect:
-                  </p>
-                  <ul class="list-disc list-inside space-y-1 pl-1 font-semibold text-base-content/85">
-                    <li>{{ isRecurring() ? monthlyAmountLabel() : amountLabel() }}, {{ limitsLabel() }}</li>
-                    <li>First Name & Last Name</li>
-                    <li>Email address</li>
-                    <li>Street Address, City, State / Province, Zip / Postal Code, Country</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div class="divider my-1"></div>
-
-              <h2 class="text-base font-semibold text-base-content/60">Target audience actions</h2>
-
-              <!-- Lists mapping -->
-              <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Add donors to Lists</label>
-                @if (listsState() === 'loading') {
-                <pc-loading-block label="Loading your lists" [count]="1" />
-                } @else if (listsState() === 'failed') {
-                <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/70" role="alert">
-                  <span>Your lists could not be loaded. Saving keeps the lists this page already has.</span>
-                  <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="loadLists()">
-                    Try again
-                  </button>
-                </div>
-                } @else { @if (!choosableLists().length) {
-                <p class="text-xs text-base-content/70">
-                  No static lists of people yet. Donors can still be tagged below.
-                </p>
-                } @else {
-                <select
-                  aria-label="Add donors to a list"
-                  class="select select-bordered select-sm w-full"
-                  (change)="handleListSelect($event)"
-                >
-                  <option value="">Select a list to target</option>
-                  @for (list of choosableLists(); track list.id) {
-                  <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
-                  }
-                </select>
-                <p class="mt-1 text-xs text-base-content/70">Only static lists of people are offered.</p>
-                }
-                <div class="mt-2 flex flex-wrap gap-1.5">
-                  @if (!selectedLists().length && choosableLists().length) {
-                  <span class="text-2xs text-base-content/70">No lists selected.</span>
-                  } @else { @for (listId of selectedLists(); track listId) {
-                  <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
-                  } }
-                </div>
-                }
-              </div>
-
-              <!-- Tags mapping -->
-              <div class="form-control">
-                <label class="label text-xs font-semibold py-1">Apply Tags to donors</label>
-                <div class="rounded border border-line bg-base-50 p-2">
-                  <pc-tags
-                    [tags]="selectedTags()"
-                    [enableAutoComplete]="true"
-                    placeholder="Add tag"
-                    (tagsChange)="handleTagsChange($event)"
-                  ></pc-tags>
-                </div>
-                <p class="mt-1 text-xs text-base-content/70">
-                  A system tag <code class="badge badge-sm badge-neutral">Source: [Page Name]</code> will be applied
-                  automatically.
-                </p>
-              </div>
-            </pc-card>
-          </form>
-        </div>
-
-        <!-- Right Column: Preview & Snippet -->
-        <div class="space-y-6 md:col-span-5">
-          <!-- Live Form Preview -->
-          <pc-card title="Live preview" subtitle="Real-time preview of the donation page layout.">
-            <div class="rounded-2xl border border-line bg-base-200/30 p-6 mt-1 relative">
-              <div class="text-center mb-6">
-                <h4
-                  class="text-lg font-bold bg-gradient-to-br from-base-content to-base-content/75 bg-clip-text text-transparent"
-                >
-                  {{ payload().name || 'Untitled Donation Page' }}
-                </h4>
-                <p class="text-xs text-base-content/60 mt-1 whitespace-pre-wrap">
-                  {{ payload().description || 'Enter a description to see it here.' }}
-                </p>
-              </div>
-
-              <div class="space-y-4">
-                <div class="form-control">
-                  <label for="fundraising-form-field" class="label text-2xs font-semibold py-0.5">
-                    {{ (isRecurring() ? monthlyAmountLabel() : amountLabel()) + ' *' }}
-                  </label>
-                  <input
-                    id="fundraising-form-field"
-                    type="number"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="E.g. 50"
-                    disabled
-                  />
-                  <p class="mt-1 text-xs text-base-content/70">Give {{ limitsLabel() }}.</p>
-                </div>
-                <div class="form-control">
-                  <label for="fundraising-form-first-name" class="label text-2xs font-semibold py-0.5"
-                    >First Name *</label
-                  >
-                  <input
-                    id="fundraising-form-first-name"
-                    type="text"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="E.g. John"
-                    disabled
-                  />
-                </div>
-                <div class="form-control">
-                  <label for="fundraising-form-last-name" class="label text-2xs font-semibold py-0.5"
-                    >Last Name *</label
-                  >
-                  <input
-                    id="fundraising-form-last-name"
-                    type="text"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="E.g. Doe"
-                    disabled
-                  />
-                </div>
-                <div class="form-control">
-                  <label for="fundraising-form-email-address" class="label text-2xs font-semibold py-0.5"
-                    >Email Address *</label
-                  >
-                  <input
-                    id="fundraising-form-email-address"
-                    type="email"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="john@example.com"
-                    disabled
-                  />
-                </div>
-                <div class="form-control">
-                  <label for="fundraising-form-street-address" class="label text-2xs font-semibold py-0.5"
-                    >Street Address *</label
-                  >
-                  <input
-                    id="fundraising-form-street-address"
-                    type="text"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="E.g. 123 Main St"
-                    disabled
-                  />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div class="form-control">
-                    <label for="fundraising-form-city" class="label text-2xs font-semibold py-0.5">City *</label>
-                    <input
-                      id="fundraising-form-city"
-                      type="text"
-                      class="input input-bordered input-sm w-full"
-                      disabled
-                    />
-                  </div>
-                  <div class="form-control">
-                    <label for="fundraising-form-zip-postal" class="label text-2xs font-semibold py-0.5"
-                      >Zip / Postal *</label
-                    >
-                    <input
-                      id="fundraising-form-zip-postal"
-                      type="text"
-                      class="input input-bordered input-sm w-full"
-                      disabled
-                    />
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div class="form-control">
-                    <label for="fundraising-form-state-province" class="label text-2xs font-semibold py-0.5"
-                      >State / Province *</label
-                    >
-                    <input
-                      id="fundraising-form-state-province"
-                      type="text"
-                      class="input input-bordered input-sm w-full"
-                      disabled
-                    />
-                  </div>
-                  <div class="form-control">
-                    <label for="fundraising-form-country" class="label text-2xs font-semibold py-0.5">Country *</label>
-                    <input
-                      id="fundraising-form-country"
-                      type="text"
-                      class="input input-bordered input-sm w-full"
-                      disabled
-                    />
-                  </div>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm w-full mt-2" disabled>
-                  {{ isRecurring() ? 'Start Monthly Pledge' : 'Donate Now' }}
-                </button>
-              </div>
+              <p class="text-xs text-base-content/60">Donation type cannot be changed after creation.</p>
+              }
             </div>
-          </pc-card>
 
-          @if (isNew()) {
-          <div class="card bg-base-200 border border-base-300 text-center">
-            <div class="card-body items-center py-12">
-              <pc-icon name="currency-dollar" [size]="12" class="text-base-content/40 mb-3"></pc-icon>
-              <h3 class="font-bold text-lg">Snippet generator</h3>
-              <p class="text-sm text-base-content/60 max-w-sm mt-1">
-                Once you save the page, we will generate the copy-paste HTML snippet you can embed on your website.
+            <!-- Name -->
+            <div class="form-control flex flex-col gap-1">
+              <label for="fundraising-form-page-name" class="text-sm font-medium text-base-content"
+                >Page name <span class="text-error" aria-hidden="true">*</span></label
+              >
+              <input
+                id="fundraising-form-page-name"
+                type="text"
+                [formField]="form.name"
+                class="input input-bordered input-sm w-full"
+                placeholder="E.g., Spring Fundraiser"
+                [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
+              />
+              @if (form.name().invalid() && (form.name().dirty() || form.name().touched())) { @for (err of
+              form.name().errors(); track err) {
+              <p class="text-xs text-error">{{ err.message }}</p>
+              } }
+            </div>
+
+            <!-- Description -->
+            <div class="form-control flex flex-col gap-1">
+              <label for="fundraising-form-description" class="text-sm font-medium text-base-content"
+                >Public description</label
+              >
+              <textarea
+                id="fundraising-form-description"
+                [formField]="form.description"
+                class="textarea textarea-bordered textarea-sm w-full"
+                rows="2"
+                placeholder="Donors see this text on the donation page"
+                [class.textarea-error]="form.description().invalid() && (form.description().dirty() || form.description().touched())"
+              ></textarea>
+              @if (form.description().invalid() && (form.description().dirty() || form.description().touched())) { @for
+              (err of form.description().errors(); track err) {
+              <p class="text-xs text-error">{{ err.message }}</p>
+              } }
+            </div>
+
+            <!-- Redirect URL -->
+            <div class="form-control flex flex-col gap-1">
+              <label for="fundraising-form-redirect-url-after-payment-o" class="text-sm font-medium text-base-content"
+                >Redirect after payment (optional)</label
+              >
+              <input
+                id="fundraising-form-redirect-url-after-payment-o"
+                type="url"
+                [formField]="form.redirect_url"
+                class="input input-bordered input-sm w-full"
+                placeholder="https://…"
+                [class.input-error]="form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())"
+              />
+              @if (form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())) {
+              @for (err of form.redirect_url().errors(); track err) {
+              <p class="text-xs text-error">{{ err.message }}</p>
+              } }
+              <p class="text-xs text-base-content/60">
+                Donors go here after they pay. Leave blank to show a thank-you page.
               </p>
             </div>
+
+            <!-- Status -->
+            <div class="form-control flex flex-col gap-1">
+              <label for="fundraising-form-status" class="text-sm font-medium text-base-content">Status</label>
+              <select
+                id="fundraising-form-status"
+                [formField]="form.status"
+                class="select select-bordered select-sm w-full"
+              >
+                @if (loadedAsDraft()) {
+                <option value="draft">Draft</option>
+                }
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="pc-eyebrow">After a donation</h2>
+            <label class="flex items-start gap-3">
+              <input
+                type="checkbox"
+                [formField]="form.send_confirmation"
+                class="toggle toggle-primary toggle-sm mt-0.5"
+              />
+              <span class="flex flex-col">
+                <span class="text-sm font-medium text-base-content">Confirmation email</span>
+                <span class="text-xs text-base-content/60">Thanks donors by email after they give.</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-3">
+              <input type="checkbox" [formField]="form.send_alert" class="toggle toggle-primary toggle-sm mt-0.5" />
+              <span class="flex flex-col">
+                <span class="text-sm font-medium text-base-content">Notify the team</span>
+                <span class="text-xs text-base-content/60"
+                  >Emails the workspace owner when a donation arrives. If there is no active owner, an admin gets
+                  it.</span
+                >
+              </span>
+            </label>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="pc-eyebrow">Fields</h2>
+            <p class="text-xs text-base-content/60">Donation pages always collect:</p>
+            <ul class="list-disc pl-4 text-xs text-base-content">
+              <li>{{ isRecurring() ? monthlyAmountLabel() : amountLabel() }}, {{ limitsLabel() }}</li>
+              <li>First name and last name</li>
+              <li>Email address</li>
+              <li>Street address, city, state or province, postal code and country</li>
+            </ul>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="pc-eyebrow">Audience</h2>
+            <!-- Lists mapping -->
+            <div class="form-control flex flex-col gap-1">
+              <span class="text-sm font-medium text-base-content">Add donors to a list</span>
+              @if (listsState() === 'loading') {
+              <pc-loading-block label="Loading your lists" [count]="1" />
+              } @else if (listsState() === 'failed') {
+              <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60" role="alert">
+                <span>Your lists could not be loaded. Saving keeps the lists this page already has.</span>
+                <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="loadLists()">
+                  Try again
+                </button>
+              </div>
+              } @else { @if (!choosableLists().length) {
+              <p class="text-xs text-base-content/60">
+                No static lists of people yet. Donors can still be tagged below.
+              </p>
+              } @else {
+              <select
+                aria-label="Add donors to a list"
+                class="select select-bordered select-sm w-full"
+                (change)="handleListSelect($event)"
+              >
+                <option value="">Select a list to target</option>
+                @for (list of choosableLists(); track list.id) {
+                <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
+                }
+              </select>
+              <p class="text-xs text-base-content/60">Only static lists of people are offered.</p>
+              }
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                @if (!selectedLists().length && choosableLists().length) {
+                <span class="text-2xs text-base-content/70">No lists selected.</span>
+                } @else { @for (listId of selectedLists(); track listId) {
+                <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
+                } }
+              </div>
+              }
+            </div>
+
+            <!-- Tags mapping -->
+            <div class="form-control flex flex-col gap-1">
+              <span class="text-sm font-medium text-base-content">Apply tags to donors</span>
+              <div class="rounded-field border border-line p-2">
+                <pc-tags
+                  [tags]="selectedTags()"
+                  [enableAutoComplete]="true"
+                  placeholder="Add tag"
+                  (tagsChange)="handleTagsChange($event)"
+                ></pc-tags>
+              </div>
+              <p class="text-xs text-base-content/60">
+                A system tag <code class="rounded bg-base-200 px-1 font-mono text-2xs">Source: [Page Name]</code> will
+                be applied automatically.
+              </p>
+            </div>
+          </section>
+        </form>
+        <!-- Preview. It stays in view while the settings scroll; 13rem is what the bars around the page take. -->
+        <div
+          class="flex min-w-0 flex-col lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:self-start lg:border-l lg:border-line lg:pl-6"
+        >
+          <div class="flex shrink-0 items-center gap-3 rounded-lg bg-base-200/60 px-4 py-2">
+            <span class="pc-eyebrow">Public link</span>
+            @if (isNew()) {
+            <span class="text-xs text-base-content/60">Create the page to get its link and embed code.</span>
+            } @else {
+            <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{{ formUrl() }}</span>
+            <div class="flex items-center gap-1">
+              <a
+                [href]="formUrl()"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-ghost btn-xs btn-square"
+                title="Open the public page"
+                aria-label="Open public page"
+              >
+                <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
+              </a>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-square"
+                (click)="copyUrl()"
+                title="Copy the public link"
+                aria-label="Copy public link"
+              >
+                <pc-icon name="document-duplicate" [size]="4"></pc-icon>
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-square"
+                (click)="embedDialog.show()"
+                title="Embed this donation page"
+                aria-label="Embed donation page"
+              >
+                <pc-icon name="file-code" [size]="4"></pc-icon>
+              </button>
+            </div>
+            }
           </div>
-          } @else {
-          <pc-card title="HTML Embed Snippet" subtitle="Deploy this donation page on your external website.">
-            <button pc-card-actions class="btn btn-sm btn-outline btn-primary" (click)="copySnippet()">
-              <pc-icon name="document-duplicate" class="mr-1"></pc-icon>
-              Copy
-            </button>
-
-            <div class="form-control">
-              <label class="label text-xs font-semibold py-1">Public Form ID</label>
-              <code class="badge badge-neutral font-mono select-all p-3 text-xs w-full justify-start h-auto break-all">
-                {{ formId() }}
-              </code>
-            </div>
-
-            <div class="form-control">
-              <label for="fundraising-form-public-landing-page-url" class="label text-xs font-semibold py-1"
-                >Public Landing Page URL</label
-              >
-              <div class="flex gap-2">
-                <input
-                  id="fundraising-form-public-landing-page-url"
-                  type="text"
-                  [value]="formUrl()"
-                  readonly
-                  class="input input-bordered input-sm flex-1 font-mono text-xs"
-                />
-                <a
-                  [href]="formUrl()"
-                  target="_blank"
-                  class="btn btn-sm btn-outline btn-primary px-3 flex items-center justify-center"
-                  title="Open landing page"
-                >
-                  <pc-icon name="arrow-top-right-on-square"></pc-icon>
-                </a>
-                <button
-                  class="btn btn-sm btn-outline btn-primary px-3"
-                  (click)="copyUrl()"
-                  title="Copy landing page URL"
-                >
-                  <pc-icon name="document-duplicate"></pc-icon>
-                </button>
-              </div>
-            </div>
-
-            <div class="form-control">
-              <label class="label text-xs font-semibold py-1">HTML Code</label>
-              <pre
-                class="bg-neutral text-neutral-content p-4 rounded-xl text-2xs font-mono max-h-72 overflow-y-auto select-all leading-normal"
-              >
-{{ embedSnippet() }}
-              </pre>
-            </div>
-
-            <div class="divider my-1"></div>
-
-            <div class="rounded-lg bg-base-50 p-4 border border-line">
-              <h4 class="pc-eyebrow flex items-center gap-1.5 mb-2">
-                <pc-icon name="check-circle" class="text-success"></pc-icon>
-                Spam & BOT Protection Included
-              </h4>
-              <p class="text-xs text-base-content/60 leading-normal">
-                The generated snippet includes a hidden <strong>honeypot field</strong> (<code>name="_hp"</code>) to
-                silently reject spam bots. After a donor presses the button, a page on our own site may ask them to
-                complete a security check before they continue to payment.
-              </p>
-            </div>
-          </pc-card>
-          }
+          <div class="min-h-0 flex-1 overflow-y-auto py-6">
+            <pc-donation-render
+              [form]="preview()"
+              [orgName]="orgName()"
+              [closed]="payload().status === 'archived'"
+            ></pc-donation-render>
+          </div>
         </div>
       </div>
     </div>
     }
   </div>
 </div>
+
+<!-- Embed dialog: the same place as in the form editor -->
+<pc-modal-shell #embedDialog title="Embed this donation page" icon="file-code" [boxClass]="'max-w-2xl'">
+  <p class="mb-2 text-xs text-base-content/60">
+    A plain HTML form that posts to pplCRM. After pressing the button, a donor may be asked to complete a security check
+    on our own site before the payment. A hidden field rejects spam.
+  </p>
+  <pre class="max-h-72 overflow-auto rounded-lg bg-base-200 p-3 font-mono text-xs text-base-content">
+{{ embedSnippet() }}</pre>
+  <p class="mt-2 text-xs text-base-content/60">Page ID: <span class="font-mono select-all">{{ formId() }}</span></p>
+  <div pc-modal-footer>
+    <button type="button" class="btn btn-primary btn-sm" (click)="copySnippet()">
+      <pc-icon name="document-duplicate" [size]="4"></pc-icon>
+      Copy code
+    </button>
+  </div>
+</pc-modal-shell>

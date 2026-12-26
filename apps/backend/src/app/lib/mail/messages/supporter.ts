@@ -98,12 +98,12 @@ export function formConfirmationEmail(input: {
     subject: input.subject || standardFormSubject(input.formName),
     heading: 'Thank you',
     greet: input.firstName,
-    body: [`We received your answers to "${input.formName}". If we need anything else, we'll be in touch.`],
+    body: [`We received your response to "${input.formName}". If we need anything else, we'll be in touch.`],
   });
 }
 
 function standardFormSubject(formName: string): string {
-  return `We received your answers: ${formName}`;
+  return `We received your response: ${formName}`;
 }
 
 export function confirmSubscriptionEmail(input: { firstName: string | null; url: string }): EmailContent {

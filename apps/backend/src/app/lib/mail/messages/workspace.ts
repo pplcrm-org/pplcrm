@@ -176,7 +176,7 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
       `The shared inbox is closed. We'll delete the email synced from your mailbox on ${inboxDeletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`,
     overCap &&
       `You can't send newsletters yet. You have ${count(overCap.subscribers)} email subscribers and the Free plan allows ${count(overCap.cap)}. To send again, upgrade or shorten your list.`,
-    input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting answers.`,
+    input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting responses.`,
     input.activeAutomations > 0 && `${plural(input.activeAutomations, 'automation')} stopped running.`,
     input.apiKeys > 0 &&
       `${plural(input.apiKeys, 'API key')} stopped working, along with anything connected through ${input.apiKeys === 1 ? 'it' : 'them'}.`,

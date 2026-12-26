@@ -279,7 +279,7 @@ export function volunteerSignedUpEmail(input: { eventName: string; person: Publi
   });
 }
 
-export function formAnsweredEmail(input: {
+export function formResponseEmail(input: {
   firstName: string | null;
   formName: string;
   person: PublicPerson;
@@ -287,11 +287,11 @@ export function formAnsweredEmail(input: {
   const { person } = input;
   const name = fullName(person.firstName, person.lastName);
   return composeEmail({
-    subject: `${name || person.email} filled in ${input.formName}`,
-    heading: 'New form answer',
+    subject: `${name || person.email} responded to ${input.formName}`,
+    heading: 'New form response',
     greet: input.firstName,
     body: [
-      `${name || 'Someone'} filled in your form "${input.formName}".`,
+      `${name || 'Someone'} responded to your form "${input.formName}".`,
       details([
         ['Email', person.email],
         ['Notes', person.notes],

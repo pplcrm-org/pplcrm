@@ -7,7 +7,7 @@ import { NotificationsRepo } from '../../modules/notifications/repositories/noti
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import type { EmailContent } from '../../lib/mail/email-content';
-import { formAnsweredEmail, tasksDueEmail, volunteerSignedUpEmail } from '../../lib/mail/messages/staff';
+import { formResponseEmail, tasksDueEmail, volunteerSignedUpEmail } from '../../lib/mail/messages/staff';
 import {
   confirmSubscriptionEmail,
   eventReminderEmail,
@@ -416,7 +416,7 @@ export async function handleSendWebformNotifications(
     if (admin) {
       messages.push({
         to: admin.email,
-        ...formAnsweredEmail({
+        ...formResponseEmail({
           firstName: admin.first_name,
           formName: form.name,
           person: {

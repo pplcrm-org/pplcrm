@@ -625,7 +625,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     const losses: string[] = [];
     if (impact.publishedForms > 0) {
       losses.push(
-        `${plural(impact.publishedForms, 'published form', 'published forms')} will stop accepting submissions` +
+        `${plural(impact.publishedForms, 'published form', 'published forms')} will stop accepting responses` +
           ' — anyone who opens one on your website sees an error',
       );
     }

@@ -1,193 +1,190 @@
-<!-- Preview panel (shared by browse + edit) ---------------------------------->
-<ng-template #previewPanel let-showEdit="showEdit">
+<!-- The type and the status of a form (selected form and editor; the list shows the status alone) -->
+<ng-template #formBadges let-form>
+  <span class="badge badge-xs shrink-0">{{ typeChip(form) }}</span>
+  <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{ $implicit: form }" />
+</ng-template>
+<ng-template #statusBadge let-form>
+  @switch (form.status) { @case ('published') {
+  <pc-status-badge class="shrink-0" type="success">Published</pc-status-badge>
+  } @case ('archived') {
+  <pc-status-badge class="shrink-0" type="ghost">Archived</pc-status-badge>
+  } @default {
+  <pc-status-badge class="shrink-0" type="ghost">Draft</pc-status-badge>
+  } }
+</ng-template>
+
+<!-- The one button that changes the status (selected form and editor) --------->
+<ng-template #statusButton let-form>
+  @switch (form.status) { @case ('draft') {
+  <button *pcCanWrite class="btn btn-primary btn-sm" (click)="publish()" [disabled]="mutating()" type="button">
+    Publish
+  </button>
+  } @case ('published') {
+  <button
+    *pcCanWrite
+    class="btn btn-outline btn-warning btn-sm"
+    (click)="unpublish()"
+    [disabled]="mutating()"
+    type="button"
+  >
+    Unpublish
+  </button>
+  } @case ('archived') {
+  <button *pcCanWrite class="btn btn-primary btn-sm" (click)="restore()" [disabled]="mutating()" type="button">
+    Restore
+  </button>
+  } }
+</ng-template>
+
+<!-- Public link, state, tabs and content of the selected form (browse + edit) -->
+<ng-template #previewPanel>
   @if (selected(); as form) {
-  <div class="pc-panel">
-    <!-- Actions row -->
-    @if (isDonationForm(form)) {
-    <!-- Donation forms don't write form_submissions, so there's no Responses tab; donors land in
-         the Donations ledger. Editing keeps its Stripe-backed fundraising editor. -->
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-      <span class="pc-eyebrow">Donation page</span>
-      <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openDonationEditor()" type="button">
-        <pc-icon name="pencil-square" [size]="4"></pc-icon>
-        Edit donation page
+  <!-- Public link row -->
+  <div class="flex shrink-0 items-center gap-3 rounded-lg bg-base-200/60 px-4 py-2">
+    <span class="pc-eyebrow">Public link</span>
+    <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{{ publicUrl() }}</span>
+    <div class="flex items-center gap-1">
+      <button
+        class="btn btn-ghost btn-xs btn-square"
+        (click)="openPublicLink()"
+        [disabled]="form.status !== 'published'"
+        [title]="form.status === 'published' ? 'Open the live page' : 'Publish the form to get a live page'"
+        type="button"
+        aria-label="Open public page"
+      >
+        <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
       </button>
-    </div>
-    } @else {
-    <div class="flex flex-wrap items-center justify-end gap-3 border-b border-line px-5 py-4">
-      <div class="flex items-center gap-2">
-        @if (showEdit) {
-        <button *pcCanWrite class="btn btn-ghost btn-sm gap-1" (click)="enterEdit()" type="button">
-          <pc-icon name="pencil-square" [size]="4"></pc-icon>
-          Edit form
-        </button>
-        } @switch (form.status) { @case ('draft') {
-        <button *pcCanWrite class="btn btn-primary btn-sm" (click)="publish()" [disabled]="mutating()" type="button">
-          Publish
-        </button>
-        } @case ('published') {
-        <button
-          *pcCanWrite
-          class="btn btn-outline btn-warning btn-sm"
-          (click)="unpublish()"
-          [disabled]="mutating()"
-          type="button"
-        >
-          Unpublish
-        </button>
-        } @case ('archived') {
-        <button *pcCanWrite class="btn btn-primary btn-sm" (click)="restore()" [disabled]="mutating()" type="button">
-          Restore
-        </button>
-        } }
-      </div>
-    </div>
-    }
-
-    <!-- Public link row -->
-    <div class="flex items-center gap-3 bg-base-200/60 px-5 py-3">
-      <span class="pc-eyebrow">Public link</span>
-      <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{{ publicUrl() }}</span>
-      <div class="flex items-center gap-1">
-        <button
-          class="btn btn-ghost btn-xs btn-square"
-          (click)="openPublicLink()"
-          [disabled]="form.status !== 'published'"
-          [title]="form.status === 'published' ? 'Open the live page' : 'Publish the form to get a live page'"
-          type="button"
-          aria-label="Open public page"
-        >
-          <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
-        </button>
-        <button
-          class="btn btn-ghost btn-xs btn-square"
-          (click)="copyLink()"
-          [disabled]="form.status !== 'published'"
-          [title]="form.status === 'published' ? 'Copy the public link' : 'Publish the form to get a live link'"
-          type="button"
-          aria-label="Copy public link"
-        >
-          <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-        </button>
-        <!-- The donation embed snippet lives in the fundraising editor (it carries the amount +
+      <button
+        class="btn btn-ghost btn-xs btn-square"
+        (click)="copyLink()"
+        [disabled]="form.status !== 'published'"
+        [title]="form.status === 'published' ? 'Copy the public link' : 'Publish the form to get a live link'"
+        type="button"
+        aria-label="Copy public link"
+      >
+        <pc-icon name="document-duplicate" [size]="4"></pc-icon>
+      </button>
+      <!-- The donation embed snippet lives in the fundraising editor (it carries the amount +
              address fields Stripe needs), so it isn't offered from this read-only pane. -->
-        @if (!isDonationForm(form)) {
-        <button
-          class="btn btn-ghost btn-xs btn-square"
-          (click)="openEmbed()"
-          [disabled]="form.status !== 'published'"
-          [title]="form.status === 'published' ? 'Embed this form' : 'Publish the form to embed it'"
-          type="button"
-          aria-label="Embed form"
-        >
-          <pc-icon name="file-code" [size]="4"></pc-icon>
-        </button>
-        }
-      </div>
-    </div>
-
-    <!-- State banner -->
-    @if (form.status === 'draft') {
-    <div class="border-b border-line bg-info/10 px-5 py-2.5 text-xs text-base-content/80">
-      @if (isDonationForm(form)) { Draft: only your team can see this preview. Open the editor to publish it. } @else {
-      Draft: only your team can see this preview. Publish to accept responses. }
-    </div>
-    } @else if (form.status === 'archived') {
-    <div class="border-b border-line bg-base-200 px-5 py-2.5 text-xs text-base-content/70">
-      Archived: the public link shows a closed notice. Restore to edit or publish again.
-    </div>
-    }
-
-    <!-- Surface switch (Form / Responses) — the same underline tab row the People grid uses;
-         donation forms have no responses, so they get no row. -->
-    @if (!isDonationForm(form)) {
-    <div class="px-5 pt-3">
-      <pc-tab-bar
-        [tabs]="previewTabs()"
-        [activeTab]="tab()"
-        (activeTabChange)="setTab($event)"
-        variant="underline"
-        label="Form and responses"
-      />
-    </div>
-    }
-
-    <!-- Tab content -->
-    @if (isDonationForm(form)) {
-    <div class="bg-base-200/40 p-8">
-      <pc-donation-render
-        [form]="form"
-        [orgName]="orgName()"
-        [closed]="form.status === 'archived'"
-      ></pc-donation-render>
-    </div>
-    } @else if (tab() === 'form') {
-    <div class="bg-base-200/40 p-8">
-      <pc-form-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-form-render>
-    </div>
-    } @else {
-    <div class="p-4">
-      @if (!submissionsLoaded() || submissionsLoading()) {
-      <!-- Skeleton until the first load completes: pc-table's built-in loading rows preview
-           the real table. Guarded on submissionsLoaded so the empty state never flashes first. -->
-      <pc-table [columns]="3" [loading]="true">
-        <ng-container pcTableHead>
-          <th>Person</th>
-          <th>Submitted</th>
-          <th>Answers</th>
-        </ng-container>
-      </pc-table>
-      } @else if (submissions().length > 0) {
-      <pc-table [columns]="3">
-        <ng-container pcTableHead>
-          <th>Person</th>
-          <th>Submitted</th>
-          <th>Answers</th>
-        </ng-container>
-        @for (row of submissions(); track row.id) {
-        <tr>
-          <td>
-            <a class="link link-primary" [routerLink]="['/people', row.person_id]">
-              {{ row.person_name || 'View person' }}
-            </a>
-          </td>
-          <td class="whitespace-nowrap text-base-content/60">{{ row.created_at | pcDate: 'compact' }}</td>
-          <td class="text-base-content/70">{{ answerSummary(row) }}</td>
-        </tr>
-        }
-      </pc-table>
-      <div class="mt-3 flex items-center justify-between px-1 text-xs text-base-content/50">
-        <span>Showing latest {{ submissions().length }} of {{ submissionsTotal() }}</span>
-        @if (submissionsCursor() != null) {
-        <button
-          type="button"
-          class="link link-primary text-xs"
-          [disabled]="submissionsLoadingMore()"
-          (click)="loadMoreSubmissions()"
-        >
-          {{ submissionsLoadingMore() ? 'Loading…' : 'Load more' }}
-        </button>
-        }
-      </div>
-      <p class="mt-2 px-1 text-xs text-base-content/50">
-        Each response created or updated a person, applied the form’s tags and joined its lists.
-      </p>
-      } @else {
-      <div class="flex flex-col items-center gap-2 py-12 text-center">
-        <pc-icon name="inbox-stack" [size]="8" class="text-base-content/30"></pc-icon>
-        @switch (form.status) { @case ('draft') {
-        <p class="text-sm text-base-content/60">Publish the form to open the link and start collecting responses.</p>
-        } @case ('published') {
-        <p class="text-sm text-base-content/60">
-          Share the link to start collecting responses. Each one becomes a person.
-        </p>
-        } @case ('archived') {
-        <p class="text-sm text-base-content/60">No responses yet. Anything collected stayed on people’s records.</p>
-        } }
-      </div>
+      @if (!isDonationForm(form)) {
+      <button
+        class="btn btn-ghost btn-xs btn-square"
+        (click)="openEmbed()"
+        [disabled]="form.status !== 'published'"
+        [title]="form.status === 'published' ? 'Embed this form' : 'Publish the form to embed it'"
+        type="button"
+        aria-label="Embed form"
+      >
+        <pc-icon name="file-code" [size]="4"></pc-icon>
+      </button>
       }
     </div>
-    }
+  </div>
+
+  <!-- State banner -->
+  @if (form.status === 'draft') {
+  <div class="mt-3 shrink-0 rounded-lg bg-info/10 px-4 py-2.5 text-xs text-base-content/80">
+    @if (isDonationForm(form)) { Draft: only your team can see this preview. Open the editor to publish it. } @else {
+    Draft: only your team can see this preview. Publish to accept responses. }
+  </div>
+  } @else if (form.status === 'archived') {
+  <div class="mt-3 shrink-0 rounded-lg bg-base-200 px-4 py-2.5 text-xs text-base-content/70">
+    Archived: the public link shows a closed notice. Restore to edit or publish again.
+  </div>
+  }
+
+  <!-- Surface switch (Form / Responses) — the same underline tab row the People grid uses;
+         donation forms have no responses, so they get no row. -->
+  @if (!isDonationForm(form)) {
+  <div class="shrink-0 pt-3">
+    <pc-tab-bar
+      [tabs]="previewTabs()"
+      [activeTab]="tab()"
+      (activeTabChange)="setTab($event)"
+      variant="underline"
+      label="Form and responses"
+    />
+  </div>
+  }
+
+  <!-- Tab content. In the editor this part scrolls by itself, below the link and the tabs. -->
+  <div class="min-h-0 flex-1 overflow-y-auto py-6">
+    @if (isDonationForm(form)) {
+    <pc-donation-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-donation-render>
+    } @else if (tab() === 'form') {
+    <pc-form-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-form-render>
+    } @else { @if (!submissionsLoaded() || submissionsLoading()) {
+    <!-- Skeleton until the first load completes: pc-table's built-in loading rows preview
+           the real table. Guarded on submissionsLoaded so the empty state never flashes first. -->
+    <pc-table [columns]="3" [loading]="true">
+      <ng-container pcTableHead>
+        <th>Person</th>
+        <th>Submitted</th>
+        <th>Answers</th>
+      </ng-container>
+    </pc-table>
+    } @else if (submissions().length > 0) {
+    <pc-table [columns]="3">
+      <ng-container pcTableHead>
+        <th>Person</th>
+        <th>Submitted</th>
+        <th>Answers</th>
+      </ng-container>
+      @for (response of responseRows(); track response.row.id) { @let row = response.row;
+      <tr class="align-top">
+        <td>
+          <a class="link link-primary" [routerLink]="['/people', row.person_id]">
+            {{ row.person_name || 'View person' }}
+          </a>
+        </td>
+        <td class="whitespace-nowrap text-base-content/60">{{ row.created_at | pcDate: 'compact' }}</td>
+        <td>
+          @if (response.answers.length > 0) {
+          <dl class="flex flex-col gap-1">
+            @for (answer of response.answers; track $index) {
+            <div>
+              <dt class="inline text-base-content/60">{{ answer.question }}:</dt>
+              <dd class="ml-1 inline whitespace-pre-line text-base-content">{{ answer.text }}</dd>
+            </div>
+            }
+          </dl>
+          } @else {
+          <span class="text-base-content/60">No other answers</span>
+          }
+        </td>
+      </tr>
+      }
+    </pc-table>
+    <div class="mt-3 flex items-center justify-between px-1 text-xs text-base-content/50">
+      <span>Showing latest {{ submissions().length }} of {{ submissionsTotal() }}</span>
+      @if (submissionsCursor() != null) {
+      <button
+        type="button"
+        class="link link-primary text-xs"
+        [disabled]="submissionsLoadingMore()"
+        (click)="loadMoreSubmissions()"
+      >
+        {{ submissionsLoadingMore() ? 'Loading…' : 'Load more' }}
+      </button>
+      }
+    </div>
+    <p class="mt-2 px-1 text-xs text-base-content/50">
+      Each response created or updated a person, applied the form’s tags and joined its lists.
+    </p>
+    } @else {
+    <div class="flex flex-col items-center gap-2 py-12 text-center">
+      <pc-icon name="inbox-stack" [size]="8" class="text-base-content/30"></pc-icon>
+      @switch (form.status) { @case ('draft') {
+      <p class="text-sm text-base-content/60">Publish the form to open the link and start collecting responses.</p>
+      } @case ('published') {
+      <p class="text-sm text-base-content/60">
+        Share the link to start collecting responses. Each one becomes a person.
+      </p>
+      } @case ('archived') {
+      <p class="text-sm text-base-content/60">No responses yet. Anything collected stayed on people’s records.</p>
+      } }
+    </div>
+    } }
   </div>
   }
 </ng-template>
@@ -207,7 +204,8 @@
 </div>
 } @else if (mode() === 'browse') {
 <!-- ── Browse mode ─────────────────────────────────────────────────────── -->
-<div class="flex flex-col gap-4 p-4">
+<div class="flex min-h-full flex-col gap-4 p-4">
+  @if (showsList()) {
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Forms"
@@ -220,8 +218,7 @@
       New form
     </button>
   </pc-grid-header>
-
-  @if (loaded() && forms().length === 0) {
+  } @if (loaded() && forms().length === 0) {
   <pc-empty-state icon="clipboard-document-list" [title]="noFormsText()">
     <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
       <pc-icon name="add-form" [size]="4"></pc-icon>
@@ -237,69 +234,98 @@
     <a *pcCanWrite routerLink="/donation-pages/add" class="btn btn-primary btn-sm">New donation page</a>
   </pc-empty-state>
   } @else {
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
-    <!-- Left rail -->
-    <div class="flex flex-col gap-1 divide-y divide-line">
-      @for (form of activeForms(); track form.id) {
-      <button
-        class="bg-base-100 hover:bg-base-200 flex cursor-pointer flex-col gap-1 p-2 border rounded-xl border-neutral mb-2 text-left transition-colors"
-        [class.border-primary]="form.id === selectedId()"
-        [class.bg-primary/10]="form.id === selectedId()"
-        (click)="select(form.id)"
-        type="button"
-      >
-        <div class="flex items-center gap-2">
-          <span class="truncate text-sm font-medium" [class.text-base-content]="form.id !== selectedId()"
-            >{{ form.name }}</span
-          >
-          <span class="badge badge-xs shrink-0">{{ typeChip(form) }}</span>
-          <pc-status-badge class="shrink-0" [type]="form.status === 'published' ? 'success' : 'ghost'">
-            {{ form.status === 'published' ? 'Published' : 'Draft' }}
-          </pc-status-badge>
-        </div>
-        <span class="text-base-content/60 text-xs tabular-nums">
-          @if (isDonationForm(form)) { Donation page } @else { {{ form.submission_count }} {{ form.submission_count ===
-          1 ? 'submission' : 'submissions' }} } · Updated {{ form.updated_at | pcDate: 'short' }}
-        </span>
-      </button>
-      }
+  <div class="grid flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <!-- The list. A narrow screen shows it alone, at /forms. -->
+    @if (showsList()) {
+    <div class="lg:border-r lg:border-line lg:pr-4">
+      <ng-template #formRow let-form>
+        <button
+          class="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-base-200"
+          [class.bg-primary/10]="sideBySide() && form.id === selectedId()"
+          [attr.aria-current]="sideBySide() && form.id === selectedId() ? 'true' : null"
+          (click)="select(form.id)"
+          type="button"
+        >
+          <span class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="flex items-center gap-2">
+              <span class="truncate text-sm font-medium text-base-content">{{ form.name }}</span>
+              <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{ $implicit: form }" />
+            </span>
+            <span class="text-xs text-base-content/60 tabular-nums">
+              {{ typeChip(form) }} · @if (!isDonationForm(form)) { {{ form.submission_count }} {{ form.submission_count
+              === 1 ? 'response' : 'responses' }} · } Updated {{ form.updated_at | pcDate: 'short' }}
+            </span>
+          </span>
+          @if (!sideBySide()) {
+          <pc-icon name="chevron-right" [size]="4" class="shrink-0 text-base-content/40"></pc-icon>
+          }
+        </button>
+      </ng-template>
 
-      <button
-        class="mt-1 flex cursor-pointer items-center gap-1 px-1 py-2 text-xs text-base-content/60 hover:text-base-content"
-        (click)="toggleArchived()"
-        type="button"
-      >
-        <pc-icon [name]="archivedOpen() ? 'chevron-down' : 'chevron-right'" [size]="3"></pc-icon>
-        Archived ({{ archivedForms().length }})
-      </button>
-      @if (archivedOpen()) { @for (form of archivedForms(); track form.id) {
-      <button
-        class="bg-base-100 hover:bg-base-200 flex cursor-pointer flex-col gap-1 px-1 py-2 text-left opacity-[0.78] transition-colors hover:opacity-100"
-        [class.text-primary]="form.id === selectedId()"
-        (click)="select(form.id)"
-        type="button"
-      >
-        <div class="flex items-center gap-2">
-          <span class="truncate text-sm font-medium">{{ form.name }}</span>
-          <span class="badge badge-xs shrink-0">{{ typeChip(form) }}</span>
-          <pc-status-badge type="ghost" class="shrink-0">Archived</pc-status-badge>
-        </div>
-        <span class="text-base-content/60 text-xs tabular-nums">
-          @if (isDonationForm(form)) { Donation page } @else { {{ form.submission_count }} {{ form.submission_count ===
-          1 ? 'submission' : 'submissions' }} }
-        </span>
-      </button>
-      } } @if (archivedOpen() && archivedForms().length === 0) {
-      <p class="px-1 py-2 text-xs text-base-content/40">No archived forms.</p>
-      }
+      <div class="divide-y divide-line border-y border-line">
+        @for (form of activeForms(); track form.id) {
+        <ng-container [ngTemplateOutlet]="formRow" [ngTemplateOutletContext]="{ $implicit: form }" />
+        }
+        <button
+          class="flex w-full cursor-pointer items-center gap-1 px-3 py-3 text-left text-xs text-base-content/60 hover:text-base-content"
+          [attr.aria-expanded]="archivedOpen()"
+          (click)="toggleArchived()"
+          type="button"
+        >
+          <pc-icon [name]="archivedOpen() ? 'chevron-down' : 'chevron-right'" [size]="3"></pc-icon>
+          Archived ({{ archivedForms().length }})
+        </button>
+        @if (archivedOpen()) { @for (form of archivedForms(); track form.id) {
+        <ng-container [ngTemplateOutlet]="formRow" [ngTemplateOutletContext]="{ $implicit: form }" />
+        } @empty {
+        <p class="px-3 py-3 text-xs text-base-content/60">No archived forms.</p>
+        } }
+      </div>
 
-      <p class="mt-2 px-1 text-xs text-base-content/40">
+      <p class="mt-3 px-3 text-xs text-base-content/60">
         Responses land in People with the form’s tag applied. No copy-paste step.
       </p>
     </div>
+    }
 
-    <!-- Preview -->
-    <ng-container [ngTemplateOutlet]="previewPanel" [ngTemplateOutletContext]="{ showEdit: true }"></ng-container>
+    <!-- The selected form. A narrow screen shows it alone, at its own address. -->
+    @if (showsForm()) { @if (selected(); as form) {
+    <div class="flex min-w-0 flex-col lg:pl-6">
+      @if (!sideBySide()) {
+      <!-- The top bar has no room for the trail on a phone, so the way back to the list is here. -->
+      <a
+        routerLink="/forms"
+        [queryParams]="donationPagesOnly() ? { show: show() } : null"
+        class="mb-3 flex items-center gap-1 self-start py-1 text-xs text-base-content/60 hover:text-base-content"
+      >
+        <pc-icon name="arrow-left" [size]="3"></pc-icon>
+        All forms
+      </a>
+      }
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 class="min-w-0 truncate text-lg font-semibold">{{ form.name }}</h2>
+          <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
+        </div>
+        <div class="flex items-center gap-3">
+          @if (isDonationForm(form)) {
+          <!-- Donation pages have their own editor, which also publishes them. -->
+          <button *pcCanWrite class="btn btn-outline btn-primary btn-sm" (click)="openDonationEditor()" type="button">
+            <pc-icon name="pencil-square" [size]="4"></pc-icon>
+            Edit donation page
+          </button>
+          } @else {
+          <button *pcCanWrite class="btn btn-outline btn-primary btn-sm" (click)="enterEdit()" type="button">
+            <pc-icon name="pencil-square" [size]="4"></pc-icon>
+            Edit form
+          </button>
+          <ng-container [ngTemplateOutlet]="statusButton" [ngTemplateOutletContext]="{ $implicit: form }" />
+          }
+        </div>
+      </div>
+      <ng-container [ngTemplateOutlet]="previewPanel"></ng-container>
+    </div>
+    } }
   </div>
   } }
 </div>
@@ -419,30 +445,25 @@
 <div class="flex flex-col gap-4 p-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <button
-        class="mb-1 flex items-center gap-1 text-xs text-base-content/60 hover:text-base-content"
-        (click)="exitEdit()"
-        type="button"
-      >
-        <pc-icon name="arrow-left" [size]="3"></pc-icon>
-        All forms
-      </button>
       <div class="flex items-center gap-2">
         <h2 class="text-xl font-semibold">{{ form.name }}</h2>
-        <span class="badge badge-info badge-xs">Editing</span>
+        <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
       </div>
-      <p class="text-base-content/60 mt-0.5 text-sm">
+      <p class="mt-0.5 text-xs text-base-content/60">
         The preview updates as you type. Changes save automatically. @if (form.status === 'draft') { Publish when you’re
         ready to share it. }
       </p>
     </div>
-    <button class="btn btn-primary btn-sm gap-1.5" (click)="exitEdit()" type="button">
-      <pc-icon name="check-circle" [size]="4"></pc-icon>
-      Done editing
-    </button>
+    <div class="flex items-center gap-3">
+      <button class="btn btn-outline btn-primary btn-sm" (click)="exitEdit()" type="button">
+        <pc-icon name="check-circle" [size]="4"></pc-icon>
+        Done editing
+      </button>
+      <ng-container [ngTemplateOutlet]="statusButton" [ngTemplateOutletContext]="{ $implicit: form }" />
+    </div>
   </div>
 
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
     <!-- Settings column -->
     <div class="flex flex-col gap-6">
       <!-- FORM -->
@@ -495,7 +516,7 @@
           <span id="form-edit-redirect-error" class="text-xs text-error" role="alert">{{ problem }}</span>
           }
           <span id="form-edit-redirect-hint" class="text-xs text-base-content/50"
-            >Blank shows the thank-you card on the right.</span
+            >Leave blank to show a thank-you message.</span
           >
         </div>
         <label class="flex flex-col gap-1">
@@ -699,8 +720,12 @@
       </section>
     </div>
 
-    <!-- Preview -->
-    <ng-container [ngTemplateOutlet]="previewPanel" [ngTemplateOutletContext]="{ showEdit: false }"></ng-container>
+    <!-- Preview. It stays in view while the settings scroll; 9rem is what the bars around the page take. -->
+    <div
+      class="flex min-w-0 flex-col lg:sticky lg:top-4 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:border-l lg:border-line lg:pl-6"
+    >
+      <ng-container [ngTemplateOutlet]="previewPanel"></ng-container>
+    </div>
   </div>
 </div>
 }
