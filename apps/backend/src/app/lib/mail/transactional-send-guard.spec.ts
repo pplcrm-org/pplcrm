@@ -31,6 +31,7 @@ describe('assertTenantMaySendTransactional', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     const d = db as never as {
       deleteFrom: (t: string) => { where: (a: string, b: string, c: unknown) => { execute: () => Promise<void> } };
     };
@@ -87,6 +88,20 @@ describe('assertTenantMaySendTransactional', () => {
     await expect(assertTenantMaySendTransactional(tenantId, 'staff')).resolves.toBeUndefined();
   });
 
+  // Counts one message, then sets the counter, so that 500 messages need not be sent.
+  it('caps staff mail at 500 per tenant per hour', async () => {
+    // The limit is counted per clock hour, so the clock stands still: the test cannot run into the next one.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    await assertTenantMaySendTransactional(tenantId, 'staff');
+    await BaseRepository.dbInstance
+      .updateTable('rate_limits')
+      .set({ count: 499 })
+      .where('key', '=', `txmail:staff:${tenantId}`)
+      .execute();
+    await expect(assertTenantMaySendTransactional(tenantId, 'staff')).resolves.toBeUndefined();
+    await expect(assertTenantMaySendTransactional(tenantId, 'staff')).rejects.toMatchObject({ reason: 'rate_capped' });
+  });
+
   it('never gates platform mail that carries no tenant', async () => {
     await expect(assertTenantMaySendTransactional(null, 'contact')).resolves.toBeUndefined();
   });
@@ -104,6 +119,17 @@ describe('assertTenantMaySendTransactional', () => {
       expect(err).toBeInstanceOf(TransactionalSendBlockedError);
       expect((err as TransactionalSendBlockedError).reason).toBe('demo_mode');
     }
+  });
+
+  // Its donors are real: a withheld message would be a tax receipt that is recorded as issued and never arrives.
+  it.each([
+    { plan: 'grassroots', sent: true },
+    { plan: 'movement', sent: true },
+    { plan: 'free', sent: false },
+  ])('contact mail of a $plan workspace that still has demo data: sent $sent', async ({ plan, sent }) => {
+    await setTenant({ demo_mode_at: new Date(), subscription_plan: plan });
+    const send = assertTenantMaySendTransactional(tenantId, 'contact');
+    await (sent ? expect(send).resolves.toBeUndefined() : expect(send).rejects.toMatchObject({ reason: 'demo_mode' }));
   });
 
   it('still delivers staff and account mail during the demo', async () => {
