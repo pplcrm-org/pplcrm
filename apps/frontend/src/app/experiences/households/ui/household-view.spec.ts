@@ -258,6 +258,22 @@ describe('HouseholdView', () => {
       expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['keep-people', [['p1'], ['p2']], [['123']]],
+      ['', [], []],
+    ] as const)('deletes nobody for the answer "%s"', async (answer, moved, households) => {
+      mockPersonsSvc.getByHouseholdId.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+      mockPersonsSvc.removeHousehold = vi.fn().mockResolvedValue(true);
+      const deleting = component['deleteHousehold']();
+      await vi.waitFor(() => expect(dialogs.isOpenSignal()).toBe(true));
+      if (answer) dialogs.ok(answer);
+      else dialogs.cancel();
+      await deleting;
+      expect(mockPersonsSvc.deleteMany).not.toHaveBeenCalled();
+      expect(mockPersonsSvc.removeHousehold.mock.calls).toEqual(moved);
+      expect(mockHouseholdsSvc.delete.mock.calls).toEqual(households);
+    });
+
     it('control: deletes the next household once it is on screen', async () => {
       await moveOn();
       expect(heading()).toContain('Next Street');
