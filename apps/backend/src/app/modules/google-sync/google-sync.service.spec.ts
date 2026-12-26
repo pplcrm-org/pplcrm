@@ -662,6 +662,24 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect(row.detached_at).toBeNull();
   });
 
+  // Gmail still has it in the Inbox. Taken for mail that left the mailbox, it would be erased after 90 days.
+  it('leaves a message that staff put in the Trash of the CRM as it is on a re-sync', async () => {
+    const binned = await seedEmail('BINNED', 1);
+    await seedEmail('LEFT', 1);
+    await new EmailsController().deleteMany(tenantId, [binned]);
+    stubLabels({ INBOX: [] }, (id) => textMessage(id, ['INBOX'], Buffer.from('hi')));
+
+    await new GoogleSyncService(db, (await makeOAuthStub(NEEDS_FULL_SYNC)) as any).syncTenant(
+      tenantId,
+      campaignId,
+      userId,
+    );
+
+    expect(await isDetached('LEFT')).toBe(true); // control: this message left the mailbox
+    expect(await survives('BINNED')).toBe(true);
+    expect(await isDetached('BINNED')).toBe(false);
+  });
+
   // REVIEW12, S4:INBOX-1: "Re-sync recent mail" lists the last 48 hours again, deleted messages included.
   it('does not bring back a message staff deleted for good when recent mail is re-synced', async () => {
     const run = async (position: string) =>

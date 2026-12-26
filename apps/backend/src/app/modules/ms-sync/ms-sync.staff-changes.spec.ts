@@ -189,6 +189,16 @@ describe('MsSyncService and changes staff made in pplCRM', () => {
       expect(await rows()).toEqual([]);
     });
 
+    // Taken for mail that left the mailbox, it would be erased after 90 days.
+    it('is left as it is in Trash when recent mail is re-synced after it was archived in Outlook', async () => {
+      await incremental(graphFor({ inbox: ['MSG'] }));
+      await toTrash();
+
+      await sync(RESYNC, graphFor({}));
+
+      expect((await rows()).map((r) => [r.detached_at, r.deleted_at !== null])).toEqual([[null, true]]);
+    });
+
     it('stays deleted for good when it is moved in Outlook, which gives it a new id', async () => {
       await incremental(graphFor({ inbox: ['MSG'] }));
       await toTrash();
