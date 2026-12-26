@@ -7,6 +7,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { PcIconNameType } from '@icons/icons.index';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { UserService } from '../../../services/user.service';
 import { saveCsvText } from '../../../shared/csv-download';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -16,6 +17,23 @@ import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { localDateKey } from '@experiences/tasks/services/task-due-date';
 import { continueSentence } from '../activity-sentence';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+
+type ActivityRow = RouterOutputs['activity']['getFeed']['rows'][number];
+
+/** The value as a record of fields, or an empty one when it is anything else. */
+function recordOf(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : {};
+}
+
+/** What a row says about its change. Each kind of change stores its own fields, so none is certain. */
+function metadataOf(act: ActivityRow): Readonly<Record<string, unknown>> {
+  return recordOf(act.metadata);
+}
+
+/** A stored name or id as text; undefined when there is none. */
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) || undefined : undefined;
+}
 
 /** On these rows `metadata.name` is the tag, not the person. */
 const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
@@ -69,7 +87,7 @@ export class ActivityFeed implements OnInit {
 
   protected readonly activities = linkedSignal({
     source: this.filterState,
-    computation: () => [] as any[], // Automatically resets to [] when filterState changes
+    computation: (): ActivityRow[] => [], // Automatically resets to [] when filterState changes
   });
 
   protected readonly hasMore = linkedSignal({
@@ -95,14 +113,14 @@ export class ActivityFeed implements OnInit {
       entity: this.selectedEntity(),
       activity: this.selectedActivity(),
     }),
-    loader: async ({ params }) => {
-      return (await this.activitySvc.getFeed({
+    loader: ({ params }) => {
+      return this.activitySvc.getFeed({
         startRow: params.offset,
         endRow: params.offset + this.pageSize,
         userId: params.user || undefined,
         entity: params.entity || undefined,
         activity: params.activity || undefined,
-      })) as any;
+      });
     },
   });
 
@@ -112,15 +130,15 @@ export class ActivityFeed implements OnInit {
   constructor() {
     effect(() => {
       // Reading the value of a request that failed throws.
-      const res = this.activitiesResource.hasValue() ? (this.activitiesResource.value() as any) : null;
+      const res = this.activitiesResource.hasValue() ? this.activitiesResource.value() : null;
       if (res) {
-        const newRows = res.rows || [];
+        const newRows = res.rows;
         if (this.currentOffset() === 0) {
           this.activities.set(newRows);
         } else {
           this.activities.update((curr) => {
-            const existingIds = new Set(curr.map((r: any) => r.id));
-            const filteredNew = newRows.filter((r: any) => !existingIds.has(r.id));
+            const existingIds = new Set(curr.map((r) => r.id));
+            const filteredNew = newRows.filter((r) => !existingIds.has(r.id));
             return [...curr, ...filteredNew];
           });
         }
@@ -197,8 +215,8 @@ export class ActivityFeed implements OnInit {
   // Group the flat feed into day buckets (Today / Yesterday / dated) for scannable headers (§19).
   protected readonly groupedActivities = computed(() => {
     const rows = this.activities();
-    const groups: Array<{ key: string; label: string; items: any[] }> = [];
-    const byKey = new Map<string, { key: string; label: string; items: any[] }>();
+    const groups: Array<{ key: string; label: string; items: ActivityRow[] }> = [];
+    const byKey = new Map<string, { key: string; label: string; items: ActivityRow[] }>();
     for (const act of rows) {
       const created = new Date(act.created_at);
       const key = this.dayKey(created);
@@ -233,21 +251,21 @@ export class ActivityFeed implements OnInit {
   // Honest attribution (§19): backend stores a full sentence in metadata.message for
   // tokenised public actions (e.g. delivery volunteer link) — surface it verbatim rather
   // than rebuilding a generic one.
-  protected getCustomMessage(act: any): string | null {
-    const msg = act.metadata?.message;
+  protected getCustomMessage(act: ActivityRow): string | null {
+    const msg = metadataOf(act)['message'];
     return typeof msg === 'string' && msg.trim().length ? msg : null;
   }
 
   // "via volunteer link" when the action came through a public token, not a signed-in user.
-  protected getViaLabel(act: any): string | null {
-    const via = act.metadata?.via ?? act.metadata?.acted_via;
+  protected getViaLabel(act: ActivityRow): string | null {
+    const via = metadataOf(act)['via'] ?? metadataOf(act)['acted_via'];
     if (via === 'volunteer_link') return 'via volunteer link';
     return null;
   }
 
   /** The log stores the form's creator on a public submission, but a visitor sent it. */
-  protected actorName(act: any): string {
-    if (act.metadata?.actor === 'anonymous_visitor') return 'A visitor';
+  protected actorName(act: ActivityRow): string {
+    if (metadataOf(act)['actor'] === 'anonymous_visitor') return 'A visitor';
     return `${act.first_name ?? ''} ${act.last_name ?? ''}`.trim();
   }
 
@@ -278,9 +296,9 @@ export class ActivityFeed implements OnInit {
     }
   }
 
-  private formatValue(field: string, val: any): string {
+  private formatValue(field: string, val: unknown): string {
     if (val === null || val === undefined || val === '') return 'none';
-    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
+    if (isEventTimeField(field)) return this.dates.formatDateTime(String(val));
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -293,13 +311,12 @@ export class ActivityFeed implements OnInit {
     return `"${str}"`;
   }
 
-  protected getActivityPrefix(act: any): string {
-    const meta = act.metadata ?? {};
+  protected getActivityPrefix(act: ActivityRow): string {
+    const meta = metadataOf(act);
     const ent = act.entity ?? 'record';
 
     switch (act.activity) {
       case 'create':
-        if (act.activity === 'submission') return ' submitted ';
         return ' created a new ';
       case 'delete':
         return ' deleted ';
@@ -343,10 +360,10 @@ export class ActivityFeed implements OnInit {
           }
           return ' removed the due date on ';
         }
-        if (/^(bulk_)?attach_(tag|issue)$/.test(meta['action'] ?? '')) {
+        if (/^(bulk_)?attach_(tag|issue)$/.test(String(meta['action'] ?? ''))) {
           return ` attached tag "${meta['name']}" to `;
         }
-        if (/^(bulk_)?detach_(tag|issue)$/.test(meta['action'] ?? '')) {
+        if (/^(bulk_)?detach_(tag|issue)$/.test(String(meta['action'] ?? ''))) {
           return ` detached tag "${meta['name']}" from `;
         }
         if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
@@ -371,7 +388,7 @@ export class ActivityFeed implements OnInit {
             'country',
             'formatted_address',
           ];
-          if (meta.changes && Object.keys(meta.changes).some((k) => addressFields.includes(k))) {
+          if (Object.keys(recordOf(meta['changes'])).some((k) => addressFields.includes(k))) {
             return ' updated the address of ';
           }
         }
@@ -384,9 +401,9 @@ export class ActivityFeed implements OnInit {
     }
   }
 
-  protected getEntityLabelText(act: any): string {
+  protected getEntityLabelText(act: ActivityRow): string {
     const entLower = (act.entity ?? '').toLowerCase();
-    const meta = act.metadata ?? {};
+    const meta = metadataOf(act);
     if (entLower === 'email' || entLower === 'emails') {
       return 'email';
     }
@@ -406,35 +423,43 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'turf' || entLower === 'turfs') typePrefix = 'turf ';
     else if (entLower === 'workflow' || entLower === 'workflows') typePrefix = 'automation ';
 
-    const storedId = act.entity_id || meta.id;
-    const id = UUID.test(String(storedId ?? '')) ? null : storedId;
-    let label: string | undefined;
-    if (meta.entity_label) {
-      label = meta.entity_label;
+    const storedId = act.entity_id || textOf(meta['id']);
+    const id = UUID.test(storedId ?? '') ? null : storedId;
+    let label: string | null | undefined;
+    if (textOf(meta['entity_label'])) {
+      label = textOf(meta['entity_label']);
     } else if (entLower === 'persons' || entLower === 'person' || entLower === 'people') {
       // Never act.first_name / act.last_name: those name the staff member who acted.
-      label = meta.person_name || (TAG_ACTION.test(meta.action ?? '') ? null : meta.name) || (id && 'person #' + id);
+      label =
+        textOf(meta['person_name']) ||
+        (TAG_ACTION.test(String(meta['action'] ?? '')) ? null : textOf(meta['name'])) ||
+        (id && 'person #' + id);
     } else if (entLower === 'households' || entLower === 'household') {
-      label = meta.household_name || meta.address || (id && 'household #' + id);
+      label = textOf(meta['household_name']) || textOf(meta['address']) || (id && 'household #' + id);
     } else if (entLower === 'companies' || entLower === 'company') {
-      label = meta.company_name || meta.name || (id && 'company #' + id);
+      label = textOf(meta['company_name']) || textOf(meta['name']) || (id && 'company #' + id);
     } else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') {
-      label = meta.task_name || meta.name || (id && 'task #' + id);
+      label = textOf(meta['task_name']) || textOf(meta['name']) || (id && 'task #' + id);
     } else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') {
-      label = meta.event_name || meta.name || (id && 'shift #' + id);
+      label = textOf(meta['event_name']) || textOf(meta['name']) || (id && 'shift #' + id);
     } else if (entLower === 'teams' || entLower === 'team') {
-      label = meta.team_name || meta.name || (id && 'team #' + id);
+      label = textOf(meta['team_name']) || textOf(meta['name']) || (id && 'team #' + id);
     } else if (entLower === 'tags' || entLower === 'tag') {
-      label = meta.tag_name || meta.name || (id && 'tag #' + id);
+      label = textOf(meta['tag_name']) || textOf(meta['name']) || (id && 'tag #' + id);
     } else {
-      label = meta.name || meta.subject || meta.title || meta.task_name || (id && '#' + id);
+      label =
+        textOf(meta['name']) ||
+        textOf(meta['subject']) ||
+        textOf(meta['title']) ||
+        textOf(meta['task_name']) ||
+        (id && '#' + id);
     }
 
     // One record that is known only by a database id.
     if (!label && storedId && !id) return `a ${typePrefix.trim() || 'record'}`;
 
     // A row about many records (bulk delete, bulk tag, import, export) names none of them.
-    if (!label) return this.countOf(typePrefix.trim() || 'record', meta.count ?? act.quantity);
+    if (!label) return this.countOf(typePrefix.trim() || 'record', meta['count'] ?? act.quantity);
 
     const normLabel = label.trim().toLowerCase();
     const normPrefix = typePrefix.trim().toLowerCase();
@@ -453,8 +478,8 @@ export class ActivityFeed implements OnInit {
     return Number.isFinite(total) ? `${total.toLocaleString()} ${plural}` : plural;
   }
 
-  protected getActivitySuffix(act: any): string {
-    const meta = act.metadata ?? {};
+  protected getActivitySuffix(act: ActivityRow): string {
+    const meta = metadataOf(act);
     const connection = connectionText(meta);
     if (connection) return ` to ${connection}`;
     if (act.activity === 'assign') {
@@ -462,15 +487,16 @@ export class ActivityFeed implements OnInit {
         meta['assigned_to_name'] ?? meta['person_name'] ?? (meta['volunteer_person_id'] ? 'a volunteer' : 'someone');
       return ` to ${assignee}`;
     }
-    if (act.activity === 'update' && meta.changes) {
+    if (act.activity === 'update') {
       const parts: string[] = [];
-      const keys = Object.keys(meta.changes);
+      const changes = recordOf(meta['changes']);
+      const keys = Object.keys(changes);
       if (keys.length > 0) {
         for (const key of keys) {
-          const change = meta.changes[key];
+          const change = recordOf(changes[key]);
           const fieldName = key.replace(/_/g, ' ');
-          const fromVal = this.formatValue(key, change.from);
-          const toVal = this.formatValue(key, change.to);
+          const fromVal = this.formatValue(key, change['from']);
+          const toVal = this.formatValue(key, change['to']);
           parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
         }
         return ` (changed ${parts.join(', ')})`;
@@ -479,9 +505,10 @@ export class ActivityFeed implements OnInit {
     return '';
   }
 
-  protected getEntityLink(act: any): { path: string; params?: Record<string, string>; label?: string } | null {
-    const metadata = act.metadata ?? {};
-    const id = act.entity_id || metadata.id || metadata.event_id;
+  protected getEntityLink(act: ActivityRow): { path: string; params?: Record<string, string>; label?: string } | null {
+    const metadata = metadataOf(act);
+    const eventId = textOf(metadata['event_id']);
+    const id = act.entity_id || textOf(metadata['id']) || eventId;
     if (!id) return null;
 
     const entity = act.entity?.toLowerCase();
@@ -508,7 +535,7 @@ export class ActivityFeed implements OnInit {
       case 'volunteer_shifts':
       case 'volunteer_shift':
         // A shift has no page of its own, and `id` here is the shift: link only when the row names its event.
-        return metadata.event_id ? { path: `/shifts/${metadata.event_id}`, label: undefined } : null;
+        return eventId ? { path: `/shifts/${eventId}`, label: undefined } : null;
       case 'turf':
       case 'turfs':
         return { path: `/canvassing/${id}`, label: undefined };

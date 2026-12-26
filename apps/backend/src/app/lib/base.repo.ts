@@ -486,14 +486,24 @@ export class BaseRepository<T extends keyof Models> {
 
   protected getManyBy<C extends ColName<T>>(
     column: C,
+    input: { tenant_id: TypeTenantId<T>; value: OperandValueExpressionOrList<Models, T, C>; options?: undefined },
+    trx?: Transaction<Models>,
+  ): Promise<Selectable<Models[T]>[]>;
+  protected getManyBy<C extends ColName<T>>(
+    column: C,
+    input: { tenant_id: TypeTenantId<T>; value: OperandValueExpressionOrList<Models, T, C>; options?: QueryParams<T> },
+    trx?: Transaction<Models>,
+  ): Promise<Partial<Selectable<Models[T]>>[]>;
+  protected getManyBy<C extends ColName<T>>(
+    column: C,
     input: {
       tenant_id: TypeTenantId<T>;
       value: OperandValueExpressionOrList<Models, T, C>;
       options?: QueryParams<T>;
     },
     trx?: Transaction<Models>,
-  ) {
-    return this.selectBy(column, input, trx).execute();
+  ): Promise<Partial<Selectable<Models[T]>>[]> {
+    return this.selectBy(column, input, trx).execute() as Promise<Partial<Selectable<Models[T]>>[]>;
   }
 
   public async nowTime(): Promise<QueryResult<INow>> {

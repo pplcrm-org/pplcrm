@@ -28,6 +28,8 @@ import { UserService } from '../../../services/user.service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { electoralAreaSuffix, seatStatusLabelFor } from '../../households/services/household-areas';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
+import { CompaniesService } from '../../companies/services/companies-service';
 import { PersonsService } from '../services/persons-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { DonationsService } from '../../../services/api/donations-service';
@@ -47,7 +49,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Section } from '@uxcommon/components/section/section';
 import { Tabs as PcTabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
-import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
@@ -67,6 +69,13 @@ import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+
+type PersonDetail = NonNullable<RouterOutputs['persons']['getById']>;
+type PersonShift = RouterOutputs['volunteer']['getHistoryForPerson'][number];
+type PersonGift = RouterOutputs['donations']['getPersonDonationHistory'][number];
+type PersonPledge = RouterOutputs['donations']['getPersonPledges'][number];
+type PersonEvent = RouterOutputs['events']['getHistoryForPerson'][number];
+type PersonActivity = RouterOutputs['persons']['getActivity'];
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -137,6 +146,7 @@ export class PersonView {
   /** Supplies the campaign's own word for the area shown after the address (Ward, Riding, …). */
   private readonly campaignContext = inject(CampaignContextService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly companiesSvc = inject(CompaniesService);
   private readonly recordLists = inject(RecordListsService);
   protected readonly donationsSvc = inject(DonationsService);
   protected readonly money = inject(WorkspaceCurrencyService);
@@ -166,7 +176,7 @@ export class PersonView {
   /** The sections being loaded again after "Try again". */
   protected readonly retryingSections = signal<ReadonlySet<PersonSection>>(new Set());
 
-  protected readonly person = signal<any | null>(null);
+  protected readonly person = signal<PersonDetail | null>(null);
 
   /** The person on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -183,7 +193,7 @@ export class PersonView {
   );
 
   // Analytics & Lists
-  protected readonly volunteerHistory = signal<any[]>([]);
+  protected readonly volunteerHistory = signal<PersonShift[]>([]);
   protected readonly donationStats = signal<{
     cumulativeAmount: number;
     /** Still to be taken for this person's monthly gifts before the limit starts again. */
@@ -191,12 +201,12 @@ export class PersonView {
     limitAmount: number;
     remainingAmount: number;
   } | null>(null);
-  protected readonly donationHistory = signal<any[]>([]);
-  protected readonly eventHistory = signal<any[]>([]);
+  protected readonly donationHistory = signal<PersonGift[]>([]);
+  protected readonly eventHistory = signal<PersonEvent[]>([]);
   protected readonly connectionCount = signal(0);
   protected readonly personTasks = signal<PersonTask[]>([]);
   private readonly openTaskCount = computed(() => this.personTasks().filter((t) => t.status !== 'done').length);
-  protected readonly activityData = signal<{ emails: any[]; newsletters: any[] }>({ emails: [], newsletters: [] });
+  protected readonly activityData = signal<PersonActivity>({ emails: [], newsletters: [] });
   protected readonly tags = signal<string[]>([]);
   protected readonly issues = signal<string[]>([]);
   protected readonly canWrite = inject(CAN_WRITE);
@@ -263,7 +273,7 @@ export class PersonView {
   };
 
   // The person's pledges, as loaded — the "Monthly donor" chip and the Giving band both read them.
-  protected readonly personPledges = signal<any[]>([]);
+  protected readonly personPledges = signal<PersonPledge[]>([]);
   protected readonly hasActivePledge = computed(() =>
     this.personPledges().some((p) => String(p.status).toLowerCase() === 'active'),
   );
@@ -426,7 +436,7 @@ export class PersonView {
     if (this.donationHistory().length > 0 || this.hasGivenThisYear()) return 'Donor';
     if (this.donorUnknown()) return 'Donor status unknown';
     // Volunteer/staff standing is first-class person status now (§15), not a tag.
-    const volunteer = this.person()?.volunteer_status as string | null | undefined;
+    const volunteer = this.person()?.volunteer_status;
     if (volunteer) return volunteer === 'former' ? 'Former volunteer' : 'Volunteer';
     if (this.person()?.staff_status) return 'Staff';
     if (
@@ -494,7 +504,7 @@ export class PersonView {
   }
 
   /** Payment method label for a donation row (§3): Card / Manual, with a `· monthly` suffix for pledge-linked rows. */
-  protected donationMethod(donation: any): string {
+  protected donationMethod(donation: PersonGift): string {
     // Trust the stored method column — the /donations grid and the donor portal both read it,
     // and inferring from stripe_session_id here made the same gift read "Card" there and
     // "Manual" on this tab. The inference survives only for legacy rows with no method.
@@ -509,7 +519,7 @@ export class PersonView {
 
   /** Receipt status for a donation row — REAL receipt coverage from donation_receipts, not a
    * guess from the payment status (a succeeded gift with no issued receipt reads "Not sent"). */
-  protected donationReceipt(donation: any): DonationBadge {
+  protected donationReceipt(donation: PersonGift): DonationBadge {
     const receiptStatus = String(donation?.receipt_status || '');
     const status = String(donation?.status || '').toLowerCase();
     const taxReceiptState =
@@ -520,7 +530,7 @@ export class PersonView {
     return receiptStateBadge(receiptStatus, donation?.receipt_number);
   }
 
-  protected getMailStatusType(status: string | null | undefined): any {
+  protected getMailStatusType(status: string | null | undefined): PcStatusType {
     const s = String(status || '').toLowerCase();
     if (s === 'sent' || s === 'delivered') return 'success';
     if (s === 'opened') return 'info';
@@ -528,7 +538,7 @@ export class PersonView {
     return 'ghost';
   }
 
-  protected getEmailEventType(eventType: string | null | undefined): any {
+  protected getEmailEventType(eventType: string | null | undefined): PcStatusType {
     const et = String(eventType || '').toLowerCase();
     if (et === 'open') return 'success';
     if (et === 'click') return 'warning';
@@ -537,7 +547,7 @@ export class PersonView {
     return 'ghost';
   }
 
-  protected getShiftStatusType(status: string | null | undefined): any {
+  protected getShiftStatusType(status: string | null | undefined): PcStatusType {
     const s = String(status || '').toLowerCase();
     if (s === 'attended') return 'success';
     if (s === 'signed_up') return 'warning';
@@ -545,7 +555,7 @@ export class PersonView {
     return 'ghost';
   }
 
-  protected getEventStatusType(status: string | null | undefined): any {
+  protected getEventStatusType(status: string | null | undefined): PcStatusType {
     const s = String(status || '').toLowerCase();
     if (s === 'attended') return 'success';
     if (s === 'registered') return 'warning';
@@ -583,7 +593,7 @@ export class PersonView {
       const personData = await this.personsSvc.getById(id, QUIET);
       if (!isCurrent()) return;
       this.resetSections();
-      this.person.set(personData);
+      this.person.set(personData ?? null);
       void this.loadSeatStatus(isCurrent);
       this.showSlugUrl(personData);
 
@@ -760,8 +770,9 @@ export class PersonView {
   /** Record a gift that was not paid by card here, from this person and at their household's address. */
   protected openRecordDonation(): void {
     const id = this.recordId();
-    if (!id) return;
-    const { first_name, last_name, email } = this.person();
+    const person = this.person();
+    if (!id || !person) return;
+    const { first_name, last_name, email } = person;
     const household = this.isPlaceholderHousehold()
       ? null
       : (this.householdResource.value() as Households | null | undefined);
@@ -885,8 +896,9 @@ export class PersonView {
   protected async deletePerson() {
     // Read before the question: the page can move to another person while it is open.
     const id = this.recordId();
-    if (!id) return;
-    const { email, mobile, home_phone } = this.person();
+    const person = this.person();
+    if (!id || !person) return;
+    const { email, mobile, home_phone } = person;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('person', this.fullName() || email || mobile || home_phone),
       message: 'Are you sure you want to delete this person? This action cannot be undone.',
@@ -939,23 +951,36 @@ export class PersonView {
     void this.router.navigate(['/duplicates/people']);
   }
 
-  /** Export the contact as a downloadable vCard (§3 overflow) — fully client-side. */
-  protected exportVCard(): void {
+  /** Export the contact as a downloadable vCard (§3 overflow). */
+  protected async exportVCard(): Promise<void> {
     const p = this.person();
     if (!p) return;
+    // Read before the request below: the page can move to another person while it runs.
+    const fullName = this.fullName();
+    const addr = this.addressString();
+    let companyName: unknown = null;
+    if (p.company_id) {
+      try {
+        // The person's record holds only the company's id.
+        const company: RouterOutputs['companies']['getById'] = await this.companiesSvc.getById(p.company_id, QUIET);
+        companyName = company?.['name'];
+      } catch (err) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t export this contact. Try again.'));
+        return;
+      }
+    }
     const esc = (v: unknown) => String(v ?? '').replace(/([,;\\])/g, '\\$1');
     const lines = [
       'BEGIN:VCARD',
       'VERSION:3.0',
       `N:${esc(p.last_name)};${esc(p.first_name)};${esc(p.middle_names)};;`,
-      `FN:${esc(this.fullName())}`,
+      `FN:${esc(fullName)}`,
     ];
-    if (p.company_name) lines.push(`ORG:${esc(p.company_name)}`);
+    if (companyName) lines.push(`ORG:${esc(companyName)}`);
     if (p.email) lines.push(`EMAIL;TYPE=INTERNET,PREF:${esc(p.email)}`);
     if (p.email2) lines.push(`EMAIL;TYPE=INTERNET:${esc(p.email2)}`);
     if (p.mobile) lines.push(`TEL;TYPE=CELL:${esc(p.mobile)}`);
     if (p.home_phone) lines.push(`TEL;TYPE=HOME:${esc(p.home_phone)}`);
-    const addr = this.addressString();
     if (addr && addr !== 'No Address Assigned') lines.push(`ADR;TYPE=HOME:;;${esc(addr)};;;;`);
     lines.push('END:VCARD');
 
@@ -963,10 +988,10 @@ export class PersonView {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${this.fullName() || 'contact'}.vcf`;
+    a.download = `${fullName || 'contact'}.vcf`;
     a.click();
     URL.revokeObjectURL(url);
-    this.alertSvc.showSuccess(`Exported ${this.fullName()} as a vCard.`);
+    this.alertSvc.showSuccess(`Exported ${fullName} as a vCard.`);
   }
 
   private getFormattedAddress(address: AddressType): string {
