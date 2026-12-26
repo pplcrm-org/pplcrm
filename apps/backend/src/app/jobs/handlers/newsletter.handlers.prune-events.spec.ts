@@ -160,6 +160,26 @@ describe('newsletter totals after old events are pruned', () => {
     expect(await totals()).toMatchObject({ delivered: 1, bounced: 1 });
   });
 
+  it('goes on with the next workspace when one cannot be pruned', async () => {
+    await addEvent('a@example.org', 'open', 20);
+    // The run sees two workspaces, and the first cannot be read. The second is the one of this test.
+    const visited = [
+      { id: 'broken', subscription_plan: null },
+      { id: tenantId, subscription_plan: null },
+    ];
+    const seen = new Proxy(db, {
+      get(target, prop): unknown {
+        if (prop === 'selectFrom') return () => ({ select: () => ({ execute: () => Promise.resolve(visited) }) });
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    await handlePruneNewsletterEvents(seen);
+
+    expect(await eventCount()).toBe(0);
+  });
+
   it('adds someone who opens and clicks it for the first time', async () => {
     await sendAndPrune();
     await addEvent('d@example.org', 'open', 0);
