@@ -461,6 +461,139 @@ describe('results recorded on the phone', () => {
     });
   });
 
+  describe('that are held, on a phone that two volunteers use', () => {
+    const heldIds = (): string[] => stored<BlockedOp>(BLOCKED_KEY).map((b) => b.entry.op.op_id);
+
+    async function signInAs(volunteer_id: string, session: string): Promise<void> {
+      server.turfs.set(TURF, turf({ volunteer_id }));
+      openApp();
+      signIn(session);
+      await store.load(LINK);
+      await settle();
+    }
+
+    it('are kept out of sight for the first one, whatever the second one does with their own', async () => {
+      server.refuse = () => 'refused';
+      store.doorOutcome('10', 'refused');
+      await settle();
+      const first = heldIds();
+      expect(first).toHaveLength(1);
+      await store.endShift();
+
+      await signInAs('71', 'session-of-the-second');
+      expect({ held: store.blocked(), others: store.othersWaiting() }).toEqual({ held: [], others: 1 });
+      store.doorOutcome('11', 'no_answer');
+      await settle();
+      expect(heldIds()).toHaveLength(2);
+      store.discardAllBlocked();
+      expect(heldIds()).toEqual(first);
+      await store.endShift();
+
+      await signInAs('70', 'session-three');
+      expect(store.blocked().map((b) => b.entry.op.op_id)).toEqual(first);
+    });
+  });
+
+  it('are not listed as held as well once they wait to be sent again', async () => {
+    server.refuse = () => 'refused';
+    store.doorOutcome('10', 'refused');
+    await settle();
+    expect(store.blocked()).toHaveLength(1);
+
+    server.down = true;
+    await store.retryBlocked();
+    await reload();
+
+    expect({ held: store.blocked().length, waiting: store.queue().length }).toEqual({ held: 0, waiting: 1 });
+  });
+
+  it('are not sent twice when the server needs twenty seconds to save them', async () => {
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const answer = await server.fetch(url, init);
+      if (url.endsWith('/results')) await new Promise((resolve) => setTimeout(resolve, 20_000));
+      return answer;
+    });
+    store.doorOutcome('10', 'refused');
+    await vi.advanceTimersByTimeAsync(21_000);
+
+    expect(store.queue()).toEqual([]);
+    expect(server.fetch.mock.calls.filter(([url]) => url.endsWith('/results'))).toHaveLength(1);
+  });
+
+  it('are counted for the turf on which they were recorded', async () => {
+    server.turfs.set(OTHER_TURF, turf({ turf_id: OTHER_TURF }));
+    store.doorOutcome('10', 'refused');
+    await settle();
+    openApp();
+    await store.bootstrapFromSession(OTHER_TURF);
+    await settle();
+    expect({ turf: store.payload()?.turf_id, mine: store.myDoorCount() }).toEqual({ turf: OTHER_TURF, mine: 0 });
+
+    openApp();
+    await store.bootstrapFromSession(TURF);
+    await settle();
+    expect({ turf: store.payload()?.turf_id, mine: store.myDoorCount() }).toEqual({ turf: TURF, mine: 1 });
+  });
+
+  describe('and changing turfs', () => {
+    beforeEach(() => server.turfs.set(OTHER_TURF, turf({ turf_id: OTHER_TURF })));
+
+    it('leaves the turf open that was chosen last, when the answer for an earlier choice comes late', async () => {
+      let release = (): void => undefined;
+      const slow = new Promise<void>((resolve) => (release = resolve));
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if (url.endsWith(`/turf/${TURF}`)) await slow;
+        return server.fetch(url, init);
+      });
+      const earlier = store.switchTurf(TURF);
+      expect(await store.switchTurf(OTHER_TURF)).toBe(true);
+      release();
+
+      expect(await earlier).toBe(false);
+      expect(store.payload()?.turf_id).toBe(OTHER_TURF);
+    });
+
+    // KNOWN DEFECT TR-A6-1: a turf with no tally of its own keeps showing the tally of the turf before it.
+    // The control is "are counted for the turf on which they were recorded", where the app is reloaded.
+    it.fails('starts the tally of a turf on which nothing was recorded at zero', async () => {
+      store.doorOutcome('10', 'refused');
+      await settle();
+      expect(await store.switchTurf(OTHER_TURF)).toBe(true);
+      expect(store.myDoorCount()).toBe(0);
+    });
+
+    it('deletes the stored names and addresses of a turf that the volunteer was taken off', async () => {
+      expect(localStorage.getItem(COPY_KEY)).toContain('Alice Door');
+      openApp();
+      server.notOnTurf = true;
+      server.choices = { ...server.choices, mine: [] };
+      await store.bootstrapFromSession(TURF);
+      await settle();
+
+      expect(store.view()).toEqual({ kind: 'picker' });
+      expect(localStorage.getItem(COPY_KEY)).toBeNull();
+    });
+  });
+
+  it('announces the end of the shift before the session that proves it is revoked', async () => {
+    const asked: string[] = [];
+    let release = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      asked.push(url);
+      if (url.endsWith('/shift/end')) await slow;
+      return server.fetch(url, init);
+    });
+    const ended = store.endShift();
+    await settle();
+    expect(asked).toContain('/api/canvass/shift/end');
+    expect(asked).not.toContain('/api/companion/session/end');
+
+    release();
+    await ended;
+    expect(asked.at(-1)).toBe('/api/companion/session/end');
+  });
+
   // S6:FIELD-5, O1:OFF-1
   describe('for a person the server first refused to create', () => {
     /** Add a neighbour at door 11 with no signal. Returns the id the phone uses until it is saved. */

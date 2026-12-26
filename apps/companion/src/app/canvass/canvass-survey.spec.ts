@@ -11,6 +11,8 @@ import { CanvassSurvey } from './canvass-survey';
 describe('CanvassSurvey', () => {
   const saveSurveyDraft = vi.fn((_household: string, _person: string | null, _draft: SurveyDraft) => 'op-1');
   const discardSurveyDraft = vi.fn(() => true);
+  const commitSurveyDraft = vi.fn();
+  const personResult = vi.fn(() => true);
   let tick: () => void = () => undefined;
 
   function open(person: Record<string, unknown> = {}): HTMLElement {
@@ -34,7 +36,8 @@ describe('CanvassSurvey', () => {
             online: signal(true),
             workOffline: signal(false),
             saveSurveyDraft,
-            commitSurveyDraft: vi.fn(),
+            commitSurveyDraft,
+            personResult,
             discardSurveyDraft,
             resumeSurveyDraft: () => null,
           },
@@ -69,6 +72,13 @@ describe('CanvassSurvey', () => {
     tick();
   }
 
+  function press(root: HTMLElement, text: string): void {
+    const button = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+    if (!button) throw new Error(`No button "${text}"`);
+    button.click();
+    tick();
+  }
+
   const lastDraft = (): SurveyDraft => {
     const draft = saveSurveyDraft.mock.lastCall?.[2];
     if (!draft) throw new Error('Nothing was saved');
@@ -78,6 +88,8 @@ describe('CanvassSurvey', () => {
   beforeEach(() => {
     saveSurveyDraft.mockClear();
     discardSurveyDraft.mockClear();
+    commitSurveyDraft.mockClear();
+    personResult.mockClear();
   });
 
   // C1:FIELD-3
@@ -127,6 +139,70 @@ describe('CanvassSurvey', () => {
       expect(row(root, 'Subscribe').input.disabled).toBe(false);
       tap(root, 'Subscribe');
       expect(lastDraft()).toMatchObject({ subscribe: true, contact_email: null });
+    });
+  });
+
+  it('leaves out an email that is not complete, and saves the rest', () => {
+    const root = open();
+    type(root, 'email', 'pat@');
+    tap(root, 'Wants to volunteer');
+    expect(lastDraft()).toMatchObject({ wants_volunteer: true, contact_email: null });
+  });
+
+  it('does not subscribe somebody whose email was cleared again', () => {
+    const root = open({ has_email: false });
+    type(root, 'email', 'pat@example.com');
+    tap(root, 'Subscribe');
+    type(root, 'email', '');
+    tap(root, 'Wants to volunteer');
+    expect(lastDraft()).toMatchObject({ subscribe: false, contact_email: null });
+  });
+
+  it('keeps an earlier "Do not contact" when the survey is opened again and changed', () => {
+    const survey = { support: null, issues: [], wants_volunteer: false, wants_yard_sign: false, subscribe: false };
+    const root = open({ survey: { ...survey, set_dnc: true } });
+    tap(root, 'Wants to volunteer');
+    expect(lastDraft()).toMatchObject({ wants_volunteer: true, set_dnc: true });
+  });
+
+  it('takes the handover back together with the request for a sign', () => {
+    const root = open();
+    tap(root, 'Wants a yard sign');
+    tap(root, 'I gave them one just now');
+    expect(lastDraft()).toMatchObject({ wants_yard_sign: true, yard_sign_delivered: true });
+    tap(root, 'Wants a yard sign');
+    tap(root, 'Wants a yard sign');
+    expect(lastDraft()).toMatchObject({ wants_yard_sign: true, yard_sign_delivered: false });
+  });
+
+  // Answers tapped before one of these were not given by anybody.
+  describe('answers given before a code that replaces them', () => {
+    function answerThen(...buttons: string[]): void {
+      const root = open();
+      tap(root, 'Wants to volunteer');
+      for (const text of buttons) press(root, text);
+      TestBed.resetTestingModule();
+    }
+
+    it('are withdrawn by "Nobody home"', () => {
+      answerThen('Nobody home');
+      expect(personResult).toHaveBeenCalledExactlyOnceWith('10', '20', 'not_home');
+      expect(discardSurveyDraft).toHaveBeenCalledExactlyOnceWith('op-1');
+      expect(commitSurveyDraft).not.toHaveBeenCalled();
+    });
+
+    it('are withdrawn when the person has died, once that is confirmed', () => {
+      answerThen('Deceased', 'Yes, mark deceased');
+      expect(personResult).toHaveBeenCalledExactlyOnceWith('10', '20', 'deceased');
+      expect(discardSurveyDraft).toHaveBeenCalledExactlyOnceWith('op-1');
+      expect(commitSurveyDraft).not.toHaveBeenCalled();
+    });
+
+    it('control: are sent when the screen closes without a code', () => {
+      answerThen('Deceased', 'Cancel');
+      expect(personResult).not.toHaveBeenCalled();
+      expect(discardSurveyDraft).not.toHaveBeenCalled();
+      expect(commitSurveyDraft).toHaveBeenCalledExactlyOnceWith('op-1');
     });
   });
 });

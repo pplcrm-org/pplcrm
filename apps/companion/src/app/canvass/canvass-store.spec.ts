@@ -293,6 +293,18 @@ describe('CanvassStore', () => {
       expect(op.payload['delivered']).toBe(true);
     });
 
+    it('a survey reports a sign handover only together with the request for the sign', async () => {
+      store.commitSurveyDraft(
+        store.saveSurveyDraft('10', '1', surveyDraft({ wants_yard_sign: false, yard_sign_delivered: true })),
+      );
+      store.commitSurveyDraft(
+        store.saveSurveyDraft('10', '1', surveyDraft({ wants_yard_sign: true, yard_sign_delivered: true })),
+      );
+      await flushMicrotasks();
+      const sent = [...postedOps(fetchMock, 0), ...postedOps(fetchMock, 1)];
+      expect(sent.map((op) => op.payload['yard_sign_delivered'])).toEqual([false, true]);
+    });
+
     it('yardSign records nothing on a door with no sign request, or one already delivered', () => {
       // Door 10 in the base payload has no request at all.
       expect(store.yardSign('10', true)).toBe(false);
