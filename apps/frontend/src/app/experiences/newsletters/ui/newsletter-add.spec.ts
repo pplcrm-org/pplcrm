@@ -43,7 +43,7 @@ describe('NewsletterAddComponent', () => {
   };
   let mockRouter: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
   let mockActivatedRoute: {
-    snapshot: { paramMap: { get: () => null }; queryParamMap: { get: (key: string) => string | null } };
+    snapshot: { paramMap: { get: () => string | null }; queryParamMap: { get: (key: string) => string | null } };
   };
   let mockAuthSvc: { getUser: ReturnType<typeof vi.fn>; getUserSignal: () => () => unknown };
   let mockConfirmDlg: { confirm: ReturnType<typeof vi.fn>; choose: ReturnType<typeof vi.fn> };
@@ -606,6 +606,114 @@ describe('NewsletterAddComponent', () => {
 
     expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'scheduled' }));
     expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+  });
+
+  it('sends once when Send is pressed again before the first one has ended', async () => {
+    patchPayload({ ...validDetails, timingMode: 'now' });
+
+    await Promise.all([component['sendRegular'](), component['sendRegular']()]);
+
+    expect(mockConfirmDlg.confirm).toHaveBeenCalledTimes(1);
+    expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+    expect(mockNewslettersSvc.send.mock.calls).toEqual([['nl-1']]);
+  });
+
+  it('sends a stored draft to the lists and tags it was saved with, and leaves out the same ones', async () => {
+    const audience = {
+      target_lists: { include: ['l1'], exclude: ['l2'] },
+      segments: { include: ['volunteer'], exclude: ['staff'] },
+    };
+    component['editId'] = 'nl-9';
+    mockNewslettersSvc.getById.mockResolvedValueOnce({
+      id: 'nl-9',
+      name: 'Spring update',
+      status: 'draft',
+      subject: 'Spring update',
+      target_lists: JSON.stringify(audience.target_lists),
+      segments: JSON.stringify(audience.segments),
+    });
+    await component['loadDraft']('nl-9');
+    patchPayload({ ...validDetails, timingMode: 'now' });
+
+    await component['sendRegular']();
+
+    expect(mockNewslettersSvc.update).toHaveBeenCalledTimes(1);
+    const [id, saved] = mockNewslettersSvc.update.mock.calls[0] ?? [];
+    expect(id).toBe('nl-9');
+    expect({ target_lists: JSON.parse(saved.target_lists), segments: JSON.parse(saved.segments) }).toEqual(audience);
+    expect(mockNewslettersSvc.send.mock.calls).toEqual([['nl-9']]);
+  });
+
+  it('writes nothing over a stored draft that has not been read yet', async () => {
+    mockActivatedRoute.snapshot.paramMap = { get: () => 'nl-9' };
+    mockNewslettersSvc.getById.mockReturnValue(new Promise(() => undefined)); // no answer yet
+    component = TestBed.createComponent(NewsletterAddComponent).componentInstance;
+    component.ngOnInit();
+    patchPayload({ ...validDetails, timingMode: 'now' });
+
+    await component['saveDraft']();
+    await component['sendRegular']();
+
+    expect(mockNewslettersSvc.update).not.toHaveBeenCalled();
+    expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+  });
+
+  describe('the Send button', () => {
+    const capBlock = { emailableCount: 700, cap: 500 };
+    const address = { 'organization.address': '1 Main St' };
+
+    /** Opens the review step of a new wizard and gives its Send (or Schedule) button. */
+    async function sendButton(
+      settings: Record<string, unknown>,
+      demoSince: Date | null,
+      block: typeof capBlock | null,
+      timingMode: 'now' | 'schedule',
+    ): Promise<HTMLButtonElement> {
+      mockSettingsSvc.snapshotSignal = () => settings;
+      const user = { email: 'me@example.com', tenant_demo_mode_at: demoSince };
+      mockAuthSvc.getUserSignal = () => () => user;
+      fixture = TestBed.createComponent(NewsletterAddComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component['sendQuota'].set({ cap: 500, used: 0, remaining: 500, resetsAt: null, subscriberCapBlock: block });
+      patchPayload({ ...validDetails, timingMode });
+      component['currentStep'].set(4);
+      fixture.detectChanges();
+      const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('footer button')];
+      const button = buttons.find((item) => /(Send|Schedule) newsletter/.test(item.textContent ?? ''));
+      if (!button) throw new Error('The review step shows no Send button.');
+      return button;
+    }
+
+    const reason = (button: HTMLButtonElement) => button.parentElement?.getAttribute('data-tip') ?? '';
+
+    it.each(['now', 'schedule'] as const)('control: sends when nothing stands in the way (%s)', async (timing) => {
+      const button = await sendButton(address, null, null, timing);
+      expect(button.disabled).toBe(false);
+      expect(reason(button)).toBe('');
+    });
+
+    it('is off, and says why, while the organization has no mailing address', async () => {
+      const button = await sendButton({ 'organization.address': '  ' }, null, null, 'schedule');
+      expect(button.disabled).toBe(true);
+      expect(reason(button)).toContain('mailing address');
+    });
+
+    it('is off, and says why, while the workspace holds demo data', async () => {
+      const button = await sendButton(address, new Date('2026-07-01T00:00:00Z'), null, 'schedule');
+      expect(button.disabled).toBe(true);
+      expect(reason(button)).toContain('demo data');
+    });
+
+    it('is off for a workspace with too many subscribers for its plan, but it can still schedule', async () => {
+      const button = await sendButton(address, null, capBlock, 'now');
+      expect(button.disabled).toBe(true);
+      expect(reason(button)).toContain('700 emailable subscribers');
+      patchPayload({ timingMode: 'schedule' });
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+    });
   });
 
   it('requires a schedule date/time before sending a scheduled newsletter', async () => {
