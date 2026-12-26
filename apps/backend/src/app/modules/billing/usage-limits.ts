@@ -108,9 +108,8 @@ function bracketUpFlag(targetQty: number): string {
   return `${BRACKET_FLAG_PREFIX}up_${targetQty}`;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
-export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promise<void> {
-  const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', BigInt(tenantId)).executeTakeFirst();
+export async function checkTenantUsage(tenantId: string, db: Kysely<Models>): Promise<void> {
+  const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
 
   if (!tenant) {
     logger.error(`[checkTenantUsage] Tenant not found: ${tenantId}`);
@@ -235,7 +234,7 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
     { key: 'storage', current: bytesToGB(currentStorageBytes), limit: bytesToGB(planLimits.storageBytes) },
   ];
 
-  const adminsList: { email: string; first_name: string }[] = [];
+  const adminsList: { email: string; first_name: string | null }[] = [];
 
   const emailLimit = (resource: (typeof resources)[number], reached: boolean): Promise<void> =>
     emailAdmins(tenantId, adminsList, db, (firstName) =>
@@ -372,10 +371,9 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
 
 async function getAdmins(
   tenantId: string,
-  adminsCache: { email: string; first_name: string }[],
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
-  db: Kysely<any>,
-): Promise<{ email: string; first_name: string }[]> {
+  adminsCache: { email: string; first_name: string | null }[],
+  db: Kysely<Models>,
+): Promise<{ email: string; first_name: string | null }[]> {
   if (adminsCache.length === 0) {
     const admins = await db
       .selectFrom('authusers')
@@ -386,8 +384,7 @@ async function getAdmins(
       .where('deactivated_at', 'is', null)
       .where('deleted_at', 'is', null)
       .execute();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped-handle query result; see pplcrm-any-exceptions
-    adminsCache.push(...(admins as any));
+    adminsCache.push(...admins);
   }
   return adminsCache;
 }
@@ -395,10 +392,9 @@ async function getAdmins(
 /** One email to every active owner and admin. Never throws: the usage check goes on. */
 async function emailAdmins(
   tenantId: string,
-  adminsCache: { email: string; first_name: string }[],
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
-  db: Kysely<any>,
-  write: (firstName: string) => EmailContent,
+  adminsCache: { email: string; first_name: string | null }[],
+  db: Kysely<Models>,
+  write: (firstName: string | null) => EmailContent,
 ): Promise<void> {
   const admins = await getAdmins(tenantId, adminsCache, db);
   if (admins.length === 0) {

@@ -11,22 +11,25 @@ import type { Models, OperationDataType } from '../../../../../../../libs/common
 
 const ARCHIVED_MESSAGE = 'This campaign is archived and read-only. Unarchive it to make changes.';
 
-/** The driver reads a Postgres `date` column as a Date object, although the model types say text. */
+/** The driver reads a Postgres `date` column as a Date object. */
 function dateText(value: unknown): string | null {
   if (value == null) return null;
   return value instanceof Date ? dateColumnString(value) : String(value);
 }
 
+type WithDateText<R> = { [K in keyof R]: K extends 'startdate' | 'enddate' ? string | null : R[K] };
+
 /**
  * The same campaign with its first and last day as `YYYY-MM-DD` text. The campaign form shows a value
  * that is not text as an empty box and then saves it as empty. A row read without its dates is unchanged.
  */
-function withDateText<R extends object>(row: R): R {
+function withDateText<R extends object>(row: R): WithDateText<R> {
+  // TypeScript cannot follow a conditional spread through a generic row; the two spreads do what the type says.
   return {
     ...row,
     ...('startdate' in row && { startdate: dateText(row.startdate) }),
     ...('enddate' in row && { enddate: dateText(row.enddate) }),
-  };
+  } as WithDateText<R>;
 }
 
 export class CampaignsRepo extends BaseRepository<'campaigns'> {

@@ -512,11 +512,10 @@ export class BillingWebhookService {
   private async handleInvoicePaymentFailed(event: Stripe.InvoicePaymentFailedEvent): Promise<void> {
     const invoice = event.data.object as Stripe.Invoice;
     const customerId = invoice.customer as string;
-    const dbTenant = (await tenantsRepo.getOneBy('stripe_customer_id', {
+    const dbTenant = await tenantsRepo.getOneBy('stripe_customer_id', {
       tenant_id: '1',
       value: customerId,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
-    })) as any;
+    });
 
     if (dbTenant) {
       const admin = await findStaffAlertRecipient(tenantsRepo.db, dbTenant.id);

@@ -76,7 +76,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
   }
 
   public override async getOneById(input: { tenant_id: string; id: string }): Promise<any> {
-    const company = (await super.getOneById(input)) as any;
+    const company = await super.getOneById(input);
     if (company) {
       await this.queueEnrichmentOnView(input.tenant_id, String(company.id), company.enrichment);
     }

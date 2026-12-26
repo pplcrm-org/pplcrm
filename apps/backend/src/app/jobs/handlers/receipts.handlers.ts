@@ -719,7 +719,7 @@ export async function handleRunYearEndStatements(
   // issued in, so counting on `year` would report zero for the receipts this very run produced.
   const noEmail = await db
     .selectFrom('donation_receipts')
-    .select(({ fn }) => [fn.countAll<string | number>().as('total')])
+    .select(({ fn }) => [fn.countAll<string>().as('total')])
     .where('tenant_id', '=', tenantId)
     .where('kind', 'in', ['statement', 'cumulative'])
     .where(coverageYearRef(), '=', job.year)

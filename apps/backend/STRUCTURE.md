@@ -543,6 +543,7 @@ apps/
             controller.ts
             trpc.router.ts
           google-sync/
+            gmail-payload.ts
             google-callback.route.ts
             google-oauth.service.ts
             google-sync.service.ts
@@ -592,6 +593,7 @@ apps/
             routes/
               postmark-webhook.route.ts
           ms-sync/
+            graph-payload.ts
             ms-callback.route.ts
             ms-oauth.service.ts
             ms-sync.service.ts

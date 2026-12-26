@@ -9,8 +9,7 @@ export class TaskAttachmentsController extends BaseController<'task_attachments'
   }
 
   public getByTaskId(input: { tenant_id: string; task_id: string }) {
-    // getManyBy is protected in repo; expose via controller method on repo instance
-    return (this as any).getRepo().getManyBy('task_id', { tenant_id: input.tenant_id, value: input.task_id });
+    return this.getRepo().getByTaskId(input.tenant_id, input.task_id);
   }
 
   public override async add(row: OperationDataType<'task_attachments', 'insert'>, trx?: Transaction<Models>) {

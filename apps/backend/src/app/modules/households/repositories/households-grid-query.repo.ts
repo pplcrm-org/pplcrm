@@ -456,7 +456,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         eb
           .selectFrom('persons')
           .whereRef('persons.household_id', '=', 'households.id')
-          .select(({ fn }) => [fn.count<number>('persons.id').as('persons_count')])
+          .select(({ fn }) => [fn.count<string>('persons.id').as('persons_count')])
           .as('persons_count'),
         // Members for the grid's Members column — {id, name} so each name can link to
         // its person card. Ordered, empties dropped, one truncated one-liner on the client.
