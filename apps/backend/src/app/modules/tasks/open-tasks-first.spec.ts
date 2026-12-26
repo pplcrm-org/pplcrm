@@ -96,4 +96,20 @@ describe('a limited load of tasks', () => {
       'old open',
     ]);
   });
+
+  it('counts the open tasks of the workspace: all, those of the user, and those of nobody', async () => {
+    const mine = await db
+      .updateTable('tasks')
+      .set({ assigned_to: userId })
+      .where('tenant_id', '=', tenantId)
+      .where('name', 'in', ['old open', 'new done'])
+      .returning('id')
+      .execute();
+    expect(mine).toHaveLength(2);
+    expect(await controller.getSummaryCounts(auth)).toMatchObject({ openTotal: 3, assignedToMe: 1, unassigned: 2 });
+    expect(await controller.getSummaryCounts({ ...auth, user_id: rand() })).toMatchObject({
+      openTotal: 3,
+      assignedToMe: 0,
+    });
+  });
 });
