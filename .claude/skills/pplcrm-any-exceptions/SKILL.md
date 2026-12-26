@@ -39,7 +39,7 @@ folded into a sibling `AnyEB` alias if desired.
 
 ## 2. Base-repo dynamic reads — only when columns are chosen at runtime
 
-**Where:** `base.repo.ts` `getAll` / `getManyBy` / `find`, which go through
+**Where:** `base.repo.ts` `getAll` / `find`, which go through
 `getSelectWithColumns` and may select a _subset_ of columns, so the row type
 collapses to `{}`. `getAllWithCounts` rows are typed `Record<string, unknown>`
 for the same reason.
