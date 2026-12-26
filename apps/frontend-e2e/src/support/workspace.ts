@@ -1,6 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContextOptions, type Page } from '@playwright/test';
 import argon2 from 'argon2';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 
 /**
@@ -98,8 +98,8 @@ export async function addCampaign(
 }
 
 /**
- * Forgets the sign-ins this computer has made. The backend allows 10 per address every 15 minutes, one
- * run of the suite makes 6, and a second run or a CI retry would be refused for that reason alone.
+ * Forgets the sign-ins this computer has made. The backend allows 20 address checks per computer
+ * every 15 minutes, and a second run of the suite or a CI retry would be refused for that reason alone.
  */
 async function clearLocalSignInCounts(client: Client): Promise<void> {
   await client.query(
@@ -150,17 +150,107 @@ export async function seedWorkspace(client: Client): Promise<SeededWorkspace> {
   return { tenantId, slug, owner, officeId };
 }
 
-/** The two-step sign-in, ending on the dashboard. */
-export async function signIn(page: Page, user: SeededUser): Promise<void> {
-  // A type error anywhere in the watched workspace puts a click-swallowing overlay on every page.
+const SESSION_MS = 60 * 60 * 1000;
+
+export interface SeededTurf {
+  id: string;
+  /** Opens the turf at /t/<linkToken>. */
+  linkToken: string;
+  /** Proves which volunteer is holding the phone. */
+  session: string;
+  householdId: string;
+  address: string;
+}
+
+/** The database keeps only this form of a companion token (backend lib/token-hash.ts). */
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/** One door on a turf, assigned to an approved volunteer whose phone is already verified. */
+export async function addCanvassTurf(client: Client, ws: SeededWorkspace): Promise<SeededTurf> {
+  const linkToken = randomBytes(32).toString('hex');
+  const session = randomBytes(32).toString('hex');
+  const by = [ws.tenantId, ws.owner.id];
+
+  const householdId = await insertId(
+    client,
+    `INSERT INTO households (tenant_id, createdby_id, updatedby_id, campaign_id, street_num, street1, city, lat, lng)
+     VALUES ($1, $2, $2, $3, '12', 'Elm Street', 'Ottawa', 45.4215, -75.6972) RETURNING id`,
+    [...by, ws.officeId],
+  );
+  await client.query(
+    `INSERT INTO persons (tenant_id, createdby_id, updatedby_id, campaign_id, household_id, first_name, last_name)
+     VALUES ($1, $2, $2, $3, $4, 'Rosa', 'Resident')`,
+    [...by, ws.officeId, householdId],
+  );
+  const volunteerPersonId = await insertId(
+    client,
+    `INSERT INTO persons (tenant_id, createdby_id, updatedby_id, campaign_id, household_id, first_name, last_name)
+     SELECT id, $2, $2, $3, placeholder_household_id, 'Vera', 'Volunteer' FROM tenants WHERE id = $1 RETURNING id`,
+    [...by, ws.officeId],
+  );
+
+  const id = await insertId(
+    client,
+    `INSERT INTO turfs (tenant_id, createdby_id, updatedby_id, campaign_id, name, status)
+     VALUES ($1, $2, $2, $3, 'Elm Street', 'active') RETURNING id`,
+    [...by, ws.officeId],
+  );
+  await client.query(
+    `INSERT INTO turf_households (tenant_id, createdby_id, updatedby_id, turf_id, household_id, walk_order)
+     VALUES ($1, $2, $2, $3, $4, 1)`,
+    [...by, id, householdId],
+  );
+  await client.query(
+    `INSERT INTO turf_assignments (tenant_id, createdby_id, updatedby_id, turf_id, volunteer_person_id, token_hash)
+     VALUES ($1, $2, $2, $3, $4, $5)`,
+    [...by, id, volunteerPersonId, hashToken(linkToken)],
+  );
+  const volunteerId = await insertId(
+    client,
+    `INSERT INTO companion_volunteers (tenant_id, createdby_id, updatedby_id, person_id, status, verified_at, approved_at)
+     VALUES ($1, $2, $2, $3, 'approved', now(), now()) RETURNING id`,
+    [...by, volunteerPersonId],
+  );
+  await client.query(
+    'INSERT INTO companion_sessions (tenant_id, volunteer_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
+    [ws.tenantId, volunteerId, hashToken(session), new Date(Date.now() + SESSION_MS)],
+  );
+  return { id, linkToken, session, householdId, address: '12 Elm Street' };
+}
+
+/** What a phone holds after its volunteer entered the verification code (companion gate/companion-api.ts). */
+export function companionStorage(origin: string, session: string): BrowserContextOptions['storageState'] {
+  const stored = { token: session, expiresAt: new Date(Date.now() + SESSION_MS).toISOString() };
+  return {
+    cookies: [],
+    origins: [{ origin, localStorage: [{ name: 'pc-companion-session', value: JSON.stringify(stored) }] }],
+  };
+}
+
+/**
+ * Removes Vite's error overlay as it appears: a type error anywhere in the watched workspace puts one,
+ * which swallows clicks, on every page.
+ */
+export async function stripViteErrorOverlay(page: Page): Promise<void> {
   await page.addInitScript(() => {
     setInterval(() => document.querySelectorAll('vite-error-overlay').forEach((e) => e.remove()), 200);
   });
+}
+
+/** The two-step sign-in, up to and including the "Sign in" button. */
+export async function enterPassword(page: Page, user: Pick<SeededUser, 'email' | 'password'>): Promise<void> {
+  await stripViteErrorOverlay(page);
   await page.goto('/signin');
   await page.getByLabel('Email').fill(user.email);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 30_000 });
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 60_000 });
+}
+
+/** Signs in and waits for the dashboard. */
+export async function signIn(page: Page, user: SeededUser): Promise<void> {
+  await enterPassword(page, user);
+  await expect(page).toHaveURL(/\/dashboard/);
 }

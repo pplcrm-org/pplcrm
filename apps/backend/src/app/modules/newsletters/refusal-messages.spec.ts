@@ -69,7 +69,9 @@ describe('what to do about a refused newsletter is readable on a phone', () => {
       const list = await addList(w, LONG_NAME);
       await BaseRepository.dbInstance
         .updateTable('lists')
-        .set({ is_dynamic: true, definition: JSON.stringify(UNFINISHED) })
+        // Refreshed just now: reading a stale smart list starts a refresh that nothing here waits for,
+        // and its activity row could arrive while the workspace is being removed.
+        .set({ is_dynamic: true, definition: JSON.stringify(UNFINISHED), last_refreshed_at: new Date() })
         .where('tenant_id', '=', w.tenantId)
         .where('id', '=', list)
         .execute();

@@ -218,6 +218,7 @@ Classes 1, 3 and 8 are all in the browser code and together make 90 of the 315 e
 - Evidence: list of tests in the three spec files.
 - Attempts to disprove: component and database specs cover the parts separately. `docs/TESTING.md` section 9 keeps the list short on purpose.
 - Direction: add one journey for the phone app without a signal; it stores work that exists nowhere else.
+- Update 2026-12-26: that journey exists (`apps/frontend-e2e/src/companion-offline.spec.ts`). The other gaps remain.
 
 ## 4. Assessment of the tests written in 0db6efbdb
 

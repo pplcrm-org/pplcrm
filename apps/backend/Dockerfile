@@ -21,13 +21,13 @@ FROM node:26-bookworm-slim AS builder
 WORKDIR /app
 
 # Install ALL deps (incl. dev) for the Nx/esbuild build. Lockfile first for layer caching.
-# .npmrc carries legacy-peer-deps=true (Nx 23 vs Angular 22 peer conflict) — npm ci needs it here too.
+# .npmrc carries legacy-peer-deps=true, which the lockfile was resolved with — npm ci needs it here too.
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 
 # The backend build pulls cross-package types (@common, the tRPC router type) from elsewhere in the
-# monorepo, so the whole repo must be present. The build's `generate-context` step runs `npx repomix`
-# to refresh STRUCTURE.md and needs network access at build time (standard for image builds).
+# monorepo, so the whole repo must be present. The build's `generate-context` step runs repomix (a
+# pinned devDependency) to refresh STRUCTURE.md.
 COPY . .
 
 # Produce dist/apps/backend (ESM bundle; node_modules NOT bundled).
