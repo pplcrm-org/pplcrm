@@ -570,6 +570,17 @@ describe('WebhookEventWorker: what happens to a gift after the checkout page was
       expect(await giftState()).toEqual({ status: 'succeeded', kept: GIFT_CENTS, refunded: 0 });
     });
 
+    it('waits for its gift when the gift is not recorded yet', async () => {
+      stripeHolds([{ amount: GIFT_CENTS, status: 'failed' }]);
+      const failure = await refundFailed(GIFT_CENTS, PAID_AT + 20);
+      expect(await attempt(failure)).toBe('pending');
+
+      await payOneTimeGift();
+      await attempt(await refund(GIFT_CENTS, PAID_AT + 10));
+      expect(await attempt(failure)).toBe('processed');
+      expect(await giftState()).toEqual({ status: 'succeeded', kept: GIFT_CENTS, refunded: 0 });
+    });
+
     it('keeps a second refund whose own event arrives after the failure of the first', async () => {
       await payOneTimeGift();
       stripeHolds([
