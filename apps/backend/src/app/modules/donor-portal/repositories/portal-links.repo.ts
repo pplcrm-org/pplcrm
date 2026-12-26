@@ -95,7 +95,7 @@ export class PortalLinksRepo extends BaseRepository<'donor_portal_links'> {
     const now = Date.now();
     const live = rows.filter((r) => !r.revoked_at && new Date(r.expires_at as unknown as string).getTime() > now);
     const maxDate = (dates: (Date | null)[]): Date | null => {
-      const times = dates.filter((d): d is Date => d != null).map((d) => new Date(d).getTime());
+      const times = dates.filter((d) => d != null).map((d) => new Date(d).getTime());
       return times.length ? new Date(Math.max(...times)) : null;
     };
     return {

@@ -54,32 +54,17 @@ describe('BaseController', () => {
     });
   });
 
-  describe('exportCsv "export ready" email', () => {
-    // Without tenant_id the anti-abuse send gate has no workspace to check, so a suspended or
-    // paused workspace still sent this email, and a bounce on it could not be traced back.
-    it('attributes the email to the workspace', async () => {
-      vi.spyOn(repo, 'getAll').mockResolvedValue([{ id: '1', name: 'A' }] as any);
-      vi.spyOn(UserActivityRepo.prototype, 'log').mockResolvedValue(undefined as any);
-      const qb: any = {
-        leftJoin: vi.fn(() => qb),
-        select: vi.fn(() => qb),
-        where: vi.fn(() => qb),
-        executeTakeFirst: vi.fn().mockResolvedValue({ email: 'me@example.com', profile_preferences: null }),
-      };
-      vi.spyOn(repo, 'db', 'get').mockReturnValue({ selectFrom: vi.fn(() => qb) } as any);
-      const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+  // The file is in the requester's browser when this returns, so an "export ready" email told them nothing.
+  it('exportCsv sends no email', async () => {
+    vi.spyOn(repo, 'getAll').mockResolvedValue([{ id: '1', name: 'A' }] as any);
+    vi.spyOn(UserActivityRepo.prototype, 'log').mockResolvedValue(undefined as any);
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
 
-      await controller.exportCsv(
-        { tenant_id: 'tenant-1' } as any,
-        {
-          tenant_id: 'tenant-1',
-          user_id: 'user-1',
-          name: 'Alex',
-        } as any,
-      );
+    await controller.exportCsv(
+      { tenant_id: 'tenant-1' } as any,
+      { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any,
+    );
 
-      expect(sendMail).toHaveBeenCalledTimes(1);
-      expect(sendMail.mock.calls[0]?.[0]).toMatchObject({ to: 'me@example.com', tenant_id: 'tenant-1' });
-    });
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });

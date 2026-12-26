@@ -216,9 +216,6 @@ describe('ImportsPage', () => {
     component['deleteHouseholds'].set(true);
 
     component['closeDeleteDialog'](dialog);
-    // The reset lives in an effect() watching pendingDelete(), which flushes
-    // on the next change detection rather than synchronously.
-    fixture.detectChanges();
 
     expect(dialog.close).toHaveBeenCalled();
     expect(component['pendingDelete']()).toBeNull();

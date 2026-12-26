@@ -1,3 +1,4 @@
+import { taskAssignedEmail, tasksAssignedEmail } from '../../lib/mail/messages/staff';
 import type {
   AddTaskType,
   ExportCsvInputType,
@@ -11,7 +12,7 @@ import { BaseController } from '../../lib/base.controller';
 
 import { TasksRepo } from './repositories/tasks.repo';
 import type { TaskBulkRow } from './repositories/tasks.repo';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { QueryParams } from '../../lib/base.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
@@ -30,8 +31,7 @@ import type { BulkUpdateTasksType, ReorderTasksType, TaskStatus } from '../../..
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
-import { assignedTaskEmail, assignedTasksEmail } from './assigned-task-email';
-import type { AssignedTask } from './assigned-task-email';
+import { type AssignedTask, taskEmailDetails } from './task-email-details';
 
 /**
  * The formats an imported due-date column may be written in, in plain words — quoted by the
@@ -180,7 +180,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
   public async getTask(input: { tenant_id: string; id: string }) {
     const task = await this.getOneById(input);
     if (!task) return task;
-    const person_id = (task as Selectable<Models['tasks']>).person_id;
+    const person_id = task.person_id;
     const person_name = person_id
       ? await this.getRepo().findPersonName({ tenant_id: input.tenant_id, person_id: String(person_id) })
       : null;
@@ -250,6 +250,33 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       ]);
     }
     return updated;
+  }
+
+  /** The log shows the team and the person by name, not by id. */
+  protected override async nameChangedRecords(
+    changes: Record<string, unknown>,
+    tenant_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>> {
+    const named = { ...changes };
+    try {
+      for (const [field, table] of [
+        ['team_id', 'teams'],
+        ['person_id', 'persons'],
+      ] as const) {
+        const change = changes[field] as { from: string | null; to: string | null } | undefined;
+        if (!change) continue;
+        const ids = [change.from, change.to].filter((id) => id !== null);
+        const names = await this.getRepo().findNames({ tenant_id, table, ids }, trx);
+        const nameOf = (id: string | null) => (id === null ? null : (names.get(id) ?? `#${id}`));
+        named[field] = { ...change, from_name: nameOf(change.from), to_name: nameOf(change.to) };
+      }
+    } catch (err) {
+      // A failed statement cancels the caller's whole transaction, so it must hear about it.
+      if (trx) throw err;
+      logger.error({ err }, 'Failed to look up names for the activity log');
+    }
+    return named;
   }
 
   /**
@@ -350,7 +377,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         });
       }
       if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
-        const email = one ? assignedTaskEmail(auth, assignee, task) : assignedTasksEmail(auth, assignee, tasks);
+        const who = { firstName: assignee.first_name, assignedBy: auth.name };
+        const email = one
+          ? taskAssignedEmail({ ...who, task, description: taskEmailDetails(task.details) })
+          : tasksAssignedEmail({ ...who, tasks });
         await this.mailService.sendMail({
           to: assignee.email,
           // Attributes the message to the workspace: the send gate checks it and a bounce

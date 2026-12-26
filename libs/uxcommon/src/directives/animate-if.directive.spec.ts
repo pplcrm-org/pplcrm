@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnimateIfDirective } from './animate-if.directive';
 
 @Component({
-  standalone: true,
   imports: [AnimateIfDirective],
   template: `
     <div *pcAnimateIf="isVisible; enter: enterClass(); exit: exitClass(); duration: duration()">Test Content</div>

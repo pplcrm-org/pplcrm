@@ -75,21 +75,24 @@ const addNewsletterJob = () =>
 
 /**
  * Four slots, always refilled, the job that started first ending first. Returns how many jobs had
- * ended when each type first started.
+ * ended when each type first started. Other spec files queue jobs in the same database meanwhile, and
+ * those are claimed here too, so only the jobs of these workspaces count.
  */
 async function drainUntilStarted(types: string[]): Promise<Record<string, number>> {
-  const running: string[] = [];
+  const running: { id: string; counts: boolean }[] = [];
   const startedAfter: Record<string, number> = {};
-  for (let finished = 0; types.some((type) => startedAfter[type] === undefined); finished++) {
+  let finished = 0;
+  while (types.some((type) => startedAfter[type] === undefined)) {
     while (running.length < WORKER_SLOTS) {
       const job = await runAcrossTenants(() => claimNextPendingJob(db, 'w', IN_FLIGHT_CAP));
       if (!job) break;
       startedAfter[typeOf(job.payload)] ??= finished;
-      running.push(String(job.id));
+      running.push({ id: String(job.id), counts: TENANTS.includes(String(job.tenant_id)) });
     }
     const done = running.shift();
     if (done === undefined) throw new Error('queue ran dry');
-    await db.updateTable('background_jobs').set({ status: 'completed' }).where('id', '=', done).execute();
+    await db.updateTable('background_jobs').set({ status: 'completed' }).where('id', '=', done.id).execute();
+    if (done.counts) finished++;
   }
   return startedAfter;
 }

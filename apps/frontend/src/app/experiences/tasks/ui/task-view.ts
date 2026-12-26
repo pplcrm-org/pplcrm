@@ -17,10 +17,11 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Router, RouterModule } from '@angular/router';
 import { IAuthUser, TASK_BOARD_STATUSES, TASK_STATUS_LABELS, isTaskStatus } from '../../../../../../../libs/common/src';
-import { TasksService } from '@experiences/tasks/services/tasks-service';
+import { TasksService, type TaskPatch } from '@experiences/tasks/services/tasks-service';
 import { type DueDateValue, dueDateKey } from '@experiences/tasks/services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
 
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { taskDetailsHtml } from '@common';
@@ -52,6 +53,21 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
+
+/** The task as shown. A due date just picked is still the picker's text, not yet a Date from the server. */
+type TaskDetail = Omit<NonNullable<RouterOutputs['tasks']['getById']>, 'due_at' | 'details'> & {
+  due_at: DueDateValue;
+  details?: string | null;
+};
+type TaskComment = RouterOutputs['tasks']['getComments'][number];
+type TaskAttachment = RouterOutputs['tasks']['getAttachments'][number];
+type TaskSubtask = RouterOutputs['tasks']['getSubtasks'][number];
+
+const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+
+function isTaskPriority(value: string): value is (typeof TASK_PRIORITIES)[number] {
+  return TASK_PRIORITIES.some((priority) => priority === value);
+}
 
 /** This page shows every failure itself, so the shared request code must not show it as well. */
 const QUIET = { context: { skipErrorHandler: true } };
@@ -108,23 +124,23 @@ export class TaskView {
   /** Comment-box hint, worded for the platform the browser reports (the handler takes either). */
   protected readonly submitComboHint = `${MOD_KEY_WORD}+Enter`;
 
-  protected readonly task = signal<any | null>(null);
+  protected readonly task = signal<TaskDetail | null>(null);
 
   /** The task on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
     const record = this.task();
     return record?.id == null ? null : String(record.id);
   });
-  protected readonly comments = signal<any[]>([]);
-  protected readonly attachments = signal<any[]>([]);
-  protected readonly subtasks = signal<any[]>([]);
+  protected readonly comments = signal<TaskComment[]>([]);
+  protected readonly attachments = signal<TaskAttachment[]>([]);
+  protected readonly subtasks = signal<TaskSubtask[]>([]);
   private readonly saveSubtaskOrder = createOrderSaver(this.subtasks);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly isLoading = this._loading.visible;
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly assignedTo = signal<string>('');
-  protected readonly teamsList = signal<any[]>([]);
+  protected readonly teamsList = signal<{ id: string; name: string }[]>([]);
   protected readonly teamId = signal<string>('');
 
   /** "N of M filtered" pager + J/K keys when the grid handed off a filtered set. */
@@ -175,7 +191,7 @@ export class TaskView {
   public mc = new MentionController(() => this.users());
 
   // Priority classes and options for display/inputs
-  protected readonly priorities = ['low', 'medium', 'high', 'urgent'];
+  protected readonly priorities = TASK_PRIORITIES;
   protected readonly statuses = TASK_BOARD_STATUSES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
 
@@ -226,7 +242,7 @@ export class TaskView {
   }
 
   /** Put another task on screen, or none, without anything that belongs to the one shown until now. */
-  private replaceTask(next: unknown): void {
+  private replaceTask(next: TaskDetail | null): void {
     // The previous task stays on screen while the next one loads, so text can be typed for it until now.
     this.discardTypedText();
     this.comments.set([]);
@@ -257,11 +273,9 @@ export class TaskView {
       if (this.recordId() === id) this.task.set(t);
       else this.replaceTask(t);
       if (us) this.users.set(us);
-      if (ts) this.teamsList.set(ts.rows ?? []);
-      const assigned = (t as any)?.assigned_to;
-      this.assignedTo.set(assigned == null ? '' : String(assigned));
-      const team = (t as any)?.team_id;
-      this.teamId.set(team == null ? '' : String(team));
+      if (ts) this.teamsList.set(ts.rows.map((team) => ({ id: String(team['id']), name: String(team['name'] ?? '') })));
+      this.assignedTo.set(t.assigned_to ?? '');
+      this.teamId.set(t.team_id ?? '');
 
       // Load subtasks, comments, attachments
       const [comments, attachments, subtasks] = await Promise.all([
@@ -305,7 +319,7 @@ export class TaskView {
     if (this.recordId() === id) this.subtasks.set(list);
   }
 
-  protected asDate(v: any) {
+  protected asDate(v: DueDateValue): Date | null {
     return v ? new Date(v) : null;
   }
 
@@ -314,7 +328,7 @@ export class TaskView {
   }
 
   /** Save a change to this task. Resolves false, after showing the error, when it was not saved. */
-  protected async update(patch: any): Promise<boolean> {
+  protected async update(patch: TaskPatch): Promise<boolean> {
     const id = this.recordId();
     if (!id) return false;
     try {
@@ -322,15 +336,9 @@ export class TaskView {
       this.tasks.triggerRefresh();
       // The person may have moved to another task while this was saving; leave that one alone.
       if (this.recordId() !== id) return true;
-      this.task.update((t) => ({ ...(t ?? {}), ...patch }));
-      if (Object.prototype.hasOwnProperty.call(patch, 'assigned_to')) {
-        const v = patch.assigned_to;
-        this.assignedTo.set(v == null || v === '' ? '' : String(v));
-      }
-      if (Object.prototype.hasOwnProperty.call(patch, 'team_id')) {
-        const v = patch.team_id;
-        this.teamId.set(v == null || v === '' ? '' : String(v));
-      }
+      this.task.update((t) => t && { ...t, ...patch });
+      if ('assigned_to' in patch) this.assignedTo.set(patch.assigned_to ?? '');
+      if ('team_id' in patch) this.teamId.set(patch.team_id ?? '');
       this.alertSvc.showSuccess('Saved');
       this.refreshActivities();
       return true;
@@ -346,7 +354,7 @@ export class TaskView {
    */
   private async updateFromControl(
     control: { value: string } | null | undefined,
-    patch: any,
+    patch: TaskPatch,
     savedValue: () => string,
   ): Promise<void> {
     const id = this.recordId();
@@ -354,8 +362,8 @@ export class TaskView {
     if (!saved && control && this.recordId() === id) control.value = savedValue();
   }
 
-  protected onTeamChange(event: any) {
-    const control = event.target;
+  protected onTeamChange(event: Event) {
+    const control = event.target as HTMLSelectElement;
     void this.updateFromControl(control, { team_id: control.value || null }, () => this.teamId());
   }
 
@@ -462,7 +470,7 @@ export class TaskView {
     }
   }
 
-  protected async toggleSubtask(s: any, checkbox: { checked: boolean }) {
+  protected async toggleSubtask(s: TaskSubtask, checkbox: { checked: boolean }) {
     const isDone = checkbox.checked;
     const end = this._loading.begin();
     try {
@@ -536,19 +544,23 @@ export class TaskView {
   }
 
   // Status and Priority Dropdown Handlers
-  protected onStatusChange(event: any) {
-    const control = event.target;
+  protected onStatusChange(event: Event) {
+    const control = event.target as HTMLSelectElement;
+    if (!isTaskStatus(control.value)) return;
     void this.updateFromControl(control, { status: control.value }, () => this.task()?.status || 'todo');
   }
 
-  protected onPriorityChange(event: any) {
-    const control = event.target;
+  protected onPriorityChange(event: Event) {
+    const control = event.target as HTMLSelectElement;
+    if (!isTaskPriority(control.value)) return;
     void this.updateFromControl(control, { priority: control.value }, () => this.task()?.priority || 'medium');
   }
 
-  protected onDueDateChange(event: any) {
-    const value = this.normalizeCalendarValue(event);
-    void this.updateFromControl(event?.target, { due_at: value }, () => this.dateOnly(this.task()?.due_at));
+  protected onDueDateChange(event: Event) {
+    const calendar = event.target as (EventTarget & { value: string }) | null;
+    void this.updateFromControl(calendar, { due_at: this.calendarDate(calendar?.value) }, () =>
+      this.dateOnly(this.task()?.due_at),
+    );
   }
 
   protected async removeDueDate(): Promise<void> {
@@ -557,8 +569,8 @@ export class TaskView {
     if (saved && this.recordId() === id) this.isEditingDueDate.set(false);
   }
 
-  protected onAssignedChange(event: any) {
-    const control = event.target;
+  protected onAssignedChange(event: Event) {
+    const control = event.target as HTMLSelectElement;
     void this.updateFromControl(control, { assigned_to: control.value || null }, () => this.assignedTo());
   }
 
@@ -670,16 +682,9 @@ export class TaskView {
 
   protected userDisplay = userDisplay;
 
-  private normalizeCalendarValue(event: any): string | null {
-    const raw =
-      (event?.detail != null && typeof event.detail === 'string' && event.detail) ||
-      (event?.detail?.value != null && event.detail.value) ||
-      (event?.target?.value != null && event.target.value) ||
-      (event?.value != null && event.value) ||
-      (typeof event === 'string' ? event : null);
-
-    if (!raw) return null;
-    const text = String(raw).trim();
+  /** The picked day as YYYY-MM-DD; null when there is none. */
+  private calendarDate(value: string | undefined): string | null {
+    const text = value?.trim();
     if (!text) return null;
     if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
     const parsed = new Date(text);

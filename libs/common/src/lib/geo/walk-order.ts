@@ -64,7 +64,7 @@ function bySideOrder<T extends WalkOrderable>(a: SideDoor<T>, b: SideDoor<T>): n
  */
 export function groupForWalk<T extends WalkOrderable>(items: readonly T[]): WalkStreetGroup<T>[] {
   const groups = new Map<string, { street: string; doors: T[] }>();
-  const inWalkOrder = [...items].sort((a, b) => a.walk_order - b.walk_order);
+  const inWalkOrder = items.toSorted((a, b) => a.walk_order - b.walk_order);
   for (const item of inWalkOrder) {
     const key = streetKeyOf(item.street);
     const group = groups.get(key);
@@ -122,7 +122,7 @@ function localMeters(origin: LatLng, point: LatLng): { x: number; y: number } {
  */
 export function simplifyPath(points: readonly LatLng[], toleranceMeters = 10): LatLng[] {
   const first = points[0];
-  const last = points[points.length - 1];
+  const last = points.at(-1);
   if (points.length <= 2 || first === undefined || last === undefined) return [...points];
 
   const kept: LatLng[] = [first];

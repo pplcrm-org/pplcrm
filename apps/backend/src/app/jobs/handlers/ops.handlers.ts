@@ -1,10 +1,10 @@
+import { operationsReport } from '../../lib/mail/messages/operations';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
-import { html } from '../../lib/html-escape';
 import type { MailAttachment } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../lib/storage.service';
@@ -167,9 +167,10 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
       try {
         await mailService.sendMail({
           to: env.opsAlertEmail,
-          subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length)}`,
-          text: body,
-          html: html`<pre style="font-family: inherit; white-space: pre-wrap;">${body}</pre>`,
+          ...operationsReport({
+            subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length)}`,
+            body,
+          }),
         });
         // Stamp the fingerprint only on a successful send — on failure the next cycle must
         // re-attempt the alert rather than suppress it as already-sent.
@@ -288,9 +289,7 @@ export async function handleSendBugReportEmail(
 
   await mailService.sendMail({
     to: env.opsAlertEmail ?? env.postmarkFromEmail,
-    subject: `pplCRM bug report BR-${report.id} (tenant ${payload.tenant_id})`,
-    text: body,
-    html: html`<pre style="font-family: inherit; white-space: pre-wrap;">${body}</pre>`,
+    ...operationsReport({ subject: `pplCRM bug report BR-${report.id} (tenant ${payload.tenant_id})`, body }),
     attachments,
   });
 }

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -29,14 +29,18 @@ function isTermCrumb(raw: unknown): raw is { term: TermKey } {
  * like Import/export) still win: their effects flush after NavigationEnd and
  * overwrite the default.
  *
+ * Only a new path publishes. A change of the query string alone (`?tab=activity`) keeps the same page,
+ * whose effect has no reason to run again, so its own trail must be left alone.
+ *
  * Started once by the Dashboard shell (the only layout that renders the navbar).
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class BreadcrumbDefaultsService {
   private readonly router = inject(Router);
   private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly orgMode = inject(OrgModeService);
   private started = false;
+  private publishedPath: string | null = null;
 
   public start(): void {
     if (this.started) return;
@@ -46,7 +50,11 @@ export class BreadcrumbDefaultsService {
     // late start (e.g. in tests) still seeds the strip.
     this.publishFromSnapshot();
     this.router.events.subscribe((event) => {
-      if (event instanceof NavigationEnd) this.publishFromSnapshot();
+      if (!(event instanceof NavigationEnd)) return;
+      const path = event.urlAfterRedirects.split(/[?#]/, 1)[0] ?? '';
+      if (path === this.publishedPath) return;
+      this.publishedPath = path;
+      this.publishFromSnapshot();
     });
   }
 

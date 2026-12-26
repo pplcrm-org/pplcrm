@@ -69,6 +69,7 @@ function cidsShownIn(html: string): Set<string> {
               Stop always showing
             </button>
           }
+          @default never;
         }
         @if (state !== 'always-shown' && sender()) {
           <button

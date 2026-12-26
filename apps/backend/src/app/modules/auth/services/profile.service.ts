@@ -1,3 +1,4 @@
+import { addressChangingEmail, verifyNewAddressEmail } from '../../../lib/mail/messages/account';
 import { createHash, randomUUID } from 'crypto';
 import {
   DEFAULT_ORG_MODE,
@@ -26,7 +27,6 @@ import type {
 } from '../../../../../../../libs/common/src';
 import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { signedFileDownloadUrl } from '../../../lib/signed-download';
-import { env } from '../../../../env';
 import {
   BadRequestError,
   ConflictError,
@@ -37,7 +37,6 @@ import {
 } from '../../../errors/app-errors';
 import type { QueryParams } from '../../../lib/base.repo';
 import { deleteFileRowIfUnreferenced } from '../../../lib/file-references';
-import { html } from '../../../lib/html-escape';
 import { parseProfilePreferences } from '../../../lib/profile-preferences';
 import { normalizeE164 } from '../../../lib/sms/phone';
 import { logger } from '../../../logger';
@@ -66,7 +65,7 @@ export class AuthProfileService extends AuthServiceBase {
     if (!user) {
       throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     }
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     if (!authUser.previous_email) {
       throw new BadRequestError('There is no email change in progress.');
@@ -307,7 +306,7 @@ export class AuthProfileService extends AuthServiceBase {
 
     const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: String(id) });
     if (!existing) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const existingUser = existing as AuthUsersType;
+    const existingUser = existing;
     // The stored id, not the submitted one: "007" finds user 7 but would not compare equal to it, and
     // the rules about your own account below depend on that comparison.
     const userId = String(existingUser.id);
@@ -473,7 +472,7 @@ export class AuthProfileService extends AuthServiceBase {
             trx,
           );
           if (!result) throw new InternalError('Update failed');
-          const updatedUser = result as unknown as AuthUsersType;
+          const updatedUser = result as AuthUsersType;
 
           await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, userId);
 
@@ -494,17 +493,7 @@ export class AuthProfileService extends AuthServiceBase {
               {
                 to: nextEmail as string,
                 tenant_id: auth.tenant_id,
-                subject: 'Verify your new email address',
-                text: `We need to verify your new email address so you can keep using your pplCRM account. Verify it using this link: ${env.appUrl}/verify-email?code=${code}`,
-                html: html`<h2>Verify your new email address</h2>
-                  <p>
-                    We need to verify your new email address so you can keep using your pplCRM account. Click the button
-                    below to verify it:
-                  </p>
-                  <div class="btn-container">
-                    <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
-                  </div>
-                  <p class="warning">For security, this link expires in 24 hours.</p>`,
+                ...verifyNewAddressEmail({ code, byOwner: isOwnEmailChange }),
               },
               trx,
             );
@@ -513,21 +502,11 @@ export class AuthProfileService extends AuthServiceBase {
               {
                 to: oldEmail,
                 tenant_id: auth.tenant_id,
-                subject: 'The email address on your pplCRM account is changing',
-                text: `Hi ${existingUser.first_name},\n\nA request was made to change the email address for your pplCRM account to ${nextEmail}. If you did not make this change, please contact support immediately.`,
-                html: html`<h2>Email change requested</h2>
-                  <p>Hi ${existingUser.first_name},</p>
-                  <p>
-                    A request was made to change the email address for your pplCRM account to
-                    <strong>${nextEmail}</strong>.
-                  </p>
-                  <p>
-                    We have sent a verification link to the new address. Until it is verified, sign-in under that
-                    address is inactive.
-                  </p>
-                  <p class="warning">
-                    If you did not make this change, please contact support immediately to secure your account.
-                  </p>`,
+                ...addressChangingEmail({
+                  firstName: existingUser.first_name,
+                  newEmail: String(nextEmail),
+                  byOwner: isOwnEmailChange,
+                }),
               },
               trx,
             );

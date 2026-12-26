@@ -168,7 +168,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Why draft forms show responses',
-        text: 'Draft forms cannot accept new submissions. A draft may show sample responses so you can preview the response list. See [Forms](/help/forms).',
+        text: 'Draft forms cannot accept new responses. A draft may show sample responses so you can preview the response list. See [Forms](/help/forms).',
       },
       { kind: 'h2', id: 'safe-to-touch', text: 'Exploring sample data' },
       {

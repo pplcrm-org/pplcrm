@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -32,7 +32,6 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-drive-list',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ProgressBar, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
@@ -203,7 +202,7 @@ export class DriveList {
 
   /** Every door in the stored driving order. walk_order IS that order on a drive turf. */
   protected readonly stops = computed<CompanionHousehold[]>(() =>
-    [...this.store.households()].sort((a, b) => a.walk_order - b.walk_order),
+    this.store.households().toSorted((a, b) => a.walk_order - b.walk_order),
   );
 
   protected readonly attempted = computed(() => this.stops().filter(isAttempted).length);
@@ -249,7 +248,7 @@ export class DriveList {
    */
   protected openChain(): void {
     const stops = this.chainStops();
-    const dest = stops[stops.length - 1];
+    const dest = stops.at(-1);
     if (!dest) return;
     const params = new URLSearchParams({ api: '1', destination: `${dest.lat},${dest.lng}` });
     const waypoints = stops

@@ -1,3 +1,4 @@
+import { verifySenderEmail } from '../../../lib/mail/messages/account';
 import { TRPCError } from '@trpc/server';
 import { createSigner, createVerifier } from 'fast-jwt';
 import { randomInt, timingSafeEqual } from 'crypto';
@@ -5,7 +6,6 @@ import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import { env } from '../../../../env';
 import { AppError, BadRequestError, InternalError, TooManyRequestsError } from '../../../errors/app-errors';
 import { checkDurableRateLimit, checkSharedRateLimit } from '../../../lib/durable-rate-limiter';
-import { html } from '../../../lib/html-escape';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { SmsService } from '../../../lib/sms/sms.service';
@@ -169,17 +169,7 @@ export class SenderVerificationService extends SettingsService {
     await this.mailService.enqueueMail({
       to: normalized,
       tenant_id: auth.tenant_id,
-      subject: 'Verify your sender email address',
-      text: `Hi,\n\nWe need to verify this email address before your pplCRM campaign can send from it. Verify it using this link: ${verificationLink}\n\nThis link expires in 24 hours.`,
-      html: html`<h2>Verify your sender email address</h2>
-        <p>
-          We need to verify this email address before your pplCRM campaign can send from it. Click the button below to
-          verify it:
-        </p>
-        <div class="btn-container">
-          <a href="${verificationLink}" class="btn">Verify sender email</a>
-        </div>
-        <p class="warning">For security, this link expires in 24 hours.</p>`,
+      ...verifySenderEmail({ address: normalized, url: verificationLink }),
     });
 
     // Record timestamps if successful

@@ -152,7 +152,7 @@
     } } @else {
     <li class="px-4">
       <pc-empty-state [bordered]="false" [icon]="folderIcon()" [title]="emptyFolder().title">
-        @switch (emptyFolder().action.kind) { @case ('sync') {
+        @let emptyAction = emptyFolder().action; @switch (emptyAction.kind) { @case ('sync') {
         <button
           *pcCanWrite
           type="button"
@@ -170,7 +170,7 @@
         <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="runEmptyAction()">
           {{ emptyFolderLink() }}
         </button>
-        } }
+        } @default never(emptyAction); }
       </pc-empty-state>
     </li>
     } } @if (isLoadingMore()) {

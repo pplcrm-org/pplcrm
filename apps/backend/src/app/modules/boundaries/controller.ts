@@ -732,7 +732,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         else if (hits > 1) multiplyMatched++;
       }
 
-      const lastRow = page[page.length - 1];
+      const lastRow = page.at(-1);
       if (!lastRow) break;
       cursor = lastRow.id;
       if (page.length < VALIDATION_PAGE_SIZE) break;
@@ -832,9 +832,10 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const file = await this.getRepo().findUploadedFile(tenantId, fileId);
     if (!file) throw new NotFoundError('We couldn’t find the uploaded file. Upload it again.');
 
-    if (file.size_bytes != null && file.size_bytes > BOUNDARY_UPLOAD_MAX_BYTES) {
+    const sizeBytes = Number(file.size_bytes ?? 0);
+    if (sizeBytes > BOUNDARY_UPLOAD_MAX_BYTES) {
       throw new BadRequestError(
-        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB. Simplify the outlines or split the file.`,
+        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${(sizeBytes / (1024 * 1024)).toFixed(1)} MB. Simplify the outlines or split the file.`,
       );
     }
 

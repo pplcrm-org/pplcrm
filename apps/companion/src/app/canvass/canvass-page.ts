@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input } from '@angular/core';
 
 import { Icon } from '@icons/icon';
 
@@ -31,7 +31,6 @@ type TabId = 'list' | 'map' | 'me';
  */
 @Component({
   selector: 'pc-canvass-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [CanvassStore],
   imports: [
     CompanionGate,

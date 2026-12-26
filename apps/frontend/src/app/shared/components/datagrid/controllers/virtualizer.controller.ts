@@ -94,7 +94,8 @@ export class VirtualizerController {
 
   endIndex(): number {
     const items = this.virtualizer?.getVirtualItems() ?? [];
-    if (items.length && items[items.length - 1]) return items[items.length - 1]!.index + 1;
+    const last = items.at(-1);
+    if (last) return last.index + 1;
     return Math.min(this.store.rows().length, this.startIndex() + this.visibleCount());
   }
 
@@ -112,7 +113,7 @@ export class VirtualizerController {
     if (v) {
       const items = v.getVirtualItems();
       const total = v.getTotalSize();
-      const renderedEnd = items.length ? items[items.length - 1].end : 0;
+      const renderedEnd = items.length ? items.at(-1).end : 0;
       return Math.max(0, total - renderedEnd);
     }
     const total = this.store.rows().length * this.rowHeight;

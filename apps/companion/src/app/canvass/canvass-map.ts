@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 
 import type { CompanionHousehold, LatLng } from '@common/companion';
 import { simplifyPath } from '@common/companion';
@@ -73,7 +73,6 @@ interface LegendItem {
  */
 @Component({
   selector: 'pc-canvass-map',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PcMap, CanvassSegmentPicker],
   template: `
     <div class="flex flex-col gap-4 p-4">

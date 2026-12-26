@@ -83,7 +83,7 @@ export async function findExistingHouseholdsByAddress(
   validEntries: ValidEntry[],
 ): Promise<Map<string, string>> {
   // 2b. Batch-resolve addressed households with a single IN query
-  const uniqueFps = [...new Set(validEntries.map((e) => e.fp_full).filter((fp): fp is string => fp !== null))];
+  const uniqueFps = [...new Set(validEntries.map((e) => e.fp_full).filter((fp) => fp !== null))];
   return householdsAt(trx, ctx.tenant_id, uniqueFps);
 }
 
@@ -493,7 +493,7 @@ export async function fillBlankFieldsOfMatchedPersons(
   const mergedPersonIds: string[] = [];
   // In id order, so that two files with the same people wait for each other. The rows of one person keep
   // their order.
-  const inIdOrder = [...mergeEntries].sort((a, b) => Number(a.personId) - Number(b.personId));
+  const inIdOrder = mergeEntries.toSorted((a, b) => Number(a.personId) - Number(b.personId));
   for (const { entry, personId } of inIdOrder) {
     const person = await trx
       .updateTable('persons')

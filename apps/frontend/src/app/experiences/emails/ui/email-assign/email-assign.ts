@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
@@ -46,20 +46,17 @@ export class EmailAssign {
   private store = inject(EmailsStore);
   private userService = inject(UserService);
 
-  protected assignedTo = signal<string | null>(null);
-
   public email = input.required<EmailType | null>();
   public users = signal<IAuthUser[]>([]);
+
+  /** The owner of the open email, or the one just chosen here. */
+  protected readonly assignedTo = linkedSignal<string | null>(() => this.email()?.assigned_to || null);
 
   /** Who may be given this email. `users` keeps everyone, to name an owner from before the rule. */
   protected readonly assignable = injectAssignablePeople(this.users);
 
   constructor() {
     void this.userService.getUsers().then((u) => this.users.set(u));
-    // Can't use computed because assignedTo is settable
-    effect(() => {
-      this.assignedTo.set(this.email()?.assigned_to || null);
-    });
   }
 
   public async assign(userId: string | number | null) {

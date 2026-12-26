@@ -20,19 +20,57 @@ import { WorkspaceCurrencyService } from '../../../shared/services/currency.serv
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { PersonsService } from '../../persons/services/persons-service';
 import { NewPersonInline, type AddedPerson } from '../../persons/ui/new-person-inline';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
+
+type EventDetail = NonNullable<RouterOutputs['events']['getById']>;
+type TicketType = RouterOutputs['events']['getTicketTypesForEvent'][number];
+type Registration = RouterOutputs['events']['getRegistrationsForEvent'][number];
+type RegistrationStatus = Registration['status'];
+/** What changing a guest's status needs. Somebody added at the door is not in the guest list yet. */
+type Guest = Pick<Registration, 'id' | 'status'> & Partial<Pick<Registration, 'first_name' | 'last_name'>>;
+
+const REGISTRATION_STATUSES: readonly string[] = [
+  'registered',
+  'attended',
+  'no_show',
+  'cancelled',
+] satisfies RegistrationStatus[];
+
+function isRegistrationStatus(value: string): value is RegistrationStatus {
+  return REGISTRATION_STATUSES.includes(value);
+}
+
+/** A person the search found. */
+interface FoundPerson {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+}
+
+/** A row of `persons.getAllWithAddress` as the search shows it. */
+function toFoundPerson(row: Record<string, unknown>): FoundPerson {
+  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+  return {
+    id: String(row['id']),
+    first_name: text(row['first_name']),
+    last_name: text(row['last_name']),
+    email: text(row['email']),
+  };
+}
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -94,7 +132,7 @@ export class EventViewComponent {
   /** Separate from the page load, so that a search does not cancel it. */
   private readonly personSearchGuard = createRequestGuard();
 
-  protected readonly event = signal<any | null>(null);
+  protected readonly event = signal<EventDetail | null>(null);
 
   /** The event on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -102,8 +140,8 @@ export class EventViewComponent {
     return record?.id == null ? null : String(record.id);
   });
 
-  protected readonly ticketTypes = signal<any[]>([]);
-  protected readonly registrations = signal<any[]>([]);
+  protected readonly ticketTypes = signal<TicketType[]>([]);
+  protected readonly registrations = signal<Registration[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Events', route: '/events' },
@@ -112,7 +150,7 @@ export class EventViewComponent {
 
   // Person search for adding registrations
   protected readonly personSearch = signal('');
-  protected readonly personSearchResults = signal<any[]>([]);
+  protected readonly personSearchResults = signal<FoundPerson[]>([]);
   protected readonly selectedPersonId = signal<string | null>(null);
   protected readonly selectedTicketTypeId = signal<string | null>(null);
   protected readonly addingRegistration = signal(false);
@@ -204,7 +242,7 @@ export class EventViewComponent {
         this.clearRegistrationForm();
         this.attendeeFilter.set('');
       }
-      this.event.set(eventData);
+      this.event.set(eventData ?? null);
       this.ticketTypes.set(ticketData || []);
       // A newer read of the previous event's guests does not make this event's guests old.
       if (isOtherEvent || isNewestList()) this.registrations.set(regData || []);
@@ -226,7 +264,7 @@ export class EventViewComponent {
     try {
       await this.eventsFrontendSvc.update(id, { is_published: true });
       this.eventsFrontendSvc.triggerRefresh();
-      if (this.recordId() === id) this.event.update((event) => ({ ...event, is_published: true }));
+      if (this.recordId() === id) this.event.update((event) => event && { ...event, is_published: true });
       this.alertSvc.showSuccess('Published. People can register on the RSVP page now.');
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t publish the event. Try again.'));
@@ -289,9 +327,10 @@ export class EventViewComponent {
     this.selectedTicketTypeId.set(select?.value ? select.value : null);
   }
 
-  protected onStatusChange(reg: any, event: Event): void {
+  protected onStatusChange(reg: Guest, event: Event): void {
     const select = event.target as HTMLSelectElement | null;
     if (!select) return;
+    if (!isRegistrationStatus(select.value)) return;
     void this.updateStatus(reg, select.value).then((saved) => {
       // Refused, for example because the event is full: show the status the person still has.
       if (!saved) select.value = reg.status;
@@ -310,14 +349,14 @@ export class EventViewComponent {
     try {
       const res = await this.personsSvc.getAll({ searchStr: query.toLowerCase().trim(), startRow: 0, endRow: 10 });
       if (!isCurrent()) return;
-      this.personSearchResults.set(res?.rows || []);
+      this.personSearchResults.set(res.rows.map(toFoundPerson));
       this.searchedFor.set(query.trim());
     } catch {
       if (isCurrent()) this.personSearchResults.set([]);
     }
   }
 
-  protected selectPerson(person: any) {
+  protected selectPerson(person: FoundPerson | AddedPerson) {
     this.personSearchGuard.begin(); // A search still running must not open the list again.
     this.selectedPersonId.set(String(person.id));
     this.personSearch.set(personName(person) || person.email || 'No name');
@@ -384,7 +423,7 @@ export class EventViewComponent {
   }
 
   /** True when the person was checked in. */
-  protected async checkIn(reg: any): Promise<boolean> {
+  protected async checkIn(reg: Guest): Promise<boolean> {
     try {
       try {
         await this.eventsSvc.checkIn(String(reg.id));
@@ -406,7 +445,7 @@ export class EventViewComponent {
     }
   }
 
-  private confirmOverCapacity(reg: any, err: unknown): Promise<boolean> {
+  private confirmOverCapacity(reg: Guest, err: unknown): Promise<boolean> {
     const name = personName(reg) || 'this person';
     const reason = getUserErrorMessage(err, 'This event is at full capacity.');
     return this.dialogs.confirm({
@@ -418,10 +457,10 @@ export class EventViewComponent {
   }
 
   /** True when the change was saved. */
-  protected async updateStatus(reg: any, status: string): Promise<boolean> {
+  protected async updateStatus(reg: Guest, status: RegistrationStatus): Promise<boolean> {
     if (reg.status === 'cancelled' && status === 'attended') return this.checkIn(reg);
     try {
-      await this.eventsSvc.updateRegistration(String(reg.id), { status: status as any });
+      await this.eventsSvc.updateRegistration(String(reg.id), { status });
       await this.reloadRegistrations();
       return true;
     } catch (err) {
@@ -430,7 +469,7 @@ export class EventViewComponent {
     }
   }
 
-  protected async deleteRegistration(reg: any) {
+  protected async deleteRegistration(reg: Guest) {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove registration',
       message: `Remove ${personName(reg) || 'this person'} from this event?`,
@@ -468,7 +507,7 @@ export class EventViewComponent {
     downloadCsv(`${this.event()?.slug || 'event'}-attendees.csv`, [headers, ...rows]);
   }
 
-  protected getStatusType(status: string | null | undefined): any {
+  protected getStatusType(status: string | null | undefined): PcStatusType {
     switch (String(status || '').toLowerCase()) {
       case 'attended':
         return 'success';

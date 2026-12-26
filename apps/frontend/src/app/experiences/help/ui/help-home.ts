@@ -61,9 +61,7 @@ export class HelpHomePage {
     icon: HELP_CATEGORY_ICONS[category.id],
   }));
 
-  protected readonly popular: HelpArticle[] = POPULAR_ARTICLE_IDS.map(getHelpArticle).filter(
-    (a): a is HelpArticle => a !== undefined,
-  );
+  protected readonly popular: HelpArticle[] = POPULAR_ARTICLE_IDS.map(getHelpArticle).filter((a) => a !== undefined);
 
   constructor() {
     afterNextRender(() => this.searchBox()?.nativeElement.focus());

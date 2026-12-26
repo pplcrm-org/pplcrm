@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { effectiveAuthRole, isAuthRole, planDisplayName } from '@common';
 
@@ -56,7 +56,6 @@ export interface UserRow {
  */
 @Component({
   selector: 'pc-users-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmptyState,
     RouterLink,

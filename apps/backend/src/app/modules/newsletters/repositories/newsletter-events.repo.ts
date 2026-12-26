@@ -10,9 +10,9 @@ type EngagementRollupRow = Selectable<Models['person_newsletter_engagements']>;
 /** One address's engagement with one newsletter, aggregated from the raw `newsletter_events` rows. */
 export interface NewsletterEventsByEmail {
   email: NewsletterEventRow['email'];
-  opens: number;
-  clicks: number;
-  links: number;
+  opens: string;
+  clicks: string;
+  links: string;
   hard_bounced: boolean;
   soft_bounced: boolean;
   dropped: boolean;
@@ -41,9 +41,9 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
       .selectFrom('newsletter_events')
       .select([
         'email',
-        sql<number>`COUNT(*) FILTER (WHERE event_type = 'open')`.as('opens'),
-        sql<number>`COUNT(*) FILTER (WHERE event_type = 'click')`.as('clicks'),
-        sql<number>`COUNT(DISTINCT url) FILTER (WHERE event_type = 'click' AND url IS NOT NULL)`.as('links'),
+        sql<string>`COUNT(*) FILTER (WHERE event_type = 'open')`.as('opens'),
+        sql<string>`COUNT(*) FILTER (WHERE event_type = 'click')`.as('clicks'),
+        sql<string>`COUNT(DISTINCT url) FILTER (WHERE event_type = 'click' AND url IS NOT NULL)`.as('links'),
         sql<boolean>`BOOL_OR(event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as('hard_bounced'),
         sql<boolean>`BOOL_OR(event_type = 'bounce' AND bounce_type = 'blocked')`.as('soft_bounced'),
         sql<boolean>`BOOL_OR(event_type = 'dropped')`.as('dropped'),
@@ -84,13 +84,13 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
   public findHourlyOpenClickTimeline(input: {
     tenant_id: string;
     newsletter_id: string;
-  }): Promise<{ time_bucket: string; opens: number; clicks: number }[]> {
+  }): Promise<{ time_bucket: string; opens: string; clicks: string }[]> {
     return this.db
       .selectFrom('newsletter_events')
       .select([
         sql<string>`to_char(timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:00:00"Z"')`.as('time_bucket'),
-        sql<number>`COUNT(id) FILTER (WHERE event_type = 'open')`.as('opens'),
-        sql<number>`COUNT(id) FILTER (WHERE event_type = 'click')`.as('clicks'),
+        sql<string>`COUNT(id) FILTER (WHERE event_type = 'open')`.as('opens'),
+        sql<string>`COUNT(id) FILTER (WHERE event_type = 'click')`.as('clicks'),
       ])
       .where('newsletter_id', '=', input.newsletter_id)
       .where('tenant_id', '=', input.tenant_id)
@@ -104,10 +104,10 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
   public countClicksPerLink(input: {
     tenant_id: string;
     newsletter_id: string;
-  }): Promise<(Pick<NewsletterEventRow, 'url'> & { clicks: number; people: number })[]> {
+  }): Promise<(Pick<NewsletterEventRow, 'url'> & { clicks: string; people: string })[]> {
     return this.db
       .selectFrom('newsletter_events')
-      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT email)`.as('people')])
+      .select(['url', sql<string>`COUNT(*)`.as('clicks'), sql<string>`COUNT(DISTINCT email)`.as('people')])
       .where('newsletter_id', '=', input.newsletter_id)
       .where('tenant_id', '=', input.tenant_id)
       .where('event_type', '=', 'click')

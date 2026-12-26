@@ -574,10 +574,10 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
   const stats = await db
     .selectFrom('newsletter_events')
     .select([
-      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
+      sql<string>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
         'hard_bounces',
       ),
-      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
+      sql<string>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
     ])
     .where('tenant_id', '=', tenantId)
     .where('newsletter_id', '=', newsletterId)
@@ -645,8 +645,8 @@ export async function applyAutomationTripwires(db: Db, tenantId: string): Promis
   const stats = await db
     .selectFrom('workflow_runs')
     .select([
-      sql<number>`COUNT(*) FILTER (WHERE bounced_at >= ${since})`.as('hard_bounces'),
-      sql<number>`COUNT(*) FILTER (WHERE spam_reported_at >= ${since})`.as('spam_reports'),
+      sql<string>`COUNT(*) FILTER (WHERE bounced_at >= ${since})`.as('hard_bounces'),
+      sql<string>`COUNT(*) FILTER (WHERE spam_reported_at >= ${since})`.as('spam_reports'),
     ])
     .where('tenant_id', '=', tenantId)
     .where('step_kind', '=', 'send_email')

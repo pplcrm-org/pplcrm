@@ -153,7 +153,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           },
           {
             title: 'Share the link',
-            detail: 'Copy the page link into an email or social post, or use it to create a QR code.',
+            detail:
+              'Copy the page link into an email or social post, or use it to create a QR code. To put the form on your own website, click the embed button beside the link in the editor and copy the code.',
           },
           {
             title: 'Watch gifts arrive',
@@ -163,7 +164,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect URL**, or to a standard thank-you page if you left it blank.',
+        text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect after payment**, or to a standard thank-you page if you left it blank.',
       },
       { kind: 'h2', id: 'online-limits', text: 'Limits on online gifts' },
       {
@@ -178,7 +179,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'security-check', text: 'The security check on donation pages' },
       {
         kind: 'p',
-        text: 'Donation pages may use Cloudflare Turnstile to check for automated submissions. Most donors either pass automatically or tick a box. Signup, RSVP and other forms don’t show this check.',
+        text: 'Donation pages may use Cloudflare Turnstile to check for automated responses. Most donors either pass automatically or tick a box. Signup, RSVP and other forms don’t show this check.',
       },
       {
         kind: 'list',
@@ -427,7 +428,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Turn fields on and set what’s required',
             detail:
-              'Check a field to add it; click its Optional/Required pill to toggle. To reorder a field, drag it by its handle or use its **Move up** and **Move down** buttons; the order you set is the order people see on the public form. The preview updates as you type and changes save automatically. The form name and the redirect address are checked when you leave the field. If one is not valid, a message appears under it and that value is not saved; your other changes are. On a published form, saved changes show the next time someone opens it. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
+              'Check a field to add it; click its Optional/Required pill to toggle. To reorder a field, drag it by its handle or use its **Move up** and **Move down** buttons; the order you set is the order people see on the public form. The preview looks like the public form, stays beside the settings on a wide screen and updates as you type. Changes save automatically. The form name and the redirect address are checked when you leave the field. If one is not valid, a message appears under it and that value is not saved; your other changes are. On a published form, saved changes show the next time someone opens it. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
           },
           {
             title: 'Publish when it’s ready',
@@ -446,12 +447,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Every form has its own address',
-        text: 'Open a form to copy or bookmark its address. The edit link ends in `/edit`. Use your browser’s Back button to return to the previous form.',
+        text: 'Open a form to copy or bookmark its address. On a phone, tap a form in the list to open it, and tap **All forms** to go back to the list. The edit link ends in `/edit`. Use your browser’s Back button to return to the previous form.',
       },
       { kind: 'h2', id: 'responses', text: 'How form responses update contacts' },
       {
         kind: 'p',
-        text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**. Only static lists of people can be chosen there. When someone ticks several options, the response shows them together, separated by commas. Export the responses to CSV anytime.',
+        text: 'The **Responses** tab lists each response, shows every answer next to its question and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**. Only static lists of people can be chosen there. When someone ticks several options, the response shows them together, separated by commas. Export the responses to CSV anytime.',
       },
       {
         kind: 'p',
@@ -471,7 +472,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Only the fields your form defines are accepted',
-        text: 'A submission is matched against your form’s own field list. Answers to fields the form doesn’t define are discarded and never reach the person record or the response — so a form with no address inputs cannot receive an address, whoever posts to it.',
+        text: 'A response is matched against your form’s own field list. Answers to fields the form doesn’t define are discarded and never reach the person record or the response — so a form with no address inputs cannot receive an address, whoever posts to it.',
       },
       { kind: 'h2', id: 'share', text: 'Share and embed' },
       {
@@ -485,7 +486,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'api', text: 'Connect a form on your website' },
       {
         kind: 'p',
-        text: 'To use a form on your own website, submit the enabled field names to `POST /api/forms/submit/<slug>?t=<workspace>` on the API domain. The HTML embed uses the same URL. Include an empty hidden `_hp` field for spam detection. Submissions create or update contacts, apply tags and lists and follow your double opt-in settings.',
+        text: 'To use a form on your own website, submit the enabled field names to `POST /api/forms/submit/<slug>?t=<workspace>` on the API domain. The HTML embed uses the same URL. Include an empty hidden `_hp` field for spam detection. Responses create or update contacts, apply tags and lists and follow your double opt-in settings.',
       },
       {
         kind: 'p',
@@ -493,7 +494,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To stop automated abuse, your public forms together accept up to 10,000 submissions a day, and up to 30 an hour from one internet address. Visitors past a limit see a message asking them to try again later. Submissions sent with your API key have their own limit.',
+        text: 'To stop automated abuse, your public forms together accept up to 10,000 responses a day, and up to 30 an hour from one internet address. Visitors past a limit see a message asking them to try again later. Responses sent with your API key have their own limit.',
       },
       { kind: 'h2', id: 'api-endpoints', text: 'API endpoints' },
       {
@@ -529,7 +530,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Forms need a paid plan — including forms already published',
-        text: 'Forms are available on **Grassroots** and above. If your workspace moves to the Free plan, published forms stop accepting submissions: anyone who opens one sees that it is closed. Donation pages do the same. Nothing is deleted — your forms and every response you have already collected stay exactly as they are, and everything resumes the moment you upgrade again. The Billing page warns you about this, and tells you how many published forms are affected, before the change goes through.',
+        text: 'Forms are available on **Grassroots** and above. If your workspace moves to the Free plan, published forms stop accepting responses: anyone who opens one sees that it is closed. Donation pages do the same. Nothing is deleted — your forms and every response you have already collected stay exactly as they are, and everything resumes the moment you upgrade again. The Billing page warns you about this, and tells you how many published forms are affected, before the change goes through.',
       },
       {
         kind: 'callout',

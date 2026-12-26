@@ -274,22 +274,22 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // Each filter mirrors the matching branch of buildFolderPredicate, including which ones
       // count detached messages: "assigned" and "favourites" do, the mailbox-shaped ones do not.
       .select(() => [
-        sql<number>`count(*) filter (where status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'all_open',
         ),
-        sql<number>`count(*) filter (where status = 'closed' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where status = 'closed' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'closed',
         ),
-        sql<number>`count(*) filter (where assigned_to = ${user_id} and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
+        sql<string>`count(*) filter (where assigned_to = ${user_id} and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
           'assigned',
         ),
-        sql<number>`count(*) filter (where assigned_to is null and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where assigned_to is null and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'unassigned',
         ),
-        sql<number>`count(*) filter (where is_favourite = true and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
+        sql<string>`count(*) filter (where is_favourite = true and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
           'favourites',
         ),
-        sql<number>`count(*) filter (where folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null and (ers.is_read is not true))`.as(
+        sql<string>`count(*) filter (where folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null and (ers.is_read is not true))`.as(
           'inbox_unread',
         ),
       ])
@@ -386,9 +386,9 @@ export class EmailRepo extends BaseRepository<'emails'> {
   public async getAssignmentStats(input: { tenant_id: string; user_id: string }) {
     const row = await this.getSelect()
       .select(() => [
-        sql<number>`count(*)`.as('total'),
-        sql<number>`count(*) filter (where status = 'open')`.as('open'),
-        sql<number>`count(*) filter (where status = 'closed')`.as('closed'),
+        sql<string>`count(*)`.as('total'),
+        sql<string>`count(*) filter (where status = 'open')`.as('open'),
+        sql<string>`count(*) filter (where status = 'closed')`.as('closed'),
       ])
       .where('tenant_id', '=', input.tenant_id)
       .where('assigned_to', '=', input.user_id)

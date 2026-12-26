@@ -84,7 +84,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
         'teams.updated_at',
         fullNameSql('captain').as('captain_name'),
         fullNameSql('lead_user').as('lead_user_name'),
-        sql<number>`COUNT(DISTINCT CASE WHEN volunteer_person.volunteer_status IS NOT NULL THEN map_teams_persons.person_id END)`.as(
+        sql<string>`COUNT(DISTINCT CASE WHEN volunteer_person.volunteer_status IS NOT NULL THEN map_teams_persons.person_id END)`.as(
           'volunteer_count',
         ),
       ])

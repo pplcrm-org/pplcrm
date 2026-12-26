@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -12,7 +12,6 @@ import { DonorPortalAddress, DonorPortalApiService, donorErrorMessage, isDeadLin
  */
 @Component({
   selector: 'pc-donor-address-form',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PcInput],
   template: `
     <form class="pc-panel flex flex-col gap-3 p-5" (submit)="$event.preventDefault(); save()" novalidate>

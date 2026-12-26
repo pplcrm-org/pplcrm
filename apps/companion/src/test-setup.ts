@@ -5,9 +5,9 @@ import '@analogjs/vitest-angular/setup-zone';
 import { vi } from 'vitest';
 
 import { getTestBed } from '@angular/core/testing';
-import { BrowserDynamicTestingModule, platformBrowserDynamicTesting } from '@angular/platform-browser-dynamic/testing';
+import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 
-getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
+getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 
 (globalThis as any).fetch = vi.fn().mockResolvedValue({
   ok: true,

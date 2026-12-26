@@ -185,11 +185,11 @@ export class DashboardRepo extends BaseRepository<'emails'> {
     tenant_id: string,
     from: Date,
     dayStarts: readonly Date[],
-  ): Promise<{ day: number; count: number }[]> {
+  ): Promise<{ day: number; count: string }[]> {
     const day = sql<number>`width_bucket(created_at, ${dayStarts.map((start) => start.toISOString())}::timestamptz[])`;
     return this.db
       .selectFrom('persons')
-      .select([day.as('day'), sql<number>`count(id)`.as('count')])
+      .select([day.as('day'), sql<string>`count(id)`.as('count')])
       .where('tenant_id', '=', tenant_id)
       .where('created_at', '>=', from)
       .groupBy(sql`1`)
@@ -249,7 +249,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
     tenant_id: string,
     campaignPin: string | null,
     inFieldHours: number,
-  ): Promise<{ doors: number; conversations: number; in_field: number } | undefined> {
+  ): Promise<{ doors: string; conversations: string; in_field: string } | undefined> {
     const stands = knockStands('turf_knocks');
     return this.db
       .selectFrom('turf_knocks')
@@ -262,13 +262,13 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
       )
       .select([
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE ${stands})`.as(
+        sql<string>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE ${stands})`.as(
           'doors',
         ),
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation' AND ${stands})`.as(
+        sql<string>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation' AND ${stands})`.as(
           'conversations',
         ),
-        sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(
+        sql<string>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(
           'in_field',
         ),
       ])
@@ -283,7 +283,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   public countTurfDoorCoverage(
     tenant_id: string,
     campaignPin: string | null,
-  ): Promise<{ total: number; knocked: number } | undefined> {
+  ): Promise<{ total: string; knocked: string } | undefined> {
     return this.db
       .selectFrom('turf_households as th')
       .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'th.turf_id').on('t.tenant_id', '=', tenant_id))
@@ -291,8 +291,8 @@ export class DashboardRepo extends BaseRepository<'emails'> {
         join.onRef('last_undo.turf_id', '=', 'th.turf_id').onRef('last_undo.household_id', '=', 'th.household_id'),
       )
       .select([
-        sql<number>`count(*)`.as('total'),
-        sql<number>`count(*) FILTER (WHERE EXISTS (
+        sql<string>`count(*)`.as('total'),
+        sql<string>`count(*) FILTER (WHERE EXISTS (
           SELECT 1 FROM turf_knocks k
           WHERE k.tenant_id = th.tenant_id
             AND k.turf_id = th.turf_id
@@ -307,13 +307,13 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /** Route stops marked delivered in the last 7 days. */
-  public countSignsDeliveredByStop(tenant_id: string, campaignId: string | null): Promise<{ n: number } | undefined> {
+  public countSignsDeliveredByStop(tenant_id: string, campaignId: string | null): Promise<{ n: string } | undefined> {
     return this.db
       .selectFrom('delivery_route_stops as s')
       .innerJoin('delivery_requests as r', (join) =>
         join.onRef('r.id', '=', 's.request_id').on('r.tenant_id', '=', tenant_id),
       )
-      .select([sql<number>`count(*)`.as('n')])
+      .select([sql<string>`count(*)`.as('n')])
       .where('s.tenant_id', '=', tenant_id)
       .where('s.status', '=', 'delivered')
       .where('s.acted_at', '>=', sql<Date>`now() - interval '7 days'`)
@@ -322,10 +322,10 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /** Requests marked delivered in the last 7 days that have no delivered route stop. */
-  public countSignsDeliveredDirectly(tenant_id: string, campaignId: string | null): Promise<{ n: number } | undefined> {
+  public countSignsDeliveredDirectly(tenant_id: string, campaignId: string | null): Promise<{ n: string } | undefined> {
     return this.db
       .selectFrom('delivery_requests as r')
-      .select([sql<number>`count(*)`.as('n')])
+      .select([sql<string>`count(*)`.as('n')])
       .where('r.tenant_id', '=', tenant_id)
       .where('r.status', '=', 'delivered')
       .where('r.updated_at', '>=', sql<Date>`now() - interval '7 days'`)

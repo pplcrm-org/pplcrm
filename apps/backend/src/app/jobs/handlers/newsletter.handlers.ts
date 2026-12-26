@@ -1,3 +1,4 @@
+import { scheduledNewsletterNotSentEmail } from '../../lib/mail/messages/staff';
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -61,7 +62,6 @@ import {
   logNewsletterBatch,
   remainingSendAllowance,
 } from '../../modules/newsletters/send-guards';
-import { html } from '../../lib/html-escape';
 
 const scheduledSendMailService = new TransactionalEmailService();
 
@@ -431,7 +431,7 @@ export async function handleSendNewsletter(
     // here (length === 0 breaks above) and walked in ascending email order, so its final element
     // is past every address in this batch under the `email > cursor` keyset semantics — hence the
     // non-null assertion.
-    const nextCursor = recipients[recipients.length - 1]!.email;
+    const nextCursor = recipients.at(-1)!.email;
     const nextOffset = offset + chunkRows.length;
     // deliveredCount is only knowable after the send, so the claim persists the pre-send value and
     // stays best-effort: a retry after a crash resumes past this batch but may undercount what it
@@ -746,6 +746,8 @@ async function returnToDraftWithNotice(
       logger.warn({ tenantId, newsletterId }, '[scheduled-newsletter] No active user to tell it was not sent');
       return;
     }
+    // The newsletter is a draft again, so the notices open it in the editor.
+    const link = `/newsletters/${newsletterId}/edit`;
     await trx
       .insertInto('notifications')
       .values({
@@ -755,20 +757,19 @@ async function returnToDraftWithNotice(
         message,
         type: 'warning',
         read: false,
-        // The newsletter is a draft again, so the bell opens it in the editor.
-        link: `/newsletters/${newsletterId}/edit`,
+        link,
       })
       .execute();
     if (!user.email) return;
     await scheduledSendMailService.enqueueMail(
       {
         to: user.email,
-        subject: 'Your scheduled newsletter was not sent',
-        text: `Hi ${user.first_name || 'there'},\n\n${message}\n\nOpen the newsletter to fix the issue and send it when you're ready.`,
-        html: html`<h2>Scheduled newsletter not sent</h2>
-          <p>Hi ${user.first_name || 'there'},</p>
-          <p>${message}</p>
-          <p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
+        ...scheduledNewsletterNotSentEmail({
+          firstName: user.first_name,
+          name,
+          reason,
+          url: `${env.appUrl}${link}`,
+        }),
         tenant_id: tenantId,
       },
       trx,

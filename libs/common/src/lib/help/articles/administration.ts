@@ -125,7 +125,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'invite', text: 'Inviting someone' },
       {
         kind: 'p',
-        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to issue a fresh link and temporary password. When every seat is in use, the button explains that too; free a seat or upgrade under **Workspace → Billing**.',
+        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to send a fresh link. When every seat is in use, the button explains that too; free a seat or upgrade under **Workspace → Billing**.',
       },
       { kind: 'h2', id: 'roles', text: 'The roles' },
       {
@@ -267,7 +267,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting submissions, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',

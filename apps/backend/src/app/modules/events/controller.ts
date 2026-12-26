@@ -407,14 +407,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     }
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'assign',
-        entity: 'event_registrations',
-        entity_id: String(result.id),
-        quantity: 1,
-        metadata: { id: result.id, event_id: payload.event_id, person_id: payload.person_id },
+      await this.logRegistration(auth, 'assign', {
+        id: String(result.id),
+        event_id: String(payload.event_id),
+        person_id: String(payload.person_id),
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log registration activity');
@@ -462,6 +458,26 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return registration;
   }
 
+  /** One activity-log entry about a guest, with the names of the guest and the event. */
+  private async logRegistration(
+    auth: IAuthKeyPayload,
+    activity: 'assign' | 'update' | 'delete',
+    registration: { id: string; event_id: string; person_id: string },
+    details: Record<string, unknown> = {},
+  ): Promise<void> {
+    const { id, event_id, person_id } = registration;
+    const names = await this.getRepo().findRegistrationNames({ tenant_id: auth.tenant_id, event_id, person_id });
+    await this.userActivity.log({
+      tenant_id: auth.tenant_id,
+      user_id: auth.user_id,
+      activity,
+      entity: 'event_registrations',
+      entity_id: id,
+      quantity: 1,
+      metadata: { id, event_id, person_id, ...names, ...details },
+    });
+  }
+
   /** Keep what the cancelled registration said; its row now holds the new one. */
   private async logRegisteredAgain(
     trx: Transaction<Models>,
@@ -482,6 +498,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           id: target.registration_id,
           event_id: target.event_id,
           person_id: target.person_id,
+          ...(await this.getRepo().findRegistrationNames(target, trx)),
           registered_again: true,
           changes: { status: { from: previous.status, to: status } },
           previous,
@@ -546,20 +563,13 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const result = await this.changeRegistration(id, { status: 'attended', checked_in_at }, auth, opts);
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'update',
-        entity: 'event_registrations',
-        entity_id: id,
-        quantity: 1,
-        metadata: {
-          id,
+      if (result) {
+        await this.logRegistration(auth, 'update', result, {
           status: 'attended',
           checked_in_at: checked_in_at.toISOString(),
           ...(opts.over_capacity ? { over_capacity: true } : {}),
-        },
-      });
+        });
+      }
     } catch (e) {
       logger.error({ err: e }, 'Failed to log check-in activity');
     }
@@ -578,15 +588,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const result = await this.changeRegistration(id, payload, auth);
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'update',
-        entity: 'event_registrations',
-        entity_id: id,
-        quantity: 1,
-        metadata: { id, status: payload.status },
-      });
+      if (result) await this.logRegistration(auth, 'update', result, { status: payload.status });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log registration update activity');
     }
@@ -658,9 +660,9 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
-    const result = await this.getRepo().deleteRegistration({ tenant_id: auth.tenant_id, id });
+    const deleted = await this.getRepo().deleteRegistration({ tenant_id: auth.tenant_id, id });
 
-    if (result) {
+    if (deleted) {
       try {
         await this.registrationJobs.deletePendingReminderForRegistration({
           tenant_id: auth.tenant_id,
@@ -671,21 +673,13 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       }
 
       try {
-        await this.userActivity.log({
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'delete',
-          entity: 'event_registrations',
-          entity_id: id,
-          quantity: 1,
-          metadata: { id },
-        });
+        await this.logRegistration(auth, 'delete', { id, ...deleted });
       } catch (e) {
         logger.error({ err: e }, 'Failed to log registration delete activity');
       }
     }
 
-    return result;
+    return deleted !== undefined;
   }
 
   public async getHistoryForPerson(person_id: string, auth: IAuthKeyPayload) {

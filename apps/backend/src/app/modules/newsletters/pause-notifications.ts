@@ -1,8 +1,8 @@
+import { sendingStoppedEmail } from '../../lib/mail/messages/staff';
 import type { Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
-import { html } from '../../lib/html-escape';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 
 /**
@@ -32,7 +32,7 @@ interface Notice {
   link: string;
 }
 
-const WHAT_TO_DO = 'Contact support to review it and turn sending back on.';
+const WHAT_TO_DO = "Write to hello@pplcrm.com. We'll look at it with you and turn sending back on.";
 
 /** The stored reason is `<rule>` or `<rule>:<id of the newsletter or import>`. */
 function parseReason(reason: string): { rule: string; subjectId: string | null } {
@@ -45,9 +45,9 @@ function whyPaused(rule: string, newsletterName: string | null): string {
   const newsletter = newsletterName ? `the newsletter "${newsletterName}"` : 'a newsletter';
   switch (rule) {
     case 'hard_bounce_rate':
-      return `More than 5% of the emails in ${newsletter} bounced because the address does not exist.`;
+      return `More than 5% of the emails in ${newsletter} bounced because the address doesn't exist.`;
     case 'automation_hard_bounce_rate':
-      return 'More than 5% of your automation emails in the last 7 days bounced because the address does not exist.';
+      return "More than 5% of your automation emails in the last 7 days bounced because the address doesn't exist.";
     case 'import_bad_email_rate':
       return 'A contact import contained a high share of email addresses that cannot receive mail.';
     case 'spam_complaint_rate':
@@ -145,7 +145,7 @@ export async function notifyNewsletterPaused(
         notice: {
           type: NEWSLETTER_NOTICE,
           title,
-          message: `${stopped} Your last subscription payment did not go through. Ask a workspace Owner or Admin to update the payment method in Workspace → Billing, then open the newsletter and choose Resume sending.`,
+          message: `${stopped} Your last subscription payment didn't go through. Ask a workspace Owner or Admin to update the payment method in Workspace → Billing, then open the newsletter and choose Resume sending.`,
           link,
         },
       });
@@ -157,7 +157,7 @@ export async function notifyNewsletterPaused(
         notice: {
           type: NEWSLETTER_NOTICE,
           title,
-          message: `${stopped} ${input.failure ?? 'Sending failed after several automatic tries. Open the newsletter and choose Resume sending. If it pauses again, contact support.'}`,
+          message: `${stopped} ${input.failure ?? 'Sending failed after several automatic tries. Open the newsletter and choose Resume sending. If it pauses again, write to hello@pplcrm.com.'}`,
           link,
         },
       });
@@ -186,7 +186,7 @@ export async function notifyNewsletterReturnedToDraft(
     .executeTakeFirst();
   const why = input.refusal
     ? input.refusal
-    : 'The deliverability check could not be completed. Open the newsletter and send it again.';
+    : "We couldn't finish checking it before sending. Open the newsletter and send it again.";
   await deliver(trx, {
     tenantId: input.tenantId,
     creatorId: input.senderId,
@@ -268,20 +268,16 @@ async function deliver(
   const url = `${env.appUrl}${notice.link}`;
   for (const person of people) {
     if (!person.email) continue;
-    const greeting = `Hi ${person.first_name || 'there'},`;
-    // Nobody can sign in to a suspended workspace, so there is no page to send them to.
-    const button = suspended
-      ? ''
-      : html`<div class="btn-container"><a class="btn" href="${url}">Open newsletters</a></div>`;
     await mail.enqueueMail(
       {
         to: person.email,
-        subject: notice.title,
-        text: `${greeting}\n\n${notice.message}${suspended ? '' : `\n\nOpen newsletters: ${url}`}`,
-        html: html`<h2>${notice.title}</h2>
-          <p>${greeting}</p>
-          <p>${notice.message}</p>
-          ${button}`,
+        ...sendingStoppedEmail({
+          firstName: person.first_name,
+          title: notice.title,
+          message: notice.message,
+          // Nobody can sign in to a suspended workspace, so there is no page to send them to.
+          url: suspended ? null : url,
+        }),
         tenant_id: tenantId,
       },
       trx,

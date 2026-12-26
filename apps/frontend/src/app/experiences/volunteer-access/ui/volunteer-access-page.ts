@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
@@ -40,7 +40,6 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
  */
 @Component({
   selector: 'pc-volunteer-access-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Icon,
     StatusBadge,

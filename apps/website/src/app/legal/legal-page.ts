@@ -96,6 +96,7 @@ interface TocEntry {
                   </ul>
                 }
               }
+              @default never(block);
             }
           }
         </div>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
@@ -10,7 +10,6 @@ import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDe
  */
 @Component({
   selector: 'pc-donor-preferences',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pc-panel flex flex-col gap-3 p-5">
       <div>

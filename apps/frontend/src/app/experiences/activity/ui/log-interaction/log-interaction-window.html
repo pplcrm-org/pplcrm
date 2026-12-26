@@ -5,7 +5,7 @@
   (closed)="close()"
   [title]="'Log ' + option.label.toLowerCase()"
   [icon]="option.icon"
-  [boxClass]="'max-w-md'"
+  boxClass="max-w-md"
   [dismissible]="!saving()"
   [hasUnsavedWork]="!!note().trim() && !saving()"
 >

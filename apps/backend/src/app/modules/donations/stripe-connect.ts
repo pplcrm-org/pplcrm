@@ -287,7 +287,7 @@ export async function createDashboardLoginLink(tenantId: string): Promise<{ url:
 async function countChargeableMonthlyGifts(tenantId: string): Promise<number> {
   const row = await settingsRepo.db
     .selectFrom('donation_pledges')
-    .select(({ fn }) => [fn.countAll<string | number>().as('total')])
+    .select(({ fn }) => [fn.countAll<string>().as('total')])
     .where('tenant_id', '=', tenantId)
     .where('status', '!=', 'cancelled')
     .where('stripe_subscription_id', 'is not', null)

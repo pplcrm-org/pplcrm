@@ -2172,7 +2172,7 @@ The entries give the short form. The linked report holds the evidence and the at
 
 ### A15-10. TEST GAP: no browser test for the phone app, imports, merges or card payments
 
-- **State:** open.
+- **State:** partly repaired.
 - **Review:** confirmed (read code only).
 - **What happens:** Browser tests cover sign-in, sign-up, a public form, a campaign limit, a newsletter and a donation without Stripe. Not covered: a volunteer who records results without a signal, reloads and sends them later; an import; a merge; Back followed by 'Keep editing'; real Stripe pages or signed events.
 - **When:** A fault that shows only when browser, server and worker run together.
@@ -2182,6 +2182,7 @@ The entries give the short form. The linked report holds the evidence and the at
 - **Cause:** Deliberately short list of browser tests.
 - **Code (in `6cc9539ea`):** `apps/frontend-e2e/src/core-journeys.spec.ts:67`
 - **Direction for a repair:** Add one journey for the phone app without a signal, because it holds work that exists nowhere else.
+- **Repair:** `apps/frontend-e2e/src/companion-offline.spec.ts` follows a result through a reload without a signal to the database. Imports, merges, Back followed by 'Keep editing' and real Stripe pages are still not covered.
 - **Risk or dependency:** The CI browser job is already slow.
 - **Report:** [15-test-coverage.md](15-test-coverage.md)
 

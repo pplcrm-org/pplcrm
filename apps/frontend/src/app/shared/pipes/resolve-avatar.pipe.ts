@@ -3,7 +3,6 @@ import { UserService } from '../../services/user.service';
 
 @Pipe({
   name: 'resolveAvatar',
-  standalone: true,
 })
 export class ResolveAvatarPipe implements PipeTransform {
   private readonly userService = inject(UserService);

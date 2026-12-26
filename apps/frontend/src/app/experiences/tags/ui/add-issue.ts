@@ -25,7 +25,7 @@ function randomHexColor(): string {
 @Component({
   selector: 'pc-add-issue-dialog',
   imports: [PcInput, FormField, Icon, ModalShell],
-  template: `<pc-modal-shell #dlg title="New issue" icon="add-issue" [boxClass]="'max-w-md'" [dismissible]="false">
+  template: `<pc-modal-shell #dlg title="New issue" icon="add-issue" boxClass="max-w-md" [dismissible]="false">
     <form id="add-issue-form" (submit)="add($event)" class="flex flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
         <p i18n class="text-xs text-base-content/65">Each issue needs a name that no other issue has.</p>

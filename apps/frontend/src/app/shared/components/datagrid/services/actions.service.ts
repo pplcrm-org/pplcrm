@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import type { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { loadingGate } from '@uxcommon/loading-gate';
@@ -24,7 +24,7 @@ function exportCellValue(value: unknown): unknown {
     .join(', ');
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridActionsService {
   /** Returns false when nothing was sent to the server, so the grid can leave the selection as it is. */
   public async confirmDeleteAndRun(ctx: DeleteCtx): Promise<boolean> {

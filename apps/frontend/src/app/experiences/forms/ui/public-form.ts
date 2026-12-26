@@ -1,16 +1,7 @@
 import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, contactFieldInput, safeRedirectUrl } from '../../../../../../../libs/common/src';
 
@@ -40,10 +31,10 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
   selector: 'pc-public-form',
   imports: [Icon, NgTemplateOutlet, PublicOrgHeader],
   host: { '(window:pageshow)': 'onPageShow($event)' },
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
         @case ('loading') {
           <span class="loading loading-spinner loading-lg text-primary"></span>
         }
@@ -217,6 +208,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
             <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking new responses here right now.</p>
           </div>
         }
+        @default never;
       }
     </div>
   `,

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /**
@@ -11,7 +11,6 @@ import { RouterLink } from '@angular/router';
  */
 @Component({
   selector: 'pc-route-moved-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">

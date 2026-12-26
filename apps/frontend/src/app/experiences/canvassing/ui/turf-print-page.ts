@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -10,7 +10,6 @@ import { TurfWalkSheet } from './turf-walk-sheet';
 /** The printable walk sheet of one turf, with the button that prints it. */
 @Component({
   selector: 'pc-turf-print-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, TurfWalkSheet],
   template: `
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">

@@ -234,7 +234,7 @@ describe('Usage Limits System', () => {
     expect(jobs.length).toBeGreaterThan(0);
     const emailJob = jobs.find((j: any) => {
       const p = typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload;
-      return p.type === 'send-transactional-email' && p.subject.includes('Action needed: you have reached');
+      return p.type === 'send-transactional-email' && p.subject === "You've reached your limit of 2 team members";
     });
     expect(emailJob).toBeDefined();
 
@@ -304,8 +304,10 @@ describe('Usage Limits System', () => {
         .selectAll()
         .where('tenant_id', '=', tenantId)
         .execute();
-      const bracketUpEmail = findEmailJob(jobsAfterFirst, (s) => s.includes('new price bracket'));
+      const bracketUpEmail = findEmailJob(jobsAfterFirst, (s) => s.includes('price is now'));
       expect(bracketUpEmail).toBeDefined();
+      // One email about it: "you've reached your limit" too would be about a limit that was just raised.
+      expect(findEmailJob(jobsAfterFirst, (s) => s.includes('reached your limit'))).toBeUndefined();
 
       // Real (non-mocked-implementation) syncSubscriptionQuantity ran in mock mode and wrote
       // subscription_quantity = 2, so a second check converges (billed === target) and must not
@@ -320,7 +322,7 @@ describe('Usage Limits System', () => {
         .execute();
       const bracketUpEmailsCount = jobsAfterSecond.filter((j: any) => {
         const p = typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload;
-        return p.type === 'send-transactional-email' && p.subject?.includes('new price bracket');
+        return p.type === 'send-transactional-email' && p.subject?.includes('price is now');
       }).length;
       expect(bracketUpEmailsCount).toBe(1);
     });
@@ -342,7 +344,7 @@ describe('Usage Limits System', () => {
 
       expect(vi.mocked(syncSubscriptionQuantity)).toHaveBeenCalledTimes(2);
       const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
-      expect(findEmailJob(jobs, (s) => s.includes('price bracket') || s.includes('outgrown'))).toBeUndefined();
+      expect(findEmailJob(jobs, (s) => s.includes('price is now') || s.includes('outgrown'))).toBeUndefined();
       const flags = await db
         .selectFrom('settings')
         .select('value')
@@ -444,10 +446,10 @@ describe('Usage Limits System', () => {
   });
 
   describe('who gets the emails, and how often', () => {
-    const LIMIT_90 = 'approaching your';
-    const LIMIT_100 = 'have reached your';
-    const BRACKET_UP = 'new price bracket';
-    const BRACKET_TOP = 'outgrown its top bracket';
+    const LIMIT_90 = 'close to your limit';
+    const LIMIT_100 = 'reached your limit';
+    const BRACKET_UP = 'price is now';
+    const BRACKET_TOP = 'outgrown the';
 
     /** Addresses of the queued emails whose subject contains `subject`. */
     const recipients = async (subject: string): Promise<string[]> => {

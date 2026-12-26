@@ -291,7 +291,7 @@ export class ListsService {
       );
       for (const row of batch.rows) ids.push(String(row['id']));
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return ids;
-      const lastId = ids[ids.length - 1] ?? '';
+      const lastId = ids.at(-1) ?? '';
       // The cursor has to move or the next batch repeats this one for ever. It always does move —
       // the scan orders by id and asks for ids strictly greater than the cursor — so this is a
       // termination guarantee, not a case that happens.
@@ -314,7 +314,7 @@ export class ListsService {
       );
       for (const row of batch.rows) ids.push(String(row['id']));
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return ids;
-      const lastId = ids[ids.length - 1] ?? '';
+      const lastId = ids.at(-1) ?? '';
       if (lastId === '' || lastId === afterId) return ids;
       afterId = lastId;
     }

@@ -101,7 +101,7 @@ export class DashboardController {
     for (const email of candidates) {
       const createdAt = new Date(email.created_at);
       const responseTimes = [email.first_comment_at, email.first_outbound_at]
-        .filter((t): t is Date => t != null)
+        .filter((t) => t != null)
         .map((t) => new Date(t).getTime())
         .filter((t) => t > createdAt.getTime());
       if (responseTimes.length > 0) continue;

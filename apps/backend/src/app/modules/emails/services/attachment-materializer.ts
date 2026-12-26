@@ -51,7 +51,7 @@ interface GmailAttachmentPart {
  */
 async function pickGmailPart(
   parts: GmailAttachmentPart[],
-  attachment: { size_bytes: number; remote_ref: string | null },
+  attachment: { size_bytes: string; remote_ref: string | null },
   orderAmongSameNameAndSize: () => Promise<number>,
 ): Promise<string | null> {
   if (parts.length === 1) return parts[0]?.attachmentId ?? null;
@@ -68,7 +68,7 @@ async function pickGmailPart(
 async function fetchGmailAttachmentContent(
   accessToken: string,
   messageId: string,
-  attachment: { filename: string; size_bytes: number; remote_ref: string | null },
+  attachment: { filename: string; size_bytes: string; remote_ref: string | null },
   orderAmongSameNameAndSize: () => Promise<number>,
 ): Promise<Buffer> {
   const { filename, remote_ref: remoteRef } = attachment;
@@ -149,7 +149,7 @@ async function fetchGraphAttachmentBytes(client: Client, messageId: string, atta
 async function fetchGraphAttachmentContent(
   client: Client,
   messageId: string,
-  attachment: { filename: string; size_bytes: number; remote_ref: string | null },
+  attachment: { filename: string; size_bytes: string; remote_ref: string | null },
 ): Promise<Buffer> {
   if (attachment.remote_ref) {
     try {
@@ -179,7 +179,7 @@ async function fetchGraphAttachmentContent(
 async function orderAmongSameNameAndSize(
   db: Kysely<Models>,
   tenantId: string,
-  attachment: { id: string; email_id: string; filename: string; size_bytes: number },
+  attachment: { id: string; email_id: string; filename: string; size_bytes: string },
 ): Promise<number> {
   const rows = await db
     .selectFrom('email_attachments')
@@ -206,7 +206,7 @@ export async function materializeAttachment(
     email_id: string;
     filename: string;
     content_type: string;
-    size_bytes: number;
+    size_bytes: string;
     file_id: string | null;
     remote_ref: string | null;
   },

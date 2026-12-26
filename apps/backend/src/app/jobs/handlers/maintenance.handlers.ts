@@ -835,7 +835,7 @@ async function recomputeTenantAddressFingerprints(tenantId: string, db: Kysely<M
       totalChanged += changed.length;
     }
 
-    const lastRow = households[households.length - 1];
+    const lastRow = households.at(-1);
     // Unreachable: the `households.length === 0` check above guarantees an element exists here;
     // this guard exists only to satisfy noUncheckedIndexedAccess.
     if (!lastRow) break;

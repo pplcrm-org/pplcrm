@@ -49,6 +49,11 @@ See `modules/tasks/controller.ts` (`task_assigned`) or `modules/emails/controlle
 7. Give the bell entry a `link` (app-relative path) whenever there is a page to open.
 8. **One action, one notice.** When one click changes many records, send one notice with the count,
    not one per record (`noticeOfMany` in `modules/emails/controller.ts`).
+9. **Write the email in `lib/mail/messages/`**, never at the call site. Its `README.md` has the copy
+   rules (news in the subject, who did it first, one button, nothing empty). Compose it from the blocks
+   in `lib/mail/email-content.ts`; the frame, dark mode, footer and colours come with
+   `TransactionalEmailService`. Mail to supporters also needs `fromOrganization: true`, which puts the
+   organization's name on it and sends replies to its contact email.
 
 `checkDueTasks` (daily due/overdue digest, `jobs/handlers/notifications.handlers.ts`) repeats
 every day while a task stays overdue, and nothing deletes `notifications` rows. Both are known
