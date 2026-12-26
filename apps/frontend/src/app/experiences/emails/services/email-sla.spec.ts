@@ -27,17 +27,17 @@ const BASE: SlaInputs = {
 describe('computeEmailSla', () => {
   it('reports a neutral "due in" pill with plenty of time left', () => {
     const now = new Date('2026-01-05T18:00:00Z'); // Mon 13:00 — 4 working hours elapsed
-    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response due in 4h · 8h SLA', tone: 'neutral' });
+    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response due in 4h · target 8h', tone: 'neutral' });
   });
 
   it('turns warning-tinted when little time remains', () => {
     const now = new Date('2026-01-05T20:30:00Z'); // Mon 15:30 — 6.5h elapsed, 1.5h left
-    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response due in 2h · 8h SLA', tone: 'warning' });
+    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response due in 2h · target 8h', tone: 'warning' });
   });
 
   it('turns error-tinted and reports overdue past the target', () => {
     const now = new Date('2026-01-06T16:00:00Z'); // Tue 11:00 — Mon 8h + Tue 2h = 10h elapsed
-    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response overdue by 2h · 8h SLA', tone: 'error' });
+    expect(computeEmailSla(BASE, now)).toEqual({ text: 'First response overdue by 2h · target 8h', tone: 'error' });
   });
 
   it('shows a neutral Closed chip without fabricating a response time', () => {

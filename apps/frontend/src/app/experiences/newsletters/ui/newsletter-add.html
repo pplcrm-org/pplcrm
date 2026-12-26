@@ -12,6 +12,12 @@
     <h1 class="text-xl font-bold text-base-content">
       {{ isEditing ? editName() || 'Untitled newsletter' : 'New newsletter' }}
     </h1>
+    @if (startedFrom(); as list) {
+    <p class="mt-1 text-xs text-base-content/70">
+      Goes to the list <span class="font-semibold text-base-content">{{ list }}</span>. Change this in the audience
+      step.
+    </p>
+    }
 
     <!-- Pill steps: current = solid, already-reached = tint & clickable, not-yet-reached = muted & locked
          (narrates why). Reachability is the high-water mark, not the current step, so stepping Back
@@ -54,7 +60,7 @@
     </ol>
   </header>
 
-  <main class="flex-1 overflow-y-auto px-6 py-6">
+  <div class="flex-1 overflow-y-auto px-6 py-6">
     <!-- The wizard needs desktop real estate; on a phone we say so instead of rendering a broken editor. -->
     <div class="sm:hidden">
       <pc-empty-state
@@ -120,7 +126,7 @@
       } }
     </form>
     }
-  </main>
+  </div>
 
   <!-- Persistent footer: Back/Cancel · Save draft · [spacer] · Next / Send newsletter -->
   @if (!isEditing || editLoaded()) {

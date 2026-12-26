@@ -6,6 +6,7 @@ import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ListView } from './list-view';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const POLL_MS = 1500;
 const LIST_ID = 'list-1';
@@ -41,7 +42,7 @@ describe('ListView refresh polling', () => {
         { provide: AlertService, useValue: alerts },
         { provide: BreadcrumbsService, useValue: { setCrumbs: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS } },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
     });

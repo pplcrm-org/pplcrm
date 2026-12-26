@@ -84,7 +84,7 @@
           [attr.aria-label]="statusTooltip(row)"
           (change)="toggleStatus(row, $event)"
         />
-        <span>{{ row.status === 'active' ? 'Active' : 'Paused' }}</span>
+        <span>{{ row.status === 'active' ? 'Active' : row.status === 'draft' ? 'Draft' : 'Paused' }}</span>
       </div>
 
       <!-- AUTOMATION: name door + recipe sentence -->

@@ -207,4 +207,33 @@ describe('PledgesGridComponent', () => {
     expect(component['formatDate'](null)).toBe('—');
     expect(component['formatDate']('2026-02-01T00:00:00Z')).toContain('2026');
   });
+
+  // UX-39
+  it('leaves only the row of the donor whose name is typed, and sorts by a clicked heading', async () => {
+    mockDonationsSvc.listPledges.mockResolvedValue([
+      pledges[0],
+      { ...pledges[0], id: '3', person_first_name: 'Ann', person_last_name: 'Lee', monthly_amount: '10000' },
+      { ...pledges[0], id: '4', person_first_name: 'Zoe', person_last_name: 'Fox', monthly_amount: '900' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const donors = () => [...page.querySelectorAll('tbody tr a')].map((link) => link.textContent?.trim());
+
+    [...page.querySelectorAll('th button')]
+      .find((button) => button.textContent?.trim() === 'Monthly')
+      ?.dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    expect(donors()).toEqual(['Zoe Fox', 'Jane Doe', 'Ann Lee']);
+
+    const box = page.querySelector<HTMLInputElement>('input[aria-label="Filter pledges"]')!;
+    box.value = 'ann lee';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(donors()).toEqual(['Ann Lee']);
+    expect(page.querySelector('[role="status"]')?.textContent).toContain('1 of 3 shown');
+    // The totals above the table are about all pledges, not the ones shown.
+    expect(component['activePledgeCount']()).toBe(3);
+  });
 });

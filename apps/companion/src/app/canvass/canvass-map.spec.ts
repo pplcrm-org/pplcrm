@@ -90,6 +90,21 @@ describe('CanvassMap', () => {
     return { fixture, internals: fixture.componentInstance as unknown as MapInternals };
   }
 
+  it('goes to the next street with doors left from a finished one', () => {
+    store.payload.set(
+      payload([
+        door({ id: '10', walk_order: 1, door_outcome: 'refused' }),
+        door({ id: '20', walk_order: 2, street: 'Birch St', door_outcome: 'refused' }),
+        door({ id: '30', walk_order: 3, street: 'Cedar St' }),
+      ]),
+    );
+    store.segmentKey.set(store.segments()[0]?.key ?? null);
+    const { fixture } = create();
+    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    buttons.find((b) => b.textContent?.trim() === 'Go to Cedar St (1 left)')?.click();
+    expect(store.activeSegment()?.street).toBe('Cedar St');
+  });
+
   it('opens in walk mode with the walk legend', () => {
     store.payload.set(payload(parityDoors()));
     const { fixture } = create();
@@ -118,9 +133,9 @@ describe('CanvassMap', () => {
     store.payload.set(payload(doors));
     const { internals } = create();
     const byId = new Map(internals.markers().map((m) => [m.id, m]));
-    // Walking order is 218, 220, 217; 218 is already knocked, so it keeps its
-    // dot (blue, no number) while 220 and 217 stay numbered 2 and 3.
-    expect(byId.get('10')?.label).toBeUndefined();
+    // Walking order is 218, 220, 217; 218 is already knocked, so it shows
+    // its sign (blue, no number) while 220 and 217 stay numbered 2 and 3.
+    expect(byId.get('10')?.label).toBe('N');
     expect(byId.get('10')?.variant).toBe('info');
     expect(byId.get('12')?.label).toBe('2');
     expect(byId.get('11')?.label).toBe('3');
@@ -180,5 +195,30 @@ describe('CanvassMap', () => {
       .find((b) => (b.nativeElement as HTMLElement).textContent?.includes('Find me on the map'));
     (find?.nativeElement as HTMLElement).click();
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  // UX-61: green, amber and red pins looked the same in greyscale.
+  it.each(['walk', 'results'] as const)('tells the %s pins apart without color, and the legend shows them', (mode) => {
+    const at = { lat: 43.7, lng: -79.25 };
+    const person = (support_level: string) =>
+      ({ id: support_level, name: 'A B', support_level, deceased: false, survey: null }) as any;
+    store.payload.set(
+      payload([
+        door({ id: '1', walk_order: 1, ...at }),
+        door({ id: '2', walk_order: 2, ...at }),
+        door({ id: '3', walk_order: 3, ...at, door_outcome: 'no_answer', people: [person('strong_support')] }),
+        door({ id: '4', walk_order: 4, ...at, door_outcome: 'refused' }),
+        door({ id: '5', walk_order: 5, ...at, dnc: true }),
+      ]),
+    );
+    store.mapMode.set(mode);
+    const { fixture, internals } = create();
+    const looks = new Map(internals.markers().map((m) => [m.variant, `${m.label ?? ''}|${m.halo}`]));
+    expect(new Set(looks.values()).size).toBe(looks.size);
+
+    const legend = (fixture.nativeElement as HTMLElement).querySelector('.grid')?.textContent ?? '';
+    const signs = internals.markers().flatMap((m) => (m.label && !/\d/.test(m.label) ? [m.label] : []));
+    expect(signs.length).toBeGreaterThan(0);
+    for (const sign of signs) expect(legend).toContain(sign);
   });
 });

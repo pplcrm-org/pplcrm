@@ -1,5 +1,4 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -8,6 +7,8 @@ import { WORKSPACE_DELETION_GRACE_DAYS } from '@common';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 
 export interface TenantAccountStatus {
   deletion_scheduled_at: Date | null;
@@ -17,7 +18,7 @@ export interface TenantAccountStatus {
 
 @Component({
   selector: 'pc-account-settings',
-  imports: [DatePipe, Icon],
+  imports: [Icon, PcDatePipe, PcDateTimePipe],
   templateUrl: './account-settings.html',
 })
 export class AccountSettingsComponent extends TRPCService<any> implements OnInit {

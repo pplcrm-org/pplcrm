@@ -17,16 +17,12 @@ import {
   AddVolunteerEventObj,
   AddVolunteerEventType,
   UpdateVolunteerEventType,
-  UpdateVolunteerShiftType,
-  VolunteerStatus,
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
-import { VolunteerService } from '../../../services/api/volunteer-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { PersonsService } from '../../persons/services/persons-service';
 import { injectTypedTimes } from '../../events/ui/typed-times';
 import { ShiftsService } from '../services/shifts-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
@@ -40,15 +36,6 @@ const TOGETHER = [['start_time', 'end_time']] as const;
 function isZeroCapacity(capacity: number | null): boolean {
   if (capacity == null || String(capacity).trim() === '') return false;
   return Number(capacity) === 0;
-}
-
-/** 'former' is left out, as on the team page: someone who quit shouldn't be added again silently. */
-const ADDABLE_VOLUNTEER_STATUSES = ['prospective', 'active', 'inactive'] as const satisfies readonly VolunteerStatus[];
-
-/** Normalizes a roster row's hours field for the wire: blank stays null, a typed 0 stays 0. */
-function normalizeHoursWorked(hours: unknown): number | null {
-  if (hours == null || String(hours).trim() === '') return null;
-  return Number(hours);
 }
 
 @Component({
@@ -68,17 +55,14 @@ function normalizeHoursWorked(hours: unknown): number | null {
     PublicLinkPanel,
   ],
   templateUrl: './shift-form.html',
-  providers: [VolunteerService],
 })
 export class ShiftFormComponent implements OnInit {
   private readonly _loading = createLoadingGate();
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly personsSvc = inject(PersonsService);
   private readonly router = inject(Router);
   private readonly volunteerEventsSvc = inject(ShiftsService);
-  private readonly volunteerSvc = inject(VolunteerService);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
@@ -144,35 +128,10 @@ export class ShiftFormComponent implements OnInit {
   protected readonly isNew = computed(() => !this.id());
   protected readonly loading = this._loading.visible;
 
-  // Roster state
-  protected readonly roster = signal<any[]>([]);
-  /**
-   * Roster rows whose Hours or Notes have been typed but not written yet. The header
-   * "Save shift" flushes these, and the leave guard counts them, so they can no longer
-   * be lost by clicking the button that looks like it saves everything on the page.
-   */
-  protected readonly dirtyShiftIds = signal<ReadonlySet<string>>(new Set());
-  /** A cancelled shift has given its spot back, so it is not one of the people coming. */
-  protected readonly activeRosterCount = computed(() => this.roster().filter((r) => r.status !== 'cancelled').length);
-  protected readonly dirtyFieldCount = computed(() => this.unsavedChanges.dirtyCount() + this.dirtyShiftIds().size);
+  protected readonly dirtyFieldCount = this.unsavedChanges.dirtyCount;
   protected readonly saving = signal(false);
   protected readonly slugChecking = signal(false);
   protected readonly slugUnique = signal<boolean | null>(null);
-  protected readonly volunteerSearch = signal('');
-  /** Non-null when the volunteer search could not run, so an empty search can say so. */
-  protected readonly volunteersError = signal<string | null>(null);
-
-  /**
-   * Server-searched matches, roster members excluded. This used to be a computed filtering an
-   * up-front `allVolunteers` load: the form fetched up to 1000 FULL person rows (wide joined
-   * grid rows) on open just to search four fields client-side, and any volunteer past the load
-   * window was silently unfindable. Each (debounced) keystroke now asks the backend, whose
-   * search covers the same fields the People grid searches, windowed to a dropdown's worth.
-   */
-  protected readonly volunteerSearchResults = signal<any[]>([]);
-  private volunteerFetchTimer: ReturnType<typeof setTimeout> | null = null;
-  private volunteerFetchToken = 0;
-
   protected slugManuallyEdited = false;
 
   public readonly id = input<string>();
@@ -235,23 +194,6 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
-  // Roster Management
-  protected async addVolunteer(person: any) {
-    try {
-      await this.volunteerSvc.signupVolunteer({
-        event_id: this.id()!,
-        person_id: String(person.id),
-        status: 'signed_up',
-      });
-      this.volunteerSearch.set('');
-      this.volunteerSearchResults.set([]);
-      this.alerts.showSuccess(`${person.first_name} added to roster`);
-      await this.loadRoster();
-    } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to add volunteer');
-    }
-  }
-
   protected copyToClipboard(url: string) {
     navigator.clipboard
       .writeText(url)
@@ -275,7 +217,6 @@ export class ShiftFormComponent implements OnInit {
       this.volunteerEventsSvc.triggerRefresh();
       this.alerts.showSuccess('Shift deleted');
       // The edits belonged to a record that is gone, so leaving must not ask about them.
-      this.dirtyShiftIds.set(new Set());
       this.savedFields.set(this.selectedFields());
       this.form().reset();
       await this.router.navigate(['/shifts']);
@@ -349,140 +290,21 @@ export class ShiftFormComponent implements OnInit {
 
       const [start, end] = [this.times.start(), this.times.end()];
       this.stored = start && end ? this.values(start, end) : null;
-      await this.loadRoster();
     } catch (err) {
       this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the shift');
       this.alerts.showError(this.error()!);
     }
   }
 
-  protected async loadRoster() {
-    if (!this.id()) return;
-    try {
-      const roster = await this.volunteerSvc.getShiftsForEvent(this.id()!);
-      this.showRoster(roster || []);
-    } catch (err) {
-      console.error('Failed to load the shift roster', err);
-    }
-  }
-
-  /**
-   * Shows a freshly read roster without losing hours and notes that are typed but not saved: saving
-   * or removing one volunteer re-reads every row.
-   */
-  private showRoster(rows: any[]): void {
-    const dirty = this.dirtyShiftIds();
-    const typed = new Map(this.roster().map((r) => [String(r.id), r]));
-    this.dirtyShiftIds.set(new Set(rows.map((r) => String(r.id)).filter((id) => dirty.has(id))));
-    this.roster.set(
-      rows.map((row) => {
-        const edited = dirty.has(String(row.id)) ? typed.get(String(row.id)) : undefined;
-        return edited ? { ...row, hours_worked: edited.hours_worked, notes: edited.notes } : row;
-      }),
-    );
-  }
-
-  private async fetchVolunteerMatches() {
-    const token = ++this.volunteerFetchToken;
-    const search = this.volunteerSearch().trim();
-    if (!search) {
-      this.volunteerSearchResults.set([]);
-      return;
-    }
-    try {
-      this.volunteersError.set(null);
-      const res = await this.personsSvc.getAll({
-        searchStr: search,
-        volunteerStatus: [...ADDABLE_VOLUNTEER_STATUSES],
-        startRow: 0,
-        endRow: 25,
-        columns: ['id', 'first_name', 'last_name', 'email'],
-      });
-      if (token !== this.volunteerFetchToken) return; // a newer keystroke superseded this one
-      const rosterIds = new Set(this.roster().map((r) => String(r.person_id)));
-      this.volunteerSearchResults.set((res?.rows || []).filter((v) => !rosterIds.has(String(v['id']))));
-    } catch (err) {
-      if (token !== this.volunteerFetchToken) return;
-      console.error('Failed to search volunteers', err);
-      // Only the console knew about this before, so the search box just looked empty.
-      this.volunteersError.set(err instanceof Error && err.message ? err.message : 'Could not load your volunteers.');
-    }
-  }
-
-  /** Retry for the search after a failure, without reloading the whole page. */
-  protected reloadVolunteers(): void {
-    void this.fetchVolunteerMatches();
-  }
-
   protected onSlugInput() {
     this.slugManuallyEdited = true;
   }
 
-  protected onVolunteerSearchInput(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.volunteerSearch.set(input?.value ?? '');
-    if (this.volunteerFetchTimer) clearTimeout(this.volunteerFetchTimer);
-    this.volunteerFetchTimer = setTimeout(() => void this.fetchVolunteerMatches(), 200);
-  }
-
-  protected onShiftStatusChange(shift: any, event: Event): void {
-    const select = event.target as HTMLSelectElement | null;
-    if (!select) return;
-    void this.updateShiftStatus(shift, select.value).then((saved) => {
-      // Refused, for example because the shift is full: show the status the volunteer still has.
-      if (!saved) select.value = shift.status;
-    });
-  }
-
-  protected onShiftHoursInput(shift: any, event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.updateShiftHours(shift, input?.value ?? '');
-  }
-
-  protected onShiftNotesInput(shift: any, event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.updateShiftNotes(shift, input?.value ?? '');
-  }
-
-  protected async removeVolunteer(shift: any) {
-    const confirmed = await this.dialogs.confirm({
-      title: 'Remove volunteer',
-      message: 'Remove this person from the shift?',
-      variant: 'danger',
-      confirmText: 'Remove',
-    });
-    if (!confirmed) return;
-    try {
-      await this.volunteerSvc.deleteShift(shift.id);
-      this.alerts.showSuccess('Volunteer removed');
-      await this.loadRoster();
-    } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to remove volunteer');
-    }
-  }
-
-  public async canDeactivate(): Promise<boolean> {
+  public canDeactivate(): Promise<boolean> {
     // stayPut: the router is already navigating away, so the guard-time save must not navigate.
-    const proceed = await this.unsavedChanges.confirmDiscardIfDirty(this.detail()?.name || 'this shift', () =>
+    return this.unsavedChanges.confirmDiscardIfDirty(this.detail()?.name || 'this shift', () =>
       this.save(undefined, true),
     );
-    if (!proceed) return false;
-    // That handle only watches the event payload. Roster hours and notes live in a separate
-    // table on the same page and would otherwise disappear without a word.
-    return this.confirmDiscardRosterEdits();
-  }
-
-  private async confirmDiscardRosterEdits(): Promise<boolean> {
-    const count = this.dirtyShiftIds().size;
-    if (count === 0) return true;
-    return this.dialogs.confirm({
-      title: 'Leave without saving?',
-      message: `Hours or notes for ${count} volunteer${count === 1 ? '' : 's'} on the roster have not been saved. Leaving discards them.`,
-      variant: 'warning',
-      confirmText: 'Discard roster edits',
-      cancelText: 'Keep editing',
-      emphasizeCancel: true,
-    });
   }
 
   /** The fields of the form as the server takes them. */
@@ -551,12 +373,6 @@ export class ShiftFormComponent implements OnInit {
     const data = this.values(start_time, end_time);
 
     try {
-      // Hours and Notes typed into the roster table are pending edits on this page too.
-      // Write them first: if one fails we stop here instead of navigating away with a
-      // success toast that would leave the typing behind.
-      const rosterChanged = this.dirtyShiftIds().size > 0;
-      if (!this.isNew() && !(await this.saveDirtyShifts())) return false;
-
       if (this.isNew()) {
         const res = await this.volunteerEventsSvc.add(data as AddVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
@@ -572,7 +388,7 @@ export class ShiftFormComponent implements OnInit {
           this.volunteerEventsSvc.triggerRefresh();
         }
         // With nothing to store, Save only closes the page.
-        if (eventChanged || rosterChanged) this.alerts.showSuccess('Shift updated.');
+        if (eventChanged) this.alerts.showSuccess('Shift updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.savedFields.set(data.fields);
         this.stored = data;
@@ -593,96 +409,11 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
-  protected async saveShiftDetails(shift: any) {
-    try {
-      await this.writeShift(shift, shift.status);
-      this.alerts.showSuccess('Shift details saved');
-      await this.loadRoster();
-    } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to save shift details');
-    }
-  }
-
   protected slugify(text: string): string {
     return text
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
-  }
-
-  protected updateShiftHours(shift: any, hours: any) {
-    shift.hours_worked = normalizeHoursWorked(hours);
-    this.markShiftDirty(shift);
-  }
-
-  protected updateShiftNotes(shift: any, notes: any) {
-    shift.notes = notes || null;
-    this.markShiftDirty(shift);
-  }
-
-  private markShiftDirty(shift: any): void {
-    const id = String(shift.id);
-    this.dirtyShiftIds.update((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
-  }
-
-  /**
-   * Writes one roster row with this status. Its hours and notes go with it, so nothing is pending
-   * afterwards, unless someone typed in the row while the write was running.
-   */
-  private async writeShift(
-    shift: { id: string; hours_worked?: unknown; notes?: string | null },
-    status: UpdateVolunteerShiftType['status'],
-  ): Promise<void> {
-    const id = String(shift.id);
-    const written = {
-      hours_worked: normalizeHoursWorked(shift.hours_worked),
-      notes: shift.notes || null,
-    };
-    await this.volunteerSvc.updateShift(shift.id, { status, ...written });
-    const row = this.roster().find((r) => String(r.id) === id);
-    const typedMeanwhile =
-      row !== undefined &&
-      (normalizeHoursWorked(row.hours_worked) !== written.hours_worked || (row.notes || null) !== written.notes);
-    if (typedMeanwhile) return;
-    this.dirtyShiftIds.update((ids) => {
-      if (!ids.has(id)) return ids;
-      const next = new Set(ids);
-      next.delete(id);
-      return next;
-    });
-  }
-
-  /**
-   * Writes every roster row with pending Hours/Notes. Returns false if any write failed,
-   * so the caller can stop rather than navigate away and report success.
-   */
-  private async saveDirtyShifts(): Promise<boolean> {
-    const dirty = this.dirtyShiftIds();
-    if (dirty.size === 0) return true;
-    const rows = this.roster().filter((r) => dirty.has(String(r.id)));
-    try {
-      await Promise.all(rows.map((shift) => this.writeShift(shift, shift.status)));
-      await this.loadRoster();
-      return true;
-    } catch (err) {
-      this.alerts.showError(
-        err instanceof Error && err.message ? err.message : 'Failed to save roster hours and notes',
-      );
-      return false;
-    }
-  }
-
-  /** True when the change was saved. */
-  protected async updateShiftStatus(shift: any, status: any): Promise<boolean> {
-    try {
-      await this.writeShift(shift, status);
-      this.alerts.showSuccess('Shift status updated');
-      await this.loadRoster();
-      return true;
-    } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to update shift');
-      return false;
-    }
   }
 }

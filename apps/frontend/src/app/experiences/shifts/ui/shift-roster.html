@@ -1,0 +1,157 @@
+<div class="flex flex-col gap-4 text-xs">
+  @if (canWrite()) {
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="relative min-w-0 grow basis-60">
+      <label for="shift-roster-search" class="mb-1 block font-semibold">Add a volunteer</label>
+      <div class="relative">
+        <input
+          id="shift-roster-search"
+          type="search"
+          autocomplete="off"
+          class="input input-bordered input-sm w-full pl-9 text-xs"
+          placeholder="Search by name or email"
+          [value]="search()"
+          (input)="onSearch($event)"
+        />
+        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-base-content/60">
+          <pc-icon name="magnifying-glass" [size]="4" />
+        </span>
+      </div>
+
+      @if (matches().length > 0) {
+      <ul
+        aria-label="Matching volunteers"
+        class="absolute z-10 mt-1 max-h-60 w-full divide-y divide-base-200 overflow-y-auto rounded-md border border-base-300 bg-base-100 shadow-lg"
+      >
+        @for (person of matches(); track person.id) {
+        <li>
+          <button
+            type="button"
+            class="flex w-full cursor-pointer items-center justify-between gap-3 p-3 text-left hover:bg-base-200"
+            [attr.aria-label]="'Add ' + nameOf(person) + ' to the shift'"
+            (click)="addVolunteer(person)"
+          >
+            <span class="min-w-0">
+              <span class="block truncate font-semibold">{{ nameOf(person) }}</span>
+              <span class="block truncate text-base-content/60">{{ person.email || 'No email' }}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1 font-semibold text-primary">
+              <pc-icon name="plus" [size]="3" /> Add
+            </span>
+          </button>
+        </li>
+        }
+      </ul>
+      }
+    </div>
+
+    @if (signedUpCount() > 0) {
+    <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="marking()" (click)="markAllAttended()">
+      @if (marking()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Mark all attended ({{ signedUpCount() }})
+    </button>
+    }
+  </div>
+
+  <!-- A failed search must not look like "that person isn't here". -->
+  @if (searchError()) {
+  <p role="alert" class="text-error">
+    {{ searchError() }}
+    <button type="button" class="link link-error" (click)="findVolunteers()">Search again</button>
+  </p>
+  } @else if (nobodyFound()) {
+  <p class="text-base-content/60">
+    No matching volunteer. This search covers people with a volunteer status of Prospective, Active or Inactive who
+    aren’t already on this shift. To add someone else, first set their volunteer status on their profile.
+  </p>
+  } }
+
+  <p role="status" class="sr-only">{{ savedMessage() }}</p>
+
+  @if (roster().length === 0) {
+  <pc-empty-state icon="user-group" [bordered]="false" title="No volunteers have signed up yet" />
+  } @else {
+  <ul aria-label="Volunteers on this shift" class="divide-y divide-base-200 rounded-lg border border-base-300">
+    @for (row of roster(); track row.id) {
+    <li
+      class="grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_minmax(0,1fr)_2rem]"
+      [class.animate-saved-flash]="flashedId() === row.id"
+    >
+      <div class="min-w-0" [class.max-sm:col-span-2]="!canWrite()">
+        <a [routerLink]="['/people', row.person_id]" class="link link-hover block truncate font-semibold text-primary">
+          {{ nameOf(row) }}
+        </a>
+        <span class="block truncate text-base-content/60">{{ row.email || 'No email' }}</span>
+      </div>
+
+      @if (canWrite()) {
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-square justify-self-end text-error sm:order-last"
+        title="Remove from the shift"
+        [attr.aria-label]="'Remove ' + nameOf(row) + ' from the shift'"
+        (click)="removeVolunteer(row)"
+      >
+        <pc-icon name="trash" [size]="4" />
+      </button>
+
+      <select
+        class="select select-bordered select-sm w-full text-xs"
+        [attr.aria-label]="'Status of ' + nameOf(row)"
+        (change)="changeStatus(row, $event)"
+        [class.select-success]="row.status === 'attended'"
+        [class.select-warning]="row.status === 'signed_up'"
+        [class.select-error]="row.status === 'no_show'"
+      >
+        @for (status of statuses; track status) {
+        <option [value]="status" [selected]="status === row.status">{{ statusLabels[status] }}</option>
+        }
+      </select>
+
+      <div [title]="row.status === 'attended' ? '' : 'Choose Attended to record hours'">
+        <div class="input input-bordered input-sm w-full text-xs" [class.input-error]="hoursInvalid(row)">
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            class="min-w-0"
+            [attr.aria-label]="'Hours worked by ' + nameOf(row)"
+            [attr.aria-invalid]="hoursInvalid(row)"
+            [attr.aria-describedby]="hoursInvalid(row) ? 'shift-roster-hours-error-' + row.id : null"
+            [value]="hoursText(row)"
+            [disabled]="row.status !== 'attended'"
+            (input)="onType(row, 'hours', $event)"
+            (blur)="saveField(row.id, 'hours')"
+            (keydown.enter)="saveField(row.id, 'hours')"
+          />
+          <span class="text-base-content/60" aria-hidden="true">hours</span>
+        </div>
+        @if (hoursInvalid(row)) {
+        <p [id]="'shift-roster-hours-error-' + row.id" role="alert" class="mt-1 text-error">
+          Not saved. Enter 0 to {{ maxHours }}.
+        </p>
+        }
+      </div>
+
+      <input
+        type="text"
+        autocomplete="off"
+        class="input input-bordered input-sm w-full text-xs max-sm:col-span-2"
+        placeholder="Notes"
+        [attr.aria-label]="'Notes on ' + nameOf(row)"
+        [value]="notesText(row)"
+        (input)="onType(row, 'notes', $event)"
+        (blur)="saveField(row.id, 'notes')"
+        (keydown.enter)="saveField(row.id, 'notes')"
+      />
+      } @else {
+      <pc-status-badge [type]="statusBadges[row.status]">{{ statusLabels[row.status] }}</pc-status-badge>
+      <span>{{ hoursText(row) ? hoursText(row) + ' hours' : 'No hours' }}</span>
+      <span class="break-words max-sm:col-span-2">{{ row.notes || 'No notes' }}</span>
+      }
+    </li>
+    }
+  </ul>
+  }
+</div>

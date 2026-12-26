@@ -276,6 +276,7 @@ export const exportEntitySchema = z.enum([
   'volunteer',
   'forms',
   'workflows',
+  'donations',
 ]);
 
 /** Logs an export that already downloaded straight to the browser (small/displayed-rows path)

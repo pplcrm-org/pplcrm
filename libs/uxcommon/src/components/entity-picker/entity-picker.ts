@@ -33,7 +33,7 @@ export interface PcPickerOption {
     <div class="space-y-1.5">
       <div class="flex items-baseline justify-between gap-3">
         <span class="pc-eyebrow">{{ label() }}</span>
-        <span class="text-[11px] tabular-nums text-base-content/60">{{ summary() }}</span>
+        <span class="text-2xs tabular-nums text-base-content/60">{{ summary() }}</span>
       </div>
 
       <div class="pc-panel overflow-hidden">
@@ -88,7 +88,7 @@ export interface PcPickerOption {
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-xs font-medium text-base-content">{{ option.label }}</span>
                 @if (option.hint) {
-                  <span class="block truncate text-[10px] text-base-content/50">{{ option.hint }}</span>
+                  <span class="block truncate text-2xs text-base-content/50">{{ option.hint }}</span>
                 }
               </span>
               @if (option.badge) {

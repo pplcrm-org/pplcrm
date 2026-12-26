@@ -16,6 +16,7 @@ import { ShiftsService } from '../../shifts/services/shifts-service';
 import { TRIGGER_CARDS } from '../models/automations.model';
 import { WorkflowsService } from '../services/workflows-service';
 import { WorkflowFormComponent } from './workflow-form';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 interface EnrollmentStub {
   id: string;
@@ -38,12 +39,12 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
   let wfSvc: any;
   let alertSvc: Record<'showSuccess' | 'showError' | 'showInfo', ReturnType<typeof vi.fn>>;
   let dialogs: { confirm: ReturnType<typeof vi.fn> };
-  let router: { navigate: ReturnType<typeof vi.fn> };
+  let router: { url: string; currentNavigation: () => null; navigate: ReturnType<typeof vi.fn> };
   let routeId: string | null;
 
   beforeEach(() => {
     routeId = 'wf-1';
-    router = { navigate: vi.fn().mockResolvedValue(true) };
+    router = { url: '/automations/wf-1', currentNavigation: () => null, navigate: vi.fn().mockResolvedValue(true) };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
     dialogs = { confirm: vi.fn().mockResolvedValue(true) };
     wfSvc = {
@@ -88,7 +89,7 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
         { provide: ConfirmDialogService, useValue: dialogs },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
         { provide: Router, useValue: router },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => routeId } } } },
+        { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => routeId } } } },
       ],
     })
       .overrideComponent(WorkflowFormComponent, {
@@ -501,5 +502,88 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       await saveNewSubject();
       expect(onServer).toBe('active');
     });
+  });
+
+  // UX-55. The only button was Save, and a new automation that never ran was called "Paused".
+  describe('saving a draft and activating it', () => {
+    const runState = () => page().querySelector('[data-testid="run-state"]')?.textContent?.trim();
+    const statusSent = () => wfSvc.updateWithSteps.mock.lastCall?.[1].status;
+
+    async function press(text: string): Promise<void> {
+      const button = buttonNamed(text);
+      if (!button) throw new Error(`No button "${text}"`);
+      button.click();
+      await settle();
+    }
+
+    it.each([
+      ['draft', 'Draft, not running yet', true],
+      ['paused', 'Paused', true],
+      ['active', 'Running', false],
+    ])('a stored %s automation says "%s"', async (status, words, canActivate) => {
+      wfSvc.getById.mockResolvedValue(stored({ status }));
+      await open();
+      expect(runState()).toBe(words);
+      expect(buttonNamed('Save and activate') !== undefined).toBe(canActivate);
+    });
+
+    it.each([
+      ['Save draft', 'draft'],
+      ['Save and activate', 'active'],
+    ])('%s stores a new automation as %s and opens it', async (button, status) => {
+      routeId = null;
+      await open();
+      component['selectTrigger']('contact_created');
+      await settle();
+      await press(button);
+      expect(wfSvc.addWithSteps.mock.calls[0][0].status).toBe(status);
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/automations', 'wf-9']);
+    });
+
+    it('activates a stored draft with one click, and then says that it runs', async () => {
+      await open();
+      await press('Save and activate');
+      expect(statusSent()).toBe('active');
+      expect(runState()).toBe('Running');
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+    });
+
+    it('stays a draft when the activation is refused, and Save draft then does not activate it', async () => {
+      await open();
+      wfSvc.updateWithSteps.mockRejectedValueOnce(new Error('This automation needs a campaign.'));
+      await press('Save and activate');
+      expect(alertSvc.showError).toHaveBeenCalledWith('This automation needs a campaign.');
+      expect(runState()).toBe('Draft, not running yet');
+
+      await press('Save draft');
+      expect(statusSent()).toBeUndefined();
+      expect(runState()).toBe('Draft, not running yet');
+    });
+
+    it('does not activate an automation without a name', async () => {
+      await open();
+      component['payload'].update((p) => ({ ...p, name: '' }));
+      await press('Save and activate');
+      expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
+      expect(component['payload']().status).toBe('draft');
+    });
+
+    it('says that it still runs until the pause is saved', async () => {
+      wfSvc.getById.mockResolvedValue(stored({ status: 'active' }));
+      await open();
+      component['setStatus']('paused');
+      await settle();
+      expect(runState()).toBe('Running');
+      await press('Save automation');
+      expect(statusSent()).toBe('paused');
+      expect(runState()).toBe('Paused');
+    });
+  });
+
+  it('moves a step with its Move up button', async () => {
+    wfSvc.getSteps.mockResolvedValue([email('First', null), email('Second', null)]);
+    await open();
+    page().querySelector<HTMLButtonElement>('button[aria-label="Move step 2, Send email up"]')?.click();
+    expect((await savedSteps()).map((step) => step.subject)).toEqual(['Second', 'First']);
   });
 });

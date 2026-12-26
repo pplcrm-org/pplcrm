@@ -2,7 +2,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <!-- Visible title lives in the navbar breadcrumb; keep an accessible heading only. -->
-      <h2 class="sr-only">Tasks</h2>
+      <h1 class="sr-only">Tasks</h1>
       @if (countSentence()) {
       <p class="text-base-content/60 text-xs tabular-nums">{{ countSentence() }}</p>
       } @if (matchSentence()) {
@@ -175,9 +175,7 @@
           </div>
 
           @if (t.priority) {
-          <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)"
-            >{{ t.priority | sentenceLabel }}</span
-          >
+          <pc-task-priority-badge [priority]="t.priority" />
           } @if (badge) {
           <span
             class="badge badge-xs w-fit shrink-0"
@@ -191,11 +189,7 @@
             >{{ dueLabel(t.due_at) }}</span
           >
           } @if (t.assigned_to) {
-          <span
-            class="bg-primary/10 text-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-            [attr.title]="assignee"
-            >{{ assigneeInitial(t.assigned_to) }}</span
-          >
+          <span class="shrink-0" [attr.title]="assignee"><pc-user-avatar [name]="assignee ?? ''" [size]="6" /></span>
           } @else {
           <span *pcReadOnly class="badge badge-outline shrink-0 border-dashed text-xs">Unassigned</span>
           <button

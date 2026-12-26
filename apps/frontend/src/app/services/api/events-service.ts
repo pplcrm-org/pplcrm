@@ -54,8 +54,8 @@ export class EventsService extends TRPCService<'events'> {
     return this.api.events.deleteRegistration.mutate(id);
   }
 
-  public getHistoryForPerson(personId: string) {
-    return this.api.events.getHistoryForPerson.query(personId);
+  public getHistoryForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.events.getHistoryForPerson.query(personId, context ? { context } : undefined);
   }
 
   public getStatsForPerson(personId: string) {

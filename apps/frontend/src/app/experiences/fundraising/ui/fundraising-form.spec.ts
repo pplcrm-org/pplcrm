@@ -480,7 +480,7 @@ describe('FundraisingFormComponent', () => {
       fail();
       await open();
       expect(nameBox()).toBeNull();
-      expect(button('Save Donation Page').disabled).toBe(true);
+      expect(button('Save donation page').disabled).toBe(true);
       component['payload'].update((p) => ({ ...p, name: 'Annual Gala' }));
       expect(await component['save']()).toBe(false);
       expect(mockFormsSvc.update).not.toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe('FundraisingFormComponent', () => {
       await flush();
       expect(nameBox()?.value).toBe('Annual Gala');
       typeName('Annual Gala 2027');
-      expect(button('Save Donation Page').disabled).toBe(false);
+      expect(button('Save donation page').disabled).toBe(false);
     });
 
     // F2:OPS-1

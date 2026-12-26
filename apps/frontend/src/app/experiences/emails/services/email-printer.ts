@@ -7,8 +7,7 @@ import { buildEmailFrameDocument } from '../ui/email-body/email-frame-document';
 import { printDocument } from '../ui/email-body/print-document';
 import { EmailImagesStore } from './store/email-images.store';
 import { EmailsStore } from './store/emailstore';
-
-const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'full', timeStyle: 'short' };
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 interface Recipient {
   email?: string | null;
@@ -26,6 +25,7 @@ interface EmailDetails {
  */
 @Service()
 export class EmailPrinter {
+  private readonly dates = inject(DateFormatService);
   private readonly images = inject(EmailImagesStore);
   private readonly store = inject(EmailsStore);
 
@@ -59,7 +59,7 @@ export class EmailPrinter {
       ['From', email.from_email ?? ''],
       ['To', addresses(details?.to_list) || (email.to_email ?? '')],
       ['Cc', addresses(details?.cc_list)],
-      ['Date', sent ? new Date(sent).toLocaleString(undefined, DATE_FORMAT) : ''],
+      ['Date', sent ? `${this.dates.format(sent, 'weekday')}, ${this.dates.formatDateTime(sent)}` : ''],
     ];
 
     const heading = document.createElement('header');

@@ -17,14 +17,20 @@
     [style.minWidth.px]="colWidths()[h.column.id] ?? undefined"
   >
     @if (col && getFilterOptionsForCol()(col)?.length) {
-    <div class="dropdown dropdown-bottom w-full">
-      <label tabindex="0" class="btn btn-ghost btn-xs w-full justify-between">
+    <div class="w-full">
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs w-full justify-between"
+        [pcMenuTrigger]="filterMenu"
+        [attr.aria-label]="'Filter by ' + (col?.headerName || h.column.id)"
+      >
         <span>{{ inlineFilterLabel()(col!.field!) }}</span>
-        <span>▾</span>
-      </label>
+        <pc-icon name="chevron-down" [size]="3"></pc-icon>
+      </button>
       <ul
-        tabindex="0"
-        class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box z-[100] sm:w-60 p-2 shadow"
+        pcMenu
+        #filterMenu="pcMenu"
+        class="dropdown pc-dropdown-sheet menu bg-base-100 sm:rounded-box sm:w-60 p-2 shadow"
       >
         @for (opt of getFilterOptionsForCol()(col!)!; track opt) {
         <li>

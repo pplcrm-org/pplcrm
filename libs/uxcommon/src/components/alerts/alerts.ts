@@ -4,9 +4,7 @@ import type { PcIconNameType } from '@icons/icons.index';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 
 import { ALERTTYPE, AlertService } from './alert-service';
-
-/** The support reference that an unexpected error ends with (`withSupportReference` in the CRM). */
-const REFERENCE_AT_END = /Reference: ([A-Za-z0-9_-]{8,64})$/;
+import { REFERENCE_AT_END } from './held-errors';
 
 @Component({
   selector: 'pc-alerts',

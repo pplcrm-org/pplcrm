@@ -1,10 +1,11 @@
-import { DatePipe, UpperCasePipe } from '@angular/common';
+import { UpperCasePipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
@@ -16,6 +17,9 @@ import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailAssign } from '../email-assign/email-assign';
 import { EmailCreateTaskDialog } from '../email-create-task-dialog/email-create-task-dialog';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { PcDatePipe } from '../../../../shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
 
 /** Feeds the unique `id`/`anchor-name` pairs each instance needs to anchor its popovers. */
 let nextEmailHeaderId = 0;
@@ -23,13 +27,26 @@ let nextEmailHeaderId = 0;
 @Component({
   selector: 'pc-email-header',
   // include swap for expand/collapse control
-  imports: [CanWriteDirective, DatePipe, UpperCasePipe, EmailAssign, Icon, RouterLink, Tags, EmailCreateTaskDialog],
+  imports: [
+    CanWriteDirective,
+    PcDatePipe,
+    PcDateTimePipe,
+    UpperCasePipe,
+    EmailAssign,
+    Icon,
+    Menu,
+    MenuTrigger,
+    RouterLink,
+    Tags,
+    EmailCreateTaskDialog,
+  ],
   host: {
     '(document:keydown)': 'handleDocumentKeydown($event)',
   },
   templateUrl: 'email-header.html',
 })
 export class EmailHeader {
+  private readonly dates = inject(DateFormatService);
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   private alertSvc = inject(AlertService);
@@ -42,7 +59,7 @@ export class EmailHeader {
 
   protected headerData = computed(() => this.store.getEmailHeaderById(this.email()?.id)());
   /** "You replied on …" / "Sam forwarded on …" lines for the open email. */
-  protected readonly answerMarkers = computed(() => answerMarkers(this.email(), this.auth.getUser()?.id));
+  protected readonly answerMarkers = computed(() => answerMarkers(this.email(), this.auth.getUser()?.id, this.dates));
   protected isClosed = signal(false);
   protected isFavourite = signal(false);
 
@@ -70,8 +87,6 @@ export class EmailHeader {
   protected readonly personCardAnchor = `--pc-email-person-card-${this.popoverInstance}`;
   protected readonly recipientsMenuId = `pc-email-recipients-${this.popoverInstance}`;
   protected readonly recipientsMenuAnchor = `--pc-email-recipients-${this.popoverInstance}`;
-  protected readonly moreMenuId = `pc-email-more-actions-${this.popoverInstance}`;
-  protected readonly moreMenuAnchor = `--pc-email-more-actions-${this.popoverInstance}`;
 
   protected startEditName(person: { first_name?: string | null; last_name?: string | null }): void {
     this.nameDraft.set({ first_name: person.first_name ?? '', last_name: person.last_name ?? '' });
@@ -344,15 +359,6 @@ export class EmailHeader {
 
   protected handleCreateTask(): void {
     void this.createTaskDialog()?.open();
-  }
-
-  /**
-   * Dismiss a popover-mode menu once an item is chosen. `popover` light-dismisses on
-   * outside clicks and Esc, but a click *inside* the menu is not a dismissal to the
-   * platform — and every item in the ⋯ menu is a terminal action, so it is to us.
-   */
-  protected closeSheet(ev: Event): void {
-    if (ev.currentTarget instanceof HTMLElement) ev.currentTarget.hidePopover();
   }
 
   protected toggleExpand(): void {

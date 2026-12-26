@@ -80,11 +80,11 @@ describe('PeopleInHousehold', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(mockPersonsSvc.getPeopleInHousehold).toHaveBeenLastCalledWith('h1', {
-      limit: 25,
-      offset: 25,
-      columns: ['email'],
-    });
+    expect(mockPersonsSvc.getPeopleInHousehold).toHaveBeenLastCalledWith(
+      'h1',
+      { limit: 25, offset: 25, columns: ['email'] },
+      { skipErrorHandler: true },
+    );
     const links = fixture.debugElement.queryAll(By.css('a'));
     expect(links).toHaveLength(26);
 
@@ -111,10 +111,31 @@ describe('PeopleInHousehold', () => {
     const links = fixture.debugElement.queryAll(By.css('a'));
     expect(links).toHaveLength(1);
     expect(links[0].nativeElement.textContent).toContain('Sam Smith');
-    expect(mockPersonsSvc.getPeopleInHousehold).toHaveBeenLastCalledWith('h2', {
-      limit: 25,
-      offset: 0,
-      columns: ['email'],
+    expect(mockPersonsSvc.getPeopleInHousehold).toHaveBeenLastCalledWith(
+      'h2',
+      { limit: 25, offset: 0, columns: ['email'] },
+      { skipErrorHandler: true },
+    );
+  });
+
+  it('says that the list did not load, instead of that nobody else lives there, and loads it again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPersonsSvc.getPeopleInHousehold.mockRejectedValueOnce(new Error('down'));
+    fixture.componentRef.setInput('householdId', 'h9');
+    const page = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('We couldn’t load the people at this address.');
     });
+    expect(page.textContent).not.toContain('No one else at this address yet');
+
+    mockPersonsSvc.getPeopleInHousehold.mockResolvedValueOnce([{ id: '5', first_name: 'Ana', full_name: 'Ana Lee' }]);
+    [...page.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('Ana Lee');
+    });
+    expect(page.textContent).not.toContain('We couldn’t load');
   });
 });

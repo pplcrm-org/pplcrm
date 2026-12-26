@@ -1,10 +1,11 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TitleCasePipe } from '@angular/common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { Table } from '@uxcommon/components/table/table';
+import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
+import { createTableView } from '@uxcommon/components/table/table-view';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
@@ -15,13 +16,25 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { countryDisplayName } from '@common';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 @Component({
   selector: 'pc-pledges-grid',
-  imports: [CanWriteDirective, EmptyState, RouterLink, TitleCasePipe, TabBar, Table, GridHeaderComponent],
+  imports: [
+    CanWriteDirective,
+    EmptyState,
+    RouterLink,
+    TabBar,
+    Table,
+    SortHeader,
+    TableFilter,
+    TableNoMatch,
+    GridHeaderComponent,
+  ],
   templateUrl: './pledges-grid.html',
 })
 export class PledgesGridComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly alertSvc = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -39,6 +52,20 @@ export class PledgesGridComponent implements OnInit {
    * "No pledges yet" — a confident statement about the data that nobody had actually read.
    */
   protected readonly loadFailed = signal(false);
+
+  /** The server sends every pledge at once, so the filter and the headings work on the whole list. */
+  protected readonly view = createTableView({
+    rows: this.pledges,
+    search: (p) => [this.donorName(p), p.person_email, this.statusLabel(p.status), this.regionLabel(p)],
+    sort: {
+      donor: (p) => this.donorName(p) || p.person_email,
+      monthly: (p) => Number(p.monthly_amount || 0),
+      status: (p) => this.statusLabel(p.status),
+      started: (p) => (p.started_at ? new Date(p.started_at) : null),
+      nextBilling: (p) => (p.next_billing_date ? new Date(p.next_billing_date) : null),
+      region: (p) => this.regionLabel(p),
+    },
+  });
 
   private readonly loader = createCachedPageLoader({
     gate: this._loading,
@@ -72,10 +99,7 @@ export class PledgesGridComponent implements OnInit {
   }
 
   protected async cancelPledge(pledge: any) {
-    const name =
-      [pledge.person_first_name, pledge.person_last_name].filter(Boolean).join(' ') ||
-      pledge.person_email ||
-      'this donor';
+    const name = this.donorName(pledge) || pledge.person_email || 'this donor';
     const confirmed = await this.dialogs.confirm({
       title: `Cancel pledge for ${name}?`,
       message: `This will stop the ${this.formatCurrency(pledge.monthly_amount, pledge.currency)}/month recurring donation immediately. This cannot be undone.`,
@@ -104,33 +128,36 @@ export class PledgesGridComponent implements OnInit {
   }
 
   protected formatDate(dateStr: string | null | undefined): string {
-    if (!dateStr) return '—';
-    try {
-      return new Date(dateStr).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-    } catch {
-      return '';
-    }
+    return this.dates.format(dateStr, 'compact') || '—';
   }
 
-  /** A calendar day ("YYYY-MM-DD"). Read as local midnight, or the day before shows west of UTC. */
+  /** A calendar day ("YYYY-MM-DD"), the same day in every time zone. */
   protected formatDay(day: string | null | undefined): string {
-    return this.formatDate(day ? `${day}T00:00:00` : null);
+    return this.dates.formatDay(day, 'compact') || '—';
   }
 
   protected toStr(val: any): string {
     return String(val);
   }
 
+  protected donorName(pledge: { person_first_name?: string | null; person_last_name?: string | null }): string {
+    return [pledge.person_first_name, pledge.person_last_name].filter(Boolean).join(' ');
+  }
+
+  /** "past_due" reads "Past due". */
+  protected statusLabel(status: string | null | undefined): string {
+    const text = (status ?? '').replace(/_/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   /**
-   * The pledge's billing-address country was stored as a printed name ('Canada') on older pledges
-   * and as an ISO code ('CA') since the "Record donation" dialog switched formats. Renders a
-   * recognized code as its printed name; anything else (a legacy name, free text) prints unchanged.
+   * The state and the country, e.g. "ON, Canada". Older pledges hold the country as a printed name
+   * ('Canada'), newer ones as an ISO code ('CA'). A recognized code is shown as its printed name;
+   * anything else (a printed name, free text) is shown unchanged.
    */
-  protected readonly countryLabel = countryDisplayName;
+  protected regionLabel(pledge: { state?: string | null; country?: string | null }): string {
+    return [pledge.state, countryDisplayName(pledge.country)].filter(Boolean).join(', ');
+  }
 
   protected statusBadgeClass(status: string): string {
     const map: Record<string, string> = {

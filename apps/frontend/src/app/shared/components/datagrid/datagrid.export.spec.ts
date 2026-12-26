@@ -11,6 +11,7 @@ import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { CellParams, ColumnDef } from './grid-defaults';
 import { TagOptionsService } from './services/tag-options.service';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 const { downloadCsv } = vi.hoisted(() => ({ downloadCsv: vi.fn() }));
 vi.mock('../../csv-download', () => ({ downloadCsv }));
@@ -40,7 +41,7 @@ describe('DataGrid direct export', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         {
           provide: AbstractAPIService,
           useValue: {
@@ -138,7 +139,7 @@ describe('DataGrid export of the selected rows', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         {
           provide: AbstractAPIService,
           useValue: {

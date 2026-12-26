@@ -12,13 +12,11 @@ import {
   viewChild,
 } from '@angular/core';
 import type { PcIconNameType } from '@icons/icons.index';
-import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import type { CdkDragDrop } from '@angular/cdk/drag-drop';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
+import { NgTemplateOutlet } from '@angular/common';
+import { type NavigationExtras, Router, RouterLink } from '@angular/router';
 import {
   FORM_TEMPLATES,
-  FormField,
   FormType,
   MAX_PAGE_SIZE,
   UpdateFormObj,
@@ -53,6 +51,10 @@ import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
+import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 interface TemplateCard {
   type: FormType;
@@ -109,23 +111,23 @@ const TEMPLATE_CARDS: readonly TemplateCard[] = [
 const BUILDER_CARDS: readonly BuilderCard[] = [
   {
     icon: 'document-currency-dollar',
-    title: 'Fundraising form',
-    description: 'A public giving page for one-time or monthly gifts. Donations create donor records.',
-    cta: 'Create a fundraising form',
+    title: 'Donation page',
+    description: 'A public page for one-time or monthly gifts. Donations create donor records.',
+    cta: 'New donation page',
     route: '/donation-pages/add',
   },
   {
     icon: 'ticket',
     title: 'Event page',
     description: 'An event with its own public page. RSVPs and attendance in one place.',
-    cta: 'Create an event page',
+    cta: 'New event page',
     route: '/events/pages/add',
   },
   {
     icon: 'add-schedule',
     title: 'Volunteer shift',
     description: 'A signup slot with a time and place. Hours land on volunteer profiles.',
-    cta: 'Create a volunteer shift',
+    cta: 'New volunteer shift',
     route: '/shifts/add',
   },
 ];
@@ -148,6 +150,14 @@ function splitFormPatch(patch: UpdateFormType): {
   return { valid, invalid, message: parsed.error.issues[0]?.message ?? 'We couldn’t save that change.' };
 }
 
+/** The text fields of the editor that can hold a value the server refuses. */
+type CheckedField = 'name' | 'redirect_url';
+
+const FIELD_PROBLEMS: Record<CheckedField, string> = {
+  name: 'Enter a name for this form.',
+  redirect_url: 'Enter a full web address, such as https://example.org/thanks.',
+};
+
 /** The saves of one form: the edits the server is storing now, and those made since. */
 interface RunningSave {
   sending: UpdateFormType;
@@ -160,6 +170,9 @@ function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDet
   const shown = rest as Partial<FormDetail>;
   return confirm_email_on === undefined ? shown : { ...shown, send_confirmation: confirm_email_on };
 }
+
+/** `/forms?show=donation-pages` lists the donation pages only. */
+const SHOW_DONATION_PAGES = 'donation-pages';
 
 const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead.';
 
@@ -174,7 +187,6 @@ const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead
     DonationFormRenderComponent,
     RouterLink,
     NgTemplateOutlet,
-    DatePipe,
     Table,
     TabBar,
     GridHeaderComponent,
@@ -184,6 +196,8 @@ const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
+    MoveButtons,
+    PcDatePipe,
   ],
   templateUrl: './forms-page.html',
 })
@@ -230,7 +244,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
-  protected readonly tab = signal<'form' | 'responses'>('form');
+  private readonly tabInAddress = injectTabInAddress(['form', 'responses']);
+  protected readonly tab = this.tabInAddress.tab;
   protected readonly archivedOpen = signal(false);
   protected readonly mutating = signal(false);
   protected readonly orgName = signal('Your organization');
@@ -271,17 +286,27 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     { id: 'responses', label: 'Responses', badge: this.selected()?.submission_count ?? 0 },
   ]);
 
-  protected readonly activeForms = computed(() => this.forms().filter((f) => f.status !== 'archived'));
-  protected readonly archivedForms = computed(() => this.forms().filter((f) => f.status === 'archived'));
+  /** What the address narrows the list to. The query parameter binds to it, as the route's own do. */
+  public readonly show = input<string>();
+  protected readonly donationPagesOnly = computed(() => this.show() === SHOW_DONATION_PAGES);
+  protected readonly listedForms = computed(() =>
+    this.donationPagesOnly() ? this.forms().filter((f) => this.isDonationForm(f)) : this.forms(),
+  );
+  protected readonly activeForms = computed(() => this.listedForms().filter((f) => f.status !== 'archived'));
+  protected readonly archivedForms = computed(() => this.listedForms().filter((f) => f.status === 'archived'));
 
   protected readonly totalSubmissions = computed(() =>
     this.forms().reduce((sum, f) => sum + (f.submission_count ?? 0), 0),
   );
 
   protected readonly countSentence = computed(() => {
-    const total = this.forms().length;
+    const total = this.listedForms().length;
     const subs = this.totalSubmissions();
     const archived = this.archivedForms().length;
+    if (this.donationPagesOnly()) {
+      const pages = `${total} ${total === 1 ? 'donation page' : 'donation pages'}`;
+      return archived > 0 ? `${pages} · ${archived} archived` : pages;
+    }
     const parts = [
       `${total} ${total === 1 ? 'form' : 'forms'}`,
       `${subs} ${subs === 1 ? 'submission' : 'submissions'}`,
@@ -299,7 +324,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     return publicPageUrl(tenantSlug, `f/${form.slug}`);
   });
 
-  private readonly saveDebounced = debounce(() => void this.flushPatch(), 400);
+  private readonly saveDebounced = debounce(() => void this.flushPatch({ quiet: true }), 400);
   private pendingPatch: UpdateFormType = {};
   /** The form the queued `pendingPatch` belongs to — captured when the patch is queued,
    *  so a debounced flush can never write one form's edits onto another after a switch. */
@@ -308,6 +333,10 @@ export class FormsPageComponent implements OnInit, OnDestroy {
    *  single-slot queue can't hold them, so they wait here and are merged back in the next
    *  time that form is edited (see `patch()`), instead of being silently dropped. */
   private readonly retryQueue = new Map<string, UpdateFormType>();
+  /** The fields the person has left since typing in them. Only these show what is wrong with their value. */
+  private readonly leftFields = signal<ReadonlySet<CheckedField>>(new Set());
+  protected readonly nameError = computed(() => this.problemWith('name'));
+  protected readonly redirectError = computed(() => this.problemWith('redirect_url'));
   /** One save at a time per form. The answer to an older one would undo a newer edit. */
   private readonly saves = new Map<string, RunningSave>();
 
@@ -326,6 +355,24 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       const id = this.formId() ?? null;
       const mode = this.formMode() ?? null;
       untracked(() => this.applyRoute(id, mode));
+    });
+
+    // A page kept in memory can still have a sign-up form open when the address asks for donation pages.
+    effect(() => {
+      if (!this.donationPagesOnly() || !this.loaded() || this.mode() !== 'browse') return;
+      const open = this.selected();
+      if (open && this.isDonationForm(open)) return;
+      const first = this.listedForms()[0]?.id ?? null;
+      untracked(() => {
+        if (first) this.select(first, true);
+        else this.selectedId.set(null);
+      });
+    });
+
+    // The responses are read each time their tab is opened, also when a link or Back opened it.
+    effect(() => {
+      if (this.tab() !== 'responses' || !this.selectedId()) return;
+      untracked(() => void this.loadSubmissions());
     });
 
     // "Forms › <name> › Edit" — the strip mirrors the URL segment for segment.
@@ -363,7 +410,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       // Flush any queued edits for the form we're leaving before switching.
       void this.flushPatch();
       this.selectedId.set(id);
-      this.tab.set('form');
+      this.leftFields.set(new Set());
       this.resetSubmissionState();
     }
 
@@ -427,19 +474,19 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private async reconcileUrlWithLoadedForms(rows: FormDetail[]): Promise<void> {
     if (this.mode() === 'create') return;
     const routeId = this.formId() ?? null;
-    const first = rows[0];
+    const first = this.donationPagesOnly() ? rows.find((row) => this.isDonationForm(row)) : rows[0];
 
     if (!routeId) {
       if (!first) return;
       this.selectedId.set(first.id);
-      await this.router.navigate(this.formUrl(first.id), { replaceUrl: true });
+      await this.router.navigate(this.formUrl(first.id), { replaceUrl: true, ...this.keepNarrowed() });
       return;
     }
 
     if (rows.some((f) => f.id === routeId)) return;
 
     this.selectedId.set(first?.id ?? null);
-    await this.router.navigate(this.formUrl(first?.id ?? null), { replaceUrl: true });
+    await this.router.navigate(this.formUrl(first?.id ?? null), { replaceUrl: true, ...this.keepNarrowed() });
     this.alerts.showInfo(await this.whyNotShown(routeId));
   }
 
@@ -480,7 +527,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Selection / navigation ─────────────────────────────────────────────
 
-  protected select(id: string): void {
+  protected select(id: string, replaceUrl = false): void {
     // Every form — donation forms included — previews in the same pane. Donation forms keep their
     // Stripe-backed editor (/donation-pages/:id/edit) and /d/:slug public page; the pane shows a
     // read-only preview and hands off to that editor via `openDonationEditor()`.
@@ -489,7 +536,12 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     // left, and waiting for the navigation to land would leave it in flight if the
     // navigation is blocked. `flushPatch` targets the captured id either way.
     void this.flushPatch();
-    void this.router.navigate(this.formUrl(id));
+    void this.router.navigate(this.formUrl(id), { replaceUrl, ...this.keepNarrowed() });
+  }
+
+  /** Keeps the list narrowed to the donation pages while one after the other is opened. */
+  private keepNarrowed(): NavigationExtras {
+    return this.donationPagesOnly() ? { queryParams: { show: SHOW_DONATION_PAGES } } : {};
   }
 
   /** Donation forms aren't editable inline; open the Stripe-backed fundraising editor instead. */
@@ -498,20 +550,13 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     if (id) void this.router.navigate(['/donation-pages', id, 'edit']);
   }
 
-  protected setTab(tab: 'form' | 'responses'): void {
-    this.tab.set(tab);
-    if (tab === 'responses') void this.loadSubmissions();
-  }
-
-  /** Tab-bar ids arrive as plain strings; narrow before touching the typed signal. */
-  protected setTabById(id: string): void {
-    this.setTab(id === 'responses' ? 'responses' : 'form');
+  protected setTab(tab: string): void {
+    this.tabInAddress.open(tab);
   }
 
   protected enterEdit(): void {
     const form = this.selected();
     if (!form) return;
-    this.tab.set('form');
     void this.router.navigate(this.formUrl(form.id, 'edit'));
   }
 
@@ -621,7 +666,6 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       const created = await this.formsSvc.createForm({ name, type });
       this.forms.update((list) => [created, ...list]);
       this.selectedId.set(created.id);
-      this.tab.set('form');
       // Replace, not push: Back from the new draft's editor should go where the user
       // was before the stepper, not back into the stepper that just created it.
       await this.router.navigate(this.formUrl(created.id, 'edit'), { replaceUrl: true });
@@ -638,7 +682,24 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Live editing (debounced patch) ─────────────────────────────────────
 
+  /** Checks a field when the person leaves it, and shows the message under it. */
+  protected leaveField(key: CheckedField): void {
+    this.leftFields.update((left) => new Set([...left, key]));
+  }
+
+  /** While a field is being typed in, its value may be unfinished, so it shows no message. */
+  private typingIn(key: CheckedField): void {
+    this.leftFields.update((left) => new Set([...left].filter((field) => field !== key)));
+  }
+
+  private problemWith(key: CheckedField): string | null {
+    if (!this.leftFields().has(key)) return null;
+    const value = this.selected()?.[key] ?? undefined;
+    return UpdateFormObj.shape[key].safeParse(value).success ? null : FIELD_PROBLEMS[key];
+  }
+
   protected editName(value: string): void {
+    this.typingIn('name');
     this.patch({ name: value });
   }
 
@@ -647,6 +708,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected editRedirect(value: string): void {
+    this.typingIn('redirect_url');
     this.patch({ redirect_url: value });
   }
 
@@ -685,17 +747,14 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Reorder the field list by drag. Array order is render order on the public page and the embed,
+   * Reorder the field list, by drag or by the Move up and Move down buttons. Array order is render order on the public page and the embed,
    * so this saves through the same debounced patch path as the on/required toggles. Email may be
    * moved freely: normForm() keeps a field's stored position and only re-asserts the on+required
    * invariant, so reordering never breaks the identity key.
    */
-  protected reorderField(event: CdkDragDrop<FormField[]>): void {
-    const form = this.selected();
-    if (!form || event.previousIndex === event.currentIndex) return;
-    const fields = [...form.fields];
-    moveItemInArray(fields, event.previousIndex, event.currentIndex);
-    this.patch({ fields });
+  protected reorderField(move: ItemMove): void {
+    const fields = moveItem(this.selected()?.fields ?? [], move);
+    if (fields) this.patch({ fields });
   }
 
   protected addTag(raw: string): void {
@@ -754,7 +813,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     this.saveDebounced();
   }
 
-  private async flushPatch(): Promise<void> {
+  /** @param quiet for the save that runs while the person types: the field itself says what is wrong. */
+  private async flushPatch({ quiet = false } = {}): Promise<void> {
     // The target id was captured when the patch was queued — never resolved at flush
     // time, which could point at a different form after a switch.
     const id = this.pendingPatchId;
@@ -767,7 +827,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const { valid, invalid, message } = splitFormPatch(patch);
     if (message !== null) {
       this.keepForRetry(id, invalid);
-      this.alerts.showError(message);
+      if (!quiet) this.alerts.showError(message);
     }
     if (Object.keys(valid).length === 0) return;
     const running = this.saves.get(id);

@@ -13,6 +13,7 @@ import { DataGrid, type DeleteOverrideResult } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
 import { TagOptionsService } from './services/tag-options.service';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 const COLUMNS: ColumnDef[] = [
   { field: 'name', headerName: 'Name' },
@@ -82,7 +83,7 @@ describe('DataGrid loading, typing and deleting', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: svc },
         { provide: DATA_GRID_CONFIG, useValue: CONFIG },
         { provide: ConfirmDialogService, useValue: { confirm } },

@@ -14,8 +14,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
-import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import type { CdkDragDrop } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
@@ -38,9 +37,12 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { injectTypedTimes } from './typed-times';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
+import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
+import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
 import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { centsToPrice, priceToCents } from './ticket-price';
 import { changedValues } from '../../../shared/changed-values';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
 const TOGETHER = [['start_time', 'end_time']] as const;
@@ -66,6 +68,7 @@ interface TicketDraft {
 @Component({
   selector: 'pc-event-form',
   imports: [
+    PcDateTimePipe,
     NgTemplateOutlet,
     TimeZoneLabelPipe,
     FormField,
@@ -82,6 +85,7 @@ interface TicketDraft {
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
+    MoveButtons,
   ],
   templateUrl: './event-form.html',
   providers: [EventsService],
@@ -170,6 +174,7 @@ export class EventFormComponent implements OnInit {
 
   // Ticket types
   protected readonly ticketTypes = signal<any[]>([]);
+  private readonly saveTicketOrder = createOrderSaver(this.ticketTypes);
 
   protected slugManuallyEdited = false;
 
@@ -278,26 +283,21 @@ export class EventFormComponent implements OnInit {
   }
 
   /**
-   * Drag-to-reorder ticket types. Optimistically reorders the local list, persists the new order as
-   * each ticket's sort_order (index), then reconciles with a reload. On failure we roll back and
-   * surface the error. The order set here is the order attendees see on the public event page.
+   * Reorders the ticket types, by drag or by the Move up and Move down buttons. The list changes at once and
+   * the order is saved as each ticket's sort_order; a failure puts the last saved order back. This is the
+   * order attendees see on the public event page.
    */
-  protected async onTicketDrop(event: CdkDragDrop<unknown[]>): Promise<void> {
-    const snapshot = this.ticketTypes();
-    const from = event.previousIndex;
-    const to = event.currentIndex;
-    if (from === to || from < 0 || to < 0 || from >= snapshot.length || to >= snapshot.length) return;
-
-    const reordered = [...snapshot];
-    moveItemInArray(reordered, from, to);
-    this.ticketTypes.set(reordered);
-    const orderedIds = reordered.map((t) => String(t.id));
-
+  protected async onTicketDrop(move: ItemMove): Promise<void> {
+    const eventId = this.id();
+    if (!eventId) return;
     try {
-      await this.eventsSvc.reorderTicketTypes(this.id()!, orderedIds);
-      await this.loadTicketTypes();
+      await this.saveTicketOrder(move, (tickets) =>
+        this.eventsSvc.reorderTicketTypes(
+          eventId,
+          tickets.map((ticket) => String(ticket.id)),
+        ),
+      );
     } catch (err) {
-      this.ticketTypes.set(snapshot);
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to reorder ticket types');
     }
   }

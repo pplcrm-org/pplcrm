@@ -1,29 +1,33 @@
 import { Component, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { statusBadgeClass } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import {
   DONATION_FILTER_FIELDS,
   DONATION_METHOD_LABELS,
-  DONATION_RECEIPT_STATE_LABELS,
   type DonationMethod,
 } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { DonationsService, type DonationLedgerSummary } from '../../../services/api/donations-service';
+import { AddressParams } from '../../../shared/address-params.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
+import { receiptStateBadge } from './donation-badges';
 import { DONATION_TABS, type DonationsScope } from './donation-tabs';
 import { RecordDonationDialog } from './record-donation-dialog';
 
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** Escape user data before it lands inside a cellRenderer HTML string. */
 function escapeHtml(value: string): string {
@@ -50,18 +54,25 @@ function escapeHtml(value: string): string {
         loadFailed: 'Failed to load donations. Please try again.',
         entityNoun: 'gift',
         entityNounPlural: 'gifts',
+        exportEntity: 'donations',
+        exportFileName: 'donations-export.csv',
       },
+      exportOnServer: true,
     }),
   ],
 })
 export class DonationsGridComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly donationsChanged = inject(DonationsChangedService);
   private readonly alertSvc = inject(AlertService);
   private readonly route = inject(ActivatedRoute);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly address = inject(AddressParams);
+  private readonly canWrite = inject(CAN_WRITE);
+  private readonly params = toSignal(this.route.queryParamMap);
 
-  private readonly recordDialog = viewChild.required(RecordDonationDialog);
+  private readonly recordDialog = viewChild(RecordDonationDialog);
 
   /** All / One-time / Monthly pledges are sibling pages — route-linked pills, same bar on each. */
   protected readonly donationTabs = DONATION_TABS;
@@ -194,7 +205,7 @@ export class DonationsGridComponent implements OnInit {
       field: 'created_at',
       headerName: 'Date',
       editable: false,
-      width: 180,
+      width: 200,
       cellClass: `${SECONDARY_CELL_CLASS} tabular-nums`,
       valueFormatter: (params: CellParams) => this.formatDate(params.value as Date | string),
     },
@@ -205,22 +216,9 @@ export class DonationsGridComponent implements OnInit {
       sortable: false,
       width: 170,
       cellRenderer: (params: CellParams) => {
-        const number = params?.data?.['receipt_number'];
-        const numberText = typeof number === 'string' && number ? escapeHtml(number) : null;
-        switch (params.value) {
-          case 'receipted':
-            return `<span class="badge badge-success badge-outline text-xs font-semibold px-2.5 py-1">${numberText ?? DONATION_RECEIPT_STATE_LABELS.receipted}</span>`;
-          case 'reissue_required':
-            return `<span class="badge badge-error badge-outline text-xs font-semibold px-2.5 py-1" title="The receipt was cancelled after a refund. Open the gift to reissue it.">${DONATION_RECEIPT_STATE_LABELS.reissue_required}</span>`;
-          case 'cancelled':
-            return `<span class="badge badge-warning badge-outline text-xs font-semibold px-2.5 py-1">${DONATION_RECEIPT_STATE_LABELS.cancelled}</span>`;
-          case 'acknowledged':
-            // Every gift lands here. Neutral, not success-green: the green badge is reserved for
-            // an official tax receipt, which is a stronger claim than "we thanked them".
-            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1" title="Donation receipt sent to the donor">${numberText ?? DONATION_RECEIPT_STATE_LABELS.acknowledged}</span>`;
-          default:
-            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1 text-base-content/50">${DONATION_RECEIPT_STATE_LABELS.none}</span>`;
-        }
+        const badge = receiptStateBadge(params.value, params?.data?.['receipt_number']);
+        const title = badge.hint ? ` title="${escapeHtml(badge.hint)}"` : '';
+        return `<span class="${statusBadgeClass(badge.type)}"${title}>${escapeHtml(badge.label)}</span>`;
       },
     },
   ];
@@ -228,6 +226,16 @@ export class DonationsGridComponent implements OnInit {
   constructor() {
     // Fix this instance's slice of the ledger before the child grid's first fetch.
     this.donationsSvc.listScope = this.scope;
+
+    // `?record=1` opens the form. It is taken out of the address, so the same link works again.
+    effect(() => {
+      const dialog = this.recordDialog();
+      if (!dialog || !this.params()?.has('record')) return;
+      untracked(() => {
+        if (this.canWrite()) dialog.open();
+        void this.address.write(this.route, { record: null });
+      });
+    });
 
     // Reload whenever a gift or pledge is written anywhere in the app — this page's own Record
     // donation dialog, the sibling All/One-time tab, or a person's page. Both tabs stay alive in
@@ -250,21 +258,11 @@ export class DonationsGridComponent implements OnInit {
   }
 
   protected openRecordDonation(): void {
-    this.recordDialog().open();
+    this.recordDialog()?.open();
   }
 
   protected formatDate(date: Date | string): string {
-    try {
-      return new Date(date).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return '';
-    }
+    return this.dates.formatDateTime(date, 'compact');
   }
 
   /** Safe lookup into the fixed method → label map — `method` is a checked DB text column, not a

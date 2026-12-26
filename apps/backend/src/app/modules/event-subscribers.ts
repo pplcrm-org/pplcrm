@@ -184,6 +184,15 @@ function installZapierSubscribers(): void {
       tag_type: tagType,
     });
   });
+  onDomainEvent('people.tag_removed', async (event, db) => {
+    const { queueZapierTriggers } = await import('./zapier/zapier.service');
+    await queueZapierTriggers(
+      db ?? (await defaultDb()),
+      event.tenantId,
+      'person_tag_removed',
+      event.personIds.map((person_id) => ({ person_id, tag_name: event.tagName, tag_type: event.tagType })),
+    );
+  });
   onDomainEvent('person.tag_removed', async (event, db) => {
     const { queueZapierTrigger } = await import('./zapier/zapier.service');
     await queueZapierTrigger(db ?? (await defaultDb()), event.tenantId, 'person_tag_removed', {

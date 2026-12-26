@@ -1,19 +1,23 @@
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { DONATION_FILTER_FIELDS, DONATION_RECEIPT_STATES, gridFilterFieldNames } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
+import { AddressParams } from '../../../shared/address-params.service';
 import { DonationsGridComponent } from './donations-grid';
+import { RecordDonationDialog } from './record-donation-dialog';
 import { DonationsService } from '../../../services/api/donations-service';
 
 import type { CellParams, ColumnDef } from '@frontend/shared/components/datagrid/grid-defaults';
@@ -31,6 +35,7 @@ describe('DonationsGridComponent', () => {
   let component: DonationsGridComponent;
   let mockDonationsSvc: any;
   let mockAlertSvc: any;
+  let canWrite: WritableSignal<boolean>;
 
   const rows = [
     {
@@ -83,6 +88,7 @@ describe('DonationsGridComponent', () => {
 
   beforeEach(async () => {
     const refreshCount = signal(0);
+    canWrite = signal(true);
     mockDonationsSvc = {
       listScope: 'all',
       refreshCount,
@@ -93,10 +99,13 @@ describe('DonationsGridComponent', () => {
       getAll: vi.fn().mockResolvedValue({ rows, count: rows.length }),
       getAllArchived: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
       getLedgerSummary: vi.fn().mockResolvedValue(summary),
+      queueExport: vi.fn().mockResolvedValue({}),
+      logInstantExport: vi.fn().mockResolvedValue({}),
     };
     mockAlertSvc = {
       showError: vi.fn(),
       showSuccess: vi.fn(),
+      showInfo: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
@@ -105,6 +114,7 @@ describe('DonationsGridComponent', () => {
         provideRouter([]),
         { provide: DonationsService, useValue: mockDonationsSvc },
         { provide: AlertService, useValue: mockAlertSvc },
+        { provide: CAN_WRITE, useValue: canWrite },
         // The grid's Tags/Issues filter pills load tag names on init — keep that off the network.
         { provide: TagOptionsService, useValue: { getTagNames: vi.fn().mockResolvedValue([]) } },
       ],
@@ -118,7 +128,10 @@ describe('DonationsGridComponent', () => {
         providers: [
           { provide: DonationsService, useValue: mockDonationsSvc },
           { provide: AbstractAPIService, useValue: mockDonationsSvc },
-          provideDataGridConfig({ messages: { entityNoun: 'gift', entityNounPlural: 'gifts' } }),
+          provideDataGridConfig({
+            messages: { entityNoun: 'gift', entityNounPlural: 'gifts', exportEntity: 'donations' },
+            exportOnServer: true,
+          }),
         ],
       },
     });
@@ -164,6 +177,28 @@ describe('DonationsGridComponent', () => {
     Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
   });
 
+  // UX-38: the "Record donation" command of the search window.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('opens the donation form from its link for someone who may record gifts (%s)', async (mayWrite, times) => {
+    canWrite.set(mayWrite);
+    const open = vi.spyOn(RecordDonationDialog.prototype, 'open').mockImplementation((): void => undefined);
+    const address = TestBed.inject(AddressParams);
+    const write = vi.spyOn(address, 'write').mockResolvedValue();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.defineProperty(route, 'queryParamMap', {
+      value: of(convertToParamMap({ record: '1' })),
+      configurable: true,
+    });
+    fixture = TestBed.createComponent(DonationsGridComponent);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(times);
+    expect(write).toHaveBeenCalledExactlyOnceWith(route, { record: null });
+    open.mockRestore();
+  });
+
   it('says that there are no donations once the totals say so', async () => {
     mockDonationsSvc.getLedgerSummary.mockResolvedValue({
       ...summary,
@@ -181,6 +216,47 @@ describe('DonationsGridComponent', () => {
     expect(mockDonationsSvc.getAll).toHaveBeenCalled();
     const [options] = mockDonationsSvc.getAll.mock.calls[0];
     expect(options.startRow).toBe(0);
+  });
+
+  // UX-25: Import & export told users to export donations here, and there was no Export.
+  describe('Export', () => {
+    const html = () => fixture.nativeElement as HTMLElement;
+    const exportButtons = () =>
+      [...html().querySelectorAll('button')].filter((button) => /^Export\b/.test(button.textContent?.trim() ?? ''));
+    const gridOf = () => fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<any, any>;
+
+    it('asks the server for the file, with the sort and filters of the list', async () => {
+      await flushGrid(fixture);
+      expect(exportButtons().length).toBeGreaterThan(0);
+      gridOf().selectAddFilterField('receipt_status');
+      gridOf().addFilterValue.set('none');
+      gridOf().applyAddFilter();
+      await flushGrid(fixture);
+      exportButtons()[0]?.click();
+      await flushGrid(fixture);
+      const [input] = mockDonationsSvc.queueExport.mock.calls[0];
+      expect(input.entity).toBe('donations');
+      expect(input.options.filterModel).toMatchObject({ receipt_status: { op: 'equals', value: 'none' } });
+      expect(input.selectedIds).toBeUndefined();
+      expect(mockDonationsSvc.logInstantExport).not.toHaveBeenCalled();
+    });
+
+    it('asks for the ticked gifts only', async () => {
+      await flushGrid(fixture);
+      html().querySelector<HTMLInputElement>('tbody input[type="checkbox"]')?.click();
+      await flushGrid(fixture);
+      gridOf().doExportSelected();
+      await flushGrid(fixture);
+      expect(mockDonationsSvc.queueExport.mock.calls[0][0].selectedIds).toEqual(['1']);
+    });
+
+    it('is not offered to a viewer, who has no rows to tick either', async () => {
+      canWrite.set(false);
+      await flushGrid(fixture);
+      expect(html().textContent).toContain('Jane Doe');
+      expect(exportButtons()).toEqual([]);
+      expect(html().querySelector('tbody input[type="checkbox"]')).toBeNull();
+    });
   });
 
   it('offers no sort on the Receipt column, which the list cannot sort by', async () => {

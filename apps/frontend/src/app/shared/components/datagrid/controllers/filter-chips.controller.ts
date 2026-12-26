@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { SearchService } from '@frontend/services/api/search-service';
 import type { DataGrid, GridFilterChip } from '../datagrid';
 import { isRecord } from '../is-record';
+import type { GridFiltersInForce } from '../types';
 import { GridStoreService } from '../services/grid-store.service';
 import {
   GRID_FILTER_OPERATORS,
@@ -70,6 +71,25 @@ export class FilterChipsController {
     } else {
       void this.grid.loadPage(0);
     }
+  }
+
+  /** Every filter in force, in the words of its chip where it is not a condition on a column. */
+  public filtersInForce(): GridFiltersInForce {
+    const { grid } = this;
+    const columns = Object.entries(grid.buildFilterModel()).flatMap(([field, filter]) =>
+      isRecord(filter)
+        ? [{ field, label: grid.columnLabelFor(field), op: String(filter['op']), value: filter['value'] }]
+        : [],
+    );
+    return {
+      tags: grid.selectedTags(),
+      issues: grid.selectedIssues(),
+      columns,
+      rules: grid.buildAdvancedFilterModel() ?? null,
+      withoutRule: grid
+        .filterChips()
+        .flatMap(({ kind, label }) => (kind === 'search' || kind === 'list' ? [label] : [])),
+    };
   }
 
   /**

@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -58,6 +57,7 @@ import {
   WORKSPACE_NAV_GROUPS,
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
+import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
 
 interface SectionFieldState {
   config: SettingsFieldConfig;
@@ -103,8 +103,8 @@ interface NavGroup {
     ApiKeysSettingsComponent,
     StorageSettingsComponent,
     PhoneVerification,
-    DatePipe,
     EmptyState,
+    PcDatePipe,
   ],
   templateUrl: './settings-page.html',
 })

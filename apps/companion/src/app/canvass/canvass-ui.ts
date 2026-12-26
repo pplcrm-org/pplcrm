@@ -9,7 +9,15 @@ import type {
 import { KNOCK_RESPONSE_LABELS, SUPPORT_LEVEL_LABELS } from '@common/companion';
 import type { PcIconNameType } from '@icons/icons.index';
 
-import { doorStatus, doorStatusLabel, type DoorStance, type DoorStatus, type StreetSide } from './canvass-derive';
+import {
+  UNKNOWN_SEGMENT_KEY,
+  doorStatus,
+  doorStatusLabel,
+  type CanvassSegment,
+  type DoorStance,
+  type DoorStatus,
+  type StreetSide,
+} from './canvass-derive';
 
 /** Small presentational helpers shared by the canvass views. No state. */
 
@@ -180,6 +188,12 @@ export function scopeLabel(street: string | null, side: StreetSide | null): stri
   return side == null ? where : `the ${side} side of ${where}`;
 }
 
+/** The button that leaves a finished street: "Go to Scott Blvd (4 left)". */
+export function nextSegmentLabel(segment: CanvassSegment): string {
+  const where = segment.key === UNKNOWN_SEGMENT_KEY ? 'doors with no street on file' : segment.street;
+  return `Go to ${where} (${segment.doors - segment.attempted} left)`;
+}
+
 export function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0]?.charAt(0) ?? '';
@@ -205,7 +219,7 @@ export function personResultLabel(result: CompanionPersonResult, support: KnockR
     case 'canvassed':
       return support != null ? (KNOCK_RESPONSE_LABELS[support] ?? 'Surveyed') : 'Surveyed';
     case 'not_home':
-      return 'Not home';
+      return 'Nobody home';
     case 'moved':
       return 'Moved';
     case 'refused':

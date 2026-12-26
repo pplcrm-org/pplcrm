@@ -9,6 +9,7 @@ import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const mockCompanyData = {
   id: '1',
@@ -56,6 +57,7 @@ describe('CompanyView', () => {
     };
 
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         pathFromRoot: [],
         paramMap: {

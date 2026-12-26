@@ -12,6 +12,7 @@ import { WorkflowsService } from '../services/workflows-service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 // Audit finding COM-3 (REVIEW8.md / REVIEW10.md). A save used to send whatever step list the page
 // held, including the empty list it holds before the step read returns and after the read fails.
@@ -65,7 +66,10 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
         { provide: ConfirmDialogService, useValue: dialogSvc },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: vi.fn().mockReturnValue('wf-1') } } } },
+        {
+          provide: ActivatedRoute,
+          useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: vi.fn().mockReturnValue('wf-1') } } },
+        },
       ],
     })
       .overrideComponent(WorkflowFormComponent, {

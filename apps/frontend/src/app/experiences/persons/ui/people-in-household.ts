@@ -3,12 +3,13 @@ import { RouterModule } from '@angular/router';
 import { PERSONINHOUSEHOLDTYPE } from '../../../../../../../libs/common/src';
 
 import { PersonsService } from '../services/persons-service';
+import { SectionLoadFailed } from './section-load-failed';
 
 type HouseholdMember = PERSONINHOUSEHOLDTYPE & { email?: string | null };
 
 @Component({
   selector: 'pc-people-in-household',
-  imports: [RouterModule],
+  imports: [RouterModule, SectionLoadFailed],
   template: `<div class="flex flex-col">
     @if (isLoading() && !peopleInHousehold().length) {
       @for (row of [0, 1]; track row) {
@@ -21,7 +22,14 @@ type HouseholdMember = PERSONINHOUSEHOLDTYPE & { email?: string | null };
         </div>
       }
     }
-    @if (!peopleInHousehold().length && !isLoading()) {
+    @if (failedOffset() !== null) {
+      <pc-section-load-failed
+        class="order-last py-2"
+        what="the people at this address"
+        [busy]="isLoading()"
+        (retry)="retry()"
+      />
+    } @else if (!peopleInHousehold().length && !isLoading()) {
       <p i18n class="py-2 text-sm text-base-content/65">No one else at this address yet.</p>
     }
     @for (person of peopleInHousehold(); track person.id) {
@@ -42,7 +50,7 @@ type HouseholdMember = PERSONINHOUSEHOLDTYPE & { email?: string | null };
         </span>
       </a>
     }
-    @if (hasMore()) {
+    @if (hasMore() && failedOffset() === null) {
       <button
         i18n
         type="button"
@@ -61,6 +69,8 @@ export class PeopleInHousehold {
   protected peopleInHousehold = signal<HouseholdMember[]>([]);
   protected isLoading = signal(false);
   protected hasMore = signal(false);
+  /** Where the page that failed to load starts, or null. */
+  protected readonly failedOffset = signal<number | null>(null);
 
   private readonly pageSize = 25;
   private currentOffset = signal(0);
@@ -114,7 +124,15 @@ export class PeopleInHousehold {
     await this.fetchPage({ id, excludeId, offset, replace: false });
   }
 
+  protected async retry(): Promise<void> {
+    const offset = this.failedOffset();
+    if (offset === null || this.isLoading()) return;
+    const params = { id: this.householdId(), excludeId: this.excludePersonId() };
+    await this.fetchPage({ ...params, offset, replace: offset === 0 });
+  }
+
   private resetState() {
+    this.failedOffset.set(null);
     this.peopleInHousehold.set([]);
     this.currentOffset.set(0);
     this.hasMore.set(false);
@@ -128,16 +146,16 @@ export class PeopleInHousehold {
     this.isLoading.set(true);
 
     try {
-      const people = (await this.personsSvc.getPeopleInHousehold(id, {
-        limit: this.pageSize,
-        offset,
-        columns: ['email'],
+      const options = { limit: this.pageSize, offset, columns: ['email'] };
+      const people = (await this.personsSvc.getPeopleInHousehold(id, options, {
+        skipErrorHandler: true,
       })) as HouseholdMember[];
 
       if (requestId !== this.requestSequence) {
         return;
       }
 
+      this.failedOffset.set(null);
       const filtered = excludeId ? people.filter((p) => p.id !== excludeId) : people;
 
       if (replace) {
@@ -148,6 +166,9 @@ export class PeopleInHousehold {
 
       this.currentOffset.set(offset + people.length);
       this.hasMore.set(people.length === this.pageSize);
+    } catch (err) {
+      console.error('Failed to load the people at this address', err);
+      if (requestId === this.requestSequence) this.failedOffset.set(offset);
     } finally {
       if (requestId === this.requestSequence) {
         this.isLoading.set(false);

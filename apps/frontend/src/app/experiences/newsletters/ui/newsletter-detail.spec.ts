@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MAX_NEWSLETTER_FILES_BYTES } from '../../../../../../../libs/common/src';
 import { NewsletterDetailComponent } from './newsletter-detail';
 import { NewslettersService } from '../services/newsletters-service';
@@ -548,5 +548,61 @@ describe('NewsletterDetailComponent', () => {
 
   it('should narrate audience changes since the send', () => {
     expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 joined the bounce list.');
+  });
+
+  describe('while the newsletter is being sent', () => {
+    const TURN_MS = 7000;
+    const inStatus = (status: string, delivered_count: number) => ({ ...mockEmail, id: '7', status, delivered_count });
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      mockNewslettersSvc.getById.mockResolvedValue(inStatus('sending', 10));
+      fixture.componentRef.setInput('id', '7');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      fixture.detectChanges();
+      mockNewslettersSvc.getById.mockClear();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['sent', 'paused'])('shows the new count without a spinner, and stops once it is %s', async (status) => {
+      const spinner = vi.spyOn(component['loading'], 'begin');
+      mockNewslettersSvc.getById.mockResolvedValue(inStatus('sending', 250));
+      await vi.advanceTimersByTimeAsync(TURN_MS);
+      fixture.detectChanges();
+      expect(component['email']()?.delivered_count).toBe(250);
+
+      mockNewslettersSvc.getById.mockResolvedValue(inStatus(status, 480));
+      await vi.advanceTimersByTimeAsync(TURN_MS);
+      fixture.detectChanges();
+      expect(component['email']()?.status).toBe(status);
+      expect(spinner).not.toHaveBeenCalled();
+
+      mockNewslettersSvc.getById.mockClear();
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(mockNewslettersSvc.getById).not.toHaveBeenCalled();
+    });
+
+    it('drops an answer that arrives after another newsletter was opened', async () => {
+      let answer: (email: unknown) => void = () => undefined;
+      mockNewslettersSvc.getById.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await vi.advanceTimersByTimeAsync(TURN_MS);
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, id: '8' });
+      fixture.componentRef.setInput('id', '8');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(100);
+      answer(inStatus('sending', 300));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(component['email']()?.id).toBe('8');
+    });
+
+    it('stops when the page is left', async () => {
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(mockNewslettersSvc.getById).not.toHaveBeenCalled();
+    });
   });
 });

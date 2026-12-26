@@ -92,7 +92,7 @@ export class DemoModeCard {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove all demo data?',
       message:
-        'Permanently deleted: the sample people, households, companies, tasks, teams, volunteer events, ' +
+        'Permanently deleted: the sample people, households, companies, tasks, teams, volunteer shifts, ' +
         'newsletters and their reports, inbox emails, canvassing turfs and knocks, delivery routes, recorded ' +
         'donations, the three sample lists, and the three demo teammates.\n\n' +
         'Kept: your All Subscribers and All Volunteers lists, your starter forms, the built-in tags and issues, ' +

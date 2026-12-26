@@ -61,8 +61,8 @@
           <option value="emails">Emails</option>
           <option value="newsletters">Newsletters</option>
           <option value="web_forms">Forms</option>
-          <option value="volunteer_events">Volunteer events</option>
-          <option value="volunteer_shifts">Volunteer shifts</option>
+          <option value="volunteer_events">Volunteer shifts</option>
+          <option value="volunteer_shifts">Shift sign-ups</option>
           <option value="companies">Companies</option>
           <option value="teams">Teams</option>
           <option value="tags">Tags</option>
@@ -222,8 +222,8 @@
                     </span>
                     }
                   </div>
-                  <span class="text-[10px] text-base-content/40 whitespace-nowrap"
-                    >{{ act.created_at | date: 'short' }}</span
+                  <span class="text-2xs text-base-content/40 whitespace-nowrap"
+                    >{{ act.created_at | pcDateTime: 'compact' }}</span
                   >
                 </div>
               </div>

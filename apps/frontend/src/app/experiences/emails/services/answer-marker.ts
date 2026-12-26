@@ -1,8 +1,7 @@
-import { formatDate } from '@angular/common';
-
 import type { ServerEmail } from '../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../libs/common/src/lib/models';
 import type { EmailAnswerMark } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import type { DateFormatService } from '../../../shared/services/date-format.service';
 
 /**
  * The "replied / forwarded" marker: whether an email was answered, by whom and when.
@@ -12,7 +11,8 @@ import type { EmailAnswerMark } from '../../../../../../../libs/common/src/lib/s
  * recorded only when sent from the CRM.
  */
 
-const LOCALE = 'en-US';
+/** The part of `DateFormatService` a marker needs. */
+type MarkerDates = Pick<DateFormatService, 'format' | 'formatDateTime'>;
 
 /** The six marker fields of an email row. */
 export type AnswerFields = Pick<
@@ -26,7 +26,7 @@ export interface AnswerMarker {
   icon: 'reply' | 'forward';
   /** The list row's tooltip, e.g. "Replied by Sam · Dec 21". */
   tooltip: string;
-  /** The open email's header line, e.g. "Sam replied on Dec 21, 3:04 PM". */
+  /** The open email's header line, e.g. "Sam replied on Dec 21, 3:04 PM EST". */
   line: string;
 }
 
@@ -56,26 +56,21 @@ export function answerPatchOf(mark: EmailAnswerMark): Partial<EmailType> {
     : { forwarded_at: at, forwarded_by_id: mark.by_id, forwarded_by_name: mark.by_name ?? undefined };
 }
 
-function shortDate(d: Date, now: Date): string {
-  return formatDate(d, d.getFullYear() === now.getFullYear() ? 'MMM d' : 'MMM d, y', LOCALE);
-}
-
-function longDate(d: Date, now: Date): string {
-  return formatDate(d, d.getFullYear() === now.getFullYear() ? 'MMM d, h:mm a' : 'MMM d, y, h:mm a', LOCALE);
-}
-
 function markerFor(
   kind: 'reply' | 'forward',
   at: Date,
   byId: string | null | undefined,
   byName: string | null | undefined,
   currentUserId: string | null | undefined,
+  dates: MarkerDates,
   now: Date,
 ): AnswerMarker {
   const verb = kind === 'reply' ? 'replied' : 'forwarded';
   const Verb = kind === 'reply' ? 'Replied' : 'Forwarded';
-  const short = shortDate(at, now);
-  const long = longDate(at, now);
+  // The year only when it is not this one.
+  const style = at.getFullYear() === now.getFullYear() ? 'short' : 'compact';
+  const short = dates.format(at, style);
+  const long = dates.formatDateTime(at, style);
   let tooltip: string;
   let line: string;
   if (byId == null) {
@@ -100,14 +95,18 @@ function markerFor(
 export function answerMarkers(
   email: AnswerFields,
   currentUserId: string | null | undefined,
+  dates: MarkerDates,
   now: Date = new Date(),
 ): AnswerMarker[] {
   const out: AnswerMarker[] = [];
   const replied = toDate(email.replied_at);
-  if (replied) out.push(markerFor('reply', replied, email.replied_by_id, email.replied_by_name, currentUserId, now));
+  if (replied)
+    out.push(markerFor('reply', replied, email.replied_by_id, email.replied_by_name, currentUserId, dates, now));
   const forwarded = toDate(email.forwarded_at);
   if (forwarded) {
-    out.push(markerFor('forward', forwarded, email.forwarded_by_id, email.forwarded_by_name, currentUserId, now));
+    out.push(
+      markerFor('forward', forwarded, email.forwarded_by_id, email.forwarded_by_name, currentUserId, dates, now),
+    );
   }
   return out;
 }

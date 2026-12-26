@@ -17,9 +17,9 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Dashboard** shows which messages and tasks need attention. See [The dashboard and SLA health](/help/dashboard).',
+          '**Dashboard** shows which messages and tasks need attention. See [The dashboard and response targets](/help/dashboard).',
           '**Work** includes the [Inbox](/inbox), [Tasks](/tasks), the [task board](/tasks/board) and [People](/people). Open People to switch between the People, Households and Companies tabs.',
-          '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Forms](/forms), [Events](/events), [Donations](/donations) and [Automations](/automations). Use Forms to create sign-up forms and fundraising pages.',
+          '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Forms](/forms), [Events](/events), [Donations](/donations) and [Automations](/automations). Use Forms to create sign-up forms and donation pages.',
           '**Volunteers** includes [Canvassing](/canvassing), [Shifts](/shifts), [Teams](/teams) and, for administrators, [Approvals](/volunteer-access). For deliveries, open the Requests tab in Canvassing.',
           '**Data** includes [Import / export](/imports), [Duplicates](/duplicates) and [Tags & issues](/tags). To upload a CSV, open Import / export.',
           '**Admin** (administrators only): [Users](/users), the [Activity log](/activity), the [Workspace](/workspace) settings, and this [Help center](/help).',
@@ -319,7 +319,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The search palette is always available on `⌘⇧K` (`Ctrl Shift K` on Windows and Linux). It finds every page the sidebar offers (in your organization’s own words), people by name, email or phone, households by address (“214 Alder” works), workspace settings sections by name for administrators, and help articles. There are also `g`-then-a-letter chords for the sidebar sections. The full map is in [Keyboard shortcuts](/help/shortcuts).',
+        text: 'The search palette is always available on `⌘⇧K` (`Ctrl Shift K` on Windows and Linux). It finds people by name, email or phone, households by address (“214 Alder” works), companies, tasks and lists by name, every page the sidebar offers (in your organization’s own words), workspace settings sections by name for administrators, and help articles. An exact name comes first. It also starts new records: type “new person” or “record donation” and press `Enter`. Viewers do not see these commands. There are also `g`-then-a-letter chords for the sidebar sections. The full map is in [Keyboard shortcuts](/help/shortcuts).',
       },
       {
         kind: 'p',
@@ -330,14 +330,14 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
   {
     id: 'dashboard',
     category: 'getting-started',
-    title: 'The dashboard and SLA health',
-    summary: 'Check how quickly your team responds to requests and adjust the thresholds for alerts.',
+    title: 'The dashboard and response targets',
+    summary: 'See your own tasks, what needs attention, and how quickly your team responds.',
     keywords: ['dashboard', 'summary', 'sla', 'service level', 'metrics', 'stats', 'health', 'warning', 'critical'],
     related: ['welcome', 'inbox', 'tasks', 'settings'],
     blocks: [
       {
         kind: 'p',
-        text: 'At the top of the [Dashboard](/dashboard), the **briefing** lists unassigned conversations, overdue tasks, new contacts this month and draft newsletters. Click a count to open the corresponding records.',
+        text: 'At the top of the [Dashboard](/dashboard), one sentence says how many conversations have waited longer than your response target. Click the number to list them.',
       },
       {
         kind: 'p',
@@ -346,7 +346,8 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Next-action cards** show tasks past their service deadline, conversations waiting for an owner and a draft newsletter. The cards dim when there’s nothing to review.',
+          '**Next-action cards** show tasks past their target, conversations waiting for an owner and a draft newsletter. Click a card to open exactly those items; the conversations card opens the **Unassigned** folder of the Inbox.',
+          '**Your tasks** lists up to five open tasks assigned to you, the ones due first on top. A task past its due date is shown in red. **See all your tasks** opens the **Mine** tab in Tasks.',
           '**Field operations** (workspaces with canvassing or deliveries): doors knocked and conversations over the last 7 days, turfs being knocked right now, overall door coverage (doors reached at least once vs every door on your live turfs, with a percentage), sign requests ready to go out, signs delivered in the last 7 days, and volunteers waiting for approval — each one a link to that work. See [Canvassing](/help/canvassing) and [Deliveries](/help/deliveries).',
           '**Stat tiles**: a row of headline numbers. Open and unassigned counts are always live. Workspaces with donations turned on also get a **Donated this month** tile — the same numbers as the Donations page tiles, so the two screens can never disagree. The averages (first response, time to close) cover a time window you pick — the last 7, 30, 60, or 90 days, 30 by default — and are recalculated nightly; the “as of” line shows when, and its **Refresh** link recalculates them on demand. A brand-new workspace shows “being calculated” for a moment instead of zeros.',
           '**New contacts** shows how many contacts you’ve added over the past 30 days. **Coming up** lists upcoming events.',
@@ -357,22 +358,22 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'If the dashboard cannot load its numbers, it says so and shows a **Try again** button instead of the cards. If it had already loaded, the earlier numbers stay on screen with the time they are from.',
       },
-      { kind: 'h2', id: 'sla', text: 'How SLA status works' },
+      { kind: 'h2', id: 'sla', text: 'How response targets work' },
       {
         kind: 'p',
-        text: 'A service-level agreement (SLA) sets a deadline for replying to a message or closing a task. For example, your office might aim to reply to emails within 24 working hours. The dashboard compares open items with those targets.',
+        text: 'The **response target** is how soon your team should answer an email. The **resolution target** is how soon a task should be closed. Together they are sometimes called a service-level agreement (SLA). For example, your office might aim to reply to emails within 24 working hours. The dashboard compares open items with those targets.',
       },
       {
         kind: 'list',
         items: [
           '**On track**: no open items have exceeded their target.',
-          '**Warning**: the number of breached items has reached the warning threshold.',
-          '**Critical**: breaches have reached the critical threshold and need attention now.',
+          '**Warning**: the number of items past their target has reached the warning number.',
+          '**Critical**: that number has reached the critical number, and the items need attention now.',
         ],
       },
       {
         kind: 'p',
-        text: 'Targets count **working hours only**. Administrators define working days, business hours, the hour targets, and both thresholds under **Workspace → Service levels**. See [Settings and configuration](/help/settings).',
+        text: 'Targets count **working hours only**. Administrators define working days, business hours, the hour targets, and the warning and critical numbers under **Workspace → Service levels**. See [Settings and configuration](/help/settings).',
       },
       {
         kind: 'callout',
@@ -474,11 +475,12 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           { keys: ['r'], action: 'Reply' },
           { keys: ['a'], action: 'Reply all' },
           { keys: ['f'], action: 'Forward' },
-          { keys: ['e'], action: 'Mark done' },
+          { keys: ['x'], action: 'Select the open email, or clear it' },
+          { keys: ['e'], action: 'Mark done (all selected emails, if any)' },
           { keys: ['s'], action: 'Star or unstar' },
           { keys: ['Shift', 'I'], action: 'Mark as read' },
           { keys: ['Shift', 'U'], action: 'Mark as unread' },
-          { keys: ['#'], action: 'Delete' },
+          { keys: ['#'], action: 'Delete (all selected emails, if any)' },
           { keys: ['J'], action: 'Next email' },
           { keys: ['K'], action: 'Previous email' },
           { keys: ['Enter'], action: 'Open or expand' },
@@ -509,7 +511,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can also double-click any editable cell to start editing. More in [Working in grids](/help/grid-basics).',
+        text: 'You can also click any editable cell to start editing. More in [Working in grids](/help/grid-basics).',
       },
     ],
   },

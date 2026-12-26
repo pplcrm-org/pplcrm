@@ -79,8 +79,8 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return this.normalize(record);
   }
 
-  public getReport(id: string): Promise<NewsletterReportType> {
-    return this.api.newsletters.getReport.query(id);
+  public getReport(id: string, context?: { skipErrorHandler: boolean }): Promise<NewsletterReportType> {
+    return this.api.newsletters.getReport.query(id, context ? { context } : undefined);
   }
 
   public createClickersList(id: string): Promise<CreateClickersListResultType> {

@@ -58,12 +58,12 @@
 
         <!-- System Metadata -->
         <div
-          class="w-full mt-6 pt-4 border-t border-base-200 text-[10px] text-base-content/40 flex justify-between leading-normal"
+          class="w-full mt-6 pt-4 border-t border-base-200 text-2xs text-base-content/40 flex justify-between leading-normal"
         >
           <span
-            >Created by {{ getUserName(formRecord().createdby_id) }} on {{ getCreatedAt() | date: 'M/d/yyyy' }}</span
+            >Created by {{ getUserName(formRecord().createdby_id) }} on {{ getCreatedAt() | pcDate: 'compact' }}</span
           >
-          <span>Updated {{ getUpdatedAt() | date: 'M/d/yyyy' }} by {{ getUserName(formRecord().updatedby_id) }}</span>
+          <span>Updated {{ getUpdatedAt() | pcDate: 'compact' }} by {{ getUserName(formRecord().updatedby_id) }}</span>
         </div>
       </pc-profile-card>
 
@@ -83,7 +83,7 @@
               type="text"
               [value]="formUrl()"
               readonly
-              class="input input-bordered input-xs flex-1 font-mono text-[10px]"
+              class="input input-bordered input-xs flex-1 font-mono text-2xs"
             />
             <a [href]="formUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
               <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
@@ -94,7 +94,7 @@
         <div class="form-control text-xs">
           <label class="label font-semibold py-1">Embed HTML Code</label>
           <pre
-            class="bg-neutral text-neutral-content p-3 rounded-lg text-[10px] font-mono max-h-40 overflow-y-auto select-all leading-snug"
+            class="bg-neutral text-neutral-content p-3 rounded-lg text-2xs font-mono max-h-40 overflow-y-auto select-all leading-snug"
           >
 {{ embedSnippet() }}</pre>
         </div>
@@ -126,14 +126,14 @@
 
       <!-- Tabs Panel -->
       <!-- Tabs Panel -->
-      <pc-tabs [tabs]="formTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+      <pc-tabs [tabs]="formTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
             <pc-record-activities [entity]="'web_forms'" [entityId]="formRecord().id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="targetActions" [activeTab]="activeTab()">
+        <pc-tab-panel id="targetActions" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-5 text-sm">
             <div>
               <h4 class="font-semibold text-base-content mb-1">Add to lists</h4>
@@ -159,7 +159,7 @@
                 @if (formRecord().form_type === 'donation' || formRecord().form_type === 'recurring_donation') {
                 <span class="badge badge-outline badge-success px-3 py-2.5 flex items-center gap-1">
                   <pc-icon name="tag" [size]="3"></pc-icon>
-                  donor <span class="text-[10px] opacity-60">(auto)</span>
+                  donor <span class="text-2xs opacity-60">(auto)</span>
                 </span>
                 }
               </div>
@@ -167,13 +167,13 @@
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="fieldsPreview" [activeTab]="activeTab()">
+        <pc-tab-panel id="fieldsPreview" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4">
             <h4 class="font-semibold text-base-content">Form input preview</h4>
             <div class="rounded-xl border border-base-200 bg-base-200/20 p-4 max-w-sm">
               @if (selectedFields().includes('first_name')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">First name</span>
+                <span class="text-2xs font-semibold uppercase text-base-content/50">First name</span>
                 <input
                   aria-label="First name"
                   type="text"
@@ -184,7 +184,7 @@
               </div>
               } @if (selectedFields().includes('last_name')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">Last name</span>
+                <span class="text-2xs font-semibold uppercase text-base-content/50">Last name</span>
                 <input
                   aria-label="Last name"
                   type="text"
@@ -195,7 +195,7 @@
               </div>
               }
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">Email Address *</span>
+                <span class="text-2xs font-semibold uppercase text-base-content/50">Email Address *</span>
                 <input
                   aria-label="Email address"
                   type="text"
@@ -206,7 +206,7 @@
               </div>
               @if (selectedFields().includes('mobile')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">Mobile / Phone</span>
+                <span class="text-2xs font-semibold uppercase text-base-content/50">Mobile / Phone</span>
                 <input
                   aria-label="Mobile / phone"
                   type="text"
@@ -217,7 +217,7 @@
               </div>
               } @if (selectedFields().includes('notes')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">Notes / Message</span>
+                <span class="text-2xs font-semibold uppercase text-base-content/50">Notes / Message</span>
                 <textarea
                   aria-label="Notes / message"
                   class="textarea textarea-bordered textarea-xs"

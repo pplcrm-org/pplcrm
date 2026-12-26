@@ -9,6 +9,7 @@ import { RecordNavigationService } from '../../../services/record-navigation.ser
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import { TagOptionsService } from './services/tag-options.service';
 import type { ColumnDef } from './grid-defaults';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 const ROWS = [
   { id: '1', name: 'Alice', city: 'Ottawa', notes: 'first' },
@@ -46,7 +47,7 @@ describe('DataGrid keyboard use', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: svc },
         { provide: DATA_GRID_CONFIG, useValue: DEFAULT_DATA_GRID_CONFIG },
         { provide: TagOptionsService, useValue: { getTagNames: vi.fn().mockResolvedValue([]) } },

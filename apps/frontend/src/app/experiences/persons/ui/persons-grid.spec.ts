@@ -15,7 +15,7 @@ import { AreaColumnsService } from '../../../services/area-columns.service';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { PEOPLE_FILTER_FIELDS, gridFilterFieldNames } from '@common';
 import { writeControls } from '../../../testing/write-controls';
 
@@ -174,6 +174,28 @@ describe('PersonsGrid', () => {
 
     it('offers none of these for a smart list', async () => {
       expect(await actionsOf(null)).toEqual({ added: [], canClone: false, canDelete: false, canMerge: false });
+    });
+  });
+
+  // UX-34.
+  describe('the columns shown at first', () => {
+    const shown = async (): Promise<Record<string, boolean>> => {
+      await settleColumns(fixture);
+      await vi.waitFor(() => expect(component['grid']()?.['panelFields']()).not.toEqual([]));
+      return component['grid']()?.getColVisibilityMap() ?? {};
+    };
+
+    afterEach(() => localStorage.clear());
+
+    it('include the tags and leave out the notes', async () => {
+      localStorage.clear();
+      expect(await shown()).toMatchObject({ tags: true, notes: false });
+    });
+
+    it('are those the user chose before, when there is a saved choice', async () => {
+      const key = `pcdg:${window.location.pathname}`;
+      localStorage.setItem(key, JSON.stringify({ visibility: { tags: false, notes: true } }));
+      expect(await shown()).toMatchObject({ tags: false, notes: true });
     });
   });
 

@@ -218,9 +218,9 @@ export class NewsletterComposeState {
   /**
    * Loads the lists the audience pickers offer: those of the stored newsletter's own campaign, which may
    * not be the selected one, or of the selected campaign for a new newsletter. A failure shows a toast
-   * and leaves the list empty.
+   * and leaves the list empty. True when the lists were loaded.
    */
-  public async loadLists(campaignId?: string): Promise<void> {
+  public async loadLists(campaignId?: string): Promise<boolean> {
     this.loadingLists.set(true);
     try {
       const result = await this.listsSvc.getAll({ campaignId, limit: AUDIENCE_PICKER_LIMIT, startRow: 0 }, QUIET);
@@ -237,11 +237,27 @@ export class NewsletterComposeState {
               0,
           })),
       );
+      return true;
     } catch (err) {
       this.alertSvc.showError(errorMessage(err, 'We could not load lists. Try again later.'));
+      return false;
     } finally {
       this.loadingLists.set(false);
     }
+  }
+
+  /** The list a new newsletter was started from, if any. */
+  public readonly startedFromList = signal<string | null>(null);
+
+  /**
+   * Includes the list the user came from. Not a change of the user's, so leaving at once asks nothing.
+   * False when the list is not on offer: another campaign's, one of households, or a deleted one.
+   */
+  public startWithList(id: string): boolean {
+    if (!this.availableLists().some((list) => list.id === id)) return false;
+    this.payload.update((p) => (p.includeLists.includes(id) ? p : { ...p, includeLists: [...p.includeLists, id] }));
+    this.startedFromList.set(id);
+    return true;
   }
 
   /** Loads the tags the audience pickers offer. A failure shows a toast and leaves the list empty. */

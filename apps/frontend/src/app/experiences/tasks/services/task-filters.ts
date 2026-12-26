@@ -1,9 +1,10 @@
 import { ElementRef, Service, computed, effect, inject, signal, untracked, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 
 import type { getAllOptionsType } from '../../../../../../../libs/common/src';
 import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
+import { AddressParams } from '../../../shared/address-params.service';
 
 /** What the task list and the board are narrowed to. '' means not narrowed. */
 export interface TaskFilterValues {
@@ -47,7 +48,7 @@ export interface TaskFilterControl {
  */
 export function injectTaskFilters(): TaskFilterControl {
   const { values } = inject(TaskFiltersStore);
-  const router = inject(Router);
+  const address = inject(AddressParams);
   const route = inject(ActivatedRoute);
   const shown = inject(CachedPageShownService);
   const host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -73,18 +74,10 @@ export function injectTaskFilters(): TaskFilterControl {
     const { search, assignee, priority } = values();
     writing++;
     try {
-      await router.navigate([], {
-        relativeTo: route,
-        queryParams: {
-          [PARAMS.search]: search || null,
-          [PARAMS.assignee]: assignee || null,
-          [PARAMS.priority]: priority || null,
-        },
-        queryParamsHandling: 'merge',
-        // Back leaves the page; it does not step through the filters that were tried.
-        replaceUrl: true,
-        // Keeps what the previous page passed on, such as the new task to highlight.
-        state: window.history.state ?? undefined,
+      await address.write(route, {
+        [PARAMS.search]: search || null,
+        [PARAMS.assignee]: assignee || null,
+        [PARAMS.priority]: priority || null,
       });
     } finally {
       writing--;

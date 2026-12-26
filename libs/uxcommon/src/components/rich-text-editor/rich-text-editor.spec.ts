@@ -633,7 +633,7 @@ describe('RichTextEditor toolbar controls', () => {
 });
 
 describe('RichTextEditor focus', () => {
-  it('keeps focus in the editor when a toolbar button is pressed, but lets a color menu button take it', async () => {
+  it('keeps focus in the editor when a toolbar button is pressed, also one that opens or belongs to a color menu', async () => {
     TestBed.resetTestingModule();
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
@@ -648,7 +648,8 @@ describe('RichTextEditor focus', () => {
     };
 
     expect(mousedown(host.querySelector('button[aria-label="Insert link"]'))).toBe(true);
-    expect(mousedown(host.querySelector('button[aria-label="Text color"]'))).toBe(false);
+    expect(mousedown(host.querySelector('button[aria-label="Text color"]'))).toBe(true);
+    expect(mousedown(host.querySelector('button[aria-label="Text color #e60000"]'))).toBe(true);
     expect(mousedown(host.querySelector('select[aria-label="Font"]'))).toBe(false);
   });
 });

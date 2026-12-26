@@ -10,6 +10,7 @@ import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
 import { TagOptionsService } from './services/tag-options.service';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 /** A page that declares its filter columns offers only those, in every menu and from saved state. */
 describe('DataGrid with declared filter columns', () => {
@@ -54,7 +55,7 @@ describe('DataGrid with declared filter columns', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: { refreshCount: signal(0), getAll, abort: vi.fn() } },
         { provide: DATA_GRID_CONFIG, useValue: DEFAULT_DATA_GRID_CONFIG },
         { provide: TagOptionsService, useValue: { getTagNames: vi.fn().mockResolvedValue([]) } },
@@ -75,7 +76,7 @@ describe('DataGrid with declared filter columns', () => {
     const withFilter = triggers.filter((trigger) => {
       trigger.click();
       fixture.detectChanges();
-      const labels = Array.from(host().querySelectorAll('thead li.dropdown-right > label'));
+      const labels = Array.from(host().querySelectorAll('thead [data-column-menu] summary'));
       return labels.some((label) => (label.textContent ?? '').includes('Filter'));
     });
     expect(withFilter).toHaveLength(3);

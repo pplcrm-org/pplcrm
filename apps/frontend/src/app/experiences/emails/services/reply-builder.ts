@@ -1,5 +1,9 @@
 import DOMPurify from 'dompurify';
 import { escapeHtml } from '@common';
+import type { DateFormatService } from '../../../shared/services/date-format.service';
+
+/** The part of `DateFormatService` a quoted message needs. */
+type QuoteDates = Pick<DateFormatService, 'formatDateTime'>;
 
 /** Finds the email addresses in a header value such as `"Ada" <ada@example.org>, bob@example.org`. */
 const ADDRESS_PATTERN = /[^\s<>,;"']+@[^\s<>,;"']+/g;
@@ -100,9 +104,10 @@ export function sanitizeQuotedHtml(html: string): string {
   });
 }
 
-function formatDate(date: Date | null): string {
+/** "Jan 5, 2027, 1:00 PM EST": the zone is named because the reader can be anywhere. */
+function formatDate(date: Date | null, dates: QuoteDates): string {
   if (!date || Number.isNaN(date.getTime())) return 'an unknown date';
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return dates.formatDateTime(date, 'compact');
 }
 
 function senderLabel(original: Pick<OriginalMessage, 'fromEmail' | 'fromName'>): string {
@@ -111,17 +116,17 @@ function senderLabel(original: Pick<OriginalMessage, 'fromEmail' | 'fromName'>):
 }
 
 /** The editor content for a reply: an empty line to write on, then the original, quoted. */
-export function buildReplyBody(original: OriginalMessage): string {
-  const intro = `On ${formatDate(original.date)}, ${senderLabel(original)} wrote:`;
+export function buildReplyBody(original: OriginalMessage, dates: QuoteDates): string {
+  const intro = `On ${formatDate(original.date, dates)}, ${senderLabel(original)} wrote:`;
   return `<p></p><p>${escapeHtml(intro)}</p><blockquote>${sanitizeQuotedHtml(original.html)}</blockquote>`;
 }
 
 /** The editor content for a forward: an empty line to write on, then the original with its headers. */
-export function buildForwardBody(original: OriginalMessage): string {
+export function buildForwardBody(original: OriginalMessage, dates: QuoteDates): string {
   const lines = [
     '---------- Forwarded message ----------',
     `From: ${senderLabel(original)}`,
-    `Date: ${formatDate(original.date)}`,
+    `Date: ${formatDate(original.date, dates)}`,
     `Subject: ${original.subject ?? ''}`,
     `To: ${original.toList.join(', ')}`,
     ...(original.ccList.length ? [`Cc: ${original.ccList.join(', ')}`] : []),

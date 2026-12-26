@@ -34,7 +34,7 @@ export function summarizeManifest(manifest: DemoSeedManifest): DemoSummaryItem[]
     ['tasks', manifest.tasks.length],
     ['sample lists', manifest.lists.length],
     ['teams', manifest.teams.length],
-    ['volunteer events', manifest.volunteer_events.length],
+    ['volunteer shifts', manifest.volunteer_events.length],
     ['newsletters and their reports', manifest.newsletters.length],
     ['inbox emails', manifest.emails.length],
     ['canvassing turfs', manifest.turfs.length],

@@ -195,6 +195,11 @@ export class BulkActionsController {
   }
 
   public async confirmExport(): Promise<void> {
+    if (this.grid.config.exportOnServer) {
+      if (this.grid.totalCountAll() === 0) this.alertSvc.showInfo('No rows to export.');
+      else await this.reportQueued(() => this.queueFullExport());
+      return;
+    }
     await this.actionsSvc.doExportCsv({
       dialogs: this.dialogs,
       alertSvc: this.alertSvc,
@@ -225,7 +230,7 @@ export class BulkActionsController {
 
     const selected = new Set(ids);
     const onScreen = this.grid.rows().filter((row) => selected.has(this.grid.toId(row)));
-    if (onScreen.length === selected.size) {
+    if (onScreen.length === selected.size && !this.grid.config.exportOnServer) {
       this.actionsSvc.downloadTable({
         alertSvc: this.alertSvc,
         config: this.grid.config,
@@ -235,9 +240,13 @@ export class BulkActionsController {
       return;
     }
 
+    await this.reportQueued(() => this.queueExport({ includeArchived: this.grid.archiveMode() }, ids));
+  }
+
+  private async reportQueued(queue: () => Promise<void>): Promise<void> {
     const end = this.grid._loading.begin();
     try {
-      await this.queueExport({ includeArchived: this.grid.archiveMode() }, ids);
+      await queue();
       this.alertSvc.showSuccess('Export queued. Download the file from Exports when it’s ready.');
     } catch {
       this.alertSvc.showError(this.grid.config.messages.exportFailed);

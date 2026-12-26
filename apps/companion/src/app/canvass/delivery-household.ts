@@ -119,9 +119,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
             <!-- The honest failure path. A reason is required: "couldn't deliver" with no
                  why tells the office nothing about whether a retry is worth sending. -->
             <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3">
-              <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
-                Couldn't deliver?
-              </p>
+              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Couldn't deliver?</p>
               <div class="flex flex-wrap gap-2">
                 @for (preset of reasonPresets; track preset) {
                   <button

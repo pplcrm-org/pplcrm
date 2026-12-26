@@ -6,6 +6,7 @@ import { PcIconNameType } from '@icons/icons.index';
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
 import { FormActions } from '../form-actions/form-actions';
+import { Menu, MenuTrigger } from '../../directives/menu.directive';
 import { CAN_WRITE } from '../../write-access';
 
 /** Below Tailwind `sm` (640px) the header stacks and has no room for inline action buttons. */
@@ -13,7 +14,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
 
 @Component({
   selector: 'pc-detail-header',
-  imports: [Icon, FormActions, NgTemplateOutlet],
+  imports: [Icon, FormActions, Menu, MenuTrigger, NgTemplateOutlet],
   // Block, so the vertical spacing a page puts between its sections also applies to this one.
   host: { class: 'block' },
   template: `
@@ -139,12 +140,12 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
             }
             @if (isMobile() || canDelete()) {
               <!-- Self-hides when the menu would be empty (a page with no actions at all). -->
-              <div class="dropdown dropdown-end [&:not(:has(.dropdown-content_li,.dropdown-content_.btn))]:hidden">
+              <div class="[&:not(:has([popover]_li,[popover]_.btn))]:hidden">
                 @if (isMobile()) {
                   <!-- Labeled trigger on phones: a bare ⋮ does not read as a menu. -->
                   <button
                     type="button"
-                    tabindex="0"
+                    [pcMenuTrigger]="menu"
                     class="btn btn-outline btn-primary btn-sm gap-1"
                     aria-label="More actions"
                   >
@@ -152,13 +153,19 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                     Actions
                   </button>
                 } @else {
-                  <button type="button" tabindex="0" class="btn btn-circle btn-ghost btn-sm" aria-label="More actions">
+                  <button
+                    type="button"
+                    [pcMenuTrigger]="menu"
+                    class="btn btn-circle btn-ghost btn-sm"
+                    aria-label="More actions"
+                  >
                     <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
                   </button>
                 }
                 <div
-                  tabindex="0"
-                  class="dropdown-content pc-dropdown-sheet z-30 border border-base-200 bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
+                  pcMenu
+                  #menu="pcMenu"
+                  class="dropdown dropdown-end pc-dropdown-sheet sm:mt-1 border border-base-200 bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
                 >
                   @if (isMobile()) {
                     <!-- The inline action cluster, restacked as full-width rows. The div[…] rules

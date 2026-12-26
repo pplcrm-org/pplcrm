@@ -43,12 +43,12 @@
 
           <pc-detail-row icon="file-calendar" iconClass="text-primary">
             <span i18n>Starts:</span>
-            <span pc-row-action class="font-bold">{{ startdate() ? (startdate() | date: 'MMM d, y') : '—' }}</span>
+            <span pc-row-action class="font-bold">{{ startdate() ? (startdate() | pcDay: 'compact') : '—' }}</span>
           </pc-detail-row>
 
           <pc-detail-row icon="file-calendar" iconClass="text-primary">
             <span i18n>{{ isOffice() ? 'Ends:' : 'Election day:' }}</span>
-            <span pc-row-action class="font-bold">{{ enddate() ? (enddate() | date: 'MMM d, y') : '—' }}</span>
+            <span pc-row-action class="font-bold">{{ enddate() ? (enddate() | pcDay: 'compact') : '—' }}</span>
           </pc-detail-row>
 
           @if (notes()) {
@@ -83,7 +83,7 @@
       @if (!isArchived() && carrySources().length) {
       <div class="pc-panel p-4">
         <h3 class="pc-eyebrow mb-1" i18n>Start from a previous campaign</h3>
-        <p class="mb-3 text-[11px] leading-snug text-base-content/55" i18n>
+        <p class="mb-3 text-xs leading-snug text-base-content/55" i18n>
           Copy support levels as a starting assumption. Voting status never carries over. Email consent copies only
           behind an explicit confirmation. That judgment is yours.
         </p>
@@ -154,33 +154,33 @@
 
         <dl class="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50" i18n>Level of government</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50" i18n>Level of government</dt>
             <dd class="text-xs text-base-content/80">{{ spec().label }}</dd>
           </div>
 
           @if (officePlace()) {
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50" i18n>Where</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50" i18n>Where</dt>
             <dd class="text-xs text-base-content/80">{{ officePlace() }}</dd>
           </div>
           } @if (chamberLabel()) {
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50" i18n>Chamber</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50" i18n>Chamber</dt>
             <dd class="text-xs text-base-content/80">{{ chamberLabel() }}</dd>
           </div>
           } @if (!isAtLarge() && seatName()) {
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50">{{ seatWord() }}</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50">{{ seatWord() }}</dt>
             <dd class="text-xs text-base-content/80">{{ seatName() }}</dd>
           </div>
           } @if (seatPosition()) {
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50" i18n>Seat</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50" i18n>Seat</dt>
             <dd class="text-xs text-base-content/80">{{ seatPosition() }}</dd>
           </div>
           } @if (officeTitle()) {
           <div class="flex flex-col">
-            <dt class="text-[11px] uppercase tracking-wide text-base-content/50" i18n>Office holder is called</dt>
+            <dt class="text-2xs uppercase tracking-wide text-base-content/50" i18n>Office holder is called</dt>
             <dd class="text-xs text-base-content/80">{{ officeTitle() }}</dd>
           </div>
           }
@@ -209,7 +209,7 @@
         @if (receiptHint(); as hint) {
         <div class="mt-4 flex items-start gap-2.5 border-t border-base-200 pt-3">
           <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0 text-base-content/40"></pc-icon>
-          <p class="text-[11px] leading-relaxed text-base-content/65">
+          <p class="text-xs leading-relaxed text-base-content/65">
             @if (hint.kind === 'suggested') {
             <span class="font-medium text-base-content/80"
               >{{ suggestedRegimeLabel() }} <ng-container i18n>is the usual fit.</ng-container></span

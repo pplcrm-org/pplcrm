@@ -169,16 +169,14 @@
                 <a [routerLink]="['/tasks', task.id]" class="hover:underline text-primary"> {{ task.name }} </a>
               </td>
               <td>
-                <span class="badge badge-sm font-semibold" [class]="getPriorityClass(task.priority)">
-                  {{ (task.priority || 'medium') | sentenceLabel }}
-                </span>
+                <pc-task-priority-badge [priority]="task.priority" size="sm" />
               </td>
               <td>
                 <span class="badge badge-sm font-semibold" [class]="getStatusClass(task.status)">
                   {{ (task.status || 'todo') | sentenceLabel }}
                 </span>
               </td>
-              <td>{{ task.due_at ? (task.due_at | date:'mediumDate':'UTC') : '—' }}</td>
+              <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
               <td>
                 <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-ghost text-primary"> View details </a>
               </td>

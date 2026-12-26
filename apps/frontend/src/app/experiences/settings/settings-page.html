@@ -125,7 +125,7 @@
     <!-- Main Content Area. Hidden below md while the URL is the index (/workspace): there the
          section list above is the screen. At md and up it always shows, so /workspace still
          opens on Organization exactly as the old redirect did. -->
-    <main class="w-full max-w-4xl flex-1 md:block" [class.hidden]="isIndex()">
+    <div class="w-full max-w-4xl flex-1 md:block" [class.hidden]="isIndex()">
       @for (section of visibleSections; track trackSection($index, section)) { @if (isSelected(section.config.id)) {
       <section class="space-y-5 pc-panel p-5">
         <header class="border-b border-base-200 pb-3">
@@ -420,7 +420,7 @@
                 </p>
                 @if (isFingerprintRecomputeCooldown() && fingerprintRecomputeNextAvailable()) {
                 <p class="text-xs text-warning mt-1 font-medium">
-                  Next available on {{ fingerprintRecomputeNextAvailable() | date:'mediumDate' }}
+                  Next available on {{ fingerprintRecomputeNextAvailable() | pcDate: 'compact' }}
                 </p>
                 }
               </div>
@@ -567,7 +567,7 @@
         </fieldset>
       </section>
       } }
-    </main>
+    </div>
   </div>
   } @else if (loadFailed()) {
   <div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">

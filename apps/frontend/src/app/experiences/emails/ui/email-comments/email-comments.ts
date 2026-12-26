@@ -1,4 +1,4 @@
-import { DatePipe, SlicePipe } from '@angular/common';
+import { SlicePipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { IAuthUser } from '../../../../../../../../libs/common/src';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -13,13 +13,18 @@ import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailCommentType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 @Component({
   selector: 'pc-email-comments',
-  imports: [CanWriteDirective, DatePipe, SlicePipe, TimeAgoPipe, Icon, SanitizeHtmlPipe, MentionifyPipe],
+  imports: [CanWriteDirective, PcDateTimePipe, SlicePipe, TimeAgoPipe, Icon, SanitizeHtmlPipe, MentionifyPipe],
   templateUrl: 'email-comments.html',
 })
 export class EmailComments {
+  private readonly dates = inject(DateFormatService);
+  /** For `timeAgo`, which writes a date once a week has passed. */
+  protected readonly writeDate = (date: Date): string => this.dates.format(date, 'compact');
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
   private readonly store = inject(EmailsStore);

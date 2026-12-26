@@ -1,15 +1,18 @@
-import { DatePipe, UpperCasePipe } from '@angular/common';
+import { UpperCasePipe } from '@angular/common';
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterLink, provideRouter } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '../../../../auth/auth-service';
 import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
+import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
+import { PcDatePipe } from '../../../../shared/pipes/pc-date.pipe';
 import { EmailHeader } from './email-header';
 
 const email = (id: string, overrides: Partial<EmailType> = {}): EmailType => ({
@@ -81,7 +84,10 @@ describe('EmailHeader name edit when the open email changes', () => {
     });
     // The child components are not under test; their elements stay in the page without behaviour.
     TestBed.overrideComponent(EmailHeader, {
-      set: { imports: [DatePipe, UpperCasePipe, RouterLink], schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+      set: {
+        imports: [Menu, MenuTrigger, PcDatePipe, PcDateTimePipe, UpperCasePipe, RouterLink],
+        schemas: [CUSTOM_ELEMENTS_SCHEMA],
+      },
     });
     fixture = TestBed.createComponent(EmailHeader);
     await open(email('A'));

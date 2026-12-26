@@ -61,7 +61,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Import',
             detail:
-              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported records**, **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
+              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice.',
           },
         ],
       },
@@ -118,11 +118,15 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Look for **Export CSV** on supported grids such as People, Households and Lists. Where available, select specific rows before exporting. With filters on, the file holds only the rows that match them. Review the columns in your file. A CSV is not a complete workspace backup.',
+        text: 'Look for **Export CSV** on supported grids such as People, Households, Lists and Donations. Where available, select specific rows before exporting. With filters on, the file holds only the rows that match them. Review the columns in your file. A CSV is not a complete workspace backup.',
       },
       {
         kind: 'p',
         text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. For People and Households, the parts of a name and an address (first name, last name, street, city and so on) are written in columns of their own beside the **Name**, **Address** or **Household** column. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is: the import takes that apostrophe off, and uses the separate parts of the name and address.',
+      },
+      {
+        kind: 'p',
+        text: 'An export of [Donations](/donations) is always prepared in the background and has a fixed set of columns for bookkeeping. See **Export gifts for bookkeeping** in [Donations and pledges](/help/donations).',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {

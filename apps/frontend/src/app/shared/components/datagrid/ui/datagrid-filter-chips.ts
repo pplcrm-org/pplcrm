@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { DataGrid } from '../datagrid';
 import { Icon } from '@icons/icon';
 import { DataGridFilterDropdownComponent } from './datagrid-filter-dropdown';
@@ -12,4 +12,5 @@ import { SingleselectFilterComponent } from './singleselect-filter';
 })
 export class DataGridFilterChipsComponent {
   public readonly grid = inject(DataGrid);
+  protected readonly openOnPhone = signal(false);
 }

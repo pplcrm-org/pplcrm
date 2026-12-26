@@ -11,6 +11,7 @@ import { TEMPLATE_OPTIONS, type TemplatePreset } from '../newsletter-add.model';
 import { NewsletterComposeState } from '../newsletter-add.state';
 import { compileTemplateHtml } from '../newsletter-templates';
 import { TemplateThumbComponent } from '../template-thumb';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 /**
  * Step 1 of the newsletter wizard: the built-in starting templates and the workspace's saved
@@ -31,10 +32,10 @@ import { TemplateThumbComponent } from '../template-thumb';
   host: { class: 'contents' },
 })
 export class NewsletterAddTemplateStepComponent {
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly compose = inject(NewsletterComposeState);
   private readonly confirmDlg = inject(ConfirmDialogService);
-  private readonly dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   private readonly newslettersSvc = inject(NewslettersService);
 
   protected readonly selectedTemplate = this.compose.selectedTemplate;
@@ -92,7 +93,7 @@ export class NewsletterAddTemplateStepComponent {
   }
 
   protected savedTemplateSubtitle(template: SavedNewsletterTemplate): string {
-    return template.updated_at ? `Saved ${this.dateFormatter.format(template.updated_at)}` : 'Saved template';
+    return template.updated_at ? `Saved ${this.dates.format(template.updated_at, 'compact')}` : 'Saved template';
   }
 
   protected async deleteSavedTemplate(template: SavedNewsletterTemplate): Promise<void> {

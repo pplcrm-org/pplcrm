@@ -21,7 +21,7 @@ import { PcIconNameType } from '@icons/icons.index';
             {{ value() }}
           </div>
         }
-        <div class="stat-desc text-[10px] text-base-content/60 mt-1">
+        <div class="stat-desc text-2xs text-base-content/60 mt-1">
           @if (description()) {
             <span>{{ description() }}</span>
           }

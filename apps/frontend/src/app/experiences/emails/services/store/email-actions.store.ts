@@ -260,6 +260,32 @@ export class EmailActionsStore {
     await this.updateProperty(key, { status }, setStatus, { refreshFolder: true, refreshCounts: true });
   }
 
+  /**
+   * Closes the email a reply has just answered. Never rejects: the reply is sent, and a failure here
+   * is reported as what it is, an email that is still open.
+   */
+  public async markAnsweredDone(emailId: EmailId): Promise<void> {
+    const key = String(emailId);
+    // The reload started by the send may still show the email as open; this change comes after it.
+    await this.postSendRefresh;
+    let changed: string[];
+    try {
+      changed = await this.svc.setStatusMany([key], 'closed');
+    } catch (e) {
+      console.error('The reply was sent but the email it answers could not be closed', e);
+      this.alerts.showError('Your reply was sent, but the email is still open. Mark it done from the inbox.');
+      return;
+    }
+    const change = this.state.beginChange(key, { status: 'closed' });
+    if (change) this.state.settleChange(change, true);
+    this.cache.invalidateActivities(key);
+    this.alerts.showSuccess(
+      'Reply sent and email marked done.',
+      changed.length > 0 ? { label: 'Undo', run: () => void this.undoDone(key, 'open') } : undefined,
+    );
+    await this.refreshAfterChange({ folder: true, counts: true });
+  }
+
   /** Gives an email its status from before "Mark as done". By now the open folder may no longer list it. */
   private async undoDone(key: string, status: EmailStatus): Promise<void> {
     const change = this.state.beginChange(key, { status });
@@ -340,7 +366,7 @@ export class EmailActionsStore {
    *
    * @returns true when everything that was asked for reloaded.
    */
-  private async refreshAfterChange(what: { counts: boolean; folder: boolean }): Promise<boolean> {
+  public async refreshAfterChange(what: { counts: boolean; folder: boolean }): Promise<boolean> {
     try {
       const currentFolderId = this.folders.currentSelectedFolderId();
       if (what.folder && currentFolderId) {

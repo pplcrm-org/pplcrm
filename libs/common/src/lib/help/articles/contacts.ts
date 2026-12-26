@@ -39,11 +39,11 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'editing', text: 'Edit an existing person' },
       {
         kind: 'p',
-        text: 'Open the person’s profile and select Edit to use the full form. To change a single value in the grid, double-click the cell. It flashes green when saved. Click the undo arrow in the toolbar to reverse a grid edit.',
+        text: 'Open the person’s profile and select Edit to use the full form. To change a single value in the grid, click the cell. It flashes green when saved. Click the undo arrow in the toolbar to reverse a grid edit.',
       },
       {
         kind: 'p',
-        text: 'In the form, tags and issues offer suggestion chips drawn from values already in use. Click one to apply it instead of retyping. The address is not edited here: because addresses belong to households, the form shows it read-only with an “Edit on household” link, so everyone at that address stays in sync.',
+        text: 'In the form, tags and issues offer suggestion chips drawn from values already in use. Click one to apply it instead of retyping. Addresses belong to households, so everyone at one address stays in sync. **Assign household** lists the households you have. **New address** is for one that is not among them: pick a suggestion or type it in, then select **Use this address**. If that address already has a household, the person joins it and no second one is made. To correct an address, use the “Edit on household” link.',
       },
       {
         kind: 'p',
@@ -70,7 +70,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A row of cards across the top carries the record’s facts. The **Contact** card holds the essentials: email, phone, address (which links to the household), and preferred contact channel. Beside it, a second card collects tags, issues of interest, and the record’s notes.',
+        text: 'A row of cards across the top carries the record’s facts. The **Contact** card holds the essentials: email, phone, address (which links to the household), and preferred contact channel. Beside it, a second card collects tags, issues of interest, and the record’s notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
       },
       {
         kind: 'p',
@@ -103,7 +103,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Assign a household from the profile',
-        text: 'If the person doesn’t belong to a household yet, open the Household tab and use the option to assign one.',
+        text: 'If the person doesn’t belong to a household yet, select **Edit person**. Under **Address**, choose a household you have or enter a new address.',
       },
     ],
   },
@@ -156,7 +156,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Start from the person',
-        text: 'On a profile with no household yet, the household area offers **Assign household** directly, often the fastest route.',
+        text: 'When you add or edit a person, enter their address under **Address**. The household is made for you, or found when that address has one.',
       },
       { kind: 'h2', id: 'address-map', text: 'The address, the map, and electoral boundaries' },
       {

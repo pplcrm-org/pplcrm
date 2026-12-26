@@ -14,6 +14,8 @@ import { INTERACTION_OPTIONS, type InteractionOption } from './interaction-optio
  */
 @Component({
   selector: 'pc-log-interaction-window',
+  // Only a dialog: out of the flow, so that a page's spacing does not count it as a block.
+  host: { class: 'absolute' },
   imports: [ModalShell],
   templateUrl: './log-interaction-window.html',
 })

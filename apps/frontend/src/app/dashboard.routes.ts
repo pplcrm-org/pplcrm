@@ -242,6 +242,7 @@ export const dashboardRoutes: Routes = [
       {
         path: ':id',
         loadComponent: () => import('./experiences/shifts/ui/shift-view').then((m) => m.ShiftViewComponent),
+        canDeactivate: [unsavedChangesGuard],
       },
       {
         path: ':id/edit',

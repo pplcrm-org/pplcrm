@@ -62,8 +62,8 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return Promise.resolve(false);
   }
 
-  public getAll(options?: getAllOptionsType) {
-    return this.api.tasks.getAll.query(options, { signal: this.ac.signal }) as Promise<{
+  public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.api.tasks.getAll.query(options, { signal: this.ac.signal, ...(context && { context }) }) as Promise<{
       rows: { [x: string]: any }[];
       count: number;
     }>;
@@ -82,8 +82,8 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
   }
 
   /** The tasks about one person, open ones first and then by due date. Archived tasks are left out. */
-  public getForPerson(personId: string) {
-    return this.getAll({
+  public getForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
+    const options = {
       limit: PERSON_TASKS_LIMIT,
       columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at'],
       filterModel: { person_id: { value: personId } },
@@ -92,7 +92,8 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
         { colId: 'due_at', sort: 'asc' },
         { colId: 'created_at', sort: 'desc' },
       ],
-    });
+    } satisfies getAllOptionsType;
+    return this.getAll(options, context);
   }
 
   public async getTags(_id: string) {

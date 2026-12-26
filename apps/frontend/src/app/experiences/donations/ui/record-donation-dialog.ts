@@ -13,6 +13,7 @@ import { FormField, email, form, maxLength, min, required } from '@angular/forms
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import {
@@ -97,7 +98,9 @@ function toCountryCode(raw: string): string {
  */
 @Component({
   selector: 'pc-record-donation-dialog',
-  imports: [Icon, FormField, ModalShell],
+  // Only a dialog: out of the flow, so that a page's spacing does not count it as a block.
+  host: { class: 'absolute' },
+  imports: [Icon, FormField, ModalShell, UserAvatarComponent],
   templateUrl: './record-donation-dialog.html',
 })
 export class RecordDonationDialog {
@@ -254,7 +257,7 @@ export class RecordDonationDialog {
     void this.applyWorkspaceCountry();
     this.dlgRef().show();
     // The search field, which the dialog would start on, is not there when the donor is known.
-    if (donor) this.focusField('rd-amount');
+    this.focusField(donor ? 'rd-amount' : 'rd-donor');
   }
 
   /** Seeds the country field from the workspace's own country; see {@link workspaceCountry}. */
@@ -277,8 +280,8 @@ export class RecordDonationDialog {
     this.dlgRef().close();
   }
 
-  protected initials(p: DonorSearchResult): string {
-    return `${(p.first_name ?? '').charAt(0)}${(p.last_name ?? '').charAt(0)}`.toUpperCase() || '?';
+  protected nameOf(p: DonorSearchResult): string {
+    return `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim();
   }
 
   protected onDonorSearchChange(value: string): void {

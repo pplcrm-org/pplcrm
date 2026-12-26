@@ -47,10 +47,10 @@
 
         <!-- System Metadata -->
         <div
-          class="w-full mt-6 pt-4 border-t border-base-200 text-[10px] text-base-content/40 flex justify-between leading-normal"
+          class="w-full mt-6 pt-4 border-t border-base-200 text-2xs text-base-content/40 flex justify-between leading-normal"
         >
-          <span>Created by {{ getUserName(team().createdby_id) }} on {{ getCreatedAt() | date: 'M/d/yyyy' }}</span>
-          <span>Updated {{ getUpdatedAt() | date: 'M/d/yyyy' }} by {{ getUserName(team().updatedby_id) }}</span>
+          <span>Created by {{ getUserName(team().createdby_id) }} on {{ getCreatedAt() | pcDate: 'compact' }}</span>
+          <span>Updated {{ getUpdatedAt() | pcDate: 'compact' }} by {{ getUserName(team().updatedby_id) }}</span>
         </div>
       </pc-profile-card>
     </div>
@@ -88,14 +88,14 @@
       </div>
 
       <!-- Tabs Panel -->
-      <pc-tabs [tabs]="teamTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+      <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
             <pc-record-activities [entity]="'teams'" [entityId]="team().id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="volunteers" [activeTab]="activeTab()">
+        <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-3">
             @if (volunteers().length === 0) {
             <pc-empty-state
@@ -122,7 +122,7 @@
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="lists" [activeTab]="activeTab()">
+        <pc-tab-panel id="lists" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-3">
             @if (!listCount()) {
             <pc-empty-state
@@ -154,7 +154,7 @@
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="tasks" [activeTab]="activeTab()">
+        <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4">
             @if (teamTasks().length === 0) {
             <pc-empty-state
@@ -183,16 +183,14 @@
                       </a>
                     </td>
                     <td>
-                      <pc-status-badge [type]="getPriorityType(task.priority)">
-                        {{ (task.priority || 'medium') | sentenceLabel }}
-                      </pc-status-badge>
+                      <pc-task-priority-badge [priority]="task.priority" />
                     </td>
                     <td>
                       <pc-status-badge [type]="getStatusType(task.status)">
                         {{ (task.status || 'todo') | sentenceLabel }}
                       </pc-status-badge>
                     </td>
-                    <td>{{ task.due_at ? (task.due_at | date: 'mediumDate' : 'UTC') : '—' }}</td>
+                    <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
                   </tr>
                   }
                 </tbody>

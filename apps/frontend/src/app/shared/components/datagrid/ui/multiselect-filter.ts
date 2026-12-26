@@ -12,7 +12,7 @@ import { Component, input, model, output } from '@angular/core';
         [value]="searchQuery()"
         (input)="searchQuery.set($any($event.target).value)"
       />
-      <div class="flex gap-2 text-[11px] text-primary px-1">
+      <div class="flex gap-2 text-2xs text-primary px-1">
         <button i18n class="hover:underline cursor-pointer font-medium" (click)="selectAll.emit()">Select all</button>
         <span class="text-base-300">|</span>
         <button i18n class="hover:underline cursor-pointer font-medium" (click)="clearVisible.emit()">Clear</button>

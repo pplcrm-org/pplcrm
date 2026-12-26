@@ -224,6 +224,57 @@ describe('bulk tag attach', () => {
     ]);
   });
 
+  it('removes the tag from the selected people of this workspace who have it, and logs and announces only them', async () => {
+    const svc = new PersonsService();
+    await svc.attachTagToMany([personA, foreignPersonId], 'bulk-tag', 'tag', auth());
+    // The other workspace has a tag of the same name on its own person.
+    await svc.attachTag(foreignPersonId, 'bulk-tag', 'tag', { ...auth(), tenant_id: otherTenantId });
+    await subscribe('person_tag_removed');
+
+    const remove = () => svc.detachTagFromMany([personA, personB, foreignPersonId], 'Bulk-Tag', 'tag', auth());
+    expect(await remove()).toEqual({ removed: 1 });
+    expect(await remove()).toEqual({ removed: 0 });
+
+    const left = await db
+      .selectFrom('map_peoples_tags')
+      .select('person_id')
+      .where('tenant_id', 'in', [tenantId, otherTenantId])
+      .execute();
+    expect(left.map((m: { person_id: unknown }) => String(m.person_id))).toEqual([foreignPersonId]);
+    expect((await jobs('zapier_trigger')).map((j) => (j['data'] as { person_id: string }).person_id)).toEqual([
+      personA,
+    ]);
+    const log = await db
+      .selectFrom('user_activity')
+      .select(['quantity', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .execute();
+    const removals = log.filter(
+      (l: { metadata: Record<string, unknown> }) => l.metadata['action'] === 'bulk_detach_tag',
+    );
+    expect(removals.map((l: { quantity: unknown }) => Number(l.quantity))).toEqual([1]);
+  });
+
+  it('removes a tag from the selected households only', async () => {
+    const other = await db
+      .insertInto('households')
+      .values({ tenant_id: tenantId, campaign_id: campaignId, createdby_id: userId, updatedby_id: userId })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const controller = new HouseholdsController();
+    await controller.attachTagToMany([householdId, String(other.id)], 'bulk-hh-tag', 'tag', auth());
+
+    expect(await controller.detachTagFromMany([householdId], 'bulk-hh-tag', 'tag', auth())).toEqual({ removed: 1 });
+
+    const left = await db
+      .selectFrom('map_households_tags')
+      .select('household_id')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    expect(left.map((m: { household_id: unknown }) => String(m.household_id))).toEqual([String(other.id)]);
+  });
+
   // Sweep records2-2: the second insert broke the table's primary key and answered with a server error.
   it('adding one tag to a person who already has it succeeds, once, with nothing announced or logged again', async () => {
     const svc = new PersonsService();

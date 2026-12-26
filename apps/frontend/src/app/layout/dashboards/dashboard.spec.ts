@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
 import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
+import { TabTitleService } from '../../services/tab-title.service';
 import { TourService } from '../tour/tour.service';
 import { Dashboard } from './dashboard';
 
@@ -119,5 +120,31 @@ describe('Dashboard with its own template', () => {
     await router.navigateByUrl('/dashboard');
 
     expect(maybeAutoStart).toHaveBeenCalledOnce();
+  });
+
+  // UX-62: a page change was silent for a screen reader.
+  it('says the title of a new page once, and says nothing for the first page or a change of filter', async () => {
+    vi.useFakeTimers();
+    try {
+      const router = TestBed.inject(Router);
+      const tabTitle = TestBed.inject(TabTitleService);
+      const region: HTMLElement = fixture.nativeElement.querySelector('p[aria-live="polite"]');
+      const said: string[] = [];
+      const open = async (url: string, screen: string): Promise<void> => {
+        await router.navigateByUrl(url);
+        tabTitle.setScreen(screen);
+        await vi.advanceTimersByTimeAsync(5000);
+        fixture.detectChanges();
+        said.push(region.textContent ?? '');
+      };
+
+      await open('/dashboard', 'Dashboard');
+      await open('/people', 'People');
+      // A record page changes its title again when it saves; that is not a page change.
+      await open('/people?tag=donor', 'Something else');
+      expect(said).toEqual(['', 'People', 'People']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

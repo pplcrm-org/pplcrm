@@ -119,6 +119,13 @@ Inputs: `columns` (required — colspan for skeleton rows), `loading` (default f
 Rule of thumb: **has its own border → `<pc-table>`; lives inside a bordered card → `.pc-table`
 class.** Either way the header/density/typography come from the one contract.
 
+## Filter and sort when all rows are in the browser
+
+Use `createTableView({ rows, search, sort })` from `libs/uxcommon/src/components/table/table-view.ts`
+with `<th pcSortHeader="key" [view]="view">`, `<pc-table-filter noun="pledges" [view]="view" />` and
+`<pc-table-no-match>`, and loop over `view.rows()`. Never use it on one page of a server-paged list:
+it would hide rows without saying so. Live: Pledges, Volunteer access, Newsletters.
+
 ## Per-row ⋯ actions — always `pc-row-actions`, never a hand-rolled dropdown
 
 For the trailing row-actions menu (rename/merge/delete, assign, copy link…), use
@@ -139,7 +146,7 @@ keep destructive items last with `class="text-error"`:
 per the CSS spec forces `overflow-y: auto` too — so the shell is a scroll container and a normal
 absolutely-positioned `.dropdown-content` is **clipped** at the shell's edge (this is the exact
 bug that motivated the component; no `z-index` fixes ancestor clipping). `pc-row-actions` renders
-the menu as a native **`popover`** (top layer) anchored to its trigger via CSS anchor positioning
+the menu as a native **`popover`** (top layer, from the shared `pcMenu` directive) anchored to its trigger via CSS anchor positioning
 
 - `position-try-fallbacks: flip-block`, so it escapes every `overflow` ancestor and flips above
   the trigger near the viewport bottom. Five pages had each hand-rolled the same DaisyUI dropdown

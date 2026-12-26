@@ -89,7 +89,8 @@ The numeric scale behind SKILL.md §8. Weight is hierarchy — reach for it befo
   badges 10.5px/600 tabular-nums pills.
 - **Page titles** 22px/700 (record names on detail pages); list pages use the quiet
   `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text 12px (`text-xs`);
-  chips 10–12px/500–600; activity-log timestamps `text-[10px]`.
+  chips, counts, captions and timestamps `text-2xs` (11px, defined in
+  `themes.css`), never a sentence. Do not write one-off pixel sizes such as `text-[10px]`.
 - Tabular numerals on every count, range, and money value. Touch targets ≥44px.
 - Font is **Inter** at body weight 400, self-hosted via `@fontsource-variable/inter` (imported in
   `styles.css`, bundled at build) — never add a `fonts.googleapis.com` link to the SPA.

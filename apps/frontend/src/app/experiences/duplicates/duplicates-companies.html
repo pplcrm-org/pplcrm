@@ -59,7 +59,9 @@
                   <pc-icon name="briefcase" [size]="4" class="opacity-50"></pc-icon>
                   <span>{{ company.industry || '—' }}</span>
                 </div>
-                <div class="text-[11px] text-base-content/40">Created: {{ company.created_at | date: 'short' }}</div>
+                <div class="text-2xs text-base-content/40">
+                  Created: {{ company.created_at | pcDateTime: 'compact' }}
+                </div>
               </div>
             </div>
             <div *pcCanWrite class="flex gap-2 mt-4 pt-3 border-t border-base-300">

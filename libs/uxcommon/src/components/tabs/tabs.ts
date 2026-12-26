@@ -39,7 +39,7 @@ const UNDERLINE_ROW = 'flex flex-wrap items-center gap-1 border-b border-base-30
 // The base carries no border/text color: those come from the state classes below, because two
 // competing color utilities on one element resolve by stylesheet order, not by class order.
 const UNDERLINE_BASE =
-  '-mb-px flex items-center gap-1.5 border-b-2 bg-transparent px-3 py-2 text-[13px] tracking-[0.03em] transition-colors focus:outline-none';
+  '-mb-px flex items-center gap-1.5 border-b-2 bg-transparent px-3 py-2 text-sm tracking-[0.03em] transition-colors focus:outline-none';
 const UNDERLINE_ACTIVE = 'border-primary font-semibold text-primary';
 const UNDERLINE_INACTIVE = 'border-transparent text-base-content/70 hover:text-primary';
 const UNDERLINE_BADGE = 'text-xs tabular-nums opacity-70';
@@ -60,13 +60,14 @@ const UNDERLINE_BADGE = 'text-xs tabular-nums opacity-70';
   imports: [RouterLink, RouterLinkActive],
   host: { class: 'block' },
   template: `
-    <div role="tablist" [class]="rowClass()" [attr.aria-label]="label() || null">
+    <div [attr.role]="hasLinks() ? 'group' : 'tablist'" [class]="rowClass()" [attr.aria-label]="label() || null">
       @for (tab of tabs(); track tab.id) {
         @if (tab.route) {
+          <!-- A link that opens another page, not a tab over content on this one. -->
           <a
-            role="tab"
             [routerLink]="tab.route"
             [routerLinkActive]="activeLinkClass()"
+            ariaCurrentWhenActive="page"
             [routerLinkActiveOptions]="{ exact: tab.exact ?? false }"
             [class]="linkClass()"
             [attr.title]="tab.tooltip || null"
@@ -105,8 +106,10 @@ export class TabBar {
   public tabs = input.required<PcTabOption[]>();
   public activeTab = model<string>('');
   public variant = input<PcTabVariant>('pill');
-  /** Accessible name for the tablist (what this row switches between). */
+  /** Accessible name for the row (what this row switches between). */
   public label = input<string>('');
+
+  protected readonly hasLinks = computed(() => this.tabs().some((tab) => !!tab.route));
 
   protected readonly rowClass = computed(() => (this.variant() === 'underline' ? UNDERLINE_ROW : PILL_ROW));
 

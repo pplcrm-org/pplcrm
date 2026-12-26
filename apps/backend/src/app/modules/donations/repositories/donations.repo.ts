@@ -1,4 +1,4 @@
-import type { Insertable, RawBuilder, Selectable, Transaction } from 'kysely';
+import type { Insertable, Kysely, RawBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { DonationReceiptStatus, GridColumnFilter } from '../../../../../../../libs/common/src';
@@ -7,7 +7,7 @@ import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.re
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { workspaceCurrencySql } from '../../../lib/workspace-currency';
-import { torontoDateRange, torontoMonthStart, torontoYearRange } from '../donation-time';
+import { DONATION_TIME_ZONE, torontoDateRange, torontoMonthStart, torontoYearRange } from '../donation-time';
 
 /**
  * What document covers a gift, derived from donation_receipt_items ⋈ donation_receipts. Year-end
@@ -381,6 +381,63 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
     const withState = await this.withReceiptState(tenantId, rows);
     return { rows: withState, count };
+  }
+
+  /**
+   * The columns of a donations export, one row per gift in the ledger. The export job adds which gifts
+   * to read, by `id`. It runs outside a request, so it passes the campaign the requester is limited to.
+   *
+   * The day a gift was received is the day in Toronto, as on its receipt. The receipt is the one the
+   * ledger shows (`getReceiptStateForDonations`).
+   */
+  public exportRows(db: Kysely<Models>, tenantId: string, pinnedCampaignId: string | null): AnyQB {
+    const strongestReceipt = this.receiptDocuments(tenantId)
+      .where('dri.donation_id', '=', sql<string>`donations.id`)
+      .orderBy(RECEIPT_STATE_RANK)
+      .orderBy('dr.issued_at', 'asc')
+      .orderBy('dr.id', 'asc')
+      .limit(1);
+    const inCurrencyUnits = (cents: string): RawBuilder<string> =>
+      sql<string>`to_char(${sql.ref(cents)} / 100.0, 'FM999999990.00')`;
+
+    const gifts = db
+      .selectFrom('donations')
+      .leftJoin('persons', (join) =>
+        join.onRef('persons.id', '=', 'donations.person_id').onRef('persons.tenant_id', '=', 'donations.tenant_id'),
+      )
+      .leftJoin('campaigns', (join) =>
+        join
+          .onRef('campaigns.id', '=', 'donations.campaign_id')
+          .onRef('campaigns.tenant_id', '=', 'donations.tenant_id'),
+      )
+      .select([
+        'donations.id',
+        'donations.tenant_id',
+        sql<string>`to_char(donations.created_at AT TIME ZONE ${DONATION_TIME_ZONE}, 'YYYY-MM-DD')`.as('date_received'),
+        sql<string>`${sql.raw(DONOR_NAME_SQL)}`.as('donor_name'),
+        sql<string>`${sql.raw(DONOR_EMAIL_SQL)}`.as('email'),
+        inCurrencyUnits('donations.amount').as('amount_given'),
+        inCurrencyUnits('donations.refunded_amount').as('amount_refunded'),
+        inCurrencyUnits('donations.kept_amount').as('amount_kept'),
+        'donations.currency',
+        'donations.method',
+        'donations.status',
+        sql<string>`CASE WHEN donations.pledge_id IS NULL THEN 'one-time' ELSE 'monthly' END`.as('frequency'),
+        'campaigns.name as campaign',
+        this.receiptStatusOfGift(tenantId).as('receipt_status'),
+        strongestReceipt.select('dr.receipt_number').as('receipt_number'),
+        'donations.street',
+        'donations.apt',
+        'donations.city',
+        'donations.state',
+        'donations.zip',
+        'donations.country',
+      ])
+      .where('donations.tenant_id', '=', tenantId)
+      .where('donations.status', '=', 'succeeded')
+      .$if(pinnedCampaignId != null, (b) => b.where('donations.campaign_id', '=', String(pinnedCampaignId)));
+
+    return db.selectFrom(gifts.as('gifts')).where('gifts.tenant_id', '=', tenantId);
   }
 
   /**

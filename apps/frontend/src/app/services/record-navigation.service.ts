@@ -1,6 +1,8 @@
 import { computed, inject, Injectable, signal, Signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
+import { TAB_PARAM } from '../shared/tab-in-address';
+
 interface RecordNavContext {
   entityKey: string;
   ids: string[];
@@ -127,7 +129,10 @@ export function injectRecordNavigation(noun: string, id: Signal<string>): Record
   const goTo = (direction: 'prev' | 'next'): void => {
     const base = entityRoute();
     const target = recordNav.adjacentId(base, id(), direction);
-    if (target) void router.navigate([base, target]);
+    if (!target) return;
+    // The next record opens on the same tab.
+    const tab: unknown = route.snapshot.queryParams[TAB_PARAM];
+    void router.navigate([base, target], { queryParams: { [TAB_PARAM]: tab } });
   };
 
   return {

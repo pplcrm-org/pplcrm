@@ -744,17 +744,16 @@ describe('results recorded on the phone', () => {
       async (action) => {
         await refreshWith({ households: [alicesDoor({ delivery_status: 'pending' })] });
         const alerts = TestBed.inject(AlertService);
-        const success = vi.spyOn(alerts, 'showSuccess');
         const error = vi.spyOn(alerts, 'showError');
         const h = store.householdById('10');
         if (!h) throw new Error('expected the door');
         localStorage.setItem(TAB_KEY, 'a-newer-tab');
 
-        performQuickAction(store, alerts, h, action);
+        performQuickAction(store, h, action);
 
         expect(store.queue()).toHaveLength(0);
         expect(error).toHaveBeenCalledTimes(1);
-        expect(success).not.toHaveBeenCalled();
+        expect(alerts.getAlerts().filter((a) => a.type === 'success')).toEqual([]);
       },
     );
 

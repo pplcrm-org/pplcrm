@@ -1,4 +1,4 @@
-import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -15,12 +15,22 @@ import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
-import { dateKeyToUtcDate, dueDateKey, dueLabel, formatDueDate, localDateKey } from '../services/task-due-date';
+import {
+  type DueDateValue,
+  dateKeyToUtcDate,
+  dueDateKey,
+  dueLabel,
+  formatDueDate,
+  localDateKey,
+} from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
 import { TaskBulkBar, type TaskBulkChange } from './task-bulk-bar';
+import { TaskPriorityBadge } from './task-priority-badge';
 import { TaskFilterBar } from './task-filter-bar';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
 type DueBucket = 'overdue' | 'today' | 'upcoming' | 'none' | 'done';
@@ -76,7 +86,8 @@ function byDueDate(a: ListTask, b: ListTask): number {
   imports: [
     ReadOnlyDirective,
     CanWriteDirective,
-    SentenceLabelPipe,
+    TaskPriorityBadge,
+    UserAvatarComponent,
     Icon,
     TabBar,
     RouterLink,
@@ -86,6 +97,7 @@ function byDueDate(a: ListTask, b: ListTask): number {
   templateUrl: './tasks-list.html',
 })
 export class TasksList implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly router = inject(Router);
   private readonly svc = inject(TasksService);
   private readonly auth = inject(AuthService);
@@ -103,7 +115,10 @@ export class TasksList implements OnInit {
 
   /** Placeholder rows for the first-load skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
-  protected readonly tab = signal<ListTab>('all');
+  private readonly tabInAddress = injectTabInAddress<ListTab>(['all', 'mine', 'unassigned', 'done'], {
+    keepOnPlainAddress: true,
+  });
+  protected readonly tab = this.tabInAddress.tab;
   protected readonly tasks = signal<ListTask[]>([]);
   /** The server's total task count — when it exceeds the loaded rows, the template says so. */
   protected readonly serverTotal = signal(0);
@@ -167,11 +182,11 @@ export class TasksList implements OnInit {
 
   private readonly myId = computed(() => this.auth.getUser()?.id ?? null);
 
-  /** "12 open tasks · 2 breaching SLA · 4 assigned to you" (spec §4). */
+  /** "12 open tasks · 2 past their target · 4 assigned to you" (spec §4). */
   protected readonly countSentence = computed(() => {
     const c = this.counts();
     if (!c) return '';
-    return `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} breaching SLA · ${c.assignedToMe} assigned to you`;
+    return `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} past ${c.slaBreaches === 1 ? 'its' : 'their'} target · ${c.assignedToMe} assigned to you`;
   });
 
   /** "3 tasks match your filters", because the counts above are for the whole workspace. */
@@ -292,8 +307,7 @@ export class TasksList implements OnInit {
   }
 
   protected setTab(tab: string): void {
-    if (tab !== 'all' && tab !== 'mine' && tab !== 'unassigned' && tab !== 'done') return;
-    this.tab.set(tab);
+    this.tabInAddress.open(tab);
   }
 
   protected isFlashed(id: string): boolean {
@@ -302,11 +316,6 @@ export class TasksList implements OnInit {
 
   protected assigneeName(id: string | null): string | null {
     return id ? (this.usersById().get(id) ?? null) : null;
-  }
-
-  protected assigneeInitial(id: string | null): string {
-    const name = this.assigneeName(id);
-    return name ? name.slice(0, 1).toUpperCase() : '?';
   }
 
   protected waitingReason(t: ListTask): string | null {
@@ -325,23 +334,12 @@ export class TasksList implements OnInit {
       timeZone: this.settingsSvc.getValue<string>('organization.timezone'),
     });
     if (!pill) return null;
-    if (pill.tone === 'error') return { text: 'SLA breached', tone: 'error' };
+    if (pill.tone === 'error') return { text: 'Past target', tone: 'error' };
     if (pill.tone === 'warning') return { text: 'Due soon', tone: 'warning' };
     return null;
   }
 
-  protected readonly dueLabel = dueLabel;
-
-  protected priorityBadgeClass(p?: string | null): string {
-    const v = (p || '').toLowerCase();
-    return v === 'urgent'
-      ? 'badge-error'
-      : v === 'high'
-        ? 'badge-warning'
-        : v === 'medium'
-          ? 'badge-info'
-          : 'badge-neutral';
-  }
+  protected readonly dueLabel = (due: DueDateValue): string => dueLabel(due, this.dates);
 
   /** Check-circle toggle: complete (-> done) or reopen (-> todo) a task in place. */
   protected async toggleDone(t: ListTask): Promise<void> {
@@ -463,7 +461,7 @@ export class TasksList implements OnInit {
           : `Unassigned ${tasks}`;
       case 'due':
         return change.date
-          ? `Set the due date of ${tasks} to ${formatDueDate(change.date)}`
+          ? `Set the due date of ${tasks} to ${formatDueDate(change.date, this.dates)}`
           : `Removed the due date of ${tasks}`;
       case 'done':
         return `Marked ${tasks} as done`;

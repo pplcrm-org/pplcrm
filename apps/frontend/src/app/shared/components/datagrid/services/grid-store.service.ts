@@ -8,6 +8,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+/** Reads and puts back the filters that are saved beside the column filters. */
+export interface MoreFilters {
+  read: () => Record<string, unknown> | undefined;
+  restore: (saved: unknown) => void;
+}
+
 @Injectable()
 export class GridStoreService {
   public grid?: GridHost;
@@ -131,6 +137,7 @@ export class GridStoreService {
   private _table: Table<GridRow> | null = null;
   private _getRowId: ((row: GridRow) => string) | null = null;
   private _filterCheck: ((field: string, filter: unknown) => boolean) | null = null;
+  private _moreFilters: MoreFilters | null = null;
 
   constructor() {
     effect(() => {
@@ -170,6 +177,7 @@ export class GridStoreService {
           sizing: st.columnSizing || this.colWidths(),
           order: st.columnOrder || [],
           filters: this.filterValues() || {},
+          moreFilters: this._moreFilters?.read(),
           selectionWidth: this.selectionStickyWidth(),
           pageSize: this.pageSize(),
         };
@@ -255,6 +263,21 @@ export class GridStoreService {
     this._filterCheck = check;
   }
 
+  /** Register the tag, issue, list and rule filters, which the grid holds and this store saves. */
+  setMoreFilters(filters: MoreFilters) {
+    this._moreFilters = filters;
+  }
+
+  /** The column filters that may be restored: on a column of this grid, and passing its own check. */
+  usableFilters(filters: Record<string, unknown>): Record<string, unknown> {
+    const known = this._knownColumnIds();
+    return Object.fromEntries(
+      Object.entries(filters).filter(
+        ([id, filter]) => (known == null || known.has(id)) && (this._filterCheck?.(id, filter) ?? true),
+      ),
+    );
+  }
+
   setPersistKey(key: string) {
     this._persistKey.set(key || '');
   }
@@ -274,7 +297,8 @@ export class GridStoreService {
   loadState() {
     const key = this._persistKey();
     if (!key) return;
-    this._loadFromStorage(key);
+    const moreFilters = this._loadFromStorage(key);
+    this._moreFilters?.restore(moreFilters);
   }
 
   /**
@@ -288,14 +312,16 @@ export class GridStoreService {
     return new Set(cols.map((c) => c.id));
   }
 
-  private _loadFromStorage(key: string) {
+  /** @returns the saved filters that the grid holds itself, for `loadState` to give back to it. */
+  private _loadFromStorage(key: string): unknown {
     try {
       const raw = localStorage.getItem(key);
-      if (!raw) return;
+      if (!raw) return undefined;
       type Persisted = {
         sorting?: unknown[];
         visibility?: Record<string, boolean>;
         filters?: Record<string, unknown>;
+        moreFilters?: unknown;
         selectionWidth?: number;
         sizing?: Record<string, number>;
         pinning?: { left: string[]; right: string[] };
@@ -332,12 +358,7 @@ export class GridStoreService {
           })
         : undefined;
       const visibility = dropUnknownKeys(data.visibility);
-      const knownFilters = dropUnknownKeys(data.filters);
-      const check = this._filterCheck;
-      const filters =
-        knownFilters && check
-          ? Object.fromEntries(Object.entries(knownFilters).filter(([id, filter]) => check(id, filter)))
-          : knownFilters;
+      const filters = data.filters && this.usableFilters(data.filters);
       const order = Array.isArray(data.order) ? data.order.filter((id) => keepId(id)) : undefined;
 
       if (sorting) this.sorting.set(sorting);
@@ -370,6 +391,9 @@ export class GridStoreService {
           columnOrder: order || prev.state?.columnOrder,
         },
       }));
-    } catch {}
+      return data.moreFilters;
+    } catch {
+      return undefined;
+    }
   }
 }

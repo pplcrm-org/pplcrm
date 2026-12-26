@@ -34,8 +34,9 @@ Shared libraries:
 - `libs/uxcommon/` – generic shared UI controls and the DaisyUI theme. Import as `@uxcommon/*`.
 
 Never use relative paths across a package boundary; the aliases in `tsconfig.base.json` exist for
-this. Other docs: [Common UX Elements](docs/UX_COMMON.md), [Feature Components](docs/COMPONENTS.md),
-and the task-specific skills in `.claude/skills/`.
+this. Other docs: the
+[design principles](.claude/skills/pplcrm-design-principles/SKILL.md), how
+[Angular components](.claude/skills/pplcrm-angular-components/SKILL.md) are written, and the other task-specific skills in `.claude/skills/`.
 
 ---
 
@@ -154,8 +155,8 @@ Deployment is automated by `.github/workflows/deploy.yml`; there is nothing to r
 ## 📚 Next Steps & Resources
 
 - [Setup Guide](SETUP.md)
-- [Common UX Elements Guide](docs/UX_COMMON.md)
-- [Feature Components Catalog](docs/COMPONENTS.md)
+- [Design principles](.claude/skills/pplcrm-design-principles/SKILL.md)
+- [Angular component guide](.claude/skills/pplcrm-angular-components/SKILL.md)
 - [Testing Policy](docs/TESTING.md)
 - [Nx Docs](https://nx.dev)
 - [tRPC](https://trpc.io)

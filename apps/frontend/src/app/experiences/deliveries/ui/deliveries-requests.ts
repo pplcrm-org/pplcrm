@@ -1,5 +1,4 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,6 +29,8 @@ import { DELIVERY_PURPOSE_LABELS } from '../../../../../../../libs/common/src';
 import { DeliveriesRequestsService, type DeliveryRequestRow } from '../services/deliveries-requests-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 type Tab = 'open' | 'new' | 'approved' | 'delivered' | 'declined';
 
@@ -62,9 +63,9 @@ const STATUS_TONE: Record<string, PcStatusType> = {
     GeocodeRetry,
     StatusBadge,
     Icon,
-    DatePipe,
     TabBar,
     Table,
+    PcDatePipe,
   ],
   templateUrl: './deliveries-requests.html',
 })
@@ -83,7 +84,11 @@ export class DeliveriesRequests implements OnInit {
   protected readonly serverTotal = signal(0);
   protected readonly counts = signal<Record<string, number>>({});
   protected readonly readyCount = signal(0);
-  protected readonly activeTab = signal<Tab>('open');
+  /** Its own name in the address: this page is itself a tab of the Canvassing page. */
+  private readonly tabInAddress = injectTabInAddress<Tab>(['open', 'new', 'approved', 'delivered', 'declined'], {
+    param: 'requests',
+  });
+  protected readonly activeTab = this.tabInAddress.tab;
   protected readonly selected = signal<Set<string>>(new Set());
   protected readonly loaded = signal(false);
   /** The active tab has no rows to show because loading it failed. */
@@ -125,7 +130,7 @@ export class DeliveriesRequests implements OnInit {
   protected async setTab(tab: string): Promise<void> {
     const match = this.tabs.find((t) => t.key === tab);
     if (!match || this.activeTab() === match.key) return;
-    this.activeTab.set(match.key);
+    this.tabInAddress.open(match.key);
     this.selected.set(new Set());
     // The rows on screen belong to the previous tab; selecting one here would act on it.
     this.rows.set([]);

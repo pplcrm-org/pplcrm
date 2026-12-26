@@ -19,21 +19,16 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import type { ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 
-import { QueryBuilderField, QueryBuilderComponent } from '@frontend/shared/components/query-builder/query-builder';
+import { QueryBuilderComponent } from '@frontend/shared/components/query-builder/query-builder';
 import {
   QueryBuilderNode,
   QueryBuilderGroupNode,
   cloneQueryBuilderNode,
   hasUnfinishedRule,
 } from '../../../../../../../libs/common/src';
-import {
-  ANY_ELECTORAL_AREA_FIELD,
-  ELECTORAL_AREA_FIELD,
-  NUMERIC_RULE_FIELDS,
-  RULE_FIELD_CHOICES,
-  ruleFieldLabel,
-  ruleNegativeOpLabel,
-} from '@experiences/lists/services/list-rule-fields';
+import { NUMERIC_RULE_FIELDS } from '@experiences/lists/services/list-rule-fields';
+import { listRuleFields } from '@experiences/lists/services/list-rule-builder-fields';
+import { smartListDraft } from '@experiences/lists/services/smart-list-from-filters';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
@@ -42,101 +37,6 @@ import { changedValues } from '../../../shared/changed-values';
 
 /** For the calls whose failure this page shows itself. */
 const QUIET = { skipErrorHandler: true };
-
-interface RuleOperator {
-  value: string;
-  label: string;
-}
-
-// The negative labels below are the plain words. `listFields` replaces them, field by field, with
-// `ruleNegativeOpLabel` where the plain words would mislead about people with no value.
-const TAG_OPERATORS: RuleOperator[] = [
-  { value: 'eq', label: 'is' },
-  { value: 'neq', label: 'is not' },
-  { value: 'contains', label: 'contains' },
-  { value: 'notContains', label: 'does not contain' },
-  { value: 'equals', label: 'equals' },
-  { value: 'notEquals', label: 'does not equal' },
-  { value: 'startsWith', label: 'starts with' },
-  { value: 'endsWith', label: 'ends with' },
-  { value: 'isEmpty', label: 'is empty' },
-  { value: 'isNotEmpty', label: 'is not empty' },
-];
-
-const TEXT_OPERATORS: RuleOperator[] = [
-  { value: 'contains', label: 'contains' },
-  { value: 'notContains', label: 'does not contain' },
-  { value: 'equals', label: 'equals' },
-  { value: 'notEquals', label: 'does not equal' },
-  { value: 'startsWith', label: 'starts with' },
-  { value: 'endsWith', label: 'ends with' },
-  { value: 'isEmpty', label: 'is empty' },
-  { value: 'isNotEmpty', label: 'is not empty' },
-];
-
-/**
- * Status fields hold one value from a fixed set, so they get a picker instead
- * of a free-text box — and "is set / is not set" reads better than "is empty"
- * for a status that is simply absent (§15: NULL = not a volunteer / never asked).
- */
-const CHOICE_OPERATORS: RuleOperator[] = [
-  { value: 'eq', label: 'is' },
-  { value: 'neq', label: 'is not' },
-  { value: 'isNotEmpty', label: 'is set' },
-  { value: 'isEmpty', label: 'is not set' },
-];
-
-const BOOLEAN_OPERATORS: RuleOperator[] = [
-  { value: 'eq', label: 'is' },
-  { value: 'neq', label: 'is not' },
-];
-
-/**
- * Computed numbers (the days-ago recencies and the dollars-this-year total). The server
- * compares these as numbers (`numeric: true` in the repo mapping), so only numeric operators
- * are offered; "is set / is not set" reads has-happened / never, because NULL on these fields
- * means the thing never happened. "Last donation (days ago) is at most 90" = donated within
- * the last 90 days.
- */
-const NUMERIC_OPERATORS: RuleOperator[] = [
-  { value: 'lte', label: 'is at most' },
-  { value: 'gte', label: 'is at least' },
-  { value: 'lt', label: 'is less than' },
-  { value: 'gt', label: 'is more than' },
-  { value: 'equals', label: 'equals' },
-  { value: 'isNotEmpty', label: 'is set' },
-  { value: 'isEmpty', label: 'is not set' },
-];
-
-/**
- * The household's area on the active campaign's own map. One value per household, so it can be
- * compared exactly: "Ward equals Ward 4" is a question this field can answer honestly.
- * "is not set" rather than "is empty", because an absent area means the address has not been
- * placed on a map yet.
- */
-const ELECTORAL_AREA_OPERATORS: RuleOperator[] = [
-  { value: 'equals', label: 'equals' },
-  { value: 'notEquals', label: 'does not equal' },
-  { value: 'contains', label: 'contains' },
-  { value: 'notContains', label: 'does not contain' },
-  { value: 'startsWith', label: 'starts with' },
-  { value: 'isNotEmpty', label: 'is set' },
-  { value: 'isEmpty', label: 'is not set' },
-];
-
-/**
- * Every boundary the household falls in at any level, joined into one string by the backend.
- *
- * `equals` is deliberately absent. The value is a concatenation, so a household sitting in a riding
- * AND a ward AND a precinct would never equal any one of those names, and offering the operator
- * would produce a list that silently matches nobody.
- */
-const ANY_ELECTORAL_AREA_OPERATORS: RuleOperator[] = [
-  { value: 'contains', label: 'contains' },
-  { value: 'notContains', label: 'does not contain' },
-  { value: 'isNotEmpty', label: 'is set' },
-  { value: 'isEmpty', label: 'is not set' },
-];
 
 /** How long the rules must stay unchanged before the matching people are counted. */
 const COUNT_TYPING_PAUSE_MS = 400;
@@ -410,6 +310,7 @@ export class ListForm implements OnInit {
     this.id.set(id);
     // The edit form has no rule picker, so it does not wait for the campaigns.
     if (id) return this.loadList();
+    this.startFromFilters();
     // The electoral rule field of a new list is labelled with the campaign's own word. A failure costs
     // that word only, and the app-wide message reports it.
     try {
@@ -417,6 +318,15 @@ export class ListForm implements OnInit {
     } catch (err) {
       console.error('Failed to load the campaigns for the rule labels', err);
     }
+  }
+
+  /** "Save as smart list" on People or Households passes the filters on as rules, so only a name is left. */
+  private startFromFilters(): void {
+    const draft = smartListDraft(window.history.state);
+    if (!draft) return;
+    this.payload.update((p) => ({ ...p, object: draft.object, is_dynamic: true }));
+    this.rulesRoot.set(draft.rules);
+    this.step.set(3);
   }
 
   /** The name and description of the stored list as loaded or last saved. A save sends the differences. */
@@ -521,95 +431,7 @@ export class ListForm implements OnInit {
     rules: [],
   });
 
-  /**
-   * The fields a rule can be written against, per list type. Names are the keys
-   * the backend's `columnMapping` resolves; labels and choices come from
-   * list-rule-fields so the picker and the saved definition read alike.
-   *
-   * Ordered by what people reach for: who they are (tags/issues), then their
-   * standing with the campaign (volunteer, subscriber, staff, support, voting,
-   * DNC), then contact details and address.
-   */
-  protected readonly listFields = computed<QueryBuilderField[]>(() => {
-    const isPeople = this.listType() === 'people';
-    const seat = this.seatLabel();
-
-    const field = (name: string, inputType: QueryBuilderField['inputType'], operators: RuleOperator[]) => ({
-      name,
-      label: ruleFieldLabel(name, seat),
-      operators: operators.map((op) => ({ ...op, label: ruleNegativeOpLabel(name, op.value) ?? op.label })),
-      inputType,
-      ...(RULE_FIELD_CHOICES[name] ? { choices: RULE_FIELD_CHOICES[name] } : {}),
-    });
-
-    const text = (name: string) => field(name, 'text', TEXT_OPERATORS);
-    const tag = (name: string) => field(name, 'autocomplete', TAG_OPERATORS);
-    const choice = (name: string) => field(name, 'select', CHOICE_OPERATORS);
-    const numeric = (name: string) => field(name, 'number', NUMERIC_OPERATORS);
-    // Both electoral fields, always together. Offering only one would hide the question the other
-    // answers, and the explanation under the builder names them as a pair.
-    const electoral = () => [
-      field(ELECTORAL_AREA_FIELD, 'text', ELECTORAL_AREA_OPERATORS),
-      field(ANY_ELECTORAL_AREA_FIELD, 'text', ANY_ELECTORAL_AREA_OPERATORS),
-    ];
-
-    if (isPeople) {
-      return [
-        tag('tags'),
-        tag('issues'),
-        choice('volunteer_status'),
-        choice('subscription_status'),
-        choice('staff_status'),
-        choice('support_level'),
-        choice('voting_status'),
-        // A boolean is either set or not — "is not set" would be a lie.
-        field('do_not_contact', 'select', BOOLEAN_OPERATORS),
-        // Recorded at the door (§13). `senior` is genuinely tri-state — NULL means nobody
-        // has asked — so it keeps the full operator set, where `deceased` is a date whose
-        // only useful question is whether it is there at all.
-        choice('senior'),
-        field('deceased', 'select', BOOLEAN_OPERATORS),
-        // Activity history (2026-08-20) — computed per person on the server. Gifts, knocks and
-        // event registrations are facts of the active campaign; opens and shifts are
-        // workspace-wide. See engagement-stats.ts for the exact definitions.
-        numeric('last_donation_days'),
-        numeric('donation_total_year'),
-        field('has_active_pledge', 'select', BOOLEAN_OPERATORS),
-        numeric('last_knock_days'),
-        numeric('last_newsletter_open_days'),
-        numeric('last_event_days'),
-        numeric('last_shift_days'),
-        text('first_name'),
-        text('last_name'),
-        text('email'),
-        text('mobile'),
-        text('company_name'),
-        ...electoral(),
-        text('city'),
-        text('state'),
-        text('street1'),
-        text('street_num'),
-        text('zip'),
-        text('country'),
-        text('notes'),
-      ];
-    }
-    return [
-      tag('tags'),
-      tag('issues'),
-      // Households have doors: knock recency is the one activity-history field here.
-      numeric('last_knock_days'),
-      ...electoral(),
-      text('city'),
-      text('state'),
-      text('street1'),
-      text('street2'),
-      text('street_num'),
-      text('zip'),
-      text('country'),
-      text('home_phone'),
-    ];
-  });
+  protected readonly listFields = computed(() => listRuleFields(this.listType(), this.seatLabel()));
 
   protected externalRowFilter = (row: any) => {
     const tags: string[] = Array.isArray(row?.tags) ? row.tags.filter(Boolean) : [];

@@ -2,7 +2,14 @@ import type { PcIconNameType } from '@icons/icons.index';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
-import { ORG_MODE_IS_ELECTORAL, effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
+import {
+  ORG_MODE_IS_ELECTORAL,
+  effectivePlanKey,
+  isPrivilegedRole,
+  planAllowsFeature,
+  type GatedFeature,
+  type ModuleId,
+} from '@common';
 
 import { AuthService } from '../auth/auth-service';
 import { SidebarItems, flattenSidebarItems, sidebarLabel } from '../layout/sidebar/sidebar-items';
@@ -22,6 +29,35 @@ export interface CommandAction {
   keywords?: string;
   run: () => void;
 }
+
+interface CreateCommand {
+  label: string;
+  url: string;
+  keywords?: string;
+  /** Offered only when the plan includes this. */
+  feature?: GatedFeature;
+  /** Offered only while this module is turned on. */
+  module?: ModuleId;
+}
+
+const CREATE_COMMANDS: readonly CreateCommand[] = [
+  { label: 'New person', url: '/people/add', keywords: 'contact supporter' },
+  { label: 'New household', url: '/households/add', keywords: 'address' },
+  { label: 'New company', url: '/companies/add', keywords: 'employer business' },
+  { label: 'New task', url: '/tasks/add', keywords: 'to do' },
+  {
+    label: 'Record donation',
+    url: '/donations?record=1',
+    keywords: 'new gift',
+    feature: 'donations',
+    module: 'donations',
+  },
+  { label: 'New newsletter', url: '/newsletters/add', keywords: 'campaign send email' },
+  { label: 'New list', url: '/lists/add', keywords: 'segment', feature: 'lists' },
+  { label: 'New event', url: '/events/add', feature: 'volunteers' },
+  { label: 'New shift', url: '/shifts/add', keywords: 'volunteer', feature: 'volunteers' },
+  { label: 'New form', url: '/forms/add', keywords: 'signup petition survey', feature: 'forms' },
+];
 
 /**
  * Central registry + open-state for the command palette (⌘⇧K, and ⌘K on pages
@@ -121,20 +157,22 @@ export class CommandPaletteService {
     return actions;
   });
 
-  /** Not offered to a Viewer, who may not create anything. */
-  private readonly createActions = computed<CommandAction[]>(() =>
-    this.canWrite()
-      ? [
-          {
-            id: 'create-newsletter',
-            label: 'Create newsletter',
-            icon: 'plus',
-            keywords: 'new campaign send',
-            run: () => this.go('/newsletters/add'),
-          },
-        ]
-      : [],
-  );
+  /** "New …" for everything this user may create here. A Viewer may not create anything. */
+  private readonly createActions = computed<CommandAction[]>(() => {
+    if (!this.canWrite()) return [];
+    const user = this.auth.getUserSignal()();
+    const plan = effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at);
+    return CREATE_COMMANDS.filter(
+      ({ feature, module }) =>
+        (!feature || planAllowsFeature(plan, feature)) && (!module || this.orgMode.isEnabled(module)),
+    ).map(({ label, url, keywords }) => ({
+      id: `create-${url}`,
+      label,
+      icon: 'plus',
+      keywords: `create add ${keywords ?? ''}`,
+      run: () => this.go(url),
+    }));
+  });
 
   /** Actions that DO something rather than go somewhere. */
   private readonly core: CommandAction[] = [

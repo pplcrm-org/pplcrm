@@ -9,6 +9,8 @@ import { UserService } from '../../../services/user.service';
 import { TasksService } from '../../tasks/services/tasks-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const mockTeamData = {
   id: 'team-1',
@@ -64,6 +66,7 @@ describe('TeamViewComponent', () => {
     };
 
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         pathFromRoot: [],
         paramMap: {
@@ -82,6 +85,7 @@ describe('TeamViewComponent', () => {
 
     mockRouter = {
       navigate: vi.fn(),
+      currentNavigation: () => null,
       url: '/teams/team-1',
     };
 
@@ -171,7 +175,7 @@ describe('TeamViewComponent', () => {
   it('counts linked lists from other campaigns and says they cannot be opened', async () => {
     await fixture.whenStable();
     component['team'].set({ ...mockTeamData, lists: [], other_campaign_list_count: 2 } as any);
-    component['activeTab'].set('lists');
+    component['tabs'].open('lists');
     fixture.detectChanges();
 
     expect(component['teamTabs']().find((t) => t.id === 'lists')?.badge).toBe(2);
@@ -260,14 +264,6 @@ describe('TeamViewComponent', () => {
 
     expect(component['getCreatedAt']()).toBeNull();
     expect(component['getUpdatedAt']()).toBeNull();
-  });
-
-  it('should map task priority to a status-badge type', () => {
-    expect(component['getPriorityType']('urgent')).toBe('error');
-    expect(component['getPriorityType']('high')).toBe('warning');
-    expect(component['getPriorityType']('medium')).toBe('info');
-    expect(component['getPriorityType']('low')).toBe('ghost');
-    expect(component['getPriorityType'](null)).toBe('ghost');
   });
 
   it('should map task status to a status-badge type', () => {
@@ -373,6 +369,21 @@ describe('TeamViewComponent', () => {
       await loadNext(Promise.resolve({ ...component['team'](), id: 'team-2' }));
       expect(component['team']()?.id).toBe('team-2');
       expect(component['teamTasks']()).toEqual([]);
+    });
+  });
+
+  it("writes its dates in the workspace's date format, a due date as the day it stands for", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'appearance.date_format': 'dd/MM/yyyy' });
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      // Midnight UTC is the evening before in the workspace's zone.
+      expect(page.textContent).toContain('on 31/12/2025');
+    });
+    component['tabs'].open('tasks');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('01/02/2026');
     });
   });
 });

@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -5,11 +6,18 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { dashboardRoutes } from '../dashboard.routes';
+import { replaceAddress } from '../routing/replace-address';
 import { injectTabInAddress } from './tab-in-address';
 
 @Component({ template: '{{ tabs.tab() }}' })
 class Page {
   public readonly tabs = injectTabInAddress(['imports', 'exports']);
+}
+
+@Component({ template: '{{ tabs.tab() }}/{{ inner.tab() }}' })
+class KeptPage {
+  public readonly tabs = injectTabInAddress(['all', 'mine'], { keepOnPlainAddress: true });
+  public readonly inner = injectTabInAddress(['open', 'done'], { param: 'inner' });
 }
 
 /** The app's own redirect from the address in export emails and notifications. */
@@ -25,7 +33,14 @@ describe('injectTabInAddress', () => {
   beforeEach(async () => {
     if (!EXPORTS_REDIRECT) throw new Error('no /exports route');
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'imports', component: Page }, EXPORTS_REDIRECT])],
+      providers: [
+        provideRouter([
+          { path: 'imports', component: Page },
+          { path: 'kept', component: KeptPage },
+          { path: 'record/:id', component: Page },
+          EXPORTS_REDIRECT,
+        ]),
+      ],
     });
     harness = await RouterTestingHarness.create();
     router = TestBed.inject(Router);
@@ -66,5 +81,51 @@ describe('injectTabInAddress', () => {
     page.tabs.open('other');
     expect(await shown()).toBe('imports');
     expect(router.url).toBe('/imports?tab=nothing');
+  });
+
+  it('changes the tab at once, and keeps both of two changes made at the same time', async () => {
+    const page = await harness.navigateByUrl('/kept', KeptPage);
+    page.tabs.open('mine');
+    page.inner.open('done');
+    expect([page.tabs.tab(), page.inner.tab()]).toEqual(['mine', 'done']);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/kept?tab=mine&inner=done');
+  });
+
+  // The sidebar links to the plain address of a page that is still in memory.
+  it('keeps the tab of a kept page on its plain address, and adds it there', async () => {
+    const page = await harness.navigateByUrl('/kept?tab=mine', KeptPage);
+    await harness.navigateByUrl('/kept');
+    await harness.fixture.whenStable();
+    expect(page.tabs.tab()).toBe('mine');
+    expect(router.url).toBe('/kept?tab=mine');
+
+    page.tabs.open('all');
+    await harness.fixture.whenStable();
+    expect(page.tabs.tab()).toBe('all');
+    expect(router.url).toBe('/kept');
+  });
+
+  // A record page is opened by its id and then shows the record's name in the address.
+  it('keeps the name of a record in the address, and the tab when the name is put there', async () => {
+    const location = TestBed.inject(Location);
+    const page = await harness.navigateByUrl('/record/12?tab=exports', Page);
+    replaceAddress(location, '/record/ann-lee');
+    expect(location.path()).toBe('/record/ann-lee?tab=exports');
+
+    page.tabs.open('imports');
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/record/ann-lee');
+    page.tabs.open('exports');
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/record/ann-lee?tab=exports');
+  });
+
+  it('does not stop the user from leaving when a tab is opened on the way out', async () => {
+    const page = await harness.navigateByUrl('/imports', Page);
+    const leaving = router.navigateByUrl('/kept');
+    page.tabs.open('exports');
+    await leaving;
+    expect(router.url).toBe('/kept');
   });
 });

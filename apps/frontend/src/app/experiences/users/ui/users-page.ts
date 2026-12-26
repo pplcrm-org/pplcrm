@@ -28,6 +28,7 @@ import {
 } from '../user-status';
 import { InviteUserDialog, type SeatUsage } from './invite-user-dialog';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 export interface UserRow {
   id: string;
@@ -69,6 +70,7 @@ export interface UserRow {
   templateUrl: './users-page.html',
 })
 export class UsersPageComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly users = inject(UserAdminService);
   private readonly auth = inject(AuthService);
   private readonly alerts = inject(AlertService);
@@ -244,7 +246,7 @@ export class UsersPageComponent implements OnInit {
   }
 
   protected lastActiveText(row: UserRow): string {
-    return userLastActiveLabel(row);
+    return userLastActiveLabel(row, this.dates);
   }
 
   /** Admins/owners aren't scoped by an assignment; everyone else shows their campaign. */

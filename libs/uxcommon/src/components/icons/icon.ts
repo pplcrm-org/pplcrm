@@ -6,6 +6,11 @@ import { PcIconNameType, loadIconSvg } from './icons.index';
 @Component({
   selector: 'pc-icon',
   imports: [BypassHtmlSanitizerPipe],
+  host: {
+    '[attr.role]': "label() ? 'img' : null",
+    '[attr.aria-label]': 'label() || null',
+    '[attr.aria-hidden]': "label() ? null : 'true'",
+  },
   template: `
     <div [class]="class()" (mouseenter)="hovering.set(true)" (mouseleave)="hovering.set(false)">
       @if (!hover() || !hovering()) {
@@ -25,6 +30,9 @@ export class Icon {
   public hover = input<PcIconNameType | null>();
   public hoverSvgHtml = this._hoverSvgHtml.asReadonly();
   public hovering = signal(false);
+
+  /** What the icon means, for screen readers. Set it only when no text beside the icon says the same. */
+  public label = input<string | null | undefined>();
 
   public name = input.required<PcIconNameType>();
 

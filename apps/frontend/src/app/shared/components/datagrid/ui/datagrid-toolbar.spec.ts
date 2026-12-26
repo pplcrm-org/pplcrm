@@ -28,6 +28,7 @@ function makeGrid(over: Record<string, unknown> = {}) {
     resetAllWidthsPublic: vi.fn(),
     toggleColPublic: vi.fn(),
     // state
+    config: { exportOnServer: false },
     entityNoun: 'person',
     entityNounPlural: 'people',
     canAdd: () => true,

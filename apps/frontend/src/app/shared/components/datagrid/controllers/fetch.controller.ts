@@ -3,6 +3,7 @@ import type { DataGrid } from '../datagrid';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
 import { DataGridDataService } from '../services/data.service';
 import { GridStoreService } from '../services/grid-store.service';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.models';
 import type { getAllOptionsType } from '../../../../../../../../libs/common/src';
@@ -131,11 +132,14 @@ export class FetchController {
       }
       this.grid.totalCountAll.set(data.count ?? this.store.rows().length);
       this.store.pageIndex.set(index);
-    } catch {
+    } catch (err) {
       // A stale failure must not toast over the newer request that superseded it.
       if (requestId === this.loadSeq) {
         this._loadFailed.set(true);
-        this.alertSvc.showError(this.grid.config.messages.loadFailed);
+        // An empty table says so itself and offers "Try again". Older rows that stay need a message.
+        if (this.store.rows().length > 0) {
+          this.alertSvc.showError(getUserErrorMessage(err, this.grid.config.messages.loadFailed));
+        }
       }
     } finally {
       request.pending = notShown;

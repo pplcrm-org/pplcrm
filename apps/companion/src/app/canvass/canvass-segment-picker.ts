@@ -33,7 +33,7 @@ import { GeoPosition } from './geo-position';
     <div class="flex flex-col gap-4 rounded-lg border border-base-300 bg-base-100 p-4">
       <header class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">Show doors on</p>
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Show doors on</p>
           <h2 class="text-base font-semibold">{{ orderTitle() }}</h2>
         </div>
         <button type="button" class="btn btn-ghost btn-sm btn-circle" aria-label="Close" (click)="closed.emit()">

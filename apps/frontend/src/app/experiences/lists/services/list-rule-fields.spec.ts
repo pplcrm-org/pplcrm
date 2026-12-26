@@ -12,6 +12,7 @@ import { ListsService } from './lists-service';
 import { ListsRefreshService } from './lists-refresh.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 import { describeListDefinition } from './list-definition';
 import {
   ANY_ELECTORAL_AREA_FIELD,
@@ -121,12 +122,14 @@ describe('the saved definition sentence', () => {
  *   - apps/backend/src/app/modules/households/repositories/households.repo.ts
  *
  * If this test fails, one of two things happened:
- *   1. A field was added to `listFields` in list-form.ts without a backend mapping — add the
+ *   1. A field was added to `listRuleFields` in list-rule-builder-fields.ts without a backend mapping — add the
  *      mapping first (see the pplcrm-lists skill checklist), then add the key here.
  *   2. A key was renamed on either side — rename it on BOTH sides plus here.
  * Never fix a failure by only editing these arrays: they must mirror the backend file.
  */
 const PERSONS_COLUMN_MAPPING_KEYS = [
+  'name',
+  'address',
   'first_name',
   'last_name',
   'email',
@@ -166,6 +169,7 @@ const PERSONS_COLUMN_MAPPING_KEYS = [
 ];
 
 const HOUSEHOLDS_COLUMN_MAPPING_KEYS = [
+  'household',
   'city',
   'state',
   'street1',
@@ -207,7 +211,10 @@ describe('rule-builder field parity with the backend columnMapping', () => {
           provide: CampaignContextService,
           useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), seatLabel: () => 'Ward' },
         },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, data: {} } } },
+        {
+          provide: ActivatedRoute,
+          useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => null }, data: {} } },
+        },
       ],
     }).compileComponents();
   });
@@ -278,12 +285,14 @@ describe('rule-builder field parity with the backend columnMapping', () => {
       senior: choice,
       deceased: yesNo,
       has_active_pledge: yesNo,
+      name: text,
       first_name: text,
       last_name: text,
       email: text,
       mobile: text,
       company_name: text,
       ...electoral,
+      address: text,
       city: text,
       state: text,
       street1: text,
@@ -296,6 +305,7 @@ describe('rule-builder field parity with the backend columnMapping', () => {
       tags: tag,
       issues: tag,
       ...electoral,
+      household: text,
       city: text,
       state: text,
       street1: text,

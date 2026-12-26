@@ -138,6 +138,8 @@ describe('a filtered background export', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     for (const table of [
+      'donations',
+      'donation_pledges',
       'household_districts',
       'boundary_sets',
       'persons',
@@ -476,6 +478,7 @@ describe('a filtered background export', () => {
       priority: 'low',
       role: 'owner',
       persons_count: '999',
+      donation_scope: 'one-time',
     };
     /** The operator of a column that has no default one. */
     const OPERATOR: Record<string, string> = { persons_count: 'equals' };
@@ -514,6 +517,22 @@ describe('a filtered background export', () => {
       await db
         .insertInto('web_forms')
         .values({ name: 'Join', slug: `f-${tenantId}`, campaign_id: officeId, ...audit })
+        .execute();
+      const pledge = await db
+        .insertInto('donation_pledges')
+        .values({ monthly_amount: 500, campaign_id: officeId, ...audit })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('donations')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: officeId,
+          pledge_id: pledge.id,
+          amount: 500,
+          currency: 'CAD',
+          status: 'succeeded',
+        })
         .execute();
       await addTasks([{ name: 'Call', priority: 'high' }]);
       await addNewsletters([{ name: 'Spring', campaign_id: officeId, status: 'draft' }]);

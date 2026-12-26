@@ -22,6 +22,7 @@ import {
   type TimingMode,
 } from '../newsletter-add.model';
 import { NewsletterComposeState } from '../newsletter-add.state';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 /**
  * Step 4 of the newsletter wizard: the summary of what is about to be sent, the send-now or
@@ -45,8 +46,8 @@ import { NewsletterComposeState } from '../newsletter-add.state';
   host: { class: 'contents' },
 })
 export class NewsletterAddReviewStepComponent {
+  private readonly dates = inject(DateFormatService);
   private readonly compose = inject(NewsletterComposeState);
-  private readonly dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
   /** The wizard's one form. This step binds the send time and writes the timing mode and date. */
   public readonly form = input.required<FieldTree<RegularNewsletterPayload>>();
@@ -88,7 +89,7 @@ export class NewsletterAddReviewStepComponent {
   });
   protected readonly quotaResetLabel = computed(() => {
     const resetsAt = this.sendQuota()?.resetsAt;
-    return resetsAt ? this.dateFormatter.format(new Date(resetsAt)) : '';
+    return this.dates.format(resetsAt, 'compact');
   });
 
   protected selectedTemplateName(): string | null {

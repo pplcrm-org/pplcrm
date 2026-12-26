@@ -23,6 +23,14 @@
   background-color: var(--color-base-100);
 }
 
+/* A pinned cell has its own background, so the row's hover colour is painted on it as well. */
+:host tbody tr:hover > td.sticky {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-base-300) 40%, transparent),
+    color-mix(in oklab, var(--color-base-300) 40%, transparent)
+  );
+}
+
 :host table :where(th, td) {
   box-sizing: border-box;
   vertical-align: middle;

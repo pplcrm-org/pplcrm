@@ -47,6 +47,25 @@ export class ReorderController {
     const to = order.indexOf(String(tgt));
     if (from < 0 || to < 0) return;
     order.splice(to, 0, ...order.splice(from, 1));
+    this.applyOrder(order, tsTable);
+  }
+
+  /** Puts a column on the other side of its visible neighbour, passing any hidden columns between them. */
+  move(colId: string, step: -1 | 1, tsTable: Table<GridRow> | undefined) {
+    if (!tsTable) return;
+    const visible = tsTable.getVisibleLeafColumns().map((c) => c.id);
+    const at = visible.indexOf(colId);
+    const neighbour = at < 0 ? undefined : visible[at + step];
+    if (!neighbour) return;
+    const order = tsTable
+      .getAllLeafColumns()
+      .map((c) => c.id)
+      .filter((id) => id !== colId);
+    order.splice(order.indexOf(neighbour) + (step === 1 ? 1 : 0), 0, colId);
+    this.applyOrder(order, tsTable);
+  }
+
+  private applyOrder(order: string[], tsTable: Table<GridRow> | undefined) {
     tsTable?.setOptions?.((prev) => ({ ...prev, state: { ...prev.state, columnOrder: order } }));
     this.requestPersist();
   }

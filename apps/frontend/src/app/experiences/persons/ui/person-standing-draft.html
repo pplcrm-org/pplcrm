@@ -2,7 +2,7 @@
   <h3 class="mb-1 block pc-eyebrow" i18n>Campaign standing</h3>
 
   @if (activeCampaign(); as campaign) {
-  <p class="mb-3 text-[11px] text-base-content/50">
+  <p class="mb-3 text-xs text-base-content/50">
     <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70">{{ campaign.name }}</span>
     @if (readonlyContext()) {
     <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
@@ -11,7 +11,7 @@
 
   <div class="grid gap-3 sm:grid-cols-2">
     <label class="flex flex-col gap-1">
-      <span class="text-[11px] font-medium text-base-content/60" i18n>Support level</span>
+      <span class="text-2xs font-medium text-base-content/60" i18n>Support level</span>
       <select
         class="select select-bordered select-sm w-full"
         [value]="supportLevel()"
@@ -26,7 +26,7 @@
     </label>
 
     <label class="flex flex-col gap-1">
-      <span class="text-[11px] font-medium text-base-content/60" i18n>Voting status</span>
+      <span class="text-2xs font-medium text-base-content/60" i18n>Voting status</span>
       <select
         class="select select-bordered select-sm w-full"
         [value]="votingStatus()"
@@ -55,11 +55,11 @@
       />
       <span class="leading-snug">
         <span class="font-medium text-base-content/80" i18n>Subscribe to campaign emails</span>
-        <span class="block text-[11px] text-base-content/50" i18n>Records express consent for this campaign.</span>
+        <span class="block text-2xs text-base-content/50" i18n>Records express consent for this campaign.</span>
       </span>
     </label>
     } @else {
-    <p class="text-[11px] text-base-content/60" i18n>Add an email address to enable subscription.</p>
+    <p class="text-xs text-base-content/60" i18n>Add an email address to enable subscription.</p>
     }
   </div>
 
@@ -75,7 +75,7 @@
       />
       <span class="leading-snug">
         <span class="font-medium text-base-content/80" i18n>Do not contact</span>
-        <span class="block text-[11px] text-base-content/50" i18n>
+        <span class="block text-2xs text-base-content/50" i18n>
           Suppresses all outreach. Every channel, every campaign.
         </span>
       </span>
@@ -88,7 +88,7 @@
     <span class="mb-2 block pc-eyebrow" i18n>Volunteer &amp; staff</span>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="flex flex-col gap-1">
-        <span class="text-[11px] font-medium text-base-content/60" i18n>Volunteer status</span>
+        <span class="text-2xs font-medium text-base-content/60" i18n>Volunteer status</span>
         <select
           class="select select-bordered select-sm w-full"
           [value]="volunteerStatus()"
@@ -102,7 +102,7 @@
       </label>
 
       <label class="flex flex-col gap-1">
-        <span class="text-[11px] font-medium text-base-content/60" i18n>Staff status</span>
+        <span class="text-2xs font-medium text-base-content/60" i18n>Staff status</span>
         <select
           class="select select-bordered select-sm w-full"
           [value]="staffStatus()"

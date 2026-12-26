@@ -12,6 +12,7 @@ describe('DonationsService', () => {
 
   beforeEach(() => {
     mockApi = {
+      exports: { queue: { mutate: vi.fn().mockResolvedValue({ id: '1' }) } },
       donations: {
         getAll: { query: vi.fn() },
         getLedgerSummary: { query: vi.fn() },
@@ -45,6 +46,23 @@ describe('DonationsService', () => {
     (service as any).changed = { notify };
     (service as any).campaignContext = campaignContext;
     service.listScope = 'all';
+  });
+
+  it('exports the gifts of its tab with the filters of the page, and leaves the columns to the server', async () => {
+    service.listScope = 'one-time';
+    const filterModel = { method: { op: 'equals', value: 'cash' } };
+    await service.queueExport({
+      entity: 'donations',
+      options: { searchStr: 'jane', filterModel },
+      columns: ['amount'],
+      selectedIds: ['5'],
+    });
+    expect(mockApi.exports.queue.mutate).toHaveBeenCalledWith({
+      entity: 'donations',
+      options: { searchStr: 'jane', filterModel: { ...filterModel, donation_scope: { value: 'one-time' } } },
+      columns: undefined,
+      selectedIds: ['5'],
+    });
   });
 
   it('should stamp its fixed scope onto every grid page request', async () => {

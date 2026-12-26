@@ -4,7 +4,7 @@
       <div>
         <h3 class="font-bold text-lg text-base-content flex items-center gap-2">
           <pc-icon name="clock" class="text-primary" [size]="5"></pc-icon>
-          Past the SLA target
+          Past their target
         </h3>
       </div>
 
@@ -61,7 +61,7 @@
             <th class="font-bold text-base-content/70">Subject</th>
             <th class="font-bold text-base-content/70">Assignee</th>
             <th class="text-center font-bold text-base-content/70">Elapsed working time</th>
-            <th class="text-center font-bold text-base-content/70">SLA target</th>
+            <th class="text-center font-bold text-base-content/70">Target</th>
             <th class="text-right font-bold text-base-content/70 pr-4">Action</th>
           </tr>
         </thead>
@@ -79,15 +79,15 @@
             </td>
             <td class="align-middle">
               @if (email.assignee_name) {
-              <span class="badge badge-neutral badge-sm font-medium text-[10px]">{{ email.assignee_name }}</span>
+              <span class="badge badge-neutral badge-sm font-medium text-2xs">{{ email.assignee_name }}</span>
               } @else {
-              <span class="badge badge-warning badge-sm text-[10px] font-semibold">Unassigned</span>
+              <span class="badge badge-warning badge-sm text-2xs font-semibold">Unassigned</span>
               }
             </td>
-            <td class="text-center font-mono font-bold text-error text-[11px] align-middle">
+            <td class="text-center font-mono font-bold text-error text-2xs align-middle">
               {{ email.working_time_hours }}h
             </td>
-            <td class="text-center text-base-content/50 font-mono text-[10px] align-middle">{{ emailSlaHours() }}h</td>
+            <td class="text-center text-base-content/50 font-mono text-2xs align-middle">{{ emailSlaHours() }}h</td>
             <td class="text-right pr-4 align-middle">
               <a
                 [routerLink]="['/inbox']"
@@ -144,7 +144,7 @@
             <th class="font-bold text-base-content/70">Task name</th>
             <th class="font-bold text-base-content/70">Assignee</th>
             <th class="text-center font-bold text-base-content/70">Elapsed working time</th>
-            <th class="text-center font-bold text-base-content/70">SLA target</th>
+            <th class="text-center font-bold text-base-content/70">Target</th>
             <th class="text-right font-bold text-base-content/70 pr-4">Action</th>
           </tr>
         </thead>
@@ -159,15 +159,15 @@
             </td>
             <td class="align-middle">
               @if (task.assignee_name) {
-              <span class="badge badge-neutral badge-sm font-medium text-[10px]">{{ task.assignee_name }}</span>
+              <span class="badge badge-neutral badge-sm font-medium text-2xs">{{ task.assignee_name }}</span>
               } @else {
-              <span class="badge badge-warning badge-sm text-[10px] font-semibold">Unassigned</span>
+              <span class="badge badge-warning badge-sm text-2xs font-semibold">Unassigned</span>
               }
             </td>
-            <td class="text-center font-mono font-bold text-error text-[11px] align-middle">
+            <td class="text-center font-mono font-bold text-error text-2xs align-middle">
               {{ task.working_time_hours }}h
             </td>
-            <td class="text-center text-base-content/50 font-mono text-[10px] align-middle">{{ taskSlaHours() }}h</td>
+            <td class="text-center text-base-content/50 font-mono text-2xs align-middle">{{ taskSlaHours() }}h</td>
             <td class="text-right pr-4 align-middle">
               <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-outline btn-primary"> Go to task </a>
             </td>

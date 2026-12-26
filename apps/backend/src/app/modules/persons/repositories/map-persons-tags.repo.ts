@@ -39,6 +39,21 @@ export class MapPersonsTagRepo extends BaseRepository<'map_peoples_tags'> {
     return Number(res?.numDeletedRows ?? 0) > 0;
   }
 
+  /** Take one tag from these people. Returns the ids of those who had it. */
+  public async deleteTagFromPersons(
+    input: { tenant_id: string; person_ids: string[]; tag_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<string[]> {
+    if (!input.person_ids.length) return [];
+    const removed = await this.getDelete(trx)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', 'in', input.person_ids)
+      .where('tag_id', '=', input.tag_id)
+      .returning('person_id')
+      .execute();
+    return removed.map((row) => String(row.person_id));
+  }
+
   public async deleteByPersonIds(input: { tenant_id: string; person_ids: string[] }, trx?: Transaction<Models>) {
     if (!input.person_ids.length) return 0;
     const res = await this.getDelete(trx)

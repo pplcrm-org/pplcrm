@@ -17,6 +17,7 @@ import { DonationsService } from '../../../services/api/donations-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { AuthService } from '../../../auth/auth-service';
 import { RecordDonationDialog } from '../../donations/ui/record-donation-dialog';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 /** Dollar amounts whose naive `* 100` is not a whole number, with the cents they must become. */
 const FLOAT_TRAP_AMOUNTS: ReadonlyArray<readonly [string, number]> = [
@@ -75,7 +76,10 @@ describe('PersonView donation amount to cents', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: vi.fn().mockReturnValue('p1') }, queryParams: {} } },
+          useValue: {
+            ...NO_ADDRESS_PARAMS,
+            snapshot: { paramMap: { get: vi.fn().mockReturnValue('p1') }, queryParams: {} },
+          },
         },
         {
           provide: ActivityService,
@@ -178,7 +182,7 @@ describe('PersonView donation amount to cents', () => {
     beforeEach(async () => {
       donationsSvc.getResidencyContext = vi.fn().mockResolvedValue({ country: 'CA' });
       donationsSvc.recordDonation = vi.fn().mockResolvedValue({ id: 'd1' });
-      (fixture.componentInstance as any).activeTab.set('donations');
+      (fixture.componentInstance as any).tabs.open('donations');
       fixture.detectChanges();
       await fixture.whenStable();
       for (const dialog of page().querySelectorAll('dialog')) {

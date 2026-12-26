@@ -45,3 +45,11 @@ export function resumeSendingDialog(name: string, peopleLeft: number): BaseDialo
     cancelText: 'Cancel',
   };
 }
+
+/** How often a page reads a newsletter again while it is being sent. */
+export const SENDING_RELOAD_MS = 7000;
+
+/** True from the moment the send is queued until it is finished or paused. */
+export function isBeingSent(status: string | undefined): boolean {
+  return status === 'queuing' || status === 'sending';
+}

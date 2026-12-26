@@ -14,6 +14,7 @@ import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
@@ -39,6 +40,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { PersonalSettingsDialogService } from '../../services/personal-settings-dialog.service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
+import { DateFormatService } from '../../shared/services/date-format.service';
 
 const NOTIFICATION_POLL_MS = 60_000;
 
@@ -54,7 +56,17 @@ type NotificationItem = {
 
 @Component({
   selector: 'pc-navbar',
-  imports: [Icon, Swap, AnimateIfDirective, RouterLink, FavouriteToggle, Breadcrumbs, PersonalSettingsDialog],
+  imports: [
+    Icon,
+    Menu,
+    MenuTrigger,
+    Swap,
+    AnimateIfDirective,
+    RouterLink,
+    FavouriteToggle,
+    Breadcrumbs,
+    PersonalSettingsDialog,
+  ],
   templateUrl: './navbar.html',
   host: {
     '(window:keydown)': 'handleKeyDown($event)',
@@ -62,6 +74,7 @@ type NotificationItem = {
   },
 })
 export class Navbar implements OnDestroy {
+  private readonly dates = inject(DateFormatService);
   protected readonly emailActions = inject(EmailActionsStore);
   protected readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly alerts = inject(AlertService);
@@ -137,6 +150,10 @@ export class Navbar implements OnDestroy {
 
   public readonly notifications = signal<NotificationItem[]>([]);
   public readonly unreadCount = signal<number>(0);
+  /** The bell's name says what its dot shows. */
+  protected readonly bellLabel = computed(() =>
+    this.unreadCount() > 0 ? `Notifications, ${this.unreadCount()} unread` : 'Notifications',
+  );
   public readonly isLoadingMore = signal<boolean>(false);
   public readonly hasMore = signal<boolean>(true);
   /** Loading the first page again starts the list over, so rows of a "load more" under way are dropped. */
@@ -150,11 +167,6 @@ export class Navbar implements OnDestroy {
   /** Personal Settings popup (§5a) — opened from the avatar menu and the command palette. */
   private readonly personalSettings = inject(PersonalSettingsDialogService);
   protected readonly settingsOpen = this.personalSettings.isOpen;
-
-  /** Popover-mode dropdown plumbing for the avatar menu (same idiom as pc-row-actions).
-   *  The navbar is a singleton, so static ids are safe. */
-  protected readonly profileMenuId = 'pc-navbar-profile-menu';
-  protected readonly profileMenuAnchor = '--pc-navbar-profile-menu';
 
   protected openSettings(): void {
     this.settingsOpen.set(true);
@@ -280,14 +292,9 @@ export class Navbar implements OnDestroy {
    * Reload the first page each time the panel is opened. The 60-second poll only reloads when the
    * unread count changes, so a new notification that arrives in the same minute one is read
    * elsewhere leaves the count unchanged, and the list would miss it until a page reload.
-   *
-   * `focusin` also fires when focus moves between items inside the open panel; those are skipped
-   * (focus came from inside), or every click would throw away the pages loaded by scrolling.
    */
-  protected onNotificationOpen(event?: FocusEvent) {
-    const panel = event?.currentTarget;
-    const from = event?.relatedTarget;
-    if (panel instanceof Node && from instanceof Node && panel.contains(from)) return;
+  protected onNotificationsToggle(event: ToggleEvent): void {
+    if (event.newState !== 'open') return;
     // The user opened the panel, so a failure here IS worth reporting — unlike the boot and
     // poll callers, which pass no flag and stay silent.
     void this.fetchInitial(true);
@@ -345,7 +352,6 @@ export class Navbar implements OnDestroy {
     if (notif.link) {
       void this.router.navigateByUrl(notif.link);
     }
-    this.closeDropdown();
   }
 
   protected async markAllAsRead(event: Event) {
@@ -374,7 +380,7 @@ export class Navbar implements OnDestroy {
     const diffDays = Math.floor(diffHours / 24);
     if (diffDays === 1) return 'Yesterday';
     if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return this.dates.format(date, 'short');
   }
 
   public clearSearch(): void {
@@ -440,24 +446,6 @@ export class Navbar implements OnDestroy {
 
   protected signOut(): void {
     void this.auth.signOut();
-  }
-
-  /** Blur-to-close for the focus-based notifications dropdown only; the avatar
-   *  menu is popover-mode and closes via closeSheet(). */
-  protected closeDropdown(): void {
-    const activeEl = document.activeElement as HTMLElement | null;
-    if (activeEl) {
-      activeEl.blur();
-    }
-  }
-
-  /**
-   * Dismiss a popover-mode menu once an item is chosen. `popover` light-dismisses on
-   * outside clicks and Esc, but a click *inside* the menu is not a dismissal to the
-   * platform — and every item in the avatar menu is a terminal action, so it is to us.
-   */
-  protected closeSheet(ev: Event): void {
-    if (ev.currentTarget instanceof HTMLElement) ev.currentTarget.hidePopover();
   }
 
   protected toggleFullScreen(): void {

@@ -1,6 +1,10 @@
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { canChangeAnotherUsersEmail, isEmailChangePending, isPrivilegedRole } from '../../../../../../libs/common/src';
 import type { EmailChangeTarget } from '../../../../../../libs/common/src';
+import type { DateFormatService } from '../../shared/services/date-format.service';
+
+/** The part of `DateFormatService` these texts need. */
+type UserDates = Pick<DateFormatService, 'format'>;
 
 /**
  * Lifecycle/role derivations shared by the Users list and the user detail page,
@@ -93,14 +97,14 @@ export function userRoleOptions(
   return options;
 }
 
-export function userShortDate(value: string | Date | null | undefined): string {
+export function userShortDate(value: string | Date | null | undefined, dates: UserDates): string {
   if (!value) return '';
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return dates.format(date, 'short');
 }
 
-export function userRelativeTime(value: string | Date): string {
+export function userRelativeTime(value: string | Date, dates: UserDates): string {
   const date = value instanceof Date ? value : new Date(value);
   const diff = Date.now() - date.getTime();
   if (Number.isNaN(diff)) return '—';
@@ -108,17 +112,18 @@ export function userRelativeTime(value: string | Date): string {
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)} min ago`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)}h ago`;
   if (diff < 2 * DAY) return 'Yesterday';
-  return userShortDate(date);
+  return userShortDate(date, dates);
 }
 
 /** "Last active" cell/fact: invited accounts show when the invite went out instead of a dash. */
 export function userLastActiveLabel(
   u: UserStatusSource & { created_at?: string | Date | null; last_active_at?: string | Date | null },
+  dates: UserDates,
 ): string {
   if (userIsInvited(u)) {
-    const sent = userShortDate(u.created_at);
+    const sent = userShortDate(u.created_at, dates);
     return sent ? `Invite sent ${sent}` : 'Invite sent';
   }
   if (!u.last_active_at) return '—';
-  return userRelativeTime(u.last_active_at);
+  return userRelativeTime(u.last_active_at, dates);
 }

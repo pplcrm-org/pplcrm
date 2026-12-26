@@ -272,7 +272,7 @@ export class CanvassLiveTab {
   }
 
   protected timeOf(iso: string | null): string {
-    return this.dates.format(iso, 'h:mm a');
+    return this.dates.format(iso, 'time');
   }
 
   protected distanceOf(meters: number): string {

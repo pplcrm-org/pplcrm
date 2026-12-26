@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { FormField } from '../../../../../../../libs/common/src';
@@ -79,6 +80,7 @@ describe('FormsPageComponent — field reorder', () => {
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: AuthService, useValue: { getUser: vi.fn().mockReturnValue({ tenant_slug: 'acme' }) } },
         { provide: Router, useValue: { navigate: vi.fn(), url: '/forms' } },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
       ],
     }).compileComponents();
 
@@ -91,6 +93,29 @@ describe('FormsPageComponent — field reorder', () => {
     c.forms.set([formDetail(fields)]);
     c.selectedId.set('form-1');
   }
+
+  it('lists only the donation pages when the address asks for them, and keeps doing so', async () => {
+    const signup = formDetail([]);
+    const donation = { ...formDetail([]), id: 'form-2', name: 'Spring appeal', form_type: 'donation' } as FormDetail;
+    mockFormsSvc.listForms.mockResolvedValue([signup, donation]);
+    const navigate = TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
+    fixture.componentRef.setInput('show', 'donation-pages');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    fixture.detectChanges();
+
+    expect(navigate).toHaveBeenCalledWith(['/forms', 'form-2'], {
+      replaceUrl: true,
+      queryParams: { show: 'donation-pages' },
+    });
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toContain('1 donation page');
+    expect(text).not.toContain('June signup');
+
+    fixture.componentRef.setInput('show', undefined);
+    fixture.detectChanges();
+    expect(String((fixture.nativeElement as HTMLElement).textContent)).toContain('June signup');
+  });
 
   it('moves a field and queues the reordered array to persist', async () => {
     seed([field('full_name'), field('email', { required: true }), field('mobile')]);
@@ -276,6 +301,86 @@ describe('FormsPageComponent — field reorder', () => {
       expect((TestBed.inject(AlertService) as any).showError).toHaveBeenCalledWith('Redirect URL must be a valid URL');
       expect((component as any).selected().redirect_url).toBe('not an address');
       expect((component as any).pendingPatch).toEqual({ redirect_url: 'not an address' });
+    });
+  });
+
+  // UX-58. A pause while typing an address showed an error message.
+  describe('checking a value when its field is left', () => {
+    const page = () => fixture.nativeElement as HTMLElement;
+    const alerts = () => TestBed.inject(AlertService) as any;
+
+    async function openEditor(): Promise<HTMLInputElement> {
+      mockFormsSvc.listForms.mockResolvedValue([formDetail([field('full_name'), field('email'), field('mobile')])]);
+      mockFormsSvc.updateLive.mockImplementation((_id: string, patch: object) =>
+        Promise.resolve({ ...(component as any).selected(), ...patch }),
+      );
+      fixture.componentRef.setInput('formId', 'form-1');
+      fixture.componentRef.setInput('formMode', 'edit');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const input = page().querySelector<HTMLInputElement>('#form-edit-redirect');
+      if (!input) throw new Error('The editor is not open');
+      return input;
+    }
+
+    function type(input: HTMLInputElement, value: string): void {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    const problem = () => page().querySelector('#form-edit-redirect-error')?.textContent ?? null;
+
+    it('shows nothing while typing, and the message under the field on leaving it', async () => {
+      const input = await openEditor();
+      vi.useFakeTimers();
+      try {
+        type(input, 'example');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(alerts().showError).not.toHaveBeenCalled();
+        expect(problem()).toBeNull();
+
+        input.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(problem()).toContain('Enter a full web address');
+        expect(input.getAttribute('aria-describedby')).toContain('form-edit-redirect-error');
+
+        // Another change is saved without the refused value, and without a message on top.
+        (component as any).editDescription('About');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(mockFormsSvc.updateLive).toHaveBeenCalledExactlyOnceWith('form-1', { description: 'About' });
+        expect(alerts().showError).not.toHaveBeenCalled();
+
+        type(input, 'https://example.org/thanks');
+        expect(problem()).toBeNull();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(mockFormsSvc.updateLive).toHaveBeenLastCalledWith('form-1', {
+          redirect_url: 'https://example.org/thanks',
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('accepts an empty address, and not an empty name', async () => {
+      const input = await openEditor();
+      input.dispatchEvent(new Event('blur'));
+      const name = page().querySelector<HTMLInputElement>('#form-edit-name');
+      if (!name) throw new Error('No name field');
+      type(name, '');
+      name.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(problem()).toBeNull();
+      expect(page().querySelector('#form-edit-name-error')?.textContent).toBe('Enter a name for this form.');
+    });
+
+    it('moves a field with its Move up button and saves the new order', async () => {
+      await openEditor();
+      page().querySelector<HTMLButtonElement>('button[aria-label="Move mobile up"]')?.click();
+      await (component as any).flushPatch();
+      const [, patch] = mockFormsSvc.updateLive.mock.calls[0];
+      expect(patch.fields.map((f: FormField) => f.key)).toEqual(['full_name', 'mobile', 'email']);
     });
   });
 

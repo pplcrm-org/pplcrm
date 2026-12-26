@@ -1,3 +1,4 @@
+<h1 class="sr-only">Inbox</h1>
 @if (inboxPlanLocked()) {
 <!-- Plan gate (Grassroots+): the server refuses the emails endpoints on Free, so guide
      instead of rendering a client that can only error. -->
@@ -46,6 +47,8 @@
         (replyAll)="onReplyAll($event)"
         (forward)="onForward($event)"
         (deleteDraft)="onDeleteDraft($event)"
+        (folderWanted)="onFolder($event)"
+        (newEmail)="openCompose()"
       ></pc-email-list>
     </div>
     }

@@ -111,6 +111,20 @@ hidden, and J/K do nothing. That's intended: no fake "1 of 1".
 The `noun` argument is only for aria-labels ("Previous person"); it does not have to match the
 entity key. Grep `injectRecordNavigation` for the current list of detail views using it.
 
+## The address holds the open tab; Back returns to the same place
+
+- **Tabs:** `protected readonly tabs = injectTabInAddress(['overview', 'activity']);`
+  (`apps/frontend/src/app/shared/tab-in-address.ts`), bound as `[activeTab]="tabs.tab()"
+(activeTabChange)="tabs.open($event)"`. The first tab is left out of the address. Use `{ param }` for a
+  second row of tabs, and `{ keepOnPlainAddress: true }` on a page kept in memory (`shouldReuse`).
+- **Other query parameters** are written with `AddressParams.write(route, params)`
+  (`shared/address-params.service.ts`), never with your own `router.navigate`: a second navigation
+  cancels the first one and its change is lost.
+- **Changing the path without navigating** (a record's name in the address): `replaceAddress`
+  (`routing/replace-address.ts`). It keeps the query. Previous/next record keeps only `tab`.
+- **Scroll position:** mark the element that scrolls with `data-keep-scroll`. The route-reuse strategy
+  restores it when a kept page returns. The grid does this for itself.
+
 ## Breadcrumbs
 
 **Two layers.** (1) Every route in `dashboard.routes.ts` declares `data: { breadcrumb: '…' }`
@@ -179,6 +193,12 @@ Rules baked into the current design (from the owner's UX judgment, now enforced 
 - Title is the **record name**, never a template name ("Person", "Company Profile"). Fall back to
   the entity noun only while data is loading (`company()?.name || 'Company'`).
 - Entity type goes in `eyebrow`, not the title.
+
+**The last crumb is also the browser tab title** (`services/tab-title.service.ts`: "Amira Hassan ·
+People · pplCRM"), and the shell reads the title out after a page change.
+
+**The shell owns `<main>` and the sidebar's `<nav>`** (`layout/dashboards/dashboard.html`). A page never
+adds its own `<main>`.
 
 ## Activity log placement (mandatory — CLAUDE.md §4)
 

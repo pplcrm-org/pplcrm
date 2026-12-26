@@ -81,10 +81,10 @@ export function computeEmailSla(inputs: SlaInputs, now: Date = new Date()): SlaP
 
   if (remaining <= 0) {
     const overdueBy = Math.max(1, Math.ceil(-remaining));
-    return { text: `First response overdue by ${overdueBy}h · ${targetLabel}h SLA`, tone: 'error' };
+    return { text: `First response overdue by ${overdueBy}h · target ${targetLabel}h`, tone: 'error' };
   }
 
   const dueIn = Math.max(1, Math.ceil(remaining));
   const tone: SlaTone = remaining <= target * WARNING_REMAINING_FRACTION ? 'warning' : 'neutral';
-  return { text: `First response due in ${dueIn}h · ${targetLabel}h SLA`, tone };
+  return { text: `First response due in ${dueIn}h · target ${targetLabel}h`, tone };
 }

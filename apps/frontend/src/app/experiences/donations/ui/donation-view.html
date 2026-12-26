@@ -43,17 +43,8 @@
           <pc-detail-row icon="information-circle" iconClass="text-primary">
             <span>Status:</span>
             <span pc-row-action>
-              @switch (d.status) { @case ('succeeded') { @if (partlyRefunded()) {
-              <span class="badge badge-warning badge-outline font-semibold">Partly refunded</span>
-              } @else {
-              <span class="badge badge-success badge-outline font-semibold">Succeeded</span>
-              } } @case ('refunded') {
-              <span class="badge badge-error badge-outline font-semibold">Refunded</span>
-              } @case ('disputed') {
-              <span class="badge badge-warning badge-outline font-semibold">Disputed</span>
-              } @default {
-              <span class="badge badge-ghost font-semibold capitalize">{{ d.status }}</span>
-              } }
+              @let gift = giftStatusBadge(d.status, partlyRefunded());
+              <pc-status-badge [type]="gift.type" size="sm">{{ gift.label }}</pc-status-badge>
             </span>
           </pc-detail-row>
           @if (d.campaign_name) {
@@ -139,7 +130,7 @@
           } @else if (acknowledgementToReissue(); as old) {
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
             <span class="font-semibold tabular-nums">{{ old.receipt_number }}</span>
-            <span class="badge badge-error badge-outline badge-sm font-semibold">Reissue required</span>
+            <pc-status-badge [type]="reissueRequired.type" size="sm">{{ reissueRequired.label }}</pc-status-badge>
             <button class="btn btn-ghost btn-xs ml-auto" [disabled]="acting()" (click)="reissueReceipt(old)">
               Reissue
             </button>
@@ -212,16 +203,14 @@
                   <td class="font-semibold tabular-nums">{{ r.receipt_number || '—' }}</td>
                   <td>{{ kindLabel(r.kind) }}</td>
                   <td>
-                    @if (r.status === 'issued') {
-                    <span class="badge badge-success badge-outline badge-sm font-semibold">Issued</span>
-                    } @else {
-                    <span
-                      class="badge badge-warning badge-outline badge-sm font-semibold"
-                      [title]="r.cancelled_reason || ''"
-                      >Cancelled</span
+                    @let badge = receiptBadge(r);
+                    <pc-status-badge [type]="badge.type" size="sm" [title]="badge.hint ?? ''"
+                      >{{ badge.label }}</pc-status-badge
                     >
-                    } @if (r.reissue_required) {
-                    <span class="badge badge-error badge-outline badge-sm font-semibold ml-1">Reissue required</span>
+                    @if (r.reissue_required) {
+                    <pc-status-badge class="ml-1" [type]="reissueRequired.type" size="sm"
+                      >{{ reissueRequired.label }}</pc-status-badge
+                    >
                     }
                   </td>
                   <td class="text-xs tabular-nums">{{ formatDate(r.issued_at) }}</td>

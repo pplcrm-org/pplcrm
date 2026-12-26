@@ -16,6 +16,7 @@ import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { ComposeEmailComponent } from '../email-compose/email-compose';
 import { EmailClient } from './email-client';
+import { EmailSelectionStore } from '../../services/store/email-selection.store';
 
 /**
  * Closing one email and opening the next happens before the page redraws. The composer used to be
@@ -28,6 +29,7 @@ describe('EmailClient', () => {
   let toggleBodyExpanded: ReturnType<typeof vi.fn>;
   const user = signal({ role: 'user', tenant_plan: 'movement' });
   const canWrite = signal(true);
+  const selection = { count: signal(0), toggle: vi.fn(), setStatus: vi.fn(), delete: vi.fn(), clear: vi.fn() };
 
   const composer = (): ComposeEmailComponent =>
     fixture.debugElement.query(By.directive(ComposeEmailComponent)).componentInstance as ComposeEmailComponent;
@@ -41,12 +43,15 @@ describe('EmailClient', () => {
   beforeEach(async () => {
     user.set({ role: 'user', tenant_plan: 'movement' });
     canWrite.set(true);
+    vi.clearAllMocks();
+    selection.count.set(0);
     folderId = signal<string | null>(ALL_FOLDERS.DRAFTS);
     getDraft = vi.fn((id: string) => Promise.resolve({ id, to_list: [`${id}@example.org`], subject: `Draft ${id}` }));
     toggleBodyExpanded = vi.fn();
     const yes = { confirm: vi.fn().mockResolvedValue(true) };
     TestBed.configureTestingModule({
       providers: [
+        { provide: EmailSelectionStore, useValue: selection },
         {
           provide: EmailsStore,
           useValue: {
@@ -139,6 +144,42 @@ describe('EmailClient', () => {
     expect(await pressC()).toBe(false);
     canWrite.set(true);
     expect(await pressC()).toBe(true);
+  });
+
+  describe('with emails ticked', () => {
+    const press = (key: string, target: HTMLElement = document.body): void => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    };
+
+    beforeEach(() => folderId.set(ALL_FOLDERS.INBOX));
+
+    it('x ticks the open email', () => {
+      press('x');
+      expect(selection.toggle).toHaveBeenCalledWith('e1');
+    });
+
+    it('e and # act on the ticked emails, also while a ticked checkbox has the focus', () => {
+      selection.count.set(2);
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      document.body.appendChild(box);
+      press('e', box);
+      press('#', box);
+      box.remove();
+      expect(selection.setStatus).toHaveBeenCalledWith('closed');
+      expect(selection.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing for a Viewer', () => {
+      canWrite.set(false);
+      selection.count.set(2);
+      press('x');
+      press('e');
+      press('#');
+      expect(selection.toggle).not.toHaveBeenCalled();
+      expect(selection.setStatus).not.toHaveBeenCalled();
+      expect(selection.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe('Enter shortcut', () => {

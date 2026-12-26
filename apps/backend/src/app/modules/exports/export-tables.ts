@@ -30,6 +30,7 @@ export const EXPORT_ENTITY_TABLE: Record<string, keyof Models> = {
   volunteer: 'volunteer_events',
   forms: 'web_forms',
   workflows: 'workflows',
+  donations: 'donations',
 };
 
 /**
@@ -312,6 +313,30 @@ export const EXPORT_TABLE_COLUMNS: Record<string, readonly string[]> = {
     'updatedby_id',
     'created_at',
     'updated_at',
+  ],
+  // Like `user_activity` below, these are the aliases of a query of its own (`DonationsRepo.exportRows`),
+  // because the donor, the campaign and the receipt are in other tables. Amounts are in currency units.
+  donations: [
+    'id',
+    'date_received',
+    'donor_name',
+    'email',
+    'amount_given',
+    'amount_refunded',
+    'amount_kept',
+    'currency',
+    'method',
+    'status',
+    'frequency',
+    'campaign',
+    'receipt_status',
+    'receipt_number',
+    'street',
+    'apt',
+    'city',
+    'state',
+    'zip',
+    'country',
   ],
   // Reachable by passing `table` directly rather than through an entity key — the activity feed's
   // own export does this (activity/controller.ts), and the job has a bespoke joined query for it.

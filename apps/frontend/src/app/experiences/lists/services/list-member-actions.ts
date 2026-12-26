@@ -1,10 +1,13 @@
 import { type Signal, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
-import type { GridBulkAction } from '@frontend/shared/components/datagrid/types';
+import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import type { GridBulkAction, GridFiltersInForce } from '@frontend/shared/components/datagrid/types';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ListsService } from './lists-service';
+import { smartListFromFilters, smartListState } from './smart-list-from-filters';
 
 /** What a list holds. */
 export type ListObject = 'people' | 'households';
@@ -38,6 +41,8 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
   const alerts = inject(AlertService);
   const dialogs = inject(ConfirmDialogService);
   const lists = inject(ListsService);
+  const campaigns = inject(CampaignContextService);
+  const router = inject(Router);
 
   /** The selected ids while the "Add to list" dialog is open. */
   const adding = signal<string[] | null>(null);
@@ -71,6 +76,17 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
     }
   }
 
+  function saveAsSmartList(filters: GridFiltersInForce): void {
+    const { rules, cannot } = smartListFromFilters(host.object, campaigns.seatLabel(), filters);
+    if (cannot.length) {
+      alerts.showInfo(
+        `A smart list cannot store this: ${cannot.join('; ')}. Remove ${cannot.length === 1 ? 'it' : 'them'} from the filters, then save again.`,
+      );
+      return;
+    }
+    void router.navigate(['/lists', 'add'], { state: smartListState({ object: host.object, rules }) });
+  }
+
   const bulkActions = computed<readonly GridBulkAction[]>(() => {
     if (!host.inline()) {
       return [{ id: 'add-to-list', label: 'Add to list', icon: 'queue-list', run: (ids) => adding.set(ids) }];
@@ -82,6 +98,8 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
   return {
     adding: adding.asReadonly(),
     bulkActions,
+    /** "Save as smart list" beside the filters. The page of a list has no filters of its own. */
+    saveAsSmartList: computed(() => (host.inline() ? null : saveAsSmartList)),
     /** The dialog closed. Once the records are on a list, the selection has done its job. */
     closeAdding: (added: boolean): void => {
       adding.set(null);

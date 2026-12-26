@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, signal, effect, linkedSignal, resource, untracked } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -7,12 +6,13 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
 import { connectionText } from '../../connection-text';
 import { isEventTimeField } from '../../event-time-fields';
+import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
 
 type ActivityRows = Awaited<ReturnType<ActivityService['getActivities']>>['rows'];
 
 @Component({
   selector: 'pc-record-activities',
-  imports: [DatePipe, Icon],
+  imports: [Icon, PcDateTimePipe],
   templateUrl: './record-activities.html',
   host: {
     // Make the host a flex column that takes up 100% of its parent's height
@@ -232,7 +232,7 @@ export class RecordActivities {
     else if (entLower === 'workflows') ent = 'workflow';
     else if (entLower === 'lists') ent = 'list';
     else if (entLower === 'web_forms') ent = 'web form';
-    else if (entLower === 'volunteer_events') ent = 'volunteer event';
+    else if (entLower === 'volunteer_events') ent = 'shift';
 
     switch (act.activity) {
       case 'create':
@@ -252,19 +252,7 @@ export class RecordActivities {
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {
-            const parts = String(meta['due_at']).split('-');
-            let formattedDate = String(meta['due_at']);
-            if (parts.length === 3) {
-              const year = parseInt(parts[0]!, 10);
-              const month = parseInt(parts[1]!, 10) - 1;
-              const day = parseInt(parts[2]!, 10);
-              const dateVal = new Date(year, month, day);
-              formattedDate = dateVal.toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              });
-            }
+            const formattedDate = this.dates.formatDay(String(meta['due_at']), 'compact');
             return `changed the due date to ${formattedDate} on this ${ent}`;
           }
           return `removed the due date on this ${ent}`;

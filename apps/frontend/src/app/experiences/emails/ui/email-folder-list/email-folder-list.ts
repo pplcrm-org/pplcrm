@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
 import { Icon } from '@uxcommon/components/icons/icon';
 import type { PcIconNameType } from '@uxcommon/components/icons/icons.index';
 import { Swap } from '@uxcommon/components/swap/swap';
@@ -10,15 +10,20 @@ import { EmailsStore } from '../../services/store/emailstore';
 
 const TRIAGE_COLLAPSED_KEY = 'pc-email-triage-collapsed';
 
-/** Absent/corrupt storage means first use — start collapsed. Only an explicit 'false' expands. */
+/** Pinned open until the user collapses it. */
 function readStoredCollapsed(): boolean {
-  return localStorage.getItem(TRIAGE_COLLAPSED_KEY) !== 'false';
+  return localStorage.getItem(TRIAGE_COLLAPSED_KEY) === 'true';
 }
 
 @Component({
   selector: 'pc-email-folder-list',
   imports: [CanWriteDirective, Swap, Icon, TimeAgoPipe],
-  host: { class: 'block h-full' },
+  host: {
+    // Holds the rail's place in the row. The rail itself lies on top of the email list when it
+    // widens on hover, so the list and the email being read do not move under the pointer.
+    class: 'relative block h-full w-full shrink-0 md:w-12',
+    '[class.xl:w-48]': '!foldersCollapsed()',
+  },
   templateUrl: 'email-folder-list.html',
 })
 export class EmailFolderList implements OnInit {
@@ -36,50 +41,24 @@ export class EmailFolderList implements OnInit {
   public readonly folders = this.store.allFolders;
 
   /**
-   * Triage rail starts collapsed so the list and reading pane get the width; hovering it on lg+
-   * still reveals the labels, so nothing is hidden — only quieted. The user's own toggle is
-   * remembered per browser and wins from then on.
+   * On wide screens (xl) the rail stays open, with folder names and counts, until the user collapses
+   * it; the choice is remembered per browser. On narrower ones it is a strip of icons that widens
+   * while the pointer or the keyboard focus is in it.
    */
   public readonly foldersCollapsed = signal(readStoredCollapsed());
+
+  /**
+   * True from a choice in the rail until the pointer leaves it. The widened rail covers the start of
+   * the list, where the user goes next, so it does not wait for the pointer to go away.
+   */
+  protected readonly shrunk = signal(false);
 
   public readonly realFoldersCollapsed = signal(false);
 
   public readonly newEmail = output<void>();
 
-  // Responsive Tailwind class strings — CSS handles breakpoint, signal handles manual toggle
-  protected readonly asideClass = computed(
-    () =>
-      'bg-base-100 border-r border-base-300 group flex flex-col transition-all duration-50 h-full ' +
-      'w-full md:w-12 ' +
-      (this.foldersCollapsed() ? 'lg:w-12 lg:hover:w-48' : 'lg:w-48'),
-  );
-
-  // Labels: visible on small (< md); hidden on md (collapsed); on lg+ hidden unless hovered or not collapsed
-  protected readonly labelClass = computed(
-    () => 'block md:hidden lg:group-hover:block' + (this.foldersCollapsed() ? '' : ' lg:block'),
-  );
-
-  protected readonly countClass = computed(
-    () =>
-      'text-xs tabular-nums font-normal block md:hidden lg:group-hover:block' +
-      (this.foldersCollapsed() ? '' : ' lg:block'),
-  );
-
-  protected readonly sectionHeaderClass = computed(
-    () =>
-      'px-3 py-1.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-neutral-content uppercase cursor-pointer hover:text-primary select-none flex md:hidden lg:group-hover:flex' +
-      (this.foldersCollapsed() ? '' : ' lg:flex'),
-  );
-
-  protected readonly buttonLabelClass = computed(
-    () => 'inline md:hidden lg:group-hover:inline' + (this.foldersCollapsed() ? '' : ' lg:inline'),
-  );
-
-  protected readonly separatorClass = computed(
-    () => 'h-px bg-base-300 my-2' + (this.foldersCollapsed() ? ' mx-1' : ' mx-1 lg:mx-3'),
-  );
-
   public emitNewEmail() {
+    this.shrunk.set(true);
     this.newEmail.emit();
   }
 
@@ -102,6 +81,7 @@ export class EmailFolderList implements OnInit {
   }
 
   public selectFolder(folder: EmailFolderType): void {
+    this.shrunk.set(true);
     this.folderSelected.emit(folder);
   }
 

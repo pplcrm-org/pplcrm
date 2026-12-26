@@ -457,22 +457,24 @@ describe('HouseholdForm', () => {
       await runInit();
       fixture.detectChanges();
 
-      void component['tagAdded']('new-tag');
+      void component['tagSaver'].add('tag', 'new-tag');
       expect(mockHouseholdsSvc.attachTag).toHaveBeenCalledWith('123', 'new-tag', 'tag');
 
-      void component['tagRemoved']('old-tag');
+      void component['tagSaver'].remove('tag', 'old-tag');
       expect(mockHouseholdsSvc.detachTag).toHaveBeenCalledWith('123', 'old-tag', 'tag');
     });
 
     // F5:REC-6: the Households page shows the tags and issues, and these are stored without "Save".
-    it.each(['tagAdded', 'tagRemoved', 'issueAdded', 'issueRemoved'] as const)(
-      'reloads the Households page after %s',
-      async (change) => {
-        await runInit();
-        await component[change]('Donor');
-        expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
-      },
-    );
+    it.each([
+      ['add', 'tag'],
+      ['remove', 'tag'],
+      ['add', 'issue'],
+      ['remove', 'issue'],
+    ] as const)('reloads the Households page after %s %s', async (change, type) => {
+      await runInit();
+      await component['tagSaver'][change](type, 'Donor');
+      expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 
   // F5:REC-9

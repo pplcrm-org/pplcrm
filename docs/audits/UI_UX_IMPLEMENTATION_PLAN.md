@@ -2,7 +2,7 @@
 
 Based on [UI_UX_AUDIT.md](UI_UX_AUDIT.md), 23 December 2026. Every `UX-nn` number refers to a finding there. Read the finding before starting its task: it holds the file references, evidence and acceptance check.
 
-**Status, 24 December 2026:** phases 1 and 2 are merged. Phase 3 is merged. In phase 4, packages 4.3 (tasks linked to people, with search) and 4.4 (gifts from the person page, ticket prices in currency) are built; 4.1, 4.2 and 4.5 are open.
+**Status, 25 December 2026:** phases 1, 2 and 3 are merged, and so are packages 4.3 (tasks linked to people, with search) and 4.4 (gifts from the person page, ticket prices in currency). The rest of phases 4, 5 and 6 is built on the branch `feat/return-to-place-in-lists` and not yet merged. Only 5.6 (turf assignment) is not started: talk to two organizers first. Not tested in Safari or with a screen reader.
 
 ## How to use this plan
 
@@ -31,7 +31,7 @@ Answered on 23 December 2026.
 | D2  | May an empty household be created?                         | No. Each workspace has one placeholder household, created at sign-up, for people with no address. Every other household needs an address. | 3.1     |
 | D3  | Do People, Households and Companies share one search text? | No. Clear it when changing list.                                                                                                          | 1.2     |
 | D4  | Which roles may export donations?                          | All users.                                                                                                                                | 5.4     |
-| D5  | Should single-click cell editing change to double-click?   | Yes.                                                                                                                                      | 6.2     |
+| D5  | Should single-click cell editing change to double-click?   | No. Changed on 25 December 2026: keep one click, and correct the help text.                                                               | 6.2     |
 | D6  | Do error messages stay until closed?                       | Yes, within the existing limit of three.                                                                                                  | 2.4     |
 
 Viewers are read-only, so "all users" in D4 means owners, admins and editors. This is the rule the other exports already follow.
@@ -204,6 +204,7 @@ All packages are small and independent. This phase corrects the places where the
 - Then add "Save as smart list" beside the filter chips.
 - **Test:** scroll, open, Back; reload with filters; copy the address into another tab.
 - **Risk:** cached pages must react to address changes. Deliver the three parts separately.
+- **Built, 25 December 2026.** One rule for all filters: an address with any filter decides them all; an address without one restores what the browser saved, or keeps what a page held in memory shows. Search text stays out of the address. "Save as smart list" opens the New list page with the filters as rules, and refuses with the reason when a filter has no rule (search text, a Lists filter, one boundary map). To make every other filter possible, the rule builder also offers full name and address.
 
 ### 4.2 Inbox layout and handling (UX-10, UX-12, UX-11 rest, UX-71), M
 
@@ -215,6 +216,7 @@ All packages are small and independent. This phase corrects the places where the
 - **Skill:** `pplcrm-email-sync` for folder and count rules.
 - **Check by eye:** 768, 1024, 1280, 1440 and 1920 px, with the person panel as a strip and open.
 - **Not included:** inbox search. It needs a separate design covering which text is searched and how fast.
+- **Built, 25 December 2026.** The person panel starts as a strip below 1536 px, not 1440: at 1440 px the open panel left the email itself too narrow. The folder list lies over the emails when it widens, so nothing moves; it closes again when a folder is chosen, because it would cover the checkboxes. Assigning a group sends one notice for the group. Recipient suggestions use their own lookup by the start of a name or address, because the general people search also matches streets. Two icon files named a color that does not exist and were always drawn black; repaired.
 
 ### 4.3 Tasks linked to people, with search (UX-14, UX-13 rest), M
 
@@ -238,6 +240,7 @@ All packages are small and independent. This phase corrects the places where the
 - "New household at this address" in the address drawer.
 - Editable tags and issues on the person page, using the inbox's calls.
 - **Test:** an address that already exists is reused, not duplicated.
+- **Built, 25 December 2026.** The address fields stand in the form, not in the drawer: Google draws its address suggestions under a modal dialog. The drawer has a "New address" button that leads to them. For a new person the household is made when the person is saved, so that a form left early leaves no address behind.
 
 ---
 
@@ -255,6 +258,17 @@ All packages are small and independent. This phase corrects the places where the
 | 5.8 Command palette              | UX-38    | M      | More record types and create commands, filtered by role.                                                                                         | 3.3           |
 | 5.9 Table search                 | UX-39    | M      | Filter and sort in `pc-table`. Pledges, volunteers, newsletters.                                                                                 | None          |
 
+- **5.1 built, 25 December 2026.** "Send newsletter" stands on every list of people whose rules are complete. "View imported people" uses the tag that every people import already gets, so it works with and without a list.
+
+- **5.2 built.** The event page has a Publish button, an attendee filter, a labelled check-in button and "Add walk-in". Nobody has watched a real event yet.
+- **5.3 built.** The shift page has status, hours and notes per volunteer, and "Mark all attended".
+- **5.4 built.** The Donations export runs on the server with the current filters, for owners, admins and editors. "Select all matching" still stops at 1,000 gifts, with a warning; the export does not.
+- **5.5 built.** Undo for door results follows `canUndo`, also offline. One wording for results, and "Go to next street".
+- **5.6 not started.** Talk to two organizers before design.
+- **5.7 built.** "Your tasks" shows up to five open tasks. The dashboard links open the exact inbox folder or task tab. "SLA" is called "target" on screen.
+- **5.8 built.** The search window finds people, households, companies, tasks and lists, and offers create commands the role, plan and modules allow.
+- **5.9 built.** `pc-table` has a filter and sorting. Used by pledges, volunteer access and newsletters.
+
 For 5.5, read `pplcrm-canvassing` and `pplcrm-companion-access` first. Undo must follow the existing `canUndo` rule: door results can be undone after sending, but survey answers cannot. It must also work offline.
 
 ---
@@ -264,7 +278,7 @@ For 5.5, read `pplcrm-canvassing` and `pplcrm-companion-access` first. Undo must
 | Package                             | Findings                          | Effort | Work                                                                                                          |
 | ----------------------------------- | --------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
 | 6.1 Dates                           | UX-29                             | M      | Named date styles, replace the plain formatter, add it to the test from 3.5. Keep date-only values unchanged. |
-| 6.2 Grid defaults and phones        | UX-34, UX-35, UX-36, UX-37        | M      | Labels, default columns, pinned name, wrapping pager, double-click editing (D5), tag suggestions.             |
+| 6.2 Grid defaults and phones        | UX-34, UX-35, UX-36, UX-37        | M      | Labels, default columns, pinned name, wrapping pager, tag suggestions. Editing stays on one click (D5).       |
 | 6.3 Feedback                        | UX-40, UX-41, UX-43, UX-58        | M      | Failed-section message, one message per failure, live newsletter status, validation on leaving a field.       |
 | 6.4 Text sizes and secondary colors | UX-48, UX-22 rest                 | M      | One small size, two named secondary colors, applied page by page.                                             |
 | 6.5 Structure and controls          | UX-60, UX-61, UX-62, UX-63        | M      | Move buttons, map shapes, main and navigation regions, headings, visible column menu.                         |
@@ -272,6 +286,16 @@ For 5.5, read `pplcrm-canvassing` and `pplcrm-companion-access` first. Undo must
 | 6.7 Names and titles                | UX-64, UX-65                      | S to M | One name per thing, record names in tab titles.                                                               |
 | 6.8 Automations                     | UX-55                             | S      | "Save draft", "Save and activate", clear state.                                                               |
 | 6.9 Polish                          | UX-68, UX-69, UX-70, UX-72, UX-73 | S      | As described in the audit.                                                                                    |
+
+- **6.1 built.** Dates follow the workspace format through one pipe. Date-only values are not moved between time zones. No test counts patterns (owner, 24 December 2026).
+- **6.2 built.** Fewer default columns, a pinned name, a wrapping pager on phones, tag suggestions, and removing a tag from many records. People who opened a grid before keep their saved columns.
+- **6.3 built.** A failed section says so and offers "Try again". One failure gives one message: the page's own text followed by the server's reason. A newsletter that is sending updates its status.
+- **6.4 built in part.** The sizes 8 to 16 px written by hand are replaced by `text-2xs` (11 px), `text-xs` and `text-sm`. The mass renaming of secondary text colors is left out: `readable.css` already corrects their contrast in both themes, so a new name would change hundreds of lines and nothing on screen.
+- **6.5 built.** Move up and down buttons (`pc-move-buttons`), a different shape per result on the volunteer map, named main and navigation regions, a visible column menu.
+- **6.6 built without a Safari test.** The menus that opened on focus now use the browser's popover, which does not depend on focus.
+- **6.7 built.** "Donation page", "shift" and "newsletter" are the only names on screen. Tab titles carry the record's name.
+- **6.8 built.** "Save draft" and "Save and activate", with "Draft, not running yet", "Running" or "Paused" beside the title.
+- **6.9 built.** As described in the audit.
 
 ---
 

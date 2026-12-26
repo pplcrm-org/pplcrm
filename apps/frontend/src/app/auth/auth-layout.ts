@@ -21,7 +21,7 @@ import { Alerts } from '@uxcommon/components/alerts/alerts';
           <div class="mb-5 text-center">
             <h1 class="text-[22px] font-bold leading-tight tracking-tight">{{ heading() }}</h1>
             @if (subheading()) {
-              <p class="mt-1.5 text-[13px] text-base-content/70">{{ subheading() }}</p>
+              <p class="mt-1.5 text-sm text-base-content/70">{{ subheading() }}</p>
             }
           </div>
         }

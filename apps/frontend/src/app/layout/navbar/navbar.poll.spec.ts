@@ -137,6 +137,19 @@ describe('Navbar unread-count poll', () => {
     expect(getUnreadCount).not.toHaveBeenCalled();
   });
 
+  // UX-61: the dot on the bell was the only sign of unread notifications.
+  it('says the number of unread notifications in the name of the bell', async () => {
+    const bell = (): string | null =>
+      fixture.nativeElement.querySelector('[aria-label^="Notifications"]').getAttribute('aria-label');
+    fixture.detectChanges();
+    expect(bell()).toBe('Notifications');
+
+    getUnreadCount.mockResolvedValue(3);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    fixture.detectChanges();
+    expect(bell()).toBe('Notifications, 3 unread');
+  });
+
   it('stops polling when the navbar is destroyed', async () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(getUnreadCount).toHaveBeenCalledTimes(1);

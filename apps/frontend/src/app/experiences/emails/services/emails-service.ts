@@ -149,6 +149,11 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.countAssignedOpen.query({ campaignId }, { context: { skipErrorHandler: true } });
   }
 
+  /** People whose name or address begins with `text`. A failure is not reported: it is a help only. */
+  public suggestRecipients(text: string): Promise<{ email: string; name: string }[]> {
+    return this.api.emails.suggestRecipients.query({ text }, { context: { skipErrorHandler: true } });
+  }
+
   public addComment(id: string, author_id: string, comment: string) {
     return this.api.emails.addComment.mutate({ id, author_id, comment });
   }
@@ -170,9 +175,14 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.deleteDraft.mutate({ id });
   }
 
-  /** Moves emails to Trash. */
-  public deleteMany(ids: string[]) {
-    return this.api.emails.deleteMany.mutate(ids);
+  /** Gives emails to one person, or to nobody. Answers with the ids that changed. */
+  public assignMany(ids: string[], user_id: string | null): Promise<string[]> {
+    return this.api.emails.assignMany.mutate({ ids, user_id }, { context: { skipErrorHandler: true } });
+  }
+
+  /** Moves emails to Trash. With `permanent`, those that are in Trash are deleted for good. */
+  public deleteMany(ids: string[], permanent = false) {
+    return this.api.emails.deleteMany.mutate({ ids, permanent }, { context: { skipErrorHandler: true } });
   }
 
   public getAllAttachments(id: string, options?: { includeInline: boolean }) {
@@ -238,7 +248,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   }
 
   public restoreFromTrash(ids: string[]): Promise<number> {
-    return this.api.emails.restoreFromTrash.mutate(ids);
+    return this.api.emails.restoreFromTrash.mutate(ids, { context: { skipErrorHandler: true } });
   }
 
   public moveToFolder(id: string, folderId: MovableFolderId) {
@@ -324,6 +334,11 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
 
   public setStatus(id: string, status: EmailStatus) {
     return this.api.emails.setStatus.mutate({ id, status });
+  }
+
+  /** Answers with the ids that changed. */
+  public setStatusMany(ids: string[], status: EmailStatus): Promise<string[]> {
+    return this.api.emails.setStatusMany.mutate({ ids, status }, { context: { skipErrorHandler: true } });
   }
 
   public setEmailReadStatus(id: string, isRead: boolean) {

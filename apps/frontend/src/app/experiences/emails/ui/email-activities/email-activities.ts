@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -6,10 +5,11 @@ import { PcIconNameType } from '@icons/icons.index';
 import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { ALL_FOLDERS, FOLDER_BY_ID } from '../../../../../../../../libs/common/src/lib/emails';
+import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
 
 @Component({
   selector: 'pc-email-activities',
-  imports: [DatePipe, Icon],
+  imports: [Icon, PcDateTimePipe],
   templateUrl: './email-activities.html',
 })
 export class EmailActivities {

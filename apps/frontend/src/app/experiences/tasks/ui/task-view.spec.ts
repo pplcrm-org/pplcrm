@@ -410,6 +410,18 @@ describe('TaskView', () => {
     expect(mockAlert.showError).toHaveBeenCalled();
   });
 
+  it('moves a subtask with its Move down button and saves the new order', async () => {
+    await taskLoaded('t1');
+    component['subtasks'].set([
+      { id: 's1', name: 'Book the hall', status: 'todo' },
+      { id: 's2', name: 'Print flyers', status: 'todo' },
+    ]);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('button[aria-label="Move Book the hall down"]')?.click();
+    await vi.waitFor(() => expect(mockTasks.reorderSubtasks).toHaveBeenCalledExactlyOnceWith('t1', ['s2', 's1']));
+  });
+
   it('should no-op a subtask drop that lands in the same slot', async () => {
     await taskLoaded('t1');
 

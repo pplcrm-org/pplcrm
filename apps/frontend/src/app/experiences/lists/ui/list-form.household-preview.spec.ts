@@ -7,6 +7,7 @@ import { TagPaletteService } from '@experiences/tags/ui/tag-palette.service';
 import { describe, expect, it, vi } from 'vitest';
 
 import { HouseholdFilterGrid } from './list-form';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 /** The row has the fields that households.getAllWithPeopleCount returns. */
 describe('the household preview of the list form', () => {
@@ -21,7 +22,7 @@ describe('the household preview of the list form', () => {
       imports: [HouseholdFilterGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: HouseholdsService, useValue: { refreshCount: signal(0), getAll, abort: vi.fn() } },
         { provide: TagsService, useValue: { getAll: () => Promise.resolve({ rows: [], count: 0 }) } },
         { provide: TagPaletteService, useValue: { ensurePalette: vi.fn(), colorFor: () => null } },

@@ -33,7 +33,7 @@ describe('VolunteerAccessPage — turf access select', () => {
   let fixture: ComponentFixture<VolunteerAccessPage>;
   const setRoam = vi.fn().mockResolvedValue(undefined);
 
-  async function render(canRoam: boolean | null): Promise<HTMLSelectElement> {
+  async function render(canRoam: boolean | null, others: CompanionVolunteerRow[] = []): Promise<HTMLSelectElement> {
     await TestBed.configureTestingModule({
       imports: [VolunteerAccessPage],
       providers: [
@@ -42,7 +42,7 @@ describe('VolunteerAccessPage — turf access select', () => {
         {
           provide: VolunteerAccessService,
           useValue: {
-            getAll: vi.fn().mockResolvedValue([approvedRow(canRoam)]),
+            getAll: vi.fn().mockResolvedValue([approvedRow(canRoam), ...others]),
             setRoam,
             approve: vi.fn(),
             revoke: vi.fn(),
@@ -89,5 +89,34 @@ describe('VolunteerAccessPage — turf access select', () => {
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(setRoam).toHaveBeenCalledWith('v1', false);
+  });
+
+  // UX-39
+  it('finds a volunteer by status or name, sorts by a clicked heading, and names a filter with no match', async () => {
+    await render(null, [
+      { ...approvedRow(null), id: 'v2', first_name: 'Zed', last_name: 'Amos', status: 'verified', verified_at: null },
+      { ...approvedRow(null), id: 'v3', first_name: 'Al', last_name: 'Baker', verified_at: '2026-08-02T12:00:00.000Z' },
+    ]);
+    const page = fixture.nativeElement as HTMLElement;
+    const names = () => [...page.querySelectorAll('tbody td:first-child a')].map((link) => link.textContent?.trim());
+    const type = (text: string) => {
+      const box = page.querySelector<HTMLInputElement>('input[aria-label="Filter volunteers"]')!;
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    const verified = [...page.querySelectorAll('th button')].find((b) => b.textContent?.trim() === 'Verified');
+    verified?.dispatchEvent(new Event('click'));
+    verified?.dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    expect(names()).toEqual(['Al Baker', 'Ada Byron', 'Zed Amos']);
+
+    type('awaiting');
+    expect(names()).toEqual(['Zed Amos']);
+    type('byron');
+    expect(names()).toEqual(['Ada Byron']);
+    type('nobody');
+    expect(page.textContent).toContain('No volunteers match “nobody”');
   });
 });

@@ -20,7 +20,7 @@
   >
     <pc-icon [size]="5" [name]="nav.icon!"></pc-icon>
     <span
-      class="indicator whitespace-nowrap pl-2 text-[13px] tracking-[0.03em] max-sm:pl-3 max-sm:text-base"
+      class="indicator whitespace-nowrap pl-2 text-sm tracking-[0.03em] max-sm:pl-3 max-sm:text-base"
       [class.invisible]="isEffectivelyNarrow()"
     >
       {{ label(nav) }} @if (nav.indicator) {
@@ -30,7 +30,7 @@
         class="badge badge-xs border-primary/20 bg-primary/10 text-primary ml-1 tabular-nums"
         [attr.title]="
           nav.badgeCount +
-          (nav.route === '/tasks' ? ' breaching SLA' : nav.route === '/inbox' ? ' open assigned to you' : ' waiting')
+          (nav.route === '/tasks' ? ' past their target' : nav.route === '/inbox' ? ' open assigned to you' : ' waiting')
         "
         >{{ nav.badgeCount }}</span
       >
@@ -51,7 +51,9 @@
 <!-- max-sm: when the mobile menu is open this becomes a full-screen overlay pinned
      below the navbar (top-16 = the navbar's 4rem min-height), keeping the navbar's
      X button reachable to close it. Inert at sm+ and when closed (hidden wins). -->
-<div
+<nav
+  aria-label="Main"
+  i18n-aria-label="@@sidebar.navAriaLabel"
   class="bg-base-100 border-line group min-h-full flex-col border-r text-sm font-normal sm:flex transition-all duration-50 max-sm:fixed max-sm:inset-x-0 max-sm:top-16 max-sm:bottom-0 max-sm:z-40 max-sm:min-h-0 max-sm:w-full max-sm:overflow-y-auto max-sm:pb-10"
   [class.hidden]="!this.isMobileOpen()"
   [class.w-44]="!isEffectivelyNarrow() || this.isMobileOpen()"
@@ -85,7 +87,7 @@
   <div class="flex-none max-sm:mx-auto max-sm:w-64" [class.hidden]="!!item.hidden || !!item.hiddenByFavourite">
     @if (item['type'] === 'subheading' || item['type'] === 'bookmark') {
     <div
-      class="text-base-content/68 font-medium flex items-center justify-between pl-2 uppercase text-[10.5px] tracking-[0.09em] max-sm:mt-6 max-sm:mb-1 max-sm:text-xs"
+      class="text-base-content/68 font-medium flex items-center justify-between pl-2 uppercase text-2xs tracking-[0.09em] max-sm:mt-6 max-sm:mb-1 max-sm:text-xs"
       [class.hover:cursor-pointer]="!isEffectivelyNarrow() && !isMobileOpen()"
       (click)="!isEffectivelyNarrow() && !isMobileOpen() && toggleCollapse(item.name)"
     >
@@ -135,4 +137,4 @@
       i18n-aria-label="@@sidebar.toggleDrawer.ariaLabel"
     ></pc-swap>
   </div>
-</div>
+</nav>

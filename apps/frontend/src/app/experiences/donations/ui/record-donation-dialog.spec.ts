@@ -93,7 +93,7 @@ describe('RecordDonationDialog', () => {
     );
     expect(parts.map((node) => node.nodeName)).toEqual(['PC-ICON', 'SPAN']);
     expect(parts[1]?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
-      /^This gift joins .+ — the context you are working in\. Switch context before recording to file it elsewhere\.$/,
+      /^This gift joins .+, the context you are working in\. Switch context before recording to file it elsewhere\.$/,
     );
   });
 

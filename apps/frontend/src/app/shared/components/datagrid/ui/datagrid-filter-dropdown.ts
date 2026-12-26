@@ -12,7 +12,6 @@ import { Component, input, output } from '@angular/core';
   selector: 'pc-dg-filter-dropdown',
   template: `
     <div
-      tabindex="0"
       class="dropdown-content pc-dropdown-sheet bg-base-100 sm:rounded-box sm:w-72 p-3 shadow-lg border border-base-200 flex flex-col items-stretch text-left gap-2"
     >
       <div class="font-semibold text-xs flex justify-between items-center text-base-content/80 px-1">
@@ -20,7 +19,7 @@ import { Component, input, output } from '@angular/core';
         @if (active()) {
           <button
             i18n
-            class="btn btn-ghost btn-xs text-primary p-0 h-auto min-h-0 no-underline hover:underline text-[11px]"
+            class="btn btn-ghost btn-xs text-primary p-0 h-auto min-h-0 no-underline hover:underline text-2xs"
             (click)="clear.emit()"
           >
             Clear filter

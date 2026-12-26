@@ -13,6 +13,12 @@ import { EmailFoldersStore } from '../../services/store/email-folders.store';
 import { EmailStateStore } from '../../services/store/email-state.store';
 import { ComposeEmailComponent } from './email-compose';
 
+/** The input a visible label names. */
+function fieldLabelled(host: HTMLElement, name: string): HTMLInputElement | null {
+  const label = Array.from(host.querySelectorAll('label')).find((l) => l.textContent?.trim() === name);
+  return label ? host.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`) : null;
+}
+
 /**
  * onSend must not lose the user's message: the composer closes only after the
  * send actually succeeded, and stays open (content intact) when it fails.
@@ -341,24 +347,23 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
   let actions: {
     deleteDraft: ReturnType<typeof vi.fn>;
     getDraft: ReturnType<typeof vi.fn>;
+    markAnsweredDone: ReturnType<typeof vi.fn>;
     saveDraft: ReturnType<typeof vi.fn>;
     sendEmail: ReturnType<typeof vi.fn>;
   };
   let fixture: ComponentFixture<ComposeEmailComponent>;
   let host: HTMLElement;
 
-  const FIELD_PLACEHOLDERS = {
-    To: 'To (comma or semicolon separated)',
-    Cc: 'Cc',
-    Bcc: 'Bcc',
-    Subject: 'Subject',
-  } as const;
-  type FieldName = keyof typeof FIELD_PLACEHOLDERS;
+  type FieldName = 'To' | 'Cc' | 'Bcc' | 'Subject';
 
   function field(name: FieldName): HTMLInputElement {
-    const el = host.querySelector<HTMLInputElement>(`input[placeholder="${FIELD_PLACEHOLDERS[name]}"]`);
+    const el = fieldLabelled(host, name);
     if (!el) throw new Error(`No ${name} field in the compose window`);
     return el;
+  }
+
+  function button(name: string): HTMLButtonElement | undefined {
+    return Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === name);
   }
 
   function sendButton(): HTMLButtonElement {
@@ -375,6 +380,11 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
   }
 
   async function type(name: FieldName, value: string): Promise<void> {
+    if (!fieldLabelled(host, name)) {
+      button(name)?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
     const el = field(name);
     el.value = value;
     el.dispatchEvent(new Event('input'));
@@ -409,11 +419,13 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
     actions = {
       deleteDraft: vi.fn().mockResolvedValue(undefined),
       getDraft: vi.fn(),
+      markAnsweredDone: vi.fn().mockResolvedValue(undefined),
       saveDraft: vi.fn(),
       sendEmail: vi.fn().mockResolvedValue({ id: 'sent-1' }),
     };
     TestBed.configureTestingModule({
       providers: [
+        { provide: EmailsService, useValue: { suggestRecipients: vi.fn().mockResolvedValue([]) } },
         { provide: EmailActionsStore, useValue: actions },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
@@ -439,6 +451,63 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
     await pressEnter(name);
 
     expect(actions.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('shows Cc and Bcc only when they are asked for, or hold an address', async () => {
+    expect(fieldLabelled(host, 'Cc')).toBeNull();
+    button('Cc')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(field('Cc'));
+    expect(button('Cc')).toBeUndefined();
+
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', bcc: 'mary@example.org' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(field('Bcc').value).toBe('mary@example.org');
+  });
+
+  it('offers "Send and mark done" for a reply only, and closes the answered email after the send', async () => {
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', forwardOf: '41' });
+    fixture.detectChanges();
+    expect(button('Send and mark done')).toBeUndefined();
+
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', inReplyTo: { emailId: '42', replyAll: false } });
+    fixture.detectChanges();
+    button('Send and mark done')!.click();
+    await vi.waitFor(() => expect(actions.markAnsweredDone).toHaveBeenCalledExactlyOnceWith('42'));
+    expect(actions.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the answered email open when the reply is not sent, or is sent with plain Send', async () => {
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', inReplyTo: { emailId: '42', replyAll: false } });
+    fixture.detectChanges();
+    actions.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    await fixture.componentInstance.onSend({ markDone: true });
+    await fixture.componentInstance.onSend();
+    expect(actions.sendEmail).toHaveBeenCalledTimes(2);
+    expect(actions.markAnsweredDone).not.toHaveBeenCalled();
+  });
+
+  it('on a phone, closes the recipients row for a reply and opens it for an email without a recipient', async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      fixture.componentRef.setInput('initial', { to: 'ada@example.org', subject: 'Re: Shift' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(fieldLabelled(host, 'To')).toBeNull();
+      expect(host.textContent).toContain('ada@example.org · Re: Shift');
+
+      fixture.componentRef.setInput('initial', { subject: 'Fwd: Shift' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(field('Subject').value).toBe('Fwd: Shift');
+    } finally {
+      window.innerWidth = width;
+    }
   });
 
   it('keeps Send disabled until To has an address, and says so', async () => {
@@ -688,6 +757,7 @@ describe('ComposeEmailComponent: drag-and-drop attachments', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: EmailsService, useValue: {} },
         { provide: EmailActionsStore, useValue: { getDraft: vi.fn(), saveDraft: vi.fn(), sendEmail: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
@@ -710,7 +780,7 @@ describe('ComposeEmailComponent: drag-and-drop attachments', () => {
   });
 
   it('adds files dropped on the compose window as attachments', async () => {
-    const subject = host.querySelector('input[placeholder="Subject"]');
+    const subject = fieldLabelled(host, 'Subject');
     if (!subject) throw new Error('No Subject field');
 
     const drop = await fire(subject, 'drop', [pdf, png]);

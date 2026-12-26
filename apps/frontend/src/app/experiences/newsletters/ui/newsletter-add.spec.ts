@@ -42,7 +42,9 @@ describe('NewsletterAddComponent', () => {
     deleteTemplate: ReturnType<typeof vi.fn>;
   };
   let mockRouter: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
-  let mockActivatedRoute: unknown;
+  let mockActivatedRoute: {
+    snapshot: { paramMap: { get: () => null }; queryParamMap: { get: (key: string) => string | null } };
+  };
   let mockAuthSvc: { getUser: ReturnType<typeof vi.fn>; getUserSignal: () => () => unknown };
   let mockConfirmDlg: { confirm: ReturnType<typeof vi.fn>; choose: ReturnType<typeof vi.fn> };
   let mockSettingsSvc: {
@@ -164,6 +166,43 @@ describe('NewsletterAddComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
     await fixture.whenStable();
+  });
+
+  describe('started from a list ("Send newsletter")', () => {
+    async function openFrom(list: string): Promise<void> {
+      mockActivatedRoute.snapshot.queryParamMap.get = (key) => (key === 'list' ? list : null);
+      fixture = TestBed.createComponent(NewsletterAddComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      // The lists arrive a moment after the page is ready.
+      await Promise.resolve();
+      fixture.detectChanges();
+    }
+
+    it('includes that list, says so, and does not ask to save an untouched draft', async () => {
+      await openFrom('l1');
+
+      expect(component['includeListIds']()).toEqual(['l1']);
+      expect(fixture.nativeElement.textContent).toContain('VIP Donors');
+      expect(component['dirty']()).toBe(false);
+    });
+
+    it('stops saying so once the user removes the list', async () => {
+      await openFrom('l1');
+
+      component['regularPayload'].update((p) => ({ ...p, includeLists: [] }));
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).not.toContain('Goes to the list');
+    });
+
+    it('tells the user when the list is not on offer, such as one of another campaign', async () => {
+      await openFrom('99');
+
+      expect(component['includeListIds']()).toEqual([]);
+      expect(mockAlertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining('not in this campaign'));
+    });
   });
 
   it('loads available lists and tags on init', () => {

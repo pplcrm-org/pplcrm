@@ -156,7 +156,7 @@
   <!-- Fallback annual limit (used when no period is active) -->
   <div class="border-t border-base-200 pt-4 mt-2">
     <p class="text-xs text-base-content/50 mb-2 font-semibold">Fallback: Calendar Year Limit</p>
-    <p class="text-[11px] text-base-content/40 mb-2">
+    <p class="text-xs text-base-content/40 mb-2">
       Applies to each campaign separately when it has no period covering the current date. Required — must be at least
       {{ money.formatUnits(1) }}; there is no "no limit" option, so leaving it blank or zero would refuse every
       donation.
@@ -178,7 +178,7 @@
       >
     </div>
     @if (donationLimitInvalid()) {
-    <p class="text-[11px] text-error mt-1">Enter an amount of at least {{ money.formatUnits(1) }}.</p>
+    <p class="text-xs text-error mt-1">Enter an amount of at least {{ money.formatUnits(1) }}.</p>
     }
   </div>
 </div>

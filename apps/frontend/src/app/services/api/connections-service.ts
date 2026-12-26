@@ -4,12 +4,12 @@ import type { AddConnectionType } from '../../../../../../libs/common/src';
 
 @Service()
 export class ConnectionsService extends TRPCService<'person_connections'> {
-  public getForPerson(personId: string) {
-    return this.api.connections.getForPerson.query(personId);
+  public getForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.connections.getForPerson.query(personId, context ? { context } : undefined);
   }
 
-  public countForPerson(personId: string) {
-    return this.api.connections.countForPerson.query(personId);
+  public countForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.connections.countForPerson.query(personId, context ? { context } : undefined);
   }
 
   public add(personId: string, data: AddConnectionType) {

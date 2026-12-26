@@ -64,19 +64,19 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Open a task to see its subtasks, discussion, attachments and activity. Drag the handle on the left to reorder subtasks. Use **Archive** in the header or open the ⋯ menu to **Rename task**, **Open task board** or **Delete task**. If you came from a filtered list, use the arrows or `J` and `K` to move through those tasks. The breadcrumb returns you to the list.',
+        text: 'Open a task to see its subtasks, discussion, attachments and activity. To reorder subtasks, drag the handle on the left or use the **Move up** and **Move down** buttons. Use **Archive** in the header or open the ⋯ menu to **Rename task**, **Open task board** or **Delete task**. If you came from a filtered list, use the arrows or `J` and `K` to move through those tasks. The breadcrumb returns you to the list.',
       },
       {
         kind: 'p',
         text: 'Click the description, or **Edit description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save description** to keep your changes, or **Cancel** to discard them. If you open another task or page while a description, comment, subtask or attachment you typed is not saved, pplCRM asks before it discards the text, and your browser asks when you close or reload the tab.',
       },
-      { kind: 'h2', id: 'accountability', text: 'Assignment, due dates, and SLAs' },
+      { kind: 'h2', id: 'accountability', text: 'Assignment, due dates and targets' },
       {
         kind: 'list',
         items: [
           'A due date is a calendar date with no time of day: everyone sees the same date, whatever time zone they are in. The list uses the date on your own computer or phone to decide what is due today and what is overdue. To change or remove it, open the task and click the date; the calendar has a **Remove due date** button.',
           'Click **Unassigned** to take a task. The assignee receives a notification and automatic reminders when the task is due or overdue. Change your notification preferences on your [Profile](/profile).',
-          'If your workspace has a service-level agreement (SLA), each open task shows how many working hours remain or how long it’s overdue. The Tasks badge shows the current number of SLA breaches. For a summary, open the [Dashboard](/dashboard). See [The dashboard and SLA health](/help/dashboard).',
+          'If your workspace has a resolution target, each open task shows how many working hours remain or how long it’s overdue. The number beside Tasks in the sidebar counts the open tasks past that target. For a summary and a list of your own tasks, open the [Dashboard](/dashboard). See [The dashboard and response targets](/help/dashboard).',
         ],
       },
       {

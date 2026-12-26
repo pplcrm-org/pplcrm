@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import type { WritableSignal } from '@angular/core';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -34,6 +33,7 @@ import {
 } from '../../campaigns/services/campaigns-service';
 import { PersonsService } from '../services/persons-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /**
  * Standing card (Campaigns §15): this person's support level and voting status in the ACTIVE
@@ -47,7 +47,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
  */
 @Component({
   selector: 'pc-person-campaign-facts',
-  imports: [CanWriteDirective, DatePipe, Icon, PcCard, RouterLink, YardSignStanding],
+  imports: [CanWriteDirective, Icon, PcCard, RouterLink, YardSignStanding, PcDatePipe],
   templateUrl: './person-campaign-facts.html',
 })
 export class PersonCampaignFacts {

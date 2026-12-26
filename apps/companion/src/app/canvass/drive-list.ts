@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
-import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 
 import { isAttempted, residentSummary } from './canvass-derive';
@@ -38,7 +37,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
             {{ store.payload()?.campaign_name }}
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
@@ -187,7 +186,6 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 })
 export class DriveList {
   protected readonly store = inject(CanvassStore);
-  private readonly alerts = inject(AlertService);
 
   protected readonly filter = signal<ListFilter>('all');
   protected readonly filterOptions: { id: ListFilter; label: string }[] = [
@@ -292,7 +290,7 @@ export class DriveList {
 
   protected quickAct(h: CompanionHousehold, action: QuickActionId): void {
     this.expandedId.set(null);
-    performQuickAction(this.store, this.alerts, h, action);
+    performQuickAction(this.store, h, action);
   }
 
   protected navigate(h: CompanionHousehold): void {

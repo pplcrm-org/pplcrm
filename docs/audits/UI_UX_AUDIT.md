@@ -588,6 +588,7 @@ Scores are whole numbers and are the reviewer's judgment, not a measurement. 5 m
 - **Recommendation:** Edit on double-click or Enter, as documented.
 - **Effort:** S. **Risk:** Touch devices need another way in. Use the record page there.
 - **Accept when:** One click selects and a double-click edits.
+- **Owner decision, 25 December 2026:** One click stays. The help text and the product tour now say one click.
 
 #### UX-37: The bulk tag box does not suggest existing tags, and bulk actions are limited
 

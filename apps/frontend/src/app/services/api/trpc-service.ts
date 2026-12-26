@@ -115,7 +115,9 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
                 // that flag suppresses the error toast, not the sign-out. redirectToSignIn() no-ops on
                 // public pages and de-dupes, so probes and public routes stay put.
                 errorSvc.redirectToSignIn();
-              } else if (!meta?.skipErrorHandler) {
+              } else if (meta?.skipErrorHandler) {
+                errorSvc.leaveToCaller(finalErr);
+              } else {
                 errorSvc.handle(finalErr);
               }
             }

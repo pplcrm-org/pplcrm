@@ -110,6 +110,57 @@ export class PersonTagsService extends PersonsServiceBase {
     return { tagged: newlyTagged.length };
   }
 
+  /**
+   * Take one tag from many people in one call: the grid's bulk "Remove tag" action. Only people who
+   * had the tag are counted, logged and announced. The id array is capped by the router input.
+   */
+  public async detachTagFromMany(
+    person_ids: string[],
+    name: string,
+    type: 'tag' | 'issue' = 'tag',
+    auth: IAuthKeyPayload,
+  ): Promise<{ removed: number }> {
+    const tag = await this.tagsRepo.getIdByName({ tenant_id: auth.tenant_id, name, type });
+    if (!tag?.id) return { removed: 0 };
+    const tag_id = String(tag.id);
+
+    const personIds = await this.personsRepo.transaction().execute(async (trx) => {
+      const removed = await this.mapPersonsTagRepo.deleteTagFromPersons(
+        { tenant_id: auth.tenant_id, person_ids, tag_id },
+        trx,
+      );
+      if (removed.length > 0) {
+        await emitDomainEvent(
+          { type: 'people.tag_removed', tenantId: auth.tenant_id, personIds: removed, tagName: name, tagType: type },
+          trx,
+        );
+      }
+      return removed;
+    });
+
+    if (personIds.length > 0) {
+      try {
+        await this.userActivity.log({
+          tenant_id: auth.tenant_id,
+          user_id: auth.user_id,
+          activity: 'update',
+          entity: 'persons',
+          quantity: personIds.length,
+          metadata: {
+            action: `bulk_detach_${type}`,
+            name,
+            count: personIds.length,
+            ...(auth.source ? { source: auth.source } : {}),
+          },
+        });
+      } catch (e) {
+        logger.error({ err: e }, 'Failed to log bulk detach tag activity');
+      }
+    }
+
+    return { removed: personIds.length };
+  }
+
   public async attachTag(person_id: string, name: string, type: 'tag' | 'issue' = 'tag', auth: IAuthKeyPayload) {
     const randomHexColor = () =>
       '#' +

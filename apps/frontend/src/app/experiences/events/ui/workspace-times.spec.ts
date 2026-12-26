@@ -19,6 +19,7 @@ import { ShiftViewComponent } from '../../shifts/ui/shift-view';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventFormComponent } from './event-form';
 import { EventViewComponent } from './event-view';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 /**
  * S7:UI-6, F2:OPS-7: event and shift times are typed and shown on the workspace's clock. These specs
@@ -51,7 +52,10 @@ describe.each(KINDS)('the times of an $kind', ({ form, view, service }) => {
       imports: [page],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { pathFromRoot: [], paramMap: { get: () => 'e-1' } } } },
+        {
+          provide: ActivatedRoute,
+          useValue: { ...NO_ADDRESS_PARAMS, snapshot: { pathFromRoot: [], paramMap: { get: () => 'e-1' } } },
+        },
         { provide: service, useValue: api },
         { provide: AlertService, useValue: alerts },
         { provide: PersonsService, useValue: {} },

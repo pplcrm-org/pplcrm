@@ -122,7 +122,6 @@ export class TagsAdmin implements OnInit {
   }
 
   protected async rename(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const updated = await this.actions.rename(row, 'tag');
@@ -133,7 +132,6 @@ export class TagsAdmin implements OnInit {
   }
 
   protected async merge(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const others = this.rows().filter((r) => r.id !== row.id);
@@ -145,21 +143,12 @@ export class TagsAdmin implements OnInit {
   }
 
   protected async delete(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const deleted = await this.actions.delete(row, 'tag');
       if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
     } finally {
       release();
-    }
-  }
-
-  /** DaisyUI's CSS-only dropdown opens/closes on focus — blur the trigger so it closes before
-   * the confirm/prompt dialog opens (otherwise both float over each other). */
-  private blurActiveElement(): void {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
     }
   }
 

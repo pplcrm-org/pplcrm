@@ -44,14 +44,14 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
           <div class="w-full max-w-[760px]">
             <pc-public-org-header class="mb-6 block" [name]="orgName()" />
 
-            <h1 class="mb-1 text-xl font-bold text-base-content">Volunteer events</h1>
+            <h1 class="mb-1 text-xl font-bold text-base-content">Volunteer shifts</h1>
             <p class="mb-6 text-sm text-base-content/60">
-              Join us and make a difference. Pick an upcoming event below.
+              Join us and make a difference. Pick an upcoming shift below.
             </p>
 
             @if (events().length === 0) {
               <div class="rounded-2xl border border-dashed border-base-300 bg-base-100 p-10 text-center">
-                <p class="text-sm text-base-content/70">No upcoming volunteer events are scheduled right now.</p>
+                <p class="text-sm text-base-content/70">No upcoming volunteer shifts are scheduled right now.</p>
                 <p class="mt-1 text-xs text-base-content/50">Please check back later.</p>
               </div>
             } @else {
@@ -75,7 +75,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
                         @if (ev.capacity === null) {
                           <span class="badge badge-success badge-outline text-xs">Unlimited spots</span>
                         } @else if (ev.isFull) {
-                          <span class="badge badge-outline text-xs text-base-content/60">Event full</span>
+                          <span class="badge badge-outline text-xs text-base-content/60">Shift full</span>
                         } @else {
                           <span class="badge badge-outline badge-primary text-xs tabular-nums">
                             {{ ev.remaining }} {{ ev.remaining === 1 ? 'spot' : 'spots' }} left

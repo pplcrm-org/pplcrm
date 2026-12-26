@@ -116,7 +116,7 @@ type TabId = 'list' | 'map' | 'me';
           <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading your turf"></span>
         </div>
       } @else {
-        <div class="mx-auto flex min-h-screen w-full max-w-md flex-col" [class.pb-20]="tabsVisible()">
+        <div class="mx-auto flex min-h-screen w-full max-w-md flex-col" [class.pc-tab-page]="tabsVisible()">
           <!-- One sticky strip for every "your results are not in pplCRM yet" state. The
                held-results bar is deliberately outside the Me tab: a volunteer who never
                opens that tab used to get no sign at all that their queue had stopped. -->

@@ -100,7 +100,7 @@ describe('leaving the donation page editor', () => {
 
   // F2:OPS-2, F2:OPS-3
   it.each([
-    ['the Create button', () => click('Create Donation Page')],
+    ['the Create button', () => click('Create donation page')],
     [
       'the Enter key',
       async () => {
@@ -130,7 +130,7 @@ describe('leaving the donation page editor', () => {
   it('opens the page after a save of an existing one, and asks nothing', async () => {
     await open('/donation-pages/5/edit');
     await typeName('Gala 2027');
-    await click('Save Donation Page');
+    await click('Save donation page');
     expect(where()).toEqual({ url: '/donation-pages/5', text: 'the donation page' });
     expect(choose).not.toHaveBeenCalled();
   });
@@ -147,7 +147,7 @@ describe('leaving the donation page editor', () => {
     forms.add.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await open('/donation-pages/add');
     await typeName('Spring');
-    await click('Create Donation Page');
+    await click('Create donation page');
     await typeName('Spring 2027');
     answer({ id: '77' });
     await settle();
@@ -162,7 +162,7 @@ describe('leaving the donation page editor', () => {
     forms.add.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await open('/donation-pages/add');
     await typeName('Spring');
-    await click('Create Donation Page');
+    await click('Create donation page');
     await TestBed.inject(Router).navigateByUrl('/donations');
     expect(choose).toHaveBeenCalledTimes(1);
     answer({ id: '77' });

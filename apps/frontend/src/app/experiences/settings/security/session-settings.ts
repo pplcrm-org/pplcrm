@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -8,6 +7,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../../auth/auth-service';
 import { describeUserAgent } from './user-agent-label';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 
 interface SessionRow {
   id: string;
@@ -30,7 +30,7 @@ interface SessionRow {
  */
 @Component({
   selector: 'pc-session-settings',
-  imports: [DatePipe, Icon, EmptyState],
+  imports: [Icon, EmptyState, PcDateTimePipe],
   templateUrl: './session-settings.html',
 })
 export class SessionSettingsComponent implements OnInit {

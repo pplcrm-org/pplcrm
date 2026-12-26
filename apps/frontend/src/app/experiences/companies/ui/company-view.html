@@ -41,9 +41,9 @@
           <pc-detail-item label="Phone" [value]="c.phone" icon="phone" [copyable]="true"></pc-detail-item>
         </div>
         <pc-system-metadata
-          [createdAt]="c.created_at"
+          [createdAt]="c.created_at | pcDate: 'compact'"
           [createdBy]="getUserName(c.createdby_id)"
-          [updatedAt]="c.updated_at"
+          [updatedAt]="c.updated_at | pcDate: 'compact'"
           [updatedBy]="getUserName(c.updatedby_id)"
         ></pc-system-metadata>
       </pc-card>
@@ -99,14 +99,14 @@
 
     <!-- Right Column: the standard pill tabs + content card (§1 "numbers before clicks") -->
     <div class="flex flex-col gap-6 lg:col-span-2">
-      <pc-tabs [tabs]="companyTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+      <pc-tabs [tabs]="companyTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
             <pc-record-activities class="flex-1" [entity]="'companies'" [entityId]="c.id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="people" [activeTab]="activeTab()">
+        <pc-tab-panel id="people" [activeTab]="tabs.tab()">
           @defer (on viewport) {
           <pc-people-in-company [companyId]="c.id"></pc-people-in-company>
           } @placeholder {
@@ -117,7 +117,7 @@
           </p>
         </pc-tab-panel>
 
-        <pc-tab-panel id="about" [activeTab]="activeTab()">
+        <pc-tab-panel id="about" [activeTab]="tabs.tab()">
           @if (c.description) {
           <p class="whitespace-pre-line text-sm leading-relaxed text-base-content/80">{{ c.description }}</p>
           } @else {

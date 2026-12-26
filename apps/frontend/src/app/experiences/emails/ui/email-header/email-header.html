@@ -1,6 +1,6 @@
 <header class="px-4 pb-2">
   <div class="flex items-center gap-2 min-w-0 border-b-2 border-base-200 pb-2">
-    <h1 class="text-xl font-semibold truncate">{{ email()!.subject }}</h1>
+    <h2 class="text-xl font-semibold truncate">{{ email()!.subject }}</h2>
   </div>
   <div class="flex items-start gap-3 mt-2">
     <pc-email-assign [email]="email()"></pc-email-assign>
@@ -9,21 +9,31 @@
     <div class="flex items-center gap-1 text-xs text-base-content/70">
       <!-- Compact date on phones; the full timestamp lives in the details sheet. -->
       <span class="whitespace-nowrap pr-2">
-        <span class="max-sm:hidden">{{ (getDateSent() || email()!.updated_at) | date:'EEE, MMM d, h:mm a' }}</span>
-        <span class="sm:hidden">{{ (getDateSent() || email()!.updated_at) | date:'MMM d' }}</span>
+        <span class="max-sm:hidden"
+          >{{ (getDateSent() || email()!.updated_at) | pcDate: 'shortWeekday' }}, {{ (getDateSent() ||
+          email()!.updated_at) | pcDateTime: 'short' }}</span
+        >
+        <span class="sm:hidden">{{ (getDateSent() || email()!.updated_at) | pcDate: 'short' }}</span>
       </span>
 
       <div class="border-t border-base-300 my-1 h-0"></div>
       <div *pcCanWrite class="hidden md:block">
         <!-- Reply menu: ONE button opening Reply / Reply all / Forward (§5) -->
-        <div class="dropdown dropdown-end inline-block align-middle">
-          <button tabindex="0" class="tooltip btn btn-ghost btn-sm gap-1" data-tip="Reply" aria-label="Reply">
+        <div class="inline-block align-middle">
+          <button
+            type="button"
+            [pcMenuTrigger]="replyMenu"
+            class="tooltip btn btn-ghost btn-sm gap-1"
+            data-tip="Reply"
+            aria-label="Reply"
+          >
             <pc-icon name="reply" [size]="4"></pc-icon>
             <pc-icon name="chevron-down" [size]="3"></pc-icon>
           </button>
           <ul
-            tabindex="0"
-            class="menu dropdown-content z-[1] w-44 select-none rounded-[16px] border border-base-200 bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
+            pcMenu
+            #replyMenu="pcMenu"
+            class="menu dropdown dropdown-end w-44 select-none rounded-[16px] border border-base-200 bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
           >
             <li>
               <button
@@ -97,8 +107,7 @@
         <button
           type="button"
           class="btn btn-ghost btn-circle btn-sm max-sm:touch-target"
-          [attr.popovertarget]="moreMenuId"
-          [style.anchor-name]="moreMenuAnchor"
+          [pcMenuTrigger]="moreMenu"
           aria-label="More"
         >
           <svg viewBox="0 0 24 24" class="h-5 w-5">
@@ -108,14 +117,10 @@
             />
           </svg>
         </button>
-        <!-- Popover-mode dropdown; bottom sheet below sm via pc-dropdown-sheet. Every
-             item is a terminal action, so any click inside dismisses the menu. -->
         <ul
-          popover
-          [id]="moreMenuId"
-          [style.position-anchor]="moreMenuAnchor"
+          pcMenu
+          #moreMenu="pcMenu"
           class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-base-200 sm:rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
-          (click)="closeSheet($event)"
         >
           <li *pcCanWrite>
             <button
@@ -520,7 +525,7 @@
               <div class="flex flex-col gap-1 py-1">
                 <div class="flex justify-between">
                   <span class="text-xs font-medium">Date:</span>
-                  <span class="text-xs ml-2">{{ getHeaderInfo().date | date:'MMM d, y, h:mm a' }}</span>
+                  <span class="text-xs ml-2">{{ getHeaderInfo().date | pcDateTime: 'compact' }}</span>
                 </div>
               </div>
             </li>

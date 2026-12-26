@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { UpdateHouseholdsType, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
@@ -21,45 +20,31 @@ import type { Selectable } from 'kysely';
 import { changedValues } from '../../../shared/changed-values';
 import { HouseholdsService } from '../services/households-service';
 import { readHouseholdAreas, isWaitingForDailyLimit } from '../services/household-areas';
+import {
+  EMPTY_ADDRESS,
+  LOCATION_FIELDS,
+  addressFieldsFrom,
+  addressText,
+  addressToStore,
+  isAddressBlank,
+  locationKey,
+} from '../services/household-address-fields';
 import { Households, AddressType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
+import { injectRecordTagSaver } from '../../tags/services/record-tag-saver';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
-const EMPTY_FORM = {
-  formatted_address: '',
-  type: '',
-  lat: 0,
-  lng: 0,
-  street_num: '',
-  street1: '',
-  street2: '',
-  apt: '',
-  city: '',
-  state: '',
-  country: '',
-  zip: '',
-  home_phone: '',
-  notes: '',
-};
-
-/** The address fields that decide the place on the map. A unit number does not move the building. */
-const LOCATION_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'] as const;
+const EMPTY_FORM = { ...EMPTY_ADDRESS, home_phone: '', notes: '' };
 
 /** Saved together: the parts of an address and its place on the map mean something only as a set. */
 const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 'lat', 'lng']] as const;
-
-/** The parts of an address as the form holds them. A phone number is not one of them. */
-const ADDRESS_FIELDS = ['apt', ...LOCATION_FIELDS] as const;
-
-function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>): string {
-  return JSON.stringify(LOCATION_FIELDS.map((field) => address[field].trim()));
-}
 
 @Component({
   selector: 'pc-household-form',
@@ -74,7 +59,7 @@ function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>):
     PcAddressFormGroup,
     GeocodeChip,
     GeocodeRetry,
-    DatePipe,
+    PcDatePipe,
   ],
   templateUrl: './household-form.html',
 })
@@ -144,6 +129,13 @@ export class HouseholdForm {
 
   protected readonly issues = signal<string[]>([]);
 
+  protected readonly tagSaver = injectRecordTagSaver({
+    service: this.householdsSvc,
+    recordId: this.recordId,
+    tags: this.tags,
+    issues: this.issues,
+  });
+
   protected readonly payload = signal({ ...EMPTY_FORM });
 
   /** The address that the payload's coordinates and formatted address belong to. */
@@ -164,31 +156,9 @@ export class HouseholdForm {
   protected readonly addressError = computed(() =>
     this.addressAsked() && this.addressBlank() ? 'Enter an address.' : null,
   );
-  private readonly addressBlank = computed(() => ADDRESS_FIELDS.every((field) => !this.payload()[field].trim()));
+  private readonly addressBlank = computed(() => isAddressBlank(this.payload()));
 
-  protected readonly addressString = computed(() => {
-    const raw = this.payload();
-
-    // If formatted_address is present (e.g. populated via Google Places autocomplete)
-    if (raw.formatted_address && !this.locationOutdated()) {
-      return raw.formatted_address;
-    }
-
-    const parts: string[] = [];
-
-    const streetParts = [raw.apt ? `Apt ${raw.apt}` : null, raw.street_num, raw.street1, raw.street2].filter(Boolean);
-
-    const locationParts = [raw.city, raw.state, raw.zip, raw.country].filter(Boolean);
-
-    if (streetParts.length) {
-      parts.push(streetParts.join(' ').trim());
-    }
-    if (locationParts.length) {
-      parts.push(locationParts.join(', ').trim());
-    }
-
-    return parts.join(', ').trim();
-  });
+  protected readonly addressString = computed(() => addressText(this.payload(), this.locationOutdated()));
 
   protected id = input<string>();
   protected isLoading = this._loading.visible;
@@ -212,21 +182,7 @@ export class HouseholdForm {
         this.alertSvc.showError('Please select the correct address from the list or leave it blank');
         return;
       }
-      this.payload.update((prev) => ({
-        ...prev,
-        formatted_address: address.formatted_address ?? '',
-        type: address.type ?? '',
-        lat: address.lat ?? 0,
-        lng: address.lng ?? 0,
-        street_num: address.street_num ?? '',
-        street1: address.street1 ?? '',
-        street2: address.street2 ?? '',
-        apt: address.apt ?? '',
-        city: address.city ?? '',
-        state: address.state ?? '',
-        country: address.country ?? '',
-        zip: address.zip ?? '',
-      }));
+      this.payload.update((prev) => ({ ...prev, ...addressFieldsFrom(address) }));
       this.locatedAddress.set(locationKey(this.payload()));
       this.form.street1().markAsDirty();
       this.addressVerified = true;
@@ -250,18 +206,7 @@ export class HouseholdForm {
       if (state && state.cloneData) {
         const data = state.cloneData;
         this.payload.set({
-          formatted_address: data.formatted_address ?? '',
-          type: data.type ?? '',
-          lat: data.lat ?? 0,
-          lng: data.lng ?? 0,
-          street_num: data.street_num ?? '',
-          street1: data.street1 ?? '',
-          street2: data.street2 ?? '',
-          apt: data.apt ?? '',
-          city: data.city ?? '',
-          state: data.state ?? '',
-          country: data.country ?? '',
-          zip: data.zip ?? '',
+          ...addressFieldsFrom(data),
           home_phone: data.home_phone ?? '',
           notes: data.notes ?? '',
         });
@@ -419,23 +364,7 @@ export class HouseholdForm {
   /** The fields of the form as the server takes them. */
   private values(): UpdateHouseholdsType {
     const raw = this.payload();
-    const outdated = this.locationOutdated();
-    return {
-      home_phone: raw.home_phone,
-      street_num: raw.street_num,
-      street1: raw.street1,
-      street2: raw.street2,
-      apt: raw.apt,
-      city: raw.city,
-      state: raw.state,
-      zip: raw.zip,
-      country: raw.country,
-      notes: raw.notes,
-      formatted_address: outdated ? null : raw.formatted_address || null,
-      type: outdated ? null : raw.type || null,
-      lat: outdated ? null : raw.lat || null,
-      lng: outdated ? null : raw.lng || null,
-    };
+    return { ...addressToStore(raw, this.locationOutdated()), home_phone: raw.home_phone, notes: raw.notes };
   }
 
   /** The address may have had a household already: then no second one is made, and its own phone and notes are kept. */
@@ -451,64 +380,6 @@ export class HouseholdForm {
     this.alertSvc.showWarn(
       `What you typed for the ${notSaved.join(' and the ')} was not saved: this household already has something there.`,
     );
-  }
-
-  protected async tagAdded(tag: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.householdsSvc.attachTag(id, tag, 'tag');
-      this.householdsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('tag');
-    } catch (err) {
-      console.error('Failed to attach tag:', err);
-      // The chip is rendered optimistically, so a failed save left a tag on screen that was
-      // never stored. Take it back off and say why.
-      if (this.recordId() === id) this.tags.update((curr) => curr.filter((t) => t !== tag));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not add the tag "${tag}". Please try again.`));
-    }
-  }
-
-  protected async tagRemoved(tag: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.householdsSvc.detachTag(id, tag, 'tag');
-      this.householdsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('tag');
-    } catch (err) {
-      console.error('Failed to detach tag:', err);
-      if (this.recordId() === id) this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the tag "${tag}". Please try again.`));
-    }
-  }
-
-  protected async issueAdded(issue: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.householdsSvc.attachTag(id, issue, 'issue');
-      this.householdsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('issue');
-    } catch (err) {
-      console.error('Failed to attach issue:', err);
-      if (this.recordId() === id) this.issues.update((curr) => curr.filter((i) => i !== issue));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not add the issue "${issue}". Please try again.`));
-    }
-  }
-
-  protected async issueRemoved(issue: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.householdsSvc.detachTag(id, issue, 'issue');
-      this.householdsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('issue');
-    } catch (err) {
-      console.error('Failed to detach issue:', err);
-      if (this.recordId() === id) this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the issue "${issue}". Please try again.`));
-    }
   }
 
   private async getTags(id: string, isCurrent: () => boolean): Promise<void> {
@@ -551,18 +422,7 @@ export class HouseholdForm {
     if (!household) return;
 
     this.payload.set({
-      formatted_address: household.formatted_address ?? '',
-      type: household.type ?? '',
-      lat: household.lat ?? 0,
-      lng: household.lng ?? 0,
-      street_num: household.street_num ?? '',
-      street1: household.street1 ?? '',
-      street2: household.street2 ?? '',
-      apt: household.apt ?? '',
-      city: household.city ?? '',
-      state: household.state ?? '',
-      country: household.country ?? '',
-      zip: household.zip ?? '',
+      ...addressFieldsFrom(household),
       home_phone: household.home_phone ?? '',
       notes: household.notes ?? '',
     });

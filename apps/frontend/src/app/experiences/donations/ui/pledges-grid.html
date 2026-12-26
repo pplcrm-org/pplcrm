@@ -48,44 +48,47 @@
   <pc-empty-state
     icon="arrow-path"
     title="No pledges yet"
-    hint="Monthly pledges will appear here once donors commit through a recurring donation form or direct checkout."
+    hint="Monthly pledges will appear here once donors commit through a monthly donation page or direct checkout."
   />
-  } @else {
+  } @else { @if (pledges().length > 0) {
+  <pc-table-filter class="mb-3 block" noun="pledges" [view]="view" />
+  }
   <pc-table [columns]="7">
     <ng-container pcTableHead>
-      <th>Donor</th>
-      <th>Monthly</th>
-      <th>Status</th>
-      <th>Started</th>
-      <th>Next billing</th>
-      <th>Region</th>
+      <th pcSortHeader="donor" [view]="view">Donor</th>
+      <th pcSortHeader="monthly" [view]="view">Monthly</th>
+      <th pcSortHeader="status" [view]="view">Status</th>
+      <th pcSortHeader="started" [view]="view">Started</th>
+      <th pcSortHeader="nextBilling" [view]="view">Next billing</th>
+      <th pcSortHeader="region" [view]="view">Region</th>
       <th class="text-right">Actions</th>
     </ng-container>
 
-    @for (pledge of pledges(); track pledge.id) {
+    @if (view.filtering() && view.shown() === 0) {
+    <tr>
+      <td colspan="7" class="px-6"><pc-table-no-match noun="pledges" [view]="view" /></td>
+    </tr>
+    } @for (pledge of view.rows(); track pledge.id) {
     <tr>
       <td>
         @if (pledge.person_id) {
         <a [routerLink]="['/people', pledge.person_id]" class="font-semibold text-primary hover:underline">
-          {{ pledge.person_first_name }} {{ pledge.person_last_name }}
+          {{ donorName(pledge) }}
         </a>
         } @else {
-        <span class="font-semibold">{{ pledge.person_first_name }} {{ pledge.person_last_name }}</span>
+        <span class="font-semibold">{{ donorName(pledge) }}</span>
         }
         <div class="text-base-content/50">{{ pledge.person_email }}</div>
       </td>
       <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount, pledge.currency) }}/mo</td>
       <td>
         <span class="badge badge-sm font-semibold {{ statusBadgeClass(pledge.status) }}">
-          {{ pledge.status | titlecase }}
+          {{ statusLabel(pledge.status) }}
         </span>
       </td>
       <td class="text-base-content/70">{{ formatDate(pledge.started_at) }}</td>
       <td class="text-base-content/70">{{ formatDay(pledge.next_billing_date) }}</td>
-      <td class="text-base-content/60">
-        @if (pledge.state || pledge.country) { {{ pledge.state }}{{ pledge.state && pledge.country ? ', ' : '' }}{{
-        countryLabel(pledge.country) }} } @else { — }
-      </td>
+      <td class="text-base-content/60">{{ regionLabel(pledge) || '—' }}</td>
       <td class="text-right">
         @if (pledge.status !== 'cancelled') {
         <button

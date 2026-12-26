@@ -128,7 +128,7 @@ export const EMAIL_FOLDERS = [
   {
     id: '8',
     name: 'Unassigned',
-    icon: 'inbox',
+    icon: 'user-plus',
     sort_order: 2,
     is_default: false,
     is_virtual: true,
@@ -146,7 +146,7 @@ export const EMAIL_FOLDERS = [
   {
     id: '1',
     name: 'Open',
-    icon: 'document-duplicate',
+    icon: 'envelope',
     sort_order: 4,
     is_default: false,
     is_virtual: true,
@@ -155,7 +155,7 @@ export const EMAIL_FOLDERS = [
   {
     id: '2',
     name: 'Closed',
-    icon: 'document-check',
+    icon: 'check-circle',
     sort_order: 5,
     is_default: false,
     is_virtual: true,

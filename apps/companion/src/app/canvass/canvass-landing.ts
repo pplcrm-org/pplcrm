@@ -15,7 +15,7 @@ import { firstNameOf } from './canvass-ui';
     @if (store.payload(); as payload) {
       <div class="flex flex-1 flex-col justify-center gap-6 p-6">
         <header class="flex flex-col gap-2 text-center">
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
             {{ payload.campaign_name }} · {{ payload.turf_name }}
           </p>
           <h1 class="text-2xl font-bold">You're assigned {{ payload.turf_name }}</h1>

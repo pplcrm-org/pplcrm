@@ -42,7 +42,7 @@ const POLL_MS = 20_000;
         @if (p.state === 'live') {
           <header class="flex flex-col gap-1">
             @if (p.organizationName) {
-              <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
                 {{ p.organizationName }}
               </p>
             }

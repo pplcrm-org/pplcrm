@@ -8,7 +8,7 @@ import { Meta, Title } from '@angular/platform-browser';
  * often than any other page in the product. Two problems this fixes:
  *
  * 1. **The tab title.** No route sets `title`, so `AppTitleStrategy` fell back to title-casing the
- *    first URL segment — a public form literally read "F — pplCRM", an event "E — pplCRM".
+ *    first URL segment — a public form literally read "F · pplCRM", an event "E · pplCRM".
  * 2. **The share card.** Nothing touched `Meta`, so a form pasted into Facebook previewed as the
  *    generic pplCRM brand card from index.html rather than as the organization's own form.
  *

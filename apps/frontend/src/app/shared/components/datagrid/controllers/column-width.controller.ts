@@ -45,6 +45,16 @@ export class ColumnWidthController {
     return this.columnWidthPx(colId);
   }
 
+  /**
+   * The width all columns need. Without it the elastic column gets what is left over, which is
+   * nothing on a narrow screen, instead of making the table scroll.
+   */
+  public tableMinWidthPx(): number | null {
+    if (!this.grid.fitColumns()) return null;
+    const selection = this.grid.canSelect() ? this.grid.selectionStickyWidth() : 0;
+    return this.grid.leafHeaders().reduce((sum, h) => sum + this.columnWidthPx(h.column.id), selection);
+  }
+
   public columnWidthPx(colId: string | null | undefined): number {
     if (!colId) return this.columnMinWidthPx(colId);
     return this.getColWidth(colId) ?? this.columnMinWidthPx(colId);

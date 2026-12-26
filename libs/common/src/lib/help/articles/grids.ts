@@ -40,7 +40,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       {
         kind: 'steps',
         items: [
-          { title: 'Double-click an editable cell', detail: 'Or move to it with the arrow keys and press `Enter`.' },
+          { title: 'Click an editable cell', detail: 'Or move to it with the arrow keys and press `Enter`.' },
           {
             title: 'Change the value and confirm',
             detail: 'The cell flashes green when the change is saved.',
@@ -64,6 +64,9 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         items: [
           'Open **Columns** and uncheck the fields you want to hide.',
           'Drag a column edge to resize it.',
+          'Drag a column heading to move the column, or open the menu in the heading and select **Move left** or **Move right**.',
+          'On [People](/people), tags are shown and notes are hidden until you change the columns. The columns you choose are remembered in this browser.',
+          'On a phone, the name stays in view when you scroll the grid sideways.',
           'If you see “No people match” with your search or filters, select the button under it to clear them and see the full grid.',
           'If you see “We couldn’t load” in place of the rows, select **Try again**. Your records have not changed.',
         ],
@@ -75,12 +78,23 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     category: 'grids',
     title: 'Filters and the query builder',
     summary: 'Filter by tag or combine several conditions using AND and OR.',
-    keywords: ['filter', 'query builder', 'advanced filter', 'chips', 'conditions', 'segment', 'and or', 'narrow'],
+    keywords: [
+      'filter',
+      'query builder',
+      'advanced filter',
+      'chips',
+      'conditions',
+      'segment',
+      'and or',
+      'narrow',
+      'share',
+      'bookmark',
+    ],
     related: ['grid-basics', 'lists', 'tags-issues', 'search'],
     blocks: [
       {
         kind: 'p',
-        text: 'Look for the funnel above the grid to see which filters are active and how many rows match. Use the dashed controls to add a filter. Remove individual filters or select **Clear all** to remove them together.',
+        text: 'Look for the funnel above the grid to see which filters are active and how many rows match. Use the dashed controls to add a filter. Remove individual filters or select **Clear all** to remove them together. On a phone, select **Filters** to see them. The number on the button is how many are active.',
       },
       { kind: 'h2', id: 'quick-filters', text: 'Filter by field, tag, issue or list' },
       {
@@ -130,6 +144,15 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         title: 'Filters follow you into records',
         text: 'Open a record from the filtered grid. The counter shows “N of M filtered”. Press `J` or `K` to move through those results in order.',
       },
+      { kind: 'h2', id: 'keep', text: 'Keep, share and save your filters' },
+      {
+        kind: 'p',
+        text: 'Your filters stay when you open a record and come back, and when you reload the page. They are also in the page’s web address. Bookmark the address to return to the same filters, or copy it to a teammate who works in the same workspace and campaign. The address can contain the names and values you filter by, so share it with care. The search text is not part of it.',
+      },
+      {
+        kind: 'p',
+        text: 'On [People](/people) and [Households](/households), select **Save as smart list** beside the filters to make a [list](/help/lists) that keeps matching them. The rules are filled in and you give the list a name. A smart list cannot store the search text, a **Lists** filter, or a filter on one single boundary map. If you use one of those, pplCRM tells you which to remove first.',
+      },
     ],
   },
   {
@@ -161,7 +184,8 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Add tag** (People and Households): type a tag name and apply it to every selected row at once.',
+          '**Add tag** (People and Households): type a tag name and apply it to every selected row at once. As you type, pplCRM offers the tags you already have. Select one to avoid making a second tag with a slightly different name.',
+          '**Remove tag** (People and Households): type or select a tag to take it off every selected row that has it. The message tells you how many had it.',
           '**Export**: save the selected rows as CSV, also those you selected on other pages. If some of them are not on the page you see, the file is prepared in the background: find it under **Import / export → Exports**.',
           '**Delete**: remove the selected rows, after a confirmation that states the count.',
           '**Add to list**: for people and households; puts the selected records on a static list, or on a new one. On the page of a static list this is **Remove from list**. See [Smart and static lists](/help/lists).',

@@ -136,7 +136,7 @@ describe('NewslettersService', () => {
 
     const result = await service.getReport('1');
 
-    expect(mockApi.newsletters.getReport.query).toHaveBeenCalledWith('1');
+    expect(mockApi.newsletters.getReport.query).toHaveBeenCalledWith('1', undefined);
     expect(result).toEqual(report);
   });
 

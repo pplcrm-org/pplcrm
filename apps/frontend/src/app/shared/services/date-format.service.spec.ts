@@ -43,10 +43,25 @@ describe('DateFormatService', () => {
     expect(service.format(new Date(JAN_15))).toBe('January 15, 2026');
   });
 
-  it('lets an explicit pattern argument override the tenant setting', () => {
-    snapshot.set({ 'appearance.date_format': 'yyyy-MM-dd' });
+  it.each([
+    ['MMMM d, yyyy', ['January 5, 2027', 'Jan 5, 2027', 'Jan 5', 'Jan 2027', 'Tuesday', 'Tue', '1:00 PM']],
+    ['MM/dd/yyyy', ['01/05/2027', '01/05/2027', 'Jan 5', 'Jan 2027', 'Tuesday', 'Tue', '1:00 PM']],
+    ['dd/MM/yyyy', ['05/01/2027', '05/01/2027', '5 Jan', 'Jan 2027', 'Tuesday', 'Tue', '1:00 PM']],
+  ])('keeps the order of %s in every style', (pattern, shown) => {
+    snapshot.set({ 'appearance.date_format': pattern });
+    const styles = ['full', 'compact', 'short', 'month', 'weekday', 'shortWeekday', 'time'] as const;
 
-    expect(service.format(JAN_15, 'M/d/yy')).toBe('1/15/26');
+    expect(styles.map((style) => service.format('2027-01-05T18:00:00Z', style))).toEqual(shown);
+  });
+
+  it.each(['America/Vancouver', 'UTC', 'Asia/Tokyo'])('shows a calendar day as that day in %s', (timeZone) => {
+    snapshot.set({ 'appearance.date_format': 'dd/MM/yyyy', 'organization.timezone': timeZone });
+
+    for (const stored of ['2025-03-09', '2025-03-09T00:00:00.000Z', new Date('2025-03-09T00:00:00Z')]) {
+      expect(service.formatDay(stored)).toBe('09/03/2025');
+      expect(service.formatDay(stored, 'short')).toBe('9 Mar');
+    }
+    expect(service.formatDay(null)).toBe('');
   });
 
   it('renders nothing for nullish or empty input so callers can place their own placeholder', () => {
@@ -73,5 +88,13 @@ describe('DateFormatService', () => {
     expect(service.formatDateTime('2027-07-06T02:00:00Z')).toBe('2027-07-05, 11:30 PM NDT');
     expect(service.formatDateTime(null)).toBe('');
     expect(service.formatDateTime('soon')).toBe('soon');
+  });
+
+  it('names the zone beside a time, with or without the date', () => {
+    snapshot.set({ 'appearance.date_format': 'dd/MM/yyyy' });
+    expect(service.formatDateTime('2027-01-05T18:00:00Z', 'compact')).toBe('05/01/2027, 1:00 PM EST');
+    expect(service.formatDateTime('2027-01-05T18:00:00Z', 'short')).toBe('5 Jan, 1:00 PM EST');
+    expect(service.formatTime('2027-01-05T18:00:00Z')).toBe('1:00 PM EST');
+    expect(service.formatTime(null)).toBe('');
   });
 });

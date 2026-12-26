@@ -5,22 +5,50 @@
   >
   <span class="mx-1 h-4 w-px bg-base-300"></span>
 
-  @if (grid.bulkTagOpen()) {
-  <input
-    type="text"
-    class="input input-bordered input-xs w-40"
-    placeholder="Tag name"
-    aria-label="Tag name"
-    i18n-aria-label="@@datagrid.bulk.tagAriaLabel"
-    i18n-placeholder="@@datagrid.bulk.tagPlaceholder"
-    [value]="grid.bulkTagValue()"
-    (input)="grid.bulkTagValue.set($any($event.target).value)"
-    (keydown.enter)="grid.applyBulkTag()"
-    (keydown.escape)="grid.cancelBulkTag()"
-    autofocus
-  />
+  @if (grid.bulkTagMode(); as mode) {
+  <div class="relative">
+    <input
+      type="text"
+      class="input input-bordered input-xs w-40"
+      placeholder="Tag name"
+      aria-label="Tag name"
+      i18n-aria-label="@@datagrid.bulk.tagAriaLabel"
+      i18n-placeholder="@@datagrid.bulk.tagPlaceholder"
+      autocomplete="off"
+      [value]="grid.bulkTagValue()"
+      (input)="onType($any($event.target).value)"
+      (keydown.enter)="grid.applyBulkTag()"
+      (keydown.escape)="grid.cancelBulkTag()"
+      autofocus
+      #tagBox
+    />
+    @if (suggesting() && grid.bulkTagSuggestions().length) {
+    <ul
+      class="absolute left-0 top-full z-50 mt-1 w-56 rounded-box border border-base-300 bg-base-100 py-1 text-xs shadow"
+      aria-label="Existing tags"
+      i18n-aria-label="Datagrid|Tags offered while typing in the bulk tag box@@datagrid.bulk.tagSuggestions"
+    >
+      @for (tag of grid.bulkTagSuggestions(); track tag) {
+      <li>
+        <button
+          type="button"
+          class="w-full cursor-pointer px-3 py-1.5 text-left hover:bg-base-200"
+          (click)="pick(tag); tagBox.focus()"
+          (keydown.escape)="grid.cancelBulkTag()"
+        >
+          {{ tag }}
+        </button>
+      </li>
+      }
+    </ul>
+    }
+  </div>
   <button class="btn btn-primary btn-xs" [disabled]="!grid.bulkTagValue().trim()" (click)="grid.applyBulkTag()">
+    @if (mode === 'remove') {
+    <ng-container i18n="Datagrid|Confirm bulk remove-tag@@datagrid.bulk.tagRemoveConfirm">Remove</ng-container>
+    } @else {
     <ng-container i18n="Datagrid|Confirm bulk add-tag@@datagrid.bulk.tagAdd">Add</ng-container>
+    }
   </button>
   <button class="btn btn-outline btn-accent btn-xs" (click)="grid.cancelBulkTag()">
     <ng-container i18n="Datagrid|Cancel bulk add-tag@@datagrid.bulk.tagCancel">Cancel</ng-container>
@@ -29,6 +57,10 @@
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.openBulkTag()">
     <pc-icon name="label" [size]="4"></pc-icon>
     <ng-container i18n="Datagrid|Bulk add-tag action@@datagrid.bulk.tag">Add tag</ng-container>
+  </button>
+  <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.openBulkTag('remove')">
+    <pc-icon name="label" [size]="4"></pc-icon>
+    <ng-container i18n="Datagrid|Bulk remove-tag action@@datagrid.bulk.tagRemove">Remove tag</ng-container>
   </button>
   } @for (action of grid.bulkActions(); track action.id) {
   <button class="btn btn-sm gap-1.5 bg-base-100" (click)="grid.runBulkAction(action)">

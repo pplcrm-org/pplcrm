@@ -12,8 +12,8 @@
   <div>
     <h4 class="font-bold">Account deletion scheduled</h4>
     <p class="text-xs">
-      Your account and all its data are scheduled to be permanently deleted on {{ status()!.deletion_scheduled_at | date
-      : 'medium' }}. You can still cancel the deletion below at any time before then.
+      Your account and all its data are scheduled to be permanently deleted on {{ status()!.deletion_scheduled_at |
+      pcDateTime: 'compact' }}. You can still cancel the deletion below at any time before then.
     </p>
   </div>
 </div>
@@ -23,8 +23,8 @@
   <div>
     <h4 class="font-bold">Account suspended</h4>
     <p class="text-xs">
-      Your account has been suspended since {{ status()!.suspended_at | date : 'mediumDate' }}. Please contact support
-      to reactivate your account.
+      Your account has been suspended since {{ status()!.suspended_at | pcDate: 'compact' }}. Please contact support to
+      reactivate your account.
     </p>
   </div>
 </div>
@@ -34,7 +34,7 @@
   <div>
     <h4 class="font-bold">Account paused</h4>
     <p class="text-xs">
-      Your account has been paused since {{ status()!.paused_at | date : 'mediumDate' }}. Your data is preserved and
+      Your account has been paused since {{ status()!.paused_at | pcDate: 'compact' }}. Your data is preserved and
       billing is paused. Reactivate below to restore full access.
     </p>
   </div>
@@ -100,8 +100,8 @@
   @if (status()!.deletion_scheduled_at) {
   <div class="space-y-3">
     <p class="text-xs text-error font-medium">
-      Deletion is scheduled for {{ status()!.deletion_scheduled_at | date : 'medium' }}. Your data is untouched until
-      then — cancel any time before that to keep your account.
+      Deletion is scheduled for {{ status()!.deletion_scheduled_at | pcDateTime: 'compact' }}. Your data is untouched
+      until then — cancel any time before that to keep your account.
     </p>
     <button
       type="button"

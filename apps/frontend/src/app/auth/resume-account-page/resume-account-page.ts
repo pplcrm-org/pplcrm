@@ -1,13 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { Icon } from '@icons/icon';
 import { AuthLayoutComponent } from '../auth-layout';
 import { TRPCService } from '../../services/api/trpc-service';
 import { AuthService } from '../auth-service';
+import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
 
 @Component({
   selector: 'pc-resume-account-page',
-  imports: [AuthLayoutComponent, Icon, DatePipe],
+  imports: [AuthLayoutComponent, Icon, PcDateTimePipe],
   templateUrl: './resume-account-page.html',
 })
 export class ResumeAccountPage extends TRPCService<any> {

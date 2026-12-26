@@ -8,6 +8,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
 import { ProfileCard } from '@uxcommon/components/profile-card/profile-card';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
   DONATION_METHOD_LABELS,
@@ -26,6 +27,8 @@ import { downloadWithAuthHeader } from '../../../services/api/http-download';
 import { TokenService } from '../../../services/api/token-service';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
+import { giftStatusBadge, receiptBadge, receiptStateBadge } from './donation-badges';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type DonationDetail = Awaited<ReturnType<DonationsService['getDonation']>>;
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
@@ -40,12 +43,13 @@ const OFFICIAL_KINDS: readonly string[] = OFFICIAL_RECEIPT_KINDS;
  */
 @Component({
   selector: 'pc-donation-view',
-  imports: [RouterModule, Icon, RecordActivities, DetailLayout, DetailRow, ProfileCard],
+  imports: [RouterModule, Icon, RecordActivities, DetailLayout, DetailRow, ProfileCard, StatusBadge],
   templateUrl: './donation-view.html',
 })
 export class DonationViewComponent {
   readonly id = input.required<string>();
 
+  private readonly dates = inject(DateFormatService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly receiptsSvc = inject(DonationReceiptsService);
   private readonly alertSvc = inject(AlertService);
@@ -55,6 +59,10 @@ export class DonationViewComponent {
   private readonly router = inject(Router);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly orgMode = inject(OrgModeService);
+
+  protected readonly giftStatusBadge = giftStatusBadge;
+  protected readonly receiptBadge = receiptBadge;
+  protected readonly reissueRequired = receiptStateBadge('reissue_required');
 
   protected readonly _loading = createLoadingGate();
   protected readonly donation = signal<DonationDetail | null>(null);
@@ -146,12 +154,7 @@ export class DonationViewComponent {
   }
 
   protected formatDate(date: Date | string | null | undefined): string {
-    if (!date) return '';
-    try {
-      return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch {
-      return '';
-    }
+    return this.dates.format(date, 'compact');
   }
 
   protected async issueReceipt(): Promise<void> {

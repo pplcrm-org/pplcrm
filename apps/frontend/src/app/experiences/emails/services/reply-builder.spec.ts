@@ -1,3 +1,4 @@
+import { workspaceDates } from '../../../testing/date-format';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -58,6 +59,7 @@ describe('reply-builder', () => {
   it('quotes the original body sanitized, without images or scripts', () => {
     const body = buildReplyBody(
       original({ html: '<p>Hi</p><img src="https://t.example/p.gif"><script>alert(1)</script>', fromName: '<b>X</b>' }),
+      workspaceDates(),
     );
     expect(body).toContain('<blockquote><p>Hi</p></blockquote>');
     expect(body).not.toContain('<img');
@@ -67,8 +69,9 @@ describe('reply-builder', () => {
   });
 
   it('forwards with the original headers and body', () => {
-    const body = buildForwardBody(original());
+    const body = buildForwardBody(original(), workspaceDates('dd/MM/yyyy'));
     expect(body).toContain('Forwarded message');
+    expect(body).toContain('Date: 01/12/2026, 10:00 AM EST');
     expect(body).toContain('Subject: Shift');
     expect(body).toContain('<blockquote><p>Hello</p></blockquote>');
   });

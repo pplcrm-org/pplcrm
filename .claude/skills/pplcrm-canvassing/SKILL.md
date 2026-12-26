@@ -75,7 +75,7 @@ stopped being tags (§15). Both **nullable with no default**: `senior = NULL` me
 "nobody has asked", which is not the claim `senior = false` makes. Migration
 `2026-07-30-canvass-person-flags.ts` adds partial indexes matching the only two
 queries anyone runs. Wired into the smart-list rule builder as `senior` /
-`deceased` (`persons.repo` columnMapping + `list-rule-fields.ts` + `list-form.ts`
+`deceased` (`persons.repo` columnMapping + `list-rule-fields.ts` + `list-rule-builder-fields.ts`
 — a rule field needs **all three** or it is silently dropped; see `pplcrm-lists`),
 and onto the person page's standing card under "At the door".
 
@@ -393,7 +393,10 @@ Rules that hold:
   default, resets with the turf): **Walk** = visit status (warning "To walk",
   info "Knocked, nobody home", success "Done", error DNC, primary next door) +
   a dashed `simplifyPath` line through the remaining doors of the scoped
-  street (single-street scopes only); **Results** = the stance colours.
+  street (single-street scopes only); **Results** = the stance colours. Every pin also has a
+  sign, so color is never the only difference (`canvass-map.ts`): N nobody home, ✓ done or
+  canvassed, × do not contact or opposed, + supporter, ? undecided, a ring for the next door. The
+  legend shows the same signs; `canvass-mark-key.ts` explains the marks above the list and unit rows.
 - The dashed line is ONE polyline whose vertices are simplified to real turns —
   never one element per door, and never drawn across streets.
 - `<pc-map>` grew a `userLocation` input (see `pplcrm-maps-geo`); the Companion
@@ -412,7 +415,7 @@ with ≥2 numbered doors per side and no more unnumbered doors than numbered —
 thinner it hides rather than offering a filter that can't filter), `matchesSide` (a door
 with no readable number shows on BOTH sides — the filter must never make a door
 unreachable). `CanvassStore.crossSide` powers "Switch to the other side" on the list's
-empty-remaining state and the map's done panel, offered before "Pick the next street".
+empty-remaining state and the map's done panel, offered before "Go to {street} (N left)".
 Scope narration goes through `scopeLabel` in `canvass-ui.ts` ("the odd side of James
 Street") in both the list and the map. Choosing a side does not claim the street and is
 never sent to the server.

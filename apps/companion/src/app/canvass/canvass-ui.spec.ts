@@ -85,7 +85,7 @@ describe('personResultLabel', () => {
   it('names every other result in words', () => {
     const results = ['not_home', 'moved', 'refused', 'deceased', 'data_error'] as const;
     expect(results.map((r) => personResultLabel(r, null))).toEqual([
-      'Not home',
+      'Nobody home',
       'Moved',
       'Refused',
       'Deceased',

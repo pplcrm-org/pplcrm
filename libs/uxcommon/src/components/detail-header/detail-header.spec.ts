@@ -166,7 +166,7 @@ describe('DetailHeader', () => {
 
   it('does not render the delete control when showDelete is false', () => {
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('.dropdown'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[popover]'))).toBeNull();
   });
 
   it('renders the delete control when showDelete is true and emits delete on click', () => {
@@ -174,7 +174,7 @@ describe('DetailHeader', () => {
     fixture.componentRef.setInput('deleteText', 'Remove person');
     fixture.detectChanges();
 
-    const deleteButton = fixture.debugElement.query(By.css('.dropdown button.text-error'));
+    const deleteButton = fixture.debugElement.query(By.css('[popover] button.text-error'));
     expect(deleteButton).not.toBeNull();
     expect(deleteButton.nativeElement.textContent.trim()).toContain('Remove person');
 
@@ -212,9 +212,9 @@ describe('DetailHeader', () => {
       const mobileFixture = createMobileFixture();
       mobileFixture.detectChanges();
 
-      // Exactly one form-actions instance, rendered inline — NOT inside the dropdown.
+      // Exactly one form-actions instance, rendered inline — NOT inside the menu.
       expect(mobileFixture.debugElement.queryAll(By.directive(FormActions)).length).toBe(1);
-      expect(mobileFixture.debugElement.query(By.css('.dropdown-content pc-form-actions'))).toBeNull();
+      expect(mobileFixture.debugElement.query(By.css('[popover] pc-form-actions'))).toBeNull();
       const inline = mobileFixture.debugElement.query(By.css('pc-form-actions'));
       expect(inline).not.toBeNull();
     });
@@ -225,9 +225,9 @@ describe('DetailHeader', () => {
       mobileFixture.detectChanges();
 
       // Labeled "Actions" trigger on phones (a bare ⋮ does not read as a menu).
-      const trigger = mobileFixture.debugElement.query(By.css('.dropdown > button'));
+      const trigger = mobileFixture.debugElement.query(By.css('button[popovertarget]'));
       expect(trigger.nativeElement.textContent).toContain('Actions');
-      expect(mobileFixture.debugElement.query(By.css('.dropdown-content button.text-error'))).not.toBeNull();
+      expect(mobileFixture.debugElement.query(By.css('[popover] button.text-error'))).not.toBeNull();
     });
   });
 

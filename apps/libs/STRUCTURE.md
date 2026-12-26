@@ -142,6 +142,7 @@ libs/
           alert-service.ts
           alerts.html
           alerts.ts
+          held-errors.ts
         autocomplete/
           autocomplete.ts
         breadcrumbs/
@@ -227,6 +228,8 @@ libs/
         system-metadata/
           system-metadata.ts
         table/
+          table-controls.ts
+          table-view.ts
           table.ts
         tabs/
           tabs.ts
@@ -244,6 +247,7 @@ libs/
         confirm-dialog.service.ts
       directives/
         animate-if.directive.ts
+        menu.directive.ts
         spin-on-click.directive.ts
       mentions/
         mention-controller.ts

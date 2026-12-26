@@ -107,6 +107,14 @@ export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPC
   }
 
   /**
+   * Remove one tag from many records. Answers how many of them had it. Only entities with a bulk
+   * endpoint (persons, households) support this; the grid offers it when `supportsTags` is true.
+   */
+  public detachTagFromMany(_ids: string[], _tag_name: string, _type: 'tag' | 'issue' = 'tag'): Promise<number> {
+    return Promise.reject(new Error(`"${String(this.endpointName)}" records cannot be untagged in bulk.`));
+  }
+
+  /**
    * Ids of every row matching `options` (same filters and sort as getAll), fetched ids-only so a
    * 100k-row match costs ~1MB, not hundreds of full rows per page. `capped` is true when the
    * server stopped at its MAX_SELECT_ALL_IDS ceiling — the caller must then say "first N of M

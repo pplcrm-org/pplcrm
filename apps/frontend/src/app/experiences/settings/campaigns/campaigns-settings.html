@@ -47,15 +47,13 @@
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h4 class="truncate text-[15px] font-semibold text-base-content group-hover:text-primary">
-            {{ campaign.name }}
-          </h4>
+          <h4 class="truncate text-sm font-semibold text-base-content group-hover:text-primary">{{ campaign.name }}</h4>
           <p class="mt-0.5 text-xs text-base-content/55">
             <span class="font-medium uppercase tracking-wide">{{ kindLabel(campaign.kind) }}</span>
             @if (campaign.startdate || campaign.enddate) {
             <span>
-              · {{ campaign.startdate ? (campaign.startdate | date: 'MMM d, y') : '…' }} – {{ campaign.enddate ?
-              (campaign.enddate | date: 'MMM d, y') : 'ongoing' }}
+              · {{ campaign.startdate ? (campaign.startdate | pcDay: 'compact') : '…' }} – {{ campaign.enddate ?
+              (campaign.enddate | pcDay: 'compact') : 'ongoing' }}
             </span>
             }
           </p>
@@ -102,15 +100,15 @@
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h4 class="truncate text-[15px] font-semibold text-base-content/80 group-hover:text-primary">
+          <h4 class="truncate text-sm font-semibold text-base-content/80 group-hover:text-primary">
             {{ campaign.name }}
           </h4>
           <p class="mt-0.5 text-xs text-base-content/55">
             <span class="font-medium uppercase tracking-wide">{{ kindLabel(campaign.kind) }}</span>
             @if (campaign.startdate || campaign.enddate) {
             <span>
-              · {{ campaign.startdate ? (campaign.startdate | date: 'MMM d, y') : '…' }} – {{ campaign.enddate ?
-              (campaign.enddate | date: 'MMM d, y') : '…' }}
+              · {{ campaign.startdate ? (campaign.startdate | pcDay: 'compact') : '…' }} – {{ campaign.enddate ?
+              (campaign.enddate | pcDay: 'compact') : '…' }}
             </span>
             }
           </p>

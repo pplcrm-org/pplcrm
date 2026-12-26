@@ -1,6 +1,19 @@
 // pc-compose-email.component.ts
 import { DecimalPipe } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { FormField, form, maxLength, validate } from '@angular/forms/signals';
 import { emailSchema } from '@common';
 import {
@@ -23,14 +36,13 @@ import {
 } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
+import { splitAddresses } from '../../services/address-list';
 import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
 import { ComposeSender } from './compose-sender';
+import { RecipientField } from './recipient-field';
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
-
-/** The characters that separate one address from the next in To, Cc and Bcc. */
-const ADDRESS_SEPARATOR = /[;,]/;
 
 /** The three address fields, in the order their problems are reported. */
 const ADDRESS_FIELDS = [
@@ -39,13 +51,10 @@ const ADDRESS_FIELDS = [
   { key: 'bcc', label: 'Bcc' },
 ] as const;
 
-/** Splits an address field into its trimmed, non-empty entries. */
-function splitAddresses(raw: string | null | undefined): string[] {
-  return (raw ?? '')
-    .split(ADDRESS_SEPARATOR)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-}
+type AddressKey = (typeof ADDRESS_FIELDS)[number]['key'];
+
+/** From this width on, the recipients and subject stay open above the message. */
+const WIDE_ENOUGH_PX = 768;
 
 /** The entries of an address field that fail the shared email rule (`emailSchema`). */
 function invalidAddresses(raw: string | null | undefined): string[] {
@@ -77,6 +86,7 @@ function carriesFiles(e: DragEvent): boolean {
     FileSizePipe,
     Swap,
     ComposeSender,
+    RecipientField,
   ],
   host: { ngSkipHydration: 'true' }, // avoids hydration mismatches with rich editors
   templateUrl: './email-compose.html',
@@ -85,6 +95,7 @@ export class ComposeEmailComponent {
   private actions = inject(EmailActionsStore);
   private dialogs = inject(ConfirmDialogService);
   private readonly alerts = inject(AlertService);
+  private readonly injector = inject(Injector);
   private draftIdSignal = signal<string | null>(null);
   /**
    * The email this compose answers (Reply / Reply all / Forward). Sent with the email, so a reply
@@ -119,7 +130,8 @@ export class ComposeEmailComponent {
   });
 
   /** Id of the line that says why Send is unavailable; the Send button points at it for screen readers. */
-  public sendBlockId = `compose-${Math.random().toString(36).slice(2)}-send-block`;
+  private readonly idPrefix = `compose-${Math.random().toString(36).slice(2)}`;
+  public sendBlockId = `${this.idPrefix}-send-block`;
   public sending = signal(false);
   /** True while a draft save is on its way; the Save button is disabled meanwhile. */
   public readonly savingDraft = signal(false);
@@ -133,7 +145,29 @@ export class ComposeEmailComponent {
   private leftWhileSending = false;
   /** Anything the user would lose by closing the window: an edit, or an attached file. */
   public readonly hasUnsavedWork = computed(() => this.form().dirty() || this.attachments().length > 0);
-  public showHeader = signal(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
+  /** Closed at first only on a phone, and only when the email has a recipient already. */
+  public showHeader = signal(true);
+  /** What the closed recipients row says. */
+  protected readonly headerSummary = computed(() => {
+    const { to, subject } = this.payload();
+    return [splitAddresses(to).join(', '), subject.trim()].filter(Boolean).join(' · ');
+  });
+
+  /** Cc and Bcc the user asked for. One that holds an address is always shown. */
+  private readonly askedFor = signal<ReadonlySet<AddressKey>>(new Set());
+  protected readonly addressFields = computed(() =>
+    ADDRESS_FIELDS.filter(({ key }) => key === 'to' || this.askedFor().has(key) || this.payload()[key].trim() !== ''),
+  );
+  protected readonly hiddenAddressFields = computed(() =>
+    ADDRESS_FIELDS.filter((field) => !this.addressFields().includes(field)),
+  );
+  private readonly recipientFields = viewChildren(RecipientField);
+
+  /** The email a reply answers, so it can be marked done with the send. Not for a forward or a new email. */
+  protected readonly repliesTo = computed(() => {
+    const link = this.answering();
+    return link && link.kind !== 'forward' ? link.emailId : null;
+  });
   public showMore = signal(false);
   public totalSize = computed(() => Math.round(this.attachments().reduce((s, f) => s + f.size, 0)));
 
@@ -197,6 +231,7 @@ export class ComposeEmailComponent {
         subject: value.subject ?? '',
         html: value.html ?? '',
       });
+      this.openHeaderIfNeeded(value.to);
     });
   }
 
@@ -243,6 +278,7 @@ export class ComposeEmailComponent {
       subject: d.subject || '',
       html: d.body_html || '',
     });
+    this.openHeaderIfNeeded((d.to_list || []).join(', '));
     this.draftIdSignal.set(d.id);
     this.form().reset(); // clears dirty/touched (was markAsPristine)
   }
@@ -296,7 +332,8 @@ export class ComposeEmailComponent {
     if (input) input.value = '';
   }
 
-  public async onSend(): Promise<void> {
+  /** @param opts.markDone closes the email this reply answers, once the reply has been sent. */
+  public async onSend(opts?: { markDone: boolean }): Promise<void> {
     if (!this.canSend() || this.sending()) return;
     this.sending.set(true);
     // A draft save still on its way would otherwise finish after the send and leave a draft of
@@ -336,6 +373,9 @@ export class ComposeEmailComponent {
           console.error('Email sent but its draft could not be removed', e);
         }
       }
+      // On its own: the reply has gone out, and the window need not wait for this.
+      const answered = this.repliesTo();
+      if (opts?.markDone && answered) void this.actions.markAnsweredDone(answered);
       // Close only once the send has actually succeeded. A window the user has left is closed
       // already, and another one may be open in its place.
       if (!this.leftWhileSending) this.finished.emit();
@@ -446,6 +486,34 @@ export class ComposeEmailComponent {
     };
     const res = await this.actions.saveDraft(input);
     this.draftIdSignal.set(res.id);
+  }
+
+  protected fieldId(key: AddressKey | 'subject'): string {
+    return `${this.idPrefix}-${key}`;
+  }
+
+  protected onAddressChanged(key: AddressKey, value: string): void {
+    this.form[key]().value.set(value);
+    this.form[key]().markAsDirty();
+    // Emptying Cc or Bcc must not take the row away from under the cursor.
+    if (key !== 'to') this.askedFor.update((asked) => new Set(asked).add(key));
+  }
+
+  /** Shows Cc or Bcc and puts the cursor in it. */
+  protected showAddressField(key: AddressKey): void {
+    this.askedFor.update((asked) => new Set(asked).add(key));
+    afterNextRender(
+      () =>
+        this.recipientFields()
+          .find((field) => field.inputId() === this.fieldId(key))
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** On a phone the message gets the room, unless the user still has to say whom it is for. */
+  private openHeaderIfNeeded(to: string | undefined): void {
+    this.showHeader.set(window.innerWidth >= WIDE_ENOUGH_PX || splitAddresses(to).length === 0);
   }
 
   public toggleHeader(): void {

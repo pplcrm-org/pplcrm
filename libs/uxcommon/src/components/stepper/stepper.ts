@@ -57,13 +57,13 @@ export interface StepperStep {
                 @if (markIcon(step); as icon) {
                   <pc-icon [name]="icon" [size]="3"></pc-icon>
                 } @else {
-                  <span class="text-[9.5px] font-bold tabular-nums">{{ i + 1 }}</span>
+                  <span class="text-2xs font-bold tabular-nums">{{ i + 1 }}</span>
                 }
               </span>
               <span class="min-w-0 break-words">
                 <span class="block text-xs leading-snug" [class]="labelClass(step)">{{ step.label }}</span>
                 @if (step.note) {
-                  <span class="mt-px block text-[10.5px] text-base-content/50">{{ step.note }}</span>
+                  <span class="mt-px block text-2xs text-base-content/50">{{ step.note }}</span>
                 }
               </span>
             </button>

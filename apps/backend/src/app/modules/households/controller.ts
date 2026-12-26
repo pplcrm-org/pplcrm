@@ -275,6 +275,15 @@ export class HouseholdsController extends BaseController<'households', Household
     return this.tags.attachTagToMany(household_ids, name, type, auth);
   }
 
+  public async detachTagFromMany(
+    household_ids: string[],
+    name: string,
+    type: 'tag' | 'issue' = 'tag',
+    auth: IAuthKeyPayload,
+  ): Promise<{ removed: number }> {
+    return this.tags.detachTagFromMany(household_ids, name, type, auth);
+  }
+
   public async detachTag(
     tenant_id: string,
     household_id: string,

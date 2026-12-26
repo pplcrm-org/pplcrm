@@ -1,6 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, DestroyRef, effect, inject, input, signal, computed, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -26,6 +25,8 @@ import { injectRecordNavigation } from '@frontend/services/record-navigation.ser
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -35,7 +36,6 @@ const QUIET = { skipErrorHandler: true };
   imports: [
     SentenceLabelPipe,
     StatusBadge,
-    DatePipe,
     RouterModule,
     Icon,
     RecordActivities,
@@ -46,6 +46,7 @@ const QUIET = { skipErrorHandler: true };
     StatCard,
     ProfileCard,
     DetailRow,
+    PcDatePipe,
   ],
   templateUrl: './form-view.html',
 })
@@ -82,7 +83,8 @@ export class FormViewComponent {
   private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
   // Active tab state
-  protected activeTab = signal<string>('targetActions');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['targetActions', 'fieldsPreview', 'activity']);
 
   protected readonly formTabs = computed<PcTabOption[]>(() => [
     { id: 'targetActions', label: 'Target lists & actions' },

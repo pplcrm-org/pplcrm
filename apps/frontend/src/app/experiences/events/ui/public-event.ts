@@ -97,7 +97,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
           <div class="w-full max-w-[760px]">
             @if (kind === 'volunteer' && !event()!.is_private) {
               <a class="link-hover link mb-4 inline-block text-sm text-primary" routerLink="/volunteer">
-                ← All volunteer events
+                ← All volunteer shifts
               </a>
             }
 
@@ -105,7 +105,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
               <pc-public-org-header class="mb-4 block" [name]="orgName()" />
 
               <p class="pc-eyebrow mb-1">
-                {{ kind === 'volunteer' ? 'Volunteer event' : 'Event' }}
+                {{ kind === 'volunteer' ? 'Volunteer shift' : 'Event' }}
               </p>
               <h1 class="mb-1 text-xl font-bold text-base-content">{{ event()!.name }}</h1>
               @if (event()!.description) {

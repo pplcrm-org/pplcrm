@@ -134,19 +134,48 @@
                   <pc-icon name="trash" [size]="4"></pc-icon>
                 </button>
               </div>
-              } @else {
+              } @else if (pendingAddress(); as address) {
+              <div class="flex items-center gap-3 rounded-lg border border-base-300 bg-base-200 p-3">
+                <pc-icon name="map-pin" [size]="4" class="shrink-0 text-base-content/40"></pc-icon>
+                <div class="grow">
+                  <span class="block text-sm font-medium text-base-content">{{ address.text }}</span>
+                  <span class="block text-xs text-base-content/60"
+                    >New address. It is saved when you create the person.</span
+                  >
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-circle tooltip shrink-0 text-base-content/50 hover:text-error"
+                  data-tip="Remove address"
+                  aria-label="Remove address"
+                  (click)="removeAddress()"
+                >
+                  <pc-icon name="trash" [size]="4"></pc-icon>
+                </button>
+              </div>
+              } @else if (!addressEntryOpen()) {
               <div
-                class="flex items-center justify-between rounded-lg border border-dashed border-base-300 bg-base-200/30 p-3 text-sm"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-base-300 bg-base-200/30 p-3 text-sm"
               >
                 <div class="flex items-center gap-2">
                   <pc-icon name="map-pin" [size]="4" class="text-base-content/40"></pc-icon>
                   <span class="text-base-content/60">No address assigned</span>
                 </div>
-                <button type="button" class="btn btn-xs btn-primary gap-1" (click)="openAssignDrawer()">
-                  <pc-icon name="plus" [size]="3"></pc-icon>
-                  Assign household
-                </button>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="openAssignDrawer()">
+                    Assign household
+                  </button>
+                  <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="openAddressEntry()">
+                    New address
+                  </button>
+                </div>
               </div>
+              } @if (addressEntryOpen()) {
+              <pc-new-household-address
+                [saving]="moving()"
+                (addressChosen)="useNewAddress($event)"
+                (cancelled)="closeAddressEntry()"
+              ></pc-new-household-address>
               }
               <p class="pl-1 text-xs text-base-content/50">
                 Addresses belong to households, so everyone at the same address stays in sync.
@@ -200,8 +229,8 @@
                 type="tag"
                 [enableAutoComplete]="true"
                 placeholder="Type and press Enter to add"
-                (tagAdded)="tagAdded($event)"
-                (tagRemoved)="tagRemoved($event)"
+                (tagAdded)="tagSaver.add('tag', $event)"
+                (tagRemoved)="tagSaver.remove('tag', $event)"
               ></pc-tags>
               @if (tagSuggestions().length) {
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -227,8 +256,8 @@
                 type="issue"
                 [enableAutoComplete]="true"
                 placeholder="What does this person care about? Enter to add"
-                (tagAdded)="issueAdded($event)"
-                (tagRemoved)="issueRemoved($event)"
+                (tagAdded)="tagSaver.add('issue', $event)"
+                (tagRemoved)="tagSaver.remove('issue', $event)"
               ></pc-tags>
               @if (issueSuggestions().length) {
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -259,7 +288,7 @@
             <div class="flex items-center justify-between gap-4">
               <dt class="text-base-content/60">First seen</dt>
               <dd class="text-right font-medium text-base-content">
-                {{ p.created_at | date: 'MMM y' }}@if (p.file_id) { · imported }
+                {{ p.created_at | pcDate: 'month' }}@if (p.file_id) { · imported }
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4">
@@ -349,6 +378,12 @@
         } @if (!householdsLoading() && householdResults().length === 0) {
         <div class="p-4 text-sm text-center text-base-content/60">No households found</div>
         }
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs text-base-content/60">Address not in the list?</span>
+        <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="openAddressEntry()">
+          New address
+        </button>
       </div>
     </div>
   </pc-side-drawer>

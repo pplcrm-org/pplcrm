@@ -525,6 +525,15 @@ export class PersonsService {
     return this.tags.attachTagToMany(person_ids, name, type, auth);
   }
 
+  public async detachTagFromMany(
+    person_ids: string[],
+    name: string,
+    type: 'tag' | 'issue' = 'tag',
+    auth: IAuthKeyPayload,
+  ): Promise<{ removed: number }> {
+    return this.tags.detachTagFromMany(person_ids, name, type, auth);
+  }
+
   public async attachTag(person_id: string, name: string, type: 'tag' | 'issue' = 'tag', auth: IAuthKeyPayload) {
     return this.tags.attachTag(person_id, name, type, auth);
   }

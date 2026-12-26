@@ -15,12 +15,45 @@ import {
 } from './canvass-derive';
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassStore } from './canvass-store';
-import { scopeLabel } from './canvass-ui';
+import { nextSegmentLabel, scopeLabel } from './canvass-ui';
 import { GeoPosition } from './geo-position';
+
+/** What one pin says. Colour and sign both say it, so the map also reads without colour. */
+interface PinStyle {
+  label: string;
+  variant: PcMapVariant;
+  dotClass: string;
+  /** Drawn inside the pin. `to_walk` and the walk view's `next` carry their walking number instead. */
+  sign?: string;
+}
+
+const PINS = {
+  next: { label: 'Next door', variant: 'primary', dotClass: 'bg-primary' },
+  to_walk: { label: 'To walk', variant: 'warning', dotClass: 'bg-warning' },
+  nobody_home: { label: 'Knocked, nobody home', variant: 'info', dotClass: 'bg-info', sign: 'N' },
+  done: { label: 'Done', variant: 'success', dotClass: 'bg-success', sign: '✓' },
+  dnc: { label: 'Do not contact', variant: 'error', dotClass: 'bg-error', sign: '×' },
+  no_id: { label: 'No ID yet', variant: 'muted', dotClass: 'bg-base-content/40' },
+  supporter: { label: 'Supporter', variant: 'success', dotClass: 'bg-success', sign: '+' },
+  undecided: { label: 'Undecided or mixed', variant: 'warning', dotClass: 'bg-warning', sign: '?' },
+  against: { label: 'Not supporting, refused or DNC', variant: 'error', dotClass: 'bg-error', sign: '×' },
+  canvassed: { label: 'Canvassed, no stance', variant: 'neutral', dotClass: 'bg-neutral', sign: '✓' },
+} as const satisfies Record<string, PinStyle>;
+type PinKind = keyof typeof PINS;
+
+const WALK_LEGEND: PinKind[] = ['next', 'to_walk', 'nobody_home', 'done', 'dnc'];
+const RESULTS_LEGEND: PinKind[] = ['next', 'no_id', 'supporter', 'undecided', 'against', 'canvassed'];
+
+/** Pins fit two characters; past 99 rows the numbers drop and the line still shows the order. */
+const MAX_NUMBERED_ROWS = 99;
+/** A finished door's pin: smaller than a numbered one, large enough to read its sign. */
+const SIGN_PIN_PX = 18;
 
 interface LegendItem {
   label: string;
   dotClass: string;
+  sign: string;
+  ringed: boolean;
 }
 
 /**
@@ -29,7 +62,7 @@ interface LegendItem {
  * - **Walk** (the default): visit status. Numbered pins mark the doors still to
  *   walk in the suggested order (up one house-number side, back down the other),
  *   a dashed line runs through what remains of the scoped street, and finished
- *   doors shrink to plain dots. This answers "where do I go next" and "what did
+ *   doors shrink to small pins with a sign. This answers "where do I go next" and "what did
  *   I miss" without reading a single address.
  * - **Results**: the same stance colours the walk-list rows use, so a door that
  *   reads green in the list can never read grey here.
@@ -45,7 +78,7 @@ interface LegendItem {
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
-        <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
           {{ store.payload()?.campaign_name }}
         </p>
         <h1 class="text-xl font-bold">{{ store.payload()?.turf_name }} on the map</h1>
@@ -87,13 +120,23 @@ interface LegendItem {
               <button type="button" class="btn btn-primary" (click)="store.sideFilter.set(other)">
                 Switch to the {{ other }} side
               </button>
-            } @else if (store.segments().length > 1) {
-              <button type="button" class="btn btn-primary" (click)="pickerOpen.set(!pickerOpen())">
-                Pick the next street
+            } @else if (store.nextSegment(); as next) {
+              <button type="button" class="btn btn-primary h-auto py-2" (click)="goTo(next.key)">
+                {{ nextLabel(next) }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-secondary"
+                [attr.aria-expanded]="pickerOpen()"
+                (click)="pickerOpen.set(!pickerOpen())"
+              >
+                Pick another street
               </button>
               @if (pickerOpen()) {
                 <pc-canvass-segment-picker (closed)="pickerOpen.set(false)" />
               }
+            } @else if (store.activeSegment()) {
+              <p class="text-base-content/70">No street in this turf has doors left.</p>
             }
           </div>
         }
@@ -113,10 +156,17 @@ interface LegendItem {
         <p class="text-xs text-base-content/60">{{ unmappedMessage() }}</p>
       }
 
-      <div class="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-base-300 bg-base-100 p-3">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-base-300 bg-base-100 p-3">
         @for (item of legend(); track item.label) {
           <div class="flex items-center gap-2 text-xs text-base-content/80">
-            <span class="h-3 w-3 shrink-0 rounded-full" [class]="item.dotClass"></span>
+            <span
+              class="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-2xs font-bold leading-none text-base-100"
+              [class]="item.dotClass"
+              [class.ring-4]="item.ringed"
+              [class.ring-primary/25]="item.ringed"
+              aria-hidden="true"
+              >{{ item.sign }}</span
+            >
             {{ item.label }}
           </div>
         }
@@ -159,30 +209,28 @@ export class CanvassMap {
   private readonly mapRef = viewChild(PcMap);
 
   protected readonly pickerOpen = signal(false);
+  protected readonly nextLabel = nextSegmentLabel;
   protected readonly modeOptions: { id: 'walk' | 'results'; label: string }[] = [
     { id: 'walk', label: 'Walk' },
     { id: 'results', label: 'Results' },
   ];
 
-  private readonly walkLegend: LegendItem[] = [
-    { label: 'Next door', dotClass: 'bg-primary' },
-    { label: 'To walk', dotClass: 'bg-warning' },
-    { label: 'Knocked, nobody home', dotClass: 'bg-info' },
-    { label: 'Done', dotClass: 'bg-success' },
-    { label: 'Do not contact', dotClass: 'bg-error' },
-  ];
-  private readonly resultsLegend: LegendItem[] = [
-    { label: 'Next door', dotClass: 'bg-primary' },
-    { label: 'No ID yet', dotClass: 'bg-base-content/40' },
-    { label: 'Supporter', dotClass: 'bg-success' },
-    { label: 'Undecided or mixed', dotClass: 'bg-warning' },
-    { label: 'Not supporting, refused or DNC', dotClass: 'bg-error' },
-    { label: 'Canvassed, no stance', dotClass: 'bg-neutral' },
-  ];
+  /** The same signs the pins carry. The numbers are examples: the next door and one after it. */
+  protected readonly legend = computed<LegendItem[]>(() => {
+    const walk = this.store.mapMode() === 'walk';
+    const numbers: Partial<Record<PinKind, string>> = walk && this.showNumbers() ? { next: '1', to_walk: '2' } : {};
+    return (walk ? WALK_LEGEND : RESULTS_LEGEND).map((kind) => {
+      const pin: PinStyle = PINS[kind];
+      return {
+        label: pin.label,
+        dotClass: pin.dotClass,
+        sign: numbers[kind] ?? pin.sign ?? '',
+        ringed: kind === 'next',
+      };
+    });
+  });
 
-  protected readonly legend = computed<LegendItem[]>(() =>
-    this.store.mapMode() === 'walk' ? this.walkLegend : this.resultsLegend,
-  );
+  private readonly showNumbers = computed(() => this.store.walkEntries().length <= MAX_NUMBERED_ROWS);
 
   /** Doors, not walk-list rows: "7 of 19 doors left" must count every flat in a building. */
   protected readonly remainingCount = computed(
@@ -219,20 +267,16 @@ export class CanvassMap {
     const entries = this.store.walkEntries();
     const seqByKey = this.store.walkSeqByKey();
     const nextKey = this.store.nextEntryKey();
-    // Pins fit two characters; past 99 rows the numbers drop and the line still shows the order.
-    const showNumbers = entries.length <= 99;
     const markers: PcMapMarker[] = [];
     for (const entry of entries) {
       const position = entryPosition(entry);
       if (!position) continue;
-      const remaining = entryRemaining(entry);
       const seq = seqByKey.get(entry.key);
+      const numbered = entryRemaining(entry) && this.showNumbers() && seq != null;
       markers.push({
         position,
         id: entry.key,
-        tooltip: this.walkTooltip(entry, seq),
-        variant: walkVariant(entry, nextKey),
-        label: remaining && showNumbers && seq != null ? String(seq) : undefined,
+        ...pinLook(walkPin(entry, nextKey), this.walkTooltip(entry, seq), numbered ? String(seq) : undefined),
       });
     }
     return markers;
@@ -246,8 +290,7 @@ export class CanvassMap {
         // lat/lng narrowed by the filter above; ?? 0 keeps the types honest.
         position: { lat: h.lat ?? 0, lng: h.lng ?? 0 },
         id: h.id,
-        tooltip: h.address,
-        variant: this.resultsVariant(h),
+        ...pinLook(this.resultsPin(h), h.address),
       })),
   );
 
@@ -265,6 +308,11 @@ export class CanvassMap {
     return count === 1
       ? `1 door isn't on the map yet. Find it in the Turf list.`
       : `${count} doors aren't on the map yet. Find them in the Turf list.`;
+  }
+
+  protected goTo(streetKey: string): void {
+    this.pickerOpen.set(false);
+    this.store.chooseSegment(streetKey);
   }
 
   protected centerOnMe(): void {
@@ -295,30 +343,30 @@ export class CanvassMap {
   }
 
   /**
-   * Pin colour for the Results view, from the same `householdStance` the walk
+   * Pin for the Results view, from the same `householdStance` the walk
    * list colours its rows by — so a door that reads green in the list can never
    * read grey on the map.
    *
    * Stance wins over "not visited yet" wherever there is one: an un-knocked door
    * the CRM already IDs as a supporter is exactly the door this view points at.
    */
-  private resultsVariant(h: CompanionHousehold): PcMapVariant {
-    if (h.id === this.store.nextDoorId()) return 'primary';
-    if (h.dnc) return 'error';
+  private resultsPin(h: CompanionHousehold): PinKind {
+    if (h.id === this.store.nextDoorId()) return 'next';
+    if (h.dnc) return 'against';
     const status = doorStatus(h);
-    if (status === 'dnc' || status === 'outcome:refused') return 'error';
+    if (status === 'dnc' || status === 'outcome:refused') return 'against';
     switch (householdStance(h)) {
       case 'supporter':
-        return 'success';
+        return 'supporter';
       case 'non_supporter':
-        return 'error';
+        return 'against';
       case 'undecided':
       case 'mixed':
-        return 'warning';
+        return 'undecided';
       case null:
-        return status === 'canvassed' ? 'neutral' : 'muted';
+        return status === 'canvassed' ? 'canvassed' : 'no_id';
       default:
-        return 'muted';
+        return 'no_id';
     }
   }
 }
@@ -332,19 +380,35 @@ function entryPosition(entry: WalkEntry): LatLng | null {
   return null;
 }
 
+/** How a pin of this kind looks. Its name says the state too, for a screen reader or a pointer. */
+function pinLook(
+  kind: PinKind,
+  name: string,
+  number?: string,
+): Pick<PcMapMarker, 'tooltip' | 'variant' | 'label' | 'size' | 'halo'> {
+  const pin: PinStyle = PINS[kind];
+  return {
+    tooltip: `${name} · ${pin.label}`,
+    variant: pin.variant,
+    label: number ?? pin.sign,
+    size: number == null && pin.sign ? SIGN_PIN_PX : undefined,
+    halo: kind === 'next',
+  };
+}
+
 /**
- * Pin colour for the Walk view: visit status, not politics. The one nuance is
+ * Pin for the Walk view: visit status, not politics. The one nuance is
  * `no_answer`, kept visually apart from "done" because a door nobody answered
  * is worth a second try on the way back.
  */
-function walkVariant(entry: WalkEntry, nextKey: string | null): PcMapVariant {
-  if (entry.key === nextKey) return 'primary';
+function walkPin(entry: WalkEntry, nextKey: string | null): PinKind {
+  if (entry.key === nextKey) return 'next';
   if (entry.kind === 'building') {
-    return entry.attempted < entry.units.length ? 'warning' : 'success';
+    return entry.attempted < entry.units.length ? 'to_walk' : 'done';
   }
   const h = entry.household;
   const status = doorStatus(h);
-  if (status === 'dnc') return 'error';
-  if (status === 'outcome:no_answer') return 'info';
-  return isAttempted(h) ? 'success' : 'warning';
+  if (status === 'dnc') return 'dnc';
+  if (status === 'outcome:no_answer') return 'nobody_home';
+  return isAttempted(h) ? 'done' : 'to_walk';
 }

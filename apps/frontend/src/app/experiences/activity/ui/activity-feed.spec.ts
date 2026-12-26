@@ -69,6 +69,21 @@ describe('ActivityFeed', () => {
     expect(fixture.nativeElement.textContent).toContain('Jane Doe');
   });
 
+  it("writes the day, the time and a changed due date in the workspace's date format", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'appearance.date_format': 'dd/MM/yyyy' });
+    const metadata = { action: 'change_due_date', due_at: '2024-04-09' };
+    mockActivitySvc.getFeed.mockResolvedValue({
+      rows: [activityRow('a1', 'update', { entity: 'tasks', created_at: '2024-03-05T17:00:00Z', metadata })],
+    });
+    fixture.detectChanges();
+    await flush();
+
+    const shown = fixture.nativeElement.textContent;
+    expect(shown).toContain('Tuesday, 05/03/2024');
+    expect(shown).toContain('05/03/2024, 12:00 PM EST');
+    expect(shown).toContain('changed the due date to 09/04/2024');
+  });
+
   it('should refetch from the start and reset activities when a filter changes', async () => {
     fixture.detectChanges();
     await flush();

@@ -18,6 +18,7 @@ import { HouseholdsGrid } from '@experiences/households/ui/households-grid';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
 
 /** Refresh status: every 1.5 s for the first minute, then every 10 s. */
 const QUICK_POLL_MS = 1500;
@@ -60,11 +61,12 @@ export class ListView implements OnDestroy {
   protected listData = signal<ListsType | null>(null);
   protected stats = signal<any>(null);
   // Active tab state
-  protected activeTab = signal<string>('members');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['members', 'newsletters']);
 
   protected readonly listTabs = computed<PcTabOption[]>(() => [
     { id: 'members', label: 'Members', badge: this.memberCount() },
-    { id: 'newsletters', label: 'Newsletter campaigns', badge: this.stats()?.newsletters?.length || 0 },
+    { id: 'newsletters', label: 'Newsletters', badge: this.stats()?.newsletters?.length || 0 },
   ]);
 
   private readonly history = viewChild(RecordActivities);
@@ -85,6 +87,9 @@ export class ListView implements OnDestroy {
     const list = this.listData();
     return list?.is_dynamic === true && hasUnfinishedRule(list.definition);
   });
+
+  /** A newsletter goes to people only, and the server refuses a list with an unfinished rule. */
+  protected readonly canSendNewsletter = computed(() => this.isPeople() && !this.hasUnfinishedRule());
 
   constructor() {
     effect(() => {

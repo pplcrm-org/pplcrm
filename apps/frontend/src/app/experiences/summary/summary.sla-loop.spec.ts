@@ -38,7 +38,7 @@ function statsFixture() {
     upcomingEvents: [],
     unassignedSlaBreaches: 0,
     unassignedEmailSlaBreaches: 0,
-    unassignedTaskSlaBreaches: 0,
+    unassignedTaskSlaBreaches: 1,
     snapshot: {
       computedAt: new Date().toISOString(),
       refreshPending: false,
@@ -124,17 +124,17 @@ describe('Summary SLA drill-down request count', () => {
     return (fixture.nativeElement as HTMLElement).textContent ?? '';
   }
 
-  /** Clicks the button whose whole label is `label`, then settles. */
+  /** Clicks the button whose label starts with `label`, then settles. */
   async function click(label: string): Promise<void> {
     const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
-    const button = buttons.find((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim() === label);
+    const button = buttons.find((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim().startsWith(label));
     if (!button) throw new Error(`No button labelled "${label}"`);
     button.click();
     await settle();
   }
 
-  /** The always-visible "N tasks" control in the briefing sentence; it opens the drill-down on the tasks tab. */
-  const TASKS_CONTROL = '0 tasks';
+  /** The card of the tasks past their target; it opens the drill-down on the tasks tab. */
+  const TASKS_CONTROL = 'Needs attention';
   /** The emails tab inside the open drill-down. */
   const EMAILS_TAB = 'Conversations (0)';
 

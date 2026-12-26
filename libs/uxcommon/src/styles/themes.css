@@ -17,6 +17,9 @@
      "a person, now" must never be confusable with either. */
   --color-live: #5c4fe0;
   --color-live-content: #ffffff;
+  /* The smallest text size, for chips, counts and captions. Sentences use text-xs. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.4;
 }
 
 /* pc-icon builds `w-${size} h-${size}` at runtime (icon.ts), which Tailwind's static

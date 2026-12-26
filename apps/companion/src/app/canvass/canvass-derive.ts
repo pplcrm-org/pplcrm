@@ -177,6 +177,19 @@ export function deriveSegments(households: readonly CompanionHousehold[]): Canva
 }
 
 /**
+ * The street to walk after this one: the next in walk order that still has doors left, starting over
+ * from the first street after the last. Null when every other street is done.
+ */
+export function nextOpenSegment(segments: readonly CanvassSegment[], currentKey: string | null): CanvassSegment | null {
+  const at = Math.max(
+    segments.findIndex((s) => s.key === currentKey),
+    0,
+  );
+  const others = [...segments.slice(at), ...segments.slice(0, at)].filter((s) => s.key !== currentKey);
+  return others.find((s) => s.attempted < s.doors) ?? null;
+}
+
+/**
  * The segment a door belongs to. Exported so filtering and grouping can never disagree.
  * Delegates to the shared `streetKeyOf` so the walking order (also derived from it, in
  * libs/common) and the street scope can never split on spelling.

@@ -136,7 +136,7 @@
           <div class="flex items-start justify-between gap-4 py-2">
             <dt class="text-base-content/50">First seen</dt>
             <dd class="text-right font-medium text-base-content">
-              {{ h.created_at | date: 'MMM y' }}@if (h.file_id) { · imported }
+              {{ h.created_at | pcDate: 'month' }}@if (h.file_id) { · imported }
             </dd>
           </div>
         </dl>
@@ -146,7 +146,7 @@
         <div class="mt-4 border-t border-base-200 pt-4">
           <h3 class="mb-1 block pc-eyebrow" i18n>Yard sign</h3>
           @if (campaignContext.activeCampaign(); as campaign) {
-          <p class="mb-3 text-[11px] text-base-content/50">
+          <p class="mb-3 text-xs text-base-content/50">
             <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70"
               >{{ campaign.name }}</span
             >
@@ -158,7 +158,7 @@
           <pc-yard-sign-standing [householdId]="householdRecordId()" [showLabel]="false"></pc-yard-sign-standing>
         </div>
 
-        <p class="mt-4 text-[11px] text-base-content/50">
+        <p class="mt-4 text-xs text-base-content/50">
           Members are grouped by address. Change a member’s address and the household follows.
         </p>
       </pc-card>
@@ -181,14 +181,14 @@
 
     <!-- Full-width tabs workspace (§1 "numbers before clicks") -->
     <div class="flex flex-col gap-6">
-      <pc-tabs [tabs]="householdTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+      <pc-tabs [tabs]="householdTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
             <pc-record-activities class="flex-1" [entity]="'households'" [entityId]="h.id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="members" [activeTab]="activeTab()">
+        <pc-tab-panel id="members" [activeTab]="tabs.tab()">
           <pc-people-in-household [householdId]="h.id"></pc-people-in-household>
         </pc-tab-panel>
       </pc-tabs>

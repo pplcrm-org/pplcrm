@@ -23,6 +23,9 @@
       i18n="Dashboard|Skip-to-content link@@dashboard.skipToContent"
       >Skip to main content</a
     >
+    <!-- Says the new page's title after a page change. Always in the page, because a screen reader
+         only reads changes to a live region that was already there. -->
+    <p class="sr-only" role="status" aria-live="polite">{{ pageAnnouncement() }}</p>
     <pc-navbar></pc-navbar>
     <!--
       Offline banner (§2, narrate state rather than hide it). Saying so up front is the difference
@@ -48,7 +51,7 @@
         <pc-icon name="exclamation-circle" [size]="5" class="shrink-0 text-warning"></pc-icon>
         <span>You are in read-only <strong>viewer mode</strong>. Changes cannot be made.</span>
       </div>
-      <a href="/profile" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
+      <a routerLink="/profile" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
         >Manage profile</a
       >
     </div>
@@ -80,8 +83,9 @@
       @if (navPending()) {
       <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>
       }
-      <div
+      <main
         #mainContent
+        data-keep-scroll
         id="main-content"
         [class.pc-read-only]="isViewer()"
         tabindex="-1"
@@ -90,7 +94,7 @@
         [class.pointer-events-none]="navPending()"
       >
         <router-outlet></router-outlet>
-      </div>
+      </main>
     </div>
   </div>
 </div>

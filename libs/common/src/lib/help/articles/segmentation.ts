@@ -84,7 +84,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A list groups people or households. You can use it to filter a grid, send a newsletter, plan a canvass or follow up on form responses.',
+        text: 'A list groups people or households. You can use it to filter a grid, send a newsletter, plan a canvass or follow up on form responses. **Send newsletter** on the page of a list of people starts a [newsletter](/help/newsletters) with that list already chosen.',
       },
       { kind: 'h2', id: 'smart', text: 'Smart lists update automatically' },
       {
@@ -149,6 +149,10 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
               'Check the count before saving. A smart list keeps updating after you save it. A static list starts with the records in the preview.',
           },
         ],
+      },
+      {
+        kind: 'p',
+        text: 'Already filtering [People](/people) or [Households](/households)? Select **Save as smart list** beside the filters to start with those filters as the rules. See [Filters and the query builder](/help/filters).',
       },
       {
         kind: 'list',

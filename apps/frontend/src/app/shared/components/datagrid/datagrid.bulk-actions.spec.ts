@@ -11,6 +11,7 @@ import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 const COLUMNS: ColumnDef[] = [
   { field: 'name', headerName: 'Name' },
@@ -24,6 +25,7 @@ describe('DataGrid bulk actions', () => {
   let grid: DataGrid<'persons', unknown>;
   const alerts = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() };
   const attachTagToMany = vi.fn();
+  const detachTagFromMany = vi.fn();
   const getById = vi.fn();
   const getTags = vi.fn();
   const names = (...tags: string[]) => ({ rows: tags.map((name) => ({ name })), count: tags.length });
@@ -51,7 +53,7 @@ describe('DataGrid bulk actions', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         {
           provide: AbstractAPIService,
           useValue: {
@@ -60,6 +62,7 @@ describe('DataGrid bulk actions', () => {
               Promise.resolve({ rows: ALL.slice(o.startRow ?? 0, o.endRow ?? ALL.length), count: ALL.length }),
             abort: vi.fn(),
             attachTagToMany,
+            detachTagFromMany,
             supportsTags: true,
             getById,
           },
@@ -95,6 +98,105 @@ describe('DataGrid bulk actions', () => {
     await settle();
 
     expect(offered()).toContain('Zebra');
+  });
+
+  describe('the bulk tag box', () => {
+    const buttons = () => [...el().querySelectorAll<HTMLButtonElement>('pc-dg-bulk-bar button')];
+    const press = async (label: string): Promise<void> => {
+      const found = buttons().find((b) => b.textContent?.trim() === label);
+      if (!found) throw new Error(`no button "${label}"`);
+      found.click();
+      await settle();
+    };
+    const type = async (text: string): Promise<void> => {
+      const box = el().querySelector<HTMLInputElement>('pc-dg-bulk-bar input');
+      if (!box) throw new Error('no tag box');
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    const offered = (): (string | undefined)[] =>
+      [...el().querySelectorAll('pc-dg-bulk-bar li')].map((li) => li.textContent?.trim());
+
+    beforeEach(async () => {
+      grid.allAvailableTags.set(['donor', 'volunteer', 'volunteer captain']);
+      detachTagFromMany.mockReset().mockResolvedValue(1);
+      await tick(0);
+      await tick(1);
+    });
+
+    // UX-37. A typing mistake made a second tag.
+    it('offers the existing tags that contain the typed text, and adds the chosen one', async () => {
+      await press('Add tag');
+      expect(offered()).toEqual([]);
+      await type('Vol');
+      expect(offered()).toEqual(['volunteer', 'volunteer captain']);
+      await press('volunteer');
+      expect(offered()).toEqual([]);
+      await press('Add');
+      expect(attachTagToMany).toHaveBeenCalledExactlyOnceWith(['1', '2'], 'volunteer', 'tag');
+    });
+
+    it('removes a tag from the ticked rows and says how many had it', async () => {
+      await press('Remove tag');
+      await type('don');
+      await press('donor');
+      await press('Remove');
+      expect(detachTagFromMany).toHaveBeenCalledExactlyOnceWith(['1', '2'], 'donor', 'tag');
+      expect(attachTagToMany).not.toHaveBeenCalled();
+      expect(alerts.showSuccess).toHaveBeenCalledWith('Removed donor from 1 row.');
+      expect(el().querySelector('pc-dg-bulk-bar input'), 'the box closes').toBeNull();
+    });
+
+    it('does not report a removal when no ticked row had the tag', async () => {
+      detachTagFromMany.mockResolvedValue(0);
+      await press('Remove tag');
+      await type('dnor');
+      await press('Remove');
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect(alerts.showInfo).toHaveBeenCalledWith('No selected row has the tag "dnor".');
+    });
+  });
+
+  // UX-60. The heading could be moved only by dragging it.
+  it('moves a column with its menu, past a hidden column, and remembers it', async () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent<DataGrid<'persons', unknown>>(DataGrid);
+    fixture.componentRef.setInput('colDefs', [
+      { field: 'name', headerName: 'Name' },
+      { field: 'notes', headerName: 'Notes', hide: true },
+      { field: 'email', headerName: 'Email' },
+    ]);
+    await settle();
+    const order = () => [...el().querySelectorAll('th[data-col-id]')].map((th) => th.getAttribute('data-col-id'));
+    const item = (col: string, label: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>(`th[data-col-id="${col}"] [data-column-menu] li button`)].find(
+        (b) => b.textContent?.trim() === label,
+      );
+    expect(order()).toEqual(['name', 'email']);
+
+    el().querySelector<HTMLElement>('th[data-col-id="email"] [data-column-menu] button')?.click();
+    await settle();
+    expect(item('email', 'Move right')?.disabled).toBe(true);
+    item('email', 'Move left')?.click();
+    await settle();
+    expect(order()).toEqual(['email', 'name']);
+    expect(item('email', 'Move left')?.disabled).toBe(true);
+
+    item('email', 'Move right')?.click();
+    await settle();
+    expect(order()).toEqual(['name', 'email']);
+    item('email', 'Move left')?.click();
+    await settle();
+
+    fixture.destroy();
+    fixture = TestBed.createComponent<DataGrid<'persons', unknown>>(DataGrid);
+    fixture.componentRef.setInput('colDefs', [
+      { field: 'name', headerName: 'Name' },
+      { field: 'email', headerName: 'Email' },
+    ]);
+    await settle();
+    expect(order()).toEqual(['email', 'name']);
   });
 
   // UX-01. On Companies the button reported success and nothing was saved.

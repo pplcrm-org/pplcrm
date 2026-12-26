@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RecordNavigationService, injectRecordNavigation } from './record-navigation.service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 describe('RecordNavigationService', () => {
   let service: RecordNavigationService;
@@ -109,7 +110,9 @@ describe('RecordNavigationService', () => {
 
 describe('injectRecordNavigation', () => {
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
-  let mockActivatedRoute: { snapshot: { pathFromRoot: Array<{ url: Array<{ path: string }> }> } };
+  let mockActivatedRoute: {
+    snapshot: { queryParams: Record<string, string>; pathFromRoot: Array<{ url: Array<{ path: string }> }> };
+  };
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -117,7 +120,9 @@ describe('injectRecordNavigation', () => {
     mockRouter = { navigate: vi.fn().mockResolvedValue(true) };
     // Mirrors the ActivatedRoute snapshot chain for a route like /people/2.
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
+        queryParams: {},
         pathFromRoot: [{ url: [] }, { url: [{ path: 'people' }] }, { url: [{ path: '2' }] }],
       },
     };
@@ -171,7 +176,7 @@ describe('injectRecordNavigation', () => {
 
     handle.goToPrev();
 
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people', '1']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people', '1'], { queryParams: { tab: undefined } });
   });
 
   it('goToNext navigates to the next id in the entity route when one exists', () => {
@@ -179,7 +184,16 @@ describe('injectRecordNavigation', () => {
 
     handle.goToNext();
 
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people', '3']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people', '3'], { queryParams: { tab: undefined } });
+  });
+
+  it('opens the next record on the tab that is open, and passes on nothing else from the address', () => {
+    mockActivatedRoute.snapshot.queryParams = { tab: 'donations', session_id: 'cs_1' };
+    const handle = TestBed.runInInjectionContext(() => injectRecordNavigation('person', signal('2')));
+
+    handle.goToNext();
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/people', '3'], { queryParams: { tab: 'donations' } });
   });
 
   it('does not navigate on goToPrev when already at the start of the list', () => {

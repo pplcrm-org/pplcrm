@@ -510,6 +510,24 @@ describe('EventFormComponent', () => {
       expect(component['ticketTypes']().map((t: any) => t.id)).toEqual(['t2', 't3', 't1']);
     });
 
+    it('moves a ticket type with its Move up button and saves the new order', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+      mockEventsSvc.getTicketTypes.mockResolvedValue([
+        { id: 't1', name: 'Regular' },
+        { id: 't2', name: 'Student' },
+      ]);
+      await createComponent('e-1');
+      await fixture.whenStable();
+      await component['loadTicketTypes']();
+      fixture.detectChanges();
+
+      const page: HTMLElement = fixture.nativeElement;
+      page.querySelector<HTMLButtonElement>('button[aria-label="Move Student up"]')?.click();
+      await vi.waitFor(() =>
+        expect(mockEventsSvc.reorderTicketTypes).toHaveBeenCalledExactlyOnceWith('e-1', ['t2', 't1']),
+      );
+    });
+
     it('should ignore a no-op ticket drop', async () => {
       mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
       mockEventsSvc.getTicketTypes.mockResolvedValue([{ id: 't1', name: 'A' }]);

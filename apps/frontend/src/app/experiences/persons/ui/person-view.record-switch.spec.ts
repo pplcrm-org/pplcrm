@@ -22,6 +22,7 @@ import { CampaignsService } from '../../campaigns/services/campaigns-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { PersonsService } from '../services/persons-service';
 import { PersonView } from './person-view';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const ANN = {
   id: '1',
@@ -99,6 +100,7 @@ describe('PersonView when the record changes', () => {
         {
           provide: ActivatedRoute,
           useValue: {
+            ...NO_ADDRESS_PARAMS,
             snapshot: { queryParams: {}, pathFromRoot: [{ url: [{ path: 'people' }] }, { url: [{ path: '1' }] }] },
           },
         },

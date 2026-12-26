@@ -370,6 +370,19 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .executeTakeFirst();
   }
 
+  /** Gives the emails to `user_id` (null: to nobody). Returns the ids that had another owner before. */
+  public async assignMany(tenant_id: string, ids: string[], user_id: string | null): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.getUpdate()
+      .set({ assigned_to: user_id })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', ids)
+      .where('assigned_to', 'is distinct from', user_id)
+      .returning('id')
+      .execute();
+    return rows.map((row) => String(row.id));
+  }
+
   public async getAssignmentStats(input: { tenant_id: string; user_id: string }) {
     const row = await this.getSelect()
       .select(() => [
@@ -534,6 +547,19 @@ export class EmailRepo extends BaseRepository<'emails'> {
     return row ? status : undefined;
   }
 
+  /** Returns the ids whose status was another one before. A stored null counts as open. */
+  public async setStatusMany(tenant_id: string, ids: string[], status: EmailStatus): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.getUpdate()
+      .set({ status })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', ids)
+      .where((eb) => eb(eb.fn.coalesce('status', eb.val('open')), '<>', status))
+      .returning('id')
+      .execute();
+    return rows.map((row) => String(row.id));
+  }
+
   /**
    * Which listings show a DETACHED message — one the provider stopped listing in the folder it was
    * synced from, because the user archived it, moved it, or a rule filed it.
@@ -619,6 +645,18 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', email_id)
       .executeTakeFirst();
+  }
+
+  /** The campaigns these emails belong to, each once. */
+  public async findCampaignIds(tenant_id: string, email_ids: string[]): Promise<string[]> {
+    if (email_ids.length === 0) return [];
+    const rows = await this.getSelect()
+      .select('campaign_id')
+      .distinct()
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', email_ids)
+      .execute();
+    return rows.map((row) => String(row.campaign_id));
   }
 
   /** The role, campaign and name of a user who is neither deactivated nor deleted. */

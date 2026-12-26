@@ -388,11 +388,11 @@
 </ng-template>
 
 <ng-template #colorPicker let-kind>
-  <div class="dropdown">
+  <span>
     <button
       type="button"
-      tabindex="0"
-      data-rte-menu
+      [pcMenuTrigger]="colorMenu"
+      [takesFocus]="false"
       class="pc-rte-btn tooltip"
       [attr.data-tip]="colorLabel(kind)"
       [attr.aria-label]="colorLabel(kind)"
@@ -410,7 +410,11 @@
         ></span>
       </span>
     </button>
-    <div class="dropdown-content z-30 mt-1 w-max rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+    <div
+      pcMenu
+      #colorMenu="pcMenu"
+      class="dropdown my-1 w-max rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+    >
       <div class="grid grid-cols-7 gap-1">
         @for (c of colors; track c) {
         <button
@@ -432,7 +436,7 @@
         {{ kind === 'color' ? 'Default color' : 'No highlight' }}
       </button>
     </div>
-  </div>
+  </span>
 </ng-template>
 
 <ng-template #linkButton>

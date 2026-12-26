@@ -8,6 +8,7 @@ import { EmailsStore } from '../../services/store/emailstore';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { AuthService } from '../../../../auth/auth-service';
 import { EmailList } from './email-list';
+import { noEmailSelection } from '../../../../testing/no-email-selection';
 
 const email = (id: string, subject: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -52,6 +53,7 @@ describe('EmailList assignee chip', () => {
         { provide: EmailPrinter, useValue: {} },
         { provide: AuthService, useValue: { getUser: () => ({ id: 'me' }) } },
         users,
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -61,6 +63,7 @@ describe('EmailList assignee chip', () => {
             currentSelectedEmailId: signal('a'),
             sortOrder: signal('newest'),
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             selectEmail: vi.fn(),
           },
@@ -98,6 +101,7 @@ describe('EmailList rows', () => {
         { provide: EmailPrinter, useValue: {} },
         auth,
         users,
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -118,6 +122,7 @@ describe('EmailList rows', () => {
             allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: vi.fn(),
@@ -156,6 +161,7 @@ describe('EmailList answered marker', () => {
         { provide: EmailPrinter, useValue: {} },
         auth,
         users,
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -175,6 +181,7 @@ describe('EmailList answered marker', () => {
             allFolders: signal([]),
             currentSelectedEmailId: signal('a'),
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: vi.fn(),
@@ -219,6 +226,7 @@ describe('EmailList selection', () => {
         { provide: EmailPrinter, useValue: {} },
         auth,
         users,
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -227,6 +235,7 @@ describe('EmailList selection', () => {
             allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: (e: { id: string } | null) => selectedId.set(e?.id ?? null),
@@ -295,6 +304,7 @@ describe('EmailList menu in Drafts', () => {
         { provide: EmailPrinter, useValue: { print: vi.fn() } },
         auth,
         users,
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -303,6 +313,7 @@ describe('EmailList menu in Drafts', () => {
             allFolders: signal([]),
             currentSelectedEmailId: signal('42'),
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: vi.fn(),

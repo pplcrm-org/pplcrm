@@ -39,7 +39,7 @@
       @for (step of gettingStarted; track step.title) {
       <li class="flex gap-3">
         <span
-          class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
+          class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xs font-semibold text-primary"
         >
           {{ $index + 1 }}
         </span>
@@ -214,7 +214,7 @@
               }
             </td>
             <td class="whitespace-nowrap text-xs text-base-content/60">
-              {{ t.last_activity_at ? (t.last_activity_at | pcDate: 'MMM d, h:mm a') : '—' }}
+              {{ t.last_activity_at ? (t.last_activity_at | pcDateTime: 'short') : '—' }}
             </td>
             <td class="text-right">
               <pc-row-actions [label]="'Actions for ' + t.name">
@@ -418,7 +418,7 @@
                     <div class="h-full bg-success" [style.width.%]="barPct(a.conversation, a.doors)"></div>
                     <div class="h-full bg-warning" [style.width.%]="barPct(a.attempted, a.doors)"></div>
                   </div>
-                  <div class="mt-1 text-[10px] text-base-content/50">
+                  <div class="mt-1 text-2xs text-base-content/50">
                     {{ barPct(a.conversation + a.attempted, a.doors) }}% knocked · {{ a.not_yet }} not yet
                   </div>
                 </td>
@@ -480,7 +480,7 @@
             <div class="w-full rounded-t bg-base-300" [style.height.%]="barPct(d.no_answer, maxPerDay())"></div>
             <div class="w-full rounded-t bg-primary" [style.height.%]="barPct(d.conversations, maxPerDay())"></div>
           </div>
-          <div class="text-[10px] text-base-content/50">{{ dayLabel(d.day) }}</div>
+          <div class="text-2xs text-base-content/50">{{ dayLabel(d.day) }}</div>
         </div>
         }
       </div>
@@ -538,7 +538,7 @@
             >
               <div class="w-full rounded-t bg-info" [style.height.%]="barPct(answeredPct(h), maxAnsweredPct())"></div>
             </div>
-            <div class="text-[9px] text-base-content/50">{{ hourLabel(h.hour) }}</div>
+            <div class="text-2xs text-base-content/50">{{ hourLabel(h.hour) }}</div>
           </div>
           }
         </div>

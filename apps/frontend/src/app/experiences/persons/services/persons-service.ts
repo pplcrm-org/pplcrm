@@ -39,6 +39,17 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     await this.sendInChunks(ids, (chunk) => this.api.persons.attachTagToMany.mutate({ ids: chunk, tag_name, type }));
   }
 
+  public override async detachTagFromMany(
+    ids: string[],
+    tag_name: string,
+    type: 'tag' | 'issue' = 'tag',
+  ): Promise<number> {
+    const answers = await this.sendInChunks(ids, (chunk) =>
+      this.api.persons.detachTagFromMany.mutate({ ids: chunk, tag_name, type }),
+    );
+    return answers.reduce((total, answer) => total + answer.removed, 0);
+  }
+
   public count(): Promise<number> {
     return this.api.persons.count.query();
   }
@@ -106,8 +117,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.getMatchingIds.query(scoped, { signal: this.ac.signal });
   }
 
-  public getByHouseholdId(id: string, options?: getAllOptionsType) {
-    return this.api.persons.getByHouseholdId.query({ id: id, options });
+  public getByHouseholdId(id: string, options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.api.persons.getByHouseholdId.query({ id: id, options }, context ? { context } : undefined);
   }
 
   /** Everyone who lives in any of these households. Throws when a part of the answer cannot be read. */
@@ -131,7 +142,11 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return context ? this.api.persons.getById.query(id, { context }) : this.api.persons.getById.query(id);
   }
 
-  public async getPeopleInHousehold(id: string | null | undefined, options?: getAllOptionsType) {
+  public async getPeopleInHousehold(
+    id: string | null | undefined,
+    options?: getAllOptionsType,
+    context?: { skipErrorHandler: boolean },
+  ) {
     if (!id) {
       return [];
     }
@@ -143,7 +158,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
       columns: mergedColumns,
     };
 
-    const peopleInHousehold = (await this.getByHouseholdId(id, requestOptions)) as PERSONINHOUSEHOLDTYPE[];
+    const peopleInHousehold = (await this.getByHouseholdId(id, requestOptions, context)) as PERSONINHOUSEHOLDTYPE[];
 
     return peopleInHousehold.map((person) => {
       return {
@@ -153,12 +168,12 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     });
   }
 
-  public getActivity(id: string) {
-    return this.api.persons.getActivity.query(id);
+  public getActivity(id: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.persons.getActivity.query(id, context ? { context } : undefined);
   }
 
-  public async getTags(id: string, type?: 'tag' | 'issue') {
-    const tags = await this.api.persons.getTags.query({ id, type });
+  public async getTags(id: string, type?: 'tag' | 'issue', context?: { skipErrorHandler: boolean }) {
+    const tags = await this.api.persons.getTags.query({ id, type }, context ? { context } : undefined);
     return tags.map((tag: { name: string }) => tag.name);
   }
 

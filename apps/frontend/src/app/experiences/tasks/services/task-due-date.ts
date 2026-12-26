@@ -1,14 +1,14 @@
+import type { DateFormatService, DateStyle } from '../../../shared/services/date-format.service';
+
 /**
  * A task's due date is a calendar date, not a moment. The date picker saves "2025-03-09", which is
  * stored as midnight UTC on that date (the importer stores noon UTC), so the stored value is read in
  * UTC: that is the day the person picked. Reading it in the browser's zone shows the day before for
  * every user west of UTC. Any time of day in the stored value is ignored, not displayed.
- * Must agree with TASK_DUE_DATE_ZONE in the backend's notifications.handlers.ts (due-today email).
+ * `DateFormatService.formatDay` writes it. Must agree with TASK_DUE_DATE_ZONE in the backend's notifications.handlers.ts (due-today email).
  *
  * "Today" is the opposite: the user's own calendar date, read in the browser's time zone.
  */
-export const TASK_DUE_DATE_ZONE = 'UTC';
-
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_KEY_LENGTH = 10;
 const MS_PER_DAY = 86_400_000;
@@ -48,18 +48,19 @@ export function daysBetweenDateKeys(from: string, to: string): number {
   return Math.round((dateKeyToUtcDate(to).getTime() - dateKeyToUtcDate(from).getTime()) / MS_PER_DAY);
 }
 
-/** "Mar 9, 2025" for a stored due date, the same in every browser time zone; '' when there is none. */
-export function formatDueDate(
-  value: DueDateValue,
-  options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' },
-): string {
-  const key = dueDateKey(value);
-  if (!key) return '';
-  return dateKeyToUtcDate(key).toLocaleDateString(undefined, { ...options, timeZone: TASK_DUE_DATE_ZONE });
+/** The part of `DateFormatService` a due date needs. */
+type DayFormat = Pick<DateFormatService, 'formatDay'>;
+
+/**
+ * "Mar 9, 2025" for a stored due date, or "09/03/2025" when the workspace writes its dates that way. It is
+ * the same day in every time zone; '' when there is none.
+ */
+export function formatDueDate(value: DueDateValue, dates: DayFormat, style: DateStyle = 'compact'): string {
+  return dates.formatDay(dueDateKey(value), style);
 }
 
 /** "Due 3d ago" / "Due yesterday" / "Due today" / "Due tomorrow" / "Due Thursday" / "Due Mar 9" (spec §4). */
-export function dueLabel(value: DueDateValue): string {
+export function dueLabel(value: DueDateValue, dates: DayFormat): string {
   const due = dueDateKey(value);
   if (!due) return '';
   const daysAhead = daysBetweenDateKeys(localDateKey(), due);
@@ -68,7 +69,7 @@ export function dueLabel(value: DueDateValue): string {
   if (daysAhead === 0) return 'Due today';
   if (daysAhead === 1) return 'Due tomorrow';
   if (daysAhead < DAYS_PER_WEEK) return `Due ${WEEKDAY_NAMES[dateKeyToUtcDate(due).getUTCDay()]}`;
-  return `Due ${formatDueDate(due, { month: 'short', day: 'numeric' })}`;
+  return `Due ${formatDueDate(due, dates, 'short')}`;
 }
 
 /** The days a due date is most often set to, as buttons. */

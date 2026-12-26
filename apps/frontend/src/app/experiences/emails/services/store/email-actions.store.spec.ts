@@ -668,3 +668,50 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
     });
   });
 });
+
+describe('EmailActionsStore.markAnsweredDone', () => {
+  function setup() {
+    const state = new EmailStateStore();
+    state.setEmailsForFolder('mine', [
+      { id: '42', folder_id: 'mine', is_favourite: false, updated_at: '2026-07-16T00:00:00.000Z' },
+    ]);
+    const svc = { setStatus: vi.fn().mockResolvedValue('open'), setStatusMany: vi.fn().mockResolvedValue(['42']) };
+    const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    const refreshFolder = vi.fn().mockResolvedValue(undefined);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: EmailStateStore, useValue: state },
+        { provide: EmailsService, useValue: svc },
+        { provide: AlertService, useValue: alerts },
+        { provide: EmailCacheStore, useValue: { invalidateActivities: vi.fn() } },
+        { provide: CampaignContextService, useValue: {} },
+        { provide: ConfirmDialogService, useValue: {} },
+        {
+          provide: EmailFoldersStore,
+          useValue: { currentSelectedFolderId: () => 'mine', refreshFolder, refreshFolderCounts: vi.fn() },
+        },
+      ],
+    });
+    return { store: TestBed.inject(EmailActionsStore), state, svc, alerts, refreshFolder };
+  }
+
+  it('closes the email, reloads the folder, and Undo opens it again', async () => {
+    const { store, state, svc, alerts, refreshFolder } = setup();
+    await store.markAnsweredDone('42');
+    expect(svc.setStatusMany).toHaveBeenCalledWith(['42'], 'closed');
+    expect(state.readEmail('42')?.status).toBe('closed');
+    expect(refreshFolder).toHaveBeenCalledTimes(1);
+    const undo = alerts.showSuccess.mock.calls[0]?.[1] as { run: () => void };
+    undo.run();
+    await vi.waitFor(() => expect(svc.setStatus).toHaveBeenCalledWith('42', 'open'));
+    expect(state.readEmail('42')?.status).toBe('open');
+  });
+
+  it('says that the reply was sent when the email could not be closed', async () => {
+    const { store, state, svc, alerts } = setup();
+    svc.setStatusMany.mockRejectedValue(new Error('offline'));
+    await store.markAnsweredDone('42');
+    expect(alerts.showError).toHaveBeenCalledWith(expect.stringContaining('Your reply was sent'));
+    expect(state.readEmail('42')?.status).toBe('open');
+  });
+});

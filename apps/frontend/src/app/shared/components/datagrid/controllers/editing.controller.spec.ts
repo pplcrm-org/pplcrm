@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
+import { ApiError } from '@frontend/services/api/api-error';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EditingController } from './editing.controller';
@@ -121,7 +122,7 @@ describe('EditingController', () => {
     });
 
     it('reverts the row locally and toasts when the update fails server-side — WITHOUT touching the undo stack', async () => {
-      mockApi.update.mockRejectedValue(new Error('boom'));
+      mockApi.update.mockRejectedValue(new ApiError('That name is taken'));
       const row: Record<string, unknown> = { id: '1', name: 'Alice' };
 
       await expect(controller.commitSingleCell(row, nameCol, 'Bob')).resolves.toBe(false);
@@ -131,7 +132,7 @@ describe('EditingController', () => {
       // successful save), so calling undo() here would pop the PREVIOUS successful edit's
       // snapshot and send a server update reverting that unrelated change — silent data loss.
       expect(fakeGrid.undoMgr.undo).not.toHaveBeenCalled();
-      expect(mockAlerts.showError).toHaveBeenCalledWith('Update failed');
+      expect(mockAlerts.showError).toHaveBeenCalledExactlyOnceWith('That name is taken');
       expect(fakeGrid.updateEditedRowInCaches).not.toHaveBeenCalled();
       expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
     });

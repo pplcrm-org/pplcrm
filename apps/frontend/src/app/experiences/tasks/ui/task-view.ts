@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe, SlicePipe } from '@angular/common';
+import { DecimalPipe, SlicePipe } from '@angular/common';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
@@ -12,7 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Router, RouterModule } from '@angular/router';
@@ -40,9 +40,16 @@ import { UserService } from '../../../services/user.service';
 
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
+import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective, WriteFieldsDirective } from '@uxcommon/write-access';
 import { MOD_KEY_WORD } from '../../../shared/platform-keys';
+import { TaskPriorityBadge } from './task-priority-badge';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** This page shows every failure itself, so the shared request code must not show it as well. */
 const QUIET = { context: { skipErrorHandler: true } };
@@ -54,7 +61,6 @@ const QUIET = { context: { skipErrorHandler: true } };
     ReadOnlyDirective,
     CanWriteDirective,
     EmptyState,
-    DatePipe,
     DecimalPipe,
     SlicePipe,
     DetailLayout,
@@ -70,11 +76,19 @@ const QUIET = { context: { skipErrorHandler: true } };
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
+    MoveButtons,
+    TaskPriorityBadge,
+    PcDatePipe,
+    PcDateTimePipe,
+    PcDayPipe,
   ],
   templateUrl: './task-view.html',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class TaskView {
+  private readonly dates = inject(DateFormatService);
+  /** For `timeAgo`, which writes a date once a week has passed. */
+  protected readonly writeDate = (date: Date): string => this.dates.format(date, 'compact');
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   readonly id = input.required<string>();
@@ -100,6 +114,7 @@ export class TaskView {
   protected readonly comments = signal<any[]>([]);
   protected readonly attachments = signal<any[]>([]);
   protected readonly subtasks = signal<any[]>([]);
+  private readonly saveSubtaskOrder = createOrderSaver(this.subtasks);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly isLoading = this._loading.visible;
@@ -424,27 +439,21 @@ export class TaskView {
   }
 
   /**
-   * Drag-to-reorder subtasks. Optimistically reorders the local list, then persists the
-   * full new order in one transaction; rolls back to the snapshot on failure.
+   * Reorders the subtasks, by drag or by the Move up and Move down buttons. The list changes at once and
+   * the full new order is saved in one transaction; a failure puts the last saved order back.
    */
-  protected async onSubtaskDrop(event: CdkDragDrop<any[]>): Promise<void> {
+  protected async onSubtaskDrop(move: ItemMove): Promise<void> {
     const id = this.recordId();
-    if (!id || event.previousIndex === event.currentIndex) return;
-    const snapshot = this.subtasks();
-    const next = [...snapshot];
-    const [moved] = next.splice(event.previousIndex, 1);
-    if (!moved) return;
-    next.splice(event.currentIndex, 0, moved);
-    this.subtasks.set(next);
+    if (!id) return;
     try {
-      await this.tasks.reorderSubtasks(
-        id,
-        next.map((s) => String(s.id)),
+      const saved = await this.saveSubtaskOrder(move, (subtasks) =>
+        this.tasks.reorderSubtasks(
+          id,
+          subtasks.map((s) => String(s.id)),
+        ),
       );
-      this.refreshActivities();
+      if (saved) this.refreshActivities();
     } catch (err) {
-      // Another task may be on screen by now; it keeps its own subtasks.
-      if (this.recordId() === id) this.subtasks.set(snapshot);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not reorder subtasks. Please try again.'));
     }
   }
@@ -694,20 +703,6 @@ export class TaskView {
         const _exhaustive: never = status;
         return _exhaustive;
       }
-    }
-  }
-
-  protected getPriorityBadgeClass(priority: string): string {
-    const p = String(priority || '').toLowerCase();
-    switch (p) {
-      case 'urgent':
-        return 'badge-error';
-      case 'high':
-        return 'badge-warning';
-      case 'medium':
-        return 'badge-info';
-      default:
-        return 'badge-ghost';
     }
   }
 

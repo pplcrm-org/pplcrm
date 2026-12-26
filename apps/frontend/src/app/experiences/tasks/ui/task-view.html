@@ -23,9 +23,7 @@
       {{ statusLabel(t.status) }}
     </span>
     @if (t.priority) {
-    <span class="badge badge-sm font-semibold" [class]="getPriorityBadgeClass(t.priority)">
-      {{ toTitleCase(t.priority) }}
-    </span>
+    <pc-task-priority-badge [priority]="t.priority" size="sm" />
     } }
   </div>
   <div pc-actions-suffix class="flex items-center gap-2">
@@ -130,7 +128,7 @@
         <div class="p-6 flex flex-col gap-4">
           @if (subtasks().length > 0) {
           <div class="grid gap-2.5" cdkDropList (cdkDropListDropped)="onSubtaskDrop($event)">
-            @for (s of subtasks(); track s.id) {
+            @for (s of subtasks(); track s.id; let i = $index) {
             <div class="flex items-center gap-2" cdkDrag [cdkDragData]="s" [cdkDragDisabled]="!canWrite()">
               <div class="pc-drop-indicator" *cdkDragPlaceholder></div>
               <button
@@ -161,6 +159,13 @@
                   {{ s.name }}
                 </span>
               </label>
+              <pc-move-buttons
+                *pcCanWrite
+                [index]="i"
+                [count]="subtasks().length"
+                [name]="s.name"
+                (moved)="onSubtaskDrop($event)"
+              />
             </div>
             }
           </div>
@@ -220,11 +225,11 @@
                 />
               </div>
 
-              <div class="chat-header text-[11px] opacity-50 flex items-center gap-1.5 mb-1 px-1">
+              <div class="chat-header text-2xs opacity-50 flex items-center gap-1.5 mb-1 px-1">
                 <span class="font-bold">{{ userName(c.author_id || c.createdby_id) }}</span>
                 @if (c.created_at) {
-                <span class="tooltip" [attr.data-tip]="asDate(c.created_at) | date:'medium'">
-                  {{ asDate(c.created_at) | timeAgo:{ thresholdDays: 7, style: 'long' } }}
+                <span class="tooltip" [attr.data-tip]="asDate(c.created_at) | pcDateTime: 'compact'">
+                  {{ asDate(c.created_at) | timeAgo:{ thresholdDays: 7, style: 'long', formatDate: writeDate } }}
                 </span>
                 }
               </div>
@@ -275,7 +280,7 @@
                 </div>
                 <div class="truncate">
                   <div class="text-xs font-semibold">{{ userDisplay(u) }}</div>
-                  <div class="text-[10px] text-base-content/50">{{ u.email }}</div>
+                  <div class="text-2xs text-base-content/50">{{ u.email }}</div>
                 </div>
               </div>
               }
@@ -327,7 +332,7 @@
             >
               <div class="min-w-0 flex-1">
                 <div class="font-medium text-xs truncate text-base-content">{{ a.filename }}</div>
-                <div class="text-[10px] text-base-content/50 mt-0.5 truncate">
+                <div class="text-2xs text-base-content/50 mt-0.5 truncate">
                   {{ a.content_type || 'Unknown type' }} • {{ a.size_bytes || 0 | number }} bytes
                 </div>
               </div>
@@ -445,7 +450,7 @@
             >
               <span class="flex items-center gap-2">
                 <pc-icon name="clock" [size]="4" class="text-primary"></pc-icon>
-                <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate':'UTC') : 'No due date' }}</span>
+                <span>{{ t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'No due date' }}</span>
               </span>
               <pc-icon *pcCanWrite name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
             </button>
@@ -516,18 +521,18 @@
           <div class="divider my-1"></div>
 
           <!-- System Information Metadata -->
-          <div class="text-[11px] text-base-content/60 flex flex-col gap-1.5 leading-snug">
+          <div class="text-2xs text-base-content/60 flex flex-col gap-1.5 leading-snug">
             <div class="flex justify-between">
               <span>Created by</span>
               <span class="font-medium text-base-content/70">{{ userName(t.createdby_id) }}</span>
             </div>
             <div class="flex justify-between">
               <span>Created</span>
-              <span class="font-medium text-base-content/70">{{ asDate(t.created_at) | date:'mediumDate' }}</span>
+              <span class="font-medium text-base-content/70">{{ asDate(t.created_at) | pcDate: 'compact' }}</span>
             </div>
             <div class="flex justify-between">
               <span>Updated</span>
-              <span class="font-medium text-base-content/70">{{ asDate(t.updated_at) | date:'mediumDate' }}</span>
+              <span class="font-medium text-base-content/70">{{ asDate(t.updated_at) | pcDate: 'compact' }}</span>
             </div>
           </div>
         </fieldset>

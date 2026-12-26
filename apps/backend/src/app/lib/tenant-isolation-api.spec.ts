@@ -371,8 +371,14 @@ async function readPledgeRaw(id: string): Promise<{ status: string; cancelled_at
 }
 async function readEmailRaw(
   id: string,
-): Promise<{ status: string | null; deleted_at: Date | null; subject: string | null } | undefined> {
-  return db.selectFrom('emails').select(['status', 'deleted_at', 'subject']).where('id', '=', id).executeTakeFirst();
+): Promise<
+  { status: string | null; assigned_to: string | null; deleted_at: Date | null; subject: string | null } | undefined
+> {
+  return db
+    .selectFrom('emails')
+    .select(['status', 'assigned_to', 'deleted_at', 'subject'])
+    .where('id', '=', id)
+    .executeTakeFirst();
 }
 async function readFileRaw(id: string): Promise<{ filename: string; storage_key: string } | undefined> {
   return db.selectFrom('files').select(['filename', 'storage_key']).where('id', '=', id).executeTakeFirst();
@@ -630,10 +636,13 @@ describe('Cross-tenant API isolation (IDOR probe)', () => {
     it("never mutates another tenant's email", async () => {
       const caller = EmailsRouter.createCaller(ctxFor(tenantA));
       await settle(caller.setStatus({ id: tenantB.emailId, status: 'closed' }));
+      await settle(caller.setStatusMany({ ids: [tenantB.emailId], status: 'closed' }));
+      await settle(caller.assignMany({ ids: [tenantB.emailId], user_id: tenantA.userId }));
 
       // B's message must keep its original open status and never be soft-deleted by A's call.
       const after = await readEmailRaw(tenantB.emailId);
       expect(after?.status).toBe('open');
+      expect(after?.assigned_to ?? null).toBeNull();
       expect(after?.deleted_at ?? null).toBeNull();
       expect(after?.subject).toBe(tenantB.emailSubject);
     });

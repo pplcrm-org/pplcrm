@@ -8,6 +8,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { mailboxCampaign } from '../mailbox-campaign';
 import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
 import { mailboxReturnAddress } from '../mailbox-return-address';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
 const MAX_POLL_FAILURES = 3;
@@ -18,6 +19,7 @@ const MAX_POLL_FAILURES = 3;
   templateUrl: './google-sync-settings.html',
 })
 export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -171,8 +173,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   }
 
   protected formatDate(date: Date | string | null) {
-    if (!date) return 'Never';
-    return new Date(date).toLocaleString();
+    return this.dates.formatDateTime(date, 'compact') || 'Never';
   }
 
   private async loadStatus() {

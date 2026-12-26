@@ -1,4 +1,5 @@
 import { folderIdSchema, idSchema, MAX_BULK_IDS } from '../../../../../../libs/common/src';
+import { MAX_SEARCH_LENGTH } from '../../../../../../libs/common/src/lib/schemas/core.schema';
 import {
   inboxSortSchema,
   MAX_DRAFT_RECIPIENTS,
@@ -47,6 +48,21 @@ function assign() {
     );
 }
 
+/** The emails one action is applied to together. */
+const bulkIdsSchema = z
+  .array(idSchema)
+  .min(1, 'At least one ID is required')
+  .max(MAX_BULK_IDS, 'Too many items selected for one action');
+
+/** Answers with the ids that changed. */
+function assignMany() {
+  return authProcedure
+    .input(z.object({ ids: bulkIdsSchema, user_id: idSchema.nullable() }))
+    .mutation(({ input, ctx }) =>
+      emails.assignMany(ctx.auth.tenant_id, input.ids, input.user_id, ctx.auth.user_id, ctx.auth.role),
+    );
+}
+
 function deleteComment() {
   return authProcedure
     .input(z.object({ email_id: idSchema, comment_id: idSchema }))
@@ -75,16 +91,18 @@ function deleteEmail() {
   );
 }
 
-/** Moves emails to Trash; it never deletes for good. */
+/** A list of ids alone only moves the emails to Trash. */
+const deleteEmailsSchema = z.union([
+  bulkIdsSchema.transform((ids) => ({ ids, permanent: false })),
+  z.object({ ids: bulkIdsSchema, permanent: z.boolean().default(false) }),
+]);
+
 function deleteEmails() {
-  return authProcedure
-    .input(
-      z
-        .array(idSchema)
-        .min(1, 'At least one ID is required')
-        .max(MAX_BULK_IDS, 'Too many items selected for one action'),
-    )
-    .mutation(({ input, ctx }) => emails.deleteMany(ctx.auth.tenant_id, input, ctx.auth.user_id, ctx.auth.role));
+  return authProcedure.input(deleteEmailsSchema).mutation(({ input, ctx }) =>
+    emails.deleteMany(ctx.auth.tenant_id, input.ids, ctx.auth.user_id, ctx.auth.role, {
+      permanent: input.permanent,
+    }),
+  );
 }
 
 function getAllAttachments() {
@@ -189,6 +207,12 @@ function checkRecipients() {
     .mutation(({ input, ctx }) => emails.checkRecipients(ctx.auth.tenant_id, input.addresses));
 }
 
+function suggestRecipients() {
+  return authProcedure
+    .input(z.object({ text: z.string().trim().min(2).max(MAX_SEARCH_LENGTH) }))
+    .query(({ input, ctx }) => emails.suggestRecipients(ctx.auth.tenant_id, input.text));
+}
+
 function getFolders() {
   return authProcedure.query(({ ctx }) => emails.getFolders(ctx.auth.tenant_id));
 }
@@ -267,6 +291,15 @@ function setStatus() {
     .mutation(({ input, ctx }) => emails.setStatus(ctx.auth.tenant_id, input.id, input.status, ctx.auth.user_id));
 }
 
+/** Answers with the ids that changed. */
+function setStatusMany() {
+  return authProcedure
+    .input(z.object({ ids: bulkIdsSchema, status: z.enum(['open', 'closed']) }))
+    .mutation(({ input, ctx }) =>
+      emails.setStatusMany(ctx.auth.tenant_id, input.ids, input.status, ctx.auth.user_id, ctx.auth.role),
+    );
+}
+
 function getActivities() {
   return authProcedure
     .input(idSchema)
@@ -285,6 +318,7 @@ const emails = new EmailsController();
 
 export const EmailsRouter = router({
   checkRecipients: checkRecipients(),
+  suggestRecipients: suggestRecipients(),
   countAssignedOpen: countAssignedOpen(),
   getFolders: getFolders(),
   getFoldersWithCounts: getFoldersWithCounts(),
@@ -301,9 +335,11 @@ export const EmailsRouter = router({
   delete: deleteEmail(),
   deleteMany: deleteEmails(),
   assign: assign(),
+  assignMany: assignMany(),
   setAlwaysShowImages: setAlwaysShowImages(),
   setFavourite: setFavourite(),
   setStatus: setStatus(),
+  setStatusMany: setStatusMany(),
   setEmailReadStatus: setEmailReadStatus(),
   saveDraft: saveDraft(),
   restoreFromTrash: restoreFromTrash(),

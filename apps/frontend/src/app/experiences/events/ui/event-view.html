@@ -90,7 +90,7 @@
             type="text"
             [value]="publicUrl()"
             readonly
-            class="input input-bordered input-xs flex-1 font-mono text-[10px]"
+            class="input input-bordered input-xs flex-1 font-mono text-2xs"
           />
           <a [href]="publicUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
             <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
@@ -99,7 +99,16 @@
         @if (!event().is_published) {
         <div class="alert alert-warning py-2 text-xs flex gap-2 mt-1">
           <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
-          <span>This event is not published yet. Publish it to make the RSVP page live.</span>
+          <span class="flex-1">This event is not published yet. Publish it to make the RSVP page live.</span>
+          <button
+            *pcCanWrite
+            type="button"
+            class="btn btn-primary btn-xs shrink-0"
+            [disabled]="publishing()"
+            (click)="publish()"
+          >
+            Publish
+          </button>
         </div>
         }
       </pc-card>
@@ -139,13 +148,24 @@
       </div>
 
       <!-- Tabs -->
-      <pc-tabs [tabs]="eventTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="attendees" [activeTab]="activeTab()">
+      <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="attendees" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4">
             <!-- Add Registration -->
             <pc-card *pcCanWrite title="Add registration" icon="user-plus">
-              <div class="flex flex-col sm:flex-row gap-3 items-end">
-                <div class="relative flex-1 space-y-1">
+              @if (addingPerson()) {
+              <pc-new-person-inline
+                [typed]="personSearch()"
+                [saveLabel]="doorsOpen() ? 'Add and check in' : 'Add and register'"
+                (added)="registerNewPerson($event)"
+                (cancelled)="addingPerson.set(false)"
+              ></pc-new-person-inline>
+              }
+              <div
+                class="flex flex-col flex-wrap sm:flex-row gap-3 items-stretch sm:items-end"
+                [hidden]="addingPerson()"
+              >
+                <div class="relative flex-1 min-w-48 space-y-1">
                   <label
                     for="event-view-search-people"
                     class="label text-xs font-semibold text-base-content/65 uppercase"
@@ -205,7 +225,8 @@
 
                 <button
                   type="button"
-                  class="btn btn-primary btn-sm shrink-0"
+                  class="btn btn-sm shrink-0"
+                  [class]="doorsOpen() ? 'btn-outline btn-primary' : 'btn-primary'"
                   [disabled]="!selectedPersonId() || addingRegistration()"
                   (click)="addRegistration()"
                 >
@@ -215,16 +236,58 @@
                   <pc-icon name="plus" [size]="4"></pc-icon>
                   } Register
                 </button>
+                @if (doorsOpen()) {
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm shrink-0"
+                  [disabled]="!selectedPersonId() || addingRegistration()"
+                  (click)="addRegistration({ checkIn: true })"
+                >
+                  Register and check in
+                </button>
+                }
               </div>
+              @if (canAddPerson()) {
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                @if (personSearchResults().length === 0) {
+                <span class="text-base-content/70">Nobody in your workspace matches.</span>
+                }
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-xs h-auto min-w-0 max-w-full py-1"
+                  (click)="addingPerson.set(true)"
+                >
+                  <pc-icon name="plus" [size]="3"></pc-icon>
+                  <span class="min-w-0 break-words">Add {{ personSearch().trim() }} as a new person</span>
+                </button>
+              </div>
+              }
             </pc-card>
 
             <!-- Attendees Table -->
-            <div class="flex justify-between items-center">
+            <div class="flex flex-wrap justify-between items-center gap-2">
               <h4 class="font-semibold text-sm text-base-content/70">Attendee list</h4>
               @if (registrations().length > 0) {
-              <button type="button" class="btn btn-xs btn-outline btn-primary gap-1" (click)="exportCsv()">
-                <pc-icon name="arrow-down-tray" [size]="3"></pc-icon> Export CSV
-              </button>
+              <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+                <span class="text-xs text-base-content/70 tabular-nums" role="status">
+                  @if (attendeeFilter().trim()) { {{ shownRegistrations().length }} of {{ registrations().length }}
+                  shown }
+                </span>
+                <label class="input input-bordered input-sm w-full sm:w-64">
+                  <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/70"></pc-icon>
+                  <input
+                    type="search"
+                    aria-label="Find an attendee"
+                    placeholder="Find an attendee"
+                    autocomplete="off"
+                    [value]="attendeeFilter()"
+                    (input)="onAttendeeFilter($event)"
+                  />
+                </label>
+                <button type="button" class="btn btn-sm btn-outline btn-primary gap-1" (click)="exportCsv()">
+                  <pc-icon name="arrow-down-tray" [size]="3"></pc-icon> Export CSV
+                </button>
+              </div>
               }
             </div>
 
@@ -234,6 +297,16 @@
               title="No registrations yet for this event"
               [hint]="canWrite() ? 'Pick a person above and hit Register to start the attendee list.' : undefined"
             />
+            } @else if (shownRegistrations().length === 0) {
+            <pc-empty-state
+              icon="magnifying-glass"
+              title="No attendee matches “{{ attendeeFilter().trim() }}”"
+              [hint]="canWrite() ? 'They may not have registered. Add them above.' : undefined"
+            >
+              @if (canWrite()) {
+              <button type="button" class="btn btn-primary btn-sm" (click)="lookUpInPeople()">Look in People</button>
+              }
+            </pc-empty-state>
             } @else {
             <div class="overflow-x-auto rounded-lg border border-base-300 shadow-sm">
               <table class="table pc-table w-full">
@@ -247,13 +320,13 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (reg of registrations(); track reg.id) {
+                  @for (reg of shownRegistrations(); track reg.id) {
                   <tr class="hover:bg-base-200/50" [class.opacity-50]="reg.status === 'cancelled'">
                     <td>
                       <a [routerLink]="['/people', reg.person_id]" class="link link-primary font-bold">
                         {{ reg.first_name }} {{ reg.last_name }}
                       </a>
-                      <div class="text-[10px] text-base-content/50 mt-0.5">{{ reg.email || 'No email' }}</div>
+                      <div class="text-2xs text-base-content/50 mt-0.5">{{ reg.email || 'No email' }}</div>
                       @if (reg.notes) {
                       <p class="mt-1 max-w-xs whitespace-pre-line break-words text-xs">{{ reg.notes }}</p>
                       }
@@ -282,8 +355,8 @@
                         <option value="cancelled">Cancelled</option>
                       </select>
                     </td>
-                    <td class="font-mono text-[10px]">
-                      {{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'h:mm a') : '—' }}
+                    <td class="font-mono text-2xs">
+                      {{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'time') : '—' }}
                     </td>
                     <td>
                       <div class="flex items-center justify-center gap-1">
@@ -291,11 +364,11 @@
                         <button
                           *pcCanWrite
                           type="button"
-                          class="btn btn-ghost btn-xs text-success"
-                          title="Check in"
+                          class="btn btn-outline btn-primary btn-xs whitespace-nowrap"
+                          attr.aria-label="Check in {{ reg.first_name }} {{ reg.last_name }}"
                           (click)="checkIn(reg)"
                         >
-                          <pc-icon name="check-circle" [size]="4"></pc-icon>
+                          Check in
                         </button>
                         }
                         <button
@@ -303,6 +376,7 @@
                           type="button"
                           class="btn btn-ghost btn-xs text-error"
                           title="Remove"
+                          attr.aria-label="Remove {{ reg.first_name }} {{ reg.last_name }}"
                           (click)="deleteRegistration(reg)"
                         >
                           <pc-icon name="trash" [size]="4"></pc-icon>
@@ -318,7 +392,7 @@
           </div>
         </pc-tab-panel>
 
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
             <pc-record-activities [entity]="'events'" [entityId]="event().id"></pc-record-activities>
           </div>

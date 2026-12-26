@@ -16,6 +16,7 @@ import { UserService } from '../../../services/user.service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { WorkflowsService } from '../services/workflows-service';
 import { WorkflowFormComponent } from './workflow-form';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 /**
  * A04-3. An automation belongs to the workspace and not to a campaign: the same automations are shown
@@ -128,7 +129,7 @@ describe('editing an automation that uses records of a campaign that is not sele
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'wf-1' } } } },
+        { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => 'wf-1' } } } },
         { provide: AuthService, useValue: { getUserSignal: () => signal({ role }) } },
         { provide: CampaignContextService, useValue: context },
       ],

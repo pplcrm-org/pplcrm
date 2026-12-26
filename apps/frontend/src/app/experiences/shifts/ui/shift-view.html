@@ -89,7 +89,7 @@
               type="text"
               [value]="publicUrl()"
               readonly
-              class="input input-bordered input-xs flex-1 font-mono text-[10px]"
+              class="input input-bordered input-xs flex-1 font-mono text-2xs"
             />
             <a [href]="publicUrl()" target="_blank" class="btn btn-xs btn-outline btn-primary px-2">
               <pc-icon name="arrow-top-right-on-square" [size]="3"></pc-icon>
@@ -124,55 +124,17 @@
       </div>
 
       <!-- Tabs Panel -->
-      <pc-tabs [tabs]="eventTabs()" [(activeTab)]="activeTab">
-        <pc-tab-panel id="roster" [activeTab]="activeTab()">
-          <div class="flex flex-col gap-3">
-            @if (roster().length === 0) {
-            <pc-empty-state icon="user-group" [bordered]="false" title="No volunteers have signed up yet" />
-            } @else {
-            <div class="overflow-x-auto rounded-lg border border-base-300 shadow-sm">
-              <table class="table pc-table table-zebra w-full">
-                <thead>
-                  <tr class="bg-base-200 text-base-content/70">
-                    <th>Volunteer</th>
-                    <th>Status</th>
-                    <th>Hours worked</th>
-                    <th>Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (shift of roster(); track shift.id) {
-                  <tr class="hover:bg-base-200/50">
-                    <td class="font-semibold">
-                      <a
-                        [routerLink]="['/people', shift.person_id]"
-                        class="link hover:underline text-primary font-bold"
-                      >
-                        {{ shift.first_name }} {{ shift.last_name }}
-                      </a>
-                      <div class="text-[10px] text-base-content/50 font-normal mt-0.5">
-                        {{ shift.email || 'No email' }}
-                      </div>
-                    </td>
-                    <td>
-                      <pc-status-badge [type]="getStatusType(shift.status)">
-                        {{ (shift.status || 'signed_up') | sentenceLabel }}
-                      </pc-status-badge>
-                    </td>
-                    <td class="font-mono">
-                      {{ shift.hours_worked !== null && shift.hours_worked !== undefined ? shift.hours_worked : '—' }}
-                    </td>
-                    <td class="max-w-xs truncate" [title]="shift.notes || ''">{{ shift.notes || '—' }}</td>
-                  </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            }
-          </div>
+      <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+        <pc-tab-panel id="roster" [activeTab]="tabs.tab()">
+          <pc-shift-roster
+            [eventId]="event().id"
+            [start]="event().start_time"
+            [end]="event().end_time"
+            [(roster)]="roster"
+          />
         </pc-tab-panel>
 
-        <pc-tab-panel id="activity" [activeTab]="activeTab()">
+        <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
             <pc-record-activities [entity]="'volunteer_events'" [entityId]="event().id"></pc-record-activities>
           </div>

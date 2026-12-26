@@ -3,9 +3,11 @@ import { Router } from '@angular/router';
 import { JSendServerError } from '../../../../../libs/common/src';
 import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { HeldErrors, type HeldErrorKind } from '@uxcommon/components/alerts/held-errors';
 import { ApiError } from './api/api-error';
 import {
   SERVER_UNREACHABLE_MESSAGE,
+  getServerErrorCode,
   getUserErrorMessage,
   isServerUnreachable,
   withSupportReference,
@@ -46,9 +48,21 @@ export function discardSignedInUser(): void {
   sessionDiscardHook?.();
 }
 
+/** True when the message was written for this refusal, and is not the general one for a server fault. */
+function givesReason(error: unknown): boolean {
+  if (error instanceof JSendServerError) {
+    const status = error.statusCode ?? 0;
+    // The interceptor passes on the browser's own text when the answer was not ours.
+    return status >= 400 && status < 500 && !error.messageText.startsWith('Http failure');
+  }
+  const code = getServerErrorCode(error);
+  return code !== null && code !== 'INTERNAL_SERVER_ERROR';
+}
+
 @Service()
 export class ErrorService {
   private readonly alerts = inject(AlertService);
+  private readonly heldErrors = inject(HeldErrors);
   private readonly injector = inject(Injector);
   private readonly tokenSvc = inject(TokenService);
 
@@ -65,19 +79,24 @@ export class ErrorService {
     return this.injector.get(Router);
   }
 
+  /**
+   * Shows the general message for a failure. For a failed request it waits a moment, and it is left
+   * out when the page reports that failure itself (`HeldErrors`).
+   */
   public handle(error: unknown): void {
     console.error('ErrorService.handle:', error);
     // Backend unreachable (offline / outage / edge 503): the server said nothing about the
-    // session, so never sign the user out — just say what's wrong. The text is the one a caller gets
-    // from getUserErrorMessage, so AlertService merges the two instead of showing two explanations.
+    // session, so never sign the user out — just say what's wrong. This text is shown even
+    // when the page reports the failure in other words: "Update failed" would hide the cause, and
+    // for a write it would claim that nothing changed.
     if (isServerUnreachable(error)) {
-      this.alerts.showError(getUserErrorMessage(error, SERVER_UNREACHABLE_MESSAGE));
+      this.showUnlessReported(getUserErrorMessage(error, SERVER_UNREACHABLE_MESSAGE), 'replace');
       return;
     }
     // Handle JSend server errors produced by the HTTP interceptor
     if (error instanceof JSendServerError) {
       if (!this.redirectFromStatus(error.statusCode)) {
-        this.alerts.showError(error.messageText);
+        this.showUnlessReported(error.messageText, givesReason(error) ? 'reason' : 'generic');
       }
       return;
     }
@@ -85,7 +104,7 @@ export class ErrorService {
     if (error instanceof TRPCClientError) {
       const code = error.data?.code;
       if (!this.redirectFromCode(code)) {
-        this.alerts.showError(withSupportReference(error.message, error));
+        this.showUnlessReported(withSupportReference(error.message, error), givesReason(error) ? 'reason' : 'generic');
       }
       return;
     }
@@ -95,11 +114,11 @@ export class ErrorService {
       if (original instanceof TRPCClientError) {
         const code = original.data?.code;
         if (!this.redirectFromCode(code)) {
-          this.alerts.showError(error.message);
+          this.showUnlessReported(error.message, givesReason(error) ? 'reason' : 'generic');
         }
         return;
       }
-      this.alerts.showError(error.message);
+      this.showUnlessReported(error.message);
       return;
     }
 
@@ -116,6 +135,11 @@ export class ErrorService {
     this.alerts.showError(getUserErrorMessage(error, 'Something went wrong, please try again'));
   }
 
+  /** A request failed and its caller reports that itself (`skipErrorHandler`). Shows nothing. */
+  public leaveToCaller(error: Error): void {
+    this.heldErrors.leaveToCaller(error.message);
+  }
+
   /**
    * Sign the user out and send them to /signin. Called for any 401/UNAUTHORIZED — including on
    * requests that pass `skipErrorHandler` (that flag suppresses the error toast, not the sign-out).
@@ -123,6 +147,10 @@ export class ErrorService {
    */
   public redirectToSignIn(): void {
     this.redirect();
+  }
+
+  private showUnlessReported(text: string, kind: HeldErrorKind = 'generic'): void {
+    this.heldErrors.hold(text, (message) => this.alerts.showError(message), kind);
   }
 
   private redirect(): boolean {

@@ -9,7 +9,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -45,7 +45,6 @@ import {
   type TurfListItem,
 } from '../services/canvassing-service';
 import { AuthService } from '../../../auth/auth-service';
-import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { saveCsvText } from '../../../shared/csv-download';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import { CanvassLiveTab } from './live-tab';
@@ -77,6 +76,9 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { OrgModeService } from '../../../services/org-mode.service';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type TurfStatus = TurfListItem['status'];
 type Tab = 'turfs' | 'requests' | 'live' | 'report';
@@ -165,7 +167,6 @@ const RANGES: { key: ReportRange; label: string }[] = [
   selector: 'pc-canvassing-page',
   imports: [
     CanWriteDirective,
-    PcDatePipe,
     EmptyState,
     GridHeaderComponent,
     Icon,
@@ -181,10 +182,12 @@ const RANGES: { key: ReportRange; label: string }[] = [
     JoinCodePanel,
     ModalShell,
     DeliveriesRequests,
+    PcDateTimePipe,
   ],
   templateUrl: './canvassing-page.html',
 })
 export class CanvassingPage implements OnInit {
+  private readonly dates = inject(DateFormatService);
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   private readonly svc = inject(CanvassingService);
@@ -193,7 +196,6 @@ export class CanvassingPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly orgMode = inject(OrgModeService);
-  private readonly route = inject(ActivatedRoute);
   private readonly requestsSvc = inject(DeliveriesRequestsService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -214,7 +216,7 @@ export class CanvassingPage implements OnInit {
    */
   protected readonly pageTitle = computed<string>(() => this.orgMode.term('nav.canvassing'));
 
-  protected readonly tab = signal<Tab>('turfs');
+  private readonly tabInAddress = injectTabInAddress<Tab>(['turfs', 'requests', 'report', 'live']);
 
   /**
    * The Live tab is admin/owner only (volunteer positions are the most sensitive read in
@@ -222,6 +224,14 @@ export class CanvassingPage implements OnInit {
    * while somebody is actually out — a plain "Live" label otherwise.
    */
   protected readonly canSeeLive = computed<boolean>(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
+
+  /** The open tab. An address can name a tab this person or workspace does not have. */
+  protected readonly tab = computed<Tab>(() => {
+    const tab = this.tabInAddress.tab();
+    if (tab === 'live' && !this.canSeeLive()) return 'turfs';
+    if (tab === 'requests' && !this.orgMode.isEnabled('deliveries')) return 'turfs';
+    return tab;
+  });
 
   protected readonly pageTabs = computed<PcTabOption[]>(() => {
     const tabs: PcTabOption[] = [{ id: 'turfs', label: 'Turfs & assignments' }];
@@ -315,6 +325,14 @@ export class CanvassingPage implements OnInit {
   protected readonly loaded = signal(false);
 
   constructor() {
+    // Also when a link, a reload or Back opened the tab.
+    effect(() => {
+      if (this.tab() !== 'report') return;
+      untracked(() => {
+        if (!this.report()) void this.loadReport();
+      });
+    });
+
     // The coverage map only exists while the field-report tab is open and coverage has loaded, so
     // it may appear after the page has already worked out how it wants the map framed. Applying the
     // held frame when the map arrives is what stops it opening on the wrong place.
@@ -336,10 +354,6 @@ export class CanvassingPage implements OnInit {
   ngOnInit(): void {
     void this.loadTurfs();
     void this.loadRequestsReadyCount();
-    // Deep links from the old Deliveries module (/deliveries redirects here with
-    // ?tab=requests) and bookmarks land on the right tab.
-    const wanted = this.route.snapshot.queryParamMap.get('tab');
-    if (wanted) this.selectTab(wanted);
   }
 
   /** Requests-tab badge count; quiet on failure — a badge is orientation, not the page's job. */
@@ -630,11 +644,7 @@ export class CanvassingPage implements OnInit {
   }
 
   protected selectTab(tab: string): void {
-    if (tab !== 'turfs' && tab !== 'requests' && tab !== 'report' && tab !== 'live') return;
-    if (tab === 'live' && !this.canSeeLive()) return;
-    if (tab === 'requests' && !this.orgMode.isEnabled('deliveries')) return;
-    this.tab.set(tab);
-    if (tab === 'report' && !this.report()) void this.loadReport();
+    this.tabInAddress.open(tab);
   }
 
   /** Maps a range tab id back to its typed range key. */
@@ -779,10 +789,9 @@ export class CanvassingPage implements OnInit {
     }
   }
 
-  /** "2026-08-01" as "8/1". Read from the text, so the browser's zone cannot move it to another day. */
+  /** "2026-08-01" as "Aug 1", the same day in every time zone. */
   protected dayLabel(day: string): string {
-    const [, month, date] = day.split('-').map(Number);
-    return `${month}/${date}`;
+    return this.dates.formatDay(day, 'short');
   }
 
   protected hourLabel(h: number): string {

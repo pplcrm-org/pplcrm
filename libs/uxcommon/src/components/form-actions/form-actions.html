@@ -33,17 +33,19 @@
   <button
     type="button"
     class="btn btn-primary"
+    [class.btn-outline]="!btn1Primary()"
     [class.btn-xs]="size() === 'xs'"
     [class.btn-sm]="size() === 'sm'"
     (click)="handleBtn1Clicked()"
     [disabled]="isSaveDisabled"
   >
     @if (isLoading()) {
-    <span class="loading loading-spinner loading-xs text-primary-content"></span>
+    <span class="loading loading-spinner loading-xs"></span>
     } @else {
     <pc-icon [name]="btn1Icon()" [size]="4" />
     } {{ btn1Text() }}
   </button>
+  <ng-content />
 
   @if (showDelete()) {
   <button

@@ -31,14 +31,18 @@
        purpose: getting volunteers IN comes before administering the ones you have. -->
   <pc-join-code-panel [campaignId]="campaignId()"></pc-join-code-panel>
 
+  @if (rows().length > 0) {
+  <pc-table-filter noun="volunteers" [view]="view" />
+  }
+
   <pc-table [loading]="loading.visible()" [columns]="7">
     <ng-container pcTableHead>
-      <th>Volunteer</th>
-      <th>Contact</th>
-      <th>Status</th>
-      <th>Verified</th>
-      <th>Approved</th>
-      <th>Turf access</th>
+      <th pcSortHeader="volunteer" [view]="view">Volunteer</th>
+      <th pcSortHeader="contact" [view]="view">Contact</th>
+      <th pcSortHeader="status" [view]="view">Status</th>
+      <th pcSortHeader="verified" [view]="view">Verified</th>
+      <th pcSortHeader="approved" [view]="view">Approved</th>
+      <th pcSortHeader="turfAccess" [view]="view">Turf access</th>
       <th class="w-32"></th>
     </ng-container>
 
@@ -55,7 +59,11 @@
         </div>
       </td>
     </tr>
-    } @else { @for (row of rows(); track row.id) {
+    } @else if (view.filtering() && view.shown() === 0) {
+    <tr>
+      <td colspan="7" class="px-6"><pc-table-no-match noun="volunteers" [view]="view" /></td>
+    </tr>
+    } @else { @for (row of view.rows(); track row.id) {
     <tr [class.animate-saved-flash]="flashedId() === row.id" [class.opacity-60]="row.status === 'revoked'">
       <td class="font-medium">
         <a class="hover:text-primary" [routerLink]="['/people', row.person_id]">{{ displayName(row) }}</a>

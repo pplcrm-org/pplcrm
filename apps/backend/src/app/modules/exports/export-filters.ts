@@ -3,6 +3,7 @@ import type { GridColumnFilter, GridFilterFields } from '../../../../../../libs/
 import {
   AREA_SET_FIELD_PREFIX,
   COMPANY_FILTER_FIELDS,
+  DONATION_FILTER_FIELDS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
   gridFilterFieldNames,
@@ -135,6 +136,8 @@ export const EXPORT_FILTER_SUPPORT: Readonly<Record<string, ExportFilterSupport>
   volunteer_events: simpleTable(columnsOf('operators', ['name', 'location_address']), ['includeArchived']),
   web_forms: simpleTable({ ...columnsOf('contains', ['name', 'description']), status: 'exact' }),
   workflows: simpleTable({ name: 'contains', ...columnsOf('exact', ['status', 'trigger_type']) }),
+  // `donation_scope` is the tab of the page: all gifts, or those that are not part of a monthly pledge.
+  donations: simpleTable({ ...offeredColumns(DONATION_FILTER_FIELDS), donation_scope: 'exact' }),
   user_activity: simpleTable({}),
 };
 

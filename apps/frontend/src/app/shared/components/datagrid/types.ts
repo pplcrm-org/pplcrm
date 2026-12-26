@@ -1,6 +1,8 @@
 import type { PcIconNameType } from '@icons/icons.index';
 import type { SortingState } from '@tanstack/table-core';
 
+import type { QueryBuilderGroupNode } from '../../../../../../../libs/common/src';
+
 export type SortDir = 'asc' | 'desc' | 'none';
 
 /** Row shape served by the grid APIs: a dynamic record keyed by column field. */
@@ -13,6 +15,17 @@ export interface GridBulkAction {
   label: string;
   /** Gets the ids of every selected row, also of those on other pages. */
   run: (ids: string[]) => void;
+}
+
+/** What a page is narrowed to, for a page that turns its filters into something else. */
+export interface GridFiltersInForce {
+  tags: string[];
+  issues: string[];
+  columns: { field: string; label: string; op: string; value: unknown }[];
+  /** The rules of the advanced query builder, as the server gets them. */
+  rules: QueryBuilderGroupNode | null;
+  /** The labels of the filters that are not a condition on a column: the search text and a list. */
+  withoutRule: string[];
 }
 
 export interface HeaderRef {

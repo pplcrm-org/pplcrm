@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -43,6 +42,9 @@ import {
   userShortDate,
   userStatus,
 } from '../user-status';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /**
  * The one user page — view and edit in place, no separate edit route (approved design,
@@ -58,7 +60,18 @@ const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-user-view',
-  imports: [DatePipe, Icon, RecordActivities, DetailLayout, StatCard, StatusBadge, DetailItem, PcCard, PcInput],
+  imports: [
+    Icon,
+    RecordActivities,
+    DetailLayout,
+    StatCard,
+    StatusBadge,
+    DetailItem,
+    PcCard,
+    PcInput,
+    PcDatePipe,
+    PcDateTimePipe,
+  ],
   templateUrl: './user-view.html',
 })
 export class UserViewComponent {
@@ -67,6 +80,7 @@ export class UserViewComponent {
   protected readonly recordNav = injectRecordNavigation('user', this.id);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly router = inject(Router);
   private readonly users = inject(UserAdminService);
@@ -236,7 +250,7 @@ export class UserViewComponent {
 
   protected readonly lastActiveLabel = computed(() => {
     const user = this.detail();
-    return user ? userLastActiveLabel(user) : '—';
+    return user ? userLastActiveLabel(user, this.dates) : '—';
   });
 
   /**
@@ -253,7 +267,7 @@ export class UserViewComponent {
     if (!user) return null;
     const canAct = this.canManageTarget();
     if (user.deactivated_at) {
-      const since = userShortDate(user.deactivated_at);
+      const since = userShortDate(user.deactivated_at, this.dates);
       return {
         tone: 'ghost',
         text: `Deactivated${since ? ` ${since}` : ''}. Can't sign in`,
@@ -262,7 +276,7 @@ export class UserViewComponent {
       };
     }
     if (user.deletion_scheduled_at) {
-      const when = userShortDate(user.deletion_scheduled_at);
+      const when = userShortDate(user.deletion_scheduled_at, this.dates);
       return {
         tone: 'ghost',
         text: `Deletion scheduled${when ? ` for ${when}` : ''}. Signing back in cancels it`,
@@ -279,7 +293,7 @@ export class UserViewComponent {
       };
     }
     if (!user.verified) {
-      const sent = userShortDate(user.created_at);
+      const sent = userShortDate(user.created_at, this.dates);
       return {
         tone: 'warning',
         text: `Invite sent${sent ? ` ${sent}` : ''}. Hasn't signed in yet`,
@@ -581,16 +595,7 @@ export class UserViewComponent {
   }
 
   protected formatAsOf(date: Date | null): string {
-    if (!date) return '—';
-    try {
-      const d = typeof date === 'string' ? new Date(date) : date;
-      return new Intl.DateTimeFormat(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(d);
-    } catch {
-      return date.toString();
-    }
+    return this.dates.formatDateTime(date, 'compact') || '—';
   }
 
   /** Show a saved change, unless another user is on screen by now. */
