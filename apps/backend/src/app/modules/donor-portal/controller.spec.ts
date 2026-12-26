@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /** Mock mode unless a test turns it off; the fake client answers the calls a live pledge makes. */
 const platform = vi.hoisted(() => ({
   isMockMode: true,
+  sessionCreate: vi.fn(),
   sessionRetrieve: vi.fn(),
   setupIntentRetrieve: vi.fn(),
   subscriptionRetrieve: vi.fn(),
@@ -15,7 +16,7 @@ vi.mock('../../lib/stripe-platform-client', () => ({
     return platform.isMockMode;
   },
   getStripe: () => ({
-    checkout: { sessions: { retrieve: platform.sessionRetrieve } },
+    checkout: { sessions: { create: platform.sessionCreate, retrieve: platform.sessionRetrieve } },
     setupIntents: { retrieve: platform.setupIntentRetrieve },
     subscriptions: {
       retrieve: platform.subscriptionRetrieve,
@@ -28,6 +29,7 @@ vi.mock('../../lib/stripe-platform-client', () => ({
 
 import { sql } from 'kysely';
 
+import { env } from '../../../env';
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
 import { BaseRepository } from '../../lib/base.repo';
@@ -749,6 +751,26 @@ describe('DonorPortalController (integration)', () => {
     });
   });
 
+  it('changePledgeAmount raises a gift only for a donor who lives where the organization accepts gifts', async () => {
+    await db
+      .insertInto('settings')
+      .values(
+        [
+          ['donations.restrict_residency', true],
+          ['donations.allowed_countries', 'CA'],
+          ['donations.allowed_regions', 'ON'],
+        ].map(([key, value]) => ({ tenant_id: seed.tenantId, key: String(key), value: JSON.stringify(value) })),
+      )
+      .execute();
+    const inOntario = await addPledge({ country: 'CA', state: 'ON' });
+    const inQuebec = await addPledge({ country: 'CA', state: 'QC' });
+
+    await expect(controller.changePledgeAmount(link, inOntario.id, 2600)).resolves.toMatchObject({ status: 'ok' });
+    await expect(controller.changePledgeAmount(link, inQuebec.id, 2600)).rejects.toThrow(/reside/);
+    // A smaller gift needs no new check.
+    await expect(controller.changePledgeAmount(link, inQuebec.id, 2400)).resolves.toMatchObject({ status: 'ok' });
+  });
+
   // ── Emails to the donor about a changed monthly gift ────────────────────────
 
   describe('emails the donor', () => {
@@ -890,6 +912,201 @@ describe('DonorPortalController (integration)', () => {
           .executeTakeFirstOrThrow();
         expect(row.status).toBe('active');
       });
+    });
+  });
+
+  /** The gift is charged on the organization's own Stripe account, so every request must name it. */
+  describe('what a change of a live monthly gift asks of Stripe', () => {
+    const onAccount = { stripeAccount: 'acct_portal_1' };
+    const feeBefore = env.donationsPlatformFeePercent;
+    const setFee = (percent: number): void => {
+      (env as { donationsPlatformFeePercent: number }).donationsPlatformFeePercent = percent;
+    };
+    let pledgeId: string;
+    let subscriptionId: string;
+    const customerId = 'cus_portal_1';
+    const cardPage = (overrides: Record<string, unknown> = {}) => ({
+      mode: 'setup',
+      status: 'complete',
+      metadata: { tenantId: seed.tenantId, pledgeId },
+      setup_intent: 'seti_1',
+      ...overrides,
+    });
+
+    beforeEach(async () => {
+      platform.isMockMode = false;
+      setFee(1);
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key: STRIPE_ACCOUNT_ID_KEY, value: JSON.stringify('acct_portal_1') })
+        .execute();
+      subscriptionId = `sub_live_${rand()}`;
+      pledgeId = (await addPledge({ stripe_subscription_id: subscriptionId, stripe_customer_id: customerId })).id;
+      platform.subscriptionRetrieve
+        .mockReset()
+        .mockResolvedValue({ items: { data: [{ id: 'si_1', price: { currency: 'gbp', product: 'prod_1' } }] } });
+      platform.subscriptionUpdate.mockReset().mockResolvedValue({});
+      platform.subscriptionCancel.mockReset().mockResolvedValue({});
+      platform.customerUpdate.mockReset().mockResolvedValue({});
+      platform.sessionCreate.mockReset().mockResolvedValue({ url: 'https://stripe.example/setup' });
+      platform.sessionRetrieve.mockReset().mockImplementation(() => Promise.resolve(cardPage()));
+      platform.setupIntentRetrieve.mockReset().mockResolvedValue({ payment_method: 'pm_new' });
+    });
+    afterEach(() => setFee(feeBefore));
+
+    it('a new amount: the same product and currency, every month, nothing charged today, with our fee', async () => {
+      await controller.changePledgeAmount(link, pledgeId, 1999);
+      expect(platform.subscriptionUpdate).toHaveBeenCalledExactlyOnceWith(
+        subscriptionId,
+        {
+          items: [
+            {
+              id: 'si_1',
+              price_data: {
+                currency: 'gbp',
+                product: 'prod_1',
+                unit_amount: 1999,
+                recurring: { interval: 'month' },
+              },
+              quantity: 1,
+            },
+          ],
+          proration_behavior: 'none',
+          application_fee_percent: 1,
+        },
+        onAccount,
+      );
+    });
+
+    it('a cancellation: that subscription, on that account', async () => {
+      await controller.cancelPledge(link, pledgeId);
+      expect(platform.subscriptionCancel).toHaveBeenCalledExactlyOnceWith(subscriptionId, {}, onAccount);
+    });
+
+    it('a card page: for the donor’s own customer, and it charges nothing', async () => {
+      expect(await controller.startCardUpdate(link, pledgeId, 'raw-token')).toEqual({
+        url: 'https://stripe.example/setup',
+      });
+      expect(platform.sessionCreate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          mode: 'setup',
+          customer: customerId,
+          metadata: expect.objectContaining({ tenantId: seed.tenantId, pledgeId }),
+        }),
+        onAccount,
+      );
+      const [params] = platform.sessionCreate.mock.calls[0] ?? [];
+      expect(params.success_url).toContain('/raw-token');
+      expect(params.success_url).toContain('{CHECKOUT_SESSION_ID}');
+    });
+
+    it('a new card: used for this gift and for its later invoices', async () => {
+      expect(await controller.confirmCardUpdate(link, 'cs_card_1')).toEqual({ status: 'ok' });
+      expect(platform.sessionRetrieve).toHaveBeenCalledExactlyOnceWith('cs_card_1', {}, onAccount);
+      expect(platform.subscriptionUpdate).toHaveBeenCalledExactlyOnceWith(
+        subscriptionId,
+        { default_payment_method: 'pm_new' },
+        onAccount,
+      );
+      expect(platform.customerUpdate).toHaveBeenCalledExactlyOnceWith(
+        customerId,
+        { invoice_settings: { default_payment_method: 'pm_new' } },
+        onAccount,
+      );
+    });
+
+    describe('the return address of an earlier card page, opened again after a later change', () => {
+      /** The first page gave pm_first, the second, later one pm_second. */
+      const changeTwice = async (): Promise<void> => {
+        platform.sessionRetrieve.mockImplementation((id: string) =>
+          Promise.resolve(
+            id === 'cs_card_1'
+              ? cardPage({ created: 1_700_000_000, setup_intent: 'seti_first' })
+              : cardPage({ created: 1_700_086_400, setup_intent: 'seti_second' }),
+          ),
+        );
+        platform.setupIntentRetrieve.mockImplementation((id: string) =>
+          Promise.resolve({ payment_method: id === 'seti_first' ? 'pm_first' : 'pm_second' }),
+        );
+        await controller.confirmCardUpdate(link, 'cs_card_1');
+        await controller.confirmCardUpdate(link, 'cs_card_2');
+      };
+      const cardInUse = () => platform.subscriptionUpdate.mock.lastCall?.[1];
+
+      it('control: the later card is in use after both changes', async () => {
+        await changeTwice();
+        expect(cardInUse()).toEqual({ default_payment_method: 'pm_second' });
+      });
+
+      // KNOWN DEFECT TR-A2-1: confirmCardUpdate sends the card of any finished card page to Stripe, also of one
+      // older than the last change, so the monthly gift is charged to the card the donor had replaced.
+      it.fails('keeps the later card', async () => {
+        await changeTwice();
+        await controller.confirmCardUpdate(link, 'cs_card_1').catch(() => undefined);
+        expect(cardInUse()).toEqual({ default_payment_method: 'pm_second' });
+      });
+    });
+
+    describe('a card page that is not a finished one for this gift changes no card', () => {
+      afterEach(() => {
+        expect(platform.subscriptionUpdate).not.toHaveBeenCalled();
+        expect(platform.customerUpdate).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['not finished', () => ({ status: 'open' })],
+        ['a payment, not a card change', () => ({ mode: 'subscription' })],
+        ['of another workspace', () => ({ metadata: { tenantId: '1', pledgeId } })],
+        ['without a gift', () => ({ metadata: { tenantId: seed.tenantId } })],
+      ])('%s', async (_name, overrides) => {
+        platform.sessionRetrieve.mockResolvedValue(cardPage(overrides()));
+        await expect(controller.confirmCardUpdate(link, 'cs_card_1')).rejects.toThrow(/confirm this card update/);
+      });
+
+      it('for the gift of another donor', async () => {
+        const wes = await db
+          .insertInto('persons')
+          .values({
+            tenant_id: seed.tenantId,
+            campaign_id: seed.campaignId,
+            household_id: seed.householdId,
+            first_name: 'Wes',
+            createdby_id: seed.userId,
+            updatedby_id: seed.userId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const theirs = await addPledge({
+          person_id: String(wes.id),
+          stripe_subscription_id: `sub_live_${rand()}`,
+          stripe_customer_id: 'cus_wes',
+        });
+        platform.sessionRetrieve.mockResolvedValue(
+          cardPage({ metadata: { tenantId: seed.tenantId, pledgeId: theirs.id } }),
+        );
+        expect(await controller.confirmCardUpdate(link, 'cs_card_1')).toBeNull();
+      });
+    });
+
+    it('nothing at all once the organization disconnected Stripe, and the donor is told', async () => {
+      await db
+        .deleteFrom('settings')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('key', '=', STRIPE_ACCOUNT_ID_KEY)
+        .execute();
+      await expect(controller.changePledgeAmount(link, pledgeId, 1999)).rejects.toThrow(/not connected/);
+      await expect(controller.startCardUpdate(link, pledgeId, 'raw-token')).rejects.toThrow(/not connected/);
+      await expect(controller.cancelPledge(link, pledgeId)).rejects.toBeInstanceOf(PreconditionFailedError);
+      for (const call of [platform.subscriptionUpdate, platform.sessionCreate, platform.subscriptionCancel]) {
+        expect(call).not.toHaveBeenCalled();
+      }
+      const row = await db
+        .selectFrom('donation_pledges')
+        .select(['status', 'monthly_amount'])
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', pledgeId)
+        .executeTakeFirstOrThrow();
+      expect(row).toEqual({ status: 'active', monthly_amount: 2500 });
     });
   });
 
