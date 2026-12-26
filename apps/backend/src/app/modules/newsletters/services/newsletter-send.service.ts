@@ -83,7 +83,7 @@ export interface SendQuota {
 export class NewsletterSendService extends NewsletterService {
   private readonly campaignsRepo = new CampaignsRepo();
 
-  public async buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>): Promise<any> {
+  public async buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>) {
     let includeTags: string[] = [];
     let excludeTags: string[] = [];
 
@@ -157,12 +157,7 @@ export class NewsletterSendService extends NewsletterService {
     return new ListsController().refreshSmartPeopleLists(tenant_id, ids, userId);
   }
 
-  public async sendNewsletter(
-    tenant_id: string,
-    id: string,
-    userId: string,
-    options: SendNewsletterCallOptions = {},
-  ): Promise<any> {
+  public async sendNewsletter(tenant_id: string, id: string, userId: string, options: SendNewsletterCallOptions = {}) {
     const { onlyIfDueAt } = options;
     // Sending is locked during the demo test drive (no plan yet, no sender identity).
     await assertNotDemoMode(this.getRepo().db, tenant_id);

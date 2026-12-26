@@ -1,5 +1,4 @@
 // tsco:ignore
-/* eslint-disable @typescript-eslint/no-explicit-any */
 //
 // ====================================================================
 // When adding a new table, you have to  :-
@@ -16,6 +15,7 @@ import type {
   Updateable,
 } from 'kysely';
 import type { EmailStatus } from './emails';
+import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
 import type { z } from 'zod';
 import type { addressSchema } from './schema';
@@ -1339,7 +1339,7 @@ export interface Tags extends RecordType {
 
 export interface Tasks extends RecordType {
   name: string;
-  details?: string;
+  details: string | null;
   due_at: Timestamp | null;
   /** Canonical vocabulary: TASK_STATUSES in libs/common/src/lib/schemas/tasks.schema.ts. */
   status: 'todo' | 'in_progress' | 'waiting' | 'done' | 'archived' | null;
@@ -2107,8 +2107,8 @@ export interface EventRegistrations extends RecordType {
 export interface Workflows extends RecordType {
   name: string;
   description: string | null;
-  trigger_type: string;
-  status: string;
+  trigger_type: WorkflowTriggerType;
+  status: 'active' | 'draft' | 'paused';
   trigger_event_id: string | null;
   /** Which consent rules this automation's emails obey (REVIEW3 two-class plan):
    * 'relationship' = operational mail, allowed to reach zero-subscription recipients;
@@ -2228,7 +2228,7 @@ interface ZapierSubscriptions {
   updated_at: Generated<Timestamp>;
 }
 
-type UnwrapSelect<T> = T extends ColumnType<infer S, any, any> ? S : T;
+type UnwrapSelect<T> = T extends ColumnType<infer S, infer _I, infer _U> ? S : T;
 
 type SelectShape<T> = { [K in keyof T]: UnwrapSelect<T[K]> };
 

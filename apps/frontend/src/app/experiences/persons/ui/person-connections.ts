@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -76,7 +77,7 @@ export class PersonConnections {
   protected readonly isLoading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
   protected readonly refetching = this._loading.active;
-  protected readonly connections = signal<any[]>([]);
+  protected readonly connections = signal<RouterOutputs['connections']['getForPerson']>([]);
   protected readonly loadFailed = signal(false);
   protected readonly showAddDrawer = signal(false);
 
@@ -103,7 +104,7 @@ export class PersonConnections {
       // A slow answer for a person who is no longer the one shown.
       if (this.personId() !== personId) return;
       this.loadFailed.set(false);
-      this.connections.set(result as any[]);
+      this.connections.set(result);
       this.countChange.emit(result.length);
     } catch (err) {
       console.error('Failed to load connections', err);

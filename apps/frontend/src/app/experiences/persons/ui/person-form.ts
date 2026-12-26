@@ -1,3 +1,6 @@
+import { toNamedOption, type NamedOption } from '../../../shared/named-option';
+import type { GridRow } from '../../../shared/components/datagrid/types';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   DestroyRef,
@@ -48,7 +51,7 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
+import { errorHttpStatus, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -185,7 +188,7 @@ export class PersonForm implements OnInit {
 
   // Drawer state for assigning household
   protected readonly assignDrawerOpen = signal(false);
-  protected readonly householdResults = signal<any[]>([]);
+  protected readonly householdResults = signal<GridRow[]>([]);
   protected readonly householdSearch = signal('');
   protected readonly householdsLoading = signal(false);
   /** Debounce + stale-response guard for the household search (command-palette pattern):
@@ -226,9 +229,9 @@ export class PersonForm implements OnInit {
   /** The server's reason, when it refused. */
   protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly users = signal<IAuthUser[]>([]);
-  protected readonly companies = signal<any[]>([]);
+  protected readonly companies = signal<NamedOption[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
-  protected readonly volunteerHistory = signal<any[]>([]);
+  protected readonly volunteerHistory = signal<RouterOutputs['volunteer']['getHistoryForPerson']>([]);
 
   protected readonly payload = signal({ ...EMPTY_FORM });
 
@@ -423,7 +426,7 @@ export class PersonForm implements OnInit {
   private async loadCompanies() {
     try {
       const res = await this.companiesSvc.getAll();
-      this.companies.set(res.rows || []);
+      this.companies.set((res.rows || []).map(toNamedOption));
     } catch {
       this.companies.set([]);
     }
@@ -626,16 +629,16 @@ export class PersonForm implements OnInit {
     this.assignDrawerOpen.set(false);
   }
 
-  protected formatHouseholdRow(row: any) {
+  protected formatHouseholdRow(row: GridRow) {
     const address = {
-      apt: row.apt ?? null,
-      street_num: row.street_num ?? '',
-      street1: row.street1 ?? '',
-      street2: row.street2 ?? '',
-      city: row.city ?? '',
-      state: row.state ?? '',
-      zip: row.zip ?? '',
-      country: row.country ?? '',
+      apt: row['apt'] ?? null,
+      street_num: row['street_num'] ?? '',
+      street1: row['street1'] ?? '',
+      street2: row['street2'] ?? '',
+      city: row['city'] ?? '',
+      state: row['state'] ?? '',
+      zip: row['zip'] ?? '',
+      country: row['country'] ?? '',
     } as AddressType;
     return this.getFormattedAddress(address);
   }
@@ -819,11 +822,10 @@ export class PersonForm implements OnInit {
 
   private isDuplicateEmailError(err: unknown): boolean {
     if (!err || typeof err !== 'object') return false;
-    const e = err as Record<string, any>;
     // tRPC wraps backend errors; check both data.httpStatus and message
     return (
-      e['data']?.['httpStatus'] === 409 ||
-      String(e['message'] ?? '')
+      errorHttpStatus(err) === 409 ||
+      String('message' in err ? err.message : '')
         .toLowerCase()
         .includes('already exists')
     );

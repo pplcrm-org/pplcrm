@@ -1179,8 +1179,8 @@ export class WorkflowFormComponent implements OnInit {
         status: record.status || 'draft',
       });
       const cond = record.conditions;
-      if (cond != null && typeof cond === 'object' && (cond as { kind?: string }).kind === 'group') {
-        this.conditions.set(cond as QueryBuilderGroupNode);
+      if (cond != null && typeof cond === 'object' && (cond as { kind?: unknown }).kind === 'group') {
+        this.conditions.set(cond as unknown as QueryBuilderGroupNode);
       }
       const exits = (record as Record<string, unknown>)['exit_conditions'];
       if (Array.isArray(exits)) {

@@ -1,3 +1,4 @@
+import { toNamedOption, type NamedOption } from '../../../shared/named-option';
 import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -51,7 +52,7 @@ export class TaskAddComponent implements OnInit {
   protected readonly isLoading = this._loading.visible;
 
   protected readonly users = signal<IAuthUser[]>([]);
-  protected readonly teamsList = signal<any[]>([]);
+  protected readonly teamsList = signal<NamedOption[]>([]);
 
   // Autocomplete lists for priority and (advanced) status
   protected readonly priorities = ['low', 'medium', 'high', 'urgent'];
@@ -117,7 +118,7 @@ export class TaskAddComponent implements OnInit {
     try {
       const [us, ts] = await Promise.all([this.userService.getUsers(), this.teams.getAll({ limit: 1000 })]);
       this.users.set(us || []);
-      this.teamsList.set(ts?.rows ?? []);
+      this.teamsList.set((ts?.rows ?? []).map(toNamedOption));
 
       const queryTeamId = this.route.snapshot.queryParamMap.get('team_id');
       if (queryTeamId) {
@@ -229,8 +230,8 @@ export class TaskAddComponent implements OnInit {
     return {
       name: raw.name.trim(),
       details: raw.details.trim() || undefined,
-      status: raw.status as any,
-      priority: raw.priority as any,
+      status: raw.status,
+      priority: raw.priority,
       due_at: raw.due_at ? dateKeyToUtcDate(raw.due_at) : undefined,
       assigned_to: raw.assigned_to ? String(raw.assigned_to) : null,
       team_id: raw.team_id ? String(raw.team_id) : null,

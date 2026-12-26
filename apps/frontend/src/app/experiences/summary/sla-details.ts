@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, input, model, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -14,8 +15,8 @@ export type SlaListState = 'loading' | 'loaded' | 'failed';
   templateUrl: './sla-details.html',
 })
 export class SlaDetails {
-  public readonly breachedEmails = input.required<any[]>();
-  public readonly breachedTasks = input.required<any[]>();
+  public readonly breachedEmails = input.required<RouterOutputs['dashboard']['getBreachedEmails']['items']>();
+  public readonly breachedTasks = input.required<RouterOutputs['dashboard']['getBreachedTasks']['items']>();
   public readonly emailSlaHours = input<number>(24);
   public readonly taskSlaHours = input<number>(24);
 

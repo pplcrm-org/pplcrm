@@ -64,7 +64,7 @@ export class EmailFolderList implements OnInit {
   }
 
   public getEmailCount(folder: EmailFolderType): number {
-    return (folder as any).email_count ?? 0;
+    return 'email_count' in folder && typeof folder.email_count === 'number' ? folder.email_count : 0;
   }
 
   public ngOnInit(): void {

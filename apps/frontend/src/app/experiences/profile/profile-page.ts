@@ -464,8 +464,8 @@ export class ProfilePage implements OnInit {
       const user = await this.userService.getProfileById(currentUser.id, { skipErrorHandler: true });
       await this.campaignContext.ensureLoaded({ silent: true });
       this.detail.set(user);
-      this.stats.set(user.stats as any);
-      this.avatarUrl.set(this.userService.resolveAvatarUrl((user as any).avatar_url));
+      this.stats.set(user.stats);
+      this.avatarUrl.set(this.userService.resolveAvatarUrl(user.avatar_url));
       this.setForm(user);
       this.form().reset();
     } catch (err) {

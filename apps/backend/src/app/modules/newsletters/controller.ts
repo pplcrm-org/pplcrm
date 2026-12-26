@@ -440,7 +440,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     auth?: IAuthKeyPayload,
   ): Promise<ExportCsvResponseType> {
     if (auth) {
-      const result = await this.getRepo().getAllWithCount(auth.tenant_id, input?.options as any);
+      const result = await this.getRepo().getAllWithCount(auth.tenant_id, input?.options);
       const rows = (result?.rows ?? []).map((row) => ({ ...(row as Record<string, unknown>) }));
       const response = this.buildCsvResponse(rows, input) as {
         csv: string;
@@ -469,16 +469,11 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     return this.sendService.refreshTargetLists(tenant_id, newsletter, userId);
   }
 
-  public buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>): Promise<any> {
+  public buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>) {
     return this.sendService.buildRecipientQuery(tenant_id, newsletter);
   }
 
-  public sendNewsletter(
-    tenant_id: string,
-    id: string,
-    userId: string,
-    options?: SendNewsletterCallOptions,
-  ): Promise<any> {
+  public sendNewsletter(tenant_id: string, id: string, userId: string, options?: SendNewsletterCallOptions) {
     return this.sendService.sendNewsletter(tenant_id, id, userId, options);
   }
 

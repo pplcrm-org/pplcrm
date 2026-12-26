@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Location } from '@angular/common';
 import {
   Component,
@@ -87,7 +88,7 @@ export class CompanyView {
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
 
-  protected readonly company = signal<any | null>(null);
+  protected readonly company = signal<RouterOutputs['companies']['getById'] | null>(null);
 
   /** The company on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {

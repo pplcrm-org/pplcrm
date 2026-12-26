@@ -86,7 +86,9 @@ export interface ExistingHousehold {
 }
 
 /** What `addHousehold` answers: the household already at that address, or the new row. */
-export type AddHouseholdResult = ExistingHousehold | Awaited<ReturnType<HouseholdRepo['add']>>;
+export type AddHouseholdResult =
+  | ExistingHousehold
+  | (Awaited<ReturnType<HouseholdRepo['add']>> & { already_existed?: undefined; not_saved?: undefined });
 
 export interface HouseholdsServiceDeps {
   /** `HouseholdsController` passes the repositories it already holds, so both share one of each. */

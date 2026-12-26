@@ -15,7 +15,7 @@ const MAX_SESSION_POLLS = 120;
   imports: [RouterLink, AuthLayoutComponent, Icon, PcDateTimePipe],
   templateUrl: './cancel-deletion-page.html',
 })
-export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDestroy {
+export class CancelDeletionPage extends TRPCService implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   protected readonly auth = inject(AuthService);
 

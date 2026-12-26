@@ -30,7 +30,7 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     super(new UserActivityRepo());
   }
 
-  public async getFeed(auth: IAuthKeyPayload, options?: any) {
+  public async getFeed(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getRepo().getAllWithUser(auth.tenant_id, options || {});
   }
 

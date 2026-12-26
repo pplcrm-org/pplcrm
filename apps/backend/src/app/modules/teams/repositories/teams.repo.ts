@@ -101,7 +101,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
         'lead_user.last_name',
       ])
       .$if(Array.isArray(options.sortModel) && options.sortModel.length > 0, (builder) =>
-        (options.sortModel ?? []).reduce((acc: any, sort: SortModelType) => {
+        (options.sortModel ?? []).reduce((acc, sort: SortModelType) => {
           switch (sort.colId) {
             case 'volunteer_count':
               return acc.orderBy(
@@ -142,7 +142,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
       .limit(page.limit)
       .execute();
 
-    const rows = (rowsRaw as any[]).map((row) => ({
+    const rows = rowsRaw.map((row) => ({
       id: row['id'],
       name: row['name'],
       description: row['description'],

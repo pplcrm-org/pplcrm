@@ -1,3 +1,4 @@
+import type { GridRow } from '../../../shared/components/datagrid/types';
 import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
@@ -124,8 +125,8 @@ export class HouseholdsGrid implements OnInit {
 
   private tagOptionValues: string[] = [];
   private issueOptionValues: string[] = [];
-  public readonly onConfirmDeleteBind = (selected: any[]) => this.confirmDelete(selected);
-  public readonly rowCanSelectFn = (row: any) => !row.is_placeholder;
+  public readonly onConfirmDeleteBind = (selected: GridRow[]) => this.confirmDelete(selected);
+  public readonly rowCanSelectFn = (row: GridRow) => !row['is_placeholder'];
 
   public inline = input<boolean>(false);
   protected readonly filterFields = HOUSEHOLD_FILTER_FIELDS;
@@ -469,8 +470,8 @@ export class HouseholdsGrid implements OnInit {
     }
   }
 
-  protected openEditOnDoubleClick(event: any) {
-    this.grid()?.openEditOnDoubleClick(event?.data ?? event);
+  protected openEditOnDoubleClick(event: CellParams) {
+    if (event.data) this.grid()?.openEditOnDoubleClick(event.data);
   }
 
   /** Renders member names as person-card links; a comma separator keeps them on one line. */
@@ -526,7 +527,7 @@ export class HouseholdsGrid implements OnInit {
     return `${Math.floor(diffDays / 365)}y ago`;
   }
 
-  protected async confirmDelete(selectedRows?: any[]): Promise<boolean | 'cancelled'> {
+  protected async confirmDelete(selectedRows?: GridRow[]): Promise<boolean | 'cancelled'> {
     const selected = (selectedRows || this.grid()?.getSelectedRows() || []) as Array<{
       id: string;
       persons_count?: number | string | null;

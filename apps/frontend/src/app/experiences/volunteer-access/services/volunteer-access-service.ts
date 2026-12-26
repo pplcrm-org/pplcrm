@@ -10,7 +10,7 @@ import { TRPCService } from '../../../services/api/trpc-service';
  * is only the admin approve/revoke surface.
  */
 @Service()
-export class VolunteerAccessService extends TRPCService<'companion_volunteers'> {
+export class VolunteerAccessService extends TRPCService {
   private readonly pending = signal<number | null>(null);
 
   /**

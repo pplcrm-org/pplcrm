@@ -7,7 +7,7 @@ import { TRPCService } from '../../../services/api/trpc-service';
 export type TenantSettingsSnapshot = Record<string, unknown>;
 
 @Service()
-export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
+export class SettingsService extends TRPCService {
   public readonly snapshotSignal = signal<TenantSettingsSnapshot>({});
   private readonly isPendingSignal = signal<boolean>(false);
   /** The request that `load` is waiting for, so that several callers share it. */

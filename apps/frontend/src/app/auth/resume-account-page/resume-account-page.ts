@@ -11,7 +11,7 @@ import { getUserErrorMessage } from '../../services/api/user-message';
   imports: [AuthLayoutComponent, Icon, PcDateTimePipe],
   templateUrl: './resume-account-page.html',
 })
-export class ResumeAccountPage extends TRPCService<any> {
+export class ResumeAccountPage extends TRPCService {
   protected readonly auth = inject(AuthService);
 
   protected readonly actionPending = signal(false);

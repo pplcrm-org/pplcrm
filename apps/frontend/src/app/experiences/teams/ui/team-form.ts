@@ -1,3 +1,4 @@
+import { toTeamTask, type TeamTask } from './team-task';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import {
@@ -167,7 +168,7 @@ export class TeamFormComponent implements OnInit {
   });
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly availableLists = signal<TeamListOption[]>([]);
-  protected readonly teamTasks = signal<any[]>([]);
+  protected readonly teamTasks = signal<TeamTask[]>([]);
   protected readonly saving = signal(false);
 
   // Both pickers read their selection straight out of the form payload, so what
@@ -494,10 +495,8 @@ export class TeamFormComponent implements OnInit {
       const team = await this.teams.getById(this.id()!);
       this.detail.set(team);
       this.setForm(team);
-      const res = await this.tasksSvc.getAll({
-        filterModel: { team_id: { value: this.id() } },
-      } as any);
-      this.teamTasks.set(res?.rows ?? []);
+      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: this.id() } } });
+      this.teamTasks.set((res?.rows ?? []).map(toTeamTask));
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.');
       this.error.set(message);
@@ -551,7 +550,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function toPersonOption(person: any): PersonOption {
+/** The name and email the picker shows of a person. */
+interface PersonLike {
+  id?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+}
+
+function toPersonOption(person: PersonLike): PersonOption {
   return {
     id: String(person.id ?? ''),
     label: `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim() || person.email || 'Unknown',

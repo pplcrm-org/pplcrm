@@ -216,7 +216,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
       .limit(page.limit)
       .execute();
 
-    const rows = rowsRaw.map((r: any) => ({
+    const rows = rowsRaw.map((r) => ({
       id: r.id,
       name: r.name,
       description: r.description,

@@ -8,8 +8,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { Tags } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
 export class TagsService extends AbstractAPIService<'tags', AddTagType> {
@@ -61,7 +60,7 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
   public getAll(
     options?: getAllOptionsType,
     context?: { skipErrorHandler: boolean },
-  ): Promise<{ rows: { [x: string]: any }[]; count: number }> {
+  ): Promise<{ rows: { [x: string]: unknown }[]; count: number }> {
     return this.getAllWithCounts(options, context);
   }
 
@@ -80,8 +79,8 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
   }
 
   public async getTags(id: string) {
-    const tag = (await this.getById(id)) as Tags;
-    return [tag.name];
+    const tag = await this.getById(id);
+    return tag ? [tag.name] : [];
   }
 
   public async update(id: string, data: UpdateTagType) {

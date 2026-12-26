@@ -1,3 +1,8 @@
+import type {
+  AddVolunteerEventType,
+  getAllOptionsType,
+  UpdateVolunteerEventType,
+} from '../../../../../../libs/common/src';
 import { BaseController } from '../../lib/base.controller';
 import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
@@ -59,7 +64,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     super(new VolunteerEventsRepo());
   }
 
-  public async getAllEvents(auth: IAuthKeyPayload, options?: any) {
+  public async getAllEvents(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getRepo().getAllEventsWithCount({
       tenant_id: auth.tenant_id,
       options,
@@ -69,7 +74,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   // payload is the pre-coercion wire shape (start_time/end_time arrive as ISO
   // strings from the tRPC boundary, not Date); typing it to the parsed DTO would
   // reject those. Left loose at this coercion boundary — see events/controller.
-  public async addEvent(payload: any, auth: IAuthKeyPayload) {
+  public async addEvent(payload: AddVolunteerEventType, auth: IAuthKeyPayload) {
     const existing = await this.getRepo().findEventIdBySlug({ tenant_id: auth.tenant_id, slug: payload.slug });
     if (existing) {
       throw new TRPCError({
@@ -120,7 +125,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   }
 
   // Loose at the coercion boundary, same as addEvent above.
-  public async updateEvent(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateEvent(id: string, payload: UpdateVolunteerEventType, auth: IAuthKeyPayload) {
     if (payload.slug) {
       const existing = await this.getRepo().findEventIdBySlug({
         tenant_id: auth.tenant_id,

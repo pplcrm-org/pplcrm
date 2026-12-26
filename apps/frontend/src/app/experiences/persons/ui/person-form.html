@@ -369,13 +369,13 @@
         class="divide-y divide-line rounded-box border border-base-300 max-h-[60vh] overflow-y-auto"
         [class.hidden]="householdsLoading() && householdResults().length === 0"
       >
-        @for (h of householdResults(); track h.id) {
+        @for (h of householdResults(); track h['id']) {
         <div class="p-3 hover:bg-base-200 flex items-start justify-between gap-2">
           <div class="text-sm">
             <div class="font-medium text-base-content">{{ formatHouseholdRow(h) }}</div>
-            <div class="text-xs text-base-content/60">People: {{ h.persons_count || 0 }}</div>
+            <div class="text-xs text-base-content/60">People: {{ h['persons_count'] || 0 }}</div>
           </div>
-          <button class="btn btn-primary btn-sm" (click)="assignToHousehold(h.id)">Assign</button>
+          <button class="btn btn-primary btn-sm" (click)="assignToHousehold('' + h['id'])">Assign</button>
         </div>
         } @if (!householdsLoading() && householdResults().length === 0) {
         <div class="p-4 text-sm text-center text-base-content/60">No households found</div>

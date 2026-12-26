@@ -44,7 +44,7 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
 
   public async getAll(options?: getAllOptionsType) {
     const result = await this.api.workflows.getAllWithCounts.query(options, { signal: this.ac.signal });
-    const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));
+    const rows = (result?.rows ?? []).map((row) => this.normalize(row));
     const count = result?.count != null ? Number(result.count) : rows.length;
     return { rows, count };
   }
@@ -58,7 +58,7 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     const record = context
       ? await this.api.workflows.getById.query(id, { context })
       : await this.api.workflows.getById.query(id);
-    return this.normalize(record);
+    return record && this.normalize(record);
   }
 
   // Spec §16 list (/automations) — enriched rows (recipe data + RUNS 30D + LAST RUN) + summary.
@@ -137,13 +137,13 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     return this.api.workflows.update.mutate({ id, data });
   }
 
-  private normalize(record: any) {
-    if (!record) return record;
+  private normalize<R extends object>(record: R) {
+    const row = { ...record } as Record<string, unknown>;
     return {
       ...record,
-      id: String(record.id),
-      created_at: record.created_at ? new Date(record.created_at) : new Date(),
-      updated_at: record.updated_at ? new Date(record.updated_at) : new Date(),
+      id: String(row['id']),
+      created_at: row['created_at'] ? new Date(row['created_at'] as string | Date) : new Date(),
+      updated_at: row['updated_at'] ? new Date(row['updated_at'] as string | Date) : new Date(),
     };
   }
 }

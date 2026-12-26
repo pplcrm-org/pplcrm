@@ -527,7 +527,7 @@ ${countries}
     using _ = this._loading.begin();
     this.pageState.set('loading');
     try {
-      const record = (await this.formsSvc.getById(id, { skipErrorHandler: true })) as any;
+      const record = await this.formsSvc.getById(id, { skipErrorHandler: true });
       if (!record) throw new Error('We couldn’t find this donation page. It may have been deleted.');
       this.pageCampaignId = record.campaign_id ? String(record.campaign_id) : undefined;
       void this.loadLists();

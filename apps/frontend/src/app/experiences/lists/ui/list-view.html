@@ -151,7 +151,7 @@
       />
       } @else {
       <pc-loading-block shape="rows" label="Loading the newsletters" />
-      } } @else if (!stats().newsletters?.length) {
+      } } @else if (!stats()!.newsletters?.length) {
       <pc-empty-state
         icon="megaphone"
         [bordered]="false"
@@ -173,7 +173,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (n of stats().newsletters; track n.id) {
+            @for (n of stats()!.newsletters; track n.id) {
             <tr>
               <td class="font-medium text-base-content">{{ n.name }}</td>
               <td class="text-base-content/80">{{ n.subject }}</td>

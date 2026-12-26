@@ -1,3 +1,5 @@
+import { toTeamTask, type TeamTask } from './team-task';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
@@ -70,7 +72,7 @@ export class TeamViewComponent {
 
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly team = signal<any>(null);
+  protected readonly team = signal<RouterOutputs['teams']['getById'] | null>(null);
 
   /** The team on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -80,13 +82,12 @@ export class TeamViewComponent {
 
   protected readonly loadFailedText = signal(LOAD_FAILED_TEXT);
   /** Null until the tasks of this team have been read. They are read apart from the team. */
-  protected readonly teamTasks = signal<any[] | null>(null);
+  protected readonly teamTasks = signal<TeamTask[] | null>(null);
   protected readonly tasksGate = createLoadingGate();
   protected readonly tasksFailedText = signal(TASKS_FAILED_TEXT);
   protected readonly isOverdue = isTaskOverdue;
   protected readonly volunteers = computed(() => this.team()?.volunteers ?? []);
   protected readonly users = signal<IAuthUser[]>([]);
-  private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Teams', route: '/teams' },
@@ -114,7 +115,7 @@ export class TeamViewComponent {
   protected readonly captainName = computed(() => {
     const captainId = this.team()?.team_captain_id;
     if (!captainId) return '—';
-    const match = this.volunteers().find((v: any) => v.id === captainId);
+    const match = this.volunteers().find((v) => v.id === captainId);
     return match ? `${match.first_name} ${match.last_name || ''}`.trim() : '—';
   });
 
@@ -173,8 +174,8 @@ export class TeamViewComponent {
     if (!id) return;
     using _ = this.tasksGate.begin();
     try {
-      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: id } } } as any, QUIET);
-      if (this.recordId() === id) this.teamTasks.set(res?.rows ?? []);
+      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: id } } }, QUIET);
+      if (this.recordId() === id) this.teamTasks.set((res?.rows ?? []).map(toTeamTask));
     } catch (err) {
       if (this.recordId() !== id) return;
       this.tasksGate.fail(loadFailureReason(err));
@@ -224,12 +225,7 @@ export class TeamViewComponent {
     return date ? new Date(date) : null;
   }
 
-  protected getUserName(id: string | null | undefined): string {
-    if (!id) return '?';
-    return this.usersById().get(String(id))?.first_name ?? '?';
-  }
-
-  protected getStatusType(status: string | null | undefined): any {
+  protected getStatusType(status: string | null | undefined) {
     const s = String(status || '').toLowerCase();
     switch (s) {
       case 'done':

@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit } from '@angular/core';
 
 import { Icon } from '@icons/icon';
@@ -7,6 +8,9 @@ import { sameEmail, samePhone } from '@common';
 import { BaseDuplicateManager, lostTextValues, type MergeArgs } from './base-duplicates-manager';
 import { DuplicateBulkBarComponent, DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
 import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
+
+type Group = RouterOutputs['companies']['getPotentialDuplicates']['groups'][number];
+type Item = Group['companies'][number];
 
 @Component({
   selector: 'pc-company-duplicates',
@@ -20,7 +24,7 @@ import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
   ],
   templateUrl: './duplicates-companies.html',
 })
-export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {
+export class CompanyDuplicatesComponent extends BaseDuplicateManager<Item, Group> implements OnInit {
   protected readonly recordKind = 'companies';
   private companiesSvc = inject(CompaniesService);
 
@@ -30,10 +34,10 @@ export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implem
   protected getEntityName() {
     return 'company';
   }
-  protected fetchFromService(opts: any) {
+  protected fetchFromService(opts: { page: number; pageSize: number }) {
     return this.companiesSvc.getPotentialDuplicates(opts);
   }
-  protected getItemsFromRawGroup(raw: any) {
+  protected getItemsFromRawGroup(raw: Group) {
     return raw.companies || [];
   }
   protected mergeInService(...args: MergeArgs) {
@@ -41,7 +45,7 @@ export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implem
   }
 
   /** The table has one field for each of these, so a different value cannot be kept. */
-  protected lostValues(kept: any, removed: any): string[] {
+  protected lostValues(kept: Item, removed: Item): string[] {
     return lostTextValues(kept, removed, [
       { key: 'website', label: 'website' },
       { key: 'email', label: 'email', same: sameEmail },
@@ -52,11 +56,11 @@ export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implem
     ]);
   }
 
-  protected getItemDisplayName(c: any): string {
+  protected getItemDisplayName(c: Item): string {
     return c.name;
   }
 
-  public getDisplayNameForId(items: any[], id?: string): string {
+  public getDisplayNameForId(items: Item[], id?: string): string {
     if (!id) return '';
     const item = items.find((i) => i.id === id);
     return item ? this.getItemDisplayName(item) : '';

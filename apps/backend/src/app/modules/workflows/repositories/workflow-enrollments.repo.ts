@@ -1,4 +1,4 @@
-import type { QueryParams } from '../../../lib/base.repo';
+import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { sql } from 'kysely';
@@ -17,7 +17,7 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
     input: {
       tenant_id: string;
       workflow_id: string;
-      options?: QueryParams<'workflow_enrollments'>;
+      options?: JoinedQueryParams;
     },
     trx?: Transaction<Models>,
   ) {

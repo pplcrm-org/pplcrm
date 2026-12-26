@@ -546,6 +546,7 @@ apps/
             ui/
               team-form.html
               team-form.ts
+              team-task.ts
               team-view.html
               team-view.ts
               teams-grid.html
@@ -763,6 +764,7 @@ apps/
           dollars-to-cents.ts
           format-in-zone.ts
           help-doors.ts
+          named-option.ts
           pending-window.ts
           platform-keys.ts
           public-answers.ts
