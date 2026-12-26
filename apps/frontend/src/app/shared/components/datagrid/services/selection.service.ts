@@ -1,6 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridSelectionService {
   isPageFullySelected(allSelected: boolean, rowsOnCurrentPage: number, selectedOnPage: number): boolean {
     if (allSelected) return false;

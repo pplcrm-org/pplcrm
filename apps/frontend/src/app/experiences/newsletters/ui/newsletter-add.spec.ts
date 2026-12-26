@@ -40,6 +40,7 @@ describe('NewsletterAddComponent', () => {
     getTemplates: ReturnType<typeof vi.fn>;
     saveTemplate: ReturnType<typeof vi.fn>;
     deleteTemplate: ReturnType<typeof vi.fn>;
+    deleteDraft: ReturnType<typeof vi.fn>;
   };
   let mockRouter: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
   let mockActivatedRoute: {
@@ -131,6 +132,7 @@ describe('NewsletterAddComponent', () => {
       getTemplates: vi.fn().mockResolvedValue([savedTemplate]),
       saveTemplate: vi.fn().mockResolvedValue({ ...savedTemplate, id: 'tpl-2', name: 'My design' }),
       deleteTemplate: vi.fn().mockResolvedValue(true),
+      deleteDraft: vi.fn().mockResolvedValue(undefined),
     };
     mockRouter = { navigate: vi.fn(), navigateByUrl: vi.fn() };
     mockActivatedRoute = { snapshot: { paramMap: { get: () => null }, queryParamMap: { get: () => null } } };
@@ -369,14 +371,79 @@ describe('NewsletterAddComponent', () => {
     expect(component['compose'].savedTemplates()).toEqual([savedTemplate]);
   });
 
-  it('does not advance past step 3 when required detail fields are invalid, and coaches', () => {
+  const pageText = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+  const timesOnPage = (sentence: string): number => pageText().split(sentence).length - 1;
+
+  it('does not advance past step 3 when required detail fields are invalid, and says so once', () => {
     component['currentStep'].set(3);
 
     component['handleNext']();
 
     expect(component['currentStep']()).toBe(3);
     expect(audienceStep()['isInvalid']('subject')).toBe(true);
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(component['subjectCoach']);
+    fixture.detectChanges();
+    expect(timesOnPage('Add a subject line.')).toBe(1);
+    expect(timesOnPage('Enter the sender name people will see in their inbox.')).toBe(1);
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+  });
+
+  it('asks for a subject only until there is one', () => {
+    audienceStep();
+    expect(pageText()).toContain('Add a subject line.');
+    patchPayload({ subject: 'Big News' });
+    fixture.detectChanges();
+    expect(pageText()).not.toContain('Add a subject line.');
+  });
+
+  it('opens the audience step on the empty field when Send finds the sender name missing', async () => {
+    component['currentStep'].set(4);
+    patchPayload({ ...validDetails, fromName: '' });
+    fixture.detectChanges();
+    await component['sendRegular']();
+    fixture.detectChanges();
+
+    expect(component['currentStep']()).toBe(3);
+    expect(document.activeElement?.id).toBe('newsletter-add-audience-step-from-name');
+    expect(timesOnPage('Enter the sender name people will see in their inbox.')).toBe(1);
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+  });
+
+  describe('while the workspace settings are not known', () => {
+    async function openWith(settings: Promise<unknown>): Promise<void> {
+      mockSettingsSvc.load.mockReturnValue(settings);
+      fixture = TestBed.createComponent(NewsletterAddComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('says it is checking them, not that the mailing address is missing', async () => {
+      await openWith(new Promise(() => undefined));
+      expect(component['sendBlockedTooltip']()).toContain('Checking');
+      audienceStep();
+      expect(pageText()).not.toContain('No address to choose from');
+    });
+
+    it('leaves the check to the server when they could not be read, and offers to read the addresses again', async () => {
+      await openWith(Promise.reject(new Error('offline')));
+      expect(component['sendBlockedTooltip']()).toBeNull();
+      audienceStep();
+      expect(pageText()).toContain('We couldn’t load your sending addresses.');
+      expect(pageText()).not.toContain('No address to choose from');
+
+      mockSettingsSvc.load.mockResolvedValue({});
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Try again')
+        ?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(pageText()).toContain('No address to choose from');
+    });
+
+    it('control: names the missing mailing address once they are read', () => {
+      expect(component['sendBlockedTooltip']()).toContain('mailing address');
+    });
   });
 
   it('advances to step 4 once required detail fields are valid', () => {
@@ -441,9 +508,10 @@ describe('NewsletterAddComponent', () => {
     patchPayload({ subject: 'Big News', fromName: 'Jane', fromAddress: '' });
 
     component['handleNext']();
+    fixture.detectChanges();
 
     expect(component['currentStep']()).toBe(3);
-    expect(mockAlertSvc.showError).toHaveBeenCalled();
+    expect(timesOnPage('Choose a verified sender address.')).toBe(1);
   });
 
   it('only lets you jump to steps you have reached, never one you have not', () => {
@@ -623,7 +691,7 @@ describe('NewsletterAddComponent', () => {
       target_lists: { include: ['l1'], exclude: ['l2'] },
       segments: { include: ['volunteer'], exclude: ['staff'] },
     };
-    component['editId'] = 'nl-9';
+    component['editId'].set('nl-9');
     mockNewslettersSvc.getById.mockResolvedValueOnce({
       id: 'nl-9',
       name: 'Spring update',
@@ -723,7 +791,9 @@ describe('NewsletterAddComponent', () => {
 
     expect(mockConfirmDlg.confirm).not.toHaveBeenCalled();
     expect(mockNewslettersSvc.add).not.toHaveBeenCalled();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(component['scheduleCoach']);
+    component['currentStep'].set(4);
+    fixture.detectChanges();
+    expect(timesOnPage('Pick a send date and time')).toBe(1);
   });
 
   it('saves a draft and exits with a toast', async () => {
@@ -755,7 +825,7 @@ describe('NewsletterAddComponent', () => {
     'says that the schedule was cancelled by %s',
     async (action) => {
       patchPayload(validDetails);
-      component['editId'] = 'nl-1';
+      component['editId'].set('nl-1');
       mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
 
       if (action === 'Save draft') {
@@ -776,7 +846,7 @@ describe('NewsletterAddComponent', () => {
 
   it('also says so when Send now saved the draft but then could not send it', async () => {
     patchPayload(validDetails);
-    component['editId'] = 'nl-1';
+    component['editId'].set('nl-1');
     mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
     mockNewslettersSvc.send.mockRejectedValue(new Error('refused'));
 
@@ -790,7 +860,7 @@ describe('NewsletterAddComponent', () => {
 
   it('does not say that the newsletter will not be sent when Send now got no answer', async () => {
     patchPayload(validDetails);
-    component['editId'] = 'nl-1';
+    component['editId'].set('nl-1');
     mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
     mockNewslettersSvc.send.mockRejectedValue(new TRPCClientError('Failed to fetch'));
 
@@ -965,6 +1035,95 @@ describe('NewsletterAddComponent', () => {
       expect(mockRouter.navigate).not.toHaveBeenCalled();
       expect(component['dirty']()).toBe(false);
       expect(statusText()).toMatch(/^Saved at /);
+    });
+
+    describe('and Delete draft', () => {
+      const LONG_WAIT_MS = 120_000;
+      const deleteButton = (): HTMLButtonElement | undefined => {
+        fixture.detectChanges();
+        return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === 'Delete draft',
+        );
+      };
+      const writes = (): number =>
+        mockNewslettersSvc.add.mock.calls.length + mockNewslettersSvc.update.mock.calls.length;
+
+      async function storedDraft(): Promise<void> {
+        edit('Spring update');
+        await vi.advanceTimersByTimeAsync(3_000);
+        mockNewslettersSvc.add.mockClear();
+      }
+
+      it('is offered once the draft is stored', async () => {
+        expect(deleteButton()).toBeUndefined();
+        await storedDraft();
+        expect(deleteButton()).toBeDefined();
+      });
+
+      it('deletes the draft after a question that names it, and no later save brings it back', async () => {
+        await storedDraft();
+        edit('Spring update, second try');
+        deleteButton()?.click();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(mockConfirmDlg.confirm).toHaveBeenCalledWith(
+          expect.objectContaining({ title: expect.stringContaining('Spring update, second try'), variant: 'danger' }),
+        );
+        expect(mockNewslettersSvc.deleteDraft).toHaveBeenCalledExactlyOnceWith('nl-1');
+        expect(mockRouter.navigate).toHaveBeenCalledWith(['/newsletters']);
+        // Leaving asks nothing: there is no draft to save.
+        await expect(component.canDeactivate()).resolves.toBe(true);
+        expect(mockConfirmDlg.choose).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(LONG_WAIT_MS);
+        expect(writes()).toBe(0);
+      });
+
+      it('waits for a save that is under way, so that it cannot come after the deletion', async () => {
+        await storedDraft();
+        let finishSave: (value: unknown) => void = () => undefined;
+        mockNewslettersSvc.update.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+        edit('Spring update 2');
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(mockNewslettersSvc.update).toHaveBeenCalledTimes(1);
+
+        deleteButton();
+        void component['deleteDraft']();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mockNewslettersSvc.deleteDraft).not.toHaveBeenCalled();
+
+        finishSave({ id: 'nl-1' });
+        await vi.advanceTimersByTimeAsync(LONG_WAIT_MS);
+        expect(mockNewslettersSvc.deleteDraft).toHaveBeenCalledTimes(1);
+        expect(writes()).toBe(1);
+      });
+
+      it('saves nothing while the question is open, and goes on saving when the draft is kept', async () => {
+        await storedDraft();
+        edit('Spring update 2');
+        let answer: (choice: boolean) => void = () => undefined;
+        mockConfirmDlg.confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+        void component['deleteDraft']();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(writes()).toBe(0);
+
+        answer(false);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(mockNewslettersSvc.deleteDraft).not.toHaveBeenCalled();
+        expect(mockNewslettersSvc.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('goes on saving when the draft could not be deleted, and says why', async () => {
+        await storedDraft();
+        edit('Spring update 2');
+        mockNewslettersSvc.deleteDraft.mockRejectedValue(new Error('“Spring update” is scheduled.'));
+        await component['deleteDraft']();
+
+        expect(mockAlertSvc.showError).toHaveBeenCalledWith('“Spring update” is scheduled.');
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(mockNewslettersSvc.update).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('updates the draft it created on every later save instead of creating another', async () => {
@@ -1179,7 +1338,7 @@ describe('NewsletterAddComponent', () => {
     const loadedAts = (): unknown[] => mockNewslettersSvc.update.mock.calls.map((call: unknown[]) => call[2]);
 
     beforeEach(async () => {
-      component['editId'] = 'nl-1';
+      component['editId'].set('nl-1');
       mockNewslettersSvc.getById.mockResolvedValueOnce({
         id: 'nl-1',
         name: 'Spring update',

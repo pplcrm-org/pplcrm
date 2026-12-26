@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Location } from '@angular/common';
 import {
   Component,
@@ -35,7 +36,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
@@ -87,7 +88,7 @@ export class CompanyView {
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
 
-  protected readonly company = signal<any | null>(null);
+  protected readonly company = signal<RouterOutputs['companies']['getById'] | null>(null);
 
   /** The company on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -169,9 +170,13 @@ export class CompanyView {
     });
   }
 
+  protected retry(): void {
+    void this.loadAllData(this.id());
+  }
+
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load company details (triggers Google enrichment job on backend)
       const data = await this.companiesSvc.getById(id, QUIET);
@@ -195,9 +200,12 @@ export class CompanyView {
         this.company.set(null);
         this.employeeCount.set(null);
       }
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the company. Refresh the page to try again.'));
-    } finally {
-      end();
+      if (this.company()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this company. Try again.'));
+      } else if (getServerErrorCode(err) !== 'NOT_FOUND') {
+        // With nothing on screen the page itself says it, with a way to try again.
+        this._loading.fail(loadFailureReason(err));
+      }
     }
   }
 
@@ -240,7 +248,7 @@ export class CompanyView {
       confirmText: 'Delete company',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.companiesSvc.delete(id);
       this.recordLists.reload('companies');
@@ -249,8 +257,6 @@ export class CompanyView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the company. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

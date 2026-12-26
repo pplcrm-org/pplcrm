@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 
@@ -45,6 +45,8 @@ const POLL_INTERVAL_MS = 4000;
  */
 const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+const counted = (count: number, noun: string): string => `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
+
 @Component({
   selector: 'pc-imports-page',
   imports: [ProgressBar, CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
@@ -86,10 +88,11 @@ export class ImportsPage {
   protected readonly importsLoaded = signal(false);
   protected readonly itemCount = computed(() => this.items().length);
   protected readonly pendingDelete = signal<ImportListItem | null>(null);
-  protected readonly deletePeople = signal(false);
-  protected readonly deleteHouseholds = signal(false);
-  protected readonly deleteCompanies = signal(false);
-  protected readonly deleteTasks = signal(false);
+  // The checkboxes of the delete dialog: off again each time it opens or closes.
+  protected readonly deletePeople = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteHouseholds = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteCompanies = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteTasks = linkedSignal({ source: this.pendingDelete, computation: () => false });
   protected readonly error = signal<string | null>(null);
 
   // --- History sentence: "N imports this year · X records created · Y duplicates merged" ---
@@ -108,8 +111,9 @@ export class ImportsPage {
   );
   protected readonly historySentence = computed(
     () =>
-      `${this.importsThisYear()} imports this year · ${this.recordsCreatedThisYear()} records created · ` +
-      `${this.duplicatesMergedThisYear()} duplicates merged`,
+      `${counted(this.importsThisYear(), 'import')} this year · ` +
+      `${counted(this.recordsCreatedThisYear(), 'record')} created · ` +
+      `${counted(this.duplicatesMergedThisYear(), 'duplicate')} merged`,
   );
 
   /**
@@ -244,17 +248,6 @@ export class ImportsPage {
       if (this.tab() === 'exports') untracked(() => void this.loadExports());
     });
 
-    // Reset checkbox when dialog closes
-    effect(() => {
-      const item = this.pendingDelete();
-      if (!item) {
-        this.deletePeople.set(false);
-        this.deleteHouseholds.set(false);
-        this.deleteCompanies.set(false);
-        this.deleteTasks.set(false);
-      }
-    });
-
     // Poll only while an import or export is actually running: the effect starts the interval when
     // an active one appears in a list and stops it as soon as none are left, so an idle
     // history page makes no background requests.
@@ -382,7 +375,7 @@ export class ImportsPage {
   private async load() {
     if (this.isLoadActive) return;
     this.isLoadActive = true;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       const list = await this.imports.list();
@@ -395,7 +388,6 @@ export class ImportsPage {
       this.alerts.showError(message);
     } finally {
       this.isLoadActive = false;
-      end();
     }
   }
 
@@ -481,15 +473,13 @@ export class ImportsPage {
   }
 
   private async loadExports() {
-    const end = this.exportsLoading.begin();
+    using _ = this.exportsLoading.begin();
     try {
       const list = await this.exports.list();
       this.exportJobs.set(list ?? []);
       this.exportsLoaded.set(true);
     } catch {
       this.alerts.showError('We couldn’t load your exports. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 }

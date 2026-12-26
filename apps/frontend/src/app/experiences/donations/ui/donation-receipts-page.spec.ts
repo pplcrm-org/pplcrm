@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { SettingsService } from '@experiences/settings/services/settings-service';
@@ -13,11 +13,20 @@ describe('DonationReceiptsPageComponent year-end run', () => {
   const runYearEndStatements = vi.fn();
   const listReceipts = vi.fn();
   const retryReceiptPdf = vi.fn();
+  const listStatementRuns = vi.fn();
+  const showError = vi.fn();
 
   function render(): HTMLElement {
     const fixture = TestBed.createComponent(DonationReceiptsPageComponent);
     fixture.detectChanges();
     return fixture.nativeElement;
+  }
+
+  function needsAttentionToggle(page: HTMLElement): HTMLInputElement {
+    const label = Array.from(page.querySelectorAll('label')).find((l) => l.textContent?.includes('Needs attention'));
+    const input = label?.querySelector('input');
+    if (!input) throw new Error('The filter is not on the page');
+    return input;
   }
 
   function runButton(page: HTMLElement): HTMLButtonElement {
@@ -32,6 +41,8 @@ describe('DonationReceiptsPageComponent year-end run', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 22, 12));
     listReceipts.mockReset().mockResolvedValue([]);
+    listStatementRuns.mockReset().mockResolvedValue([]);
+    showError.mockReset();
     confirm.mockReset().mockResolvedValue(false);
     runYearEndStatements.mockReset().mockResolvedValue({ runId: '1' });
     TestBed.configureTestingModule({
@@ -41,14 +52,14 @@ describe('DonationReceiptsPageComponent year-end run', () => {
           provide: DonationReceiptsService,
           useValue: {
             listReceipts,
-            listStatementRuns: vi.fn().mockResolvedValue([]),
+            listStatementRuns,
             getSettingsStatus: vi.fn().mockResolvedValue(null),
             runYearEndStatements,
             retryReceiptPdf,
           },
         },
         { provide: ConfirmDialogService, useValue: { confirm } },
-        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() } },
+        { provide: AlertService, useValue: { showError, showSuccess: vi.fn(), showInfo: vi.fn() } },
         { provide: AuthService, useValue: { getUser: () => ({ role: 'owner' }) } },
       ],
     });
@@ -149,5 +160,90 @@ describe('DonationReceiptsPageComponent year-end run', () => {
     retries()[0]?.click();
     await vi.waitFor(() => expect(listReceipts).toHaveBeenCalledTimes(2));
     expect(retryReceiptPdf.mock.calls).toEqual([[{ receiptId: 'r2' }]]);
+  });
+
+  it('says that the receipts could not be loaded, and loads them on Try again', async () => {
+    listReceipts.mockRejectedValueOnce(new Error('connection lost'));
+    const page = render();
+    await vi.waitFor(() => expect(page.textContent).toContain('We couldn’t load the receipts.'));
+    expect(page.textContent).not.toContain('No receipts yet');
+    expect(showError).not.toHaveBeenCalled();
+
+    listReceipts.mockResolvedValue([RECEIPT]);
+    Array.from(page.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')
+      ?.click();
+    await vi.waitFor(() => expect(page.textContent).toContain('A-2025-00001'));
+  });
+
+  it('does not say that there are no receipts when only the filter leaves none', async () => {
+    listReceipts.mockResolvedValueOnce([RECEIPT]);
+    const page = render();
+    await vi.waitFor(() => expect(page.textContent).toContain('A-2025-00001'));
+    needsAttentionToggle(page).click();
+    await vi.waitFor(() => expect(page.textContent).toContain('No receipt needs attention'));
+    expect(page.textContent).not.toContain('No receipts yet');
+  });
+
+  describe('while a run is active', () => {
+    const run = (status: string, made: number) => ({
+      id: '7',
+      year: 2025,
+      status,
+      donors_total: 40,
+      generated_count: made,
+      emailed_count: made,
+      skipped_no_email: 0,
+      failed_count: 0,
+      error: null,
+      created_at: '2026-12-22T12:00:00Z',
+    });
+    /** Long enough for a reply to be on screen. */
+    const flush = () => vi.advanceTimersByTimeAsync(50);
+
+    beforeEach(() => {
+      vi.useRealTimers();
+      vi.useFakeTimers();
+    });
+
+    async function open(): Promise<ComponentFixture<DonationReceiptsPageComponent>> {
+      const fixture = TestBed.createComponent(DonationReceiptsPageComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.autoDetectChanges();
+      await flush();
+      return fixture;
+    }
+
+    it('reads its counts again by itself, and the receipts once when it has ended', async () => {
+      listStatementRuns.mockResolvedValueOnce([run('running', 3)]);
+      const page = (await open()).nativeElement as HTMLElement;
+      expect(page.textContent).toContain('3 of 40 documents');
+      expect(listReceipts).toHaveBeenCalledTimes(1);
+
+      listStatementRuns.mockResolvedValueOnce([run('running', 21)]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await flush();
+      expect(page.textContent).toContain('21 of 40 documents');
+      expect(listReceipts).toHaveBeenCalledTimes(1);
+
+      listStatementRuns.mockResolvedValue([run('completed', 40)]);
+      listReceipts.mockResolvedValue([RECEIPT]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await flush();
+      expect(page.textContent).toContain('Completed');
+      expect(page.textContent).toContain('A-2025-00001');
+
+      const calls = listStatementRuns.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(listStatementRuns).toHaveBeenCalledTimes(calls);
+    });
+
+    it('stops when the page is left', async () => {
+      listStatementRuns.mockResolvedValue([run('running', 3)]);
+      const fixture = await open();
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(listStatementRuns).toHaveBeenCalledTimes(1);
+    });
   });
 });

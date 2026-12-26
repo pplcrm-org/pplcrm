@@ -1,4 +1,4 @@
-import type { ReferenceExpression, Selectable, Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
@@ -44,7 +44,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
         .select((eb) =>
           eb
             .selectFrom('form_submissions')
-            .select((eb2) => eb2.fn.countAll<number>().as('c'))
+            .select((eb2) => eb2.fn.countAll<string>().as('c'))
             .whereRef('form_submissions.form_id', '=', 'web_forms.id')
             .where('form_submissions.tenant_id', '=', tenantId)
             .as('submission_count'),
@@ -61,7 +61,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
   public async countSubmissions(tenantId: string, formId: string): Promise<number> {
     const row = await this.db
       .selectFrom('form_submissions')
-      .select((eb) => eb.fn.countAll<number>().as('c'))
+      .select((eb) => eb.fn.countAll<string>().as('c'))
       .where('tenant_id', '=', tenantId)
       .where('form_id', '=', formId)
       .executeTakeFirst();
@@ -205,7 +205,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
       qb
         .where('web_forms.tenant_id', '=', tenantId)
         // Campaigns §15 — the forms page shows the active context's forms.
-        .$if(campaignId !== null, (qb: any) => qb.where('web_forms.campaign_id', '=', campaignId))
+        .$if(campaignId !== null, (qb) => qb.where('web_forms.campaign_id', '=', campaignId))
         .$if(!!searchStr, (qb) => {
           const text = searchStr;
           return qb.where(
@@ -248,10 +248,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
         'web_forms.send_alert',
       ])
       .$if(!!options.sortModel?.length, (qb) =>
-        (options.sortModel ?? []).reduce(
-          (acc, sort) => acc.orderBy(sort.colId as ReferenceExpression<any, any>, sort.sort),
-          qb,
-        ),
+        (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sql.ref(sort.colId), sort.sort), qb),
       )
       .orderBy('web_forms.id')
       .offset(page.offset)

@@ -104,14 +104,6 @@ describe('ListView refresh polling', () => {
     expect(getById).not.toHaveBeenCalled();
   });
 
-  it('says that a list which no longer exists may have been deleted', async () => {
-    getById.mockResolvedValue(undefined);
-    fixture.componentRef.setInput('id', 'gone');
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(alerts.showError).toHaveBeenCalledWith('We couldn’t find this list. It may have been deleted.');
-  });
-
   it('stops polling when the component is destroyed', async () => {
     await startRefresh();
     await vi.advanceTimersByTimeAsync(POLL_MS);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { StorageService } from '../../../lib/storage.service';
+import { UserActivityRepo } from '../../../lib/user-activity.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
 import { torontoYear } from '../donation-time';
@@ -238,6 +239,21 @@ describe('DonationReceiptsController', () => {
 
     // Cancelling an already-cancelled receipt conflicts rather than double-writing.
     await expect(controller.cancelReceipt(auth(), original.id, 'again')).rejects.toThrow(/already cancelled/);
+  });
+
+  it('writes what happens to a receipt in the history of the gift it covers', async () => {
+    const gift = await insertDonation(db, seed, 10000);
+    const other = await insertDonation(db, seed, 2000);
+    const receipt = await controller.issueReceipt(auth(), gift, {});
+    await controller.cancelReceipt(auth(), receipt.id, 'Wrong donor address');
+
+    const history = async (id: string): Promise<string[]> =>
+      (await new UserActivityRepo().getForEntity(seed.tenantId, 'donations', id)).rows.map((row) => row.activity);
+    expect(await history(gift)).toEqual([
+      `Cancelled receipt ${receipt.receipt_number}: Wrong donor address`,
+      `Issued receipt ${receipt.receipt_number}`,
+    ]);
+    expect(await history(other)).toEqual([]);
   });
 
   it('replacing a still-issued receipt requires a reason and cancels the predecessor', async () => {

@@ -1,15 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -37,7 +26,6 @@ interface PickerRow {
  */
 @Component({
   selector: 'pc-volunteer-picker',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-3 border-b border-base-300 p-4">
@@ -199,7 +187,7 @@ export class VolunteerPicker {
 
   private async fetch(isCurrent: () => boolean): Promise<void> {
     if (!isCurrent()) return;
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       const answer = await this.svc.getAssignableVolunteers({
         everyone: this.everyone(),
@@ -212,8 +200,6 @@ export class VolunteerPicker {
       this.error.set(false);
     } catch {
       if (isCurrent()) this.error.set(true);
-    } finally {
-      end();
     }
   }
 }

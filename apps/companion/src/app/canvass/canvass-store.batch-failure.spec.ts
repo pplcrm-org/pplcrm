@@ -325,7 +325,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
         const alerts = TestBed.inject(AlertService);
         const showError = vi.spyOn(alerts, 'showError');
         const server = serverMock((post) =>
-          post.turfId === FIRST_TURF ? jsonResponse({ error: 'You are not on this turf.' }, status) : null,
+          post.turfId === FIRST_TURF ? jsonResponse({ error: 'You are not assigned to these doors.' }, status) : null,
         );
         vi.stubGlobal('fetch', server.fetchMock);
         await store.load(TOKEN);
@@ -340,12 +340,12 @@ describe('CanvassStore sync, batch-level rejection', () => {
         // Turf A: held where the volunteer can see it, with the reason, still retryable, and
         // written to storage so a reload does not lose it.
         expect(store.blocked().map((b) => [b.entry.op.op_id, b.reason, b.retryable])).toEqual([
-          [first, 'You are not on this turf.', true],
+          [first, 'You are not assigned to these doors.', true],
         ]);
         expect(persistedIds(BLOCKED_KEY)).toEqual([first]);
         expect(store.unsyncedCount()).toBe(1);
         expect(showError).toHaveBeenCalledWith(
-          'We couldn’t sync "Refused · 218 Alder St": You are not on this turf. It is kept under Sync in the Me tab.',
+          'We couldn’t sync "Refused · 218 Alder St": You are not assigned to these doors. It is kept under Sync in the Me tab.',
         );
         // The pass finished: nothing is left that a retry on its own would send.
         expect(store.syncStatus()).toBe('idle');
@@ -370,7 +370,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
       expect(store.blocked().map((b) => [b.entry.op.op_id, b.reason])).toEqual([
         [
           first,
-          'pplCRM did not accept results for this turf. Ask your organizer whether you are still on it, then try again.',
+          'pplCRM did not accept these results. Ask your organizer whether you are still on this assignment, then try again.',
         ],
       ]);
     });

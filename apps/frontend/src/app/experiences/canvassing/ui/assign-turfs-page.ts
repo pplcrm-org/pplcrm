@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  type OnInit,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-  viewChild,
-} from '@angular/core';
+import { Component, type OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
@@ -16,10 +6,11 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { confirmDiscard, warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { volunteerLinkDeliverySentence } from '../../../shared/public-pages';
@@ -64,8 +55,7 @@ function howReached(v: AssignableVolunteer): string {
  */
 @Component({
   selector: 'pc-assign-turfs-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, Icon, RouterLink, VolunteerPicker],
+  imports: [EmptyState, Icon, LoadFailed, RouterLink, VolunteerPicker],
   templateUrl: './assign-turfs-page.html',
 })
 export class AssignTurfsPage implements OnInit {
@@ -73,12 +63,11 @@ export class AssignTurfsPage implements OnInit {
   private readonly campaigns = inject(CampaignContextService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly svc = inject(CanvassingService);
-  private readonly gate = createLoadingGate();
+  protected readonly gate = createLoadingGate();
   private readonly picker = viewChild(VolunteerPicker);
 
   protected readonly loading = this.gate.visible;
-  protected readonly loaded = signal(false);
-  protected readonly loadFailed = signal(false);
+  protected readonly loaded = this.gate.loaded;
   protected readonly checking = signal(false);
   /** How many links have been handled while they are being sent; null when nothing is being sent. */
   protected readonly sending = signal<number | null>(null);
@@ -232,15 +221,12 @@ export class AssignTurfsPage implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       this.turfs.set(await this.svc.getTurfs());
-      this.loadFailed.set(false);
-      this.loaded.set(true);
-    } catch {
-      this.loadFailed.set(true);
-    } finally {
-      end();
+    } catch (err) {
+      this.gate.fail(loadFailureReason(err));
+      if (this.loaded()) this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turfs. Try again.'));
     }
   }
 

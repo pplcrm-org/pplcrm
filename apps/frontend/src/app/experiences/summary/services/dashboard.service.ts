@@ -9,7 +9,7 @@ export type DashboardStats = RouterOutputs['dashboard']['getStats'];
 export type DashboardUserLiveRow = DashboardStats['userLive'][number];
 
 @Service()
-export class DashboardService extends TRPCService<any> {
+export class DashboardService extends TRPCService {
   private readonly campaignContext = inject(CampaignContextService);
 
   /** The counts that open a page of the selected campaign (§15) count that campaign, as the page does. */

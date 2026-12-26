@@ -494,14 +494,14 @@ describe('handleImportCsvJob completion summary email', () => {
     const bodies = sendMail.mock.calls.map(([mail]) => [oneLine(mail.text), oneLine(mail.html)]);
     const [bad, good] = bodies;
     for (const body of bad ?? []) {
-      expect(body).toContain('sending is paused');
+      expect(body).toContain('paused sending for your workspace');
       expect(body).toContain('person10@gmial.com');
       expect(body).not.toContain('person11@gmial.com');
-      expect(body).toContain('…and 2 more');
+      expect(body).toContain('and 2 more');
     }
     for (const body of good ?? []) {
       expect(body).not.toContain('paused');
-      expect(body).not.toContain('typos');
+      expect(body).not.toContain('typing mistakes');
     }
   });
 

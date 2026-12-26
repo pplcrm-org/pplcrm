@@ -1,9 +1,11 @@
-import type { QueryParams } from '../../../lib/base.repo';
+import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { fileOpenableBy, type FileReader } from '../../../lib/file-access';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
-import type { Selectable, Transaction } from 'kysely';
+import type { Selectable, SelectQueryBuilder, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+type FilesQuery = SelectQueryBuilder<Models, 'files', unknown>;
 
 /** The plan columns of a workspace that decide its storage quota. */
 export type TenantStoragePlan = Pick<Selectable<Models['tenants']>, 'subscription_plan' | 'subscription_quantity'>;
@@ -19,7 +21,7 @@ export class FilesRepo extends BaseRepository<'files'> {
   public override async getAllWithCounts(
     input: {
       tenant_id: string;
-      options?: QueryParams<any> & { entityType?: string; entityId?: string };
+      options?: JoinedQueryParams & { entityType?: string; entityId?: string };
       /** Only files this caller may open. Absent for background jobs, which read for the workspace. */
       reader?: FileReader;
     },
@@ -32,18 +34,22 @@ export class FilesRepo extends BaseRepository<'files'> {
       .where('files.tenant_id', '=', input.tenant_id);
 
     const reader = input.reader;
-    if (reader) query = query.where((eb) => fileOpenableBy(eb as any, reader)) as any;
+    if (reader) query = query.where((eb) => fileOpenableBy(eb, reader));
     if (input.options?.entityType) {
-      query = query.where('files.entity_type', '=', input.options.entityType) as any;
+      query = query.where('files.entity_type', '=', input.options.entityType);
     }
     if (input.options?.entityId) {
-      query = query.where('files.entity_id', '=', input.options.entityId) as any;
+      query = query.where('files.entity_id', '=', input.options.entityId);
     }
 
     if (input.options) {
-      query = this.applyOptions(query as any, input.options as any) as any;
+      // The shared helper is written for a query on this table alone; this one also joins the uploader.
+      query = this.applyOptions(
+        query as unknown as FilesQuery,
+        input.options as QueryParams<'files'>,
+      ) as unknown as typeof query;
     } else {
-      query = query.orderBy('files.created_at', 'desc') as any;
+      query = query.orderBy('files.created_at', 'desc');
     }
 
     const rows = await query
@@ -66,14 +72,14 @@ export class FilesRepo extends BaseRepository<'files'> {
       .orderBy('files.id', 'desc')
       .execute();
 
-    const mappedRows = rows.map((row: any) => {
+    const mappedRows = rows.map((row) => {
       const name = [row.creator_first_name, row.creator_last_name].filter(Boolean).join(' ').trim();
       return {
         id: row.id,
         tenant_id: row.tenant_id,
         filename: row.filename,
         mime_type: row.mime_type,
-        size_bytes: row.size_bytes,
+        size_bytes: row.size_bytes == null ? null : Number(row.size_bytes),
         storage_key: row.storage_key,
         sha256_hex: row.sha256_hex,
         uploaded_by: row.uploaded_by,
@@ -116,14 +122,14 @@ export class FilesRepo extends BaseRepository<'files'> {
       .selectFrom('files')
       .leftJoin('newsletters', (join) =>
         join
-          .onRef('newsletters.id', '=', 'files.entity_id' as any)
+          .onRef('newsletters.id', '=', 'files.entity_id')
           // entity_id is what the uploader sent, so it must not be able to name another workspace's record.
           .onRef('newsletters.tenant_id', '=', 'files.tenant_id')
           .on('files.entity_type', '=', 'newsletter'),
       )
       .leftJoin('teams', (join) =>
         join
-          .onRef('teams.id', '=', 'files.entity_id' as any)
+          .onRef('teams.id', '=', 'files.entity_id')
           .onRef('teams.tenant_id', '=', 'files.tenant_id')
           .on('files.entity_type', '=', 'team'),
       )
@@ -137,7 +143,7 @@ export class FilesRepo extends BaseRepository<'files'> {
         'newsletters.subject as newsletter_subject',
         'newsletters.campaign_id as newsletter_campaign_id',
         'teams.name as team_name',
-        (eb) => fileOpenableBy(eb as any, reader).as('openable'),
+        (eb) => fileOpenableBy(eb, reader).as('openable'),
       ])
       // Descending order puts NULL first, so a file with no recorded size would head the list.
       .orderBy('files.size_bytes', (ob) => ob.desc().nullsLast())
@@ -145,10 +151,10 @@ export class FilesRepo extends BaseRepository<'files'> {
       .limit(limit)
       .execute();
 
-    return rows.map((row: any) => ({
+    return rows.map((row) => ({
       id: row.id,
       filename: row.openable ? row.filename : 'A file you do not have access to',
-      size_bytes: row.size_bytes,
+      size_bytes: row.size_bytes == null ? null : Number(row.size_bytes),
       entity_type: row.entity_type,
       entity_id: row.entity_id,
       attachedToLabel:

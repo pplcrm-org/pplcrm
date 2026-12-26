@@ -2,8 +2,9 @@
   #dlg
   title="Create task from email"
   icon="add-task"
-  [boxClass]="'max-w-2xl'"
+  boxClass="max-w-2xl"
   [dismissible]="false"
+  [hasUnsavedWork]="changed() && !submitting()"
   (closed)="isOpen.set(false)"
 >
   <!-- Reassure the user the thread isn't lost when they leave the inbox for a task (§3) -->
@@ -150,7 +151,7 @@
   </form>
 
   <div pc-modal-footer class="flex gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="close()">Cancel</button>
+    <button type="button" class="btn btn-outline btn-accent" (click)="dlg.requestClose()">Cancel</button>
     <button type="submit" form="email-create-task-form" class="btn btn-primary" [disabled]="submitting()">
       @if (submitting()) {
       <span class="loading loading-spinner loading-sm"></span>

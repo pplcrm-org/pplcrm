@@ -1,5 +1,5 @@
 import type { ElementRef } from '@angular/core';
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TASK_OPEN_FIRST_SORT } from '@common';
 import { Icon } from '@icons/icon';
@@ -122,9 +122,10 @@ export class CommandPalette {
   protected readonly modKey = MOD_KEY_LABEL;
   protected readonly shiftKey = SHIFT_KEY_LABEL;
 
-  protected readonly query = signal('');
+  /** Empty again each time the palette opens or closes. */
+  protected readonly query = linkedSignal({ source: this.isOpen, computation: () => '' });
   /** The row chosen with the arrow keys or the mouse; null while the user has chosen none. */
-  private readonly chosenKey = signal<string | null>(null);
+  private readonly chosenKey = linkedSignal<boolean, string | null>({ source: this.isOpen, computation: () => null });
   /** The highlighted row, which Enter opens: the chosen one, otherwise the first. */
   protected readonly activeIndex = computed(() => {
     const key = this.chosenKey();
@@ -277,7 +278,7 @@ export class CommandPalette {
     if (q) {
       const hits = this.recordHits();
       for (const { kind, icon, path, limit } of this.sources) {
-        const found = [...(hits[kind] ?? [])].sort((a, b) => matchRank(a.label, q) - matchRank(b.label, q));
+        const found = (hits[kind] ?? []).toSorted((a, b) => matchRank(a.label, q) - matchRank(b.label, q));
         for (const hit of found.slice(0, limit)) {
           rows.push({
             key: `${kind}:${hit.id}`,
@@ -319,21 +320,12 @@ export class CommandPalette {
       else this.modal.returnFocus();
     });
 
-    // Reset everything on close.
-    effect(() => {
-      if (!this.isOpen()) {
-        this.query.set('');
-        this.recordHits.set({});
-        this.chosenKey.set(null);
-      }
-    });
-
     // The first search downloads the help articles; their matches appear once they arrive.
     effect(() => {
       if (this.query().trim() && !untracked(this.searchHelp)) void this.loadHelpSearch();
     });
 
-    // Debounced record search while the palette is open and a query is present.
+    // Debounced record search while the palette is open and a query is present; closing drops the hits.
     effect(() => {
       const open = this.isOpen();
       const q = this.query().trim();

@@ -12,13 +12,27 @@ import { DetailLayout } from './detail-layout';
  * `visible` is the delayed + minimum-held indicator flag; `loaded` flips once a load
  * has finished at least once.
  */
-type StubGate = loadingGate & { visible: WritableSignal<boolean>; loaded: WritableSignal<boolean> };
+type StubGate = loadingGate & {
+  visible: WritableSignal<boolean>;
+  loaded: WritableSignal<boolean>;
+  failed: WritableSignal<boolean>;
+};
 
 function stubGate(state: { visible?: boolean; loaded?: boolean } = {}): StubGate {
   const visible = signal(state.visible ?? false);
   const loaded = signal(state.loaded ?? false);
   const active = signal(false);
-  return { visible, loaded, active, begin: () => () => undefined };
+  const failed = signal(false);
+  const failedReason = signal<string | null>(null);
+  return {
+    visible,
+    loaded,
+    failed,
+    failedReason,
+    active,
+    fail: () => undefined,
+    begin: () => Object.assign(() => undefined, { [Symbol.dispose]: () => undefined }),
+  };
 }
 
 @Component({
@@ -310,5 +324,20 @@ describe('DetailLayout', () => {
       dispatchKey('j');
       expect(moved).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('says the page could not be loaded and offers Try again, instead of claiming the record is gone', () => {
+    const retry = vi.fn();
+    component.retry.subscribe(retry);
+    fixture.componentRef.setInput('hasRecord', false);
+    gate.failed.set(true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('We couldn’t load this page.');
+    expect(el.textContent).not.toContain('deleted or merged');
+    const button = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again');
+    button?.click();
+    expect(retry).toHaveBeenCalledOnce();
   });
 });

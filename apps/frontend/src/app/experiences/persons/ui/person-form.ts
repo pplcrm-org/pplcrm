@@ -1,3 +1,6 @@
+import { toNamedOption, type NamedOption } from '../../../shared/named-option';
+import type { GridRow } from '../../../shared/components/datagrid/types';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   DestroyRef,
@@ -13,6 +16,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
@@ -47,7 +51,7 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { errorHttpStatus, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -79,6 +83,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
     PcInput,
     PcSelect,
@@ -183,7 +188,7 @@ export class PersonForm implements OnInit {
 
   // Drawer state for assigning household
   protected readonly assignDrawerOpen = signal(false);
-  protected readonly householdResults = signal<any[]>([]);
+  protected readonly householdResults = signal<GridRow[]>([]);
   protected readonly householdSearch = signal('');
   protected readonly householdsLoading = signal(false);
   /** Debounce + stale-response guard for the household search (command-palette pattern):
@@ -221,10 +226,12 @@ export class PersonForm implements OnInit {
   /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
   private stored: Partial<UpdatePersonsType> | null = null;
   protected readonly loadFailed = signal(false);
+  /** The server's reason, when it refused. */
+  protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly users = signal<IAuthUser[]>([]);
-  protected readonly companies = signal<any[]>([]);
+  protected readonly companies = signal<NamedOption[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
-  protected readonly volunteerHistory = signal<any[]>([]);
+  protected readonly volunteerHistory = signal<RouterOutputs['volunteer']['getHistoryForPerson']>([]);
 
   protected readonly payload = signal({ ...EMPTY_FORM });
 
@@ -419,7 +426,7 @@ export class PersonForm implements OnInit {
   private async loadCompanies() {
     try {
       const res = await this.companiesSvc.getAll();
-      this.companies.set(res.rows || []);
+      this.companies.set((res.rows || []).map(toNamedOption));
     } catch {
       this.companies.set([]);
     }
@@ -435,7 +442,7 @@ export class PersonForm implements OnInit {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.delete(id);
       this.recordLists.reload('persons');
@@ -446,8 +453,6 @@ export class PersonForm implements OnInit {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -548,7 +553,7 @@ export class PersonForm implements OnInit {
     if (who === null || this.recordId() !== id) return;
 
     this.moving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const household_id = await findHousehold();
       if (household_id !== currentHousehold) {
@@ -571,7 +576,6 @@ export class PersonForm implements OnInit {
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t assign the household. Try again.'));
     } finally {
-      end();
       this.moving.set(false);
     }
   }
@@ -625,16 +629,16 @@ export class PersonForm implements OnInit {
     this.assignDrawerOpen.set(false);
   }
 
-  protected formatHouseholdRow(row: any) {
+  protected formatHouseholdRow(row: GridRow) {
     const address = {
-      apt: row.apt ?? null,
-      street_num: row.street_num ?? '',
-      street1: row.street1 ?? '',
-      street2: row.street2 ?? '',
-      city: row.city ?? '',
-      state: row.state ?? '',
-      zip: row.zip ?? '',
-      country: row.country ?? '',
+      apt: row['apt'] ?? null,
+      street_num: row['street_num'] ?? '',
+      street1: row['street1'] ?? '',
+      street2: row['street2'] ?? '',
+      city: row['city'] ?? '',
+      state: row['state'] ?? '',
+      zip: row['zip'] ?? '',
+      country: row['country'] ?? '',
     } as AddressType;
     return this.getFormattedAddress(address);
   }
@@ -692,7 +696,7 @@ export class PersonForm implements OnInit {
     });
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.removeHousehold(id);
       this.recordLists.reload('persons');
@@ -700,8 +704,6 @@ export class PersonForm implements OnInit {
       this.alertSvc.showInfo('The person has been removed from the household. You may select a different household');
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the person from the household. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -732,7 +734,7 @@ export class PersonForm implements OnInit {
 
     this.emailError.set(null);
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const newAddress = this.pendingAddress();
       if (newAddress) {
@@ -761,7 +763,6 @@ export class PersonForm implements OnInit {
       }
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }
@@ -821,11 +822,10 @@ export class PersonForm implements OnInit {
 
   private isDuplicateEmailError(err: unknown): boolean {
     if (!err || typeof err !== 'object') return false;
-    const e = err as Record<string, any>;
     // tRPC wraps backend errors; check both data.httpStatus and message
     return (
-      e['data']?.['httpStatus'] === 409 ||
-      String(e['message'] ?? '')
+      errorHttpStatus(err) === 409 ||
+      String('message' in err ? err.message : '')
         .toLowerCase()
         .includes('already exists')
     );
@@ -872,9 +872,10 @@ export class PersonForm implements OnInit {
   }
 
   private async loadPerson(id: string, isCurrent: () => boolean): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
-      const person = (await this.personsSvc.getById(id)) as Selectable<Persons> | null | undefined;
+      const person = (await this.personsSvc.getById(id, { skipErrorHandler: true })) as
+        Selectable<Persons> | null | undefined;
       if (!isCurrent()) return;
       if (!person) throw new Error('The server sent no person');
       this.person.set(person);
@@ -892,10 +893,9 @@ export class PersonForm implements OnInit {
       if (isCurrent()) await this.loadVolunteerInfo(id);
     } catch (err) {
       if (!isCurrent()) return;
+      this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
-    } finally {
-      end();
+      console.error('Failed to load the person', err);
     }
   }
 
@@ -958,7 +958,7 @@ export class PersonForm implements OnInit {
   private joinWithAnd(items: string[]): string {
     if (items.length <= 1) return items[0] ?? '';
     if (items.length === 2) return `${items[0]} and ${items[1]}`;
-    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+    return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
   }
 
   private async update(data: Partial<UpdatePersonsType>, done?: () => unknown): Promise<boolean> {
@@ -970,7 +970,7 @@ export class PersonForm implements OnInit {
 
     this.emailError.set(null);
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.update(id, data, { context: { skipErrorHandler: true } });
       // Name the fields that changed (§4), e.g. "Saved Amira Hassan — email and mobile phone updated".
@@ -991,7 +991,6 @@ export class PersonForm implements OnInit {
       }
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }

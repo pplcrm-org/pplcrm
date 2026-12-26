@@ -200,6 +200,52 @@ describe('a public donation form and its payment', () => {
     });
   });
 
+  describe('the standard thank-you page', () => {
+    /** The page the payment page sends the donor to, after a gift of 50 dollars. */
+    const thanksAfterGift = async (form_type: 'donation' | 'recurring_donation'): Promise<string> => {
+      await addForm(w, 'give', { form_type, fields: FIELDS });
+      const method = form_type === 'donation' ? 'createCheckoutSession' : 'createRecurringCheckoutSession';
+      const checkout = vi.spyOn(DonationsService.prototype, method).mockResolvedValue({ url: 'https://pay.example/x' });
+      await submitForm(w, 'give', { ...DONOR, email: 'thanks@example.com' });
+      return String(checkout.mock.calls[0]?.[4]?.successUrl);
+    };
+    const open = async (address: string): Promise<string> => {
+      const { pathname, search } = new URL(address);
+      const page = await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.3' });
+      expect(page.statusCode).toBe(200);
+      return page.body;
+    };
+
+    it('says how much went to whom, that a receipt follows, and where to find the gift again', async () => {
+      const body = await open(await thanksAfterGift('donation'));
+      expect(body).toContain('Thank you for your gift of $50.00 CAD to <strong>Public forms</strong>.');
+      expect(body).toContain('We will email you a receipt.');
+      // The page that asks for an address, never the private link of a donor.
+      const [link] = [...body.matchAll(/href="([^"]*\/g[/?"][^"]*|[^"]*\/g)"/g)].map((match) => match[1]);
+      expect(new URL(String(link)).pathname).toBe('/g');
+    });
+
+    it('calls a monthly gift monthly', async () => {
+      expect(await open(await thanksAfterGift('recurring_donation'))).toContain('monthly gift of $50.00 CAD');
+    });
+
+    it('leaves out an amount somebody changed in the address', async () => {
+      const body = await open((await thanksAfterGift('donation')).replace('paid=5000', 'paid=900000'));
+      expect(body).toContain('Thank you for your gift to');
+      expect(body).not.toContain('9,000');
+    });
+
+    it.each(['suspended_at', 'sending_paused_at'])('promises no receipt while %s is set', async (column) => {
+      const address = await thanksAfterGift('donation');
+      await db
+        .updateTable('tenants')
+        .set({ [column]: new Date() })
+        .where('id', '=', w.tenantId)
+        .execute();
+      expect(await open(address)).not.toContain('receipt.');
+    });
+  });
+
   it('shows the standard page after the payment when the form has no usable thank-you address', async () => {
     await addForm(w, 'plain', { form_type: 'donation', fields: FIELDS });
     await addForm(w, 'unsafe', { form_type: 'donation', fields: FIELDS, redirect_url: 'javascript:alert(1)' });

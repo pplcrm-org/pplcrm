@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
 
 import type { CompanionDoorOutcome, CompanionHousehold, CompanionPerson, CompanionYardSign } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -33,7 +33,6 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-household',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     @if (household(); as h) {
@@ -64,7 +63,7 @@ const CLOCK_TICK_MS = 30_000;
 
         <!-- What this door is, in one line, before any of the actions. -->
         @if (doorStance(h); as s) {
-          <div class="flex items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-3" [class]="s.tone">
+          <div class="flex items-center gap-2 pc-panel p-3" [class]="s.tone">
             <pc-icon [name]="s.icon" [size]="5"></pc-icon>
             <p class="text-sm font-medium">{{ s.label }}</p>
           </div>
@@ -106,7 +105,7 @@ const CLOCK_TICK_MS = 30_000;
             role="alert"
           >
             <pc-icon name="shield-exclamation" [size]="5"></pc-icon>
-            <p class="text-sm font-medium">Skip this door. It still counts toward your turf.</p>
+            <p class="text-sm font-medium">Skip this door. It still counts as done.</p>
           </div>
         }
 
@@ -143,7 +142,7 @@ const CLOCK_TICK_MS = 30_000;
           @for (p of h.people; track p.id) {
             <button
               type="button"
-              class="flex w-full items-start gap-3 rounded-lg border border-base-300 bg-base-100 p-3 text-left"
+              class="flex w-full items-start gap-3 pc-panel p-3 text-left"
               [class.opacity-50]="h.dnc || p.dnc"
               [disabled]="h.dnc || p.dnc"
               (click)="openSurvey(p.id)"
@@ -249,8 +248,8 @@ const CLOCK_TICK_MS = 30_000;
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn't in your turf anymore.</p>
-        <button type="button" class="btn btn-primary" (click)="back()">Back to the walk list</button>
+        <p class="text-base-content/70">This door isn’t on your list anymore.</p>
+        <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
       </div>
     }
   `,

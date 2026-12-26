@@ -2,8 +2,12 @@ import type { Routes } from '@angular/router';
 
 import { authGuard } from './auth/auth-guard';
 import { loginGuard } from './auth/login/login-guard';
+import { publicDomainNotFoundRoute } from './routing/public-domain-route';
 
 export const appRoutes = [
+  // Must stay first: on the public domains it takes every address that is not a supporter page.
+  publicDomainNotFoundRoute,
+
   // Default redirect to the dashboard inside the app shell
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
 

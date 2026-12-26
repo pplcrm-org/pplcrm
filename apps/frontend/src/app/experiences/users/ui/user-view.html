@@ -1,21 +1,23 @@
 <pc-detail-layout
   [title]="displayName() || 'User'"
-  [eyebrow]="'User'"
+  eyebrow="User"
   [subtitle]="detail()?.email"
   [avatarText]="initials()"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [error]="error()"
+  loadFailedText="We couldn’t load this user."
   [hasRecord]="!!detail()"
   [showActions]="false"
   [showDelete]="canDelete()"
-  [deleteText]="'Delete user'"
+  deleteText="Delete user"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
   (delete)="deleteUser()"
+  (retry)="load()"
   (prevRecord)="recordNav.goToPrev()"
   (nextRecord)="recordNav.goToNext()"
 >
@@ -28,7 +30,8 @@
     class="btn btn-outline btn-primary btn-sm gap-2"
     type="button"
     (click)="triggerPasswordReset()"
-    [disabled]="resettingPassword()"
+    [disabled]="resettingPassword() || resetLock() !== null"
+    [attr.aria-describedby]="resetLock() === null ? null : 'reset-lock-reason'"
   >
     <pc-icon name="lock-closed" [size]="4"></pc-icon>
     {{ resettingPassword() ? 'Sending link…' : 'Send password reset' }}
@@ -74,6 +77,10 @@
               {{ strip.actionLabel }}
             </button>
             }
+          </div>
+          } @if (resetLock(); as reason) {
+          <div id="reset-lock-reason" class="text-xs text-base-content/70">
+            <span class="font-medium">Password reset:</span> {{ reason }}
           </div>
           }
 
@@ -237,7 +244,7 @@
       }
 
       <pc-section title="Activity log">
-        <pc-record-activities [entity]="'authusers'" [entityId]="detail()!.id"></pc-record-activities>
+        <pc-record-activities entity="authusers" [entityId]="detail()!.id"></pc-record-activities>
       </pc-section>
     </div>
   </pc-record-columns>

@@ -1,3 +1,4 @@
+import { taskAssignedEmail, tasksAssignedEmail } from '../../lib/mail/messages/staff';
 import type {
   AddTaskType,
   ExportCsvInputType,
@@ -11,7 +12,7 @@ import { BaseController } from '../../lib/base.controller';
 
 import { TasksRepo } from './repositories/tasks.repo';
 import type { TaskBulkRow } from './repositories/tasks.repo';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { QueryParams } from '../../lib/base.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
@@ -30,8 +31,7 @@ import type { BulkUpdateTasksType, ReorderTasksType, TaskStatus } from '../../..
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
-import { assignedTaskEmail, assignedTasksEmail } from './assigned-task-email';
-import type { AssignedTask } from './assigned-task-email';
+import { type AssignedTask, taskEmailDetails } from './task-email-details';
 
 /**
  * The formats an imported due-date column may be written in, in plain words — quoted by the
@@ -180,7 +180,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
   public async getTask(input: { tenant_id: string; id: string }) {
     const task = await this.getOneById(input);
     if (!task) return task;
-    const person_id = (task as Selectable<Models['tasks']>).person_id;
+    const person_id = task.person_id;
     const person_name = person_id
       ? await this.getRepo().findPersonName({ tenant_id: input.tenant_id, person_id: String(person_id) })
       : null;
@@ -216,23 +216,31 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
   }
 
   /**
-   * The count sentence's four numbers in one call (spec §4): "N open tasks · N breaching
-   * SLA · N assigned to you" (list) plus "N waiting for an owner" (board adds this one).
+   * The numbers of the count sentence in one call (spec §4): "N open tasks · N overdue · N past the
+   * 24h target · N assigned to you" (list) plus "N waiting for an owner" (board adds this one).
+   * `overdue` looks at the due date the user set, `slaBreaches` at the workspace's target for closing a
+   * task. `today` is the user's own calendar date; without it, the date in UTC.
    */
-  public async getSummaryCounts(auth: IAuthKeyPayload): Promise<{
+  public async getSummaryCounts(
+    auth: IAuthKeyPayload,
+    today: string = new Date().toISOString().slice(0, 10),
+  ): Promise<{
     assignedToMe: number;
     openTotal: number;
+    overdue: number;
     slaBreaches: number;
     unassigned: number;
   }> {
     const repo = this.getRepo();
-    const [openTotal, unassigned, assignedToMe, slaBreaches] = await Promise.all([
+    const [openTotal, unassigned, assignedToMe, overdue, slaBreaches] = await Promise.all([
       repo.countOpen(auth.tenant_id),
       repo.countOpenUnassigned(auth.tenant_id),
       repo.countOpenAssignedTo(auth.tenant_id, auth.user_id),
+      // A due date is stored as a time on that calendar date in UTC.
+      repo.countOpenDueBefore(auth.tenant_id, new Date(`${today}T00:00:00.000Z`)),
       this.countSlaBreaches(auth),
     ]);
-    return { openTotal, unassigned, assignedToMe, slaBreaches };
+    return { openTotal, unassigned, assignedToMe, overdue, slaBreaches };
   }
 
   public async updateTask(id: string, row: UpdateTaskType, auth: IAuthKeyPayload) {
@@ -250,6 +258,33 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       ]);
     }
     return updated;
+  }
+
+  /** The log shows the team and the person by name, not by id. */
+  protected override async nameChangedRecords(
+    changes: Record<string, unknown>,
+    tenant_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>> {
+    const named = { ...changes };
+    try {
+      for (const [field, table] of [
+        ['team_id', 'teams'],
+        ['person_id', 'persons'],
+      ] as const) {
+        const change = changes[field] as { from: string | null; to: string | null } | undefined;
+        if (!change) continue;
+        const ids = [change.from, change.to].filter((id) => id !== null);
+        const names = await this.getRepo().findNames({ tenant_id, table, ids }, trx);
+        const nameOf = (id: string | null) => (id === null ? null : (names.get(id) ?? `#${id}`));
+        named[field] = { ...change, from_name: nameOf(change.from), to_name: nameOf(change.to) };
+      }
+    } catch (err) {
+      // A failed statement cancels the caller's whole transaction, so it must hear about it.
+      if (trx) throw err;
+      logger.error({ err }, 'Failed to look up names for the activity log');
+    }
+    return named;
   }
 
   /**
@@ -350,7 +385,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         });
       }
       if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
-        const email = one ? assignedTaskEmail(auth, assignee, task) : assignedTasksEmail(auth, assignee, tasks);
+        const who = { firstName: assignee.first_name, assignedBy: auth.name };
+        const email = one
+          ? taskAssignedEmail({ ...who, task, description: taskEmailDetails(task.details) })
+          : tasksAssignedEmail({ ...who, tasks });
         await this.mailService.sendMail({
           to: assignee.email,
           // Attributes the message to the workspace: the send gate checks it and a bounce
@@ -568,8 +606,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         .toLowerCase()
         .trim()
         .replace(/[_\s-]+/g, '');
-    const validStatuses: readonly string[] = TASK_STATUSES;
-    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const validStatuses = TASK_STATUSES;
+    const validPriorities = ['low', 'medium', 'high', 'urgent'] as const;
 
     // Map names to users for assigned_to
     const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
@@ -595,7 +633,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Normalize and filter valid rows upfront
-      const taskRows: any[] = [];
+      const taskRows: OperationDataType<'tasks', 'insert'>[] = [];
       // Index-aligned with taskRows: the file position each pending insert came from.
       const taskRowNumbers: number[] = [];
       for (const [chunkIdx, raw] of chunk.entries()) {
@@ -605,7 +643,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           continue;
         }
 
-        let status: string = 'todo';
+        let status: TaskStatus = 'todo';
         if (raw['status']) {
           const normStatus = normalize(raw['status']);
           const matchedStatus = validStatuses.find((s) => normalize(s) === normStatus);
@@ -620,7 +658,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           }
         }
 
-        let priority: string | null = null;
+        let priority: (typeof validPriorities)[number] | null = null;
         if (raw['priority']) {
           const normPriority = normalize(raw['priority']);
           const matchedPriority = validPriorities.find((p) => normalize(p) === normPriority);

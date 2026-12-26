@@ -88,7 +88,10 @@ describe('EmailClient on the inbox route', () => {
         { provide: EmailActionsStore, useValue: { saveDraft, sendEmail, deleteDraft } },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: SharedDialogService, useValue: { confirm } },
-        { provide: AlertService, useValue: { showError: () => undefined, showInfo: () => undefined } },
+        {
+          provide: AlertService,
+          useValue: { showError: () => undefined, showInfo: () => undefined, showSuccess: () => undefined },
+        },
         { provide: CampaignContextService, useValue: { activeCampaignId: campaign } },
         { provide: AuthService, useValue: { getUserSignal: () => signal({ tenant_plan: 'movement' }) } },
       ],

@@ -110,6 +110,7 @@ libs/
         jsend.ts
         kysely.models.ts
         mentions.ts
+        merge-contact-values.ts
         merge-fields.ts
         models.ts
         money.ts
@@ -183,6 +184,8 @@ libs/
           icons.index.ts
         input/
           input.ts
+        load-failed/
+          load-failed.ts
         loading-block/
           loading-block.ts
         map/

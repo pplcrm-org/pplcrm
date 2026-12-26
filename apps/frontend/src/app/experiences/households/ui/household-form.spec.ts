@@ -273,7 +273,7 @@ describe('HouseholdForm', () => {
 
       expect(component).toBeTruthy();
       expect(component['id']()).toBe('123');
-      expect(mockHouseholdsSvc.getById).toHaveBeenCalledWith('123');
+      expect(mockHouseholdsSvc.getById).toHaveBeenCalledWith('123', { skipErrorHandler: true });
       expect(mockHouseholdsSvc.getTags).toHaveBeenCalledWith('123', 'tag');
 
       const payload = component['payload']();
@@ -445,13 +445,15 @@ describe('HouseholdForm', () => {
     it('refuses to save a household that was never loaded', async () => {
       mockHouseholdsSvc.getById.mockRejectedValue(new Error('no connection'));
       await runInit();
-      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('We couldn’t load this household.');
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
 
       component['payload'].update((prev) => ({ ...prev, home_phone: '555' }));
       expect(await component['save']()).toBe(false);
 
       expect(mockHouseholdsSvc.update).not.toHaveBeenCalled();
-      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(2);
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
     });
 
     it('should call householdsSvc attachTag and detachTag when tag interactions occur', async () => {

@@ -10,6 +10,9 @@ import { FilesService } from '../../files/services/files.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { SettingsService } from '../../settings/services/settings-service';
+import { TRPCClientError } from '@trpc/client';
+import { signal } from '@angular/core';
 
 const mockEmail = {
   id: '1',
@@ -103,6 +106,9 @@ const mockReport = {
   from: { name: 'Riverton Campaign', email: 'hello@riverton.vote' },
 };
 
+/** The page shows a failed load itself, so the shared request code must not show it as well. */
+const QUIET = { skipErrorHandler: true };
+
 describe('NewsletterDetailComponent', () => {
   let component: NewsletterDetailComponent;
   let fixture: ComponentFixture<NewsletterDetailComponent>;
@@ -111,9 +117,14 @@ describe('NewsletterDetailComponent', () => {
   let mockDialogs: any;
   let mockAlerts: any;
   const canWrite = signal(true);
+  let mockSettings: { snapshotSignal: ReturnType<typeof signal<Record<string, unknown>>>; load: any };
 
   beforeEach(async () => {
     canWrite.set(true);
+    mockSettings = {
+      snapshotSignal: signal<Record<string, unknown>>({ 'organization.address': '1 Main St' }),
+      load: vi.fn().mockResolvedValue({}),
+    };
     mockNewslettersSvc = {
       getById: vi.fn().mockResolvedValue(mockEmail),
       getReport: vi.fn().mockResolvedValue(mockReport),
@@ -122,6 +133,8 @@ describe('NewsletterDetailComponent', () => {
       duplicate: vi.fn().mockResolvedValue({ id: '2', name: 'Spring Update (copy)' }),
       resendToNonOpeners: vi.fn().mockResolvedValue({ id: '3' }),
       send: vi.fn().mockResolvedValue({}),
+      deleteDraft: vi.fn().mockResolvedValue(undefined),
+      getBounces: vi.fn().mockResolvedValue([]),
     };
     mockDialogs = { confirm: vi.fn().mockResolvedValue(true) };
     mockAlerts = { showSuccess: vi.fn(), showError: vi.fn() };
@@ -140,6 +153,7 @@ describe('NewsletterDetailComponent', () => {
         { provide: ConfirmDialogService, useValue: mockDialogs },
         { provide: AlertService, useValue: mockAlerts },
         { provide: CAN_WRITE, useValue: canWrite },
+        { provide: SettingsService, useValue: mockSettings },
       ],
     }).compileComponents();
 
@@ -151,29 +165,72 @@ describe('NewsletterDetailComponent', () => {
   });
 
   it('should load the newsletter and its report for the given id', () => {
-    expect(mockNewslettersSvc.getById).toHaveBeenCalledWith('1');
-    expect(mockNewslettersSvc.getReport).toHaveBeenCalledWith('1');
+    expect(mockNewslettersSvc.getById).toHaveBeenCalledWith('1', QUIET);
+    expect(mockNewslettersSvc.getReport).toHaveBeenCalledWith('1', QUIET);
     expect(component['email']()).toEqual(mockEmail);
     expect(component['report']()).toEqual(mockReport);
-    expect(component['error']()).toBeNull();
   });
 
-  it('should set an error when the newsletter cannot be found', async () => {
-    mockNewslettersSvc.getById.mockResolvedValue(null);
-    fixture.componentRef.setInput('id', 'missing');
+  const pageText = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+  const buttonNamed = (name: string): HTMLButtonElement | undefined =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) =>
+      b.textContent?.trim().startsWith(name),
+    );
+  /** Every request is a settled promise, so one turn of the timer queue finishes a load. */
+  async function settle(): Promise<void> {
     fixture.detectChanges();
-    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+  async function openNewsletter(id: string): Promise<void> {
+    fixture.componentRef.setInput('id', id);
+    await settle();
+  }
 
-    expect(component['error']()).toBe('We couldn’t find this newsletter. It may have been deleted.');
+  it.each([
+    ['nothing', () => Promise.resolve(null)],
+    [
+      'not found',
+      () =>
+        Promise.reject(
+          TRPCClientError.from({
+            error: { message: 'Gone', code: -32004, data: { code: 'NOT_FOUND', httpStatus: 404, path: 'x' } },
+          }),
+        ),
+    ],
+  ])('says the newsletter may have been deleted when the server answers: %s', async (_name, answer) => {
+    mockNewslettersSvc.getById.mockImplementation(answer);
+    await openNewsletter('missing');
+
+    expect(pageText()).toContain('We couldn’t find this newsletter');
+    expect(pageText()).not.toContain('Spring Update');
+    expect(buttonNamed('Try again')).toBeUndefined();
   });
 
-  it('should set an error when loading fails', async () => {
-    mockNewslettersSvc.getById.mockRejectedValue(new Error('network error'));
-    fixture.componentRef.setInput('id', '2');
-    fixture.detectChanges();
-    await fixture.whenStable();
+  it('offers Try again when the newsletter could not be loaded, without a message on top of it', async () => {
+    mockNewslettersSvc.getById.mockRejectedValueOnce(new Error('network error'));
+    await openNewsletter('2');
+    expect(pageText()).toContain('We couldn’t load this newsletter.');
+    // The newsletter that was open before must not stand under the address of this one.
+    expect(pageText()).not.toContain('Spring Update');
+    expect(mockAlerts.showError).not.toHaveBeenCalled();
 
-    expect(component['error']()).toBe('We couldn’t load this newsletter. Refresh the page to try again.');
+    buttonNamed('Try again')?.click();
+    await settle();
+    expect(component['email']()).toEqual(mockEmail);
+  });
+
+  it('shows the newsletter when only its report could not be loaded, and the report after Try again', async () => {
+    mockNewslettersSvc.getReport.mockRejectedValueOnce(new Error('network error'));
+    await openNewsletter('2');
+    expect(pageText()).toContain('We couldn’t load the report of this newsletter.');
+    expect(pageText()).toContain('Spring is here');
+    expect(pageText()).not.toContain('No bounces');
+    expect(pageText()).not.toContain('No unsubscribes');
+
+    buttonNamed('Try again')?.click();
+    await settle();
+    expect(component['report']()).toEqual(mockReport);
   });
 
   it('should describe the send with date and sender', () => {
@@ -243,9 +300,160 @@ describe('NewsletterDetailComponent', () => {
     expect(mockNewslettersSvc.createClickersList).not.toHaveBeenCalled();
   });
 
-  it('should group all unsubscribes under "No reason given"', () => {
-    const reasons = component['unsubscribeReasons']();
-    expect(reasons).toEqual([{ label: 'No reason given', count: 2, width: 100 }]);
+  it('says what an unsubscribe means, and not that a reason was asked for', () => {
+    fixture.detectChanges();
+    expect(pageText()).toContain('Unsubscribes · 2');
+    expect(pageText()).toContain('get no more newsletters or automated emails from your organization');
+    expect(pageText()).not.toMatch(/reason given|ask why/i);
+  });
+
+  it('exports every bounced address, not only the ones that came with the report', async () => {
+    const bounce = (i: number) => ({
+      email: `gone-${i}@example.com`,
+      kind: 'hard',
+      reason: null,
+      occurred_at: null,
+      person: null,
+    });
+    mockNewslettersSvc.getBounces.mockResolvedValue(Array.from({ length: 501 }, (_, i) => bounce(i)));
+    let exported = '';
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bounces');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+    const blobs = vi.spyOn(globalThis, 'Blob').mockImplementation(function (parts?: BlobPart[]) {
+      exported = String(parts?.[0]);
+      return {} as Blob;
+    });
+
+    await component['exportBouncesCsv']();
+    blobs.mockRestore();
+
+    expect(mockNewslettersSvc.getBounces).toHaveBeenCalledWith('1');
+    expect(exported.match(/gone-\d+@example\.com/g)).toHaveLength(501);
+  });
+
+  it('says so when the bounced addresses could not be exported', async () => {
+    mockNewslettersSvc.getBounces.mockRejectedValue(new Error(''));
+    await component['exportBouncesCsv']();
+    expect(mockAlerts.showError).toHaveBeenCalledTimes(1);
+    expect(component['isExportingBounces']()).toBe(false);
+  });
+
+  describe('a draft', () => {
+    const draft = {
+      ...mockEmail,
+      id: '30',
+      name: 'June plans',
+      status: 'draft',
+      send_date: null,
+      subject: '',
+      html_content: '',
+      plain_text_content: '',
+      open_rate: 0,
+      click_rate: 0,
+      delivered_count: 0,
+      bounce_count: 0,
+      total_recipients: 0,
+      target_lists: '{"include":[],"exclude":[]}',
+      segments: '{"include":[],"exclude":[]}',
+    };
+    const emptyReport = { ...mockReport, audience: { lists: [], overlap_removed: 0, suppressed_skipped: 0 } };
+    const steps = (): Record<string, boolean> =>
+      Object.fromEntries(component['sendSteps']().map((step) => [step.label, step.done]));
+
+    async function open(changes: Record<string, unknown> = {}, report: object = emptyReport): Promise<void> {
+      mockNewslettersSvc.getById.mockResolvedValue({ ...draft, ...changes });
+      mockNewslettersSvc.getReport.mockResolvedValue(report);
+      await openNewsletter('30');
+    }
+
+    it('shows what is left to do, and no empty report', async () => {
+      await open();
+      expect(steps()).toMatchObject({ 'Subject line': false, Content: false, Audience: false, Sender: true });
+      expect(pageText()).toContain('Choose the lists or tags it goes to.');
+      for (const panel of [
+        'Open rate',
+        'Delivery results',
+        'Bounced addresses',
+        'Engagement',
+        'Top links',
+        'Unsubscribes',
+        'Spam reports',
+      ]) {
+        expect(pageText()).not.toContain(panel);
+      }
+    });
+
+    it('says that no audience was chosen, and nothing about where one came from', async () => {
+      await open();
+      expect(pageText()).toContain('No audience chosen yet.');
+      expect(pageText()).not.toContain('tag segments');
+      expect(pageText()).not.toContain('People chosen');
+    });
+
+    it('names the tags that were chosen', async () => {
+      await open({ segments: { include: ['member'], exclude: ['left'] }, total_recipients: 12 });
+      expect(steps()).toMatchObject({ Audience: true });
+      expect(pageText()).toContain('With tag "member"');
+      expect(pageText()).toContain('Excluding tag "left"');
+      expect(pageText()).toContain('People chosen 12 people');
+    });
+
+    it('says when everything is in place', async () => {
+      await open({
+        subject: 'June',
+        html_content: '<p>Hi</p>',
+        segments: { include: ['member'], exclude: [] },
+      });
+      expect(Object.values(steps())).not.toContain(false);
+      expect(pageText()).toContain('Everything is in place.');
+    });
+
+    it('does not call the mailing address missing when the settings could not be read', async () => {
+      mockSettings.snapshotSignal.set({});
+      mockSettings.load.mockRejectedValue(new Error('offline'));
+      await open();
+      expect(steps()).not.toHaveProperty('Mailing address of your organization');
+
+      mockSettings.load.mockResolvedValue({});
+      await component['load']();
+      expect(steps()).toMatchObject({ 'Mailing address of your organization': false });
+    });
+
+    it('is deleted after a question that names it, and the list opens', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await open();
+      mockDialogs.confirm.mockResolvedValue(false);
+      buttonNamed('Delete draft')?.click();
+      await settle();
+      expect(mockDialogs.confirm.mock.calls[0][0]).toMatchObject({
+        title: expect.stringContaining('June plans'),
+        variant: 'danger',
+      });
+      expect(mockNewslettersSvc.deleteDraft).not.toHaveBeenCalled();
+
+      mockDialogs.confirm.mockResolvedValue(true);
+      buttonNamed('Delete draft')?.click();
+      await settle();
+      expect(mockNewslettersSvc.deleteDraft).toHaveBeenCalledWith('30');
+      expect(navigate).toHaveBeenCalledWith(['/newsletters']);
+    });
+
+    it('stays open, with the reason, when it could not be deleted', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await open();
+      mockNewslettersSvc.deleteDraft.mockRejectedValue(new Error('“June plans” is scheduled.'));
+      await component['deleteDraft']();
+      expect(mockAlerts.showError).toHaveBeenCalledWith('“June plans” is scheduled.');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(['scheduled', 'sent', 'paused'])('offers no Delete draft for a %s newsletter', async (status) => {
+    mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, status });
+    await openNewsletter('31');
+    expect(pageText()).toContain('Spring is here');
+    expect(buttonNamed('Delete draft')).toBeUndefined();
   });
 
   describe('a paused newsletter', () => {
@@ -360,7 +568,7 @@ describe('NewsletterDetailComponent', () => {
       expect(text()).toContain('plan.pdf');
       expect(text()).toContain('map.pdf');
       expect(removeButtons()).toHaveLength(1);
-      expect(component['attachments']().map((a) => a.id)).toEqual(['b']);
+      expect(component['attachments']()?.map((a) => a.id)).toEqual(['b']);
     });
 
     // A06-7: SendGrid refuses a larger message, so such a file is not even uploaded.
@@ -379,8 +587,20 @@ describe('NewsletterDetailComponent', () => {
 
     it('says so when the original’s files cannot be loaded', async () => {
       await open({ id: '23', status: 'draft', resend_of_id: '7' }, { '7': new Error('offline') });
-      expect(text()).toContain('could not be loaded');
+      expect(text()).toContain('We couldn’t load the files of the original newsletter.');
       expect(text()).not.toContain(EMPTY_TEXT);
+    });
+
+    it('does not say there are no files when they could not be loaded, and lists them after Try again', async () => {
+      const files: Record<string, unknown[] | Error> = { '25': new Error('offline') };
+      await open({ id: '25', status: 'draft', resend_of_id: null }, files);
+      expect(text()).toContain('We couldn’t load the attachments.');
+      expect(text()).not.toContain(EMPTY_TEXT);
+
+      files['25'] = [file('b', 'map.pdf')];
+      buttonNamed('Try again')?.click();
+      await settle();
+      expect(text()).toContain('map.pdf');
     });
 
     it('makes one request for a newsletter that is not a resend', async () => {
@@ -504,20 +724,18 @@ describe('NewsletterDetailComponent', () => {
     const open = async (email: Record<string, unknown>) => {
       mockNewslettersSvc.getReport.mockResolvedValue(noResults);
       mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, bounce_count: 0, delivered_count: 0, ...email });
-      fixture.componentRef.setInput('id', 'other');
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
+      await openNewsletter('other');
       return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     };
     const sentRow = () => component['funnel']().find((row) => row.label === 'Sent');
 
-    it.each(['draft', 'scheduled', 'queuing', 'paused', 'failed'])(
+    it.each(['queuing', 'paused', 'failed'])(
       'is nothing for a %s newsletter that has mailed nobody, whatever the estimate',
       async (status) => {
         const text = await open({ status, total_recipients: 3, send_offset: 0 });
 
         expect(text).toContain('Nothing has been sent yet. Delivery results will appear here.');
+        expect(component['tiles']().filter((tile) => tile.value === '—')).toHaveLength(2);
         for (const claim of ['Sent 3', 'of 3 sent', 'Every address accepted', 'Audience at send', 'What was sent']) {
           expect(text).not.toContain(claim);
         }
@@ -621,7 +839,6 @@ describe('NewsletterDetailComponent', () => {
     });
   });
 
-  const pageText = (): string => (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
   const buttonNames = (): string[] =>
     [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
   /** Puts a newsletter on screen as the one with id 1. */
@@ -758,41 +975,33 @@ describe('NewsletterDetailComponent', () => {
     expect(mockFilesSvc.delete.mock.calls.map(([id]: [string]) => id)).toEqual(['f-1']);
   });
 
-  describe('when the next newsletter cannot be loaded', () => {
-    const openAfterFailure = async (next?: object): Promise<void> => {
-      await showAs({ status: 'scheduled' });
-      mockNewslettersSvc.getById.mockRejectedValue(new Error('Could not reach the server'));
-      fixture.componentRef.setInput('id', '2');
-      fixture.detectChanges();
-      await vi.waitFor(() => expect(component['error']()).not.toBeNull());
-      if (next) {
-        mockNewslettersSvc.getById.mockResolvedValue(next);
-        fixture.componentRef.setInput('id', '3');
-        fixture.detectChanges();
-        await vi.waitFor(() => expect(component['email']()).toEqual(next));
-      }
-      await fixture.whenStable();
-      fixture.detectChanges();
+  describe('when the page changes to another newsletter while a question is open', () => {
+    const answerAfterLeaving = async (status: string, action: 'resumeSending' | 'sendNow') => {
+      await showAs({ status });
+      mockDialogs.confirm.mockImplementation(async () => {
+        await openNewsletter('2');
+        return true;
+      });
+      await component[action]();
     };
+    const sentTo = (): string[] => mockNewslettersSvc.send.mock.calls.map(([id]: [string]) => id);
 
-    it('control: says that it could not be loaded', async () => {
-      await openAfterFailure();
-      expect(pageText()).toContain('We couldn’t load this newsletter.');
-    });
-
-    // KNOWN DEFECT TR-A8-4: the previous newsletter stays on screen under the address of the next one, and
-    // Send now, Cancel schedule and Resume then act on the next one (newsletter-detail.ts, load and sendNow).
-    it.fails('does not send the next newsletter when the question names the previous one', async () => {
-      await openAfterFailure();
+    it('control: the question names the newsletter on screen, and that one is sent when the page stays', async () => {
+      await showAs({ status: 'scheduled' });
       await component['sendNow']();
-      expect(mockNewslettersSvc.send.mock.calls.filter(([id]: [string]) => id === '2')).toEqual([]);
+      expect(mockDialogs.confirm.mock.calls[0][0].title).toBe('Send "Spring Update" now?');
+      expect(sentTo()).toEqual(['1']);
     });
 
-    // KNOWN DEFECT TR-A8-5: the error is never cleared, so every newsletter opened after a failed one
-    // shows the error instead of its report (newsletter-detail.ts, load).
-    it.fails('shows a newsletter that loads after one that did not', async () => {
-      await openAfterFailure({ ...mockEmail, id: '3' });
-      expect(pageText()).not.toContain('We couldn’t load this newsletter.');
+    // KNOWN DEFECT TR-A8-4: after a yes, the page acts on the newsletter of its present address, which is
+    // another one when the page has moved on meanwhile (newsletter-detail.ts, sendNow, resumeSending and
+    // cancelSchedule).
+    it.fails.each([
+      ['scheduled', 'sendNow'],
+      ['paused', 'resumeSending'],
+    ] as const)('does not send the other one (%s, %s)', async (status, action) => {
+      await answerAfterLeaving(status, action);
+      expect(sentTo()).not.toContain('2');
     });
   });
 

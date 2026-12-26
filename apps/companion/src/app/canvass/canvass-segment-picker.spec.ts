@@ -9,6 +9,7 @@ import type { CanvassSegment } from './canvass-derive';
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassStore } from './canvass-store';
 import { GeoPosition } from './geo-position';
+import { outingWords } from './outing-words';
 
 function street(key: string, centroid: LatLng | null, attempted = 0): CanvassSegment {
   return { key, street: key, doors: 2, attempted, minWalkOrder: 1, centroid };
@@ -43,6 +44,7 @@ describe('CanvassSegmentPicker', () => {
       claimsByStreet: claims,
       segmentKey: signal(null),
       segment: signal(null),
+      words: () => outingWords('canvass', 'walk'),
       stats: signal({ doors_attempted: 2, doors_total: 6 }),
       chooseSegment,
     };
@@ -58,7 +60,7 @@ describe('CanvassSegmentPicker', () => {
   });
 
   it('lists streets in walk order with the total for the whole turf', () => {
-    expect(text()).toContain('Streets in walk order');
+    expect(text()).toContain('Streets in the suggested order');
     expect(text()).toContain('0 of 2 doors attempted');
     expect(text()).toContain('2 of 6 attempted across the whole turf.');
     expect(text().indexOf('No place')).toBeLessThan(text().indexOf('Far'));

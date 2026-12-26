@@ -3,7 +3,7 @@ import { Service } from '@angular/core';
 import { TRPCService } from '../../../services/api/trpc-service';
 
 @Service()
-export class ImportsService extends TRPCService<unknown> {
+export class ImportsService extends TRPCService {
   /**
    * Mint a short-lived write-only SAS URL for the wizard's direct-to-storage CSV upload.
    * The browser PUTs the raw file to `uploadUrl` (header `x-ms-blob-type: BlockBlob`) and
@@ -22,8 +22,8 @@ export class ImportsService extends TRPCService<unknown> {
     const request = options?.silent
       ? { signal: this.ac.signal, context: { skipErrorHandler: true } }
       : { signal: this.ac.signal };
-    return this.api.imports.getAll.query(undefined, request).then((rows: any[] | undefined) =>
-      (rows ?? []).map((row: any) => ({
+    return this.api.imports.getAll.query(undefined, request).then((rows) =>
+      (rows ?? []).map((row) => ({
         ...row,
         createdAt: row?.createdAt ? new Date(row.createdAt) : new Date(0),
         processedAt: row?.processedAt ? new Date(row.processedAt) : new Date(0),

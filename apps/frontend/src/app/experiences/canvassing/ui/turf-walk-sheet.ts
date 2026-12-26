@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Qr } from '@uxcommon/components/qr/qr';
@@ -28,19 +18,8 @@ import { CanvassingService, type TurfDetail, type TurfDoor } from '../services/c
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { doorResultLabel } from './turf-vocabulary';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
-
-type DoorStatus = TurfDoor['status'];
-
-/** Plain words for the paper: no badges, no colour, nothing that needs a legend. */
-const DOOR_WORD: Record<DoorStatus, string> = {
-  conversation: 'Talked',
-  attempted: 'Knocked, no answer',
-  not_yet: 'To walk',
-};
-
-/** On a delivery turf a visit leaves a sign or flyer, so it is not an unanswered knock. */
-const DELIVERY_DOOR_WORD: Record<DoorStatus, string> = { ...DOOR_WORD, attempted: 'Visited' };
 
 /** Auto-minted print codes live 30 days — long enough for a canvass wave, never permanent (REVIEW7 E1). */
 const PRINT_JOIN_CODE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -153,7 +132,6 @@ function isDoNotContact(door: TurfDoor): boolean {
  */
 @Component({
   selector: 'pc-turf-walk-sheet',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingBlock, Qr, PcDatePipe],
   templateUrl: './turf-walk-sheet.html',
   styles: [
@@ -210,7 +188,8 @@ export class TurfWalkSheet {
   /** Flips when the Google image 403s or times out; the overlay then stands alone. */
   protected readonly basemapFailed = signal(false);
   protected readonly crossArm = CROSS_ARM;
-  protected readonly doorWord = computed(() => (this.detail()?.mode === 'delivery' ? DELIVERY_DOOR_WORD : DOOR_WORD));
+  /** Plain words for the paper: no badges, no colour, nothing that needs a legend. */
+  protected readonly doorResultLabel = doorResultLabel;
 
   constructor() {
     // Load once the router has bound the required `id` input — reading it in the
@@ -417,7 +396,7 @@ export class TurfWalkSheet {
 
     const tags: PrintTag[] = [];
     const first = toWalk[0];
-    const last = toWalk[toWalk.length - 1];
+    const last = toWalk.at(-1);
     if (first) {
       const at = project(first.point);
       tags.push({ id: 'start', x: at.x + DOT_RADIUS + 3, y: at.y - DOT_RADIUS, text: 'Start' });
@@ -445,7 +424,7 @@ export class TurfWalkSheet {
   }
 
   private async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.read.set(false);
     this.basemapFailed.set(false);
     this.basemapLoaded.set(false);
@@ -458,7 +437,6 @@ export class TurfWalkSheet {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf. Refresh the page to try again.'));
     } finally {
       this.read.set(true);
-      end();
     }
   }
 
@@ -468,6 +446,11 @@ export class TurfWalkSheet {
    * than a sheet with no code on it, so every failure here is silent.
    */
   private async loadQr(detail: TurfDetail): Promise<void> {
+    if (detail.status === 'retired') {
+      // Nobody can join a retired turf, and opening its sheet must not create a link to it.
+      this.qr.set(null);
+      return;
+    }
     try {
       // `silent` keeps the shared tRPC error handler from toasting: a workspace whose
       // plan has no companion access must still print a clean sheet, minus the code.

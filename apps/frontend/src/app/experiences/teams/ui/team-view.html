@@ -1,18 +1,20 @@
 <pc-detail-layout
   [title]="team()?.name || 'Team'"
-  [eyebrow]="'Team'"
+  eyebrow="Team"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!team()"
   [showDelete]="true"
-  [deleteText]="'Delete team'"
-  [btn1Text]="'Edit team'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete team"
+  btn1Text="Edit team"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
+  [loadFailedText]="loadFailedText()"
+  (retry)="loadAllData(id())"
   (save)="editTeam()"
   (delete)="deleteTeam()"
   (prevRecord)="recordNav.goToPrev()"
@@ -24,26 +26,26 @@
       <pc-section title="Details">
         <pc-detail-item label="Team captain" [value]="captainName()"></pc-detail-item>
         <pc-detail-item label="Team lead" [value]="leadName()"></pc-detail-item>
-        <pc-detail-item label="Active tasks" [value]="'' + activeTasksCount()"></pc-detail-item>
+        <pc-detail-item label="Active tasks" [value]="'' + (activeTasksCount() ?? '—')"></pc-detail-item>
       </pc-section>
-      @if (team().description) {
+      @if (team()!.description) {
       <pc-section title="Description">
-        <p class="whitespace-pre-line text-xs text-base-content">{{ team().description }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ team()!.description }}</p>
       </pc-section>
       }
       <pc-section>
         <pc-system-metadata
           [createdAt]="getCreatedAt() | pcDate: 'compact'"
-          [createdBy]="getUserName(team().createdby_id)"
+          [createdBy]="team()!.created_by_name ?? '?'"
           [updatedAt]="getUpdatedAt() | pcDate: 'compact'"
-          [updatedBy]="getUserName(team().updatedby_id)"
+          [updatedBy]="team()!.updated_by_name ?? '?'"
         ></pc-system-metadata>
       </pc-section>
     </div>
 
     <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'teams'" [entityId]="team().id"></pc-record-activities>
+        <pc-record-activities entity="teams" [entityId]="team()!.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">
@@ -84,7 +86,7 @@
           />
           } @else {
           <ul class="divide-y divide-line">
-            @for (list of team().lists; track list.id) {
+            @for (list of team()!.lists; track list.id) {
             <li class="flex items-center justify-between py-2.5">
               <div>
                 <p class="font-medium text-base-content">{{ list.name }}</p>
@@ -107,7 +109,17 @@
 
       <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
         <div class="flex flex-col gap-4">
-          @if (teamTasks().length === 0) {
+          @if (!teamTasks()) { @if (tasksGate.failed()) {
+          <pc-load-failed
+            [message]="tasksFailedText()"
+            [compact]="true"
+            [reason]="tasksGate.failedReason()"
+            [busy]="tasksGate.active()"
+            (retry)="loadTasks()"
+          />
+          } @else {
+          <div class="skeleton h-24 w-full" aria-hidden="true"></div>
+          } } @else if (!teamTasks()?.length) {
           <pc-empty-state
             icon="task"
             [bordered]="false"
@@ -141,7 +153,9 @@
                       {{ (task.status || 'todo') | sentenceLabel }}
                     </pc-status-badge>
                   </td>
-                  <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
+                  <td [class.text-error]="isOverdue(task)">
+                    {{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}
+                  </td>
                 </tr>
                 }
               </tbody>

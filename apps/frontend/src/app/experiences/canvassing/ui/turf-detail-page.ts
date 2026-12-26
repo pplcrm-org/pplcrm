@@ -30,30 +30,38 @@ import { AuthService } from '../../../auth/auth-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type TurfDetail, type TurfDoor, type TurfLive } from '../services/canvassing-service';
+import { pollWhileVisible } from './poll-while-visible';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import {
+  DOOR_RESULTS,
+  DOOR_RESULT_LABEL,
   EVERYONE,
   TURF_MODE_TONE,
   TURF_STATUS_HINT,
   TURF_STATUS_LABEL,
   TURF_STATUS_TONE,
   canRefreshTurf,
+  doorResult,
+  doorResultLabel,
   poolRefreshResultMessage,
   refreshFromListExplainer,
   refreshFromPoolExplainer,
   refreshResultMessage,
   renameResultMessage,
   renameTurfPrompt,
+  retireTurfQuestion,
   turfRenameIntent,
+  type DoorResult,
 } from './turf-vocabulary';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
-import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
@@ -63,16 +71,11 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
-type DoorFilter = 'all' | DoorStatus;
-
-/** Live-block poll — same cadence as the Live tab (pings arrive every minute). */
-const LIVE_POLL_MS = 30_000;
+type DoorFilter = 'all' | DoorResult;
 
 function liveInitialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  return (
-    (words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '')
-  ).toUpperCase();
+  return ((words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '')).toUpperCase();
 }
 
 function liveAgoLabel(iso: string | null): string {
@@ -88,7 +91,7 @@ function liveAgoLabel(iso: string | null): string {
  *
  * The doors still to walk are the ones the reader is looking for, so they carry the
  * attention colour (warning) rather than a grey that reads as "nothing here"; a door
- * already knocked with no answer is information, not a job, so it drops to info.
+ * already visited without a talk is information, not a job, so it drops to info.
  */
 const DOOR_VARIANT: Record<DoorStatus, PcMapVariant> = {
   conversation: 'success',
@@ -102,16 +105,8 @@ const DOOR_TONE: Record<DoorStatus, PcStatusType> = {
   not_yet: 'warning',
 };
 
-const DOOR_LABEL: Record<DoorStatus, string> = {
-  conversation: 'Talked',
-  attempted: 'Knocked, no answer',
-  not_yet: 'To walk',
-};
-
-/** On a delivery turf a door that was not a talk is a sign or flyer left there, not an unanswered knock. */
-const DELIVERY_DOOR_LABEL: Record<DoorStatus, string> = { ...DOOR_LABEL, attempted: 'Visited' };
-
-const DOOR_FILTERS: readonly DoorFilter[] = ['all', 'conversation', 'attempted', 'not_yet'];
+/** Always offered in the door filter. The other results appear once a door has them. */
+const ALWAYS_LISTED: readonly DoorResult[] = ['conversation', 'not_yet'];
 
 /** A numbered pin fits two characters, so past 99 the number stays in the table only. */
 const MAX_PIN_LABEL = 99;
@@ -130,6 +125,7 @@ const MAX_PIN_LABEL = 99;
     DetailHeader,
     Section,
     RecordColumns,
+    LoadFailed,
     LoadingBlock,
     ProgressBar,
     CanWriteDirective,
@@ -167,15 +163,15 @@ export class TurfDetailPage {
 
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
   /** Only the turf and the live block asked for last may land: the reader can open another turf meanwhile. */
   private readonly loadGuard = createRequestGuard(this.destroyRef);
   private readonly liveGuard = createRequestGuard(this.destroyRef);
   protected readonly loading = this._loading.visible;
 
   protected readonly detail = signal<TurfDetail | null>(null);
-  /** Why there is no turf to show. Null while loading and once a turf has loaded. */
-  protected readonly loadFailure = signal<'missing' | 'failed' | null>(null);
+  /** The server answered that there is no such turf for this person. Trying again would not help. */
+  protected readonly missing = signal(false);
   /** "On this turf now" — open shifts + today's earlier canvassers. Admin/owner only. */
   protected readonly liveData = signal<TurfLive | null>(null);
   protected readonly doorFilter = signal<DoorFilter>('all');
@@ -192,11 +188,15 @@ export class TurfDetailPage {
   protected readonly modeLabel = TURF_MODE_LABELS;
   protected readonly modeTone = TURF_MODE_TONE;
   protected readonly isDelivery = computed(() => this.detail()?.mode === 'delivery');
-  protected readonly doorLabel = computed(() => (this.isDelivery() ? DELIVERY_DOOR_LABEL : DOOR_LABEL));
+  protected readonly doorResultLabel = doorResultLabel;
+  /** A retired turf takes no canvassers and no knocks, so nothing here may invite either. */
+  protected readonly isRetired = computed(() => this.detail()?.status === 'retired');
 
   constructor() {
     effect(() => {
-      if (this.join() === '1') this.qrOpen.set(true);
+      // Once the turf is there: a retired one has no join link to show.
+      const status = this.detail()?.status;
+      if (this.join() === '1' && status && status !== 'retired') untracked(() => this.openJoinFromAddress());
     });
 
     // Load once the router has bound the required `id` input — reading it in the
@@ -208,12 +208,8 @@ export class TurfDetailPage {
       untracked(() => void this.loadLive());
     });
 
-    // Keep the live block current while the page is visible — same cadence as the Live
-    // tab (pings arrive every minute). Never touches the rest of the page.
-    const liveTimer = setInterval(() => {
-      if (!document.hidden) void this.loadLive();
-    }, LIVE_POLL_MS);
-    this.destroyRef.onDestroy(() => clearInterval(liveTimer));
+    // Keeps the live block current, like the Live tab. Never touches the rest of the page.
+    pollWhileVisible(() => this.loadLive(), this.destroyRef);
   }
 
   /** The parent is worded by the workspace's kind of organization, like the entry in the side menu. */
@@ -245,35 +241,40 @@ export class TurfDetailPage {
 
   protected readonly doors = computed<TurfDoor[]>(() => {
     const all = this.walkDoors();
-    const filter = this.doorFilter();
-    return filter === 'all' ? all : all.filter((x) => x.status === filter);
+    const filter = this.activeDoorFilter();
+    return filter === 'all' ? all : all.filter((x) => doorResult(x) === filter);
   });
 
-  protected readonly doorCounts = computed<Record<DoorFilter, number>>(() => {
-    const all = this.detail()?.doors ?? [];
-    return {
-      all: all.length,
-      conversation: all.filter((d) => d.status === 'conversation').length,
-      attempted: all.filter((d) => d.status === 'attempted').length,
-      not_yet: all.filter((d) => d.status === 'not_yet').length,
-    };
+  private readonly doorCounts = computed<Map<DoorResult, number>>(() => {
+    const counts = new Map<DoorResult, number>();
+    for (const d of this.detail()?.doors ?? []) counts.set(doorResult(d), (counts.get(doorResult(d)) ?? 0) + 1);
+    return counts;
+  });
+
+  /** The results the filter offers now, in one fixed order. */
+  private readonly listedResults = computed<DoorResult[]>(() =>
+    DOOR_RESULTS.filter((r) => ALWAYS_LISTED.includes(r) || this.doorCounts().has(r)),
+  );
+
+  /** The chosen filter, or all doors when no door has that result any more. */
+  protected readonly activeDoorFilter = computed<DoorFilter>(() => {
+    const chosen = this.doorFilter();
+    return chosen === 'all' || this.listedResults().includes(chosen) ? chosen : 'all';
   });
 
   /** The door filter row as pill tabs, each badged with its door count. */
-  protected readonly doorFilterTabs = computed<PcTabOption[]>(() => {
-    const counts = this.doorCounts();
-    const labels = this.doorLabel();
-    return DOOR_FILTERS.map((key) => ({
-      id: key,
-      label: key === 'all' ? 'All doors' : labels[key],
-      badge: counts[key],
-    }));
-  });
+  protected readonly doorFilterTabs = computed<PcTabOption[]>(() => [
+    { id: 'all', label: 'All doors', badge: this.detail()?.doors.length ?? 0 },
+    ...this.listedResults().map((r) => ({
+      id: r,
+      label: DOOR_RESULT_LABEL[r],
+      badge: this.doorCounts().get(r) ?? 0,
+    })),
+  ]);
 
   /** Maps a door filter tab id back to its typed filter key. */
   protected selectDoorFilter(id: string): void {
-    const filter = DOOR_FILTERS.find((key) => key === id);
-    if (filter) this.doorFilter.set(filter);
+    this.doorFilter.set(DOOR_RESULTS.find((r) => r === id) ?? 'all');
   }
 
   /**
@@ -283,7 +284,6 @@ export class TurfDetailPage {
    */
   protected readonly markers = computed<PcMapMarker[]>(() => {
     const seq = this.walkSeq();
-    const labels = this.doorLabel();
     return (this.detail()?.doors ?? [])
       .filter((d) => d.lat != null && d.lng != null)
       .map((d) => {
@@ -292,7 +292,7 @@ export class TurfDetailPage {
         return {
           position: { lat: Number(d.lat), lng: Number(d.lng) },
           variant: DOOR_VARIANT[d.status],
-          tooltip: n == null ? `${d.address} — ${labels[d.status]}` : `${n} · ${d.address} — ${labels[d.status]}`,
+          tooltip: `${n == null ? '' : `${n} · `}${d.address} · ${doorResultLabel(d)}`,
           ...(label === undefined ? {} : { label }),
           id: d.household_id,
         };
@@ -403,22 +403,32 @@ export class TurfDetailPage {
     return response ? `${outcome} · ${response}` : outcome;
   }
 
+  /** `?join=1` opens the dialog once for each turf, not again after the reader closed it. */
+  private openJoinFromAddress(): void {
+    const id = this.id();
+    if (this.joinOpenedFor === id || this.detail()?.id !== id) return;
+    this.joinOpenedFor = id;
+    this.qrOpen.set(true);
+  }
+  private joinOpenedFor: string | null = null;
+
   protected async load(): Promise<void> {
     const isCurrent = this.loadGuard.begin();
     const id = this.id();
-    const end = this._loading.begin();
-    this.loadFailure.set(null);
+    using _ = this._loading.begin();
+    this.missing.set(false);
     try {
       const detail = await this.svc.getTurfDetail(id);
-      if (isCurrent()) this.detail.set(detail);
+      if (!isCurrent()) return;
+      this.detail.set(detail);
     } catch (err) {
       if (!isCurrent()) return;
       // A failed reload keeps this turf on screen; another turf must not stand under this address.
       if (this.detail()?.id !== id) this.detail.set(null);
-      this.loadFailure.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'failed');
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf.'));
-    } finally {
-      end();
+      this.missing.set(getServerErrorCode(err) === 'NOT_FOUND');
+      if (!this.missing()) this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says it.
+      if (this.detail()) this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh this turf. Try again.'));
     }
   }
 
@@ -477,15 +487,13 @@ export class TurfDetailPage {
     });
     if (!ok) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const res = await this.svc.refreshFromList(detail.id);
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res));
       await this.load();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -504,26 +512,20 @@ export class TurfDetailPage {
       return;
     }
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.svc.updateTurf(d.id, { name: intent.name });
       this.alerts.showSuccess(renameResultMessage(d.name, intent.name));
       await this.load();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 
   protected async retire(): Promise<void> {
     const d = this.detail();
     if (!d) return;
-    const ok = await this.confirm.confirm({
-      title: 'Retire this turf?',
-      message: `"${d.name}" will stop accepting knocks. Its totals stay in the field report.`,
-      confirmText: 'Retire turf',
-    });
+    const ok = await this.confirm.confirm(retireTurfQuestion(d.name));
     if (!ok) return;
     try {
       await this.svc.retire(d.id);

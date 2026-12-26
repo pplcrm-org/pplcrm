@@ -24,8 +24,6 @@ const mockTeamData = {
     { id: 'p2', first_name: 'Jane', last_name: 'Smith', email: '' },
   ],
   lists: [{ id: 'l1', name: 'Donors', is_dynamic: true, object: 'persons' }],
-  createdby_id: 'u1',
-  updatedby_id: 'u1',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-02T00:00:00Z',
 };
@@ -121,32 +119,48 @@ describe('TeamViewComponent', () => {
 
     // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
     expect(mockTeamsSvc.getById).toHaveBeenCalledWith('team-1', { skipErrorHandler: true });
-    expect(mockTasksSvc.getAll).toHaveBeenCalledWith({
-      filterModel: { team_id: { value: 'team-1' } },
-    });
+    expect(mockTasksSvc.getAll).toHaveBeenCalledWith(
+      { filterModel: { team_id: { value: 'team-1' } } },
+      { skipErrorHandler: true },
+    );
     expect(component['team']()).toEqual(mockTeamData);
     expect(component['teamTasks']()).toEqual(mockTasksResult.rows);
     expect(component['_loading'].loaded()).toBe(true);
   });
 
-  it('should surface an app-authored Error message when loading the team fails', async () => {
-    mockTeamsSvc.getById.mockRejectedValueOnce(new Error('boom'));
+  const pageText = (): string => String((fixture.nativeElement as HTMLElement).textContent);
 
-    fixture.componentRef.setInput('id', 'team-2');
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('boom');
-  });
-
-  it('should show the generic fallback message when loading fails with an unexpected error type', async () => {
+  it('says that the team could not be loaded, not that it was deleted, and tries again', async () => {
     mockTeamsSvc.getById.mockRejectedValueOnce(new TypeError('internal detail that must not leak'));
 
     fixture.componentRef.setInput('id', 'team-2');
     fixture.detectChanges();
     await fixture.whenStable();
+    fixture.detectChanges();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t load the team. Refresh the page to try again.');
+    expect(pageText()).toContain('We couldn’t load this team.');
+    expect(pageText()).not.toContain('It may have been deleted');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(pageText()).toContain('Outreach Team');
+  });
+
+  it('keeps the team, and says so in the tasks tab, when only its tasks cannot be loaded', async () => {
+    mockTasksSvc.getAll.mockRejectedValueOnce(new TypeError('offline'));
+    mockTeamsSvc.getById.mockResolvedValueOnce({ ...mockTeamData, id: 'team-2' });
+    fixture.componentRef.setInput('id', 'team-2');
+    component['tabs'].open('tasks');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(pageText()).toContain('Outreach Team');
+    expect(pageText()).toContain('We couldn’t load the tasks of this team.');
+    expect(pageText()).not.toContain('No tasks assigned to this team yet');
+    expect(component['teamTabs']().find((t) => t.id === 'tasks')?.badge).toBeUndefined();
   });
 
   it('should compute breadcrumbs using the team name once loaded', async () => {
@@ -230,36 +244,23 @@ describe('TeamViewComponent', () => {
     expect(component['activeTasksCount']()).toBe(1);
   });
 
-  it('should resolve the added-by/updated-by user name once users load', async () => {
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(component['getUserName']('u1')).toBe('Admin');
-    expect(component['getUserName'](null)).toBe('?');
-    expect(component['getUserName']('unknown-user')).toBe('?');
-  });
-
-  // Item 308: the names arrived in a plain variable, so the page kept "Created by ?".
-  it('shows who created and changed the team when the names arrive after the team', async () => {
-    let arrive: (users: object[]) => void = () => undefined;
-    mockUserService.getUsers.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+  // The server sends the names, not the ids. The page looked up ids that never came and showed "by ?".
+  it('shows who created and changed the team', async () => {
     mockTeamsSvc.getById.mockResolvedValue({
-      ...mockTeamData,
-      team_lead_user_id: null,
+      id: 'team-5',
+      name: 'Door team',
+      volunteers: [],
+      lists: [],
       created_at: '2026-12-01T12:00:00Z',
       updated_at: '2026-12-02T12:00:00Z',
+      created_by_name: 'Olive Owner',
+      updated_by_name: 'Sam Staff',
     });
-    fixture = TestBed.createComponent(TeamViewComponent);
-    fixture.componentRef.setInput('id', 'team-1');
+    fixture.componentRef.setInput('id', 'team-5');
     fixture.autoDetectChanges();
-    await fixture.whenStable();
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text()).toContain('Outreach Team');
-    expect(text()).toContain('Created');
-
-    arrive([{ id: 'u1', first_name: 'Olive' }]);
-    await vi.waitFor(() => expect(text()).toMatch(/Created\s+by Olive/));
-    expect(text()).not.toContain('by ?');
+    await vi.waitFor(() => expect(text()).toMatch(/by Olive Owner/));
+    expect(text()).toMatch(/by Sam Staff/);
   });
 
   it('should map created_at/updated_at strings to Date objects', async () => {
@@ -362,11 +363,11 @@ describe('TeamViewComponent', () => {
 
     it('does not keep the tasks of the previous team when those of the next one fail to load', async () => {
       await fixture.whenStable();
-      expect(component['teamTasks']().length).toBeGreaterThan(0);
+      expect(component['teamTasks']()?.length).toBeGreaterThan(0);
       mockTasksSvc.getAll.mockRejectedValueOnce(new Error('network'));
       await loadNext(Promise.resolve({ ...component['team'](), id: 'team-2' }));
       expect(component['team']()?.id).toBe('team-2');
-      expect(component['teamTasks']()).toEqual([]);
+      expect(component['teamTasks']()).toBeNull();
     });
   });
 

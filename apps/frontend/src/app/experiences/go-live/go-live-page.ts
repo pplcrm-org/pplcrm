@@ -157,7 +157,7 @@ export class GoLivePage implements OnInit {
 
   /** Also the failed page's Try again. */
   protected async init(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.busy.set(true);
     try {
       await this.goLive.load();
@@ -175,7 +175,6 @@ export class GoLivePage implements OnInit {
       this.hasLoaded.set(true);
     } finally {
       this.busy.set(false);
-      end();
     }
   }
 

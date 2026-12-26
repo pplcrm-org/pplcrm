@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { CompanionSessionService } from './companion-api';
@@ -21,12 +21,11 @@ import { CompanionGate } from './companion-gate';
  */
 @Component({
   selector: 'pc-join-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CompanionGate],
   template: `
     <pc-companion-gate kind="join" [token]="code()" (ready)="onReady()">
       <div class="flex min-h-screen items-center justify-center">
-        <span class="loading loading-spinner loading-md opacity-40" aria-label="Opening your turf"></span>
+        <span class="loading loading-spinner loading-md opacity-40" aria-label="Opening your assignment"></span>
       </div>
     </pc-companion-gate>
   `,

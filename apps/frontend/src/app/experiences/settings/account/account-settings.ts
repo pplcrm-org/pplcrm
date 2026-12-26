@@ -9,7 +9,8 @@ import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 export interface TenantAccountStatus {
@@ -20,17 +21,18 @@ export interface TenantAccountStatus {
 
 @Component({
   selector: 'pc-account-settings',
-  imports: [LoadingBlock, Icon, PcDatePipe, PcDateTimePipe],
+  imports: [LoadFailed, LoadingBlock, Icon, PcDatePipe, PcDateTimePipe],
   templateUrl: './account-settings.html',
 })
-export class AccountSettingsComponent extends TRPCService<any> implements OnInit {
+export class AccountSettingsComponent extends TRPCService implements OnInit {
   private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
   private readonly reauth = inject(ReauthService);
 
-  private readonly _loading = createLoadingGate();
-  protected readonly loading = this._loading.visible;
+  protected readonly _loading = createLoadingGate();
+  protected readonly failed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly actionPending = signal(false);
   /** The server lets only the owner pause or delete the workspace. Undoing either is open to admins. */
   protected readonly isOwner = computed(() => this.auth.getUserSignal()()?.role === 'owner');
@@ -41,20 +43,24 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async loadStatus() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
-      const data = await this.api.auth.getTenantAccountStatus.query();
+      const data = await this.api.auth.getTenantAccountStatus.query(undefined, {
+        context: { skipErrorHandler: true },
+      });
       this.status.set({
         deletion_scheduled_at: data.deletion_scheduled_at ? new Date(data.deletion_scheduled_at) : null,
         suspended_at: data.suspended_at ? new Date(data.suspended_at) : null,
         paused_at: data.paused_at ? new Date(data.paused_at) : null,
       });
     } catch (err) {
-      this.alerts.showError(
-        getUserErrorMessage(err, 'We couldn’t load your account status. Refresh the page to try again.'),
-      );
-    } finally {
-      end();
+      this._loading.fail(loadFailureReason(err));
+      // Before the first answer the section says so itself, in place of the status.
+      if (this.status()) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load your account status. Refresh the page to try again.'),
+        );
+      }
     }
   }
 

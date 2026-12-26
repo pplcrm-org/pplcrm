@@ -1,4 +1,5 @@
-import type { Kysely, ReferenceExpression, Selectable, Transaction } from 'kysely';
+import type { WorkflowTriggerType } from '../../../../../../../libs/common/src';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
@@ -87,10 +88,7 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
           .as('active_enrollments_count'),
       ])
       .$if(!!options.sortModel?.length, (qb) =>
-        (options.sortModel ?? []).reduce(
-          (acc, sort) => acc.orderBy(sort.colId as ReferenceExpression<any, any>, sort.sort),
-          qb,
-        ),
+        (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sql.ref(sort.colId), sort.sort), qb),
       )
       .orderBy('workflows.id')
       .offset(page.offset)
@@ -199,7 +197,7 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
   public findActiveWorkflowsForTrigger(
     input: {
       tenant_id: string;
-      trigger_type: string;
+      trigger_type: WorkflowTriggerType;
       trigger_event_id: string | null | undefined;
       except_workflow_id?: string;
     },

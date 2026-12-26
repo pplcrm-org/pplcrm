@@ -66,10 +66,7 @@ export class SmsService {
   }
 
   public async enqueueSms(options: SendSmsOptions, trx?: Transaction<Models> | Kysely<Models>): Promise<void> {
-    // NOTE: `as any` retained deliberately — the insert passes a `BigInt` tenant_id
-    // that the Kysely model types as `string | null`; a typed handle would reject it.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see NOTE above; BigInt tenant_id vs Kysely string-id model. pplcrm-any-exceptions
-    const dbClient = (trx || BaseRepository.dbInstance) as any;
+    const dbClient = trx || BaseRepository.dbInstance;
 
     // The pipe-level gate the email side gets from assertTenantMaySendTransactional. SMS
     // recipients are always audience-chosen numbers, and every message costs real Twilio money
@@ -79,7 +76,7 @@ export class SmsService {
     // Skip-and-log rather than throw: the business write this rides in (a turf assignment, a
     // route handoff) must still land — same drop semantics as the mail worker's send-or-drop.
     if (options.tenant_id) {
-      const tenant = await (dbClient as Kysely<Models>)
+      const tenant = await dbClient
         .selectFrom('tenants')
         .select(['suspended_at', 'demo_mode_at', 'subscription_plan'])
         .where('id', '=', options.tenant_id)
@@ -102,7 +99,7 @@ export class SmsService {
     await dbClient
       .insertInto('background_jobs')
       .values({
-        tenant_id: options.tenant_id ? BigInt(options.tenant_id) : null,
+        tenant_id: options.tenant_id || null,
         queue: 'default',
         status: 'pending',
         payload: JSON.stringify({

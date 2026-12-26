@@ -927,7 +927,7 @@ describe('WebFormsController Integration', () => {
 
     await expect(
       controller.submitFormPublic(tenant(), 'required-fields-test', payloadWithoutMobile, '127.0.0.2'),
-    ).rejects.toThrow('Mobile / Phone is required.');
+    ).rejects.toThrow('Phone number is required.');
 
     // 3. Submit the form with the required mobile field
     const payloadWithMobile = {

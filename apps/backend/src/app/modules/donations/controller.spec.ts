@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
 import { runWithTenant } from '../../lib/tenant-context';
 import { DonationsController, parseGiftDate } from './controller';
@@ -712,6 +713,78 @@ describe('DonationsController Unit & Integration', () => {
       expect(activity.map((row: { activity: string }) => row.activity)).toContain(
         'CA$200.00 of a CA$500.00 donation refunded, CA$300.00 kept',
       );
+    });
+
+    async function historyOf(entity: string, id: string): Promise<string[]> {
+      const page = await new UserActivityRepo().getForEntity(tenantId, entity, id);
+      return page.rows.map((row) => row.activity);
+    }
+
+    it('writes what happens to a gift in the history of that gift, and only there', async () => {
+      const record = (sessionId: string, cents: number, donor: string | null) =>
+        controller.recordSuccessfulDonation(
+          tenantId,
+          donor,
+          cents,
+          sessionId,
+          'ON',
+          'CA',
+          userId,
+          undefined,
+          'card',
+          campaignId,
+          `pi_${sessionId}`,
+        );
+      const first = await record('cs_first', 5000, personId);
+      const second = await record('cs_second', 700, personId);
+      await controller.recordPartialRefund(tenantId, userId, {
+        paymentIntentId: 'pi_cs_first',
+        invoiceId: null,
+        refundedCents: 1000,
+      });
+
+      expect(await historyOf('donations', String(first.id))).toEqual([
+        'CA$10.00 of a CA$50.00 donation refunded, CA$40.00 kept',
+        'Collected a donation of CA$50.00',
+      ]);
+      expect(await historyOf('donations', String(second.id))).toEqual(['Collected a donation of CA$7.00']);
+      expect(await historyOf('persons', personId)).toHaveLength(3);
+    });
+
+    it('writes the history of a gift without a donor on file', async () => {
+      const gift = await controller.recordSuccessfulDonation(
+        tenantId,
+        null,
+        900,
+        'cs_nobody',
+        'ON',
+        'CA',
+        userId,
+        undefined,
+        'card',
+        campaignId,
+      );
+      expect(await historyOf('donations', String(gift.id))).toEqual(['Collected a donation of CA$9.00']);
+    });
+
+    it('shows each event once in the activity list of the workspace', async () => {
+      await controller.recordSuccessfulDonation(
+        tenantId,
+        personId,
+        900,
+        'cs_once',
+        'ON',
+        'CA',
+        userId,
+        undefined,
+        'card',
+        campaignId,
+      );
+      const feed = await new UserActivityRepo().getAllWithUser(tenantId, {});
+      expect(feed.rows.map((row) => [row.activity, row.entity])).toEqual([
+        ['Collected a donation of CA$9.00', 'persons'],
+      ]);
+      expect(feed.count).toBe(1);
     });
 
     // money2-6

@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -11,12 +12,13 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { confirmDiscard } from '@frontend/services/unsaved-changes-guard';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
@@ -28,6 +30,8 @@ import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-l
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
+const LOAD_FAILED_TEXT = 'We couldn’t load this shift.';
+const ROSTER_FAILED_TEXT = 'We couldn’t load the volunteers of this shift.';
 
 @Component({
   selector: 'pc-shift-view',
@@ -38,6 +42,7 @@ const QUIET = { skipErrorHandler: true };
     RecordColumns,
     PcDateTimePipe,
     ShiftRoster,
+    LoadFailed,
     RecordActivities,
     DetailLayout,
     Tabs,
@@ -61,7 +66,7 @@ export class ShiftViewComponent {
   private readonly dialogs = inject(ConfirmDialogService);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly event = signal<any | null>(null);
+  protected readonly event = signal<RouterOutputs['volunteer']['getById'] | null>(null);
 
   /** The shift on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -69,7 +74,12 @@ export class ShiftViewComponent {
     return record?.id == null ? null : String(record.id);
   });
 
+  protected readonly loadFailedText = signal(LOAD_FAILED_TEXT);
   protected readonly roster = signal<RosterRow[]>([]);
+  /** True once the volunteers of the shift on screen have been read. Until then no number is claimed. */
+  protected readonly rosterRead = signal(false);
+  protected readonly rosterGate = createLoadingGate();
+  protected readonly rosterFailedText = signal(ROSTER_FAILED_TEXT);
   private readonly rosterTab = viewChild(ShiftRoster);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
@@ -89,8 +99,10 @@ export class ShiftViewComponent {
    */
   protected readonly activeRoster = computed(() => this.roster().filter((r) => r.status !== 'cancelled'));
 
+  protected readonly signedUp = computed(() => (this.rosterRead() ? this.activeRoster().length : undefined));
+
   protected readonly eventTabs = computed<PcTabOption[]>(() => [
-    { id: 'roster', label: 'Volunteer roster', badge: this.activeRoster().length },
+    { id: 'roster', label: 'Volunteer roster', badge: this.signedUp() },
     { id: 'activity', label: 'Activity' },
   ]);
 
@@ -105,8 +117,8 @@ export class ShiftViewComponent {
     if (!detail || detail.capacity === null || detail.capacity === undefined) {
       return 'Unlimited';
     }
-    const count = this.activeRoster().length;
-    return Math.max(0, detail.capacity - count);
+    const count = this.signedUp();
+    return count === undefined ? '—' : Math.max(0, detail.capacity - count);
   });
 
   protected readonly publicUrl = computed(() => {
@@ -122,27 +134,54 @@ export class ShiftViewComponent {
     });
   }
 
-  protected async loadAllData(id: string) {
+  protected async loadAllData(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     try {
-      // 1. Load the shift's details
       const detail = await this.volunteerEventsSvc.getById(id, QUIET);
       if (!isCurrent()) return;
-      if (this.recordId() !== id) this.roster.set([]); // never the previous shift's volunteers
+      if (this.recordId() !== id) {
+        this.roster.set([]); // never the previous shift's volunteers
+        this.rosterRead.set(false);
+      }
       this.event.set(detail);
-
-      // 2. Load associated shifts/roster
-      const rosterData = await this.volunteerSvc.getShiftsForEvent(id);
-      if (!isCurrent()) return;
-      this.roster.set((rosterData || []).map(toRosterRow));
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.event.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
+      if (getServerErrorCode(err) !== 'NOT_FOUND') this._loading.fail(loadFailureReason(err));
+      this.loadFailedText.set(getUserErrorMessage(err, LOAD_FAILED_TEXT));
+      if (this.event()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
+      }
+      return;
     } finally {
       end();
+    }
+    await this.loadRoster();
+  }
+
+  protected async loadRoster(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    using _ = this.rosterGate.begin();
+    try {
+      const rows = await this.volunteerSvc.getShiftsForEvent(id, QUIET);
+      if (this.recordId() !== id) return;
+      this.roster.set((rows || []).map(toRosterRow));
+      this.rosterRead.set(true);
+    } catch (err) {
+      if (this.recordId() !== id) return;
+      this.rosterGate.fail(loadFailureReason(err));
+      this.rosterFailedText.set(getUserErrorMessage(err, ROSTER_FAILED_TEXT));
+      if (this.rosterRead()) {
+        this.alertSvc.showError(
+          getUserErrorMessage(
+            err,
+            'We couldn’t refresh the volunteers of this shift. Refresh the page to see the latest.',
+          ),
+        );
+      }
     }
   }
 
@@ -174,7 +213,7 @@ export class ShiftViewComponent {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
@@ -185,8 +224,6 @@ export class ShiftViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the shift. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 }

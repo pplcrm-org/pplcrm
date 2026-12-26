@@ -71,7 +71,8 @@ A procedure throws → the client shows a toast. Every hop:
    refused input it is `validationMessage`, or "Check the information you entered and try again."
    A page turns the error into text with `getUserErrorMessage(err, 'We couldn’t save the …')`, never with
    `err.message`: for an `INTERNAL_SERVER_ERROR` or a browser error that gives the page's own words (in
-   development too, so read the real cause in the console), for a refusal the server's reason.
+   development too, so read the real cause in the console), for a refusal the server's reason. The lint
+   rule `local/no-raw-error-text` rejects a caught error's own text on screen (see `pplcrm-quality-gate`).
 6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) passes the
    message to `HeldErrors` (`libs/uxcommon/src/components/alerts/held-errors.ts`), which holds it for
    `GENERAL_ERROR_HOLD_MS` (250 ms). If the page reports the same failure with its own text in that
@@ -130,15 +131,15 @@ line has no `reqId` only when the procedure was called without an HTTP request (
 
 2. **A discarded loading-gate disposer = permanently stuck gate.** `createLoadingGate().begin()`
    (`libs/uxcommon/src/loading-gate.ts`) returns a disposer; the gate's `pendingCount` only
-   decrements when you call it. The correct pattern is try/finally, e.g. in
-   `person-view.ts` (`const end = this._loading.begin(); try { … } finally { end(); }`). If you
+   decrements when you call it. The correct pattern is `using _ = this._loading.begin();`,
+   e.g. in `person-view.ts`: the end of the block calls it. If you
    call `begin()` and **throw away the return value**, `visible` flips true after the 300ms delay and
    never resets. Real example of the discard shape:
    `apps/frontend/src/app/experiences/emails/ui/email-details/email-details.ts` —
    `this.noEmailMsgDelay.begin();`
    — there it's deliberate (a fallback message that should stay shown), but the identical code in a
    load path is a stuck-spinner bug. When a spinner never stops, grep the component for a `begin()`
-   whose disposer isn't `end()`-ed in a `finally`.
+   with neither `using` in front of it nor an `end()` in a `finally`.
 
 3. **A floating promise on a fire-and-forget tRPC call swallows the failure.** ESLint's
    `no-floating-promises` forces every promise to be handled, and the common quick fix is a bare

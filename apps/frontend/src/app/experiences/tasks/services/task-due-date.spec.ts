@@ -8,10 +8,27 @@ import {
   dueDateKey,
   dueLabel,
   formatDueDate,
+  isTaskOverdue,
   localDateKey,
 } from './task-due-date';
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('isTaskOverdue', () => {
+  const today = localDateKey();
+  const yesterday = addDaysToDateKey(today, -1);
+
+  it.each([
+    ['an open task due yesterday', yesterday, 'todo', true],
+    ['a waiting task due yesterday', yesterday, 'waiting', true],
+    ['a task due today', today, 'todo', false],
+    ['a task without a due date', null, 'todo', false],
+    ['a finished task due yesterday', yesterday, 'done', false],
+    ['an archived task due yesterday', yesterday, 'archived', false],
+  ])('%s', (_label, due_at, status, expected) => {
+    expect(isTaskOverdue({ due_at, status })).toBe(expected);
+  });
+});
 
 describe.each(['America/Vancouver', 'Asia/Tokyo'])('task due dates in %s', (timeZone) => {
   it.each([

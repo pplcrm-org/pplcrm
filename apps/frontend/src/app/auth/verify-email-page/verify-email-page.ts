@@ -35,7 +35,7 @@ export class VerifyEmailPage implements OnInit {
       return;
     }
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.status.set('idle');
 
     try {
@@ -56,8 +56,6 @@ export class VerifyEmailPage implements OnInit {
           ? 'We couldn’t verify your email because of a connection or server problem. Try again in a moment.'
           : getUserErrorMessage(err, ''),
       );
-    } finally {
-      end();
     }
   }
 }

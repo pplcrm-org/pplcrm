@@ -689,6 +689,13 @@ describe('AuthService', () => {
   });
 
   describe('avatar management', () => {
+    it('uploadAvatar refuses a file the server does not accept, without sending it', async () => {
+      const file = new File(['x'], 'photo.bmp', { type: 'image/bmp' });
+
+      await expect(service.uploadAvatar(file)).rejects.toThrow('Choose a JPEG, PNG, GIF or WebP image.');
+      expect(mockApi.auth.uploadAvatar.mutate).not.toHaveBeenCalled();
+    });
+
     it('uploadAvatar strips the data-url prefix before sending, and updates the cached user', async () => {
       (service as any).user.set(mockUser);
       mockApi.auth.uploadAvatar.mutate.mockResolvedValue({ avatar_url: 'https://cdn/avatar.png' });

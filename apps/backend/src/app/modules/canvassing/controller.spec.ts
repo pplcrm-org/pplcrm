@@ -602,7 +602,7 @@ describe('CanvassingController', () => {
 
       await expect(
         controller.claimSegment(stranger, turfId, { street_key: 'scott blvd', street: 'Scott Blvd' }),
-      ).rejects.toThrow(/not on this turf/i);
+      ).rejects.toThrow(/not assigned to these doors/i);
     });
   });
 
@@ -1350,7 +1350,7 @@ describe('CanvassingController', () => {
 
     await setStatus('archived');
     await expect(controller.getCompanionTurf(token, session)).rejects.toThrow('invalid or has been retired');
-    await expect(controller.getCompanionTurfBySession(session, turf.id)).rejects.toThrow('not on this turf');
+    await expect(controller.getCompanionTurfBySession(session, turf.id)).rejects.toThrow('not assigned to these doors');
     expect((await controller.getMyTurfs(session)).mine).toEqual([]);
     await expect(
       controller.assignTurf(auth, { turf_id: turf.id, team_id: null, volunteer_person_id: s.volunteer2PersonId }),
@@ -1949,6 +1949,55 @@ describe('CanvassingController', () => {
     // Freshly cut, everything is waiting for a canvasser.
     expect(summary.waitingCount).toBe(summary.turfCount);
     expect(summary.inFieldCount).toBe(0);
+  });
+
+  it('counts the same turfs as waiting for a canvasser in the table, the header and the Live tab', async () => {
+    const counts = async (): Promise<{ table: number; header: number; live: number }> => {
+      const [turfs, summary, live] = await Promise.all([
+        controller.getTurfs(auth),
+        controller.getFieldSummary(auth),
+        controller.getLive(auth),
+      ]);
+      return {
+        table: turfs.filter((t) => t.status === 'draft').length,
+        header: summary.waitingCount,
+        live: live.turfs.filter((t) => t.status === 'waiting').length,
+      };
+    };
+    await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 20 });
+    const turfs = await controller.getTurfs(auth);
+    const all = turfs.length;
+    const [first, second] = turfs;
+    if (!first || !second) throw new Error('expected two turfs');
+    expect(await counts()).toEqual({ table: all, header: all, live: all });
+
+    // Assigned and not started yet: it has someone, so it no longer waits for one.
+    await controller.assignTurf(auth, { turf_id: first.id, team_id: null, volunteer_person_id: s.volunteerPersonId });
+    expect(await counts()).toEqual({ table: all - 1, header: all - 1, live: all - 1 });
+    expect((await controller.getLive(auth)).turfs.find((t) => t.id === first.id)?.status).toBe('not_started');
+
+    // Knocked a moment ago, but its only volunteer was taken off: it waits again.
+    const session = await mintApprovedSession(db, s.tenantId, s.volunteerPersonId, s.userId);
+    const [door] = (await controller.getCompanionTurfBySession(session, first.id)).households;
+    if (!door) throw new Error('expected a door');
+    await controller.postCompanionResultsBySession(session, first.id, [
+      {
+        op_id: 'op-waiting-1',
+        recorded_at: null,
+        type: 'door_outcome',
+        payload: { household_id: door.id, outcome: 'no_answer' },
+      },
+    ]);
+    expect(await counts()).toEqual({ table: all - 1, header: all - 1, live: all - 1 });
+    await controller.removeVolunteerFromTurf(auth, {
+      turf_id: first.id,
+      volunteer_person_id: s.volunteerPersonId,
+    });
+    expect(await counts()).toEqual({ table: all, header: all, live: all });
+
+    // A retired turf is closed, so nobody has to be found for it.
+    await controller.retireTurf(auth, second.id);
+    expect(await counts()).toEqual({ table: all - 1, header: all - 1, live: all - 1 });
   });
 
   // field-10: an area that was cut, retired and cut again was counted twice.

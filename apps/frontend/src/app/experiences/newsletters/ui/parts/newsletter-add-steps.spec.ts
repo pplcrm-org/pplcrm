@@ -157,7 +157,10 @@ describe('NewsletterAddComponent step components', () => {
 
     expect(wizard['currentStep']()).toBe(3);
     expect(fixture.nativeElement.ownerDocument.activeElement).toBe(subject);
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(wizard['subjectCoach']);
+    // The step says it next to the field, so there is no message on top of it.
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Add a subject line.');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
   });
 
   it('marks the draft changed and writes the wizard payload when the review step switches to a scheduled send', () => {

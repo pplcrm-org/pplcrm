@@ -241,7 +241,7 @@ export class EmailStateStore {
           date_sent: s.date_sent ? new Date(s.date_sent) : undefined,
           is_favourite: !!s.is_favourite,
           attachment_count: count,
-          status: (s as any).status || 'open',
+          status: s.status === 'closed' ? 'closed' : 'open',
           from_email: s.from_email ?? undefined,
           to_email: s.to_email ?? undefined,
           subject: s.subject ?? undefined,
@@ -249,7 +249,7 @@ export class EmailStateStore {
           preview_text: s.preview_text ?? undefined,
           assigned_to: s.assigned_to ?? undefined,
           has_attachment: has, // keep in the normalized email too
-          is_read: !!(s as any).is_read,
+          is_read: !!s.is_read,
           sender_first_name: s.sender_first_name ?? undefined,
           sender_last_name: s.sender_last_name ?? undefined,
           ...answerFieldsOf(s),

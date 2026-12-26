@@ -1,3 +1,4 @@
+import { loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, OnInit, inject, signal, DestroyRef, effect, input, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -9,17 +10,20 @@ import { mailboxCampaign } from '../mailbox-campaign';
 import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
 import { mailboxReturnAddress } from '../mailbox-return-address';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { createLoadingGate } from '@uxcommon/loading-gate';
+import { MailboxDisconnectDialog } from '../mailbox-disconnect-dialog';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
 const MAX_POLL_FAILURES = 3;
 
 @Component({
   selector: 'pc-google-sync-settings',
-  imports: [LoadingBlock, Icon],
+  imports: [LoadFailed, LoadingBlock, Icon, MailboxDisconnectDialog],
   templateUrl: './google-sync-settings.html',
 })
-export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
+export class GoogleSyncSettings extends TRPCService implements OnInit {
   private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly route = inject(ActivatedRoute);
@@ -53,6 +57,8 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     needsReconnect?: boolean;
   } | null>(null);
   protected readonly isLoading = signal(true);
+  /** Reads the status. A status that could not be read is not "not connected". */
+  protected readonly statusLoad = createLoadingGate();
   protected readonly isConnecting = signal(false);
   protected readonly isSyncing = signal(false);
   protected readonly connectError = signal<string | null>(null);
@@ -83,9 +89,6 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
   }
 
   private async loadOnInit(): Promise<void> {
-    // Connections are per-campaign, so the active context must be resolved first.
-    await this.campaignContext.ensureLoaded();
-
     // Handle OAuth redirect result (google_connected or google_error query params)
     const params = this.route.snapshot.queryParamMap;
     // The error is read first: the address can still hold an earlier success.
@@ -147,27 +150,12 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     }
   }
 
-  protected async disconnect() {
-    const confirmed = await this.dialogs.confirm({
-      title: 'Disconnect Google Suite',
-      message: 'Are you sure you want to disconnect your Google Suite account?',
-      variant: 'warning',
-      confirmText: 'Disconnect',
-    });
-    if (!confirmed) return;
-
-    const removeLocal = await this.dialogs.confirm({
-      title: 'Delete synced emails',
-      message: 'Would you also like to delete all locally stored emails that were synced from this account?',
-      variant: 'danger',
-      confirmText: 'Delete emails',
-      cancelText: 'Keep Emails',
-    });
+  protected async disconnect(deleteEmails: boolean): Promise<void> {
     try {
-      await this.api.googleSync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: removeLocal });
+      await this.api.googleSync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: deleteEmails });
       this.status.set({ connected: false, googleEmail: null, syncedAt: null });
       this.lastSyncResult.set(null);
-      this.alertSvc.showSuccess('Google Suite account disconnected.');
+      this.alertSvc.showSuccess('Google account disconnected.');
     } catch {
       this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');
     }
@@ -177,11 +165,19 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     return this.dates.formatDateTime(date, 'compact') || 'Never';
   }
 
-  private async loadStatus() {
-    const campaignId = this.target()?.id ?? null;
+  /** Also the Try again of a status that could not be read. */
+  protected async loadStatus(): Promise<void> {
+    // With nothing on screen the page itself says that the status could not be read.
+    const context = { skipErrorHandler: this.status() === null };
+    const end = this.statusLoad.begin();
+    let campaignId = this.target()?.id ?? null;
     this.shownId = campaignId;
     try {
-      const s = await this.api.googleSync.getConnectionStatus.query({ campaignId: this.campaignId() });
+      // Connections are per-campaign, so the active context must be resolved first.
+      await this.campaignContext.ensureLoaded({ silent: true });
+      campaignId = this.target()?.id ?? null;
+      this.shownId = campaignId;
+      const s = await this.api.googleSync.getConnectionStatus.query({ campaignId: this.campaignId() }, { context });
       if (this.destroyRef.destroyed) return; // a timer started now would never be stopped
       if (campaignId !== this.shownId) return; // the page shows another campaign by now
       this.status.set(s);
@@ -194,8 +190,11 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       }
     } catch (err) {
       console.error('Failed to load connection status:', err);
+      if (campaignId !== this.shownId) return;
+      this.statusLoad.fail(loadFailureReason(err));
       this.isSyncing.set(false);
     } finally {
+      end();
       if (campaignId === this.shownId) this.isLoading.set(false);
     }
   }
@@ -228,7 +227,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
             'The Google mailbox sync had errors, so some email may be missing. Try again in a few minutes.',
           );
         } else {
-          this.alertSvc.showSuccess('Google Suite mailbox sync completed.');
+          this.alertSvc.showSuccess('Google mailbox sync completed.');
         }
       }
     } catch (err) {

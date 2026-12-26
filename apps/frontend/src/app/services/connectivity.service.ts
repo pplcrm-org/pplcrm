@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Service, inject, signal } from '@angular/core';
 
 /**
  * Whether the browser currently has a network connection.
@@ -13,7 +13,7 @@ import { DestroyRef, Injectable, inject, signal } from '@angular/core';
  * a false negative is impossible, so anything this service calls offline really is offline, and
  * everything else falls back to the existing "can't reach the server" handling.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ConnectivityService {
   private readonly _online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
 

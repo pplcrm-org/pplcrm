@@ -11,7 +11,7 @@ import { AppError } from '../../../errors/app-errors';
 const ctrl = new VolunteerEventsController();
 
 /** Shown when the event may exist but this request could not load it (too many requests, or our fault). */
-const EVENT_LOAD_FAILED_MESSAGE = 'We couldn’t load this event. Try again in a few minutes.';
+const SHIFT_LOAD_FAILED_MESSAGE = 'We couldn’t load this shift. Try again in a few minutes.';
 
 /** Read-only config fetches: high enough that a human refreshing never notices. */
 const PUBLIC_READ_MAX = 60;
@@ -60,7 +60,9 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
       return reply.status(200).send(result);
     } catch (err) {
       fastify.log.error(err, 'Failed to load public volunteer events');
-      return reply.status(getStatusFromError(err)).send({ error: 'Failed to load volunteer events.' });
+      return reply
+        .status(getStatusFromError(err))
+        .send({ error: 'We couldn’t load the volunteer shifts. Try again in a few minutes.' });
     }
   });
 
@@ -71,7 +73,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
       checkRateLimit(`public-volunteer-event:${req.ip}`, PUBLIC_READ_MAX, PUBLIC_READ_WINDOW_MS);
       const tenant = await resolveTenantFromRequest(req);
       if (!tenant) {
-        return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
+        return reply.status(404).send({ error: 'We couldn’t find that shift. It may have been deleted.' });
       }
       const result = await ctrl.getPublicEventConfig(tenant.id, String(slug));
       return reply.status(200).send(result);
@@ -79,7 +81,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
       const status = getStatusFromError(err);
       if (status >= 500) fastify.log.error(err, 'Failed to load public volunteer event');
       return reply.status(status).send({
-        error: status === 404 ? 'We couldn’t find that event. It may have been deleted.' : EVENT_LOAD_FAILED_MESSAGE,
+        error: status === 404 ? 'We couldn’t find that shift. It may have been deleted.' : SHIFT_LOAD_FAILED_MESSAGE,
       });
     }
   });
@@ -101,7 +103,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
 
         const tenant = keyTenantId ? await resolveTenantById(keyTenantId) : await resolveTenantFromRequest(req);
         if (!tenant) {
-          return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
+          return reply.status(404).send({ error: 'We couldn’t find that shift. It may have been deleted.' });
         }
         await ctrl.signupVolunteerPublic(tenant.id, String(slug), req.body || {}, clientIp, {
           skipIpRateLimit: keyTenantId != null,

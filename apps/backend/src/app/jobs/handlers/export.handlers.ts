@@ -1,7 +1,7 @@
+import { exportReadyEmail } from '../../lib/mail/messages/staff';
 import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { Readable } from 'stream';
-import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import type { AnyQB } from '../../lib/base.repo';
@@ -20,7 +20,7 @@ import {
 import { StorageService } from '../../lib/storage.service';
 import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { UserActivityRepo } from '../../lib/user-activity.repo';
+import { UserActivityRepo, isNotGiftCopy } from '../../lib/user-activity.repo';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import {
@@ -54,7 +54,16 @@ import {
 import { WebFormsRepo } from '../../modules/web-forms/repositories/web-forms.repo';
 import { DonationsRepo } from '../../modules/donations/repositories/donations.repo';
 import { WorkflowsRepo } from '../../modules/workflows/repositories/workflows.repo';
-import { html } from '../../lib/html-escape';
+
+/** What each exported table is called on its own page. */
+const EXPORT_NAMES: Readonly<Record<string, string>> = {
+  persons: 'people',
+  authusers: 'users',
+  volunteer_events: 'shifts',
+  web_forms: 'forms',
+  workflows: 'automations',
+  user_activity: 'the activity log',
+};
 
 const storageService = new StorageService();
 const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
@@ -170,7 +179,7 @@ async function* matchingIdBatches(
       const ids: string[] = batch.rows.map((row) => String(row['id'] ?? '')).filter((id) => id.length > 0);
       if (ids.length > 0) yield ids;
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return;
-      const lastId: string = ids[ids.length - 1] ?? '';
+      const lastId: string = ids.at(-1) ?? '';
       // Termination guarantee, same as scanMatchingPersonIds in the lists controller: the scan
       // orders by id and asks for ids strictly greater than the cursor, so it always advances.
       if (lastId === '' || lastId === afterId) return;
@@ -352,8 +361,7 @@ async function buildExportQuery(
 
   // The export query is assembled dynamically across heterogeneous tables and joins,
   // which Kysely cannot express statically — the builder is intentionally untyped here.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let query: any;
+  let query: AnyQB;
 
   if (table === 'user_activity') {
     query = db
@@ -370,7 +378,8 @@ async function buildExportQuery(
         'user_activity.quantity',
         'user_activity.metadata',
       ])
-      .where('user_activity.tenant_id', '=', tenantId);
+      .where('user_activity.tenant_id', '=', tenantId)
+      .where(isNotGiftCopy);
 
     if (opts.userId) {
       query = query.where('user_activity.user_id', '=', opts.userId);
@@ -653,25 +662,17 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
               mailService,
               {
                 to: user.email,
-                subject: `Your export is ready: ${payload.file_name || 'export.csv'}`,
+                ...exportReadyEmail({
+                  firstName: user.first_name,
+                  what: EXPORT_NAMES[table] ?? table,
+                  rows: Number(count),
+                  fileName: payload.file_name || 'export.csv',
+                }),
                 // Postmark round-trips this to the bounce webhook. Without it a bounce or
                 // complaint on this message cannot be attributed to a workspace, and the
                 // anti-abuse gate has no tenant to check, so it was never gated at all.
                 tenant_id: tenantId,
                 notificationSettingsLink: true,
-                text: `Hi ${user.first_name || 'there'},\n\nYour export of ${count} records from the ${displayLabel} table is ready.\n\nFile name: ${payload.file_name || 'export.csv'}\nDownload it from the Exports page: ${env.appUrl}/exports`,
-                html: html`<h2>Your export is ready</h2>
-                  <p>Hi ${user.first_name || 'there'},</p>
-                  <p>
-                    Your export of <strong>${count}</strong> records from the <strong>${displayLabel}</strong> table is
-                    ready.
-                  </p>
-                  <div class="panel">
-                    <p><strong>File name:</strong> ${payload.file_name || 'export.csv'}</p>
-                  </div>
-                  <div class="btn-container">
-                    <a href="${env.appUrl}/exports" class="btn">Go to exports</a>
-                  </div>`,
               },
               'export ready notice',
             );

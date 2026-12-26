@@ -159,7 +159,7 @@
       (clear)="grid.clearTagsFilter()"
     >
       <pc-multiselect-filter
-        [label]="'Tags'"
+        label="Tags"
         [options]="grid.filteredAvailableTags()"
         [selected]="grid.selectedTags()"
         [searchQuery]="grid.tagSearchQuery()"
@@ -195,7 +195,7 @@
       (clear)="grid.clearIssuesFilter()"
     >
       <pc-multiselect-filter
-        [label]="'Issues'"
+        label="Issues"
         [options]="grid.filteredAvailableIssues()"
         [selected]="grid.selectedIssues()"
         [searchQuery]="grid.issueSearchQuery()"
@@ -228,10 +228,10 @@
       (clear)="grid.clearListFilter()"
     >
       <pc-singleselect-filter
-        [label]="'List'"
+        label="List"
         [options]="grid.listOptions()"
         [selected]="grid.selectedListId()"
-        [radioName]="'selectedListPill'"
+        radioName="selectedListPill"
         [maxHeight]="14"
         (select)="grid.selectListFilter($event)"
       />

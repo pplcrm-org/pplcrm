@@ -514,4 +514,54 @@ describe('RecordDonationDialog', () => {
       expect(component['street']()).toBe('12 Maple Ave');
     });
   });
+
+  describe('closing', () => {
+    const page = () => fixture.nativeElement as HTMLElement;
+    beforeEach(() => {
+      vi.spyOn(TestBed.inject(CampaignContextService), 'ensureLoaded').mockResolvedValue(undefined);
+      const dialog = page().querySelector('dialog')!;
+      dialog.showModal = () => (dialog.open = true);
+      dialog.close = vi.fn(() => (dialog.open = false));
+    });
+    const press = async (name: string) => {
+      fixture.detectChanges();
+      Array.from(page().querySelectorAll('button'))
+        .find((b) => (b.getAttribute('aria-label') ?? b.textContent)?.trim() === name)
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    const closed = () => vi.mocked(page().querySelector('dialog')!.close).mock.calls.length;
+
+    it.each(['Cancel', 'Close'])('asks first when something was filled in (%s)', async (name) => {
+      mockDialogs.confirm.mockResolvedValue(false);
+      component.open(donor);
+      component['amount'].set(50);
+      await press(name);
+      expect(mockDialogs.confirm).toHaveBeenCalledOnce();
+      expect(closed()).toBe(0);
+
+      mockDialogs.confirm.mockResolvedValue(true);
+      await press(name);
+      expect(closed()).toBe(1);
+    });
+
+    it('does not ask when the dialog holds only what it filled in by itself', async () => {
+      mockDonationsSvc.getResidencyContext = vi.fn().mockResolvedValue({ country: 'CA' });
+      component.open(donor);
+      await vi.waitFor(() => expect(component['country']()).toBe('CA'));
+      await press('Cancel');
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(closed()).toBe(1);
+    });
+
+    it('does not ask after “Record and add another” when the next gift was not started', async () => {
+      component.open(donor);
+      component['amount'].set(50);
+      fillAddress();
+      await component['submit'](true);
+      await press('Cancel');
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(closed()).toBe(1);
+    });
+  });
 });

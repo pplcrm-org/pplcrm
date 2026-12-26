@@ -100,15 +100,13 @@ export class DomainSettingsComponent implements OnInit {
 
   /** The gate keeps the empty state hidden until the settings arrive; a failure is not "none yet". */
   protected async loadDomains(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.loadFailed.set(false);
     try {
       await this.settingsSvc.load(false, { skipErrorHandler: true });
     } catch (err) {
       console.error('Failed to load sending domains', err);
       this.loadFailed.set(true);
-    } finally {
-      end();
     }
   }
 

@@ -1,3 +1,4 @@
+import { workspaceReadyEmail } from '../../../lib/mail/messages/account';
 import formBody from '@fastify/formbody';
 import type { FastifyPluginCallback } from 'fastify';
 
@@ -5,8 +6,8 @@ import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.
 import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkSharedRateLimit } from '../../../lib/durable-rate-limiter';
 import { bindRequestTenant, runAcrossTenants } from '../../../lib/tenant-context';
-import { env } from '../../../../env';
-import { escapeHtml, html } from '../../../lib/html-escape';
+import { html } from '../../../lib/html-escape';
+import { publicButtonForm, renderPublicMessage } from '../../../lib/public-page-shell';
 import { findTenantByApprovalToken, recordApprovalDecision } from '../tenant-approval';
 import { logger } from '../../../logger';
 
@@ -28,45 +29,8 @@ const MIN15 = 15 * 60 * 1000;
 
 const mailService = new TransactionalEmailService();
 
-const PAGE_HEAD = `<meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-           background: #f8fafc; color: #1e293b; margin: 0; padding: 40px 20px; }
-    .card { max-width: 480px; margin: 40px auto; background: #fff; border: 1px solid #e2e8f0;
-            border-radius: 12px; padding: 32px; text-align: center; }
-    h1 { font-size: 20px; margin: 0 0 12px; }
-    p { color: #475569; line-height: 1.6; margin: 0 0 20px; }
-    dl { text-align: left; margin: 0 0 24px; padding: 16px; background: #f8fafc;
-         border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; }
-    dt { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-    dd { margin: 2px 0 12px; color: #1e293b; font-weight: 600; word-break: break-word; }
-    dd:last-of-type { margin-bottom: 0; }
-    .actions { display: flex; gap: 12px; justify-content: center; }
-    button { font-size: 15px; font-weight: 600; border: 0; border-radius: 8px;
-             padding: 12px 24px; cursor: pointer; }
-    .approve { color: #fff; background: #059669; }
-    .decline { color: #475569; background: #e2e8f0; }
-  </style>`;
-
-function page(title: string, body: string): string {
-  return `<!DOCTYPE html>
-<html>
-<head>
-  ${PAGE_HEAD}
-  <title>${escapeHtml(title)}</title>
-</head>
-<body>
-  <div class="card">
-    <h1>${escapeHtml(title)}</h1>
-    ${body}
-  </div>
-</body>
-</html>`;
-}
-
-function resultPage(title: string, message: string): string {
-  return page(title, `<p>${escapeHtml(message)}</p>`);
+function resultPage(heading: string, message: string): string {
+  return renderPublicMessage({ heading, paragraphs: [message] });
 }
 
 /** The two-button decision page. Both buttons POST back to the same token URL. */
@@ -74,19 +38,26 @@ function decisionPage(
   actionPath: string,
   tenant: { tenantName: string; ownerEmail: string | null; ownerFirstName: string | null },
 ): string {
-  return page(
-    'Beta signup',
-    `<p>This workspace is waiting to be let into the beta. Nobody can sign into it until you decide.</p>
-    <dl>
-      <dt>Organization</dt><dd>${escapeHtml(tenant.tenantName)}</dd>
-      <dt>Owner</dt><dd>${escapeHtml(tenant.ownerFirstName ?? '—')}</dd>
-      <dt>Email</dt><dd>${escapeHtml(tenant.ownerEmail ?? '—')}</dd>
-    </dl>
-    <form method="POST" action="${escapeHtml(actionPath)}" class="actions">
-      <button type="submit" name="decision" value="approve" class="approve">Approve</button>
-      <button type="submit" name="decision" value="decline" class="decline">Decline</button>
-    </form>`,
-  );
+  return renderPublicMessage({
+    heading: 'Beta signup',
+    paragraphs: ['This workspace is waiting to be let into the beta. Nobody can sign into it until you decide.'],
+    extra: html`<dl>
+        <dt>Organization</dt>
+        <dd>${tenant.tenantName}</dd>
+        <dt>Owner</dt>
+        <dd>${tenant.ownerFirstName ?? 'Not given'}</dd>
+        <dt>Email</dt>
+        <dd>${tenant.ownerEmail ?? 'Not given'}</dd>
+      </dl>
+      ${publicButtonForm({
+        method: 'POST',
+        action: actionPath,
+        buttons: [
+          { label: 'Approve', name: 'decision', value: 'approve' },
+          { label: 'Decline', name: 'decision', value: 'decline', second: true },
+        ],
+      })}`,
+  });
 }
 
 /**
@@ -102,15 +73,7 @@ async function notifyOwnerApproved(tenantId: string, email: string, firstName: s
       to: email,
       tenant_id: tenantId,
       audience: 'account',
-      subject: 'Your pplCRM workspace is ready',
-      text: `Hi ${firstName ?? 'there'},\n\nGood news: your pplCRM workspace has been approved and is open. Sign in at ${env.appUrl}/signin.\n\nThanks for your patience while we let beta workspaces in gradually.`,
-      html: html`<h2>Your workspace is ready</h2>
-        <p>Hi ${firstName ?? 'there'},</p>
-        <p>Good news: your pplCRM workspace has been approved and is open for business.</p>
-        <div class="btn-container">
-          <a href="${env.appUrl}/signin" class="btn">Sign in to pplCRM</a>
-        </div>
-        <p>Thanks for your patience while we let beta workspaces in gradually.</p>`,
+      ...workspaceReadyEmail({ firstName }),
     });
   } catch (err) {
     logger.error({ err, tenantId }, '[tenant-approval] Approved, but the owner notification failed to send');
@@ -130,13 +93,12 @@ const tenantApprovalRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       .code(status)
       .type('text/html')
       .send(
-        page(
-          'Something went wrong',
-          `<p>${escapeHtml(publicMessageOf(err, PUBLIC_FAILURE_MESSAGE))}</p>
-    <form method="GET" action="${escapeHtml(request.url)}" class="actions">
-      <button type="submit" class="approve">Try again</button>
-    </form>`,
-        ),
+        renderPublicMessage({
+          heading: 'Something went wrong',
+          outcome: 'failed',
+          paragraphs: [publicMessageOf(err, PUBLIC_FAILURE_MESSAGE)],
+          extra: publicButtonForm({ method: 'GET', action: request.url, buttons: [{ label: 'Try again' }] }),
+        }),
       );
   });
 

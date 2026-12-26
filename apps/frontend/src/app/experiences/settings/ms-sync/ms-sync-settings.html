@@ -5,6 +5,15 @@
   </p>
   } @if (isLoading()) {
   <pc-loading-block shape="rows" label="Loading connection status" [count]="2" />
+  } @else if (!status() && statusLoad.failed()) {
+  <!-- Not "not connected": offering Connect here would replace a connection that may well work. -->
+  <pc-load-failed
+    message="We couldn’t check the Microsoft connection."
+    [compact]="true"
+    [reason]="statusLoad.failedReason()"
+    [busy]="statusLoad.active()"
+    (retry)="loadStatus()"
+  />
   } @else if (status()?.connected && status()?.needsReconnect) {
   <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
   <div class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 flex items-start gap-4">
@@ -30,7 +39,7 @@
       } Reconnect
     </button>
 
-    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnect()">
+    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnectDialog.open()">
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
     </button>
@@ -87,7 +96,7 @@
       type="button"
       class="btn btn-ghost text-error hover:bg-error/10"
       [disabled]="isSyncing()"
-      (click)="disconnect()"
+      (click)="disconnectDialog.open()"
     >
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
@@ -101,15 +110,15 @@
   <div class="rounded-xl border border-line bg-base-50 px-5 py-4 flex items-start gap-3">
     <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
     <p class="text-xs text-base-content/70">
-      Microsoft email sync isn't set up on this server, so Office 365 mailboxes can't be connected. Ask whoever runs
-      your pplCRM deployment to add the Microsoft OAuth credentials.
+      Microsoft email sync isn't set up on this server, so Microsoft mailboxes can't be connected. Ask whoever runs your
+      pplCRM deployment to add the Microsoft OAuth credentials.
     </p>
   </div>
   } @else {
   <!-- Disconnected state -->
   <div class="rounded-xl border border-line bg-base-50 px-5 py-4">
     <p class="text-xs text-base-content/70">
-      Connect your Office 365 account to automatically sync incoming emails into your pplcrm inbox.
+      Connect your Microsoft account to automatically sync incoming emails into your pplcrm inbox.
     </p>
     <p class="text-xs text-base-content/60 mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
@@ -134,7 +143,7 @@
       <path fill="#05a6f0" d="M1 12h10v10H1z" />
       <path fill="#ffba08" d="M12 12h10v10H12z" />
     </svg>
-    } Connect Office 365
+    } Connect Microsoft account
   </button>
 
   @if (connectError()) {
@@ -143,4 +152,11 @@
     {{ connectError() }}
   </p>
   } }
+
+  <pc-mailbox-disconnect-dialog
+    #disconnectDialog
+    provider="Microsoft"
+    [address]="status()?.msEmail"
+    (confirmed)="disconnect($event.deleteEmails)"
+  />
 </div>

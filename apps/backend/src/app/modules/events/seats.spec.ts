@@ -312,6 +312,40 @@ describe('Seats at an event', () => {
     expect(logged.map((l) => l.metadata)).toContainEqual(expect.objectContaining({ over_capacity: true }));
   });
 
+  it('logs who was registered, checked in and removed, and for which event', async () => {
+    const event = await addEvent(null);
+    const person_id = await addPerson();
+    await db
+      .updateTable('persons')
+      .set({ first_name: 'Wanda', last_name: 'Vole' })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', person_id)
+      .execute();
+    const id = String((await add(event.id, person_id)).id);
+    await controller.checkIn(id, auth);
+    expect(await controller.deleteRegistration(id, auth)).toBe(true);
+
+    const logged = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'metadata'])
+      .where('tenant_id', '=', tenant_id)
+      .where('entity', '=', 'event_registrations')
+      .where('entity_id', '=', id)
+      .orderBy('id')
+      .execute();
+
+    expect(logged.map((entry) => entry.activity)).toEqual(['assign', 'update', 'delete']);
+    const { name: event_name } = await db
+      .selectFrom('events')
+      .select('name')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', event.id)
+      .executeTakeFirstOrThrow();
+    for (const { metadata } of logged) {
+      expect(metadata).toMatchObject({ person_id, event_id: String(event.id), entity_label: 'Wanda Vole', event_name });
+    }
+  });
+
   it('refuses a change to a ticket that is sold out or belongs to another event', async () => {
     const event = await addEvent(null);
     const other = await addEvent(null);

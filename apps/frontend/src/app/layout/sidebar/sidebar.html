@@ -1,13 +1,14 @@
 <ng-template #navLink let-nav>
-  <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off. -->
+  <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off.
+       The title is shown by TitleTooltips, outside the scrolling sidebar, which would cut it off. It is not
+       shown when it only repeats the text of the entry, so the icon rail leaves the text out. -->
   <a
     *pcAnimateIf="getVisibilitySignal(nav); enter: 'animate-none'; exit: 'animate-exit-left'"
     class="group/nav mx-2 flex h-[31px] flex-auto items-center rounded-lg px-2.5 max-sm:mx-0 max-sm:h-11"
     [class]="nav.dimmed ? 'opacity-40 cursor-default' : isNavActive(nav) ? '!cursor-pointer' : 'hover:bg-base-content/6 !cursor-pointer'"
     [class.animate-up]="nav.justPinned"
-    [class.tooltip]="isEffectivelyNarrow() || nav.dimmed"
-    [class.tooltip-right]="isEffectivelyNarrow() || nav.dimmed"
-    [attr.data-tip]="tooltipFor(nav)"
+    [attr.title]="tooltipFor(nav)"
+    [attr.aria-label]="isEffectivelyNarrow() ? label(nav) : null"
     [attr.aria-disabled]="nav.dimmed ? true : null"
     [attr.role]="nav.dimmed ? 'link' : null"
     [attr.tabindex]="nav.dimmed ? 0 : null"
@@ -21,10 +22,8 @@
     [attr.aria-current]="isNavActive(nav) ? 'page' : null"
   >
     <pc-icon class="shrink-0" [size]="5" [name]="nav.icon!"></pc-icon>
-    <span
-      class="flex min-w-0 flex-1 items-center whitespace-nowrap pl-2.5 max-sm:pl-3 max-sm:text-base"
-      [class.invisible]="isEffectivelyNarrow()"
-    >
+    @if (!isEffectivelyNarrow()) {
+    <span class="flex min-w-0 flex-1 items-center whitespace-nowrap pl-2.5 max-sm:pl-3 max-sm:text-base">
       {{ label(nav) }} @if (nav.indicator) {
       <span class="indicator-item status status-primary"></span>
       } @if (nav.badgeCount) {
@@ -39,7 +38,7 @@
       >
       }
     </span>
-    @if (nav.shortcut && !isEffectivelyNarrow() && !isMobileOpen()) {
+    } @if (nav.shortcut && !isEffectivelyNarrow() && !isMobileOpen()) {
     <span class="ml-2 hidden items-center gap-0.5 group-hover/nav:flex" aria-hidden="true">
       <kbd class="kbd kbd-xs">g</kbd>
       <kbd class="kbd kbd-xs">{{ nav.shortcut }}</kbd>
@@ -124,17 +123,25 @@
   </div>
   }
 
-  <div class="hidden flex-auto grow items-start flex-col sm:flex">
-    <span class="min-h-full grow"></span>
-    <pc-swap
-      class="hover:text-base-content text-base-content/60 mx-4.5 mb-4 hidden lg:inline-flex"
-      swapOffIcon="arrow-right-end-on-rectangle"
-      swapOnIcon="arrow-left-start-on-rectangle"
-      [checked]="isDrawerFull()"
-      animation="flip"
+  <!-- Stays at the bottom of the window while the entries above it scroll. Below lg the sidebar is
+       always the icon rail, so there is nothing to switch. -->
+  <div class="bg-frame border-line sticky bottom-0 z-10 mt-auto hidden flex-none border-t py-2 lg:block">
+    <button
+      type="button"
+      data-testid="sidebar-width-toggle"
+      class="text-base-content/68 hover:bg-base-content/6 hover:text-base-content mx-2 flex h-[31px] w-[calc(100%-1rem)] items-center rounded-lg px-2.5"
+      [attr.title]="isEffectivelyNarrow() ? widthToggleLabel() : null"
+      [attr.aria-label]="widthToggleLabel()"
       (click)="toggleDrawer()"
-      aria-label="Toggle drawer"
-      i18n-aria-label="@@sidebar.toggleDrawer.ariaLabel"
-    ></pc-swap>
+    >
+      <pc-icon
+        class="shrink-0"
+        [size]="5"
+        [name]="isEffectivelyNarrow() ? 'chevron-double-right' : 'chevron-double-left'"
+      ></pc-icon>
+      @if (!isEffectivelyNarrow()) {
+      <span class="whitespace-nowrap pl-2.5">{{ widthToggleLabel() }}</span>
+      }
+    </button>
   </div>
 </nav>

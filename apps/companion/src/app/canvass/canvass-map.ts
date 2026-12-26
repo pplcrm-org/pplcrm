@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 
 import type { CompanionHousehold, LatLng } from '@common/companion';
 import { simplifyPath } from '@common/companion';
@@ -30,6 +30,9 @@ interface PinStyle {
 const PINS = {
   next: { label: 'Next door', variant: 'primary', dotClass: 'bg-primary' },
   to_walk: { label: 'To walk', variant: 'warning', dotClass: 'bg-warning' },
+  to_deliver: { label: 'To deliver', variant: 'warning', dotClass: 'bg-warning' },
+  delivered: { label: 'Delivered', variant: 'success', dotClass: 'bg-success', sign: '✓' },
+  undeliverable: { label: 'Couldn’t deliver', variant: 'info', dotClass: 'bg-info', sign: '!' },
   nobody_home: { label: 'Knocked, nobody home', variant: 'info', dotClass: 'bg-info', sign: 'N' },
   done: { label: 'Done', variant: 'success', dotClass: 'bg-success', sign: '✓' },
   dnc: { label: 'Do not contact', variant: 'error', dotClass: 'bg-error', sign: '×' },
@@ -42,6 +45,8 @@ const PINS = {
 type PinKind = keyof typeof PINS;
 
 const WALK_LEGEND: PinKind[] = ['next', 'to_walk', 'nobody_home', 'done', 'dnc'];
+/** The same pins on both delivery views; the first also numbers the doors that are left. */
+const DELIVERY_LEGEND: PinKind[] = ['next', 'to_deliver', 'delivered', 'undeliverable', 'dnc'];
 const RESULTS_LEGEND: PinKind[] = ['next', 'no_id', 'supporter', 'undecided', 'against', 'canvassed'];
 
 /** Pins fit two characters; past 99 rows the numbers drop and the line still shows the order. */
@@ -73,7 +78,6 @@ interface LegendItem {
  */
 @Component({
   selector: 'pc-canvass-map',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PcMap, CanvassSegmentPicker],
   template: `
     <div class="flex flex-col gap-4 p-4">
@@ -86,13 +90,14 @@ interface LegendItem {
              shows fewer pins than the volunteer remembers (§2). -->
         @if (store.activeSegment()) {
           <p class="text-xs text-base-content/70">
-            Showing {{ scopeName() }} · {{ scopeTotal() }} of {{ store.stats().doors_total }} doors in this turf
+            Showing {{ scopeName() }} · {{ scopeTotal() }} of {{ store.stats().doors_total }} doors in this
+            {{ store.words().area }}
           </p>
         }
       </header>
 
       <div class="flex gap-2" role="group" aria-label="Map view">
-        @for (option of modeOptions; track option.id) {
+        @for (option of modeOptions(); track option.id) {
           <button
             type="button"
             class="btn flex-1"
@@ -114,7 +119,7 @@ interface LegendItem {
             on {{ scopeName() }}.
           </p>
         } @else if (scopeTotal() > 0) {
-          <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3">
+          <div class="flex flex-col gap-2 pc-panel p-3">
             <p class="font-medium">Every door on {{ scopeName() }} is done.</p>
             @if (store.crossSide(); as other) {
               <button type="button" class="btn btn-primary" (click)="store.sideFilter.set(other)">
@@ -136,7 +141,7 @@ interface LegendItem {
                 <pc-canvass-segment-picker (closed)="pickerOpen.set(false)" />
               }
             } @else if (store.activeSegment()) {
-              <p class="text-base-content/70">No street in this turf has doors left.</p>
+              <p class="text-base-content/70">No street in this {{ store.words().area }} has doors left.</p>
             }
           </div>
         }
@@ -147,7 +152,7 @@ interface LegendItem {
           [markers]="markers()"
           [polylines]="walkPath()"
           [userLocation]="geo.coords()"
-          ariaLabel="Turf map"
+          [ariaLabel]="'Map of this ' + store.words().area"
           (markerClicked)="openMarker($event)"
         ></pc-map>
       </div>
@@ -156,7 +161,7 @@ interface LegendItem {
         <p class="text-xs text-base-content/60">{{ unmappedMessage() }}</p>
       }
 
-      <div class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-base-300 bg-base-100 p-3">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-2 pc-panel p-3">
         @for (item of legend(); track item.label) {
           <div class="flex items-center gap-2 text-xs text-base-content/80">
             <span
@@ -210,16 +215,19 @@ export class CanvassMap {
 
   protected readonly pickerOpen = signal(false);
   protected readonly nextLabel = nextSegmentLabel;
-  protected readonly modeOptions: { id: 'walk' | 'results'; label: string }[] = [
-    { id: 'walk', label: 'Walk' },
+  protected readonly modeOptions = computed<{ id: 'walk' | 'results'; label: string }[]>(() => [
+    { id: 'walk', label: this.delivery() ? 'To do' : 'Walk' },
     { id: 'results', label: 'Results' },
-  ];
+  ]);
+  private readonly delivery = computed(() => this.store.mode() === 'delivery');
 
   /** The same signs the pins carry. The numbers are examples: the next door and one after it. */
   protected readonly legend = computed<LegendItem[]>(() => {
     const walk = this.store.mapMode() === 'walk';
-    const numbers: Partial<Record<PinKind, string>> = walk && this.showNumbers() ? { next: '1', to_walk: '2' } : {};
-    return (walk ? WALK_LEGEND : RESULTS_LEGEND).map((kind) => {
+    const numbers: Partial<Record<PinKind, string>> =
+      walk && this.showNumbers() ? { next: '1', to_walk: '2', to_deliver: '2' } : {};
+    const kinds = this.delivery() ? DELIVERY_LEGEND : walk ? WALK_LEGEND : RESULTS_LEGEND;
+    return kinds.map((kind) => {
       const pin: PinStyle = PINS[kind];
       return {
         label: pin.label,
@@ -276,7 +284,7 @@ export class CanvassMap {
       markers.push({
         position,
         id: entry.key,
-        ...pinLook(walkPin(entry, nextKey), this.walkTooltip(entry, seq), numbered ? String(seq) : undefined),
+        ...pinLook(this.walkPin(entry, nextKey), this.walkTooltip(entry, seq), numbered ? String(seq) : undefined),
       });
     }
     return markers;
@@ -300,14 +308,14 @@ export class CanvassMap {
 
   /** The scope in view: "James Street", "the odd side of James Street", or "this turf". */
   protected scopeName(): string {
-    return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide());
+    return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide(), this.store.words().area);
   }
 
   protected unmappedMessage(): string {
     const count = this.unmappedCount();
     return count === 1
-      ? `1 door isn't on the map yet. Find it in the Turf list.`
-      : `${count} doors aren't on the map yet. Find them in the Turf list.`;
+      ? `1 door isn’t on the map yet. Find it in the ${this.store.words().list}.`
+      : `${count} doors aren’t on the map yet. Find them in the ${this.store.words().list}.`;
   }
 
   protected goTo(streetKey: string): void {
@@ -334,6 +342,12 @@ export class CanvassMap {
     else this.store.view.set({ kind: 'household', household_id: entry.household.id });
   }
 
+  private walkPin(entry: WalkEntry, nextKey: string | null): PinKind {
+    if (!this.delivery() || entry.key === nextKey) return walkPin(entry, nextKey);
+    if (entry.kind === 'door') return deliveryPin(entry.household);
+    return entry.attempted < entry.units.length ? 'to_deliver' : 'delivered';
+  }
+
   private walkTooltip(entry: WalkEntry, seq: number | undefined): string {
     const prefix = seq == null ? '' : `${seq} · `;
     if (entry.kind === 'building') {
@@ -352,6 +366,7 @@ export class CanvassMap {
    */
   private resultsPin(h: CompanionHousehold): PinKind {
     if (h.id === this.store.nextDoorId()) return 'next';
+    if (this.delivery()) return deliveryPin(h);
     if (h.dnc) return 'against';
     const status = doorStatus(h);
     if (status === 'dnc' || status === 'outcome:refused') return 'against';
@@ -411,4 +426,11 @@ function walkPin(entry: WalkEntry, nextKey: string | null): PinKind {
   if (status === 'dnc') return 'dnc';
   if (status === 'outcome:no_answer') return 'nobody_home';
   return isAttempted(h) ? 'done' : 'to_walk';
+}
+
+/** Pin for a door of a delivery outing: only what happened to the delivery. */
+function deliveryPin(h: CompanionHousehold): PinKind {
+  if (h.delivery_status === 'delivered') return 'delivered';
+  if (h.delivery_status === 'undeliverable') return 'undeliverable';
+  return h.dnc ? 'dnc' : 'to_deliver';
 }

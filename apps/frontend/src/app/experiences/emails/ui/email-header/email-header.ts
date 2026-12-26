@@ -1,5 +1,5 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Tags } from '@experiences/tags/ui/tags';
@@ -60,21 +60,27 @@ export class EmailHeader {
   protected headerData = computed(() => this.store.getEmailHeaderById(this.email()?.id)());
   /** "You replied on …" / "Sam forwarded on …" lines for the open email. */
   protected readonly answerMarkers = computed(() => answerMarkers(this.email(), this.auth.getUser()?.id, this.dates));
-  protected isClosed = signal(false);
-  protected isFavourite = signal(false);
+  /** Both follow the open email, and are set at once when the user changes them here. */
+  protected readonly isClosed = linkedSignal(() => this.email().status === 'closed');
+  protected readonly isFavourite = linkedSignal(() => this.email().is_favourite);
 
   protected personTags = computed(() => {
     const person = this.headerData()?.person;
-    return person?.tags?.map((t: any) => t.name) ?? [];
+    return person?.tags?.map((t) => t.name) ?? [];
   });
 
   protected personIssues = computed(() => {
     const person = this.headerData()?.person;
-    return person?.issues?.map((t: any) => t.name) ?? [];
+    return person?.issues?.map((t) => t.name) ?? [];
   });
 
-  protected editingName = signal(false);
-  protected nameDraft = signal({ first_name: '', last_name: '' });
+  // This component is reused for the next email: a name typed for one sender must not be saved onto
+  // another. Both follow the id, because the email object is also replaced when it is marked read.
+  protected readonly editingName = linkedSignal({ source: () => this.emailId(), computation: () => false });
+  protected readonly nameDraft = linkedSignal({
+    source: () => this.emailId(),
+    computation: () => ({ first_name: '', last_name: '' }),
+  });
   private savingName = false;
 
   private readonly firstNameInput = viewChild<ElementRef<HTMLInputElement>>('firstNameInput');
@@ -186,24 +192,6 @@ export class EmailHeader {
 
   public isExpanded = this.store.isBodyExpanded;
 
-  constructor() {
-    // isFavourite and isClosed are settable, so can't use computed
-    effect(() => {
-      const email = this.email();
-
-      this.isFavourite.set(email.is_favourite);
-      this.isClosed.set(email.status === 'closed');
-    });
-
-    // This component is reused for the next email: a name typed for one sender must not be saved onto
-    // another. It follows the id, because the email object is also replaced when it is marked read.
-    effect(() => {
-      this.emailId();
-      this.editingName.set(false);
-      this.nameDraft.set({ first_name: '', last_name: '' });
-    });
-  }
-
   public getFavouriteIcon() {
     return this.isFavourite() ? 'star-filled' : 'star';
   }
@@ -217,16 +205,16 @@ export class EmailHeader {
     }
   }
 
-  protected getAllRecipients(): any[] {
+  protected getAllRecipients() {
     return [...this.getToRecipients(), ...this.getCcRecipients(), ...this.getBccRecipients()];
   }
 
-  protected getBccRecipients(): any[] {
+  protected getBccRecipients() {
     const header = this.headerData();
     return header?.email?.bcc_list || [];
   }
 
-  protected getCcRecipients(): any[] {
+  protected getCcRecipients() {
     const header = this.headerData();
     return header?.email?.cc_list || [];
   }
@@ -239,22 +227,23 @@ export class EmailHeader {
   protected getHeaderInfo() {
     const header = this.headerData();
     const email = this.email();
+    const headers = headerFields(header?.email?.headers_json);
 
     return {
       subject: email.subject,
       date: this.getDateSent() || email.updated_at,
       from: email.from_email,
       to: email.to_email,
-      messageId: header?.email?.headers_json?.['message-id'] || 'N/A',
-      mailedBy: header?.email?.headers_json?.['x-mailer'] || header?.email?.headers_json?.['user-agent'] || 'N/A',
-      signedBy: header?.email?.headers_json?.['dkim-signature'] ? 'DKIM Verified' : 'Not signed',
-      security: header?.email?.headers_json?.['received-spf'] || 'N/A',
-      returnPath: header?.email?.headers_json?.['return-path'] || 'N/A',
-      replyTo: header?.email?.headers_json?.['reply-to'] || email.from_email,
+      messageId: headers['message-id'] || 'N/A',
+      mailedBy: headers['x-mailer'] || headers['user-agent'] || 'N/A',
+      signedBy: headers['dkim-signature'] ? 'DKIM Verified' : 'Not signed',
+      security: headers['received-spf'] || 'N/A',
+      returnPath: headers['return-path'] || 'N/A',
+      replyTo: headers['reply-to'] || email.from_email,
     };
   }
 
-  protected getToRecipients(): any[] {
+  protected getToRecipients() {
     const header = this.headerData();
     return header?.email?.to_list || [];
   }
@@ -368,4 +357,10 @@ export class EmailHeader {
     this.isFavourite.update((value) => !value);
     return this.store.toggleEmailFavoriteStatus(e.id, this.isFavourite());
   }
+}
+
+/** The raw headers are stored as JSON: a name with its text. */
+function headerFields(value: unknown): Record<string, string | undefined> {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry) => typeof entry[1] === 'string'));
 }

@@ -116,6 +116,7 @@ describe('an edit form while it is being saved', () => {
       getConsumers: vi.fn().mockResolvedValue(null),
       getTeamsForVolunteer: vi.fn().mockResolvedValue([]),
       getTicketTypes: vi.fn().mockResolvedValue([]),
+      getRegistrations: vi.fn().mockResolvedValue([]),
       getShiftsForEvent: vi.fn().mockResolvedValue([]),
       getVolunteerStats: vi.fn().mockResolvedValue(null),
       getHistoryForPerson: vi.fn().mockResolvedValue([]),

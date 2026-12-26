@@ -116,9 +116,7 @@ describe('DonationsSettings: disconnecting Stripe', () => {
     expect(page.querySelector('pc-donations-stripe-card')?.textContent).toContain('Not connected');
   });
 
-  // KNOWN DEFECT TR-A7-3: a failed read of the Stripe status is shown as "Not connected", with the
-  // offer to connect an account, although the workspace may have one.
-  it.fails('does not say "Not connected" when the status could not be read', async () => {
+  it('does not say "Not connected" when the status could not be read', async () => {
     const page = await render(() => Promise.reject(new Error('The server did not answer.')));
     expect(page.querySelector('pc-donations-stripe-card')?.textContent).not.toContain('Not connected');
   });

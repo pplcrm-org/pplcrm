@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionPerson, KnockResponse } from '@common/companion';
 import {
@@ -50,7 +50,6 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
  */
 @Component({
   selector: 'pc-canvass-survey',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     <div class="flex flex-1 flex-col gap-4 p-4">
@@ -129,7 +128,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
         </div>
       }
 
-      <div class="flex flex-col gap-1 rounded-lg border border-base-300 bg-base-100 p-3">
+      <div class="flex flex-col gap-1 pc-panel p-3">
         <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Follow-ups</p>
         @if (isPerson()) {
           <label class="flex min-h-11 items-center justify-between gap-3">
@@ -195,7 +194,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
       </div>
 
       @if (isPerson()) {
-        <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3">
+        <div class="flex flex-col gap-2 pc-panel p-3">
           <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Contact info</p>
           <input
             type="tel"
@@ -215,7 +214,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
             (input)="onText('email', $event)"
           />
           @if (email().trim() && !emailValid()) {
-            <p class="text-xs text-error" role="alert">That email doesn't look complete, so it won't be saved.</p>
+            <p class="text-xs text-error" role="alert">That email doesn’t look complete, so it won’t be saved.</p>
           }
           <label class="flex min-h-11 items-center justify-between gap-3" [class.opacity-60]="!canSubscribe()">
             <span>
@@ -278,7 +277,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
               <button type="button" class="btn btn-ghost btn-sm" (click)="cancelCorrection()">Cancel</button>
             </div>
           } @else {
-            <p class="text-sm">What's wrong? An organizer will look at the record and fix it.</p>
+            <p class="text-sm">What’s wrong? An organizer will look at the record and fix it.</p>
             <textarea
               class="textarea textarea-bordered min-h-20 w-full"
               placeholder="Wrong name, wrong unit, nobody by this name here…"
@@ -602,7 +601,7 @@ export class CanvassSurvey {
   /** Order-blind on issues: re-picking the same chips is the same survey. */
   private fingerprint(): string {
     const draft = this.currentDraft();
-    return JSON.stringify({ ...draft, issues: [...draft.issues].sort() });
+    return JSON.stringify({ ...draft, issues: draft.issues.toSorted() });
   }
 
   /**

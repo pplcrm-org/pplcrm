@@ -138,7 +138,7 @@ describe('automatic sending pauses are announced', () => {
     expect(bell).toMatchObject({ type: 'sending_paused', link: `/newsletters/${newsletterId}`, read: false });
     expect(bell.message).toContain('"June <update>"');
     expect(bell.message).toContain('5%');
-    expect(bell.message).toContain('Contact support');
+    expect(bell.message).toContain('hello@pplcrm.com');
     const [mail] = await mails();
     expect(mail.html).toContain('June &lt;update&gt;');
     expect(mail.html).not.toContain('<update>');
@@ -277,7 +277,7 @@ describe('automatic sending pauses are announced', () => {
         notifyNewsletterReturnedToDraft(trx, { tenantId, newsletterId, senderId: gone, refusal: null }),
       );
     await expectToldOnce([owner, admin]);
-    expect((await bells())[0].message).toContain('could not be completed');
+    expect((await bells())[0].message).toContain("couldn't finish checking");
   });
 
   it('someone who is both creator and Owner is told once', async () => {

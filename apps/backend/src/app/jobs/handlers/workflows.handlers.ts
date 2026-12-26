@@ -939,7 +939,7 @@ export async function detectTaskSlaBreaches(db: Kysely<Models>): Promise<void> {
     }
     const chunk = await chunkQuery.execute();
     if (chunk.length === 0) break;
-    const lastTask = chunk[chunk.length - 1];
+    const lastTask = chunk.at(-1);
     // Unreachable: the length check above guarantees an element; satisfies noUncheckedIndexedAccess.
     if (!lastTask) break;
     cursor = String(lastTask.id);
@@ -1139,7 +1139,7 @@ function str(value: unknown): string | null {
 async function pendingAutomationSendCount(trx: Transaction<Models>, tenantId: string): Promise<number> {
   const row = await trx
     .selectFrom('background_jobs')
-    .select((eb) => eb.fn.countAll<number>().as('total'))
+    .select((eb) => eb.fn.countAll<string>().as('total'))
     .where('tenant_id', '=', tenantId)
     .where('status', 'in', ['pending', 'processing'])
     .where(sql`payload->>'type'`, '=', 'send-automation-email')

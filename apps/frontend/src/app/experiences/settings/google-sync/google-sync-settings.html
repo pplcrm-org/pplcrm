@@ -5,6 +5,15 @@
   </p>
   } @if (isLoading()) {
   <pc-loading-block shape="rows" label="Loading connection status" [count]="2" />
+  } @else if (!status() && statusLoad.failed()) {
+  <!-- Not "not connected": offering Connect here would replace a connection that may well work. -->
+  <pc-load-failed
+    message="We couldn’t check the Google connection."
+    [compact]="true"
+    [reason]="statusLoad.failedReason()"
+    [busy]="statusLoad.active()"
+    (retry)="loadStatus()"
+  />
   } @else if (status()?.connected && status()?.needsReconnect) {
   <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
   <div class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 flex items-start gap-4">
@@ -36,7 +45,7 @@
       } Reconnect
     </button>
 
-    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnect()">
+    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnectDialog.open()">
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
     </button>
@@ -93,7 +102,7 @@
       type="button"
       class="btn btn-ghost text-error hover:bg-error/10"
       [disabled]="isSyncing()"
-      (click)="disconnect()"
+      (click)="disconnectDialog.open()"
     >
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
@@ -115,7 +124,7 @@
   <!-- Disconnected state -->
   <div class="rounded-xl border border-line bg-base-50 px-5 py-4">
     <p class="text-xs text-base-content/70">
-      Connect your Google Suite account to automatically sync incoming and outgoing emails into your pplcrm inbox.
+      Connect your Google account to automatically sync incoming and outgoing emails into your pplcrm inbox.
     </p>
     <p class="text-xs text-base-content/60 mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
@@ -151,7 +160,7 @@
         fill="#EA4335"
       />
     </svg>
-    } Connect Google Suite
+    } Connect Google account
   </button>
 
   @if (connectError()) {
@@ -160,4 +169,11 @@
     {{ connectError() }}
   </p>
   } }
+
+  <pc-mailbox-disconnect-dialog
+    #disconnectDialog
+    provider="Google"
+    [address]="status()?.googleEmail"
+    (confirmed)="disconnect($event.deleteEmails)"
+  />
 </div>

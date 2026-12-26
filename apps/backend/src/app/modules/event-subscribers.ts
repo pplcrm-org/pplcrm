@@ -1,3 +1,4 @@
+import type { WorkflowTriggerType } from '../../../../../libs/common/src';
 import type { Transaction } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
@@ -27,7 +28,7 @@ async function defaultDb(): Promise<DomainEventDb> {
 /** Start an automation's matching workflows for this person. */
 async function triggerWorkflow(
   event: Extract<DomainEvent, { personId: string }>,
-  triggerType: string,
+  triggerType: WorkflowTriggerType,
   triggerEventId: string | null,
   db?: DomainEventDb,
   /** See WorkflowsController.enrollPerson. */

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 
 import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -19,34 +19,38 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
  */
 @Component({
   selector: 'pc-canvass-turf-picker',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingBlock, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-center gap-2">
         @if (canGoBack()) {
-          <button type="button" class="btn btn-ghost btn-circle" aria-label="Back to the walk list" (click)="back()">
+          <button
+            type="button"
+            class="btn btn-ghost btn-circle"
+            [attr.aria-label]="'Back to the ' + store.words().list"
+            (click)="back()"
+          >
             <pc-icon name="chevron-left" [size]="5" />
           </button>
         }
         <div class="flex flex-col gap-0.5">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-            {{ store.payload()?.campaign_name ?? 'Canvassing' }}
-          </p>
-          <h1 class="text-xl font-bold">Choose a turf</h1>
+          @if (store.payload()?.campaign_name; as campaign) {
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">{{ campaign }}</p>
+          }
+          <h1 class="text-xl font-bold">Choose where to help</h1>
         </div>
       </header>
 
       @if (loading()) {
-        <pc-loading-block label="Loading the turfs" />
+        <pc-loading-block label="Loading your assignments" />
       } @else if (choices(); as c) {
         @if (c.mine.length > 0) {
           <section class="flex flex-col gap-2">
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Your turfs</p>
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Assigned to you</p>
             @for (t of sorted(c.mine); track t.turf_id) {
               <button
                 type="button"
-                class="flex w-full items-center gap-3 rounded-lg border border-base-300 bg-base-100 p-3 text-left"
+                class="flex w-full items-center gap-3 pc-panel p-3 text-left"
                 [class.ring-2]="t.turf_id === currentTurfId()"
                 [class.ring-primary]="t.turf_id === currentTurfId()"
                 [disabled]="busy() !== null"
@@ -70,7 +74,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
             @for (t of sorted(c.available); track t.turf_id) {
               <button
                 type="button"
-                class="flex w-full items-center gap-3 rounded-lg border border-base-300 bg-base-100 p-3 text-left"
+                class="flex w-full items-center gap-3 pc-panel p-3 text-left"
                 [disabled]="busy() !== null"
                 (click)="claim(t)"
               >
@@ -83,26 +87,26 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
                 </span>
               </button>
             } @empty {
-              <p class="rounded-lg border border-base-300 bg-base-100 p-4 text-xs text-base-content/70">
+              <p class="pc-panel p-4 text-xs text-base-content/70">
                 {{ noneAvailableReason(c) }}
               </p>
             }
           </section>
         } @else if (c.mine.length === 0) {
-          <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+          <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
             <pc-icon name="map-pin" [size]="8" />
-            <p class="text-base-content/70">Your organizer hasn't sent you a turf yet.</p>
+            <p class="text-base-content/70">Your organizer hasn’t assigned you anywhere yet.</p>
             <button type="button" class="btn btn-outline btn-primary" (click)="reload()">Check again</button>
           </div>
         }
 
         @if (position.state() === 'prompt' && showsDistance(c)) {
           <button type="button" class="btn btn-outline btn-primary w-full" (click)="position.request()">
-            Sort by what's closest
+            Sort by what’s closest
           </button>
         } @else if (position.state() === 'denied') {
           <p class="text-xs text-base-content/60">
-            Location is off, so turfs are listed by {{ fallbackOrderLabel(c) }}. Turn it on in your browser settings to
+            Location is off, so these are listed by {{ fallbackOrderLabel(c) }}. Turn it on in your browser settings to
             sort by distance.
           </p>
         }
@@ -111,8 +115,8 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
           <p class="text-xs text-error">{{ message }}</p>
         }
       } @else {
-        <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
-          <p class="text-base-content/70">We couldn’t load your turfs. Check your connection.</p>
+        <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
+          <p class="text-base-content/70">We couldn’t load your assignments. Check your connection and try again.</p>
           <button type="button" class="btn btn-outline btn-primary" (click)="reload()">Try again</button>
         </div>
       }
@@ -211,8 +215,8 @@ export class CanvassTurfPicker {
    */
   protected noneAvailableReason(c: CompanionTurfChoices): string {
     return c.mine.length === 0
-      ? "There aren't any turfs you can pick right now. Ask your organizer where to help."
-      : "There aren't any other turfs you can pick right now. Ask your organizer where to help.";
+      ? 'There’s nothing you can pick right now. Ask your organizer where to help.'
+      : 'There’s nothing else you can pick right now. Ask your organizer where to help.';
   }
 
   /**
@@ -243,7 +247,7 @@ export class CanvassTurfPicker {
     // organizer's business rather than something a volunteer at a door can act on.
     else if (t.boundary_name) parts.push(t.boundary_name);
     if (t.canvassers > 0) {
-      parts.push(t.canvassers === 1 ? '1 canvasser here' : `${t.canvassers} canvassers here`);
+      parts.push(t.canvassers === 1 ? '1 volunteer here' : `${t.canvassers} volunteers here`);
     }
     return parts.join(' · ');
   }

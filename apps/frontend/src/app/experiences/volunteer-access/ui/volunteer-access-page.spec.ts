@@ -196,3 +196,37 @@ describe('VolunteerAccessPage — turf access select', () => {
     });
   });
 });
+
+describe('VolunteerAccessPage when the volunteers cannot be loaded', () => {
+  it('says so instead of an empty table, and loads them on Try again', async () => {
+    TestBed.resetTestingModule();
+    const getAll = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([approvedRow(null)]);
+    const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [VolunteerAccessPage],
+      providers: [
+        provideRouter([]),
+        { provide: VolunteerAccessService, useValue: { getAll } },
+        { provide: JoinCodesService, useValue: { getForCampaign: vi.fn().mockResolvedValue([]) } },
+        { provide: AlertService, useValue: alerts },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(VolunteerAccessPage);
+    const page = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('We couldn’t load the volunteers.');
+    expect(page.textContent).not.toContain('No volunteers yet');
+    expect(alerts.showError).not.toHaveBeenCalled();
+
+    [...page.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Ada Byron');
+  });
+});

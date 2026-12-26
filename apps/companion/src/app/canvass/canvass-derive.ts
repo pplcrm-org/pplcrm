@@ -337,7 +337,7 @@ export function deriveWalkEntries(households: readonly CompanionHousehold[]): Wa
       entries.push({ kind: 'door', key: only.id, walkOrder: only.walk_order, household: only });
       continue;
     }
-    const sorted = [...units].sort(compareUnits);
+    const sorted = units.toSorted(compareUnits);
     entries.push({
       kind: 'building',
       key,
@@ -536,7 +536,7 @@ export function residentSummary(h: CompanionHousehold): string {
 /** "Ann", "Ann & Bo", "Ann, Bo & Cy" — the ampersand only ever separates the last pair. */
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;
 }
 
 /** Lives here rather than in canvass-ui so the pure derivations don't depend on the view layer. */

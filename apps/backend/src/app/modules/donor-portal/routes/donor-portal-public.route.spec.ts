@@ -200,7 +200,7 @@ describe('donor-portal public route (uniform not-active + request-link privacy)'
     expect(matching.statusCode).toBe(200);
     expect(nonMatching.statusCode).toBe(200);
     expect(matching.body).toBe(nonMatching.body); // byte-identical — no donor probing
-    expect(matching.json()).toEqual({ ok: true });
+    expect(matching.json()).toEqual({ ok: true, org_name: expect.any(String) });
 
     const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
     const payloads = jobs

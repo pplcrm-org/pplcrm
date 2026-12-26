@@ -47,7 +47,7 @@ export class DonationsTiersCardComponent {
 
   // Plain-language calculation summary
   protected readonly taxCreditSummary = computed(() => {
-    const sorted = [...this.taxCreditTiers()].sort((a, b) => a.limit - b.limit);
+    const sorted = this.taxCreditTiers().toSorted((a, b) => a.limit - b.limit);
     if (sorted.length === 0) {
       return ['No tax credit tiers defined.'];
     }

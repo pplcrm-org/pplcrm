@@ -1,9 +1,10 @@
+import { donationDocumentEmail } from '../../lib/mail/messages/supporter';
+import { statementsReadyEmail } from '../../lib/mail/messages/staff';
 import crypto from 'node:crypto';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../env';
 import { DonationReceiptsController } from '../../modules/donations/receipts/controller';
 import { donorAddressLines } from '../../modules/donations/receipts/services/receipt-pdf.service';
 import {
@@ -26,7 +27,6 @@ import { findUserToNotify } from '../../lib/tenant-members';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS, outsideServiceRetryDelayMs } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
-import { html, type TrustedHtml } from '../../lib/html-escape';
 
 /**
  * Donation-document jobs: acknowledge a gift the moment it commits, render + email one document,
@@ -161,25 +161,27 @@ async function buildPdf(
   });
 }
 
-/** Donor-facing subject and opening line, by document kind. */
-function donorMailCopy(receipt: ReceiptRow, orgName: string): { subject: string; intro: string } {
+/** Donor-facing subject, heading and opening line, by document kind. */
+function donorMailCopy(receipt: ReceiptRow, orgName: string): { subject: string; heading: string; intro: string } {
+  const number = receipt.receipt_number ? ` (${receipt.receipt_number})` : '';
   switch (receipt.kind) {
     case 'statement':
       return {
         subject: `Your ${coveredYear(receipt)} giving statement from ${orgName}`,
-        intro: `Attached is your giving statement for ${coveredYear(receipt)} — a summary of your gifts to ${orgName}.`,
+        heading: `Your ${coveredYear(receipt)} giving statement`,
+        intro: `Thank you for supporting ${orgName}. A summary of the gifts you made in ${coveredYear(receipt)} is attached as a PDF.`,
       };
     case 'acknowledgement':
       return {
         subject: `Your donation receipt from ${orgName}`,
-        intro:
-          `Thank you for your gift to ${orgName}. Your receipt ${receipt.receipt_number ?? ''} is attached. ` +
-          'It is not an official receipt for income tax purposes.',
+        heading: 'Thank you for your gift',
+        intro: `Your receipt${number} from ${orgName} is attached as a PDF. It is not an official receipt for income tax purposes.`,
       };
     default:
       return {
         subject: `Your official tax receipt from ${orgName}`,
-        intro: `Thank you for your gift to ${orgName}. Your official receipt ${receipt.receipt_number ?? ''} is attached.`,
+        heading: 'Thank you for your gift',
+        intro: `Your official tax receipt${number} from ${orgName} is attached as a PDF. Keep it for your tax return.`,
       };
   }
 }
@@ -312,13 +314,12 @@ async function sendReceiptEmail(
     current.issuer_snapshot && typeof current.issuer_snapshot === 'object' ? current.issuer_snapshot : {}
   ) as { org_legal_name?: string };
   const orgName = issuer.org_legal_name || 'the organization';
-  const { subject, intro } = donorMailCopy(current, orgName);
+  const copy = donorMailCopy(current, orgName);
 
   // Every donor document email carries a fresh giving-portal link (all three kinds flow through
   // here, so this one seam covers acknowledgements, tax receipts, and statements). Best-effort:
   // a link that cannot be minted must never block the receipt itself.
-  let portalText = '';
-  let portalHtml: TrustedHtml | '' = '';
+  let givingPageUrl: string | null = null;
   if (current.person_id) {
     try {
       const { DonorPortalController } = await import('../../modules/donor-portal/controller');
@@ -326,12 +327,7 @@ async function sendReceiptEmail(
       const tenantRow = await db.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst();
       if (tenantRow?.slug) {
         const minted = await new DonorPortalController().mintLink(tenantId, String(current.person_id), null);
-        const url = donorPortalUrl(String(tenantRow.slug), minted.token);
-        portalText = `\n\nManage your giving — download receipts, update your card, change or cancel a monthly gift, or update your details:\n${url}`;
-        portalHtml = html`<p>
-          Manage your giving — download receipts, update your card, change or cancel a monthly gift, or update your
-          details: <a href="${url}">your giving page</a>.
-        </p>`;
+        givingPageUrl = donorPortalUrl(String(tenantRow.slug), minted.token);
       }
     } catch (err) {
       logger.warn({ err, tenantId, receiptId }, 'Could not add a giving-portal link to the receipt email');
@@ -340,13 +336,10 @@ async function sendReceiptEmail(
 
   await mailService.sendMail({
     to: donorEmail,
-    subject,
-    text: `${intro}\n\nThe document is attached as a PDF.${portalText}`,
-    html: html`<p>${intro}</p>
-      <p>The document is attached as a PDF.</p>
-      ${portalHtml}`,
+    ...donationDocumentEmail({ ...copy, givingPageUrl }),
     tenant_id: tenantId,
     audience: 'contact',
+    fromOrganization: true,
     attachments: [attachment],
   });
 }
@@ -726,7 +719,7 @@ export async function handleRunYearEndStatements(
   // issued in, so counting on `year` would report zero for the receipts this very run produced.
   const noEmail = await db
     .selectFrom('donation_receipts')
-    .select(({ fn }) => [fn.countAll<string | number>().as('total')])
+    .select(({ fn }) => [fn.countAll<string>().as('total')])
     .where('tenant_id', '=', tenantId)
     .where('kind', 'in', ['statement', 'cumulative'])
     .where(coverageYearRef(), '=', job.year)
@@ -785,16 +778,17 @@ async function notifyRunComplete(
       const staffMail = new TransactionalEmailService({ defaultAudience: 'staff' });
       await staffMail.sendMail({
         to: user.email,
-        subject: `Your ${job.year} giving statements are ready`,
+        ...statementsReadyEmail({
+          firstName: user.first_name,
+          year: job.year,
+          official: counters.official,
+          summaries,
+          emailed: counters.emailed,
+          toPrint: counters.skippedNoEmail,
+          failed: counters.failed,
+        }),
         notificationSettingsLink: true,
         tenant_id: tenantId,
-        text: `Hi ${user.first_name || 'there'},\n\n${summary}\n\nReview and download them under Donations → Receipts: ${env.appUrl}/donations/receipts`,
-        html: html`<h2>${job.year} giving statements</h2>
-          <p>Hi ${user.first_name || 'there'},</p>
-          <p>${summary}</p>
-          <div class="btn-container">
-            <a href="${env.appUrl}/donations/receipts" class="btn">Review statements</a>
-          </div>`,
       });
     }
   } catch (err) {

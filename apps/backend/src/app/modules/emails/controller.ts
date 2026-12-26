@@ -1,3 +1,4 @@
+import { emailsAssignedEmail } from '../../lib/mail/messages/staff';
 import { env } from '../../../env';
 import { getAllEmailFolders } from '../../config/email-folders.config';
 import { AppError, BadRequestError, ForbiddenError, InternalError, NotFoundError } from '../../errors/app-errors';
@@ -34,9 +35,16 @@ import {
   assertManyMailInCampaign,
   campaignForAnswer,
 } from './inbox-campaign-scope';
-import { html } from '../../lib/html-escape';
 
 const MAX_SUGGESTED_RECIPIENTS = 20;
+
+type NamedTag = { name: string; color: string | null };
+
+/** The person an email came from, as its header shows them. */
+type EmailSender = NonNullable<Awaited<ReturnType<EmailRepo['findPersonByEmailAddress']>>> & {
+  tags: NamedTag[];
+  issues: NamedTag[];
+};
 
 export class EmailsController extends BaseController<'emails', EmailRepo> {
   private attachmentsRepo = new EmailAttachmentsRepo();
@@ -334,21 +342,21 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         });
       }
       if (assignee.email && notificationEnabled(assignee.profile_preferences, 'email_assigned')) {
+        const actor = actor_id ? await this.getRepo().findUserContactAndPreferences(tenant_id, actor_id) : null;
         await this.mailService.sendMail({
           to: assignee.email,
+          notificationSettingsLink: true,
           // The assignee is one of this workspace's own users — staff mail by definition,
           // overriding the service's contact default. Classified explicitly so it is not
           // withheld in demo mode and does not draw down the contact hourly cap.
           audience: 'staff',
-          subject: notice.mailSubject,
-          notificationSettingsLink: true,
-          text: `Hi ${assignee.first_name},\n\n${notice.mailText}\n\nView: ${env.appUrl}${notice.link}`,
-          html: html`<h2>${notice.title}</h2>
-            <p>Hi ${assignee.first_name},</p>
-            <p>${notice.mailText}</p>
-            <div class="btn-container">
-              <a href="${env.appUrl}${notice.link}" class="btn">Open in Inbox</a>
-            </div>`,
+          ...emailsAssignedEmail({
+            firstName: assignee.first_name,
+            assignedBy: actor?.first_name ?? null,
+            emailSubject: notice.emailSubject,
+            count: email_ids.length,
+            url: `${env.appUrl}${notice.link}`,
+          }),
           tenant_id,
         });
       }
@@ -366,8 +374,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       title: 'Email Assigned',
       message: `You have been assigned the email: "${subject}"`,
       link: `/inbox?email=${id}`,
-      mailSubject: `New email assigned: ${subject}`,
-      mailText: `An inbox conversation has been assigned to you: "${subject}".`,
+      emailSubject: subject,
     };
   }
 
@@ -697,12 +704,12 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       ]);
       // Attach a short-lived, email-scoped download URL so the client can link to
       // attachments without putting a session token in the URL (SECURITY-REVIEW.md 1.3).
-      const attachments = ((rawAttachments ?? []) as Array<Record<string, unknown>>).map((a) => ({
+      const attachments = (rawAttachments ?? []).map((a) => ({
         ...a,
-        download_url: signedEmailAttachmentUrl(String(id), String(a['id']), tenant_id),
+        download_url: signedEmailAttachmentUrl(String(id), String(a.id), tenant_id),
       }));
       if (emailWithHeaders) {
-        let person: Record<string, unknown> | null = null;
+        let person: EmailSender | null = null;
         if (emailWithHeaders.from_email) {
           const fromEmail = emailWithHeaders.from_email.trim().toLowerCase();
           const matchedPerson = await this.getRepo().findPersonByEmailAddress(tenant_id, fromEmail);
@@ -986,8 +993,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
 /** What an assignee is told, in the app and by email. `link` is a path of the app. */
 interface AssignmentNotice {
   link: string;
-  mailSubject: string;
-  mailText: string;
+  /** The subject of the assigned email, or null for a group. */
+  emailSubject: string | null;
   message: string;
   title: string;
 }
@@ -998,8 +1005,7 @@ function noticeOfMany(count: number): AssignmentNotice {
     title: 'Emails Assigned',
     message: `You have been assigned ${count} emails`,
     link: '/inbox',
-    mailSubject: `${count} emails assigned to you`,
-    mailText: `${count} inbox conversations have been assigned to you.`,
+    emailSubject: null,
   };
 }
 

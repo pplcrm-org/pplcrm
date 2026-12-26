@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -16,7 +16,6 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-me',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CanvassHeldResults],
   template: `
     <div class="flex flex-col gap-4 p-4">
@@ -27,56 +26,60 @@ const CLOCK_TICK_MS = 30_000;
         <h1 class="text-xl font-bold">{{ store.payload()?.canvasser_name }}</h1>
       </header>
 
-      <div class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="flex flex-col gap-3 pc-panel p-4">
         <p class="text-xs text-base-content/70">
-          Signed in through your assignment link. Your organizer can revoke it. This phone keeps a copy of the names and
-          addresses in your turf, so the app works with no signal. Ending your shift signs this phone out and deletes
-          that copy. Results that have not been sent stay on this phone, with the name or address they belong to, until
-          they are sent or you discard them.
+          This phone is signed in as you. Your organizer can end that. It keeps a copy of the names and addresses on
+          your list, so the app works with no signal. Ending your shift signs this phone out and deletes that copy.
+          Results that have not been sent stay on this phone, with the name or address they belong to, until they are
+          sent or you discard them.
         </p>
         <button type="button" class="btn btn-outline btn-error w-full" (click)="endShift()">
           End shift on this device
         </button>
       </div>
 
-      <div class="rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="pc-panel p-4">
         <p class="text-xs text-base-content/60">Doors you logged this shift</p>
         <p class="text-2xl font-bold tabular-nums">{{ store.myDoorCount() }}</p>
         <p class="mt-1 text-xs text-base-content/60">{{ shiftFootnote() }}</p>
       </div>
 
       <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-        This turf, everyone together
+        This {{ store.words().area }}, everyone together
       </p>
 
       <div class="grid grid-cols-2 gap-2">
         @for (card of statCards(); track card.label) {
-          <div class="rounded-lg border border-base-300 bg-base-100 p-3">
+          <div class="pc-panel p-3">
             <p class="text-xs text-base-content/60">{{ card.label }}</p>
             <p class="text-lg font-bold tabular-nums">{{ card.value }}</p>
           </div>
         }
       </div>
 
-      <div class="rounded-lg border border-base-300 bg-base-100 p-4">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-          Top issues heard on this turf
-        </p>
-        @if (stats().top_issues.length > 0) {
-          <ul class="mt-2 flex flex-col gap-1.5">
-            @for (item of topIssues(); track item.issue) {
-              <li class="flex items-center justify-between text-sm">
-                <span>{{ item.issue }}</span>
-                <span class="tabular-nums text-base-content/70">{{ item.count }}</span>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="mt-2 text-xs text-base-content/60">No issues recorded yet. They appear as you log conversations.</p>
-        }
-      </div>
+      @if (store.mode() !== 'delivery') {
+        <div class="pc-panel p-4">
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+            Top issues heard on this {{ store.words().area }}
+          </p>
+          @if (stats().top_issues.length > 0) {
+            <ul class="mt-2 flex flex-col gap-1.5">
+              @for (item of topIssues(); track item.issue) {
+                <li class="flex items-center justify-between text-sm">
+                  <span>{{ item.issue }}</span>
+                  <span class="tabular-nums text-base-content/70">{{ item.count }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="mt-2 text-xs text-base-content/60">
+              No issues recorded yet. They appear as you log conversations.
+            </p>
+          }
+        </div>
+      }
 
-      <div class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="flex flex-col gap-3 pc-panel p-4">
         <div class="flex items-center justify-between">
           <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Sync</p>
           <span [class]="syncChip().cls">{{ syncChip().label }}</span>
@@ -156,7 +159,7 @@ export class CanvassMe {
       return [
         { label: 'Doors on this outing', value: String(doors.length) },
         { label: 'Delivered', value: String(delivered) },
-        { label: "Couldn't deliver", value: String(failed) },
+        { label: 'Couldn’t deliver', value: String(failed) },
         { label: 'Still waiting', value: String(Math.max(0, doors.length - delivered - failed)) },
       ];
     }
@@ -171,7 +174,7 @@ export class CanvassMe {
     return [
       { label: 'Doors attempted', value: attempted },
       { label: 'Conversations', value: String(s.conversations) },
-      { label: "Supporters ID'd", value: String(s.supporters) },
+      { label: 'Supporters ID’d', value: String(s.supporters) },
       { label: 'Contact rate', value: `${s.contact_rate}%` },
     ];
   });
@@ -190,7 +193,8 @@ export class CanvassMe {
     const mine = this.store.myDoorCount();
     const turf = this.stats().doors_attempted;
     if (mine === 0) return 'Nothing logged from this phone yet.';
-    if (turf > mine) return `${turf} doors attempted on this turf in total, including other canvassers.`;
+    if (turf > mine)
+      return `${turf} doors attempted on this ${this.store.words().area} in total, including other volunteers.`;
     return 'Counted from this phone, so results logged elsewhere are not included.';
   });
 
@@ -215,7 +219,7 @@ export class CanvassMe {
       case 'offline':
         return { label: 'No signal', cls: 'badge badge-warning' };
       case 'error':
-        return { label: 'Sync issue', cls: 'badge badge-error' };
+        return { label: 'Couldn’t sync', cls: 'badge badge-error' };
       case 'idle':
         if (this.store.queue().length > 0) return { label: 'Waiting to sync', cls: 'badge badge-warning' };
         // Held results are off the queue but not in pplCRM, so an empty queue alone is not "up to date".
@@ -251,7 +255,7 @@ export class CanvassMe {
       message: this.endShiftMessage(unsynced),
       variant: 'danger',
       confirmText: 'End shift',
-      cancelText: 'Keep walking',
+      cancelText: this.store.words().keepGoing,
     });
     if (!confirmed) return;
     // Read before endShift() tears the state down, so the confirmation can honestly say
@@ -266,15 +270,15 @@ export class CanvassMe {
   }
 
   private endShiftMessage(unsynced: number): string {
-    const what = 'This signs this phone out and deletes your turf from it.';
+    const what = 'This signs this phone out and deletes the names and addresses from it.';
     if (unsynced === 0) {
-      return `${what} Everything you recorded is already in pplCRM. Your organizer can send you a new link whenever you want to walk again.`;
+      return `${what} Everything you recorded is already in pplCRM. Your organizer can send you a new link whenever you want to ${this.store.words().again}.`;
     }
     const count = `${unsynced} ${unsynced === 1 ? 'result has' : 'results have'} not reached pplCRM`;
     const them = unsynced === 1 ? 'it' : 'them';
     // The one case where ending the shift does lose work: the browser refused to store it.
     if (this.store.resultsNotSaved()) {
-      return `${what} ${count}, and this phone can't store ${them}. You will lose ${them} if you end your shift now.`;
+      return `${what} ${count}, and this phone can’t store ${them}. You will lose ${them} if you end your shift now.`;
     }
     return `${what} ${count}. ${unsynced === 1 ? 'It stays' : 'They stay'} on this phone. To send ${them}, sign in here again.`;
   }

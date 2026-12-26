@@ -188,6 +188,10 @@ describe('ShiftFormComponent', () => {
 
       await component['deleteEvent']();
 
+      const question = TestBed.inject(ConfirmDialogService).confirm;
+      expect(question).toHaveBeenCalledWith(
+        expect.objectContaining({ title: expect.stringContaining('Weekend Canvass') }),
+      );
       expect(mockShiftsSvc.delete).toHaveBeenCalledWith('v-1');
       expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift deleted');

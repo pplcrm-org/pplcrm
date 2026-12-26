@@ -257,6 +257,25 @@ describe('AuthController', () => {
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
+  it('gives the user page the same last activity as the users list', async () => {
+    const owner = await signUpOwner(controller, db);
+    await controller.signIn({ email: owner.email, password: 'StrongPassword123!' });
+
+    const { rows } = await controller.getAllUsers(authFor(owner));
+    const listed = rows.find((row) => row.id === String(owner.id))?.last_active_at;
+    expect(listed).toBeInstanceOf(Date);
+    expect((await controller.getUserById(authFor(owner), owner.id)).last_active_at).toEqual(listed);
+
+    const invited = await controller.inviteUser(authFor(owner), {
+      email: `never-${rand()}@example.com`,
+      first_name: 'Never',
+      role: 'user',
+    });
+    expect((await controller.getUserById(authFor(owner), invited.id)).last_active_at).toBeNull();
+
+    await cleanup(db, owner.id, owner.tenant_id);
+  });
+
   it('should block inviteUser while the tenant is in demo mode', async () => {
     const owner = await signUpOwner(controller, db);
     await db.updateTable('tenants').set({ demo_mode_at: new Date() }).where('id', '=', owner.tenant_id).execute();
@@ -677,6 +696,9 @@ describe('AuthController', () => {
     const row = await db.selectFrom('authusers').selectAll().where('id', '=', admin.id).executeTakeFirstOrThrow();
     expect(row.password_reset_code).not.toBeNull();
 
+    await controller.adminDeactivateUser(authFor(owner), member.id);
+    await expect(controller.adminTriggerPasswordReset(authFor(owner), member.id)).rejects.toThrow(BadRequestError);
+
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
@@ -976,7 +998,7 @@ describe('AuthController', () => {
     const result = await controller.adminResendInvite(authFor(owner), invited.id);
     expect(result.success).toBe(true);
 
-    // A fresh temp password and activation code were issued, and the email was queued in the outbox.
+    // The old password and link stopped working, a new activation code was issued, and the email was queued in the outbox.
     const after = await db.selectFrom('authusers').selectAll().where('id', '=', invited.id).executeTakeFirst();
     expect(after.password).not.toBe(before.password);
     expect(after.password_reset_code).not.toBeNull();

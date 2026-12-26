@@ -1,11 +1,13 @@
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Alerts } from '@uxcommon/components/alerts/alerts';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
+import { PublicMessage } from '../../../shared/components/public-page/public-message';
+import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 import { DonorAddressForm } from './donor-address-form';
 import { DonorGetInvolved } from './donor-get-involved';
@@ -27,9 +29,10 @@ type PageState = 'loading' | 'open' | 'dead' | 'error';
  */
 @Component({
   selector: 'pc-donor-portal-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PublicMessage,
     PublicOrgHeader,
+    PublicPage,
     Alerts,
     RouterLink,
     DonorPledgeCard,
@@ -54,7 +57,7 @@ export class DonorPortalPage implements OnInit {
   protected readonly summary = signal<DonorPortalSummary | null>(null);
   protected readonly token = signal('');
 
-  protected readonly orgName = computed(() => this.summary()?.org_name ?? 'Our organization');
+  protected readonly orgName = computed(() => this.summary()?.org_name ?? '');
 
   /** The email-preferences card earns its place only when there is something honest to show. */
   protected readonly showPreferences = computed(() => {
@@ -112,7 +115,7 @@ export class DonorPortalPage implements OnInit {
   }
 
   private async load(token: string): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const summary = await this.api.getSummary(token);
       this.summary.set(summary);
@@ -128,8 +131,6 @@ export class DonorPortalPage implements OnInit {
         this.state.set('error');
         this.pageMeta.markPrivate();
       }
-    } finally {
-      end();
     }
   }
 }

@@ -105,7 +105,7 @@ describe('CanvassPage with no signal', () => {
     online = false;
     await open('link-one');
     expect(text()).toContain('No signal, no results waiting');
-    expect(text()).toContain("You're assigned Turf 4");
+    expect(text()).toContain('You’re assigned Turf 4');
 
     store.doorOutcome('10', 'refused');
     await settle();
@@ -126,7 +126,7 @@ describe('CanvassPage with no signal', () => {
     await open('link-two');
 
     expect(text()).toContain('No signal, 1 result waiting');
-    expect(text()).toContain("Can't reach the server");
+    expect(text()).toContain('We couldn’t open this page');
     expect(text()).not.toContain('Alder St');
   });
 
@@ -152,7 +152,7 @@ describe('CanvassPage with no signal', () => {
     await store.endShift();
     await settle();
 
-    expect(text()).toContain('This phone is signed out, and your turf is deleted from it.');
+    expect(text()).toContain('This phone is signed out, and the names and addresses are deleted from it.');
     expect(text()).toContain('1 result has not reached pplCRM. To send it, sign in here again.');
     expect(text()).not.toContain('Alder St');
   });
@@ -161,7 +161,7 @@ describe('CanvassPage with no signal', () => {
     await open('link-one');
     store.view.set({ kind: 'me' });
     await settle();
-    expect(text()).toContain('This phone keeps a copy of the names and addresses in your turf');
+    expect(text()).toContain('It keeps a copy of the names and addresses on your list');
     expect(text()).toContain('Results that have not been sent stay on this phone');
     expect(text()).not.toContain('No voter data stays');
   });
@@ -173,13 +173,13 @@ describe('CanvassPage with no signal', () => {
     });
     await store.refresh(true);
     await settle();
-    expect(text()).toContain("This phone can't store your turf. Keep this page open.");
+    expect(text()).toContain('This phone can’t store your list. Keep this page open.');
 
     online = false;
     store.doorOutcome('10', 'refused');
     await settle();
     setItem.mockRestore();
-    expect(text()).toContain("This phone can't store your results. Keep this page open until they are sent.");
+    expect(text()).toContain('This phone can’t store your results. Keep this page open until they are sent.');
   });
 
   it('offers to continue here when another tab took over', async () => {
@@ -188,6 +188,6 @@ describe('CanvassPage with no signal', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'pc-canvass-tab' }));
     await settle();
     expect(text()).toContain('Use one tab at a time. Go to the other tab, or continue here.');
-    expect(text()).not.toContain("You're assigned Turf 4");
+    expect(text()).not.toContain('You’re assigned Turf 4');
   });
 });

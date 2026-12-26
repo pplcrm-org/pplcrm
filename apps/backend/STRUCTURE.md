@@ -137,10 +137,20 @@ apps/
             wiped-tenant-queue.ts
             worker.ts
           mail/
+            messages/
+              account.ts
+              operations.ts
+              README.md
+              staff.ts
+              supporter.ts
+              workspace.ts
             address-list.ts
             automation-email-check.ts
             automation-render.ts
             disposable-email-domains.ts
+            email-content.ts
+            email-layout.ts
+            email-theme.ts
             email-verifier.service.ts
             from-address-policy.ts
             html-limits.ts
@@ -148,6 +158,7 @@ apps/
             mentions-util.ts
             newsletter-mail.service.ts
             newsletter-render.ts
+            organization-sender.ts
             sanitize-util.ts
             send-or-drop.ts
             sendgrid-whitelabel.service.ts
@@ -200,6 +211,7 @@ apps/
           domain-events.ts
           door-survey.ts
           download-headers.ts
+          duplicate-queue.ts
           durable-rate-limiter.ts
           edge-visitor.ts
           email-opt-outs.repo.ts
@@ -229,6 +241,7 @@ apps/
           plan-gate.ts
           profile-preferences.ts
           public-event-answers.ts
+          public-page-shell.ts
           public-route-errors.ts
           public-submission.ts
           public-tenant.ts
@@ -532,6 +545,7 @@ apps/
             controller.ts
             trpc.router.ts
           google-sync/
+            gmail-payload.ts
             google-callback.route.ts
             google-oauth.service.ts
             google-sync.service.ts
@@ -581,6 +595,7 @@ apps/
             routes/
               postmark-webhook.route.ts
           ms-sync/
+            graph-payload.ts
             ms-callback.route.ts
             ms-oauth.service.ts
             ms-sync.service.ts
@@ -602,6 +617,7 @@ apps/
               newsletter-send.service.ts
               newsletter-service.base.ts
               newsletter-statistics.ts
+              subscribe-again.ts
             controller.ts
             newsletter-files.ts
             pause-notifications.ts
@@ -669,7 +685,6 @@ apps/
               task-comments.repo.ts
               task-subtasks.repo.ts
               tasks.repo.ts
-            assigned-task-email.ts
             attachments.controller.ts
             comments.controller.ts
             controller.ts
@@ -705,6 +720,7 @@ apps/
               web-forms.repo.ts
             routes/
               donation-page-script.ts
+              donation-page.ts
               web-forms-public.route.ts
             services/
               public-submission.service.ts
@@ -715,6 +731,7 @@ apps/
             test-utils/
               public-form-workspace.ts
             controller.ts
+            paid-amount-link.ts
             trpc.router.ts
             turnstile.ts
           workflows/

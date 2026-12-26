@@ -18,6 +18,7 @@ description: "Why `nx lint` passing does NOT mean the pre-commit hook will pass,
   - **backend** and **common**: their configs spread in the root config (`...require('../../eslint.config.cjs')`), so `nx lint backend` / `nx lint common` enforce the promise rules **and** their own project rules. For these two, `nx lint` is a superset of the hook.
   - **frontend** and **uxcommon**: their configs do **not** spread the root, so under `nx lint frontend` / `nx lint uxcommon`, `no-floating-promises` and `no-misused-promises` are **not enforced at all**. This is where the gap still lives. (They aren't merged yet because each has pre-existing violations that would surface: frontend trips `@angular-eslint/no-output-native` in `singleselect-filter.ts`, uxcommon trips `@angular-eslint/prefer-inject` in several files. Fixing those and spreading the root config there too is the intended follow-up.)
 - The hook's **second** step (added 2026-07-30) runs `npx nx lint backend` when — and only when — the staged set contains a file matching `^apps/backend/src/.*\.ts$`. Rationale: `local/no-unscoped-db-query` lives only in `apps/backend/eslint.config.cjs`, so before this step a Kysely query missing its `.where('tenant_id', ...)` filter could reach a commit with nothing objecting. ~25s uncached, near-instant on an Nx cache hit. Frontend is deliberately **not** gated this way — its project config carries no security rule worth 25s on every commit.
+- The root config also has `local/no-raw-error-text` for the frontend, the companion app and uxcommon (not specs): a caught error's own text (`err.message`, `String(err)`, `${err}`) must not reach a toast, an error signal, a dialog or a plain `new Error(...)`. Use `getUserErrorMessage(err, 'We couldn’t …')`. Like the promise rules, it runs in the hook and in the changed-files step of `verify.yml`, not in `nx lint frontend`. What it finds and what it misses (templates, text returned from a function) is in the header of `tools/eslint-rules/rules/no-raw-error-text.cjs`; its test is `apps/frontend/src/app/services/api/raw-error-text-rule.spec.ts`. An error class whose text is always written for people goes in `safeErrorClasses`.
 
 Verified with a throwaway file containing one floating promise:
 
@@ -169,14 +170,19 @@ Things worth knowing about that workflow:
   so it follows automatically if the role model changes. It also sets `ALLOW_MOCK_PAYMENTS` and
   `ALLOW_MOCK_DOMAIN_VERIFICATION` — both fail closed, and `settings/controller.spec.ts` asserts
   against the latter.
-- **The `e2e` job runs the whole suite**, which is currently `signin.spec.ts` alone (12 tests). The
-  other four specs (`persons-grid`, `email-client`, `volunteer-events`, `web-forms`) were **deleted**
+- **The `e2e` job runs the whole suite**, eleven tests in four files, none of them stubbed:
+  `signin.spec.ts` (sign-in and session life), `authenticated-journey.spec.ts` (sign-up to first use),
+  `core-journeys.spec.ts` and `companion-offline.spec.ts` (the phone app without a signal, against a production
+  build served by `companion-preview.config.mts`). When you rename a label, button or heading, search `apps/frontend-e2e/src` for the
+  old text: that has been the usual cause of a red e2e job.
+
+  Four earlier specs (`persons-grid`, `email-client`, `volunteer-events`, `web-forms`) were **deleted**
   2026-07-25, not repaired: all 33 failures were stale against the two-step-signin rework, and the
   5 that "passed" asserted nothing — three were wrapped in `if (await x.isVisible())` so the body
   was skipped entirely, and the two web-forms ones mocked the whole HTML response and then asserted
   against the markup the test itself had written. They would have passed with the backend deleted.
-  The `@smoke` tags still in `signin.spec.ts` mark the highest-value journeys for a future
-  post-deploy production check; they do **not** scope the CI step.
+  The `@smoke` tags mark the highest-value journeys for a future post-deploy production check; they
+  do **not** scope the CI step.
 
   The lesson worth keeping: a vacuously-passing e2e test is worse than a missing one, because it
   reads as coverage. When adding specs here, assert against something the app actually produces —

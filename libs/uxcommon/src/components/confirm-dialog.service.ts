@@ -1,13 +1,13 @@
 import { signal, computed, Service } from '@angular/core';
 import type { PcIconNameType } from '@icons/icons.index';
 
-export interface DialogChoice<T = any> {
+export interface DialogChoice<T = unknown> {
   label: string;
   value: T;
   variant?: DialogVariant;
 }
 
-export interface ChooseOptions<T = any> {
+export interface ChooseOptions<T = unknown> {
   allowBackdropClose?: boolean;
   cancelText?: string;
   choices: DialogChoice<T>[];
@@ -55,7 +55,8 @@ export interface PromptOptions extends BaseDialogOptions {
 
 @Service()
 export class ConfirmDialogService {
-  private _resolve: ((value?: any) => void) | null = null;
+  /** Answers the open dialog. Each kind of dialog is only ever answered with its own kind of value. */
+  private _resolve: ((value?: unknown) => void) | null = null;
 
   public readonly stateSignal = signal<DialogState | null>(null);
 
@@ -72,7 +73,7 @@ export class ConfirmDialogService {
       confirmText: 'OK',
       cancelText: '',
     });
-    return new Promise<void>((resolve) => (this._resolve = resolve));
+    return new Promise<void>((resolve) => (this._resolve = () => resolve()));
   }
 
   public cancel(): void {
@@ -103,7 +104,7 @@ export class ConfirmDialogService {
       emphasizeCancel: opts.emphasizeCancel,
     });
 
-    return new Promise<boolean>((resolve) => (this._resolve = resolve));
+    return new Promise<boolean>((resolve) => (this._resolve = (value) => resolve(value as boolean)));
   }
 
   public choose<T>(opts: ChooseOptions<T>): Promise<T | null> {
@@ -120,7 +121,7 @@ export class ConfirmDialogService {
       choices: opts.choices,
     });
 
-    return new Promise<T | null>((resolve) => (this._resolve = resolve));
+    return new Promise<T | null>((resolve) => (this._resolve = (value) => resolve(value as T | null)));
   }
 
   public defaultIconFor(variant: DialogVariant): PcIconNameType {
@@ -156,7 +157,7 @@ export class ConfirmDialogService {
       inputPlaceholder: opts.inputPlaceholder,
       defaultValue: opts.defaultValue,
     });
-    return new Promise<string | null>((resolve) => (this._resolve = resolve));
+    return new Promise<string | null>((resolve) => (this._resolve = (value) => resolve(value as string | null)));
   }
 
   private close(): void {

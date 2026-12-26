@@ -96,6 +96,18 @@ module.exports = [
     },
   },
 
+  /* 3️⃣b No technical error text on screen. The two apps and the shared controls only: in the backend,
+   *      app-errors.ts and the tRPC error formatter decide what reaches a client. The project configs
+   *      of these three do not spread this file, so `nx lint <project>` does not run the rule; the
+   *      pre-commit hook and the changed-files step in verify.yml do. */
+  {
+    files: ['apps/frontend/src/**/*.ts', 'apps/companion/src/**/*.ts', 'libs/uxcommon/src/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'local/no-raw-error-text': ['error', { safeErrorClasses: ['CompanionApiError'] }],
+    },
+  },
+
   /* 4️⃣  Enforce Nx module boundaries ---------------------------------- */
   {
     files: ['**/*.{ts,tsx,js,jsx}'],

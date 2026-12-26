@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
@@ -22,7 +22,6 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 /** One volunteer link: its code and QR, how many people it has let in, and what an admin can do with it. */
 @Component({
   selector: 'pc-join-link-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, NgTemplateOutlet, Qr, RouterLink],
   template: `
     <article class="flex flex-col gap-4" [attr.aria-label]="name()">

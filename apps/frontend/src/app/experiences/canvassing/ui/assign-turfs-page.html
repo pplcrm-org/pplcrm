@@ -1,8 +1,11 @@
 <div class="pc-page flex flex-col gap-4">
-  @if (loadFailed() && !loaded()) {
-  <pc-empty-state icon="exclamation-triangle" title="The turfs could not be loaded" hint="Nothing was changed.">
-    <button type="button" class="btn btn-primary btn-sm" (click)="load()">Try again</button>
-  </pc-empty-state>
+  @if (gate.failed() && !loaded()) {
+  <pc-load-failed
+    message="We couldn’t load the turfs."
+    [reason]="gate.failedReason()"
+    [busy]="gate.active()"
+    (retry)="load()"
+  />
   } @else if (!loaded()) { @if (loading()) {
   <div class="flex flex-col gap-3" aria-hidden="true">
     <div class="skeleton h-8 w-56"></div>
@@ -36,7 +39,7 @@
         target="_blank"
         >{{ printLabel() }}</a
       >
-      } @switch (step()) { @case ('choose') {
+      } @let currentStep = step(); @switch (currentStep) { @case ('choose') {
       <button type="button" class="btn btn-primary btn-sm" [disabled]="checking()" (click)="review()">
         {{ checking() ? 'Checking…' : 'Review and send links' }}
       </button>
@@ -60,7 +63,7 @@
       } @case ('sent') {
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="choose()">Assign more</button>
       <a class="btn btn-primary btn-sm" routerLink="/canvassing">Back to canvassing</a>
-      } }
+      } @default never; }
     </div>
   </header>
 

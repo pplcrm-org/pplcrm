@@ -10,7 +10,7 @@
     "experimentalDecorators": true,
     "importHelpers": true,
     "target": "es2022",
-    "lib": ["es2022", "dom"],
+    "lib": ["es2023", "esnext.disposable", "dom"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,

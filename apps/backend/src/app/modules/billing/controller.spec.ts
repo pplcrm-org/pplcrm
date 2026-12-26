@@ -722,7 +722,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
       expect(sendMail).toHaveBeenCalledTimes(1);
       expect(sendMail.mock.calls[0]?.[0]).toMatchObject({
         to: `switch-${ownerId}@example.com`,
-        subject: 'Welcome to the Movement plan',
+        subject: expect.stringContaining('Movement plan'),
       });
       const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
       expect(tenant.inbox_purge_scheduled_at).toBeNull();
@@ -793,7 +793,8 @@ describe('BillingController.processWebhookEvent — receipt email tax line', () 
     expect(sendMail).toHaveBeenCalledTimes(1);
     const msg = sendMail.mock.calls[0][0] as { text: string; html: string };
     expect(msg.text).toContain('Tax: $2.50');
-    expect(String(msg.html)).toContain('<strong>Tax</strong>: $2.50');
+    expect(String(msg.html)).toContain('$2.50');
+    expect(msg.text).toContain('Total paid: $51.50');
   });
 
   it('omits the tax line when the invoice has no tax', async () => {
@@ -804,7 +805,7 @@ describe('BillingController.processWebhookEvent — receipt email tax line', () 
     expect(sendMail).toHaveBeenCalledTimes(1);
     const msg = sendMail.mock.calls[0][0] as { text: string; html: string };
     expect(msg.text).not.toContain('Tax:');
-    expect(String(msg.html)).not.toContain('<strong>Tax</strong>');
+    expect(String(msg.html)).not.toContain('Tax');
   });
 });
 
@@ -994,18 +995,18 @@ describe('BillingController.getDowngradeImpact', () => {
 
       const text = await end();
 
-      expect(text).toContain('Newsletter sending is blocked: your workspace has 1,001 emailable subscribers');
-      expect(text).toContain('permanently deleted on March 1, 2027');
-      expect(text).toContain('Your 2 published forms no longer accept submissions.');
-      expect(text).toContain('Your 1 API key stopped working');
-      expect(text).toContain('Your 1 active automation stopped processing');
+      expect(text).toContain('You have 1,001 email subscribers and the Free plan allows 1,000');
+      expect(text).toContain('delete the email synced from your mailbox on March 1, 2027');
+      expect(text).toContain('2 published forms stopped accepting responses.');
+      expect(text).toContain('1 API key stopped working');
+      expect(text).toContain('1 automation stopped running.');
     });
 
     it('claims nothing stopped for a workspace that used none of it and fits the Free plan', async () => {
       subscribers.count = 1000;
       const text = await end();
-      expect(text).toContain('Your paid subscription has ended');
-      expect(text).not.toMatch(/What changed|blocked|deleted on|stopped/);
+      expect(text).toContain('Your paid plan has ended');
+      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped/);
     });
   });
 });

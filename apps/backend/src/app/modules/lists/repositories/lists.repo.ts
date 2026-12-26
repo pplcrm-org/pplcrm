@@ -138,8 +138,8 @@ export class ListsRepo extends BaseRepository<'lists'> {
         'lists.definition',
         // Built-in marker (§8) — drives the row's `deletable` flag below.
         'lists.system_key',
-        sql<number>`COUNT(DISTINCT map_lists_persons.person_id)`.as('people_count'),
-        sql<number>`COUNT(DISTINCT map_lists_households.household_id)`.as('household_count'),
+        sql<string>`COUNT(DISTINCT map_lists_persons.person_id)`.as('people_count'),
+        sql<string>`COUNT(DISTINCT map_lists_households.household_id)`.as('household_count'),
         sql<string>`CONCAT(authusers.first_name, ' ', authusers.last_name)`.as('created_by'),
         // "LAST USED IN": the most recently created consumer that references
         // this list. Newsletters, forms and teams each link through their own
@@ -216,7 +216,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
       .limit(page.limit)
       .execute();
 
-    const rows = rowsRaw.map((r: any) => ({
+    const rows = rowsRaw.map((r) => ({
       id: r.id,
       name: r.name,
       description: r.description,

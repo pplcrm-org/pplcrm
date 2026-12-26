@@ -1,4 +1,5 @@
 import {
+  AVATAR_IMAGE_TYPES,
   InviteAuthUserObj,
   Verify2FAObj,
   getAllOptions,
@@ -15,7 +16,7 @@ import {
 import z from 'zod';
 
 import { authProcedure, adminOrOwnerProcedure, ownerProcedure, publicProcedure, router } from '../../../trpc';
-import { TourStatePatchObj } from '../../../../../../libs/common/src';
+import { TourStatePatchObj, emailSchema } from '../../../../../../libs/common/src';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
 import { getReauthPasskeyOptions } from './reauth';
@@ -116,17 +117,15 @@ function resetPassword() {
 }
 
 function sendPasswordResetEmail() {
-  return publicProcedure
-    .input(z.object({ email: z.string().trim().email('Invalid email address') }))
-    .mutation(async ({ input, ctx }) => {
-      const ip = ctx.req?.ip ?? 'unknown';
-      await checkSharedRateLimit(`${ip}:sendPasswordResetEmail`, 3, HOUR1);
-      // Per-EMAIL as well as per-IP (finding M8): the IP limit alone let an attacker
-      // rotating source addresses mail-bomb one victim. resendVerificationEmail already
-      // limited both axes; this one did not.
-      await checkSharedRateLimit(`email:${input.email.toLowerCase()}:sendPasswordResetEmail`, 3, HOUR1);
-      return controller.sendPasswordResetEmail(input.email);
-    });
+  return publicProcedure.input(z.object({ email: emailSchema })).mutation(async ({ input, ctx }) => {
+    const ip = ctx.req?.ip ?? 'unknown';
+    await checkSharedRateLimit(`${ip}:sendPasswordResetEmail`, 3, HOUR1);
+    // Per-EMAIL as well as per-IP (finding M8): the IP limit alone let an attacker
+    // rotating source addresses mail-bomb one victim. resendVerificationEmail already
+    // limited both axes; this one did not.
+    await checkSharedRateLimit(`email:${input.email.toLowerCase()}:sendPasswordResetEmail`, 3, HOUR1);
+    return controller.sendPasswordResetEmail(input.email);
+  });
 }
 
 function signIn() {
@@ -221,7 +220,7 @@ function uploadAvatar() {
     .input(
       z.object({
         dataBase64: z.string().min(1),
-        mimeType: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
+        mimeType: z.enum(AVATAR_IMAGE_TYPES),
         filename: z.string().min(1).max(255),
       }),
     )
@@ -336,7 +335,7 @@ function verifyEmail() {
 }
 
 function resendVerificationEmail() {
-  return publicProcedure.input(z.object({ email: z.string().trim().email() })).mutation(async ({ input, ctx }) => {
+  return publicProcedure.input(z.object({ email: emailSchema })).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
     await checkSharedRateLimit(`${ip}:resendVerification`, 5, MIN15);
     await checkSharedRateLimit(`resendVerification:${input.email.toLowerCase()}`, 5, MIN15);
@@ -412,7 +411,7 @@ function passkeyAuthenticationOptions() {
 }
 
 function checkEmail() {
-  return publicProcedure.input(z.object({ email: z.string().trim().email() })).query(async ({ input, ctx }) => {
+  return publicProcedure.input(z.object({ email: emailSchema })).query(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
     // ACCEPTED RISK (finding M7): a `true` here reveals that the address exists AND has a
     // passkey (an unknown address and a password-only account both return false). The

@@ -1,4 +1,11 @@
-<pc-modal-shell #dlg title="Record donation" icon="currency-dollar" [boxClass]="'max-w-lg'" [dismissible]="false">
+<pc-modal-shell
+  #dlg
+  title="Record donation"
+  icon="currency-dollar"
+  boxClass="max-w-lg"
+  [dismissible]="false"
+  [hasUnsavedWork]="hasUnsavedWork()"
+>
   <form id="record-donation-form" class="flex flex-col gap-4" (submit)="$event.preventDefault(); submit()" novalidate>
     <!-- Donor -->
     <div class="flex flex-col gap-1.5">
@@ -301,7 +308,9 @@
   </form>
 
   <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="close()" [disabled]="submitting()">Cancel</button>
+    <button type="button" class="btn btn-outline btn-accent" (click)="dlg.requestClose()" [disabled]="submitting()">
+      Cancel
+    </button>
     <button type="button" class="btn btn-outline btn-primary" (click)="submit(true)" [disabled]="submitting()">
       Record and add another
     </button>

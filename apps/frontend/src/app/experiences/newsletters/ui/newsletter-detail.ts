@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -12,14 +13,17 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { CanWriteDirective } from '@uxcommon/write-access';
-import { ONLY_SUBSCRIBED_TEXT } from './newsletter-add.helpers';
+import { ONLY_SUBSCRIBED_TEXT, parseIdSets } from './newsletter-add.helpers';
+import { DELETE_DRAFT_FAILED, deleteDraftDialog } from '../services/draft-deletion';
+import { injectSendingSettings } from '../services/sending-settings';
 import {
   SENDING_RELOAD_MS,
   isBeingSent,
@@ -87,6 +91,14 @@ interface StatTile {
   sub: string;
 }
 
+/** One thing a newsletter needs before it can be sent. */
+interface SendStep {
+  label: string;
+  done: boolean;
+  /** What is missing, for a step that is not done. */
+  hint: string;
+}
+
 interface FunnelRow {
   label: string;
   count: string;
@@ -112,7 +124,18 @@ interface CompareRow {
 
 @Component({
   selector: 'pc-newsletter-detail',
-  imports: [StatCard, ProgressBar, CanWriteDirective, DetailLayout, Icon, ModalShell, RouterLink, StatusBadge],
+  imports: [
+    CanWriteDirective,
+    DetailLayout,
+    Icon,
+    LoadFailed,
+    ModalShell,
+    NgTemplateOutlet,
+    ProgressBar,
+    RouterLink,
+    StatCard,
+    StatusBadge,
+  ],
   templateUrl: './newsletter-detail.html',
 })
 export class NewsletterDetailComponent {
@@ -128,14 +151,25 @@ export class NewsletterDetailComponent {
   private destroyed = false;
 
   protected readonly loading = createLoadingGate();
+  /** For the report and the files, which are read after the newsletter itself. */
+  protected readonly reportLoading = createLoadingGate();
+  protected readonly attachmentsLoading = createLoadingGate();
+  private readonly sendingSettings = injectSendingSettings();
   protected readonly email = signal<MarketingEmailType | null>(null);
   protected readonly report = signal<NewsletterReportType | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly attachments = signal<NewsletterAttachment[]>([]);
+  /** The files of this newsletter. Null until they are read, and when they could not be read. */
+  protected readonly attachments = signal<NewsletterAttachment[] | null>(null);
   /** A resend is also sent with the original's files. They are shown here but belong to the original. */
-  protected readonly originalAttachments = signal<NewsletterAttachment[]>([]);
-  protected readonly originalAttachmentsFailed = signal(false);
-  protected readonly attachmentCount = computed(() => this.attachments().length + this.originalAttachments().length);
+  protected readonly originalAttachments = signal<NewsletterAttachment[] | null>(null);
+  protected readonly attachmentCount = computed(
+    () => (this.attachments()?.length ?? 0) + (this.originalAttachments()?.length ?? 0),
+  );
+  /** Whether the number of files is known: a file that could not be read is not a file that is not there. */
+  protected readonly attachmentsKnown = computed(
+    () => this.attachments() !== null && this.originalAttachments() !== null,
+  );
+  protected readonly isDeleting = signal(false);
+  protected readonly isExportingBounces = signal(false);
   protected readonly isUploadingAttachment = signal(false);
   protected readonly isCreatingList = signal(false);
   protected readonly isDuplicating = signal(false);
@@ -199,6 +233,59 @@ export class NewsletterDetailComponent {
       : null;
   });
   protected readonly nothingSent = computed(() => this.sentCount() === 0);
+  /** A rate is a share of what was delivered. With nothing delivered there is no rate. */
+  private readonly hasRates = computed(() => (this.email()?.delivered_count ?? 0) > 0);
+
+  /** The tags chosen for this newsletter. The lists come with the report, which knows their names. */
+  protected readonly audienceTags = computed(() => {
+    const { include, exclude } = parseIdSets(this.email()?.segments);
+    return [
+      ...include.map((name) => ({ name, included: true })),
+      ...exclude.map((name) => ({ name, included: false })),
+    ];
+  });
+  protected readonly hasAudience = computed(() => {
+    const email = this.email();
+    return parseIdSets(email?.target_lists).include.length > 0 || parseIdSets(email?.segments).include.length > 0;
+  });
+  protected readonly showsAudience = computed(
+    () => this.audienceTags().length > 0 || (this.report()?.audience.lists.length ?? 0) > 0,
+  );
+
+  /** What a draft or scheduled newsletter needs. A step that cannot be judged yet is left out. */
+  protected readonly sendSteps = computed<SendStep[]>(() => {
+    const email = this.email();
+    if (!email || !this.isUnsent()) return [];
+    const filled = (value: string | null | undefined): boolean => (value ?? '').trim().length > 0;
+    const steps: SendStep[] = [
+      { label: 'Subject line', done: filled(email.subject), hint: 'Write the line people see first in their inbox.' },
+      {
+        label: 'Content',
+        done: filled(email.html_content) || filled(email.plain_text_content),
+        hint: 'Write the newsletter.',
+      },
+      { label: 'Audience', done: this.hasAudience(), hint: 'Choose the lists or tags it goes to.' },
+    ];
+    const report = this.report();
+    if (report) {
+      steps.push({
+        label: 'Sender',
+        done: filled(report.from?.name) && filled(report.from?.email),
+        hint: 'Enter who it is from, or set a default sender under Workspace → Communications.',
+      });
+    }
+    const address = this.sendingSettings.mailingAddress();
+    if (address === 'set' || address === 'missing') {
+      steps.push({
+        label: 'Mailing address of your organization',
+        done: address === 'set',
+        hint: 'Set it under Workspace → Organization. It appears in the footer of every newsletter.',
+      });
+    }
+    return steps;
+  });
+  protected readonly readyToSend = computed(() => this.sendSteps().every((step) => step.done));
+
   /** Only a finished send can say that every address accepted it. */
   protected readonly noBouncesText = computed(() => {
     if (this.nothingSent()) return 'Nothing has been sent yet.';
@@ -278,7 +365,7 @@ export class NewsletterDetailComponent {
       },
       {
         label: 'Open rate',
-        value: this.formatPercent(email.open_rate),
+        value: this.formatRate(email.open_rate),
         valueClass: email.open_rate > 0 ? 'text-primary' : 'text-base-content',
         sub:
           `${this.formatNumber(email.unique_opens)} unique opens` +
@@ -286,7 +373,7 @@ export class NewsletterDetailComponent {
       },
       {
         label: 'Click rate',
-        value: this.formatPercent(email.click_rate),
+        value: this.formatRate(email.click_rate),
         valueClass: email.click_rate > 0 ? 'text-secondary' : 'text-base-content',
         sub:
           `${this.formatNumber(report?.unique_clickers ?? email.unique_clicks)} unique clickers` +
@@ -402,7 +489,7 @@ export class NewsletterDetailComponent {
   protected readonly comparison = computed<CompareRow[]>(() => {
     const report = this.report();
     const sends = report?.previous_sends ?? [];
-    if (sends.length < 2) return [];
+    if (sends.length < 2 || !this.hasRates()) return [];
     const previous = sends[sends.length - 2];
     const metrics: { label: string; values: number[]; higherIsBetter: boolean }[] = [
       { label: 'Open rate', values: sends.map((s) => s.open_rate), higherIsBetter: true },
@@ -411,7 +498,7 @@ export class NewsletterDetailComponent {
       { label: 'Bounce rate', values: sends.map((s) => s.bounce_rate), higherIsBetter: false },
     ];
     return metrics.map((m) => {
-      const current = m.values[m.values.length - 1] ?? 0;
+      const current = m.values.at(-1) ?? 0;
       const prior = m.values[m.values.length - 2] ?? 0;
       const delta = current - prior;
       const good = m.higherIsBetter ? delta > 0 : delta < 0;
@@ -460,16 +547,6 @@ export class NewsletterDetailComponent {
       parts.push(`${report.spam_reports.total} spam report${report.spam_reports.total === 1 ? '' : 's'}`);
     }
     return parts.length > 0 ? `Since the send: ${parts.join(' · ')}.` : null;
-  });
-
-  protected readonly unsubscribeReasons = computed(() => {
-    const report = this.report();
-    if (!report || report.unsubscribes.total === 0) return [];
-    return report.unsubscribes.reasons.map((r) => ({
-      label: r.reason ?? 'No reason given',
-      count: r.count,
-      width: (r.count / report.unsubscribes.total) * 100,
-    }));
   });
 
   protected readonly unsubscribeRate = computed(() => {
@@ -557,6 +634,24 @@ export class NewsletterDetailComponent {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t create the list. Try again.'));
     } finally {
       this.isCreatingList.set(false);
+    }
+  }
+
+  protected async deleteDraft(): Promise<void> {
+    const email = this.email();
+    if (!email || email.status !== 'draft' || this.isDeleting()) return;
+    const id = this.id();
+    const name = this.pageTitle();
+    if (!(await this.dialogs.confirm(deleteDraftDialog(name))) || this.isDeleting()) return;
+    this.isDeleting.set(true);
+    try {
+      await this.service.deleteDraft(id);
+      this.alertSvc.showSuccess(`Draft "${name}" deleted`);
+      await this.openFrom(id, ['/newsletters']);
+    } catch (err: unknown) {
+      this.alertSvc.showError(getUserErrorMessage(err, DELETE_DRAFT_FAILED));
+    } finally {
+      this.isDeleting.set(false);
     }
   }
 
@@ -699,9 +794,9 @@ export class NewsletterDetailComponent {
       ['Sent', email.send_date ? new Date(email.send_date).toISOString() : ''],
       ['Recipients', String(email.total_recipients)],
       ['Delivered', String(email.delivered_count)],
-      ['Open rate', this.formatPercent(email.open_rate)],
+      ['Open rate', this.hasRates() ? this.formatRate(email.open_rate) : ''],
       ['Unique opens', String(email.unique_opens)],
-      ['Click rate', this.formatPercent(email.click_rate)],
+      ['Click rate', this.hasRates() ? this.formatRate(email.click_rate) : ''],
       ['Unique clickers', String(report?.unique_clickers ?? email.unique_clicks)],
       ['Bounces', String(report?.bounces.total ?? email.bounce_count)],
       ['Unsubscribes', String(report?.unsubscribes.total ?? email.unsubscribe_count)],
@@ -716,11 +811,23 @@ export class NewsletterDetailComponent {
     downloadCsv(this.csvFileName('report'), lines);
   }
 
-  protected exportBouncesCsv(): void {
-    const report = this.report();
-    if (!report || report.bounces.rows.length === 0) return;
+  /** Every bounced address, asked for separately: the report holds the first 500 only. */
+  protected async exportBouncesCsv(): Promise<void> {
+    if (this.isExportingBounces()) return;
+    this.isExportingBounces.set(true);
+    const fileName = this.csvFileName('bounces');
+    try {
+      downloadCsv(fileName, this.bounceLines(await this.service.getBounces(this.id())));
+    } catch (err: unknown) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t export the bounced addresses. Try again.'));
+    } finally {
+      this.isExportingBounces.set(false);
+    }
+  }
+
+  private bounceLines(bounces: NewsletterReportBounceType[]): string[][] {
     const lines: string[][] = [['Email', 'Kind', 'Reason', 'Occurred at', 'CRM match']];
-    for (const bounce of report.bounces.rows) {
+    for (const bounce of bounces) {
       lines.push([
         bounce.email,
         this.bounceKindLabel(bounce.kind),
@@ -729,7 +836,7 @@ export class NewsletterDetailComponent {
         bounce.person?.name ?? '',
       ]);
     }
-    downloadCsv(this.csvFileName('bounces'), lines);
+    return lines;
   }
 
   protected async onAttachmentSelected(event: Event): Promise<void> {
@@ -739,8 +846,8 @@ export class NewsletterDetailComponent {
     if (!file || !newsletterId) return;
 
     const files = [
-      ...this.originalAttachments(),
-      ...this.attachments(),
+      ...(this.originalAttachments() ?? []),
+      ...(this.attachments() ?? []),
       { filename: file.name, size_bytes: file.size },
     ];
     if (newsletterFilesTooLarge(files)) {
@@ -753,7 +860,7 @@ export class NewsletterDetailComponent {
     try {
       await this.filesSvc.uploadFileDirectly(file, { entityType: 'newsletter', entityId: newsletterId }, QUIET);
       this.alertSvc.showSuccess(`"${file.name}" attached`);
-      await this.loadAttachments(newsletterId);
+      await this.loadAttachments();
     } catch (err: unknown) {
       const fallback = 'We couldn’t attach the file. Try again.';
       // A plain Error comes from the file storage and has only a status number in it.
@@ -778,8 +885,7 @@ export class NewsletterDetailComponent {
     try {
       await this.filesSvc.delete(attachment.id, QUIET);
       this.alertSvc.showSuccess(`"${attachment.filename}" removed`);
-      const newsletterId = this.id();
-      if (newsletterId) await this.loadAttachments(newsletterId);
+      await this.loadAttachments();
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the attachment. Try again.'));
     }
@@ -807,6 +913,11 @@ export class NewsletterDetailComponent {
     return `${value.toFixed(1)}%`;
   }
 
+  /** An open or click rate of this newsletter. */
+  private formatRate(value: number | null | undefined): string {
+    return this.hasRates() ? this.formatPercent(value) : '—';
+  }
+
   protected formatSpamRate(value: number | null): string {
     if (value == null) return '—';
     return `${value.toFixed(2)}%`;
@@ -823,7 +934,7 @@ export class NewsletterDetailComponent {
       .filter(Boolean);
     if (words.length === 0) return '?';
     const first = words[0]?.charAt(0) ?? '';
-    const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '';
+    const last = words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '';
     return (first + last).toUpperCase() || '?';
   }
 
@@ -837,33 +948,62 @@ export class NewsletterDetailComponent {
 
   private readonly loadGuard = createRequestGuard();
 
-  private async load(id: string): Promise<void> {
+  /** The id that was asked for when the newsletter on screen was read. */
+  private shownId: string | null = null;
+
+  protected async load(id = this.id()): Promise<void> {
     const isCurrent = this.loadGuard.begin();
-    if (!id) {
-      this.error.set('We couldn’t find this newsletter. It may have been deleted.');
-      return;
-    }
     const end = this.loading.begin();
     try {
-      const record = (await this.service.getById(id)) as MarketingEmailType | null;
+      const record = id ? ((await this.service.getById(id, QUIET)) as MarketingEmailType | null) : null;
       if (!isCurrent()) return; // the user has moved to another newsletter
-      if (!record) {
-        this.error.set('We couldn’t find this newsletter. It may have been deleted.');
-        return;
-      }
-      this.email.set(record);
-
-      const reportData = await this.service.getReport(id);
-      if (!isCurrent()) return;
-      this.report.set(reportData);
-
-      await this.loadAttachments(id, isCurrent);
+      this.show(id, record);
+      if (!record) return;
     } catch (err: unknown) {
-      console.error(err);
       if (!isCurrent()) return;
-      this.error.set('We couldn’t load this newsletter. Refresh the page to try again.');
+      if (getServerErrorCode(err) === 'NOT_FOUND') {
+        this.show(id, null);
+      } else if (this.shownId === id) {
+        this.alertSvc.showError(
+          getUserErrorMessage(err, 'We couldn’t update this newsletter. Refresh the page to try again.'),
+        );
+      } else {
+        this.show(id, null);
+        this.loading.fail(loadFailureReason(err));
+      }
+      return;
     } finally {
       end();
+    }
+    if (this.isUnsent()) void this.sendingSettings.load();
+    await Promise.all([this.loadReport(), this.loadAttachments()]);
+  }
+
+  /** Puts a newsletter on the page, or none. Nothing of another newsletter may stay beside it. */
+  private show(id: string, email: MarketingEmailType | null): void {
+    if (this.shownId !== id || !email) {
+      this.report.set(null);
+      this.attachments.set(null);
+      this.originalAttachments.set(null);
+    }
+    this.email.set(email);
+    this.shownId = email ? id : null;
+  }
+
+  /** The report of the newsletter on screen. When a report is already shown, it stays if this fails. */
+  protected async loadReport(): Promise<void> {
+    const id = this.shownId;
+    if (id === null) return;
+    using _ = this.reportLoading.begin();
+    try {
+      const report = await this.service.getReport(id, QUIET);
+      if (this.shownId === id) this.report.set(report);
+    } catch (err: unknown) {
+      if (this.shownId !== id) return;
+      this.reportLoading.fail(loadFailureReason(err));
+      if (this.report()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the report. The numbers may be old.'));
+      }
     }
   }
 
@@ -880,33 +1020,24 @@ export class NewsletterDetailComponent {
     this.report.set(report);
   }
 
-  private async loadAttachments(id: string, isCurrent: () => boolean = () => true): Promise<void> {
-    try {
-      const files = await this.filesAttachedTo(id);
-      if (!isCurrent()) return;
-      this.attachments.set(files);
-    } catch {
-      // Non-fatal — attachments are supplementary to the newsletter report.
-    }
-    if (isCurrent()) await this.loadOriginalAttachments(isCurrent);
-  }
-
-  private async loadOriginalAttachments(isCurrent: () => boolean): Promise<void> {
+  /** The files of the newsletter on screen, and those of the one it resends. One can fail without the other. */
+  protected async loadAttachments(): Promise<void> {
+    const id = this.shownId;
+    if (id === null) return;
     const originalId = this.resendOfId();
-    let files: NewsletterAttachment[] = [];
-    let failed = false;
-    try {
-      if (originalId !== null) files = await this.filesAttachedTo(originalId);
-    } catch {
-      failed = true;
-    }
-    if (!isCurrent()) return;
-    this.originalAttachments.set(files);
-    this.originalAttachmentsFailed.set(failed);
+    using _ = this.attachmentsLoading.begin();
+    const [own, original] = await Promise.allSettled([
+      this.filesAttachedTo(id),
+      originalId === null ? Promise.resolve([]) : this.filesAttachedTo(originalId),
+    ]);
+    if (this.shownId !== id) return;
+    if (own.status === 'fulfilled') this.attachments.set(own.value);
+    if (original.status === 'fulfilled') this.originalAttachments.set(original.value);
+    if (own.status === 'rejected' || original.status === 'rejected') this.attachmentsLoading.fail();
   }
 
   private async filesAttachedTo(newsletterId: string): Promise<NewsletterAttachment[]> {
-    const { rows } = await this.filesSvc.getAll({ entityType: 'newsletter', entityId: newsletterId });
+    const { rows } = await this.filesSvc.getAll({ entityType: 'newsletter', entityId: newsletterId }, QUIET);
     return (rows as Record<string, unknown>[]).map((r) => ({
       id: String(r['id']),
       filename: String(r['filename']),

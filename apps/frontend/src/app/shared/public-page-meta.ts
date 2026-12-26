@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 
 /**
@@ -15,7 +15,7 @@ import { Meta, Title } from '@angular/platform-browser';
  * The org name is only known after the page fetches its config, so callers invoke this once their
  * data lands. Routes still carry a static fallback title for the pre-load frame.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PublicPageMeta {
   private readonly meta = inject(Meta);
   private readonly title = inject(Title);
@@ -23,7 +23,7 @@ export class PublicPageMeta {
   /**
    * @param pageName the form/event name, e.g. "Volunteer sign-up"
    * @param orgName the tenant's public name, e.g. "Amira for Ward 7"
-   * @param description optional blurb; falls back to a sentence built from the two names
+   * @param description optional blurb; falls back to the two names
    */
   public set(pageName: string, orgName: string, description?: string): void {
     const heading = pageName.trim() || orgName.trim();
@@ -31,7 +31,7 @@ export class PublicPageMeta {
     // "Volunteer sign-up · Amira for Ward 7" reads as the org's page, not as ours. pplCRM is
     // deliberately absent: to a voter this page belongs to the campaign, not to the vendor.
     const fullTitle = org && heading !== org ? `${heading} · ${org}` : heading;
-    const blurb = description?.trim() || (org ? `${heading} — ${org}` : heading);
+    const blurb = description?.trim() || fullTitle;
 
     this.title.setTitle(fullTitle);
 
@@ -63,7 +63,7 @@ export class PublicPageMeta {
   }
 
   /** A page that resolved to nothing. Keeps the tab honest and keeps the miss out of indexes. */
-  public setNotFound(kind: 'form' | 'event' | 'page'): void {
+  public setNotFound(kind: 'form' | 'event' | 'shift' | 'page'): void {
     this.title.setTitle(kind === 'page' ? 'Page not found' : `This ${kind} is not available`);
     this.meta.updateTag({ name: 'robots', content: 'noindex, nofollow' }, "name='robots'");
   }

@@ -7,11 +7,12 @@
     helpArticle="canvassing"
     [totalSentence]="loaded() ? headline() || 'No turfs yet' : null"
   >
-    <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="settingsOpen.set(true)">
+    @if (isAdmin()) {
+    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="settingsOpen.set(true)">
       <pc-icon name="cog" [size]="4" />
       Survey settings
     </button>
-    @if (hasTurfs()) {
+    } @if (hasTurfs()) {
     <a *pcCanWrite class="btn btn-outline btn-primary btn-sm" routerLink="/canvassing/assign">
       <pc-icon name="user-group" [size]="4" />
       Assign turfs
@@ -67,16 +68,15 @@
   </pc-empty-state>
   } @else if (!loaded()) {
   <!-- Nothing is said about turfs before they have been read. A failed read is announced on its own. -->
-  @if (!loadFailed()) {
-  <pc-loading-block shape="page" label="Loading the turfs" />
+  @if (_loading.failed()) {
+  <pc-load-failed
+    message="We couldn’t load the turfs."
+    [reason]="_loading.failedReason()"
+    [busy]="_loading.active()"
+    (retry)="loadTurfs()"
+  />
   } @else {
-  <pc-empty-state
-    icon="exclamation-triangle"
-    title="We couldn’t load the turfs"
-    hint="Check your connection, then try again."
-  >
-    <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="loadTurfs()">Try again</button>
-  </pc-empty-state>
+  <pc-loading-block shape="page" label="Loading the turfs" />
   } } @else {
   <!-- In the field today -->
   <section class="mb-6">
@@ -84,7 +84,11 @@
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-semibold text-base-content">In the field today</h2>
-          <span class="badge badge-ghost badge-sm">Live: updates as knocks are logged</span>
+          @if (outOfDateSince(); as since) {
+          <span class="text-xs text-warning" role="status">We couldn’t refresh. This page is from {{ since }}.</span>
+          } @else {
+          <span class="badge badge-ghost badge-sm">Refreshes every 30 seconds</span>
+          }
         </div>
         <button type="button" class="link link-primary text-sm" (click)="selectTab('report')">
           Full field report →
@@ -137,6 +141,7 @@
       <pc-map
         class="block h-56 w-full rounded-lg"
         [markers]="mapMarkers()"
+        [fitKey]="mapFitKey()"
         (markerClicked)="openTurf($event)"
         ariaLabel="Turf map"
       ></pc-map>
@@ -189,7 +194,7 @@
             </td>
             <td class="whitespace-nowrap">{{ t.door_count }} doors</td>
             <td>
-              @if (!canWrite()) {
+              @if (!canWrite() || t.status === 'retired') {
               <div class="flex flex-wrap items-center gap-1">
                 @for (c of visibleCanvassers(t); track c.person_id) {
                 <span class="badge badge-ghost badge-sm">{{ c.name }}</span>
@@ -246,16 +251,19 @@
               <pc-row-actions [label]="'Actions for ' + t.name">
                 <li><a [routerLink]="['/canvassing', t.id]">Open turf</a></li>
                 <li><a [routerLink]="['/canvassing', t.id, 'print']">Print walk map</a></li>
+                <!-- A retired turf takes no canvassers, and it is retired for good. -->
+                @if (t.status !== 'retired') {
                 <li *pcCanWrite>
                   <button type="button" (click)="assign(t)">
                     {{ t.has_link ? 'Manage canvassers' : 'Add canvassers' }}
                   </button>
                 </li>
-                <li *pcCanWrite>
-                  <button type="button" (click)="rename(t)">Rename turf</button>
-                </li>
                 <li>
                   <button type="button" (click)="qrTarget.set(t)">Show join QR</button>
+                </li>
+                }
+                <li *pcCanWrite>
+                  <button type="button" (click)="rename(t)">Rename turf</button>
                 </li>
                 <!-- Only a cut turf can be re-synced with its universe. Naming the list
                      in the label is what makes the action legible at all (§2/§3). A
@@ -278,10 +286,11 @@
                     Refresh doors from list
                   </button>
                 </li>
-                } }
+                }
                 <li *pcCanWrite>
                   <button type="button" class="text-error" (click)="retire(t)">Retire turf</button>
                 </li>
+                }
               </pc-row-actions>
             </td>
           </tr>
@@ -294,7 +303,10 @@
         Adding a canvasser emails and texts them their own Canvass Companion link. The Companion is a web app on their
         phone, so there is nothing to install, and the link works only for them.
       </p>
-      <p>Every knock they log updates this table, the person, the household and the Activity log within seconds.</p>
+      <p>
+        Their knocks arrive when the phone is online, and update the person, the household and the Activity log. This
+        table refreshes every 30 seconds while the page is open.
+      </p>
     </div>
   </section>
   } } @else if (tab() === 'requests') {
@@ -588,7 +600,16 @@
       many results were recorded there. Contact rate is the share of results that are conversations, without sign and
       flyer deliveries; support IDs are strong + lean support. Totals include retired turfs.
     </p>
-    } }
+    } } @else if (reportGate.failed()) {
+    <pc-load-failed
+      message="We couldn’t load the field report."
+      [reason]="reportGate.failedReason()"
+      [busy]="reportGate.active()"
+      (retry)="loadReport()"
+    />
+    } @else {
+    <pc-loading-block shape="page" label="Loading the field report" />
+    }
   </section>
   } @if (cutOpen()) {
   <pc-cut-turfs-dialog [initialMode]="cutInitialMode()" (done)="onCutDone($event)" />

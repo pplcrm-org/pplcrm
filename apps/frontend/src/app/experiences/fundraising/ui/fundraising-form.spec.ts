@@ -31,6 +31,8 @@ describe('FundraisingFormComponent', () => {
       // The page deletes through the draft-only guarded verb, which refuses a published or
       // already-answered page, not the generic CRUD delete.
       deleteDraft: vi.fn(),
+      archive: vi.fn(),
+      getSubmissionsCount: vi.fn().mockResolvedValue(0),
       triggerRefresh: vi.fn(),
     };
 
@@ -142,7 +144,7 @@ describe('FundraisingFormComponent', () => {
     await flush();
 
     expect(component['isNew']()).toBe(false);
-    expect(mockFormsSvc.getById).toHaveBeenCalledWith('page-123');
+    expect(mockFormsSvc.getById).toHaveBeenCalledWith('page-123', { skipErrorHandler: true });
     expect(component['payload']()).toEqual({
       name: 'Annual Gala',
       description: 'Yearly fundraiser',
@@ -333,8 +335,8 @@ describe('FundraisingFormComponent', () => {
     const snippet = component['embedSnippet']();
     // The amount label names the workspace currency, so a donor is never asked for an amount
     // under one currency and then charged in another.
-    expect(snippet).toContain('Monthly Pledge Amount (CAD)');
-    expect(snippet).toContain('Start Monthly Pledge');
+    expect(snippet).toContain('Monthly amount (CAD)');
+    expect(snippet).toContain('Give monthly');
     expect(snippet).toContain('name="monthly_amount" min="5" max="10000" step="0.01"');
     expect(snippet).toContain(`/api/forms/submit/monthly-giving?t=testorg`);
   });
@@ -353,8 +355,8 @@ describe('FundraisingFormComponent', () => {
     await flush();
 
     const snippet = component['embedSnippet']();
-    expect(snippet).toContain('Donation Amount (CAD)');
-    expect(snippet).toContain('Donate Now');
+    expect(snippet).toContain('Donation amount (CAD)');
+    expect(snippet).toContain('>Donate</button>');
     expect(snippet).toContain('name="amount" min="5" max="10000" step="0.01"');
     expect(fixture.nativeElement.textContent).toContain('Give between $5.00 and $10,000.00 CAD.');
   });
@@ -423,7 +425,7 @@ describe('FundraisingFormComponent', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(writeText).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page snippet copied to clipboard!');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page code copied to your clipboard.');
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
@@ -560,6 +562,45 @@ describe('FundraisingFormComponent', () => {
       expect(await component['save']()).toBe(true);
       expect(mockFormsSvc.update).toHaveBeenCalledOnce();
       expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+    });
+  });
+
+  describe('taking a page away', () => {
+    const items = (): string[] =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-row-actions li button')).map(
+        (b) => b.textContent?.trim() ?? '',
+      );
+
+    async function open(status: string, responses: number | Error): Promise<void> {
+      mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+      mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Annual Gala', form_type: 'donation', status });
+      if (responses instanceof Error) mockFormsSvc.getSubmissionsCount.mockRejectedValue(responses);
+      else mockFormsSvc.getSubmissionsCount.mockResolvedValue(responses);
+      await createComponent();
+      fixture.detectChanges();
+      await flush();
+      await vi.waitFor(() => expect(component['pageState']()).toBe('loaded'));
+      fixture.detectChanges();
+    }
+
+    it.each([
+      ['draft', 0, ['Delete donation page']],
+      ['draft', 2, ['Archive donation page']],
+      ['draft', new Error('not read'), ['Archive donation page']],
+      ['published', 0, ['Archive donation page']],
+      ['archived', 3, []],
+    ])('offers for a %s page with %s gifts: %j', async (status, responses, expected) => {
+      await open(status, responses);
+      expect(items()).toEqual(expected);
+    });
+
+    it('archives the page and goes to it', async () => {
+      await open('published', 4);
+      mockFormsSvc.archive.mockResolvedValue({ id: 'page-123', name: 'Annual Gala' });
+      await component['archivePage']();
+      expect(mockFormsSvc.archive).toHaveBeenCalledWith('page-123');
+      expect(mockFormsSvc.deleteDraft).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'page-123']);
     });
   });
 });

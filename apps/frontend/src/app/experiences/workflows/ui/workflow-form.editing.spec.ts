@@ -130,6 +130,152 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     return wfSvc.updateWithSteps.mock.calls[0][2];
   }
 
+  describe('changing the trigger', () => {
+    beforeEach(() => {
+      wfSvc.getById.mockResolvedValue(stored({ trigger_type: 'list_joined', trigger_event_id: '1' }));
+    });
+
+    const trigger = (): unknown[] => [component['payload']().trigger_type, component['payload']().trigger_event_id];
+
+    it('can be left without changing anything', async () => {
+      await open();
+      buttonNamed('Change')?.click();
+      await settle();
+      expect(component['triggerSelected']()).toBe(false);
+
+      buttonNamed('Keep current trigger')?.click();
+      await settle();
+
+      expect(component['triggerSelected']()).toBe(true);
+      expect(trigger()).toEqual(['list_joined', '1']);
+      expect(component['steps']().map((step) => step.subject)).toEqual(['Hello']);
+    });
+
+    it('keeps the chosen list when the same trigger is picked again', async () => {
+      await open();
+      component['changeTrigger']();
+      component['selectTrigger']('list_joined');
+      expect(trigger()).toEqual(['list_joined', '1']);
+      expect(component['triggerSelected']()).toBe(true);
+    });
+
+    it('control: clears the chosen list when another trigger is picked', async () => {
+      await open();
+      component['changeTrigger']();
+      component['selectTrigger']('web_form_submitted');
+      expect(trigger()).toEqual(['web_form_submitted', '']);
+    });
+
+    it('offers no current trigger to keep while a new automation has none', async () => {
+      routeId = null;
+      await open();
+      expect(buttonNamed('Keep current trigger')).toBeUndefined();
+    });
+  });
+
+  describe('removing a step', () => {
+    const subjects = (): unknown[] => component['steps']().map((s) => s.subject);
+    const undo = (): void => alertSvc.showSuccess.mock.calls[0][1].run();
+
+    beforeEach(() => {
+      wfSvc.getSteps.mockResolvedValue([
+        email('One', null),
+        email('Two', { body_html: '<p>Second</p>' }),
+        email('Three', null),
+      ]);
+    });
+
+    it('offers Undo, which puts the step back at its place with its content', async () => {
+      await open();
+      const before = component['steps']();
+      component['removeStep'](1);
+      expect(subjects()).toEqual(['One', 'Three']);
+      expect(alertSvc.showSuccess).toHaveBeenCalledWith('Step removed', expect.objectContaining({ label: 'Undo' }));
+
+      undo();
+      expect(component['steps']()).toEqual(before);
+    });
+
+    it('puts the first step back in front', async () => {
+      await open();
+      component['removeStep'](0);
+      undo();
+      expect(subjects()).toEqual(['One', 'Two', 'Three']);
+    });
+
+    it('puts the step back after the one it followed when the order has changed since', async () => {
+      await open();
+      component['removeStep'](1);
+      component['reorderStep']({ previousIndex: 0, currentIndex: 1 });
+      undo();
+      expect(subjects()).toEqual(['Three', 'One', 'Two']);
+    });
+
+    it('puts the step back only once', async () => {
+      await open();
+      component['removeStep'](1);
+      undo();
+      undo();
+      expect(subjects()).toEqual(['One', 'Two', 'Three']);
+    });
+
+    it('keeps the open email editor on its own step', async () => {
+      await open();
+      component['removeStep'](0);
+      component['editingEmailStepIndex'].set(1);
+      undo();
+      expect(component['editingEmailStepIndex']()).toBe(2);
+      component['editingEmailStepIndex'].set(null);
+    });
+
+    it('says so when the automation was closed before Undo', async () => {
+      await open();
+      component['removeStep'](1);
+      fixture.destroy();
+      undo();
+      expect(alertSvc.showInfo).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when a part could not be read', () => {
+    it('says so for the enrolled contacts, and shows them after Try again', async () => {
+      wfSvc.getEnrollments.mockRejectedValueOnce(new Error('network down'));
+      wfSvc.getEnrollmentCounts.mockRejectedValueOnce(new Error('network down'));
+      await open();
+      expect(component['tabs']().find((t) => t.id === 'enrolled')?.badge).toBeUndefined();
+
+      wfSvc.getEnrollments.mockRejectedValueOnce(new Error('network down'));
+      wfSvc.getEnrollmentCounts.mockRejectedValueOnce(new Error('network down'));
+      await openEnrolledTab();
+      expect(page().textContent).toContain('We couldn’t load the enrolled contacts');
+      expect(page().textContent).not.toContain('No one enrolled');
+
+      wfSvc.getEnrollments.mockResolvedValue([
+        { id: '1', status: 'active', current_step_number: 1, person_first_name: 'Sam' },
+      ]);
+      wfSvc.getEnrollmentCounts.mockResolvedValue({ total: 1, active: 1 });
+      buttonNamed('Try again')?.click();
+      await settle();
+      expect(page().textContent).not.toContain('We couldn’t load the enrolled contacts');
+      expect(page().textContent).toContain('Sam');
+    });
+
+    it('says so for the recent runs instead of saying there were none', async () => {
+      wfSvc.getRuns.mockRejectedValue(new Error('network down'));
+      await open();
+      expect(page().textContent).toContain('We couldn’t load the recent runs');
+      expect(page().textContent).not.toContain('No runs yet');
+    });
+
+    it('says an automation that is gone could not be opened, without offering to try again', async () => {
+      wfSvc.getById.mockResolvedValue(null);
+      await open();
+      expect(page().textContent).toContain('We couldn’t open this automation');
+      expect(buttonNamed('Try again')).toBeUndefined();
+      expect(buttonNamed('Save')).toBeUndefined();
+    });
+  });
+
   // F6:OUT-8. The page hides the condition of an email with no email before it, but still saved it,
   // so "Only if they opened the previous email" skipped everyone.
   describe('the condition of a follow-up email with no email before it', () => {

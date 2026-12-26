@@ -9,7 +9,7 @@ import {
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
 export class HouseholdsService extends AbstractAPIService<'households', never> {
@@ -164,15 +164,16 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return this.api.households.exportCsv.mutate(input);
   }
 
-  public getPotentialDuplicates(options?: {
-    page?: number;
-    pageSize?: number;
-  }): Promise<{ groups: any[]; total: number }> {
-    return this.api.households.getPotentialDuplicates.query(options);
+  public getPotentialDuplicates(options?: { page?: number; pageSize?: number }) {
+    return this.api.households.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
-  public mergeHouseholds(targetId: string, sourceId: string): Promise<any> {
-    return this.api.households.mergeHouseholds.mutate({ target_id: targetId, source_id: sourceId });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergeHouseholds(targetId: string, sourceId: string, options?: { quiet: boolean }) {
+    return this.api.households.mergeHouseholds.mutate(
+      { target_id: targetId, source_id: sourceId },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 
   public getLastFingerprintRecomputation(): Promise<{ lastRunAt: string | null }> {

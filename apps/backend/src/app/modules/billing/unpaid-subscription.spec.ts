@@ -150,8 +150,8 @@ describe('a subscription whose payment fails', () => {
 
     expect(sendMail).toHaveBeenCalledTimes(1);
     const mail = sendMail.mock.calls[0][0] as { subject: string; text: string };
-    expect(mail.subject).toBe('Your workspace is now on the Free plan — here is what changed');
-    expect(mail.text).toContain('Stripe could not collect your subscription payment and has stopped trying');
+    expect(mail.subject).toBe('Your workspace is now on the Free plan');
+    expect(mail.text).toContain("couldn't collect your last payment");
     expect(mail.text).toContain('pay the latest invoice');
 
     const details = await controller.getBillingDetails({ tenant_id: tenantId });

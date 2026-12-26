@@ -150,7 +150,7 @@ export class Tags {
   protected removeLast() {
     const tags = this.tags();
     if (tags.length) {
-      const last = tags[tags.length - 1];
+      const last = tags.at(-1);
       if (last) this.remove(last);
     }
   }

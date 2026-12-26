@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -32,7 +32,6 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-drive-list',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ProgressBar, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
@@ -43,10 +42,12 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">Switch turf</button>
+        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">
+          Switch {{ store.words().area }}
+        </button>
       </header>
 
-      <div class="rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="pc-panel p-4">
         <p class="font-medium">{{ progressLine() }}</p>
         <pc-progress-bar
           class="mt-2"
@@ -165,7 +166,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 </div>
                 @if (expandable(h)) {
                   <button type="button" class="btn btn-ghost btn-xs min-h-9 w-full" (click)="open(h)">
-                    Open this door
+                    Open this stop
                     <pc-icon name="chevron-right" [size]="4" />
                   </button>
                 }
@@ -173,7 +174,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
             }
           </div>
         } @empty {
-          <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+          <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
             <p class="text-base-content/70">{{ emptyMessage() }}</p>
             @if (filter() !== 'all') {
               <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">
@@ -203,7 +204,7 @@ export class DriveList {
 
   /** Every door in the stored driving order. walk_order IS that order on a drive turf. */
   protected readonly stops = computed<CompanionHousehold[]>(() =>
-    [...this.store.households()].sort((a, b) => a.walk_order - b.walk_order),
+    this.store.households().toSorted((a, b) => a.walk_order - b.walk_order),
   );
 
   protected readonly attempted = computed(() => this.stops().filter(isAttempted).length);
@@ -249,7 +250,7 @@ export class DriveList {
    */
   protected openChain(): void {
     const stops = this.chainStops();
-    const dest = stops[stops.length - 1];
+    const dest = stops.at(-1);
     if (!dest) return;
     const params = new URLSearchParams({ api: '1', destination: `${dest.lat},${dest.lng}` });
     const waypoints = stops

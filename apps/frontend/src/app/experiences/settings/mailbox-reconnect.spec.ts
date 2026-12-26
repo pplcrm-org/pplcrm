@@ -71,9 +71,7 @@ describe.each([
     expect(text).not.toContain('Sync now');
   });
 
-  // KNOWN DEFECT TR-A7-2: a failed read of the status is shown as "no mailbox connected", with the
-  // offer to connect one, although the campaign may have a mailbox.
-  it.fails('does not offer to connect a mailbox when the status could not be read', async () => {
+  it('does not offer to connect a mailbox when the status could not be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const text = await render(() => Promise.reject(new Error('The server did not answer.')));
     expect(text).not.toMatch(/account to automatically sync incoming/);

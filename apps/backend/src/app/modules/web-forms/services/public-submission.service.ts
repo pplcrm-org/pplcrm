@@ -3,7 +3,7 @@ import { safeRedirectUrl } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
 import { env } from '../../../../env';
-import { publicOrgName, type PublicTenant } from '../../../lib/public-tenant';
+import { publicOrgName, publicOrgNameOrNull, type PublicTenant } from '../../../lib/public-tenant';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
@@ -27,6 +27,7 @@ import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
 import { assertPlanFeature, hasPlanFeature } from '../../../lib/plan-gate';
 import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { assertTurnstilePassed } from '../turnstile';
+import { paidAmountQuery } from '../paid-amount-link';
 import { WebFormsService } from './web-forms-service.base';
 import { normalizeForm } from './web-forms-shared';
 import {
@@ -347,7 +348,7 @@ export class PublicSubmissionService extends WebFormsService {
       // Backed by the shared limiter, which sweeps stale keys on a timer. The local Map this
       // used only ever pruned the requesting IP, so every distinct visitor accumulated forever.
       if (isRateLimited(`web-form-submit:${clientIp}`, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS)) {
-        throw new TooManyRequestsError('Rate limit exceeded. Please try again in a minute.');
+        throw new TooManyRequestsError('Too many tries. Try again in a minute.');
       }
     }
   }
@@ -375,7 +376,7 @@ export class PublicSubmissionService extends WebFormsService {
         `web-form-submit:${tenantId}:${clientIp}`,
         DURABLE_RATE_LIMIT_MAX,
         DURABLE_RATE_LIMIT_WINDOW_MS,
-        'Rate limit exceeded. Please try again later.',
+        'Too many tries. Try again later.',
       );
     }
   }
@@ -575,8 +576,10 @@ export class PublicSubmissionService extends WebFormsService {
     const donations = new DonationsService();
     const publicForms = `${env.apiUrl.replace(/\/$/, '')}/api/forms`;
     const workspace = `t=${encodeURIComponent(tenant.slug)}`;
-    // Names the form, so that page can send the donor on to the thank-you address saved on it.
-    const successUrl = `${publicForms}/success?checkout_session_id={CHECKOUT_SESSION_ID}&form=${encodeURIComponent(form.slug)}&${workspace}`;
+    // Names the form, so that page can send the donor on to the thank-you address saved on it, and
+    // the amount, so that it can say what was given.
+    const paid = paidAmountQuery({ tenantSlug: tenant.slug, formSlug: form.slug, cents: donationCents });
+    const successUrl = `${publicForms}/success?checkout_session_id={CHECKOUT_SESSION_ID}&form=${encodeURIComponent(form.slug)}&${workspace}&${paid}`;
     const cancelUrl = `${publicForms}/d/${form.slug}?${workspace}&checkout_cancel=true`;
 
     if (form.form_type === 'donation') {
@@ -608,7 +611,7 @@ export class PublicSubmissionService extends WebFormsService {
    * (unauthenticated) — the token carries the workspace and the address it was sent to. Idempotent: an
    * already-confirmed person stays confirmed.
    */
-  public async confirmSubscription(token: string): Promise<{ success: boolean }> {
+  public async confirmSubscription(token: string): Promise<{ success: boolean; orgName: string | null }> {
     const link = readConfirmationLink(token);
     // The address decides, not the person the link was made for. Staff may have merged that contact into
     // another one since: the consent then waits on whoever has the address now. Newsletters go to the
@@ -621,7 +624,7 @@ export class PublicSubmissionService extends WebFormsService {
     const outcome = holder ? await this.confirmPerson(link, String(holder.id)) : 'nothing_to_confirm';
     switch (outcome) {
       case 'confirmed':
-        return { success: true };
+        return { success: true, orgName: await publicOrgNameOrNull(link.tenantId) };
       case 'unsubscribed_since':
         throw new BadRequestError(
           'You unsubscribed after this link was sent to you. To get these emails again, sign up again and open the link in the new email.',

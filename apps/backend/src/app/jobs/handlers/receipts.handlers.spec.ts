@@ -215,7 +215,7 @@ describe('year-end statement batch', () => {
     );
     const after = await db
       .selectFrom('donation_receipts')
-      .select(({ fn }) => [fn.countAll<string | number>().as('total')])
+      .select(({ fn }) => [fn.countAll<string>().as('total')])
       .where('tenant_id', '=', tenantId)
       .where('kind', '=', 'statement')
       .executeTakeFirstOrThrow();

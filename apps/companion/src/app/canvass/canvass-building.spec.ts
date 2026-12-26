@@ -6,6 +6,7 @@ import type { CompanionHousehold, TurfMode } from '@common/companion';
 
 import { CanvassBuilding } from './canvass-building';
 import { CanvassStore } from './canvass-store';
+import { outingWords } from './outing-words';
 
 function unit(apt: string, overrides: Partial<CompanionHousehold>): CompanionHousehold {
   return {
@@ -31,6 +32,7 @@ describe('CanvassBuilding', () => {
   async function render(mode: TurfMode, units: CompanionHousehold[]): Promise<HTMLElement> {
     const store = {
       mode: signal(mode),
+      words: () => outingWords(mode, 'walk'),
       view: signal({ kind: 'building', building_key: 'b' }),
       unitsFor: () => units,
       walkEntries: signal([]),
@@ -55,7 +57,7 @@ describe('CanvassBuilding', () => {
       unit('102', { delivery_status: 'undeliverable' }),
       unit('103', { delivery_status: 'pending' }),
     ];
-    expect(await chips('delivery', units)).toEqual(['Delivered', "Couldn't deliver", 'Waiting']);
+    expect(await chips('delivery', units)).toEqual(['Delivered', 'Couldn’t deliver', 'Waiting']);
   });
 
   // C1:FIELD-1: said after the request was made. What was delivered before it stays delivered.

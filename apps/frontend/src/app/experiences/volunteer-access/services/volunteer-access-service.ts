@@ -10,7 +10,7 @@ import { TRPCService } from '../../../services/api/trpc-service';
  * is only the admin approve/revoke surface.
  */
 @Service()
-export class VolunteerAccessService extends TRPCService<'companion_volunteers'> {
+export class VolunteerAccessService extends TRPCService {
   private readonly pending = signal<number | null>(null);
 
   /**
@@ -24,8 +24,11 @@ export class VolunteerAccessService extends TRPCService<'companion_volunteers'> 
     return this.api.companionAccess.approve.mutate({ id }) as Promise<void>;
   }
 
+  /** The Approvals page, the only caller, shows a failure itself. */
   public async getAll(): Promise<CompanionVolunteerRow[]> {
-    const rows = (await this.api.companionAccess.getAll.query()) as CompanionVolunteerRow[];
+    const rows = (await this.api.companionAccess.getAll.query(undefined, {
+      context: { skipErrorHandler: true },
+    })) as CompanionVolunteerRow[];
     this.pending.set(rows.filter((r) => r.status === 'verified').length);
     return rows;
   }

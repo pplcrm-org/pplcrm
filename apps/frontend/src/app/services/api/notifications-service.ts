@@ -2,7 +2,7 @@ import { Service } from '@angular/core';
 import { TRPCService } from './trpc-service';
 
 @Service()
-export class NotificationsService extends TRPCService<'notifications'> {
+export class NotificationsService extends TRPCService {
   public getLatest(options?: { limit?: number; offset?: number }) {
     return this.api.notifications.getLatest.query(options);
   }

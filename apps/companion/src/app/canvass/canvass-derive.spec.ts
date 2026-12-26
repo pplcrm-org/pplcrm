@@ -594,7 +594,7 @@ describe('applyLocalOps', () => {
 });
 
 describe('deriveSegments', () => {
-  it("groups doors by street and reports each street's own progress", () => {
+  it('groups doors by street and reports each street’s own progress', () => {
     const segments = deriveSegments([
       household({ id: '1', walk_order: 1, street: 'Alder St' }),
       household({ id: '2', walk_order: 2, street: 'Alder St', door_outcome: 'no_answer' }),

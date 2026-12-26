@@ -6,7 +6,6 @@ import type {
   IAuthKeyPayload,
   getAllOptionsType,
 } from '../../../../../libs/common/src';
-import { env } from '../../env';
 import { logger } from '../logger';
 
 import type { ReferenceExpression, Transaction } from 'kysely';
@@ -15,12 +14,8 @@ import type { Models, OperationDataType, TypeTenantId } from '../../../../../lib
 import { NotFoundError } from '../errors/app-errors';
 import { RECORD_GONE_MESSAGE, type BaseRepository, type QueryParams } from './base.repo';
 import { rowsToCsv } from './csv';
-import { notificationEnabled } from './profile-preferences';
-import { findUserToNotify } from './tenant-members';
 import type { UserActivityType } from './user-activity.repo';
 import { UserActivityRepo } from './user-activity.repo';
-import { TransactionalEmailService } from './mail/transactional-mail.service';
-import { html } from './html-escape';
 
 // The inline exportCsv path buffers the whole result set plus the built CSV string in memory and
 // returns it in a single tRPC response, so it must be bounded — a large tenant would otherwise spike
@@ -60,13 +55,26 @@ function isSameValue(before: unknown, after: unknown): boolean {
   return before === after;
 }
 
+/** A row that says who created it and who last changed it. */
+export interface AuthoredRecord {
+  createdby_id?: string | null;
+  updatedby_id?: string | null;
+}
+
+/** The names of those two people; absent when the row names neither. */
+export type AuthorNames = {
+  created_by_name?: string | null;
+  updated_by_name?: string | null;
+};
+
 export class BaseController<T extends keyof Models, R extends BaseRepository<T>> {
   protected readonly userActivity = new UserActivityRepo();
 
   constructor(private repo: R) {}
 
-  private getEntityLabel(tableName: string, rowObj: any): string {
-    if (!rowObj) return '';
+  private getEntityLabel(tableName: string, record: object | undefined): string {
+    if (!record) return '';
+    const rowObj: Record<string, unknown> = { ...record };
     if (tableName === 'tasks') {
       return String(rowObj['name'] || '');
     }
@@ -244,7 +252,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
   public getAllWithCounts(tenant: string, options?: getAllOptionsType) {
     return this.getRepo().getAllWithCounts({
       tenant_id: tenant,
-      options: options as QueryParams<any>,
+      options,
     });
   }
 
@@ -301,7 +309,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
               changes[key] = { from: oldVal ?? null, to: newVal ?? null };
             }
           }
-          metadata['changes'] = changes;
+          metadata['changes'] = await this.nameChangedRecords(changes, input.tenant_id, trx);
           metadata['entity_label'] = this.getEntityLabel(String(this.repo.getTableName()), resultObj);
         }
         if (String(this.repo.getTableName()) === 'tasks' && resultObj && resultObj['name']) {
@@ -359,6 +367,18 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     return result;
   }
 
+  /**
+   * Adds `from_name` and `to_name` to a change whose values are the ids of other records, so that the
+   * activity log can show names. A controller whose rows point at such records overrides it.
+   */
+  protected nameChangedRecords(
+    changes: Record<string, unknown>,
+    _tenant_id: string,
+    _trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>> {
+    return Promise.resolve(changes);
+  }
+
   protected getRepo() {
     return this.repo;
   }
@@ -395,42 +415,9 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
             file_name: response.fileName,
           },
         });
-
-        // Live members of this workspace only, like every other staff notice.
-        const user = await findUserToNotify(this.repo.db, auth.tenant_id, auth.user_id);
-        if (user && user.email) {
-          if (notificationEnabled(user.profile_preferences, 'export_ready')) {
-            const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
-            await mailService.sendMail({
-              to: user.email,
-              subject: `Your export is ready: ${response.fileName}`,
-              // Attributes the message to the workspace: the send gate checks it and a bounce
-              // can be traced back to it.
-              tenant_id: auth.tenant_id,
-              notificationSettingsLink: true,
-              // No download link: the inline export streamed straight to the requester's
-              // browser and stores NO file server-side — the old `${appUrl}/downloads/<name>`
-              // button pointed at a route that does not exist. The Exports page lists the
-              // record (non-redownloadable, like other instant exports).
-              text: `Hi ${auth.name},\n\nYour export of ${response.rowCount} records from the ${String(this.repo.getTableName())} table was downloaded to your browser as ${response.fileName}.\n\nIt is listed with your other exports here: ${env.appUrl}/exports`,
-              html: html`<h2>Your export is ready</h2>
-                <p>Hi ${auth.name},</p>
-                <p>
-                  Your export of <strong>${response.rowCount}</strong> records from the
-                  <strong>${String(this.repo.getTableName())}</strong> table was downloaded to your browser.
-                </p>
-                <div class="panel">
-                  <p><strong>File name:</strong> ${response.fileName}</p>
-                </div>
-                <div class="btn-container">
-                  <a href="${env.appUrl}/exports" class="btn">View your exports</a>
-                </div>`,
-            });
-          }
-        }
       } catch (err) {
         // Logging failures should never break export flow; swallow silently
-        logger.error({ err }, 'Failed to log export activity or send email alert');
+        logger.error({ err }, 'Failed to log export activity');
       }
     }
 
@@ -462,10 +449,13 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     };
   }
 
-  protected async resolveCreatorAndUpdater(tenantId: string, record: any, trx?: Transaction<Models>) {
-    if (!record) return record;
+  protected async resolveCreatorAndUpdater<TRecord extends AuthoredRecord>(
+    tenantId: string,
+    record: TRecord,
+    trx?: Transaction<Models>,
+  ): Promise<TRecord & AuthorNames> {
     const db = trx ?? this.repo.db;
-    const userIds: string[] = [record.createdby_id, record.updatedby_id].filter(Boolean);
+    const userIds: string[] = [record.createdby_id, record.updatedby_id].filter((id) => !!id) as string[];
     if (userIds.length === 0) return record;
 
     const users = await db

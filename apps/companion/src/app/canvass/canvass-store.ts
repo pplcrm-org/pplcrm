@@ -35,6 +35,7 @@ import {
   type TurfCopyOwner,
 } from '../offline/turf-copy';
 import { GeoPosition } from './geo-position';
+import { outingWords } from './outing-words';
 import {
   applyLocalOps,
   deriveSegments,
@@ -116,19 +117,19 @@ export { classifyResultsResponse } from './canvass-results-response';
 const MAX_SEND_AGE_MS = 50 * 24 * 60 * 60 * 1000;
 const TOO_OLD_REASON =
   'This result is more than 50 days old, so pplCRM cannot check whether it already has it. Tell your organizer what you recorded.';
-const LOAD_FAILED = 'We couldn’t load your turf. Check your connection and try again.';
-const OPEN_FAILED = 'We couldn’t open that turf. Check your connection and try again.';
-const TURF_LOST = 'You are not on this turf any more. Choose another turf, or ask your organizer.';
-const TURF_TOO_OLD = 'The copy of your turf on this phone is more than 24 hours old. Connect to load it again.';
+const LOAD_FAILED = 'We couldn’t load your assignment. Check your connection and try again.';
+const OPEN_FAILED = 'We couldn’t open that assignment. Check your connection and try again.';
+const TURF_LOST = 'You are not on this assignment any more. Choose another one, or ask your organizer.';
+const TURF_TOO_OLD = 'The copy of your assignment on this phone is more than 24 hours old. Connect to load it again.';
 /** What a result says when the person it was recorded against can never be identified. */
 const UNRESOLVABLE_REASON =
-  'The person was saved, but we couldn’t match this result to them. Refresh the turf and record the result again.';
+  'The person was saved, but we couldn’t match this result to them. Refresh the list and record the result again.';
 /**
  * What a held result says when the server refused its whole turf and gave no usable reason of
  * its own (a 404 from something in front of the API, say).
  */
 const TURF_REFUSED_REASON =
-  'pplCRM did not accept results for this turf. Ask your organizer whether you are still on it, then try again.';
+  'pplCRM did not accept these results. Ask your organizer whether you are still on this assignment, then try again.';
 /** What a held result says when the server refused the request that carried only that result. */
 const RESULT_REFUSED_REASON = 'pplCRM could not accept this result as it was recorded.';
 /**
@@ -368,6 +369,8 @@ export class CanvassStore {
   public readonly mode = computed<TurfMode>(() => this.payload()?.mode ?? 'canvass');
   /** walk = the street-grouped list; drive = the flat ordered stop list with navigation. */
   public readonly travel = computed<'walk' | 'drive'>(() => this.payload()?.travel ?? 'walk');
+  /** The words for what is open now. */
+  public readonly words = computed(() => outingWords(this.payload() ? this.mode() : null, this.travel()));
   /** Turf-wide stats — these include every canvasser's work, not just this device's. */
   public readonly stats = computed(() => meStats(this.households()));
   /** Doors this volunteer logged on this device this shift. */
@@ -616,12 +619,7 @@ export class CanvassStore {
     const choices = this.online() || preferredTurfId == null ? await this.fetchTurfChoices() : null;
     if (!choices) {
       if (!this.mayWork()) return;
-      this.openFailed(
-        null,
-        'We couldn’t load your turfs. Check your connection and try again.',
-        () => this.bootstrapFromSession(preferredTurfId, true),
-        preferredTurfId,
-      );
+      this.openFailed(null, LOAD_FAILED, () => this.bootstrapFromSession(preferredTurfId, true), preferredTurfId);
       if (this.payload()) this.view.set({ kind: 'list' });
       return;
     }
@@ -690,7 +688,7 @@ export class CanvassStore {
   /** Start on a turf nobody assigned them. Returns the error message on refusal. */
   public async claimTurf(turfId: string): Promise<string | null> {
     const reply = await this.send('/api/canvass/claim', { method: 'POST', json: { turf_id: turfId } });
-    if (reply == null) return 'We couldn’t start on that turf. Check your connection and try again.';
+    if (reply == null) return 'We couldn’t assign that to you. Check your connection and try again.';
     // 403 here is "not allowed to roam", which the gate must not treat as a dead
     // session — only 401 sends them back through verification.
     if (reply.status === HTTP_UNAUTHORIZED) {
@@ -700,11 +698,11 @@ export class CanvassStore {
     if (!reply.ok) {
       const fallback =
         reply.status === HTTP_FORBIDDEN
-          ? 'Your organizer assigns turfs for this campaign.'
-          : 'We couldn’t start on that turf. Try again.';
+          ? 'Your organizer chooses who goes where in this campaign.'
+          : 'We couldn’t assign that to you. Try again.';
       return this.serverMessage(reply.body) ?? fallback;
     }
-    return (await this.switchTurf(turfId)) ? null : 'We couldn’t open that turf. Try again.';
+    return (await this.switchTurf(turfId)) ? null : OPEN_FAILED;
   }
 
   /**
@@ -961,7 +959,7 @@ export class CanvassStore {
       type: 'delivery_result',
       payload: { household_id: householdId, reason: trimmed },
     };
-    return this.record(op, `Couldn't deliver · ${this.addressOf(householdId)}`);
+    return this.record(op, `Couldn’t deliver · ${this.addressOf(householdId)}`);
   }
 
   /**
@@ -1203,7 +1201,7 @@ export class CanvassStore {
     this.blocked.update((list) => list.filter((b) => b.entry.op.op_id !== opId));
     const tempId = discarded?.temp_person_id;
     if (discarded?.op.type === 'person_create' && tempId != null) {
-      const reason = `Recorded for ${discarded.op.payload.name}, whom you discarded, so it can't be sent.`;
+      const reason = `Recorded for ${discarded.op.payload.name}, whom you discarded, so it can’t be sent.`;
       this.blocked.update((list) =>
         list.map((b) => (opPersonId(b.entry.op) === tempId ? { ...b, reason, retryable: false } : b)),
       );
@@ -1539,7 +1537,7 @@ export class CanvassStore {
   }
 
   /**
-   * The server's own sentence for why it refused a turf ("You are not on this turf."), when it
+   * The server's own sentence for why it refused a turf ("You are not assigned to these doors."), when it
    * sent one. These bodies come from the public companion routes, which only ever put
    * client-safe wording in `error`. Anything else — an HTML error page from a proxy, an empty
    * body — falls back to a sentence written here.

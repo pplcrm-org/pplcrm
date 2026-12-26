@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  afterNextRender,
-  inject,
-  input,
-  output,
-  viewChild,
-} from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, input, output, viewChild } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { ItemMove } from './item-move';
 
@@ -19,7 +9,6 @@ import type { ItemMove } from './item-move';
  */
 @Component({
   selector: 'pc-move-buttons',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   host: { class: 'inline-flex shrink-0 items-center' },
   template: `

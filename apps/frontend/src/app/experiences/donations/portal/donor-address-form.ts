@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
+import { ADDRESS_COUNTRIES } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { Select } from '@uxcommon/components/select/select';
 
 import { DonorPortalAddress, DonorPortalApiService, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
 
@@ -12,32 +14,49 @@ import { DonorPortalAddress, DonorPortalApiService, donorErrorMessage, isDeadLin
  */
 @Component({
   selector: 'pc-donor-address-form',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PcInput],
+  imports: [PcInput, Select],
   template: `
-    <form class="pc-panel flex flex-col gap-3 p-5" (submit)="$event.preventDefault(); save()" novalidate>
+    <form
+      class="pc-panel flex flex-col gap-3 p-5 [&_.input]:min-h-11 [&_.select]:min-h-11"
+      (submit)="$event.preventDefault(); save()"
+      novalidate
+    >
       <div>
         <p class="pc-eyebrow">Mailing address</p>
-        <p class="text-xs text-base-content/60">Used on your donation receipts.</p>
+        <p class="text-xs text-base-content/75">Used on your donation receipts.</p>
       </div>
 
       @if (addressShared()) {
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-base-content/75">
           Others in our records share this address. Saving a change here updates it for you only.
         </p>
       }
 
-      <pc-input id="street" label="Street address" [formField]="form.street"></pc-input>
-      <pc-input id="apt" label="Apartment or unit (optional)" [formField]="form.apt"></pc-input>
+      <pc-input id="street" autocomplete="address-line1" label="Street address" [formField]="form.street"></pc-input>
+      <pc-input
+        id="apt"
+        autocomplete="address-line2"
+        label="Apartment or unit (optional)"
+        [formField]="form.apt"
+      ></pc-input>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <pc-input id="city" label="City" [formField]="form.city"></pc-input>
-        <pc-input id="state" label="Province or state" [formField]="form.state"></pc-input>
-        <pc-input id="zip" label="Postal or ZIP code" [formField]="form.zip"></pc-input>
-        <pc-input id="country" label="Country" [formField]="form.country"></pc-input>
+        <pc-input id="city" autocomplete="address-level2" label="City" [formField]="form.city"></pc-input>
+        <pc-input
+          id="state"
+          autocomplete="address-level1"
+          label="Province or state"
+          [formField]="form.state"
+        ></pc-input>
+        <pc-input id="zip" autocomplete="postal-code" label="Postal or ZIP code" [formField]="form.zip"></pc-input>
+        <pc-select id="country" autocomplete="country" label="Country" placeholder="Choose…" [formField]="form.country">
+          @for (country of countries(); track country.value) {
+            <option [value]="country.value">{{ country.name }}</option>
+          }
+        </pc-select>
       </div>
 
       <div class="flex justify-end pt-1">
-        <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">
+        <button type="submit" class="btn btn-primary min-h-11" [disabled]="saving()">
           @if (saving()) {
             <span class="loading loading-spinner loading-xs"></span>
           }
@@ -60,6 +79,20 @@ export class DonorAddressForm implements OnInit {
 
   protected readonly saving = signal(false);
 
+  /**
+   * The countries to choose from. The saved country keeps its own spelling ("Canada" or "CA"), and one
+   * that is not in the list stays a choice, so saving the form never changes a country nobody touched.
+   */
+  protected readonly countries = computed(() => {
+    const saved = this.address()?.country.trim() ?? '';
+    const isSaved = (text: string): boolean => text.toLowerCase() === saved.toLowerCase();
+    const listed = ADDRESS_COUNTRIES.map(({ code, name }) => ({
+      name,
+      value: isSaved(code) || isSaved(name) ? saved : code,
+    }));
+    return !saved || listed.some(({ value }) => value === saved) ? listed : [{ name: saved, value: saved }, ...listed];
+  });
+
   protected readonly payload = signal<DonorPortalAddress>({
     street: '',
     apt: '',
@@ -79,7 +112,7 @@ export class DonorAddressForm implements OnInit {
 
   public ngOnInit(): void {
     const address = this.address();
-    if (address) this.payload.set({ ...address });
+    if (address) this.payload.set({ ...address, country: address.country.trim() });
   }
 
   protected async save(): Promise<void> {

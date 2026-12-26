@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, DestroyRef, inject, signal, OnInit, computed, effect, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardService, DashboardStats, DashboardUserLiveRow } from './services/dashboard.service';
@@ -277,8 +278,8 @@ export class Summary implements OnInit {
     () => this.unassignedTaskSlaBreaches() + this.userLive().reduce((acc, u) => acc + u.taskSlaBreaches, 0),
   );
 
-  protected readonly breachedEmails = signal<unknown[]>([]);
-  protected readonly breachedTasks = signal<unknown[]>([]);
+  protected readonly breachedEmails = signal<RouterOutputs['dashboard']['getBreachedEmails']['items']>([]);
+  protected readonly breachedTasks = signal<RouterOutputs['dashboard']['getBreachedTasks']['items']>([]);
   /** Whether each list's first page is still coming, arrived, or failed. */
   protected readonly emailsState = signal<SlaListState>('loading');
   protected readonly tasksState = signal<SlaListState>('loading');
@@ -541,7 +542,7 @@ export class Summary implements OnInit {
     this.linePoints.set(points);
 
     const firstPoint = points[0];
-    const lastPoint = points[points.length - 1];
+    const lastPoint = points.at(-1);
     if (firstPoint && lastPoint) {
       const lPath = points.map((p, i: number) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
       this.linePath.set(lPath);
@@ -744,7 +745,7 @@ export class Summary implements OnInit {
         this.firstPageRequested.tasks = false;
         this.tasksState.set('failed');
       }
-      this.alertSvc.showError('We couldn’t load overdue tasks.');
+      this.alertSvc.showError('We couldn’t load the tasks past their target.');
     } finally {
       if (isCurrent()) this.isLoadingTasks.set(false);
     }

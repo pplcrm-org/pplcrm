@@ -144,7 +144,8 @@ describe('DonorPortalPanel', () => {
 
     const send = buttonByText('Send portal link');
     expect(send.disabled).toBe(true);
-    expect(send.closest('.tooltip')?.getAttribute('data-tip')).toContain('Emailing donors is locked during the demo');
+    const reason = (fixture.nativeElement as HTMLElement).querySelector(`#${send.getAttribute('aria-describedby')}`);
+    expect(reason?.textContent).toContain('Emailing donors is locked during the demo');
 
     const create = buttonByText('Create + copy link');
     expect(create.disabled).toBe(false);

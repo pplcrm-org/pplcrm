@@ -20,7 +20,7 @@ export class Alerts {
     const list = this.alertSvc.alertList();
     // Service list is newest-first; render newest nearest the pinned edge
     // (bottom of the stack when pinned bottom — spec §2).
-    return this.isPositionBottom() ? list.slice().reverse() : list;
+    return this.isPositionBottom() ? list.toReversed() : list;
   });
 
   private readonly stack = viewChild<ElementRef<HTMLElement>>('stack');

@@ -1,3 +1,11 @@
+import type {
+  AddEventType,
+  AddRegistrationType,
+  AddTicketTypeType,
+  getAllOptionsType,
+  UpdateEventType,
+  UpdateTicketTypeType,
+} from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
@@ -51,11 +59,11 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     super(new EventsRepo());
   }
 
-  public async getAllEvents(auth: IAuthKeyPayload, options?: any) {
+  public async getAllEvents(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getRepo().getAllEventsWithCount({ tenant_id: auth.tenant_id, options });
   }
 
-  public async addEvent(payload: any, auth: IAuthKeyPayload) {
+  public async addEvent(payload: AddEventType, auth: IAuthKeyPayload) {
     const existing = await this.getRepo().findEventIdBySlug({ tenant_id: auth.tenant_id, slug: payload.slug });
 
     if (existing) {
@@ -215,7 +223,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return { unique: !existing };
   }
 
-  public async updateEvent(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateEvent(id: string, payload: UpdateEventType, auth: IAuthKeyPayload) {
     if (payload.slug) {
       const existing = await this.getRepo().findEventIdBySlug({
         tenant_id: auth.tenant_id,
@@ -301,7 +309,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return this.getRepo().getTicketTypesForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
-  public async addTicketType(payload: any, auth: IAuthKeyPayload) {
+  public async addTicketType(payload: AddTicketTypeType, auth: IAuthKeyPayload) {
     await this.assertEventWithinPin(String(payload.event_id), auth);
     return this.getRepo().addTicketType({
       tenant_id: auth.tenant_id,
@@ -315,7 +323,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     });
   }
 
-  public async updateTicketType(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateTicketType(id: string, payload: UpdateTicketTypeType, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_ticket_types', { tenant_id: auth.tenant_id, id });
     return this.getRepo().updateTicketType({ tenant_id: auth.tenant_id, id, row: payload, user_id: auth.user_id });
   }
@@ -364,7 +372,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return this.getRepo().getRegistrationsForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
-  public async addRegistration(payload: any, auth: IAuthKeyPayload) {
+  public async addRegistration(payload: AddRegistrationType, auth: IAuthKeyPayload) {
     await this.assertEventWithinPin(String(payload.event_id), auth);
     if (payload.ticket_type_id) {
       await this.getRepo().assertChildWithinPin('event_ticket_types', {
@@ -407,14 +415,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     }
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'assign',
-        entity: 'event_registrations',
-        entity_id: String(result.id),
-        quantity: 1,
-        metadata: { id: result.id, event_id: payload.event_id, person_id: payload.person_id },
+      await this.logRegistration(auth, 'assign', {
+        id: String(result.id),
+        event_id: String(payload.event_id),
+        person_id: String(payload.person_id),
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log registration activity');
@@ -462,6 +466,26 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return registration;
   }
 
+  /** One activity-log entry about a guest, with the names of the guest and the event. */
+  private async logRegistration(
+    auth: IAuthKeyPayload,
+    activity: 'assign' | 'update' | 'delete',
+    registration: { id: string; event_id: string; person_id: string },
+    details: Record<string, unknown> = {},
+  ): Promise<void> {
+    const { id, event_id, person_id } = registration;
+    const names = await this.getRepo().findRegistrationNames({ tenant_id: auth.tenant_id, event_id, person_id });
+    await this.userActivity.log({
+      tenant_id: auth.tenant_id,
+      user_id: auth.user_id,
+      activity,
+      entity: 'event_registrations',
+      entity_id: id,
+      quantity: 1,
+      metadata: { id, event_id, person_id, ...names, ...details },
+    });
+  }
+
   /** Keep what the cancelled registration said; its row now holds the new one. */
   private async logRegisteredAgain(
     trx: Transaction<Models>,
@@ -482,6 +506,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           id: target.registration_id,
           event_id: target.event_id,
           person_id: target.person_id,
+          ...(await this.getRepo().findRegistrationNames(target, trx)),
           registered_again: true,
           changes: { status: { from: previous.status, to: status } },
           previous,
@@ -546,20 +571,13 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const result = await this.changeRegistration(id, { status: 'attended', checked_in_at }, auth, opts);
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'update',
-        entity: 'event_registrations',
-        entity_id: id,
-        quantity: 1,
-        metadata: {
-          id,
+      if (result) {
+        await this.logRegistration(auth, 'update', result, {
           status: 'attended',
           checked_in_at: checked_in_at.toISOString(),
           ...(opts.over_capacity ? { over_capacity: true } : {}),
-        },
-      });
+        });
+      }
     } catch (e) {
       logger.error({ err: e }, 'Failed to log check-in activity');
     }
@@ -578,15 +596,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const result = await this.changeRegistration(id, payload, auth);
 
     try {
-      await this.userActivity.log({
-        tenant_id: auth.tenant_id,
-        user_id: auth.user_id,
-        activity: 'update',
-        entity: 'event_registrations',
-        entity_id: id,
-        quantity: 1,
-        metadata: { id, status: payload.status },
-      });
+      if (result) await this.logRegistration(auth, 'update', result, { status: payload.status });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log registration update activity');
     }
@@ -658,9 +668,9 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
-    const result = await this.getRepo().deleteRegistration({ tenant_id: auth.tenant_id, id });
+    const deleted = await this.getRepo().deleteRegistration({ tenant_id: auth.tenant_id, id });
 
-    if (result) {
+    if (deleted) {
       try {
         await this.registrationJobs.deletePendingReminderForRegistration({
           tenant_id: auth.tenant_id,
@@ -671,21 +681,13 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       }
 
       try {
-        await this.userActivity.log({
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'delete',
-          entity: 'event_registrations',
-          entity_id: id,
-          quantity: 1,
-          metadata: { id },
-        });
+        await this.logRegistration(auth, 'delete', { id, ...deleted });
       } catch (e) {
         logger.error({ err: e }, 'Failed to log registration delete activity');
       }
     }
 
-    return result;
+    return deleted !== undefined;
   }
 
   public async getHistoryForPerson(person_id: string, auth: IAuthKeyPayload) {
@@ -709,7 +711,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       if (isRateLimited(`event-rsvp:${clientIp}`, RSVP_RATE_LIMIT_MAX, RSVP_RATE_LIMIT_WINDOW_MS)) {
         throw new TRPCError({
           code: 'TOO_MANY_REQUESTS',
-          message: 'Rate limit exceeded. Please try again in a minute.',
+          message: 'Too many tries. Try again in a minute.',
         });
       }
     }
@@ -806,15 +808,22 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
           if (existing) {
             personId = String(existing.id);
-            const updateRow: any = { updatedby_id: creatorId, updated_at: sql`now()` };
-            if (!existing.first_name && firstName) updateRow.first_name = firstName;
-            if (!existing.last_name && lastName) updateRow.last_name = lastName;
-            Object.assign(updateRow, slugAfterRename(updateRow, existing));
-            if (!existing.mobile && mobile) updateRow.mobile = mobile;
+            const changes: Pick<
+              OperationDataType<'persons', 'update'>,
+              'first_name' | 'last_name' | 'mobile' | 'slug'
+            > = {};
+            if (!existing.first_name && firstName) changes.first_name = firstName;
+            if (!existing.last_name && lastName) changes.last_name = lastName;
+            Object.assign(changes, slugAfterRename(changes, existing));
+            if (!existing.mobile && mobile) changes.mobile = mobile;
             // Notes stay on the registration: anyone can type this person's address, so a visitor must
             // not be able to write in their record.
-            if (Object.keys(updateRow).length > 2) {
-              await this.rsvpRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
+            if (Object.keys(changes).length > 0) {
+              await this.rsvpRepo.updatePerson(trx, {
+                tenant_id: tenantId,
+                id: existing.id,
+                row: { ...changes, updatedby_id: creatorId, updated_at: sql`now()` },
+              });
             }
           }
           // Only possible when that person was deleted in the instant between the two statements.

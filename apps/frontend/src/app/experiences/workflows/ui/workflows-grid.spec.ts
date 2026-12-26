@@ -43,6 +43,32 @@ describe('WorkflowsGridComponent', () => {
     expect(component['summarySentence']()).toBe('6 automations · 4 active · 1,847 runs in the last 30 days');
   });
 
+  it('says nothing about how many automations there are until they are read', () => {
+    expect(component['summarySentence']()).toBeNull();
+  });
+
+  it('says the automations could not be loaded, and shows them after Try again', async () => {
+    svc.list.mockRejectedValueOnce(new Error('network down'));
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('We couldn’t load your automations.');
+    });
+    expect(component['summarySentence']()).toBeNull();
+    expect(page.textContent).not.toContain('No automations');
+
+    svc.list.mockResolvedValue({ rows: [], summary: { total: 0, active: 0, runs30d: 0 } });
+    Array.from(page.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')
+      ?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).not.toContain('We couldn’t load your automations.');
+    });
+    expect(svc.list).toHaveBeenCalledTimes(2);
+  });
+
   it('should build a recipe sentence from trigger + steps', async () => {
     await component['load']();
     const row = {

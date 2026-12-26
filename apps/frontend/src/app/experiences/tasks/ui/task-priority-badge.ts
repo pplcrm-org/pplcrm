@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { StatusBadge, type PcStatusSize, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 
@@ -14,7 +14,6 @@ const PRIORITY_TYPES: Readonly<Record<string, PcStatusType>> = {
 /** The one badge for a task's priority: its label and its color. */
 @Component({
   selector: 'pc-task-priority-badge',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SentenceLabelPipe, StatusBadge],
   template: `<pc-status-badge [type]="type()" [size]="size()">{{ level() | sentenceLabel }}</pc-status-badge>`,
   host: { class: 'inline-flex shrink-0' },

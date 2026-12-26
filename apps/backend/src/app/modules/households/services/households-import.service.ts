@@ -372,7 +372,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
     const { results, skipReasons } = run;
     let insertedInChunk = 0;
     // 2. Dedupe against existing households by full-address fingerprint
-    const uniqueFps = [...new Set(entries.map((e) => e.fp_full).filter((fp): fp is string => fp != null))];
+    const uniqueFps = [...new Set(entries.map((e) => e.fp_full).filter((fp) => fp != null))];
     const existingFps = new Set<string>();
     const findExisting = async (fingerprints: string[]): Promise<void> => {
       if (fingerprints.length === 0) return;

@@ -88,7 +88,7 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
     '(window:pageshow)': 'onPageShow($event)',
   },
 })
-export class BillingSettingsComponent extends TRPCService<any> implements OnInit {
+export class BillingSettingsComponent extends TRPCService implements OnInit {
   private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
@@ -172,9 +172,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   protected readonly sliderStops = SUBSCRIBER_SLIDER_STOPS;
   protected readonly sliderIndex = signal(0);
   protected readonly sliderValue = computed(() => this.sliderStops[this.sliderIndex()] ?? this.sliderStops[0]);
-  protected readonly maxSliderStop = computed(
-    () => this.sliderStops[this.sliderStops.length - 1] ?? this.sliderStops[0],
-  );
+  protected readonly maxSliderStop = computed(() => this.sliderStops.at(-1) ?? this.sliderStops[0]);
 
   /** "12,340 emailable subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
    * annual billing) — omits the billed clause for plans with no meaningful bracket (free,
@@ -362,7 +360,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async loadBilling() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.loadError.set(null);
     try {
       const [details, usage] = await Promise.all([
@@ -384,8 +382,6 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       );
       this.loadError.set(message);
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -428,14 +424,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
    * unconfigured for the active Stripe mode). Null when that failed; the caller reports it.
    */
   private async syncFromStripe(): Promise<{ synced: boolean; plan: string } | null> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       return await this.api.billing.syncSubscription.mutate(undefined, { context: { skipErrorHandler: true } });
     } catch (err) {
       console.error(err);
       return null;
-    } finally {
-      end();
     }
   }
 
@@ -625,7 +619,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     const losses: string[] = [];
     if (impact.publishedForms > 0) {
       losses.push(
-        `${plural(impact.publishedForms, 'published form', 'published forms')} will stop accepting submissions` +
+        `${plural(impact.publishedForms, 'published form', 'published forms')} will stop accepting responses` +
           ' — anyone who opens one on your website sees an error',
       );
     }
@@ -664,11 +658,20 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     );
   }
 
+  /**
+   * Choosing Free gives something up: a paid plan, or an unpaid subscription that a payment would bring
+   * back. A workspace that never had a paid plan (its first choice) or no longer has one loses nothing.
+   */
+  private leavesPaidPlan(): boolean {
+    const details = this.details();
+    return details === null || details.plan !== 'free' || details.status === 'unpaid';
+  }
+
   /** Commit to the Free plan. Not a checkout: Free isn't purchasable, so this records the choice
    * directly. Refused server-side while the demo data is still in place, like every billing
    * mutation — the demo is removed first, and the plan is chosen for the clean workspace. */
   protected async continueOnFree() {
-    const warning = await this.downgradeWarning();
+    const warning = this.leavesPaidPlan() ? await this.downgradeWarning() : null;
     if (warning) {
       const confirmed = await this.dialogs.confirm({
         title: 'Move to the Free plan?',
@@ -795,7 +798,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   private async handleMockActivation(plan: PurchasablePlanKey, interval: BillingInterval = 'month') {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const quantity = this.mockQuantityFor(plan);
       await this.api.billing.activateMockPlan.mutate({ plan, quantity, interval });
@@ -804,7 +807,6 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t activate the test plan. Try again.'));
     } finally {
-      end();
       this.clearQueryParams();
     }
   }
@@ -817,15 +819,13 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async cancelMock() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.api.billing.cancelMockPlan.mutate();
       this.alerts.showSuccess('Mock subscription has been canceled.');
       await this.loadBilling();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the plan. Try again.'));
-    } finally {
-      end();
     }
   }
 

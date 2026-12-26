@@ -86,6 +86,13 @@ describe('a limited load of tasks', () => {
     expect((await controller.getAllTasks(auth, { ...byList, limit: 2 })).count).toBe(5);
   });
 
+  it('counts as overdue the open tasks due before the date it is for the user', async () => {
+    const overdue = async (today: string): Promise<number> => (await controller.getSummaryCounts(auth, today)).overdue;
+    expect(await overdue('2026-02-02')).toBe(0);
+    expect(await overdue('2026-02-03')).toBe(1);
+    expect(await overdue('2026-02-10')).toBe(2);
+  });
+
   it('control: other requests keep their order', async () => {
     expect(await names({})).toEqual(['old done', 'old open', 'dragged down', 'new done', 'new open']);
     expect(await names({ sortModel: [{ colId: 'name', sort: 'asc' }] })).toEqual([

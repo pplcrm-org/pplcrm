@@ -158,7 +158,7 @@ export class Constellation {
       const spd = 4 + Math.random() * 6; // px/sec drift
       const k = 4 + Math.floor(Math.random() * 4); // 4..7 datapoints
       const base = Math.random() * Math.PI * 2;
-      const colors = [...PALETTE].sort(() => Math.random() - 0.5);
+      const colors = PALETTE.toSorted(() => Math.random() - 0.5);
       const minis: MiniDot[] = [];
       for (let j = 0; j < k; j++) {
         minis.push({

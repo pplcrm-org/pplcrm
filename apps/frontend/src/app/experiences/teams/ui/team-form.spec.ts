@@ -409,7 +409,7 @@ describe('TeamFormComponent', () => {
 
     await component['deleteTeam']();
 
-    expect(mockConfirmDialogSvc.confirm).toHaveBeenCalled();
+    expect(mockConfirmDialogSvc.confirm.mock.calls[0]?.[0].title).toBe('Delete “Outreach Team”?');
     expect(mockTeamsSvc.delete).toHaveBeenCalledWith('team-123');
     expect(mockTeamsSvc.triggerRefresh).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Team deleted');

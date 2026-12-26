@@ -175,7 +175,7 @@
                 [id]="field.controlName"
                 class="textarea textarea-bordered focus:textarea-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
                 rows="4"
               ></textarea>
               } @case ('toggle') {
@@ -184,17 +184,17 @@
                   [id]="field.controlName"
                   type="checkbox"
                   class="toggle toggle-primary toggle-md"
-                  [formField]="section.form[field.controlName]"
+                  [formField]="toggleField(section, field.controlName)"
                 />
                 <span class="text-xs font-normal text-base-content/70">
-                  {{ field.config.placeholder ?? (section.form[field.controlName]().value() ? 'On' : 'Off') }}
+                  {{ field.config.placeholder ?? (toggleField(section, field.controlName)().value() ? 'On' : 'Off') }}
                 </span>
               </label>
               } @case ('select') {
               <select
                 [id]="field.controlName"
                 class="select select-bordered focus:select-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               >
                 @for (option of field.config.options ?? []; track option.value ?? $index) {
                 <option class="bg-base-100 text-base-content" [value]="option.value">{{ option.label }}</option>
@@ -206,21 +206,21 @@
                 type="number"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="numberField(section, field.controlName)"
               />
               } @case ('date') {
               <input
                 [id]="field.controlName"
                 type="date"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } @case ('time') {
               <input
                 [id]="field.controlName"
                 type="time"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } @case ('day-toggles') {
               <div class="flex flex-wrap gap-1.5 pt-0.5" role="group" [attr.aria-label]="field.config.label">
@@ -244,14 +244,15 @@
                 [attr.type]="field.config.type === 'password' ? 'password' : field.config.type === 'url' ? 'url' : field.config.type === 'email' ? 'email' : field.config.type === 'tel' ? 'tel' : 'text'"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } } @if (field.config.helper) {
               <p class="text-xs text-base-content/50 mt-0.5">{{ field.config.helper }}</p>
-              } @if (section.form[field.controlName]().invalid() && section.form[field.controlName]().touched()) {
+              } @if (textField(section, field.controlName)().invalid() && textField(section,
+              field.controlName)().touched()) {
               <p class="text-xs text-error font-medium flex items-center gap-1 mt-0.5">
                 <pc-icon name="exclamation-circle"></pc-icon>
-                {{ section.form[field.controlName]().errors()?.[0]?.message || 'Check this value.' }}
+                {{ textField(section, field.controlName)().errors()?.[0]?.message || 'Check this value.' }}
               </p>
               }
             </div>
@@ -500,7 +501,7 @@
           <pc-modules-settings></pc-modules-settings>
           } @case ('email-sync') {
           <div class="grid gap-8 lg:grid-cols-2">
-            <!-- Microsoft Office 365 Card -->
+            <!-- Microsoft card -->
             <div class="space-y-4">
               <h3 class="flex items-center gap-2 text-sm font-semibold">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 23 23" fill="none">
@@ -510,12 +511,12 @@
                   <path fill="#05a6f0" d="M1 12h10v10H1z" />
                   <path fill="#ffba08" d="M12 12h10v10H12z" />
                 </svg>
-                Microsoft Office 365
+                Microsoft (Outlook)
               </h3>
               <pc-ms-sync-settings [campaign]="campaign()"></pc-ms-sync-settings>
             </div>
 
-            <!-- Google Suite Card -->
+            <!-- Google card -->
             <div class="space-y-4">
               <h3 class="flex items-center gap-2 text-sm font-semibold">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -536,7 +537,7 @@
                     fill="#EA4335"
                   />
                 </svg>
-                Google Suite (Gmail)
+                Google (Gmail)
               </h3>
               <pc-google-sync-settings [campaign]="campaign()"></pc-google-sync-settings>
             </div>
@@ -568,10 +569,12 @@
     </div>
   </div>
   } @else if (loadFailed()) {
-  <div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
-    <p class="text-sm">We couldn’t load your workspace settings.</p>
-    <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
-  </div>
+  <pc-load-failed
+    message="We couldn’t load your workspace settings."
+    [reason]="pageLoad.failedReason()"
+    [busy]="loadingPage()"
+    (retry)="loadOnInit()"
+  />
   } @else {
   <pc-loading-block shape="form" label="Loading your settings" [count]="6" />
   }

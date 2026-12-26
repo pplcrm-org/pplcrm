@@ -106,6 +106,15 @@
     <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
     Open record
   </a>
+  } @else if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t check who this sender is."
+    [compact]="true"
+    [busy]="store.emailLoading()"
+    (retry)="retry()"
+  />
+  } @else if (!known()) {
+  <pc-loading-block label="Loading the person" [count]="3" />
   } @else {
   <!-- No matched person: guide to the exit, don't dead-end (§3) -->
   <div

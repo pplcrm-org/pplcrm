@@ -31,7 +31,7 @@ function trpcOpts(opts?: JoinCodeCallOpts): { context: { skipErrorHandler: boole
  * context is applied here rather than at every call site (Campaigns §15).
  */
 @Service()
-export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
+export class JoinCodesService extends TRPCService {
   private readonly campaignContext = inject(CampaignContextService);
 
   /**
@@ -41,7 +41,7 @@ export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
    * and attached redeeming volunteers to the wrong campaign (REVIEW7 E4).
    */
   public async getForCampaign(opts?: JoinCodeCallOpts, campaignId?: string | null): Promise<JoinCodeRow[]> {
-    const campaign_id = await this.campaignFor(campaignId);
+    const campaign_id = await this.campaignFor(campaignId, opts);
     return this.api.joinCodes.getForCampaign.query({ campaign_id }, trpcOpts(opts)) as Promise<JoinCodeRow[]>;
   }
 
@@ -89,9 +89,9 @@ export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
    * The campaign a caller named, else the one the user is working in. Waits for that one to load: right
    * after a page load it is still null, which would list no links and offer to create a duplicate.
    */
-  private async campaignFor(campaignId: string | null | undefined): Promise<string | null> {
+  private async campaignFor(campaignId: string | null | undefined, opts?: JoinCodeCallOpts): Promise<string | null> {
     if (campaignId !== undefined) return campaignId;
-    await this.campaignContext.ensureLoaded();
+    await this.campaignContext.ensureLoaded({ silent: opts?.silent });
     return this.campaignContext.activeCampaignId();
   }
 }

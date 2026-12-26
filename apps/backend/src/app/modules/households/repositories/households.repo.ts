@@ -6,6 +6,7 @@ import type { FullScanBatch } from '../../../lib/paging';
 import { isBlankAddress, isIncompleteAddress } from '../../../lib/address-normalize';
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { notDismissed } from '../../../lib/duplicate-queue';
 import { loadBoundarySets, matchPointToLoadedSets, requiredSetIdsForTenant } from '../../../lib/gis/boundary-match';
 import { enqueueGeocodeJobs } from '../../../lib/gis/geocode-queue';
 import { runAgainAfterCollision } from '../../../lib/run-again';
@@ -268,7 +269,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .leftJoin('persons', 'persons.household_id', 'households.id')
       .where('households.id', '=', input.id)
       .where('households.tenant_id', '=', input.tenant_id)
-      .select(({ fn }) => [fn.count<number>('persons.id').as('count')])
+      .select(({ fn }) => [fn.count<string>('persons.id').as('count')])
       .executeTakeFirst();
 
     return Number((result as { count?: number } | undefined)?.count ?? 0);
@@ -309,7 +310,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           eb('tenants.placeholder_household_id', '!=', eb.ref('households.id')),
         ]),
       )
-      .select(({ fn }) => [fn.count<number>('households.id').as('count')])
+      .select(({ fn }) => [fn.count<string>('households.id').as('count')])
       .executeTakeFirst();
     return Number(result?.count ?? 0);
   }
@@ -329,7 +330,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .where('tenants.id', '=', tenant_id)
       .select((eb) => [
         'tenants.placeholder_household_id as household_id',
-        eb.fn.count<number>('persons.id').as('count'),
+        eb.fn.count<string>('persons.id').as('count'),
       ])
       .groupBy('tenants.placeholder_household_id')
       .executeTakeFirst();
@@ -355,7 +356,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     if (setId == null) return 0;
     const result = await this.db
       .selectFrom('household_districts')
-      .select(({ fn }) => [fn.count<number>(sql`DISTINCT name`).as('count')])
+      .select(({ fn }) => [fn.count<string>(sql`DISTINCT name`).as('count')])
       .where('tenant_id', '=', tenant_id)
       .where('set_id', '=', setId)
       .where('name', '!=', '')
@@ -395,19 +396,17 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     return Number(countResult?.total ?? 0);
   }
 
-  public async getPotentialDuplicates(
-    tenant_id: string,
-    options?: { page?: number; pageSize?: number },
-  ): Promise<{ groups: unknown[]; total: number }> {
+  public async getPotentialDuplicates(tenant_id: string, options?: { page?: number; pageSize?: number }) {
     const page = options?.page ?? 1;
     const pageSize = options?.pageSize ?? 20;
 
@@ -420,11 +419,12 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     const total = Number(countResult?.total ?? 0);
 
@@ -437,6 +437,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .innerJoin('households', 'potential_duplicates.household_id', 'households.id')
       .select('potential_duplicates.group_key')
       .where('potential_duplicates.tenant_id', '=', tenant_id)
+      .where(notDismissed())
       .groupBy('potential_duplicates.group_key')
       .having(sql`count(potential_duplicates.id)`, '>', 1)
       .orderBy(sql`min(potential_duplicates.id)`)
@@ -485,16 +486,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .where('household_id', 'in', hhIds)
       .execute();
 
-    const hhToPersons = new Map<
-      string,
-      Array<{
-        id: unknown;
-        first_name: string | null;
-        last_name: string | null;
-        email: string | null;
-        household_id: unknown;
-      }>
-    >();
+    const hhToPersons = new Map<string, typeof persons>();
     for (const p of persons) {
       const hhId = String(p.household_id);
       if (!hhToPersons.has(hhId)) {
@@ -503,7 +495,10 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       hhToPersons.get(hhId)?.push(p);
     }
 
-    const groupsMap = new Map<string, { reason: string; households: Record<string, unknown>[] }>();
+    const groupsMap = new Map<
+      string,
+      { reason: string; households: ((typeof rows)[number] & { persons: typeof persons })[] }
+    >();
     for (const row of rows) {
       const groupKey = row.group_key;
       if (!groupsMap.has(groupKey)) {

@@ -16,6 +16,7 @@
         placeholder="What recipients see first"
         (input)="onFieldInput()"
       />
+      @if (form().subject().invalid()) {
       <p
         class="mt-1 text-xs"
         [class.text-error]="isInvalid('subject')"
@@ -23,6 +24,7 @@
       >
         {{ subjectCoach }}
       </p>
+      }
     </div>
 
     <div>
@@ -69,6 +71,14 @@
       <button type="button" class="link link-primary mt-1 text-xs" (click)="goToVerifySender()">
         Add a sending address…
       </button>
+      } @else if (settingsState() === 'loading') {
+      <div class="skeleton h-8 w-full"></div>
+      } @else if (settingsState() === 'failed') {
+      <pc-load-failed
+        [compact]="true"
+        message="We couldn’t load your sending addresses."
+        (retry)="reloadSettings.emit()"
+      />
       } @else {
       <div class="rounded-lg border border-dashed border-base-300 p-4 text-center">
         <p class="text-xs text-base-content/60">

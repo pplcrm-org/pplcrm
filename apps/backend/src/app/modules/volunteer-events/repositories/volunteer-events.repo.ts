@@ -7,7 +7,6 @@ import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { QueryParams } from '../../../lib/base.repo';
 
 /**
  * Whether an event is over or still to end. The Events page's query and the export of every event
@@ -27,7 +26,7 @@ export interface PreviousShift {
   notes: string | null;
 }
 
-const VOLUNTEER_EVENT_FULL_MESSAGE = 'This event is already at full capacity.';
+const VOLUNTEER_EVENT_FULL_MESSAGE = 'This shift is full. No spots are left.';
 
 /** The columns of a volunteer event the public pages read, with the number of places taken. */
 type PublicEventColumn =
@@ -45,10 +44,10 @@ type PublicEventColumn =
   | 'send_reminder'
   | 'slug';
 type PublicEventListRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn> & {
-  volunteers_count: number | null;
+  volunteers_count: string | null;
 };
 type PublicEventRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn | 'fields'> & {
-  volunteers_count: number | null;
+  volunteers_count: string | null;
 };
 
 export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
@@ -59,7 +58,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   public async getAllEventsWithCount(
     input: {
       tenant_id: string;
-      options?: QueryParams<'volunteer_events'> & { includeArchived?: boolean };
+      options?: JoinedQueryParams & { includeArchived?: boolean };
     },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
@@ -118,7 +117,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
           // A cancelled shift holds no place, so it is not counted here or anywhere else.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .groupBy([
@@ -262,7 +261,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           // event being full. Mirrors the RSVP events module, which excludes cancelled
           // registrations everywhere.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .where('volunteer_events.tenant_id', '=', tenantId)
@@ -299,7 +298,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
           // Excluding cancelled shifts here is what lets the public signup capacity check
           // (step 5 of the controller's signupVolunteerPublic) hand a freed spot to the next volunteer.
           .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .select(({ fn }) => [fn.count<string>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
       .where('volunteer_events.tenant_id', '=', tenantId)
@@ -320,7 +319,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('id', '=', input.event_id)
       .forNoKeyUpdate()
       .executeTakeFirst();
-    if (!event) throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
+    if (!event) throw new NotFoundError('We couldn’t find that shift. It may have been deleted.');
     return { ...event, id: String(event.id) };
   }
 
@@ -332,7 +331,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
     if (input.capacity === null) return;
     const row = await trx
       .selectFrom('volunteer_shifts')
-      .select(({ fn }) => fn.count<number>('id').as('taken'))
+      .select(({ fn }) => fn.count<string>('id').as('taken'))
       .where('tenant_id', '=', input.tenant_id)
       .where('event_id', '=', input.event_id)
       .where('status', '!=', 'cancelled')
@@ -481,7 +480,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
 
     const result = await db
       .selectFrom('volunteer_shifts')
-      .select(({ fn }) => [fn.count<number>('id').as('shifts_count'), fn.sum<number>('hours_worked').as('total_hours')])
+      .select(({ fn }) => [fn.count<string>('id').as('shifts_count'), fn.sum<string>('hours_worked').as('total_hours')])
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'attended')

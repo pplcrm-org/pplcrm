@@ -19,9 +19,9 @@
         [isLoading]="isLoading() || saving()"
         [signalForm]="form"
         (btn1Clicked)="save($event)"
-        [btn1Text]="'Save list'"
+        btn1Text="Save list"
         [showDelete]="!isSystem()"
-        [deleteText]="'Delete list'"
+        deleteText="Delete list"
         (deleteClicked)="deleteList()"
         buttonsToShow="two"
       ></pc-form-actions>

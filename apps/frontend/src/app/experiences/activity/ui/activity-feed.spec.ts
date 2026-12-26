@@ -84,6 +84,50 @@ describe('ActivityFeed', () => {
     expect(shown).toContain('changed the due date to 09/04/2024');
   });
 
+  describe('rows that name another record', () => {
+    async function textOfRow(activity: string, entity: string, metadata: Record<string, unknown>): Promise<string> {
+      mockActivitySvc.getFeed.mockResolvedValue({ rows: [activityRow('a1', activity, { entity, metadata })] });
+      fixture.detectChanges();
+      await flush();
+      return fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+    }
+
+    it('shows both due dates as the days that were picked', async () => {
+      const changes = { due_at: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-15T00:00:00.000Z' } };
+      const metadata = { action: 'change_due_date', due_at: '2026-12-15T00:00:00.000Z', task_name: 'Call', changes };
+
+      const text = await textOfRow('update', 'tasks', metadata);
+
+      expect(text).toContain('changed the due date to Dec 15, 2026');
+      expect(text).toContain('(changed due at from Dec 1, 2026 to Dec 15, 2026)');
+    });
+
+    it('shows a team by its name', async () => {
+      const changes = { team_id: { from: null, to: '37', from_name: null, to_name: 'Door team' } };
+
+      expect(await textOfRow('update', 'tasks', { task_name: 'Call', changes })).toContain(
+        '(changed team from none to "Door team")',
+      );
+    });
+
+    const names = { person_id: '5', entity_label: 'Wanda Vole', event_name: 'Town hall' };
+    it.each([
+      ['assign', {}, 'registered Wanda Vole for Town hall'],
+      ['update', { status: 'attended' }, 'checked in Wanda Vole at Town hall'],
+      ['update', { status: 'no_show' }, 'marked Wanda Vole as a no-show at Town hall'],
+      ['update', { status: 'cancelled' }, 'cancelled the registration of Wanda Vole for Town hall'],
+      ['delete', {}, 'removed Wanda Vole from Town hall'],
+    ])('says what happened to a guest: %s %o', async (activity, details, expected) => {
+      expect(await textOfRow(activity, 'event_registrations', { ...names, ...details })).toContain(expected);
+    });
+
+    it('shows no number for a guest logged without a name', async () => {
+      expect(await textOfRow('update', 'event_registrations', { id: '1', status: 'attended' })).toContain(
+        'checked in a guest at an event',
+      );
+    });
+  });
+
   it('should refetch from the start and reset activities when a filter changes', async () => {
     fixture.detectChanges();
     await flush();

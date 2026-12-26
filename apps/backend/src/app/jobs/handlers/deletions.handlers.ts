@@ -1,3 +1,4 @@
+import { workspaceDeletedEmail } from '../../lib/mail/messages/workspace';
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -10,7 +11,6 @@ import { isReservedStorageKey } from '../../lib/storage-key';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { enqueueWipedTenantCleanup } from '../../lib/jobs/wiped-tenant-queue';
-import { html } from '../../lib/html-escape';
 import { getConnectedAccountId } from '../../modules/donations/stripe-connect';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
@@ -445,17 +445,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
         try {
           await mailService.sendMail({
             to: owner.email,
-            subject: 'Your account data has been permanently deleted',
-            text: `Hi ${owner.first_name},\n\nAll data associated with your pplCRM account has been permanently and securely deleted as requested. You will not be billed going forward.\n\nThank you for using pplCRM.`,
-            html: html`<h2>Account data deleted</h2>
-              <p>Hi ${owner.first_name},</p>
-              <p>
-                All data associated with your pplCRM account has been permanently and securely deleted as requested. You
-                will not be billed going forward.
-              </p>
-              <p>
-                Thank you for using pplCRM. If you ever wish to return, you are always welcome to create a new account.
-              </p>`,
+            ...workspaceDeletedEmail({ firstName: owner.first_name }),
           });
         } catch (err) {
           // The tenant is already gone; a failed confirmation email must not fail the run.

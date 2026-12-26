@@ -1,25 +1,27 @@
 <pc-detail-layout
   [title]="event()?.name || 'Event'"
-  [eyebrow]="'Event'"
+  eyebrow="Event"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!event()"
   [showDelete]="true"
-  [deleteText]="'Delete event'"
-  [btn1Text]="'Edit event'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete event"
+  btn1Text="Edit event"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
+  [loadFailedText]="loadFailedText()"
+  (retry)="loadAllData(id())"
   (save)="editEvent()"
   (delete)="deleteEvent()"
   (prevRecord)="recordNav.goToPrev()"
   (nextRecord)="recordNav.goToNext()"
 >
   <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
-    @if (event()) { @if (event().is_published) {
+    @if (event(); as e) { @if (e.is_published) {
     <pc-status-badge type="success">Published</pc-status-badge>
     } @else {
     <pc-status-badge type="warning">Draft</pc-status-badge>
@@ -30,23 +32,23 @@
     } }
   </div>
 
-  @if (event()) {
+  @if (event(); as e) {
   <pc-record-columns [workFirst]="true">
     <div pc-record-aside>
       <pc-section title="Details">
-        <pc-detail-item label="Starts" [value]="event().start_time | pcDateTime"></pc-detail-item>
-        <pc-detail-item label="Ends" [value]="event().end_time | pcDateTime"></pc-detail-item>
-        <pc-detail-item label="Location" [value]="event().location_address"></pc-detail-item>
-        @if (event().contact_email) {
-        <pc-detail-item label="Contact email" [value]="event().contact_email" [copyable]="true"></pc-detail-item>
-        } @if (event().contact_phone) {
-        <pc-detail-item label="Contact phone" [value]="event().contact_phone" [copyable]="true"></pc-detail-item>
+        <pc-detail-item label="Starts" [value]="e.start_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Ends" [value]="e.end_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Location" [value]="e.location_address"></pc-detail-item>
+        @if (e.contact_email) {
+        <pc-detail-item label="Contact email" [value]="e.contact_email" [copyable]="true"></pc-detail-item>
+        } @if (e.contact_phone) {
+        <pc-detail-item label="Contact phone" [value]="e.contact_phone" [copyable]="true"></pc-detail-item>
         }
       </pc-section>
 
-      @if (event().description) {
+      @if (e.description) {
       <pc-section title="Description">
-        <p class="whitespace-pre-line text-xs text-base-content">{{ event().description }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ e.description }}</p>
       </pc-section>
       } @if (ticketTypes().length > 0) {
       <pc-section title="Ticket types">
@@ -63,7 +65,7 @@
         label="Public RSVP link"
         subtitle="Share this link so people can RSVP for the event."
       >
-        @if (!event().is_published) {
+        @if (!e.is_published) {
         <div class="alert mt-3 flex items-center gap-2 border border-warning/30 bg-warning/10 py-2 text-xs">
           <pc-icon name="exclamation-circle" [size]="4" class="text-warning"></pc-icon>
           <span class="flex-1">This event is not published yet. Publish it to make the RSVP page live.</span>
@@ -88,7 +90,7 @@
       <pc-stat-card
         title="Places left"
         [value]="remainingCapacity()"
-        [description]="event().capacity == null ? 'No limit set' : 'of ' + event().capacity"
+        [description]="e.capacity == null ? 'No limit set' : 'of ' + e.capacity"
       ></pc-stat-card>
     </div>
 
@@ -260,7 +262,11 @@
               </thead>
               <tbody>
                 @for (reg of shownRegistrations(); track reg.id) {
-                <tr class="hover:bg-base-200/50" [class.opacity-50]="reg.status === 'cancelled'">
+                <tr
+                  class="hover:bg-base-200/50"
+                  [class.opacity-50]="reg.status === 'cancelled' || isBusy(reg)"
+                  [attr.aria-busy]="isBusy(reg)"
+                >
                   <td>
                     <a [routerLink]="['/people', reg.person_id]" class="link link-primary font-bold">
                       {{ reg.first_name }} {{ reg.last_name }}
@@ -281,17 +287,18 @@
                     <select
                       attr.aria-label="Status of {{ reg.first_name }} {{ reg.last_name }}"
                       class="select select-bordered select-xs font-medium"
-                      [disabled]="!canWrite()"
+                      [disabled]="!canWrite() || isBusy(reg)"
                       [value]="reg.status"
                       (change)="onStatusChange(reg, $event)"
                       [class.select-success]="reg.status === 'attended'"
                       [class.select-warning]="reg.status === 'registered'"
                       [class.select-error]="reg.status === 'no_show'"
                     >
-                      <option value="registered">Registered</option>
-                      <option value="attended">Attended</option>
-                      <option value="no_show">No show</option>
-                      <option value="cancelled">Cancelled</option>
+                      @for (status of statuses; track status.value) {
+                      <option [value]="status.value" [selected]="status.value === reg.status">
+                        {{ status.label }}
+                      </option>
+                      }
                     </select>
                   </td>
                   <td class="font-mono text-2xs">
@@ -305,6 +312,7 @@
                         type="button"
                         class="btn btn-outline btn-primary btn-xs whitespace-nowrap"
                         attr.aria-label="Check in {{ reg.first_name }} {{ reg.last_name }}"
+                        [disabled]="isBusy(reg)"
                         (click)="checkIn(reg)"
                       >
                         Check in
@@ -316,6 +324,7 @@
                         class="btn btn-ghost btn-xs text-error"
                         title="Remove"
                         attr.aria-label="Remove {{ reg.first_name }} {{ reg.last_name }}"
+                        [disabled]="isBusy(reg)"
                         (click)="deleteRegistration(reg)"
                       >
                         <pc-icon name="trash" [size]="4"></pc-icon>
@@ -332,7 +341,7 @@
       </pc-tab-panel>
 
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'events'" [entityId]="event().id"></pc-record-activities>
+        <pc-record-activities entity="events" [entityId]="e.id"></pc-record-activities>
       </pc-tab-panel>
     </pc-tabs>
   </pc-record-columns>

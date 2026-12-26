@@ -1,5 +1,5 @@
 import type { RouterStateSnapshot } from '@angular/router';
-import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
+import { Service, Injector, computed, effect, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { TitleStrategy } from '@angular/router';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -51,7 +51,7 @@ function toTitleCase(segment: string): string {
  * `Inbox (12) · pplCRM`. A page below the screen puts its last breadcrumb first, so an open
  * record reads `Amira Hassan · People · pplCRM`. Composing both in one place keeps the format in a single spot.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TabTitleService {
   private readonly title = inject(Title);
   private readonly breadcrumbs = inject(BreadcrumbsService);
@@ -103,7 +103,7 @@ export class TabTitleService {
  * Derives the screen name from an explicit route `title` when present, otherwise from the URL's
  * first segment mapped through the sidebar's own labels, and hands it to {@link TabTitleService}.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class AppTitleStrategy extends TitleStrategy {
   private readonly tabTitle = inject(TabTitleService);
   private readonly injector = inject(Injector);

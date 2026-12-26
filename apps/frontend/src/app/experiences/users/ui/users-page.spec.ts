@@ -25,8 +25,10 @@ const person = (id: string, more: Record<string, unknown>) => ({
 describe('UsersPageComponent', () => {
   let fixture: ComponentFixture<UsersPageComponent>;
   const update = vi.fn();
-  const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
-  let seatsUsed: number;
+  const getAll = vi.fn();
+  const showError = vi.fn();
+  let seats = { plan: 'movement', seatLimit: 10, seatsUsed: 5 };
+  const alerts = { showSuccess: vi.fn(), showError };
 
   const cell = (id: string): HTMLTableRowElement => {
     const rows: HTMLTableRowElement[] = Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
@@ -56,7 +58,6 @@ describe('UsersPageComponent', () => {
   beforeEach(async () => {
     update.mockReset().mockResolvedValue({});
     vi.clearAllMocks();
-    seatsUsed = 5;
     const waiting = { role: 'viewer', verified: false, previous_email: 'before@example.com' };
     const rows = [
       person('ada', { role: 'admin' }),
@@ -64,7 +65,11 @@ describe('UsersPageComponent', () => {
       person('invited', { role: 'user', verified: false }),
       person('owner', { ...waiting, previous_role: 'owner' }),
       person('member', { ...waiting, previous_role: 'user' }),
+      person('gone', { role: 'user', deactivated_at: '2026-07-01T12:00:00Z' }),
     ];
+    getAll.mockReset().mockResolvedValue({ rows, count: rows.length });
+    showError.mockReset();
+    seats = { plan: 'movement', seatLimit: 10, seatsUsed: 5 };
     const campaigns = [
       { id: '1', name: 'Office', kind: 'office', status: 'active' },
       { id: '7', name: 'Election', kind: 'election', status: 'active' },
@@ -76,8 +81,8 @@ describe('UsersPageComponent', () => {
         {
           provide: UserAdminService,
           useValue: {
-            getAll: () => Promise.resolve({ rows, count: rows.length }),
-            getSeatUsage: () => Promise.resolve({ plan: 'movement', seatLimit: 10, seatsUsed }),
+            getAll,
+            getSeatUsage: () => Promise.resolve(seats),
             refreshCount: () => 0,
             update,
           },
@@ -151,9 +156,55 @@ describe('UsersPageComponent', () => {
     [9, false],
     [10, true],
   ])('with %i of 10 seats taken, inviting is closed: %s', async (taken, closed) => {
-    seatsUsed = taken;
+    seats = { ...seats, seatsUsed: taken };
     await openPage();
     const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
     expect(buttons.find((b) => b.textContent?.includes('Invite user'))?.disabled).toBe(closed);
+  });
+
+  const button = (scope: HTMLElement, name: string): HTMLButtonElement => {
+    const found = [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+    if (!found) throw new Error(`No button "${name}"`);
+    return found;
+  };
+
+  it('offers a password reset only to users it can be sent to, and says why not to the others', () => {
+    expect(button(cell('election'), 'Send password reset').disabled).toBe(false);
+
+    const refused = [
+      ['owner', 'Only an owner can send an owner a password reset'],
+      ['gone', 'Reactivate this user before you send a password reset'],
+      ['invited', 'Resend the invite instead'],
+    ] as const;
+    for (const [id, reason] of refused) {
+      expect(button(cell(id), 'Send password reset').disabled).toBe(true);
+      expect(cell(id).textContent).toContain(reason);
+    }
+  });
+
+  it('says why nobody can be invited when every seat is taken', async () => {
+    seats = { plan: 'movement', seatLimit: 5, seatsUsed: 5 };
+    fixture = TestBed.createComponent(UsersPageComponent);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(button(fixture.nativeElement, 'Invite user').disabled).toBe(true);
+    });
+    expect(fixture.nativeElement.textContent).toContain('All 5 seats on the Movement plan are in use.');
+  });
+
+  it('says when the users could not be loaded, and loads them on Try again', async () => {
+    getAll.mockRejectedValueOnce(new Error('offline'));
+    fixture = TestBed.createComponent(UsersPageComponent);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('We couldn’t load the users.');
+    });
+    expect(showError).not.toHaveBeenCalled();
+
+    button(fixture.nativeElement, 'Try again').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      cell('ada');
+    });
   });
 });

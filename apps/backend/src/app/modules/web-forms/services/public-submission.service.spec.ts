@@ -335,7 +335,7 @@ describe('public form submissions', () => {
           .executeTakeFirstOrThrow();
       expect(Number((await setCount(29)).numUpdatedRows)).toBe(1);
       expect(await from(busy, 'thirtieth@example.com')).toBe('saved');
-      expect(await from(busy, 'late@example.com')).toBe('Rate limit exceeded. Please try again later.');
+      expect(await from(busy, 'late@example.com')).toBe('Too many tries. Try again later.');
       expect(await person('late@example.com')).toBeUndefined();
       expect(await from(`calm-${w.tenantId}`, 'other@example.com')).toBe('saved');
     } finally {

@@ -335,6 +335,7 @@ describe('TaskView', () => {
         let finish: () => void = () => undefined;
         const mutate = vi.fn().mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
         mockTasks.api.tasks[call] = { mutate };
+        component['attUrl'].set('https://example.org/1');
         component[box].set('for task 1');
         const adding = component[method]();
         expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ task_id: 't1' }), expect.anything());
@@ -363,6 +364,7 @@ describe('TaskView', () => {
       const query = mockTasks.api.tasks[get].query;
       query.mockClear();
       query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      component['attUrl'].set('https://example.org/1');
       component[box].set('for task 1');
       const adding = component[method]();
       await vi.waitFor(() => expect(query).toHaveBeenCalledWith('t1', expect.anything()));
@@ -505,13 +507,16 @@ describe('TaskView', () => {
     });
 
     it.each([
-      ['cannot be loaded', () => Promise.reject(new Error('offline'))],
+      ['cannot be loaded', () => Promise.reject(new TypeError('offline'))],
       ['does not exist', () => Promise.resolve(null)],
-    ])('takes the previous task off the screen when the next one %s', async (_why, load) => {
+    ])('takes the previous task off the screen when the next one %s', async (why, load) => {
       await moveOn(load());
+      const failed = why === 'cannot be loaded';
+      expect(String(page().textContent).includes('We couldn’t load this task.')).toBe(failed);
+      expect(String(page().textContent).includes('It may have been deleted')).toBe(!failed);
       expect(component['task']()).toBeNull();
       expect(page().querySelector('select')).toBeNull();
-      expect(mockAlert.showError).toHaveBeenCalledTimes(1);
+      expect(mockAlert.showError).not.toHaveBeenCalled(); // the page itself says it
       await component['update']({ status: 'done' });
       await component['deleteTask']();
       expect(mockTasks.update).not.toHaveBeenCalled();
@@ -568,6 +573,90 @@ describe('TaskView', () => {
     });
   });
 
+  describe('the links of a task', () => {
+    const text = (): string => String((fixture.nativeElement as HTMLElement).textContent).replace(/\s+/g, ' ');
+
+    it.each(['', 'example.org', 'ftp://example.org/a', 'javascript:alert(1)'])(
+      'says what is wrong with the address "%s" and sends nothing',
+      async (url) => {
+        await taskLoaded('t1');
+        const mutate = vi.fn();
+        mockTasks.api.tasks.addAttachment = { mutate };
+        component['attName'].set('Flyer');
+        component['attUrl'].set(url);
+        await component['addAttachment']();
+        fixture.detectChanges();
+        expect(mutate).not.toHaveBeenCalled();
+        expect(text()).toContain('Enter an address that starts with http:// or https://.');
+        expect(component['attName']()).toBe('Flyer');
+      },
+    );
+
+    it('shows the site of a link, and only the name of an old entry without an address', async () => {
+      await taskLoaded('t1');
+      component['attachments'].set([
+        { id: 'a1', filename: 'Flyer', url: 'https://www.example.org/flyer.pdf' },
+        { id: 'a2', filename: 'report.pdf', url: null, content_type: null, size_bytes: null },
+      ]);
+      fixture.detectChanges();
+      const page = fixture.nativeElement as HTMLElement;
+      const link = page.querySelector<HTMLAnchorElement>('a[href="https://www.example.org/flyer.pdf"]');
+      expect(link?.textContent).toContain('Flyer');
+      expect(link?.textContent).toContain('example.org');
+      expect(text()).toContain('report.pdf');
+      expect(text()).not.toContain('Unknown type');
+      expect(text()).not.toContain('bytes');
+    });
+  });
+
+  describe('a list of the task that cannot be read', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+    it.each([
+      ['getSubtasks', 'We couldn’t load the subtasks.', 'No subtasks yet'],
+      ['getComments', 'We couldn’t load the comments.', 'No comments yet'],
+      ['getAttachments', 'We couldn’t load the links.', 'No links yet'],
+    ] as const)('%s: says so with a retry, and keeps the task', async (get, failure, empty) => {
+      await taskLoaded('t1');
+      mockTasks.api.tasks[get].query.mockRejectedValueOnce(new TypeError('offline'));
+      fixture.componentRef.setInput('id', 't2');
+      mockTasks.getById.mockResolvedValue({ id: 't2', name: 'Task 2', status: 'todo' });
+      fixture.detectChanges();
+      await taskLoaded('t2');
+      fixture.detectChanges();
+      expect(page().textContent).toContain('Task 2');
+      expect(page().textContent).toContain(failure);
+      expect(page().textContent).not.toContain(empty);
+      expect(mockAlert.showError).not.toHaveBeenCalled();
+
+      page().querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(page().textContent).toContain(empty);
+      });
+      expect(page().textContent).not.toContain(failure);
+    });
+
+    it.each([
+      ['addComment', 'newComment', 'getComments', 'comments'],
+      ['addSubtask', 'subtaskName', 'getSubtasks', 'subtasks'],
+      ['addAttachment', 'attName', 'getAttachments', 'attachments'],
+    ] as const)('%s does not claim that the save failed', async (method, box, get, list) => {
+      await taskLoaded('t1');
+      component[list].set([{ id: '1', name: 'earlier' }]);
+      mockTasks.api.tasks[method] = { mutate: vi.fn().mockResolvedValue(undefined) };
+      mockTasks.api.tasks[get].query.mockRejectedValueOnce(new TypeError('offline'));
+      component['attUrl'].set('https://example.org/1');
+      component[box].set('new');
+      await component[method]();
+      const messages = mockAlert.showError.mock.calls.map(([message]: [string]) => message);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('We couldn’t refresh');
+      expect(component[box]()).toBe('');
+      expect(component[list]()).toEqual([{ id: '1', name: 'earlier' }]);
+    });
+  });
+
   // F3:INB-6
   describe('text typed while an earlier save is running', () => {
     let finish: () => void;
@@ -586,8 +675,8 @@ describe('TaskView', () => {
       ['addAttachment', 'attUrl'],
     ] as const)('%s keeps the new text in %s', async (method, box) => {
       mockTasks.api.tasks[method] = { mutate: slowSave() };
-      component['attName'].set('first');
-      component[box].set('first');
+      component['attUrl'].set('https://example.org/1');
+      component[box].set('https://example.org/2');
       const adding = component[method]();
       component[box].set('second');
       finish();
@@ -601,6 +690,7 @@ describe('TaskView', () => {
       ['addAttachment', 'attName'],
     ] as const)('control: %s empties %s when nothing else was typed', async (method, box) => {
       mockTasks.api.tasks[method] = { mutate: slowSave() };
+      component['attUrl'].set('https://example.org/1');
       component[box].set(' first ');
       const adding = component[method]();
       finish();
@@ -608,18 +698,17 @@ describe('TaskView', () => {
       expect(component[box]()).toBe('');
     });
 
-    // C6:CORE-6: an empty address was sent as '', which the server refuses as not being an address.
     it.each([
-      ['no address', '  ', undefined],
-      ['the address, without spaces around it', ' https://example.org/a.pdf ', 'https://example.org/a.pdf'],
-    ])('an attachment is sent with %s', async (_case, typed, url) => {
+      ['its name', ' Flyer ', 'Flyer'],
+      ['the name of the site when it has none', '  ', 'example.org'],
+    ])('a link is sent with its address, without spaces around it, and %s', async (_case, typed, filename) => {
       const mutate = vi.fn().mockResolvedValue(undefined);
       mockTasks.api.tasks.addAttachment = { mutate };
-      component['attName'].set('Flyer');
-      component['attUrl'].set(typed);
+      component['attName'].set(typed);
+      component['attUrl'].set(' https://www.example.org/a.pdf ');
       await component['addAttachment']();
       expect(mutate.mock.calls.map(([sent]) => sent)).toEqual([
-        { task_id: component['recordId'](), filename: 'Flyer', url },
+        { task_id: component['recordId'](), filename, url: 'https://www.example.org/a.pdf' },
       ]);
       expect(component['attName']()).toBe('');
       expect(component['attUrl']()).toBe('');

@@ -11,13 +11,27 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import { localDateKey } from './task-due-date';
 
-/** For the changes to a task: every page that makes one shows the failure itself. */
+/** Every page that uses these requests shows the failure itself. */
 const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
+/** One change to a task. The date picker gives the due date as text (YYYY-MM-DD); the server reads it. */
+export type TaskPatch = Omit<UpdateTaskType, 'due_at'> & { due_at?: Date | string | null };
 
 /** The most tasks a person's page lists. */
 const PERSON_TASKS_LIMIT = 200;
+
+export interface TaskSummaryCounts {
+  assignedToMe: number;
+  openTotal: number;
+  /** Open tasks whose due date has passed. */
+  overdue: number;
+  /** Open tasks past the workspace's target for finishing a task. */
+  slaBreaches: number;
+  unassigned: number;
+}
 
 @Service()
 export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
@@ -44,14 +58,9 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return this.api.tasks.countSlaBreaches.query();
   }
 
-  /** The count-sentence numbers in one call: open total, unassigned, assigned-to-me, SLA breaches. */
-  public getSummaryCounts(): Promise<{
-    assignedToMe: number;
-    openTotal: number;
-    slaBreaches: number;
-    unassigned: number;
-  }> {
-    return this.api.tasks.getSummaryCounts.query();
+  /** The count-sentence numbers in one call. Overdue is counted from the user's own calendar date, as the list does. */
+  public getSummaryCounts(): Promise<TaskSummaryCounts> {
+    return this.api.tasks.getSummaryCounts.query({ today: localDateKey() }, CALLER_SHOWS_FAILURE);
   }
 
   public override async delete(id: string): Promise<boolean> {
@@ -64,14 +73,14 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
 
   public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
     return this.api.tasks.getAll.query(options, { signal: this.ac.signal, ...(context && { context }) }) as Promise<{
-      rows: { [x: string]: any }[];
+      rows: { [x: string]: unknown }[];
       count: number;
     }>;
   }
 
   public getAllArchived(options?: getAllOptionsType) {
     return this.api.tasks.getArchived.query(options, { signal: this.ac.signal }) as Promise<{
-      rows: { [x: string]: any }[];
+      rows: { [x: string]: unknown }[];
       count: number;
     }>;
   }
@@ -100,7 +109,7 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return [];
   }
 
-  public update(id: string, data: UpdateTaskType) {
+  public update(id: string, data: TaskPatch) {
     return this.api.tasks.update.mutate({ id, data }, CALLER_SHOWS_FAILURE);
   }
 

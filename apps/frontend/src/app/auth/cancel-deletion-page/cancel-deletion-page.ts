@@ -15,7 +15,7 @@ const MAX_SESSION_POLLS = 120;
   imports: [RouterLink, AuthLayoutComponent, Icon, PcDateTimePipe],
   templateUrl: './cancel-deletion-page.html',
 })
-export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDestroy {
+export class CancelDeletionPage extends TRPCService implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   protected readonly auth = inject(AuthService);
 
@@ -87,7 +87,7 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
   }
 
   protected async cancelViaToken(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.api.auth.cancelTenantDeletionByToken.mutate({ tenantId: this.tenantId!, token: this.token! });
       this.status.set('success');
@@ -101,8 +101,6 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
           ? 'We couldn’t confirm that the deletion is cancelled because of a connection or server problem. Try again in a moment.'
           : getUserErrorMessage(err, 'This link is invalid or the deletion window has already passed.'),
       );
-    } finally {
-      end();
     }
   }
 

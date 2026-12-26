@@ -1,3 +1,4 @@
+import { givingPageEmail } from '../../lib/mail/messages/supporter';
 import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.schema';
@@ -9,7 +10,6 @@ import { DonorPortalController } from './controller';
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { donorPortalUrl } from './portal-url';
 import { publicOrgName } from '../../lib/public-tenant';
-import { html } from '../../lib/html-escape';
 
 const controller = new DonorPortalController();
 const repo = new DonorPortalRepo();
@@ -55,15 +55,10 @@ export const DonorPortalRouter = router({
       // enqueued payloads cannot carry attachments, and this one needs none.
       await new TransactionalEmailService().enqueueMail({
         to: String(person.email),
-        subject: `Your giving page for ${orgName}`,
-        text: `Hi ${person.first_name || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}`,
-        html: html`<p>Hi ${person.first_name || 'there'},</p>
-          <p>
-            Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
-          </p>
-          <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>`,
+        ...givingPageEmail({ firstName: person.first_name, orgName, url, asked: false }),
         tenant_id: ctx.auth.tenant_id,
         audience: 'contact',
+        fromOrganization: true,
         retryCappedUntil: new Date(Date.now() + MAX_MAIL_WAIT_MS),
       });
       emailed = true;

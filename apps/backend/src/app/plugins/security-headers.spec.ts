@@ -28,9 +28,8 @@ describe('security headers', () => {
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
-    // Google Fonts + inline styles must be permitted for the form/event pages.
-    expect(csp).toContain('https://fonts.googleapis.com');
-    expect(csp).toContain('https://fonts.gstatic.com');
+    // The pages use an inline style element, and nothing from another site.
+    expect(csp).not.toContain('https://');
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     // Must NOT force insecure-request upgrades (would break local http dev).
     expect(csp).not.toContain('upgrade-insecure-requests');

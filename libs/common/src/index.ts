@@ -10,6 +10,8 @@ export type {
 } from './lib/auth';
 
 export {
+  AVATAR_IMAGE_TYPES,
+  isAvatarImageType,
   AUTH_ROLES,
   AUTH_ROLE_LABELS,
   DEFAULT_AUTH_ROLE,
@@ -26,7 +28,7 @@ export {
   SIGNUP_BOT_CHECK_ACTION,
   signUpInputObj,
 } from './lib/auth';
-export type { AuthRole, EmailChangeTarget, PendingEmailChange } from './lib/auth';
+export type { AuthRole, AvatarImageType, EmailChangeTarget, PendingEmailChange } from './lib/auth';
 export type { ReauthProofType, ReauthPurpose } from './lib/schemas/auth.schema';
 
 export type {
@@ -131,7 +133,9 @@ export {
   ChangeListMembersObj,
   AddMarketingEmailObj,
   NEWSLETTER_CLIENT_STATUSES,
+  AddTaskLinkObj,
   AddTaskObj,
+  TaskSummaryCountsObj,
   TASK_STATUSES,
   TASK_BOARD_STATUSES,
   TASK_OPEN_STATUSES,
@@ -491,6 +495,8 @@ export {
 export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
+export { isMergedContactField, planContactMerge, sameEmail, samePhone } from './lib/merge-contact-values';
+export type { ContactMergePlan, MergedContactField } from './lib/merge-contact-values';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';
 export { SYSTEM_LIST_KEYS, SYSTEM_LISTS, systemListDefinition } from './lib/system-lists';
 export type { CanvassUniversePreset, ListBackedUniversePreset } from './lib/canvass-universes';
@@ -822,6 +828,7 @@ export {
   DEFAULT_DONATION_LIMIT_DOLLARS,
   ONLINE_DONATION_MAX_CENTS,
   ONLINE_DONATION_MIN_CENTS,
+  donationAmountLabel,
   donationAmountPattern,
   isWithinOnlineDonationLimits,
   onlineDonationAmountMessage,

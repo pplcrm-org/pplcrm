@@ -1,4 +1,4 @@
-import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { DOCUMENT, Service, inject } from '@angular/core';
 
 /** The controls whose `title` this replaces. Text that is only shortened keeps the browser's own. */
 const CONTROLS = 'button[title], a[title], summary[title], [role="button"][title]';
@@ -14,7 +14,7 @@ const EDGE_PX = 8;
  * from the control (the browser would show it as well), and an icon button without a label keeps its name
  * through `aria-label`.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TitleTooltips {
   private readonly doc = inject(DOCUMENT);
 

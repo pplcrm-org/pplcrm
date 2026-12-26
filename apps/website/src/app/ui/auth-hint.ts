@@ -1,4 +1,4 @@
-import { afterNextRender, Injectable, signal } from '@angular/core';
+import { afterNextRender, Service, signal } from '@angular/core';
 
 const PRESENCE_COOKIE = 'pc_signed_in';
 
@@ -11,7 +11,7 @@ const PRESENCE_COOKIE = 'pc_signed_in';
  * signed-out nav, and the client updates it after hydration, so there's no
  * server/client mismatch and no `document` access during prerender.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class AuthHint {
   public readonly signedIn = signal(false);
 

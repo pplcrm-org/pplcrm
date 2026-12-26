@@ -8,6 +8,10 @@ export class TaskCommentsRepo extends BaseRepository<'task_comments'> {
     super('task_comments');
   }
 
+  public getByTaskId(tenant_id: string, task_id: string) {
+    return this.getManyBy('task_id', { tenant_id, value: task_id });
+  }
+
   /**
    * Queue the job that notifies the people mentioned in a comment. Written on `trx` when the
    * caller has one, so a rolled-back comment leaves no job behind.

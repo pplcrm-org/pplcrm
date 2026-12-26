@@ -1,10 +1,10 @@
 import { Service } from '@angular/core';
 import { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
-export class CompaniesService extends AbstractAPIService<'companies', any> {
+export class CompaniesService extends AbstractAPIService<'companies', RouterInputs['companies']['add']> {
   protected override readonly endpointName = 'companies';
 
   public add(row: RouterInputs['companies']['add']) {
@@ -37,7 +37,7 @@ export class CompaniesService extends AbstractAPIService<'companies', any> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getById(id: string, context?: { skipErrorHandler: boolean }): Promise<any> {
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
     return context ? this.api.companies.getById.query(id, { context }) : this.api.companies.getById.query(id);
   }
 
@@ -83,10 +83,18 @@ export class CompaniesService extends AbstractAPIService<'companies', any> {
   public getPotentialDuplicates(
     options?: RouterInputs['companies']['getPotentialDuplicates'],
   ): Promise<RouterOutputs['companies']['getPotentialDuplicates']> {
-    return this.api.companies.getPotentialDuplicates.query(options);
+    return this.api.companies.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
-  public mergeCompanies(targetId: string, sourceId: string): Promise<RouterOutputs['companies']['mergeCompanies']> {
-    return this.api.companies.mergeCompanies.mutate({ target_id: targetId, source_id: sourceId });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergeCompanies(
+    targetId: string,
+    sourceId: string,
+    options?: { quiet: boolean },
+  ): Promise<RouterOutputs['companies']['mergeCompanies']> {
+    return this.api.companies.mergeCompanies.mutate(
+      { target_id: targetId, source_id: sourceId },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 }

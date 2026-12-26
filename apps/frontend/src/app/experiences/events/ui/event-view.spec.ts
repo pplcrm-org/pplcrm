@@ -115,8 +115,8 @@ describe('EventViewComponent', () => {
 
     // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
     expect(mockEventsFrontendSvc.getById).toHaveBeenCalledWith('1', { skipErrorHandler: true });
-    expect(mockEventsSvc.getTicketTypes).toHaveBeenCalledWith('1');
-    expect(mockEventsSvc.getRegistrations).toHaveBeenCalledWith('1');
+    expect(mockEventsSvc.getTicketTypes).toHaveBeenCalledWith('1', { skipErrorHandler: true });
+    expect(mockEventsSvc.getRegistrations).toHaveBeenCalledWith('1', { skipErrorHandler: true });
 
     expect(component['event']()).toEqual(mockEventData);
     expect(component['ticketTypes']()).toEqual([{ id: 't1', name: 'General', price_cents: 2000 }]);
@@ -138,6 +138,98 @@ describe('EventViewComponent', () => {
     component['exportCsv']();
     const [, rows] = vi.mocked(downloadCsv).mock.lastCall ?? [];
     expect(rows?.slice(1).map((row) => row[5])).toEqual(['£20.00', 'Free']);
+  });
+
+  it('writes the status in the attendee file as the page does', async () => {
+    await fixture.whenStable();
+    component['registrations'].set([
+      { id: 'r1', status: 'no_show' },
+      { id: 'r2', status: 'attended' },
+    ]);
+    component['exportCsv']();
+    const [, rows] = vi.mocked(downloadCsv).mock.lastCall ?? [];
+    expect(rows?.slice(1).map((row) => row[6])).toEqual(['No show', 'Attended']);
+  });
+
+  it('says that the event could not be loaded, not that it was deleted, and tries again', async () => {
+    await fixture.whenStable();
+    mockEventsFrontendSvc.getById.mockRejectedValueOnce(new TypeError('offline'));
+    fixture.componentRef.setInput('id', '2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('We couldn’t load this event.');
+    expect(page.textContent).not.toContain('It may have been deleted');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+    page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Town Hall');
+  });
+
+  // Finding 12: a saved change was reported as failed when only the list could not be read again.
+  describe('a change to a registration', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const row = (): HTMLTableRowElement | null => page().querySelector('tbody tr');
+    const control = (label: string): HTMLButtonElement | HTMLSelectElement | null =>
+      page().querySelector(`[aria-label="${label}"]`);
+    const jane = (): any => component['registrations']()[0];
+
+    beforeEach(async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    });
+
+    it.each([
+      ['checking in', () => component['checkIn'](jane()), 'attended'],
+      ['changing the status', () => component['updateStatus'](jane(), 'no_show'), 'no_show'],
+      ['removing', () => component['deleteRegistration'](jane()), undefined],
+    ])('%s: is on screen and not reported as failed when the list cannot be read again', async (_what, act, status) => {
+      mockEventsSvc.getRegistrations.mockRejectedValueOnce(new TypeError('offline'));
+      await act();
+      expect(jane()?.status).toBe(status);
+      expect(mockAlertSvc.showError.mock.calls).toEqual([
+        ['Saved, but we couldn’t refresh the attendee list. Refresh the page to see the latest.'],
+      ]);
+    });
+
+    it('adding: empties the form and does not offer to add the person again', async () => {
+      mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r5' });
+      mockEventsSvc.getRegistrations.mockRejectedValueOnce(new TypeError('offline'));
+      component['selectedPersonId'].set('p2');
+      await component['addRegistration']();
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration added');
+      expect(mockAlertSvc.showError.mock.calls).toEqual([
+        ['Saved, but we couldn’t refresh the attendee list. Refresh the page to see the latest.'],
+      ]);
+      expect(component['selectedPersonId']()).toBeNull();
+    });
+
+    it('control: a refused change is reported as such, and nothing changes on screen', async () => {
+      mockEventsSvc.updateRegistration.mockRejectedValue(new TypeError('offline'));
+      expect(await component['updateStatus'](jane(), 'no_show')).toBe(false);
+      expect(mockAlertSvc.showError.mock.calls).toEqual([['We couldn’t update the status. Try again.']]);
+      expect(jane().status).toBe('registered');
+    });
+
+    it('takes no second change of the same row while the first is running', async () => {
+      let finish: () => void = () => undefined;
+      mockEventsSvc.checkIn.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      const checkingIn = component['checkIn'](jane());
+      fixture.detectChanges();
+      for (const label of ['Status of Jane Doe', 'Check in Jane Doe', 'Remove Jane Doe']) {
+        expect(control(label)?.disabled, label).toBe(true);
+      }
+      expect(await component['updateStatus'](jane(), 'cancelled')).toBe(false);
+      expect(mockEventsSvc.updateRegistration).not.toHaveBeenCalled();
+
+      finish();
+      await checkingIn;
+      fixture.detectChanges();
+      expect(row()).not.toBeNull();
+      expect(control('Status of Jane Doe')?.disabled).toBe(false);
+    });
   });
 
   // S7:UI-6: the file had the check-in time on the browser's clock (here Toronto), and the page on the workspace's.
@@ -257,12 +349,13 @@ describe('EventViewComponent', () => {
     it('should search people and populate results', async () => {
       await fixture.whenStable();
       fixture.detectChanges();
-      mockPersonsSvc.getAll.mockResolvedValue({ rows: [{ id: 'p2', first_name: 'John', last_name: 'Smith' }] });
+      const john = { id: 'p2', first_name: 'John', last_name: 'Smith', email: 'john@example.com' };
+      mockPersonsSvc.getAll.mockResolvedValue({ rows: [john] });
 
       await component['onPersonSearch']('john');
 
       expect(mockPersonsSvc.getAll).toHaveBeenCalledWith({ searchStr: 'john', startRow: 0, endRow: 10 });
-      expect(component['personSearchResults']()).toEqual([{ id: 'p2', first_name: 'John', last_name: 'Smith' }]);
+      expect(component['personSearchResults']()).toEqual([john]);
     });
 
     // frontend-a-10
@@ -370,6 +463,15 @@ describe('EventViewComponent', () => {
       await component['deleteEvent']();
 
       expect(mockEventsFrontendSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('says how many registrations are deleted with the event', async () => {
+      await fixture.whenStable();
+      mockDialogSvc.confirm.mockResolvedValue(false);
+      await component['deleteEvent']();
+      const question = mockDialogSvc.confirm.mock.calls[0]?.[0];
+      expect(question.title).toBe('Delete “Town Hall”?');
+      expect(question.message).toBe('Its 1 registration is deleted too. You can’t undo this.');
     });
 
     it('should delete, refresh and navigate back to the events list on confirm', async () => {

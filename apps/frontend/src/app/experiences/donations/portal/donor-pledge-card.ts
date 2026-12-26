@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import {
   formatMoney,
   isWithinOnlineDonationLimits,
@@ -28,7 +28,6 @@ import {
  */
 @Component({
   selector: 'pc-donor-pledge-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, StatusBadge],
   template: `
     <div class="pc-panel flex flex-col gap-3 p-5">
@@ -36,13 +35,13 @@ import {
         <div>
           <p class="pc-eyebrow">Monthly gift</p>
           <p class="text-lg font-semibold tabular-nums text-base-content">
-            {{ amountLabel() }}<span class="text-sm font-normal text-base-content/60"> / month</span>
+            {{ amountLabel() }}<span class="text-sm font-normal text-base-content/75"> / month</span>
           </p>
         </div>
         <pc-status-badge [type]="badge().type">{{ badge().label }}</pc-status-badge>
       </div>
 
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-base-content/75">
         Started {{ pledge().started_at | date: 'mediumDate' }}
         @if (status() === 'cancelled' && pledge().cancelled_at) {
           · cancelled {{ pledge().cancelled_at | date: 'mediumDate' }}
@@ -52,10 +51,10 @@ import {
       </p>
 
       @if (status() === 'past_due') {
-        <p class="text-xs text-warning">The last payment didn't go through. Updating your card usually fixes this.</p>
+        <p class="text-xs text-warning">The last payment didn’t go through. Updating your card usually fixes this.</p>
       } @else if (status() === 'unpaid') {
         <p class="text-xs text-warning">
-          Payments for this gift have stopped because they didn't go through. A new card doesn't start them again. To
+          Payments for this gift have stopped because they didn’t go through. A new card doesn’t start them again. To
           keep giving, cancel this monthly gift and start a new one, or contact {{ orgName() }}.
         </p>
       }
@@ -63,14 +62,24 @@ import {
       @if (status() !== 'cancelled') {
         <div class="flex flex-wrap items-center gap-2 pt-1">
           @if (pledge().can_manage_card) {
-            <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="updateCard()">
+            <button
+              type="button"
+              class="btn btn-outline btn-primary min-h-11"
+              [disabled]="busy()"
+              (click)="updateCard()"
+            >
               Update card
             </button>
           }
-          <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="changeAmount()">
+          <button
+            type="button"
+            class="btn btn-outline btn-primary min-h-11"
+            [disabled]="busy()"
+            (click)="changeAmount()"
+          >
             Change amount
           </button>
-          <button type="button" class="btn btn-outline btn-error btn-sm" [disabled]="busy()" (click)="cancel()">
+          <button type="button" class="btn btn-outline btn-error min-h-11" [disabled]="busy()" (click)="cancel()">
             Cancel monthly gift
           </button>
         </div>

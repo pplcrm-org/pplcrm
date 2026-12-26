@@ -8,6 +8,14 @@ import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
 import { PasskeySettingsComponent } from './passkey-settings';
 
+const LAPTOP = {
+  id: '1',
+  friendly_name: 'Laptop',
+  device_type: 'multiDevice',
+  backed_up: true,
+  created_at: '2026-07-01T00:00:00.000Z',
+};
+
 const key = (id: string, friendly_name: string | null) => ({
   id,
   friendly_name,
@@ -130,13 +138,30 @@ describe('PasskeySettingsComponent', () => {
     await settle();
     expect(page().textContent).toContain('No passkeys registered');
   });
+});
 
-  // KNOWN DEFECT TR-A7-5: a failed read of the list is shown as an account without passkeys.
-  it.fails('does not say that there are none when the list could not be read', async () => {
-    auth.listPasskeys.mockRejectedValue(new Error('offline'));
-    fixture = TestBed.createComponent(PasskeySettingsComponent);
-    await settle();
-    expect(alerts.showError).toHaveBeenCalledTimes(1);
-    expect(page().textContent).not.toContain('No passkeys registered');
+describe('PasskeySettingsComponent when the list cannot be read', () => {
+  it('does not claim that there are no passkeys when they cannot be read, and reads them on Try again', async () => {
+    const listPasskeys = vi.fn().mockResolvedValue([LAPTOP]);
+    listPasskeys.mockRejectedValueOnce(new Error('offline'));
+    const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [PasskeySettingsComponent],
+      providers: [
+        { provide: AuthService, useValue: { listPasskeys } },
+        { provide: AlertService, useValue: alerts },
+        { provide: ConfirmDialogService, useValue: {} },
+        { provide: ReauthService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(PasskeySettingsComponent);
+    const page: HTMLElement = fixture.nativeElement;
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(page.textContent).toContain('We couldn’t load your passkeys.'));
+    expect(page.textContent).not.toContain('No passkeys registered');
+    expect(alerts.showError).not.toHaveBeenCalled();
+
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Try again')?.click();
+    await vi.waitFor(() => expect(page.textContent).toContain('Laptop'));
   });
 });

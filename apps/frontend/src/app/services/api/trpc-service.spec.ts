@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Concrete subclass since TRPCService takes a generic type T.
 @Injectable()
-class TestTRPCService extends TRPCService<'persons'> {}
+class TestTRPCService extends TRPCService {}
 
 describe('TRPCService', () => {
   let service: TestTRPCService;

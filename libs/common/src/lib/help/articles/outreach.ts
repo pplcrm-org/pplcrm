@@ -95,6 +95,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Not ready to send? **Save draft** saves right away and closes the editor, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. If you chose **Schedule for later** and picked a date and a time, the draft keeps them, but it is not sent at that time until you open it and schedule it. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
       },
+      {
+        kind: 'p',
+        text: 'To delete a draft, open its row menu on the [Newsletters](/newsletters) list, or choose **Delete draft** on its page or in the editor’s **More actions** menu. The question names the draft. A deleted draft cannot be brought back; files you attached to it stay in **Files**. Only drafts can be deleted: for a scheduled newsletter, choose **Cancel schedule** first. A newsletter that was sent stays in the list with its report.',
+      },
       { kind: 'h2', id: 'images', text: 'Add images' },
       {
         kind: 'p',
@@ -179,7 +183,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'Read the engagement report' },
       {
         kind: 'p',
-        text: 'The report opens with delivered, open rate, click rate and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison of the last five sends in the campaign. Bounced addresses that match a person in the CRM link straight to their profile. Before the send, the page shows how many people you chose and says that nothing has been sent yet. During a send, or while it is paused, the numbers cover only the part sent so far.',
+        text: 'The report opens with delivered, open rate, click rate and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison of the last five sends in the campaign. Bounced addresses that match a person in the CRM link straight to their profile. The CSV export contains every bounced address, while the page lists up to 500. Before the send there is no report: the page lists what is left to do, such as choosing an audience or adding a subject, and shows the content. A rate shows “—” as long as no email has been delivered. During a send, or while it is paused, the numbers cover only the part sent so far.',
       },
       {
         kind: 'p',
@@ -202,7 +206,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'An unsubscribe applies to your whole organization',
-        text: 'A person who uses the unsubscribe link in any newsletter or automation email gets no more of either from you, from any campaign, including campaigns you create later. Their contact record stays, and shows **Unsubscribed from all email** with the date. You cannot subscribe them again, and importing, merging or copying subscriptions does not bring them back. They can do it themselves: with one of your signup forms and the link in the email that follows, or on their giving page. Receipts, sign-in emails and form confirmations are still sent. When you unsubscribe a person yourself on their contact page, only that campaign stops.',
+        text: 'A person who uses the unsubscribe link in any newsletter or automation email gets no more of either from you, from any campaign, including campaigns you create later. Their contact record stays, and shows **Unsubscribed from all email** with the date. You cannot subscribe them again, and importing, merging or copying subscriptions does not bring them back. They can do it themselves in three ways: with **Subscribe again** on the page the unsubscribe link opens, with one of your signup forms, or on their giving page. The first two send them an email with a link, and they are subscribed once they open it. Receipts, sign-in emails and form confirmations are still sent. When you unsubscribe a person yourself on their contact page, only that campaign stops.',
       },
       {
         kind: 'p',
@@ -419,7 +423,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'The Inbox belongs to your active campaign',
-        text: 'Each campaign connects its own mailbox and has its own Inbox. Connect an Office 365 or Gmail account while a campaign is active and its mail syncs into that campaign; switch campaigns (from the avatar menu) and both the connected account and the visible mail switch with it. Connect a separate account under each campaign that needs one. Connecting under one campaign never touches another’s.',
+        text: 'Each campaign connects its own mailbox and has its own Inbox. Connect a Google (Gmail) or Microsoft (Outlook) account while a campaign is active and its mail syncs into that campaign; switch campaigns (from the avatar menu) and both the connected account and the visible mail switch with it. Connect a separate account under each campaign that needs one. Connecting under one campaign never touches another’s.',
       },
       { kind: 'h2', id: 'workflow', text: 'A healthy inbox rhythm' },
       {
@@ -431,7 +435,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Starred** folder too. Unstarring it removes it for everyone.',
           'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first. The copy in your connected mailbox is not affected, and a later sync does not bring the email back. Mail you deleted in Gmail or Outlook is listed in Trash too. **Restore** puts it back in the inbox here (or in Sent, if you sent it), but it stays deleted in your mailbox.',
           'Marking a conversation done or moving it to **Trash** shows a message with an **Undo** button for a few seconds. **Undo** puts the conversation back where it was. The message stays while your pointer is on it.',
-          'Drafts are private. Your **Drafts** folder holds only the messages you started, and nobody else can open, change or delete them. Comments are shared with everyone who can open the conversation; a comment can be deleted by the person who wrote it, or by an administrator or owner.',
+          'Drafts are private. Your **Drafts** folder holds only the messages you started, and nobody else can open, change or delete them. Comments are shared with everyone who can open the conversation; a comment can be deleted by the person who wrote it, or by an administrator or owner. A comment you typed but did not post is kept with its email while pplCRM stays open in this tab, and the email shows **Not posted yet**.',
           'Handle several conversations together. Tick the circle beside each one, or the circle at the top of the list to tick all that are loaded. The bar above the list then offers **Assign**, **Done** and **Delete** for all of them. In **Trash** it offers **Restore** and **Delete forever**. Assigning a group sends your teammate one notification, not one for each email. Viewers do not have these circles.',
           'The folder list on the left is open on wide screens. The **«** button in its header closes it to a strip of icons, and your choice is remembered on this browser. On smaller screens it is always a strip; hold the pointer over it to read the folder names.',
           'The panel with the person’s details starts as a narrow strip on smaller screens. Open or close it with the arrows at its top. Your choice is remembered on this browser.',
@@ -458,11 +462,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Reply** goes to the address in the sender’s Reply-To header when the email has one, otherwise to the sender. **Reply all** also includes everyone else on the email, minus you and the campaign’s connected mailbox. Both quote the original message beneath an “On <date>, <sender> wrote:” line, and both stay in the original conversation, in your mailbox and in the recipient’s. A reply saved as a draft remembers the email it answers, so it stays in that conversation when you send it later.',
+          '**Reply** goes to the address in the sender’s Reply-To header when the email has one, otherwise to the sender. **Reply all** also includes everyone else on the email, minus you and the campaign’s connected mailbox. If pplCRM cannot load the other recipients, **Reply all** does not open and offers **Try again**. Both quote the original message beneath an “On <date>, <sender> wrote:” line, and both stay in the original conversation, in your mailbox and in the recipient’s. A reply saved as a draft remembers the email it answers, so it stays in that conversation when you send it later.',
           'A reply or forward is sent from the mailbox of the campaign that received the email, also when you have selected another campaign. The compose window shows the mailbox it sends from, and the campaign when there is more than one. If you save the answer as a draft, it is in the **Drafts** folder of that same campaign.',
           '**Answered emails are marked.** Once a reply or forward is sent, the original shows a reply or forward icon in the list (hover it for who and when) and a line in its header such as “Sam replied on Dec 21, 3:04 PM”. Replies written in Gmail or Outlook directly count too and read “Replied from the mailbox”; forwards are marked only when they are sent from pplCRM.',
           '**Forward** includes the original message with its sender, date, subject and recipients. Its attachments are not forwarded, and images in a quoted or forwarded message are left out.',
           'Saved drafts keep the text, and any unfinished address in To, Cc or Bcc, but not attached files. If you open another email or another page while you are writing, pplCRM saves your text in **Drafts** first. It asks before it closes the composer when files are attached.',
+          'The **X** closes the compose window. If you have unsaved changes, pplCRM asks whether to save or discard them; discarding keeps the draft as it was last saved. To delete a saved draft, use the bin button in the compose window.',
         ],
       },
       {
@@ -522,6 +527,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         tone: 'info',
         title: 'Re-syncing',
         text: '**Re-sync recent mail**, under the mailbox settings, resets the sync position and pulls the last 48 hours again. It is for when a sync failed or looks incomplete. Older mail already in your inbox is untouched.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Disconnecting a mailbox',
+        text: '**Disconnect**, under the mailbox settings, stops receiving and sending through that mailbox. The question that follows has one checkbox: tick it to also delete the emails that were synced from the mailbox. Without it they stay in pplCRM. **Cancel** changes nothing.',
       },
       {
         kind: 'callout',
@@ -595,6 +606,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
               'The name is how the list and the Activity log refer to it. Once it is running, it watches for the trigger. To finish later, select **Save draft**: a draft does nothing until you open it and select **Save and activate**. If something is missing, such as a part of a campaign date trigger, a message says what, and nothing is saved.',
           },
         ],
+      },
+      {
+        kind: 'p',
+        text: 'To use another trigger, select **Change** next to the current one. **Keep current trigger** closes the list without a change. If you remove a step by mistake, select **Undo** in the message that appears: the step comes back in its place with its content.',
       },
       {
         kind: 'p',

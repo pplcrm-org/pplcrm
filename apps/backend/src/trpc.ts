@@ -120,17 +120,13 @@ const trpc = initTRPC.context<Context>().create({
         error.code === 'BAD_REQUEST' && !isSignIn && error.cause instanceof ZodError
           ? validationMessageFor(error.cause)
           : undefined;
-      finalShape = {
-        ...shape,
-        data: {
-          ...shape.data,
-          code: 'BAD_REQUEST',
-          isZodError: true,
-          ...(validationMessage === undefined ? {} : { validationMessage }),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export shape.data's type; see pplcrm-any-exceptions
-        } as any,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export the error-shape type; see pplcrm-any-exceptions
-      } as any;
+      const data = {
+        ...shape.data,
+        code: 'BAD_REQUEST' as const,
+        isZodError: true,
+        ...(validationMessage === undefined ? {} : { validationMessage }),
+      };
+      finalShape = { ...shape, data };
     }
 
     if (isSignIn && (isZodOrBadRequest || isCredsProblem)) {
@@ -138,8 +134,7 @@ const trpc = initTRPC.context<Context>().create({
     }
 
     // Forward safe metadata from AppError (e.g. retryAfterSec for rate limits)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export error.cause's type; see pplcrm-any-exceptions
-    const causeData = (error.cause as any)?.data;
+    const causeData = error.cause && 'data' in error.cause ? error.cause.data : undefined;
     if (causeData && typeof causeData === 'object' && !Array.isArray(causeData)) {
       // The id is added last, so data on the cause cannot replace it.
       return withRequestId({ ...finalShape, data: { ...finalShape.data, ...causeData } }, requestId);

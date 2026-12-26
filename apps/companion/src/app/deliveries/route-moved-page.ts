@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /**
@@ -11,16 +11,15 @@ import { RouterLink } from '@angular/router';
  */
 @Component({
   selector: 'pc-route-moved-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 class="text-xl font-bold">This link has moved</h1>
       <p class="max-w-sm text-sm text-base-content/70">
-        Deliveries now run through the same app as canvassing. Check your messages for a newer link from your organizer
-        — or if you have delivered with us before, your outing may already be waiting for you.
+        Check your messages for a newer link from your organizer. If you have delivered with us before, your outing may
+        already be waiting for you here.
       </p>
-      <a routerLink="/canvass" class="btn btn-primary">Open my outings</a>
+      <a routerLink="/canvass" class="btn btn-primary min-h-11">Open my outings</a>
       <p class="text-xs text-base-content/40">Powered by pplCRM</p>
     </div>
   `,

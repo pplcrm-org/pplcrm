@@ -7,8 +7,6 @@ export interface TimeAgoOptions {
   hideSuffix?: boolean;
   /** Writes the date once `thresholdDays` have passed. Without it, the browser's own format is used. */
   formatDate?: (date: Date) => string;
-  // Index signature ensures any other existing options in your codebase are accepted
-  [key: string]: any;
 }
 
 const DAYS_PER_YEAR = 365;

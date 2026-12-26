@@ -45,11 +45,17 @@ export function isWithinOnlineDonationLimits(cents: number): boolean {
   return Number.isInteger(cents) && cents >= ONLINE_DONATION_MIN_CENTS && cents <= ONLINE_DONATION_MAX_CENTS;
 }
 
+const amountWithSymbol = (cents: number, currency: WorkspaceCurrency): string =>
+  `${CURRENCY_SYMBOLS[currency]}${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+
+/** "$50.00 CAD", as the donation page writes amounts for a donor. */
+export function donationAmountLabel(cents: number, currency: WorkspaceCurrency = DEFAULT_CURRENCY): string {
+  return `${amountWithSymbol(cents, currency)} ${currency}`;
+}
+
 /** "between $5.00 and $10,000.00 CAD" */
 export function onlineDonationLimitsLabel(currency: WorkspaceCurrency = DEFAULT_CURRENCY): string {
-  const format = (cents: number): string =>
-    `${CURRENCY_SYMBOLS[currency]}${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
-  return `between ${format(ONLINE_DONATION_MIN_CENTS)} and ${format(ONLINE_DONATION_MAX_CENTS)} ${currency}`;
+  return `between ${amountWithSymbol(ONLINE_DONATION_MIN_CENTS, currency)} and ${donationAmountLabel(ONLINE_DONATION_MAX_CENTS, currency)}`;
 }
 
 /** Shown wherever an online amount is refused: malformed, too small or too large. */

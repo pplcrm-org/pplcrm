@@ -36,6 +36,17 @@ export function tenantFromHost(): string | null {
   return label;
 }
 
+/**
+ * True on the addresses given to supporters (`<org>.pplforms.com`, and `<org>.localhost` in
+ * development). The staff app is never opened there.
+ */
+export function isPublicDomain(): boolean {
+  const host = window.location.hostname.toLowerCase();
+  const base = environment.publicBaseDomain.toLowerCase();
+  // In development the base is the host of the staff app itself.
+  return host.endsWith(`.${base}`) || (environment.production && host === base);
+}
+
 /** `?t=<tenant>` query suffix for public API calls made from a public page. */
 export function tenantQuery(): string {
   const tenant = tenantFromHost();

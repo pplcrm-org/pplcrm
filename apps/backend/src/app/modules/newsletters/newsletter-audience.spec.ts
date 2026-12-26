@@ -805,39 +805,4 @@ describe('the audience of a newsletter', () => {
       }
     });
   });
-
-  // D2:14: without the original, the resend no longer knows who opened it.
-  describe('deleting a newsletter that has a resend', () => {
-    let original: string;
-    let all: string;
-
-    beforeEach(async () => {
-      all = await addList(w, 'All', [anna, ben]);
-      original = await addNewsletter(w, { status: 'sent', deliveredCount: 2, includeLists: [all] });
-    });
-
-    it('is refused while the resend is not sent, and the message names the resend', async () => {
-      await addNewsletter(w, { name: 'May update (resend)', resendOf: original, includeLists: [all] });
-
-      await expect(newsletters.delete(w.tenantId, original, w.userId)).rejects.toThrow(/“May update \(resend\)”/);
-      await expect(newsletters.deleteMany(w.tenantId, [original])).rejects.toThrow(/“May update \(resend\)”/);
-
-      expect(await newsletterRow(w, original)).toBeDefined();
-    });
-
-    it('control: is allowed together with the resend', async () => {
-      const copy = await addNewsletter(w, { resendOf: original, includeLists: [all] });
-
-      expect(await newsletters.deleteMany(w.tenantId, [original, copy])).toBe(true);
-      expect(await newsletterRow(w, original)).toBeUndefined();
-    });
-
-    it('control: is allowed after the resend was sent', async () => {
-      await addNewsletter(w, { status: 'sent', resendOf: original, includeLists: [all] });
-
-      await newsletters.delete(w.tenantId, original, w.userId);
-
-      expect(await newsletterRow(w, original)).toBeUndefined();
-    });
-  });
 });

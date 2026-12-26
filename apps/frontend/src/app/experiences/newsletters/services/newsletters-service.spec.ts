@@ -19,6 +19,8 @@ describe('NewslettersService', () => {
         update: { mutate: vi.fn() },
         send: { mutate: vi.fn() },
         exportCsv: { mutate: vi.fn() },
+        delete: { mutate: vi.fn() },
+        getBounces: { query: vi.fn() },
       },
     };
 
@@ -38,6 +40,19 @@ describe('NewslettersService', () => {
 
     expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(payload, CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ id: '1', ...payload });
+  });
+
+  it('deletes a draft, and leaves showing a refusal to the page', async () => {
+    mockApi.newsletters.delete.mutate.mockRejectedValue(new Error('refused'));
+    await expect(service.deleteDraft('7')).rejects.toThrow('refused');
+    expect(mockApi.newsletters.delete.mutate).toHaveBeenCalledWith('7', CALLER_SHOWS_FAILURE);
+  });
+
+  it('gets every bounce of a newsletter for the export', async () => {
+    const bounces = [{ email: 'a@example.com' }];
+    mockApi.newsletters.getBounces.query.mockResolvedValue(bounces);
+    await expect(service.getBounces('7')).resolves.toEqual(bounces);
+    expect(mockApi.newsletters.getBounces.query).toHaveBeenCalledWith('7', CALLER_SHOWS_FAILURE);
   });
 
   it('should resolve addMany with an empty array (bulk add unsupported)', async () => {

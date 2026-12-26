@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { emailSchema } from './core.schema';
+
 /**
  * Companion access layer (COMPANION-APPS-PLAN.md §2). A companion capability
  * link (/t/:token canvass turf, /r/:token delivery route) is not enough on its
@@ -88,7 +90,7 @@ export const CompanionJoinStartObj = z
     code: z.string().trim().min(6).max(32),
     first_name: z.string().trim().min(1, 'Enter your name').max(100),
     last_name: z.string().trim().max(100).optional(),
-    email: z.string().trim().email('Enter a valid email').max(200).optional(),
+    email: emailSchema.max(200).optional(),
     mobile: z.string().trim().min(7, 'Enter a valid mobile number').max(40).optional(),
   })
   .refine((v) => Boolean(v.email) !== Boolean(v.mobile), {

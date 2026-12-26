@@ -2,9 +2,10 @@ import type { EmailStatus } from '../../../../../../../libs/common/src';
 import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { SPECIAL_FOLDERS } from '../../../../../../../libs/common/src';
 
-import type { Selectable, Transaction } from 'kysely';
+import type { Expression, Selectable, SqlBool, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import type { AnyEB } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { findUserToNotify, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
@@ -138,7 +139,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
     limit?: number,
     offset?: number,
     sort: InboxSortOrder = 'newest',
-  ): Promise<any[]> {
+  ) {
     const whereForFolder = this.buildFolderPredicate(folder_id, user_id);
     const direction = sort === 'oldest' ? 'asc' : 'desc';
 
@@ -274,22 +275,22 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // Each filter mirrors the matching branch of buildFolderPredicate, including which ones
       // count detached messages: "assigned" and "favourites" do, the mailbox-shaped ones do not.
       .select(() => [
-        sql<number>`count(*) filter (where status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'all_open',
         ),
-        sql<number>`count(*) filter (where status = 'closed' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where status = 'closed' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'closed',
         ),
-        sql<number>`count(*) filter (where assigned_to = ${user_id} and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
+        sql<string>`count(*) filter (where assigned_to = ${user_id} and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
           'assigned',
         ),
-        sql<number>`count(*) filter (where assigned_to is null and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
+        sql<string>`count(*) filter (where assigned_to is null and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null)`.as(
           'unassigned',
         ),
-        sql<number>`count(*) filter (where is_favourite = true and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
+        sql<string>`count(*) filter (where is_favourite = true and status = 'open' and folder_id = ${ALL_FOLDERS.INBOX})`.as(
           'favourites',
         ),
-        sql<number>`count(*) filter (where folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null and (ers.is_read is not true))`.as(
+        sql<string>`count(*) filter (where folder_id = ${ALL_FOLDERS.INBOX} and detached_at is null and (ers.is_read is not true))`.as(
           'inbox_unread',
         ),
       ])
@@ -386,9 +387,9 @@ export class EmailRepo extends BaseRepository<'emails'> {
   public async getAssignmentStats(input: { tenant_id: string; user_id: string }) {
     const row = await this.getSelect()
       .select(() => [
-        sql<number>`count(*)`.as('total'),
-        sql<number>`count(*) filter (where status = 'open')`.as('open'),
-        sql<number>`count(*) filter (where status = 'closed')`.as('closed'),
+        sql<string>`count(*)`.as('total'),
+        sql<string>`count(*) filter (where status = 'open')`.as('open'),
+        sql<string>`count(*) filter (where status = 'closed')`.as('closed'),
       ])
       .where('tenant_id', '=', input.tenant_id)
       .where('assigned_to', '=', input.user_id)
@@ -577,8 +578,8 @@ export class EmailRepo extends BaseRepository<'emails'> {
    * Trash shows a detached message the user deleted here (`deleted_at` is set): deleting took it off
    * those worklists, and without this it would be in no list at all.
    */
-  private buildFolderPredicate(folder_id: string, user_id: string): (eb: any) => any {
-    const attached = (eb: any) => eb('emails.detached_at', 'is', null);
+  private buildFolderPredicate(folder_id: string, user_id: string): (eb: AnyEB) => Expression<SqlBool> {
+    const attached = (eb: AnyEB) => eb('emails.detached_at', 'is', null);
 
     switch (folder_id) {
       case SPECIAL_FOLDERS.ALL_OPEN:

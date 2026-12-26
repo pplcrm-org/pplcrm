@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
@@ -10,12 +10,11 @@ import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDe
  */
 @Component({
   selector: 'pc-donor-preferences',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pc-panel flex flex-col gap-3 p-5">
       <div>
         <p class="pc-eyebrow">Email preferences</p>
-        <p class="text-xs text-base-content/60">Choose which updates reach your inbox.</p>
+        <p class="text-xs text-base-content/75">Choose which updates reach your inbox.</p>
       </div>
 
       @if (emailSuppressed()) {
@@ -27,11 +26,11 @@ import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDe
 
       <ul class="flex flex-col gap-2">
         @for (row of rows(); track row.campaign_id) {
-          <li class="flex items-center justify-between gap-3">
+          <li class="flex min-h-11 items-center justify-between gap-3">
             <span class="text-xs text-base-content">
               {{ row.campaign_name }}
               @if (row.status === 'pending') {
-                <span class="text-base-content/50">· awaiting confirmation</span>
+                <span class="text-base-content/75">· awaiting confirmation</span>
               }
             </span>
             <input

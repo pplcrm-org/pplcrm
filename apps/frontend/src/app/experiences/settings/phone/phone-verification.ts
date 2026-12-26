@@ -1,9 +1,12 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { SettingsService } from '../services/settings-service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 /** Mirror of settings.getPhoneVerificationStatus — phones arrive masked from the backend. */
 export interface PhoneVerificationStatus {
@@ -26,7 +29,7 @@ export interface PhoneVerificationStatus {
  */
 @Component({
   selector: 'pc-phone-verification',
-  imports: [Icon],
+  imports: [Icon, LoadFailed, LoadingBlock],
   template: `
     @if (showHeader()) {
       <div class="space-y-1">
@@ -40,6 +43,17 @@ export interface PhoneVerificationStatus {
         <pc-icon name="check-circle" [size]="4"></pc-icon>
         {{ status()?.phone }} verified
       </span>
+    } @else if (!status() && gate.failed()) {
+      <!-- Not the form: the number may be verified already. -->
+      <pc-load-failed
+        message="We couldn’t check whether your number is verified."
+        [compact]="true"
+        [reason]="gate.failedReason()"
+        [busy]="gate.active()"
+        (retry)="load()"
+      />
+    } @else if (!status()) {
+      <pc-loading-block label="Checking your number" [count]="1" />
     } @else {
       <div class="flex max-w-lg flex-col gap-3 sm:flex-row">
         <div class="flex-1">
@@ -107,6 +121,7 @@ export class PhoneVerification implements OnInit {
   /** Fires once the number is verified, so a host step can advance. */
   public readonly verified = output<void>();
 
+  protected readonly gate = createLoadingGate();
   protected readonly status = signal<PhoneVerificationStatus | null>(null);
   protected readonly phone = signal('');
   protected readonly code = signal('');
@@ -128,10 +143,13 @@ export class PhoneVerification implements OnInit {
 
   /** Public so a host can refresh after a plan change alters whether it is required. */
   public async load(): Promise<void> {
+    using _ = this.gate.begin();
     try {
-      this.status.set(await this.settingsSvc.getPhoneVerificationStatus());
-    } catch {
-      // Non-blocking: the surrounding page still renders without the card's state.
+      // With nothing on screen the card itself says that the status could not be read.
+      this.status.set(await this.settingsSvc.getPhoneVerificationStatus({ skipErrorHandler: !this.status() }));
+    } catch (err) {
+      console.error('Failed to load the phone verification status', err);
+      this.gate.fail(loadFailureReason(err));
     }
   }
 

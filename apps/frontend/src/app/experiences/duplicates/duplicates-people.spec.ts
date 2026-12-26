@@ -63,7 +63,8 @@ describe('PeopleDuplicatesComponent', () => {
     mockDuplicatesSvc = {
       getSweepInfo: vi.fn().mockResolvedValue({ lastSweepAt: null, queueCount: 1 }),
       countQueue: vi.fn().mockResolvedValue(1),
-      dismissGroup: vi.fn().mockResolvedValue(undefined),
+      dismissGroups: vi.fn().mockResolvedValue(undefined),
+      restoreGroups: vi.fn().mockResolvedValue(undefined),
     };
 
     await TestBed.configureTestingModule({
@@ -97,15 +98,16 @@ describe('PeopleDuplicatesComponent', () => {
     expect(group?.selectedSourceId).toBe('p2');
   });
 
-  it('should show an alert and stop loading when fetching duplicates fails', async () => {
+  it('should say on the page that the duplicates could not be loaded', async () => {
     mockPersonsSvc.getPotentialDuplicates.mockRejectedValue(new Error('network error'));
 
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'We couldn’t check for person duplicates. Refresh the page to try again.',
-    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('We couldn’t load the duplicates.');
+    // The page says it, so there is no second message.
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
     expect(component.isLoading()).toBe(false);
     expect(component.groups()).toEqual([]);
   });
@@ -151,8 +153,8 @@ describe('PeopleDuplicatesComponent', () => {
       mockPersonsSvc.getPotentialDuplicates.mockImplementation((opts: { page: number; pageSize: number }) =>
         Promise.resolve(pageOf(opts)),
       );
-      mockDuplicatesSvc.dismissGroup.mockImplementation((key: string) => {
-        queue = queue.filter((k) => k !== key);
+      mockDuplicatesSvc.dismissGroups.mockImplementation((keys: string[]) => {
+        queue = queue.filter((k) => !keys.includes(k));
         return Promise.resolve();
       });
       fixture.detectChanges();
@@ -191,36 +193,56 @@ describe('PeopleDuplicatesComponent', () => {
       expect(shownKeys()).toHaveLength(10);
     });
 
-    it('removes exactly the two dismissed groups when both are in progress at once', async () => {
+    // Finding 5: the next pair moves to the place of the dismissed one, so a second click landed on it.
+    it('ignores a second click until the first verdict is stored and the page is read again', async () => {
       await start(4);
-      const finish: Array<() => void> = [];
-      mockDuplicatesSvc.dismissGroup.mockImplementation(
-        (key: string) =>
-          new Promise<void>((resolve) =>
-            finish.push(() => {
-              queue = queue.filter((k) => k !== key);
+      let finish: () => void = () => undefined;
+      mockDuplicatesSvc.dismissGroups.mockImplementation(
+        (keys: string[]) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              queue = queue.filter((k) => !keys.includes(k));
               resolve();
-            }),
-          ),
+            };
+          }),
       );
-      // The page is not fetched again, so only the cards removed on screen are seen.
-      mockPersonsSvc.getPotentialDuplicates.mockImplementation(() => new Promise(() => undefined));
+      const first = component.dismissGroup(0);
+      await component.dismissGroup(0);
+      await component.dismissGroup(1);
+      finish();
+      await first;
 
-      void component.dismissGroup(0);
-      void component.dismissGroup(1);
-      for (const done of finish) done();
+      expect(mockDuplicatesSvc.dismissGroups).toHaveBeenCalledTimes(1);
+      expect(shownKeys()).toEqual(['g2', 'g3', 'g4']);
+    });
 
-      await vi.waitFor(() => expect(shownKeys()).toEqual(['g3', 'g4']));
+    it('offers Undo after a verdict, which brings the pair back at its place', async () => {
+      await start(4);
+      const all = [...queue];
+      mockDuplicatesSvc.restoreGroups.mockImplementation(() => {
+        queue = all;
+        return Promise.resolve();
+      });
+      await component.dismissGroup(1);
+      expect(shownKeys()).toEqual(['g1', 'g3', 'g4']);
+
+      const undo = mockAlertSvc.showSuccess.mock.calls[0][1];
+      expect(undo.label).toBe('Undo');
+      undo.run();
+
+      await vi.waitFor(() => expect(shownKeys()).toEqual(['g1', 'g2', 'g3', 'g4']));
+      expect(mockDuplicatesSvc.restoreGroups).toHaveBeenCalledWith(['g2']);
+      expect(component.totalGroups()).toBe(4);
     });
 
     it('drops the failure message when the refresh after a dismissal can read the page', async () => {
       await start(30);
       let finish: () => void = () => undefined;
-      mockDuplicatesSvc.dismissGroup.mockImplementation(
-        (key: string) =>
+      mockDuplicatesSvc.dismissGroups.mockImplementation(
+        (keys: string[]) =>
           new Promise<void>((resolve) => {
             finish = () => {
-              queue = queue.filter((k) => k !== key);
+              queue = queue.filter((k) => !keys.includes(k));
               resolve();
             };
           }),
@@ -448,6 +470,18 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
     await show({}, { [field]: value });
     expect(page.textContent).not.toContain('already agreed');
     expect(page.textContent).toContain(`the duplicate's ${named} will be deleted, not kept`);
+  });
+
+  // Finding 6: the merge keeps them in the second fields when those are free.
+  it('says that a different email and mobile number are kept in the free second fields', async () => {
+    await show(
+      { email2: null, home_phone: null },
+      { email: 'old@example.com', email2: null, mobile: '4165559999', home_phone: null },
+    );
+    expect(page.textContent).toContain(
+      'email old@example.com kept as secondary email and mobile 4165559999 kept as home phone',
+    );
+    expect(page.textContent).not.toContain('will be deleted');
   });
 
   it('names a value that fills in a blank one as kept', async () => {

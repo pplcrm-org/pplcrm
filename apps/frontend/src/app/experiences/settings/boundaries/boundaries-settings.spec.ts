@@ -317,6 +317,51 @@ describe('BoundariesSettingsComponent', () => {
     });
   });
 
+  describe('when the maps or their areas cannot be read', () => {
+    const page = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    async function tryAgain(): Promise<void> {
+      const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
+        (candidate) => candidate.textContent?.trim() === 'Try again',
+      );
+      button?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('does not claim that there is no map, and reads the maps again on request', async () => {
+      boundaries.listSets.mockRejectedValueOnce(new Error('offline'));
+      await build([makeSet()]);
+      expect(page()).toContain('We couldn’t load your boundary maps.');
+      expect(page()).not.toContain('No boundary map yet');
+      expect(alerts.showError).not.toHaveBeenCalled();
+
+      await tryAgain();
+      expect(page()).toContain('Ottawa wards 2022');
+    });
+
+    it('does not claim that an open map has no areas, and reads them again on request', async () => {
+      await build([makeSet()]);
+      boundaries.listFeatures.mockRejectedValueOnce(new Error('offline'));
+      await component['state'].openMap(makeSet());
+      fixture.detectChanges();
+      expect(page()).toContain('We couldn’t load the areas in this map.');
+      expect(page()).not.toContain('This map has no areas yet');
+
+      await tryAgain();
+      expect(page()).toContain('Ward 12');
+    });
+
+    it('does not claim that no household has coordinates', async () => {
+      await build([makeSet()]);
+      boundaries.listHouseholdPins.mockRejectedValueOnce(new Error('offline'));
+      await component['state'].openMap(makeSet());
+      fixture.detectChanges();
+      expect(page()).toContain('couldn’t load your households');
+      expect(page()).not.toContain('No household has coordinates yet');
+    });
+  });
+
   describe('drawing', () => {
     beforeEach(async () => {
       await build([makeSet()]);
@@ -325,7 +370,7 @@ describe('BoundariesSettingsComponent', () => {
     });
 
     it('loads the areas, the household pins and the validation counts on open', () => {
-      expect(boundaries.listFeatures).toHaveBeenCalledWith('1');
+      expect(boundaries.listFeatures.mock.calls.map(([id]) => id)).toEqual(['1']);
       expect(boundaries.listHouseholdPins).toHaveBeenCalled();
       expect(boundaries.validate).toHaveBeenCalledWith('1');
       expect(mapView()['mapMarkers']()).toHaveLength(1);

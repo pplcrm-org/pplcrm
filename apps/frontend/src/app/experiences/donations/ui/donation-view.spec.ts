@@ -1,6 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { TRPCClientError } from '@trpc/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
@@ -17,8 +18,9 @@ describe('DonationViewComponent: a partly refunded gift', () => {
   let fixture: ComponentFixture<DonationViewComponent>;
   let donationsSvc: any;
   let receiptsSvc: any;
+  let activitySvc: any;
+  let alerts: any;
   let role: string;
-  const alerts = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() };
   const dialogs = { confirm: vi.fn(), prompt: vi.fn() };
 
   const gift = {
@@ -44,14 +46,22 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     issued_at: new Date('2025-03-01T12:00:00Z'),
   };
 
-  async function render(): Promise<string> {
+  function pageText(): string {
+    return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+  }
+
+  function open(): void {
     fixture = TestBed.createComponent(DonationViewComponent);
     fixture.componentRef.setInput('id', 'd1');
     fixture.detectChanges();
+  }
+
+  async function render(): Promise<string> {
+    open();
     await vi.waitFor(() => expect(fixture.componentInstance['donation']()).not.toBeNull());
     await fixture.whenStable();
     fixture.detectChanges();
-    return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    return pageText();
   }
 
   beforeEach(async () => {
@@ -59,6 +69,8 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     vi.clearAllMocks();
     dialogs.confirm.mockResolvedValue(true);
     dialogs.prompt.mockResolvedValue(null);
+    activitySvc = { getActivities: vi.fn().mockResolvedValue({ rows: [], count: 0 }) };
+    alerts = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() };
     donationsSvc = { getDonation: vi.fn().mockResolvedValue(gift) };
     receiptsSvc = {
       listReceipts: vi.fn().mockResolvedValue([oldAcknowledgement]),
@@ -75,10 +87,7 @@ describe('DonationViewComponent: a partly refunded gift', () => {
         { provide: AuthService, useValue: { getUser: () => ({ role }) } },
         { provide: TokenService, useValue: { getAuthToken: () => null } },
         { provide: OrgModeService, useValue: { term: () => 'Donations' } },
-        {
-          provide: ActivityService,
-          useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) },
-        },
+        { provide: ActivityService, useValue: activitySvc },
       ],
     }).compileComponents();
   });
@@ -270,5 +279,41 @@ describe('DonationViewComponent: a partly refunded gift', () => {
       expect(labels()).toContain('Issue receipt');
       expect(labels().filter((label) => /cancel|replace|reissue/i.test(label))).toEqual([]);
     });
+  });
+
+  it('asks for the history of this gift, not of its donor', async () => {
+    await render();
+    await vi.waitFor(() => expect(activitySvc.getActivities).toHaveBeenCalled());
+    for (const [entity, id] of activitySvc.getActivities.mock.calls) expect([entity, id]).toEqual(['donations', 'd1']);
+  });
+
+  it('says that the gift could not be loaded, stays on the page, and loads it on Try again', async () => {
+    donationsSvc.getDonation.mockRejectedValueOnce(new Error('connection lost'));
+    open();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(pageText()).toContain('We couldn’t load this gift.');
+    });
+    expect(alerts.showError).not.toHaveBeenCalled();
+    const again = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Try again',
+    );
+    again?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(pageText()).toContain('CA$40.00');
+    });
+  });
+
+  it('does not offer to try again for a gift that does not exist', async () => {
+    donationsSvc.getDonation.mockRejectedValue(
+      Object.assign(new TRPCClientError('gone'), { data: { code: 'NOT_FOUND' } }),
+    );
+    open();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(pageText()).toContain('It may have been deleted');
+    });
+    expect(pageText()).not.toContain('Try again');
   });
 });

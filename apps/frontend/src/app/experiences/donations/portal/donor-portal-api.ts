@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 
 import { apiBase, tenantQuery } from '../../../shared/public-pages';
 
@@ -115,7 +115,7 @@ export function isDeadLinkError(err: unknown): boolean {
   return err instanceof DonorPortalApiError && err.status === 404;
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DonorPortalApiService {
   public cancelPledge(token: string, pledgeId: string): Promise<{ status: 'cancelled' }> {
     return this.post(`/${encodeURIComponent(token)}/pledges/${encodeURIComponent(pledgeId)}/cancel`);
@@ -138,7 +138,7 @@ export class DonorPortalApiService {
   }
 
   /** Always answers `{ok:true}` on 200 whether or not the email matched anyone; 429 throws. */
-  public requestLink(email: string): Promise<{ ok: true }> {
+  public requestLink(email: string): Promise<{ ok: true; org_name?: string | null }> {
     return this.post('/request-link', { email });
   }
 

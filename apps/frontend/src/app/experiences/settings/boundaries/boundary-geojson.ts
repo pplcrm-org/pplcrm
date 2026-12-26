@@ -231,7 +231,7 @@ function closedRing(path: readonly PcLatLng[]): [number, number][] | null {
   if (path.length < MIN_RING_CORNERS) return null;
   const ring: [number, number][] = path.map((point) => [point.lng, point.lat]);
   const first = ring[0];
-  const last = ring[ring.length - 1];
+  const last = ring.at(-1);
   if (!first || !last) return null;
   if (first[0] !== last[0] || first[1] !== last[1]) ring.push([first[0], first[1]]);
   return ring;
@@ -258,7 +258,7 @@ export function geometryOuterRings(geometry: BoundaryGeometryType): PcLatLng[][]
     if (!outer) continue;
     const ring = outer.map(([lng, lat]) => ({ lat, lng }));
     const first = ring[0];
-    const last = ring.length > 1 ? ring[ring.length - 1] : undefined;
+    const last = ring.length > 1 ? ring.at(-1) : undefined;
     if (first && last && first.lat === last.lat && first.lng === last.lng) ring.pop();
     rings.push(ring);
   }

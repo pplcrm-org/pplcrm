@@ -1,10 +1,10 @@
+import { givingPageEmail } from '../../lib/mail/messages/supporter';
+import { pledgeCancelledEmail } from '../../lib/mail/messages/staff';
 import { formatMoney, toWorkspaceCurrency } from '@common';
 import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../env';
 import { logger } from '../../logger';
-import { html } from '../../lib/html-escape';
 import { MAX_MAIL_WAIT_MS, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { isOpenTransaction } from '../../lib/statement-timeout';
@@ -88,18 +88,10 @@ async function emailDonorPortalLink(
   const askedAt = await findJobCreatedAt(db, jobId);
   const message: SendMailOptions = {
     to,
-    subject: `Your giving page for ${orgName}`,
-    text: `Hi ${firstName || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}\n\nIf you didn't ask for this link, you can ignore this email.`,
-    // The first name and the organization name are typed by people (a donor on a public form, a
-    // workspace admin in settings): `html` escapes them. The subject and text body are plain text.
-    html: html`<p>Hi ${firstName || 'there'},</p>
-      <p>
-        Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
-      </p>
-      <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>
-      <p>If you didn't ask for this link, you can ignore this email.</p>`,
+    ...givingPageEmail({ firstName, orgName, url, asked: true }),
     tenant_id: tenantId,
     audience: 'contact',
+    fromOrganization: true,
   };
   const lastRetryAt = new Date(askedAt.getTime() + MAX_MAIL_WAIT_MS);
   return sendMailOrPostpone(new TransactionalEmailService(), message, 'giving-page link', lastRetryAt);
@@ -144,7 +136,7 @@ export async function handleNotifyDonorPledgeCancelled(
 
   const donorName = [pledge.first_name, pledge.last_name].filter(Boolean).join(' ') || 'A donor';
   const amount = `${formatMoney(Number(pledge.monthly_amount), toWorkspaceCurrency(pledge.currency))}/month`;
-  const how = job.source === 'portal' ? 'from their giving portal' : 'through the payment provider';
+  const how = job.source === 'portal' ? 'on their giving page' : 'through the payment provider';
   const summary = `${donorName} cancelled their ${amount} gift ${how}.`;
 
   const admins = await db
@@ -181,18 +173,9 @@ export async function handleNotifyDonorPledgeCancelled(
         await staffMail.enqueueMail(
           {
             to: admin.email,
-            subject: 'A donor cancelled their monthly pledge',
+            ...pledgeCancelledEmail({ firstName: admin.first_name, summary }),
             notificationSettingsLink: true,
             tenant_id: job.tenant_id,
-            text: `Hi ${admin.first_name || 'there'},\n\n${summary}\n\nSee your pledges under Donations → Pledges: ${env.appUrl}/donations/pledges`,
-            // `summary` carries the donor's name as the donor typed it on the public donation
-            // form: `html` escapes it here. The text body and the bell use it as plain text.
-            html: html`<h2>Monthly pledge cancelled</h2>
-              <p>Hi ${admin.first_name || 'there'},</p>
-              <p>${summary}</p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a>
-              </div>`,
           },
           trx,
         );

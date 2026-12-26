@@ -69,7 +69,7 @@ describe('CanvassTurfPicker', () => {
     fixture = TestBed.createComponent(CanvassTurfPicker);
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(text()).not.toContain('Loading the turfs');
+      expect((fixture.nativeElement as HTMLElement).querySelector('pc-loading-block')).toBeNull();
     });
   }
 
@@ -128,6 +128,7 @@ describe('CanvassTurfPicker', () => {
   it('offers no turf to start on when the organizer assigns them', async () => {
     mayRoam = false;
     await open();
+    expect(text()).toContain('Check again');
     expect(turfButton()).toBeUndefined();
   });
 });

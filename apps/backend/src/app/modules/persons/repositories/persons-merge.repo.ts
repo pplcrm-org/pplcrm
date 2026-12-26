@@ -1,7 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { slugAfterRename } from '@common';
+import { isMergedContactField, planContactMerge, slugAfterRename } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { isBlankAddress } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -31,7 +31,7 @@ interface PersonMergeContext {
 
 /**
  * The `persons` columns a merge copies from the merged-away person when the kept person has nothing
- * in them. `persons.repo.spec.ts` fails when a column is neither here nor in its list of columns
+ * in them. Emails and phone numbers follow `planContactMerge`, which also uses the free second field. `persons.repo.spec.ts` fails when a column is neither here nor in its list of columns
  * left out on purpose.
  */
 export const MERGE_FILLED_FIELDS = [
@@ -136,6 +136,7 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
     // 1. Merge fields (copy null/empty fields from source to target)
     const targetUpdate: Record<string, unknown> = {};
     for (const field of MERGE_FILLED_FIELDS) {
+      if (isMergedContactField(field)) continue;
       const targetVal = target[field];
       const sourceVal = source[field];
       if (
@@ -145,6 +146,11 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       ) {
         targetUpdate[field] = sourceVal;
       }
+    }
+
+    for (const { to, value } of planContactMerge(target, source).moved) {
+      // Addresses are stored in lower case everywhere.
+      targetUpdate[to] = to === 'email' || to === 'email2' ? value.toLowerCase() : value;
     }
 
     // A name that was blank until now also goes into the person's web address.

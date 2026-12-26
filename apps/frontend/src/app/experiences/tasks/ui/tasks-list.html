@@ -46,7 +46,14 @@
     (changed)="applyBulk($event)"
     (cleared)="clearSelection()"
   />
-  } @if (!loaded()) {
+  } @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load the tasks."
+    [reason]="_loading.failedReason()"
+    [busy]="retrying()"
+    (retry)="load()"
+  />
+  } @else if (!loaded()) {
   <!-- First-load skeleton previewing a task group (design §4: skeleton for first paint) -->
   <div class="flex flex-col gap-5">
     <div class="flex flex-col gap-1">
@@ -67,7 +74,7 @@
   } @else if (!filtered().length) {
   <div class="flex flex-col items-center gap-3 py-16 text-center">
     <pc-icon name="clipboard-document-list" [size]="8" class="opacity-30"></pc-icon>
-    @switch (tab()) { @case ('all') {
+    @let currentTab = tab(); @switch (currentTab) { @case ('all') {
     <span class="text-base font-medium">No tasks yet</span>
     } @case ('mine') {
     <span class="text-base font-medium">Nothing assigned to you yet</span>
@@ -75,7 +82,7 @@
     <span class="text-base font-medium">Every open task has an owner</span>
     } @case ('done') {
     <span class="text-base font-medium">Nothing completed yet</span>
-    } }
+    } @default never; }
     <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
       <pc-icon name="plus" [size]="4"></pc-icon>
       New task
@@ -168,7 +175,9 @@
                 <span class="truncate">{{ t.person_name || 'Unnamed person' }}</span>
               </a>
               } @if (t.due_at) {
-              <span class="shrink-0 tabular-nums sm:hidden">{{ dueLabel(t.due_at) }}</span>
+              <span class="shrink-0 tabular-nums sm:hidden" [class.text-error]="isOverdue(t)"
+                >{{ dueLabel(t.due_at) }}</span
+              >
               }
             </div>
             }
@@ -185,7 +194,10 @@
             {{ badge.text }}
           </span>
           } @if (t.due_at) {
-          <span class="text-base-content/60 hidden shrink-0 text-xs tabular-nums sm:inline"
+          <span
+            class="hidden shrink-0 text-xs tabular-nums sm:inline"
+            [class.text-error]="isOverdue(t)"
+            [class.text-base-content/60]="!isOverdue(t)"
             >{{ dueLabel(t.due_at) }}</span
           >
           } @if (t.assigned_to) {

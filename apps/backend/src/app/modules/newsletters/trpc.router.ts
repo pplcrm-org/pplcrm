@@ -56,6 +56,11 @@ export const NewslettersRouter = router({
 
   getReport: authProcedure.input(idSchema).query(({ input, ctx }) => newsletters.getReport(ctx.auth.tenant_id, input)),
 
+  /** Every bounced address, for the export. The report holds the first 500 only. */
+  getBounces: authProcedure
+    .input(idSchema)
+    .query(({ input, ctx }) => newsletters.getBounces(ctx.auth.tenant_id, input)),
+
   createClickersList: authProcedure
     .input(idSchema)
     .mutation(({ input, ctx }) => newsletters.createClickersList(ctx.auth, input)),

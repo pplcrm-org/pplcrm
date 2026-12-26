@@ -170,3 +170,25 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/** The HTTP status a tRPC client error carries in `data.httpStatus`, or null. Codes are the
+ *  reliable channel — production replaces most backend error MESSAGES with a generic string. */
+export function errorHttpStatus(e: unknown): number | null {
+  if (typeof e !== 'object' || e === null) return null;
+  const data = (e as Record<string, unknown>)['data'];
+  if (typeof data !== 'object' || data === null) return null;
+  const status = (data as Record<string, unknown>)['httpStatus'];
+  return typeof status === 'number' ? status : null;
+}
+
+/**
+ * Why a page could not be loaded, for `gate.fail(…)` and the "couldn't load" block. Only a reason the
+ * user can act on: the server's refusal, or a lost connection. An unexpected fault has none.
+ */
+export function loadFailureReason(error: unknown): string | undefined {
+  if (!isServerUnreachable(error)) {
+    const code = getServerErrorCode(error);
+    if (code === null || code === UNEXPECTED_SERVER_ERROR_CODE) return undefined;
+  }
+  return getUserErrorMessage(error, '') || undefined;
+}

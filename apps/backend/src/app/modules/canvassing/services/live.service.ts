@@ -13,7 +13,7 @@ import type {
   TurfLive,
 } from '../types';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
-import { type TurfLookupsService, precisionOf } from './turf-lookups.service';
+import { type TurfLookupsService, precisionOf, turfIsFinished, turfWaitsForCanvasser } from './turf-lookups.service';
 
 /** The live board's knock tape begins at 3 PM on the workspace's clock unless someone started earlier. */
 const TAPE_START_HOUR = 15;
@@ -44,7 +44,7 @@ export class LiveService extends CanvassingService {
     const timeZone = await loadTenantTimeZone(this.knocks.db, tenant_id);
     const midnight = localMidnightUtc(now, timeZone);
 
-    const [open, wrapped, turfRows, progress, events, precisions, lastEnded] = await Promise.all([
+    const [open, wrapped, turfRows, progress, events, precisions, lastEnded, rosters] = await Promise.all([
       this.shifts.openShifts(tenant_id),
       this.shifts.wrappedSince({ tenant_id, since: midnight }),
       this.turfsRepo().getTurfs(tenant_id),
@@ -52,6 +52,7 @@ export class LiveService extends CanvassingService {
       this.knocks.getEventsSince({ tenant_id, since: midnight }),
       this.lookups.locationPrecisionByCampaign(tenant_id),
       this.shifts.lastEndedAt(tenant_id),
+      this.assignments.canvassersByTurf({ tenant_id }),
     ]);
 
     const turfNames = new Map(turfRows.map((t) => [t.id, t.name]));
@@ -79,14 +80,14 @@ export class LiveService extends CanvassingService {
       .filter((t) => t.status !== 'retired')
       .map((t) => {
         const attempted = progress.get(t.id)?.attempted ?? 0;
-        const status: LiveTurfStatus =
-          t.door_count > 0 && attempted >= t.door_count
-            ? 'finished'
-            : walkingTurfs.has(t.id)
-              ? 'walking'
-              : knockedToday.has(t.id)
-                ? 'paused'
-                : 'waiting';
+        const hasCanvassers = (rosters.get(t.id) ?? []).length > 0;
+        const turf = { status: t.status, door_count: t.door_count, attempted, hasCanvassers };
+        let status: LiveTurfStatus;
+        if (turfIsFinished(turf)) status = 'finished';
+        else if (turfWaitsForCanvasser(turf)) status = 'waiting';
+        else if (walkingTurfs.has(t.id)) status = 'walking';
+        else if (knockedToday.has(t.id)) status = 'paused';
+        else status = 'not_started';
         let nearest_crew: LiveTurf['nearest_crew'] = null;
         if (!walkingTurfs.has(t.id) && t.centroid_lat != null && t.centroid_lng != null && crewPositions.length > 0) {
           const found = nearestPoint({ lat: Number(t.centroid_lat), lng: Number(t.centroid_lng) }, crewPositions);
@@ -273,7 +274,7 @@ export class LiveService extends CanvassingService {
   ): Promise<{ position: { lat: number; lng: number } | null; path: { lat: number; lng: number }[] | null }> {
     if (precision === 'turf' || shift.ended_at != null) return { position: null, path: null };
     const pings = await this.shifts.pingsForShift({ tenant_id, shift_id: shift.id });
-    const last = pings[pings.length - 1];
+    const last = pings.at(-1);
     if (last == null) return { position: null, path: null };
     return {
       position: { lat: last.lat, lng: last.lng },

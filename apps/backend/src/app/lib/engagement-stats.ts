@@ -1,3 +1,4 @@
+import type { AnyEB, AnyJoin } from './base.repo';
 import { sql } from 'kysely';
 
 import { torontoYear, torontoYearRange } from '../modules/donations/donation-time';
@@ -82,10 +83,6 @@ export function householdStatsMapping(): Record<string, { col: string; isCast?: 
   return { last_knock_days: { col: 'hstats.last_knock_days', numeric: true } };
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- dynamic Kysely builders (see
-   pplcrm-any-exceptions): these run inside leftJoinLateral callbacks whose builder type is
-   the caller's, and the correlated-subquery select items defeat the generic inference. */
-
 /**
  * The person-stats lateral: one scalar subquery per field, each correlated to the outer
  * `persons` row. Alias `pstats`. Built over a one-row `(select 1)` FROM rather than
@@ -93,7 +90,7 @@ export function householdStatsMapping(): Record<string, { col: string; isCast?: 
  * QueryCreator, not on the builder a leftJoinLateral callback receives — semantically
  * identical (exactly one lateral row either way).
  */
-export function personStatsLateral(eb: any, campaignId: string): any {
+export function personStatsLateral(eb: AnyEB, campaignId: string) {
   // The year in Toronto, as on receipts and in the contribution limit. The database runs in UTC.
   const thisYear = torontoYearRange(torontoYear(new Date()));
   return eb
@@ -131,7 +128,7 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .as('has_active_pledge'),
       eb
         .selectFrom('turf_knocks as k')
-        .innerJoin('turfs as t', (join: any) =>
+        .innerJoin('turfs as t', (join: AnyJoin) =>
           join.onRef('t.id', '=', 'k.turf_id').onRef('t.tenant_id', '=', 'k.tenant_id'),
         )
         .select(sql<number | null>`(current_date - max(k.knocked_at)::date)`.as('v'))
@@ -149,7 +146,7 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .as('last_newsletter_open_days'),
       eb
         .selectFrom('event_registrations as er')
-        .innerJoin('events as ev', (join: any) =>
+        .innerJoin('events as ev', (join: AnyJoin) =>
           join.onRef('ev.id', '=', 'er.event_id').onRef('ev.tenant_id', '=', 'er.tenant_id'),
         )
         .select(sql<number | null>`(current_date - max(er.created_at)::date)`.as('v'))
@@ -160,7 +157,7 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .as('last_event_days'),
       eb
         .selectFrom('volunteer_shifts as vs')
-        .innerJoin('volunteer_events as ve', (join: any) =>
+        .innerJoin('volunteer_events as ve', (join: AnyJoin) =>
           join.onRef('ve.id', '=', 'vs.event_id').onRef('ve.tenant_id', '=', 'vs.tenant_id'),
         )
         // The shift's own start time, not the signup date — "when they last served". Future
@@ -177,13 +174,13 @@ export function personStatsLateral(eb: any, campaignId: string): any {
 
 /** The household-stats lateral: knock recency correlated to the outer `households` row.
  * Same one-row-FROM shape as personStatsLateral, for the same kysely-0.28 reason. */
-export function householdStatsLateral(eb: any, campaignId: string): any {
+export function householdStatsLateral(eb: AnyEB, campaignId: string) {
   return eb
     .selectFrom(sql`(select 1)`.as('_lat'))
     .select([
       eb
         .selectFrom('turf_knocks as k')
-        .innerJoin('turfs as t', (join: any) =>
+        .innerJoin('turfs as t', (join: AnyJoin) =>
           join.onRef('t.id', '=', 'k.turf_id').onRef('t.tenant_id', '=', 'k.tenant_id'),
         )
         .select(sql<number | null>`(current_date - max(k.knocked_at)::date)`.as('v'))
@@ -195,5 +192,3 @@ export function householdStatsLateral(eb: any, campaignId: string): any {
     ])
     .as('hstats');
 }
-
-/* eslint-enable @typescript-eslint/no-explicit-any */

@@ -10,6 +10,9 @@ import { AuthService } from './auth-service';
 import { roleGuard } from './role-guard';
 import { writeGuard } from './write-guard';
 
+// The first visit to a page loads that page, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('writeGuard', () => {
   const canWrite = signal(true);
   const showInfo = vi.fn();

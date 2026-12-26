@@ -475,6 +475,35 @@ describe('CampaignFormComponent', () => {
       );
     });
 
+    it('does not lose an area that was typed and not added', async () => {
+      mockCampaignsSvc.getById.mockResolvedValue(provincialCampaign);
+      await createComponent('c-1');
+      const count = () => component['unsavedChanges'].dirtyCount();
+      component['areaDraft'].set({ name: 'Ward 9' });
+      expect(count()).toBe(1);
+
+      expect(await component['save']()).toBe(false);
+      expect(mockCampaignsSvc.update).not.toHaveBeenCalled();
+      expect(mockAlerts.showError).toHaveBeenCalledWith(expect.stringContaining('“Ward 9”'));
+
+      component['addTypedArea']();
+      expect(await component['save']()).toBe(true);
+      expect(mockCampaignsSvc.update).toHaveBeenCalledWith(
+        'c-1',
+        expect.objectContaining({ seat_areas: [{ name: 'Ward 9', set_id: null, code: null }] }),
+      );
+      expect(count()).toBe(0);
+    });
+
+    it('does not ask about a typed area once the seat has no areas to choose', async () => {
+      await createComponent();
+      setOffice({ jurisdiction: 'us_state', office_region: 'OH' });
+      component['areaDraft'].set({ name: 'Ward 9' });
+      expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+      setOffice({ seat_type: 'at_large' });
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+    });
+
     it('saves which of two areas with the same name was chosen, and keeps it on the next save', async () => {
       mockCampaignsSvc.getById.mockResolvedValue(provincialCampaign);
       mockCampaignsSvc.update.mockResolvedValue(provincialCampaign);

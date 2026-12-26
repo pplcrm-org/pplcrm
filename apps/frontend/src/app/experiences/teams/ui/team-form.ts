@@ -1,3 +1,4 @@
+import { toTeamTask, type TeamTask } from './team-task';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import {
@@ -54,6 +55,7 @@ interface TeamListOption {
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { deleteTitle } from '../../../shared/delete-title';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** How many volunteers one request returns: the first list, and each search. */
@@ -166,7 +168,7 @@ export class TeamFormComponent implements OnInit {
   });
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly availableLists = signal<TeamListOption[]>([]);
-  protected readonly teamTasks = signal<any[]>([]);
+  protected readonly teamTasks = signal<TeamTask[]>([]);
   protected readonly saving = signal(false);
 
   // Both pickers read their selection straight out of the form payload, so what
@@ -243,45 +245,42 @@ export class TeamFormComponent implements OnInit {
     void this.initialize();
   }
   private async initialize(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      await Promise.all([this.loadPeople(), this.loadUsers(), this.loadLists(), this.loadTeam()]);
+    using _ = this._loading.begin();
 
-      if (this.isNew()) {
-        const state = window.history.state;
-        if (state && state.cloneData) {
-          const sourceTeamId = state.cloneData.id;
-          if (sourceTeamId) {
-            try {
-              const teamDetail = await this.teams.getById(sourceTeamId);
-              // Before the payload: the roster-validity effect strips any volunteer_ids that are
-              // not in the picker options, so the source's members must be pickable first.
-              this.cloneSourceMembers.set(teamDetail.volunteers ?? []);
-              this.payload.set({
-                name: teamDetail.name ? `${teamDetail.name} (Copy)` : '',
-                description: teamDetail.description ?? '',
-                team_captain_id: teamDetail.team_captain_id ?? '',
-                team_lead_user_id: teamDetail.team_lead_user_id ?? '',
-                volunteer_ids: teamDetail.volunteers?.map((v) => v.id) ?? [],
-                list_ids: teamDetail.list_ids ?? [],
-              });
-            } catch (err) {
-              console.error('Failed to load source team details for cloning', err);
-              const data = state.cloneData;
-              this.payload.set({
-                name: data.name ? `${data.name} (Copy)` : '',
-                description: data.description ?? '',
-                team_captain_id: data.team_captain_id ?? '',
-                team_lead_user_id: data.team_lead_user_id ?? '',
-                volunteer_ids: [],
-                list_ids: [],
-              });
-            }
+    await Promise.all([this.loadPeople(), this.loadUsers(), this.loadLists(), this.loadTeam()]);
+
+    if (this.isNew()) {
+      const state = window.history.state;
+      if (state && state.cloneData) {
+        const sourceTeamId = state.cloneData.id;
+        if (sourceTeamId) {
+          try {
+            const teamDetail = await this.teams.getById(sourceTeamId);
+            // Before the payload: the roster-validity effect strips any volunteer_ids that are
+            // not in the picker options, so the source's members must be pickable first.
+            this.cloneSourceMembers.set(teamDetail.volunteers ?? []);
+            this.payload.set({
+              name: teamDetail.name ? `${teamDetail.name} (Copy)` : '',
+              description: teamDetail.description ?? '',
+              team_captain_id: teamDetail.team_captain_id ?? '',
+              team_lead_user_id: teamDetail.team_lead_user_id ?? '',
+              volunteer_ids: teamDetail.volunteers?.map((v) => v.id) ?? [],
+              list_ids: teamDetail.list_ids ?? [],
+            });
+          } catch (err) {
+            console.error('Failed to load source team details for cloning', err);
+            const data = state.cloneData;
+            this.payload.set({
+              name: data.name ? `${data.name} (Copy)` : '',
+              description: data.description ?? '',
+              team_captain_id: data.team_captain_id ?? '',
+              team_lead_user_id: data.team_lead_user_id ?? '',
+              volunteer_ids: [],
+              list_ids: [],
+            });
           }
         }
       }
-    } finally {
-      end();
     }
   }
 
@@ -347,8 +346,8 @@ export class TeamFormComponent implements OnInit {
   protected async deleteTeam() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete team',
-      message: 'Are you sure you want to delete this team? This action cannot be undone.',
+      title: deleteTitle('team', this.detail()?.name),
+      message: 'Its volunteers, lists and tasks are kept. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -474,7 +473,7 @@ export class TeamFormComponent implements OnInit {
     try {
       const res = await this.lists.getAll({ limit: 1000 });
       const rows: unknown[] = res?.rows ?? [];
-      this.availableLists.set(rows.map(toListOption).filter((list): list is TeamListOption => list !== null));
+      this.availableLists.set(rows.map(toListOption).filter((list) => list !== null));
     } catch (err) {
       console.error('Failed to load lists', err);
       this.availableLists.set([]);
@@ -496,10 +495,8 @@ export class TeamFormComponent implements OnInit {
       const team = await this.teams.getById(this.id()!);
       this.detail.set(team);
       this.setForm(team);
-      const res = await this.tasksSvc.getAll({
-        filterModel: { team_id: { value: this.id() } },
-      } as any);
-      this.teamTasks.set(res?.rows ?? []);
+      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: this.id() } } });
+      this.teamTasks.set((res?.rows ?? []).map(toTeamTask));
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.');
       this.error.set(message);
@@ -553,7 +550,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function toPersonOption(person: any): PersonOption {
+/** The name and email the picker shows of a person. */
+interface PersonLike {
+  id?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+}
+
+function toPersonOption(person: PersonLike): PersonOption {
   return {
     id: String(person.id ?? ''),
     label: `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim() || person.email || 'Unknown',

@@ -84,7 +84,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
         'teams.updated_at',
         fullNameSql('captain').as('captain_name'),
         fullNameSql('lead_user').as('lead_user_name'),
-        sql<number>`COUNT(DISTINCT CASE WHEN volunteer_person.volunteer_status IS NOT NULL THEN map_teams_persons.person_id END)`.as(
+        sql<string>`COUNT(DISTINCT CASE WHEN volunteer_person.volunteer_status IS NOT NULL THEN map_teams_persons.person_id END)`.as(
           'volunteer_count',
         ),
       ])
@@ -101,7 +101,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
         'lead_user.last_name',
       ])
       .$if(Array.isArray(options.sortModel) && options.sortModel.length > 0, (builder) =>
-        (options.sortModel ?? []).reduce((acc: any, sort: SortModelType) => {
+        (options.sortModel ?? []).reduce((acc, sort: SortModelType) => {
           switch (sort.colId) {
             case 'volunteer_count':
               return acc.orderBy(
@@ -142,7 +142,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
       .limit(page.limit)
       .execute();
 
-    const rows = (rowsRaw as any[]).map((row) => ({
+    const rows = rowsRaw.map((row) => ({
       id: row['id'],
       name: row['name'],
       description: row['description'],

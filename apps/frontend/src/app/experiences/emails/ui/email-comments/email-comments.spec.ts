@@ -20,8 +20,8 @@ const email = (id: string, overrides: Partial<EmailType> = {}): EmailType => ({
   ...overrides,
 });
 
-// shared2-5: the panel stays open while the user moves between emails, and kept the text typed for
-// the previous one.
+// shared2-5: the panel stays open while the user moves between emails. The text typed for one must
+// neither move to the next nor be lost.
 describe('EmailComments when the open email changes', () => {
   let fixture: ComponentFixture<EmailComments>;
   const store = { getEmailHeaderById: () => signal(null), loadEmailWithHeaders: vi.fn(), addComment: vi.fn() };
@@ -54,7 +54,7 @@ describe('EmailComments when the open email changes', () => {
     await open(email('A'));
   });
 
-  it('clears the unposted comment and closes the mention list', async () => {
+  it('gives each email its own text, and has it again when the email is opened later', async () => {
     await type('for A @ja');
     expect(fixture.componentInstance.mc.open()).toBe(true);
 
@@ -63,6 +63,27 @@ describe('EmailComments when the open email changes', () => {
     expect(textarea().value).toBe('');
     expect(fixture.componentInstance.newComment()).toBe('');
     expect(fixture.componentInstance.mc.open()).toBe(false);
+
+    await type('for B');
+    await open(email('A'));
+    expect(textarea().value).toBe('for A @ja');
+  });
+
+  it('has the text again after the comment panel, or the inbox, was left', async () => {
+    await type('for A');
+    fixture.destroy();
+    fixture = TestBed.createComponent(EmailComments);
+    await open(email('A'));
+    expect(textarea().value).toBe('for A');
+  });
+
+  it('asks before the browser tab closes while a comment is not posted', async () => {
+    const wouldWarn = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(wouldWarn()).toBe(false);
+    await type('for A');
+    expect(wouldWarn()).toBe(true);
+    fixture.componentInstance['clearComposer']();
+    expect(wouldWarn()).toBe(false);
   });
 
   it('keeps the comment being typed when the same email is replaced, for example when it is marked read', async () => {
@@ -122,7 +143,7 @@ describe('EmailComments when the open email changes', () => {
     expect(textarea().value).toBe(expected);
   });
 
-  it('does not put a refused comment into the box of another email', async () => {
+  it('puts a refused comment back on its own email, not into the box of another one', async () => {
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);
     let refuse: (e: Error) => void = () => undefined;
     store.addComment.mockReturnValue(new Promise<void>((_, reject) => (refuse = reject)));
@@ -132,6 +153,8 @@ describe('EmailComments when the open email changes', () => {
     refuse(new Error('no'));
     await saving;
     expect(fixture.componentInstance.newComment()).toBe('');
+    await open(email('A'));
+    expect(textarea().value).toBe('for A');
   });
 
   it('clears the box after a comment is saved', async () => {

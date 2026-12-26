@@ -161,7 +161,7 @@ These rules are strict and enforced by ESLint. Violations must be fixed, not sup
 ### Security, Hardening & Observability
 
 - **Input Validation:** All tRPC procedure inputs are validated with Zod at the boundary.
-- **Error Sanitization:** tRPC errors are mapped through `toTRPCError`/`errorFormatter` and only a generic safe message reaches the client in production — never the raw error or stack trace. Every HTTP request has one id (`lib/request-id.ts`): Fastify's `req.id`, logged as `reqId` on the request lines and on the `'tRPC Error'` lines, returned in the `x-request-id` response header (tRPC and REST), and added to a tRPC error's `data.requestId`. The frontend appends "Reference: <id>" to the toast of an unexpected (`INTERNAL_SERVER_ERROR`) error only. Besides the id, only the hand-written message of a refused input is added (`data.validationMessage`, `lib/validation-message.ts`) — never put anything else from the failure there. Frontend pages show errors through `getUserErrorMessage(err, '<what failed>')`, never `err.message`. The background-job worker (`lib/jobs/worker.ts`) has its own `correlationId` for jobs, which have no request. See `pplcrm-debugging` for tracing either one.
+- **Error Sanitization:** tRPC errors are mapped through `toTRPCError`/`errorFormatter` and only a generic safe message reaches the client in production — never the raw error or stack trace. Every HTTP request has one id (`lib/request-id.ts`): Fastify's `req.id`, logged as `reqId` on the request lines and on the `'tRPC Error'` lines, returned in the `x-request-id` response header (tRPC and REST), and added to a tRPC error's `data.requestId`. The frontend appends "Reference: <id>" to the toast of an unexpected (`INTERNAL_SERVER_ERROR`) error only. Besides the id, only the hand-written message of a refused input is added (`data.validationMessage`, `lib/validation-message.ts`) — never put anything else from the failure there. Frontend pages show errors through `getUserErrorMessage(err, '<what failed>')`, never `err.message` (lint rule `local/no-raw-error-text`). The background-job worker (`lib/jobs/worker.ts`) has its own `correlationId` for jobs, which have no request. See `pplcrm-debugging` for tracing either one.
 
 ---
 
@@ -193,9 +193,10 @@ This project uses Angular's experimental signal-forms API (`form`, `required`, `
 - Wrap all async tRPC calls in `createLoadingGate()` to suppress spinner flicker on sub-300ms responses.
 - Pattern:
   ```ts
-  const end = this._loading.begin();
-  try { await ... } finally { end(); }
+  using _ = this._loading.begin(); // ends when the block is left, by any route
+  await ...
   ```
+  Keep `const end = this._loading.begin(); try { ... } finally { end(); }` only where the loading must end before the block does.
 - Use `@if (!detail())` for initial skeleton guards (prevents FOUC). Use `loading()` signal to disable buttons during in-progress actions.
 
 ### UX Requirements

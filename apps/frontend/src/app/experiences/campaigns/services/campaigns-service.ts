@@ -66,12 +66,19 @@ export class CampaignsService extends AbstractAPIService<'campaigns', UpdateCamp
     return Promise.resolve({ rows: [], count: 0 });
   }
 
+  /** The campaign page and the campaign form, the only callers, show a failure themselves. */
   public getById(id: string): Promise<CampaignDetail> {
-    return this.api.campaigns.getById.query(id);
+    return this.api.campaigns.getById.query(id, { context: { skipErrorHandler: true } });
   }
 
-  public getSwitcherList(): Promise<RouterOutputs['campaigns']['getSwitcherList']> {
-    return this.api.campaigns.getSwitcherList.query(undefined, { signal: this.ac.signal });
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public getSwitcherList(context?: {
+    skipErrorHandler: boolean;
+  }): Promise<RouterOutputs['campaigns']['getSwitcherList']> {
+    return this.api.campaigns.getSwitcherList.query(undefined, {
+      signal: this.ac.signal,
+      ...(context ? { context } : {}),
+    });
   }
 
   /** The areas a campaign represents — one riding, or the wards that together elect one seat. */

@@ -135,13 +135,13 @@ describe('registering on the public event page', () => {
 
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(text(fixture)).toContain('Check with the organizer before registering again.');
+      expect(text(fixture)).toContain('Check with the organizer before trying again.');
     });
     expect(text(fixture)).not.toContain('You’re registered!');
   });
 
   it.each([
-    ['is full', { isFull: true, remaining: 0 }, 'at full capacity'],
+    ['is full', { isFull: true, remaining: 0 }, 'No spots are left'],
     ['has passed', { isPast: true }, 'registration is closed'],
   ])('offers no form for an event that %s', async (_name, config, reason) => {
     const { fixture } = await open('event', config, () => Promise.resolve(answer(200, {})));

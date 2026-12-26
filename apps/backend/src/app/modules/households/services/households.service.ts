@@ -86,7 +86,9 @@ export interface ExistingHousehold {
 }
 
 /** What `addHousehold` answers: the household already at that address, or the new row. */
-export type AddHouseholdResult = ExistingHousehold | Awaited<ReturnType<HouseholdRepo['add']>>;
+export type AddHouseholdResult =
+  | ExistingHousehold
+  | (Awaited<ReturnType<HouseholdRepo['add']>> & { already_existed?: undefined; not_saved?: undefined });
 
 export interface HouseholdsServiceDeps {
   /** `HouseholdsController` passes the repositories it already holds, so both share one of each. */
@@ -217,7 +219,7 @@ export class HouseholdsService {
     const tenantRow = await this.relatedRepo.findPlaceholderHousehold(input.tenant_id);
 
     const is_placeholder = tenantRow?.placeholder_household_id
-      ? String(tenantRow.placeholder_household_id) === String((household as any).id)
+      ? String(tenantRow.placeholder_household_id) === String(household.id)
       : false;
 
     // Every boundary this address falls inside — a federal riding AND a municipal ward AND a
@@ -228,8 +230,7 @@ export class HouseholdsService {
 
     // True while this address waits because a daily limit on paid lookups is used up.
     const geocoding_over_limit =
-      (household as { geocoding_status?: string | null }).geocoding_status === 'pending' &&
-      (await isWaitingForGeocodeLimit(this.getRepo().db, input.tenant_id));
+      household.geocoding_status === 'pending' && (await isWaitingForGeocodeLimit(this.getRepo().db, input.tenant_id));
 
     return {
       ...household,
