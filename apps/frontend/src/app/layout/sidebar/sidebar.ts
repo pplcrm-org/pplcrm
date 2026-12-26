@@ -37,13 +37,6 @@ import { EmailFoldersStore } from '@experiences/emails/services/store/email-fold
   selector: 'pc-sidebar',
   imports: [NgTemplateOutlet, Icon, RouterLink, Swap, AnimateIfDirective, TourAnchor],
   templateUrl: './sidebar.html',
-  styles: [
-    `
-      .tooltip:before {
-        z-index: 100 !important;
-      }
-    `,
-  ],
 })
 export class Sidebar {
   /** Stable anchor id per nav item, so the product tour can spotlight one by route without the
@@ -124,6 +117,11 @@ export class Sidebar {
   // True when the sidebar is visually in icon-only mode (either user preference or responsive CSS)
   protected readonly isEffectivelyNarrow = computed(
     () => !this.isMobileOpen() && (!this._isLargeScreen() || this.isDrawerHalf()),
+  );
+
+  /** Name of the button at the bottom that switches between the full sidebar and the icon rail. */
+  protected readonly widthToggleLabel = computed(() =>
+    this.isEffectivelyNarrow() ? 'Expand sidebar' : 'Collapse sidebar',
   );
 
   /** Target URL of an in-flight navigation, null once it settles (End/Cancel/Error). Lets the
@@ -454,10 +452,6 @@ export class Sidebar {
    *  always shows everything: it has no chevrons, so a collapsed section would be a dead end. */
   protected isVisuallyCollapsed(name: string): boolean {
     return !this.isMobileOpen() && !this.isEffectivelyNarrow() && this.isCollapsed(name);
-  }
-
-  protected isDrawerFull() {
-    return this.sidebarSvc.isFull();
   }
 
   protected isDrawerHalf() {
