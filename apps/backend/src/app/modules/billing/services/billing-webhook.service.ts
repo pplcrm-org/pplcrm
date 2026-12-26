@@ -1,9 +1,13 @@
+import {
+  movedToFreeEmail,
+  paymentFailedEmail,
+  planChangedEmail,
+  receiptEmail,
+} from '../../../lib/mail/messages/workspace';
 import type Stripe from 'stripe';
 import { getPlanDef, maxQuantity, type BillingInterval, type PlanKey } from '@common';
-import { env } from '../../../../env';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
-import { html, type TrustedHtml } from '../../../lib/html-escape';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { findStaffAlertRecipient } from '../../../lib/tenant-members';
@@ -36,6 +40,9 @@ import {
  * `queueSkippedLookups` and `getDowngradeImpact` are public because `BillingController` also uses
  * them, for the plan changes made inside the app; the controller holds one instance.
  */
+/** Marks plan emails sent where Stripe is not connected. */
+const MOCK_PREFIX = '[MOCK] ';
+
 export class BillingWebhookService {
   /**
    * What would actually stop working if this workspace moved to Free — counts, not opinions.
@@ -474,8 +481,6 @@ export class BillingWebhookService {
         }
 
         const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-        const amountPaid = invoice.amount_paid / 100;
-        const pdfUrl = invoice.hosted_invoice_url || '';
 
         // Tax total: on the basil-era API versions stripe-node v22 targets, the invoice tax
         // total lives in the `total_taxes` array (the legacy top-level `invoice.tax` is gone).
@@ -483,51 +488,18 @@ export class BillingWebhookService {
         const totalTax = Array.isArray(invoice.total_taxes)
           ? invoice.total_taxes.reduce((sum, tax) => sum + (tax?.amount || 0), 0)
           : 0;
-        const taxLineText = totalTax > 0 ? `\n- Tax: $${(totalTax / 100).toFixed(2)}` : '';
-        const taxLineHtml = totalTax > 0 ? html`<li><strong>Tax</strong>: $${(totalTax / 100).toFixed(2)}</li>` : '';
-
-        // Build charges summary
-        let summaryOfCharges = '';
-        let summaryOfChargesHtml: TrustedHtml | '' = '';
-        if (invoice.lines && Array.isArray(invoice.lines.data)) {
-          summaryOfCharges =
-            '\nSummary of Charges:\n' +
-            invoice.lines.data
-              .map((line) => {
-                const lineAmt = (line.amount || 0) / 100;
-                return `- ${line.description || 'Subscription item'}: $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}`;
-              })
-              .join('\n') +
-            taxLineText;
-
-          summaryOfChargesHtml = html`<div class="panel">
-            <p><strong>Summary of charges:</strong></p>
-            <ul>
-              ${invoice.lines.data.map((line) => {
-                const lineAmt = (line.amount || 0) / 100;
-                return html`<li>
-                  <strong>${line.description || 'Subscription item'}</strong>:
-                  $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}
-                </li>`;
-              })}${taxLineHtml}
-            </ul>
-          </div>`;
-        }
-
         await mailService.sendMail({
           to: admin.email,
-          subject: `Receipt for your pplCRM subscription`,
-          text: `Hi ${admin.first_name || 'there'},\n\nThis is a receipt confirming your subscription payment of $${amountPaid.toFixed(2)} was processed.\n\n${summaryOfCharges}\n\nView invoice: ${pdfUrl}`,
-          html: html`<h2>Payment received</h2>
-            <p>Hi ${admin.first_name || 'there'},</p>
-            <p>
-              This is a receipt confirming your subscription payment of
-              <strong>$${amountPaid.toFixed(2)}</strong> was processed.
-            </p>
-            ${summaryOfChargesHtml}
-            <div class="btn-container">
-              <a href="${pdfUrl}" class="btn">View invoice</a>
-            </div>`,
+          ...receiptEmail({
+            firstName: admin.first_name,
+            lines: (invoice.lines?.data ?? []).map((line) => ({
+              description: line.description || 'pplCRM plan',
+              amountCents: line.amount || 0,
+            })),
+            taxCents: totalTax,
+            totalCents: invoice.amount_paid,
+            invoiceUrl: invoice.hosted_invoice_url || null,
+          }),
         });
       }
     }
@@ -565,22 +537,9 @@ export class BillingWebhookService {
         }
 
         const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-        const billingPageUrl = `${env.appUrl}/workspace/billing`;
-        const amountDue = (invoice.amount_due || 0) / 100;
         await mailService.sendMail({
           to: admin.email,
-          subject: `Action needed: your pplCRM subscription payment failed`,
-          text: `Hi ${admin.first_name || 'there'},\n\nWe were unable to process the subscription payment of $${amountDue.toFixed(2)} for your organization.\n\nPlease update your payment card to prevent suspension of your organization's account.\n\nUpdate billing information here: ${billingPageUrl}`,
-          html: html`<h2>Payment failed</h2>
-            <p>Hi ${admin.first_name || 'there'},</p>
-            <p>
-              We were unable to process the subscription payment of <strong>$${amountDue.toFixed(2)}</strong> for your
-              organization.
-            </p>
-            <p>Please update your payment card to prevent suspension of your organization's account.</p>
-            <div class="btn-container">
-              <a href="${billingPageUrl}" class="btn">Update payment method</a>
-            </div>`,
+          ...paymentFailedEmail({ firstName: admin.first_name, amountCents: invoice.amount_due || 0 }),
         });
       }
     }
@@ -655,34 +614,20 @@ export class BillingWebhookService {
       return;
     }
 
-    {
-      const planLimits = getPlanLimits(planName, quantity, interval);
-      const billingPageUrl = `${env.appUrl}/workspace/billing`;
-      const mockPrefix = isMock ? '[MOCK] ' : '';
-      const fmt = (n: number): string => (Number.isFinite(n) ? n.toLocaleString() : 'Unlimited');
-
-      const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-      const planLabel = planName.charAt(0).toUpperCase() + planName.slice(1);
-      await mailService.sendMail({
-        to: admin.email,
-        subject: `${mockPrefix}Welcome to the ${planLabel} plan`,
-        text: `Hi ${admin.first_name || 'there'},\n\n${mockPrefix}Your subscription has been updated.\n\nNew plan: ${planLabel}\nPrice: ${planLimits.price}\n\nPlan limits:\n- Email subscribers: ${fmt(planLimits.subscribers)}\n- User seats: ${fmt(planLimits.seats)}\n- Monthly emails: ${fmt(planLimits.emails)} outbound emails\n\nManage your billing here: ${billingPageUrl}`,
-        html: html`<h2>Subscription updated</h2>
-          <p>Hi ${admin.first_name || 'there'},</p>
-          <p>${mockPrefix}Your subscription has been updated. Welcome to the <strong>${planLabel}</strong> plan.</p>
-          <div class="panel">
-            <p><strong>Price:</strong> ${planLimits.price}</p>
-            <ul>
-              <li><strong>Email subscribers:</strong> up to ${fmt(planLimits.subscribers)}</li>
-              <li><strong>User seats:</strong> up to ${fmt(planLimits.seats)}</li>
-              <li><strong>Monthly emails:</strong> up to ${fmt(planLimits.emails)} outbound emails</li>
-            </ul>
-          </div>
-          <div class="btn-container">
-            <a href="${billingPageUrl}" class="btn">Manage billing</a>
-          </div>`,
-      });
-    }
+    const { price, subscribers, seats, emails } = getPlanLimits(planName, quantity, interval);
+    const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
+    await mailService.sendMail({
+      to: admin.email,
+      ...planChangedEmail({
+        firstName: admin.first_name,
+        planName: getPlanDef(planName)?.name ?? planName,
+        price,
+        subscribers,
+        seats,
+        emails,
+        prefix: isMock ? MOCK_PREFIX : '',
+      }),
+    });
   }
 
   /**
@@ -711,84 +656,19 @@ export class BillingWebhookService {
       ? purgeAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
       : null;
 
-    const changes: string[] = [];
-    if (overCap != null) {
-      changes.push(
-        `Newsletter sending is blocked: your workspace has ${subscribers.toLocaleString()} emailable subscribers, ` +
-          `and the Free plan includes up to ${overCap.toLocaleString()}. Reduce your emailable list to ` +
-          `${overCap.toLocaleString()} or fewer (remove email addresses or mark people Do Not Contact), or upgrade, ` +
-          `to send again.`,
-      );
-    }
-    if (purgeDateLabel) {
-      changes.push(
-        `The shared inbox is closed, mailbox sync has stopped, and the email synced from your mailbox will be ` +
-          `permanently deleted on ${purgeDateLabel}. Upgrading before then restores the inbox intact; after that ` +
-          `date the mail cannot be recovered, even if you subscribe again.`,
-      );
-    }
-    if (impact.publishedForms > 0) {
-      const s = impact.publishedForms === 1 ? '' : 's';
-      changes.push(`Your ${impact.publishedForms} published form${s} no longer accept${s ? '' : 's'} submissions.`);
-    }
-    if (impact.apiKeys > 0) {
-      const s = impact.apiKeys === 1 ? '' : 's';
-      changes.push(`Your ${impact.apiKeys} API key${s} stopped working, and integrations using them will fail.`);
-    }
-    if (impact.activeAutomations > 0) {
-      const s = impact.activeAutomations === 1 ? '' : 's';
-      changes.push(`Your ${impact.activeAutomations} active automation${s} stopped processing and will not send.`);
-    }
-
-    const keeps =
-      'Everything else stays in place: your contacts, households, newsletters and reports are untouched. ' +
-      'The Free plan includes up to 1,000 emailable subscribers, 2,000 emails per month, 2 staff seats and 1 GB of storage.';
-    const billingPageUrl = `${env.appUrl}/workspace/billing`;
-    const mockPrefix = isMock ? '[MOCK] ' : '';
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-    const reason = isUnpaid
-      ? 'Stripe could not collect your subscription payment and has stopped trying, so your workspace is now on the Free plan.'
-      : 'Your paid subscription has ended and your workspace is now on the Free plan.';
-    const wayBack = isUnpaid
-      ? 'To restore your paid plan, open Invoices & payment method on the billing page and pay the latest invoice.'
-      : 'Resubscribe any time on the billing page.';
-
-    const changesText = changes.length > 0 ? `What changed:\n${changes.map((c) => `- ${c}`).join('\n')}\n\n` : '';
-    const changesHtml =
-      changes.length > 0
-        ? html`<ul>
-            ${changes.map((c) => html`<li>${c}</li>`)}
-          </ul>`
-        : '';
-
     await mailService.sendMail({
       to: admin.email,
-      subject: `${mockPrefix}Your workspace is now on the Free plan — here is what changed`,
-      text: `Hi ${admin.first_name || 'there'},
-
-${mockPrefix}${reason}
-
-${changesText}${keeps}
-
-${wayBack}
-
-${billingPageUrl}`,
-      html: html`<h2>Your workspace is now on the Free plan</h2>
-        <p>Hi ${admin.first_name || 'there'},</p>
-        <p>${mockPrefix}${reason}</p>
-        ${
-          changes.length > 0
-            ? html`<div class="panel">
-                <p><strong>What changed:</strong></p>
-                ${changesHtml}
-              </div>`
-            : ''
-        }
-        <p>${keeps}</p>
-        <p>${wayBack}</p>
-        <div class="btn-container">
-          <a href="${billingPageUrl}" class="btn">Manage billing</a>
-        </div>`,
+      ...movedToFreeEmail({
+        firstName: admin.first_name,
+        unpaid: isUnpaid,
+        overCap: overCap == null ? null : { subscribers, cap: overCap },
+        inboxDeletedOn: purgeDateLabel,
+        publishedForms: impact.publishedForms,
+        apiKeys: impact.apiKeys,
+        activeAutomations: impact.activeAutomations,
+        prefix: isMock ? MOCK_PREFIX : '',
+      }),
     });
   }
 }

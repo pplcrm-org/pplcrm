@@ -1,6 +1,6 @@
+import { contactAssignedEmail } from '../../../lib/mail/messages/staff';
 import { isDeepStrictEqual } from 'node:util';
 
-import { env } from '../../../../env';
 import type { IAuthKeyPayload, PersonMergeImpactType, UpdatePersonsType } from '../../../../../../../libs/common/src';
 import { slugAfterRename } from '../../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
@@ -27,7 +27,6 @@ import { StorageService } from '../../../lib/storage.service';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
-import { html } from '../../../lib/html-escape';
 import { PersonDuplicatesService } from './person-duplicates.service';
 import { PersonTagsService } from './person-tags.service';
 import { PersonsImportService, type PersonsUploadImportInput } from './persons-import.service';
@@ -206,7 +205,6 @@ export class PersonsService {
             const createdPerson = result as Record<string, unknown>;
             const personName =
               `${createdPerson['first_name'] || ''} ${createdPerson['last_name'] || ''}`.trim() || 'unnamed contact';
-            const link = `${env.appUrl}/people/${createdPerson['id']}`;
             if (notificationEnabled(assignee.profile_preferences, 'person_assigned_in_app')) {
               const notificationsRepo = new NotificationsRepo();
               await notificationsRepo.pushNotification({
@@ -222,22 +220,15 @@ export class PersonsService {
               const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
               await mailService.sendMail({
                 to: assignee.email,
-                subject: `Contact assigned to you: ${personName}`,
                 // Attributes the message to the workspace: the send gate checks it and a bounce
                 // can be traced back to it. Without it the gate let a suspended workspace send.
                 tenant_id: auth.tenant_id,
                 notificationSettingsLink: true,
-                text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${createdPerson['email'] || 'None'}\nPhone: ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
-                html: html`<h2>Contact assigned to you</h2>
-                  <p>Hi ${assignee.first_name},</p>
-                  <p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
-                  <div class="panel">
-                    <p><strong>Email:</strong> ${createdPerson['email'] || 'None'}</p>
-                    <p><strong>Phone:</strong> ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}</p>
-                  </div>
-                  <div class="btn-container">
-                    <a href="${link}" class="btn">View contact</a>
-                  </div>`,
+                ...contactAssignedEmail({
+                  firstName: assignee.first_name,
+                  assignedBy: auth.name,
+                  person: assignedPerson(createdPerson, personName),
+                }),
               });
             }
           }
@@ -323,7 +314,6 @@ export class PersonsService {
             if (assignee) {
               const personName =
                 `${updatedPerson['first_name'] || ''} ${updatedPerson['last_name'] || ''}`.trim() || 'unnamed contact';
-              const link = `${env.appUrl}/people/${updatedPerson['id']}`;
               if (notificationEnabled(assignee.profile_preferences, 'person_assigned_in_app')) {
                 const notificationsRepo = new NotificationsRepo();
                 await notificationsRepo.pushNotification({
@@ -339,21 +329,14 @@ export class PersonsService {
                 const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
                 await mailService.sendMail({
                   to: assignee.email,
-                  subject: `Contact assigned to you: ${personName}`,
                   // See addPerson: the send gate and bounce attribution both need the workspace.
                   tenant_id: auth.tenant_id,
                   notificationSettingsLink: true,
-                  text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${updatedPerson['email'] || 'None'}\nPhone: ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
-                  html: html`<h2>Contact assigned to you</h2>
-                    <p>Hi ${assignee.first_name},</p>
-                    <p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
-                    <div class="panel">
-                      <p><strong>Email:</strong> ${updatedPerson['email'] || 'None'}</p>
-                      <p><strong>Phone:</strong> ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}</p>
-                    </div>
-                    <div class="btn-container">
-                      <a href="${link}" class="btn">View contact</a>
-                    </div>`,
+                  ...contactAssignedEmail({
+                    firstName: assignee.first_name,
+                    assignedBy: auth.name,
+                    person: assignedPerson(updatedPerson, personName),
+                  }),
                 });
               }
             }
@@ -592,4 +575,18 @@ export class PersonsService {
   public async mergePersons(input: { target_id: string; source_id: string }, auth: IAuthKeyPayload) {
     return this.duplicates.mergePersons(input, auth);
   }
+}
+
+/** What the assignment email shows about a contact. */
+function assignedPerson(
+  person: Record<string, unknown>,
+  name: string,
+): { id: string; name: string; email: string | null; phone: string | null } {
+  const textOf = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
+  return {
+    id: String(person['id']),
+    name,
+    email: textOf(person['email']),
+    phone: textOf(person['mobile']) ?? textOf(person['home_phone']),
+  };
 }

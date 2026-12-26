@@ -103,7 +103,7 @@ describe('web form submission notifications', () => {
 
   /** The queued per-message jobs, in insertion order. */
   const queuedMail = async (): Promise<
-    Array<{ to: string; audience: string; subject: string; text: string; html: string }>
+    Array<{ to: string; audience: string; subject: string; preheader?: string; text: string; html: string }>
   > => {
     const rows = await ctx.trx
       .selectFrom('background_jobs')
@@ -198,7 +198,11 @@ describe('web form submission notifications', () => {
     const [mail] = await queuedMail();
     expect(mail?.subject).toBe('Welcome, Pat $& Lee');
     expect(mail?.text).toBe('Hi Pat $& Lee,\n\nSee <b>you</b> soon.\nBye');
-    expect(mail?.html).toBe('<p>Hi Pat $&amp; Lee,</p><p>See &lt;b&gt;you&lt;/b&gt; soon.<br />Bye</p>');
+    // The inbox preview starts after the greeting.
+    expect(mail?.preheader).toMatch(/^See <b>you/);
+    expect(mail?.html).toMatch(
+      /^<p [^>]*>Hi Pat \$&amp; Lee,<\/p><p [^>]*>See &lt;b&gt;you&lt;\/b&gt; soon\.<br \/>Bye<\/p>$/,
+    );
   });
 
   it('greets a person who gave no name with "there"', async () => {
@@ -232,9 +236,8 @@ describe('web form submission notifications', () => {
       .execute();
     await handleSendWebformNotifications(payload(), ctx.trx);
     const [mail] = await queuedMail();
-    expect(mail?.subject).toBe('Thank you for your submission to Volunteer interest');
-    expect(mail?.text).toContain('our team will follow up with you soon');
-    expect(mail?.html).toContain('Thank you for submitting our form <strong>"Volunteer interest"</strong>');
+    expect(mail?.subject).toBe('We received your response: Volunteer interest');
+    expect(mail?.text).toContain('We received your response to "Volunteer interest".');
   });
 
   it('tells only the staff when this person already had their thank-you emails for today', async () => {
@@ -628,8 +631,8 @@ describe('event times printed in emails', () => {
     it.each(emails)('the $email prints Toronto time and names the zone', async ({ render }) => {
       const mail = await render(start, end);
 
-      expect(mail.text).toContain(`Date & time: ${expected}\n`);
-      expect(mail.html).toContain(`<strong>Date &amp; time:</strong> ${expected}</p>`);
+      expect(mail.text).toContain(`When: ${expected}\n`);
+      expect(mail.html).toContain(`>${expected}</div>`);
     });
   });
 
@@ -638,8 +641,8 @@ describe('event times printed in emails', () => {
 
     const mail = await render('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
 
-    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST\n');
-    expect(mail.html).toContain('<strong>Date &amp; time:</strong> Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST</p>');
+    expect(mail.text).toContain('When: Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST\n');
+    expect(mail.html).toContain('>Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST</div>');
   });
 
   // accounts-public-6: a person who registers within a day of the start gets the reminder at once, so it
@@ -662,7 +665,7 @@ describe('event times printed in emails', () => {
 
     const mail = await renderEventReminder('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
 
-    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
+    expect(mail.text).toContain('When: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
   });
 
   it('falls back to Toronto time when the saved zone is not a real zone', async () => {
@@ -670,7 +673,7 @@ describe('event times printed in emails', () => {
 
     const mail = await renderEventReminder('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
 
-    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
+    expect(mail.text).toContain('When: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
   });
 
   /**
@@ -713,14 +716,14 @@ describe('event times printed in emails', () => {
     it('prints the day that was picked for a date-only due date, which is stored as midnight UTC', async () => {
       const mail = await dueTaskMail(new Date('2026-03-10'));
 
-      expect(mail.text).toContain('- Call the venue (due: Tue, Mar 10, 2026)\n');
-      expect(mail.html).toContain('<strong>Call the venue</strong> (due: Tue, Mar 10, 2026):');
+      expect(mail.text).toContain('- Call the venue (due Tue, Mar 10, 2026)\n');
+      expect(mail.html).toContain(' · due Tue, Mar 10, 2026</span>');
     });
 
     it('prints the same day for an imported due date, which is stored as noon UTC', async () => {
       const mail = await dueTaskMail(new Date('2026-07-15T12:00:00.000Z'));
 
-      expect(mail.text).toContain('- Call the venue (due: Wed, Jul 15, 2026)\n');
+      expect(mail.text).toContain('- Call the venue (due Wed, Jul 15, 2026)\n');
     });
 
     it("does not move the day when the workspace's zone is west of UTC", async () => {
@@ -728,7 +731,7 @@ describe('event times printed in emails', () => {
 
       const mail = await dueTaskMail(new Date('2026-03-10'));
 
-      expect(mail.text).toContain('- Call the venue (due: Tue, Mar 10, 2026)\n');
+      expect(mail.text).toContain('- Call the venue (due Tue, Mar 10, 2026)\n');
     });
 
     /**
@@ -751,12 +754,12 @@ describe('event times printed in emails', () => {
 
         const mail = await dueTaskMail(new Date('2025-03-10'), `Call ${typed}`);
 
-        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
-        expect(mail.html).toContain(`<strong>Call ${escaped}</strong> (due: Mon, Mar 10, 2025):`);
+        expect(mail.html).toContain(`>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`>Call ${escaped}</a>`);
         for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
 
         expect(mail.text).toContain(`Hi ${typed},\n`);
-        expect(mail.text).toContain(`- Call ${typed} (due: Mon, Mar 10, 2025)\n`);
+        expect(mail.text).toContain(`- Call ${typed} (due Mon, Mar 10, 2025)\n`);
         expect(mail.subject).toBe('You have 1 task due or overdue');
       });
     });
@@ -764,9 +767,9 @@ describe('event times printed in emails', () => {
     it('says "due or overdue" in the heading, since overdue tasks are listed too', async () => {
       const mail = await dueTaskMail(new Date('2025-03-10'));
 
-      expect(mail.html).toContain('<h2>Tasks due or overdue</h2>');
+      expect(mail.html).toMatch(/<h1[^>]*>\s*You have 1 task due or overdue\s*<\/h1>/);
       expect(mail.html).not.toContain('due today');
-      expect(mail.text).toContain('Here are your open tasks that are due or overdue:');
+      expect(mail.text).toContain('This one needs your attention');
     });
 
     // The digest ran every user under one try/catch, so one failure (a bell write, a mail
@@ -861,8 +864,8 @@ describe('event times printed in emails', () => {
         .executeTakeFirstOrThrow();
 
       const taskUrl = `${env.appUrl}/tasks/${task.id}`;
-      expect(mail.html).toContain(`<a href="${taskUrl}">View task</a>`);
-      expect(mail.text).toContain(`Link: ${taskUrl}\n`);
+      expect(mail.html).toContain(`<a href="${taskUrl}"`);
+      expect(mail.text).toContain(`\n  ${taskUrl}`);
     });
   });
 });

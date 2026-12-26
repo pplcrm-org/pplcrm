@@ -1,3 +1,4 @@
+import { taskAssignedEmail, tasksAssignedEmail } from '../../lib/mail/messages/staff';
 import type {
   AddTaskType,
   ExportCsvInputType,
@@ -30,8 +31,7 @@ import type { BulkUpdateTasksType, ReorderTasksType, TaskStatus } from '../../..
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
-import { assignedTaskEmail, assignedTasksEmail } from './assigned-task-email';
-import type { AssignedTask } from './assigned-task-email';
+import { type AssignedTask, taskEmailDetails } from './task-email-details';
 
 /**
  * The formats an imported due-date column may be written in, in plain words — quoted by the
@@ -377,7 +377,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         });
       }
       if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
-        const email = one ? assignedTaskEmail(auth, assignee, task) : assignedTasksEmail(auth, assignee, tasks);
+        const who = { firstName: assignee.first_name, assignedBy: auth.name };
+        const email = one
+          ? taskAssignedEmail({ ...who, task, description: taskEmailDetails(task.details) })
+          : tasksAssignedEmail({ ...who, tasks });
         await this.mailService.sendMail({
           to: assignee.email,
           // Attributes the message to the workspace: the send gate checks it and a bounce

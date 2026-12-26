@@ -1,3 +1,4 @@
+import { accountKeptEmail, signInCodeEmail } from '../../../lib/mail/messages/account';
 import { randomInt, timingSafeEqual } from 'crypto';
 import { createSigner } from 'fast-jwt';
 import type { Transaction } from 'kysely';
@@ -13,7 +14,6 @@ import {
   ServerMisconfigError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
 import { verifyPasswordConstantTime } from '../../../lib/password-hash';
 import { assertSignInAttemptsRemaining, clearSignInAttempts, recordFailedSignIn } from '../../../lib/signin-attempts';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -220,14 +220,7 @@ export class AuthSessionService extends AuthServiceBase {
       await this.mailService.sendMail({
         to: user.email,
         tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-        subject: 'Your pplCRM sign-in code',
-        text: `Your sign-in verification code is ${otpCode}. It expires in 5 minutes.`,
-        html: html`<h2>Your sign-in code</h2>
-          <p>Use the 6-digit code below to finish signing in. It is valid for 5 minutes.</p>
-          <div class="otp-container">
-            <span class="otp-code">${otpCode}</span>
-          </div>
-          <p class="warning">If you did not try to sign in, please secure your account immediately.</p>`,
+        ...signInCodeEmail({ code: otpCode }),
       });
 
       return { requires2FA: true, email: user.email };
@@ -326,10 +319,7 @@ export class AuthSessionService extends AuthServiceBase {
           {
             to: user.email,
             tenant_id: account.tenant_id,
-            subject: 'Your account has been restored',
-            text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
-            html: `<h2>Account restored</h2>
-<p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
+            ...accountKeptEmail({ firstName: user.first_name, signedIn: true }),
           },
           trx,
         );

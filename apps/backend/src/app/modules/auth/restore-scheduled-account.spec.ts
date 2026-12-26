@@ -113,7 +113,7 @@ describe('restoring an account whose deletion is scheduled', () => {
     await signIn();
     expect((await user()).deletion_scheduled_at).toBeNull();
     expect(TransactionalEmailService.prototype.enqueueMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: email, subject: 'Your account has been restored' }),
+      expect.objectContaining({ to: email, subject: "Your pplCRM account won't be deleted" }),
       expect.anything(), // the transaction that restores the account
     );
     expect(await sessions()).toBe(1);
