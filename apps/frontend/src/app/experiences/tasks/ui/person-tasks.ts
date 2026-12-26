@@ -8,7 +8,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { TaskPriorityBadge } from './task-priority-badge';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 
-import { type DueDateValue, dueDateKey, dueLabel, localDateKey } from '../services/task-due-date';
+import { type DueDateValue, dueLabel, isTaskOverdue } from '../services/task-due-date';
 import { TasksService } from '../services/tasks-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 
@@ -113,16 +113,12 @@ export class PersonTasks {
   protected readonly savingId = signal<string | null>(null);
   private readonly dates = inject(DateFormatService);
   protected readonly dueLabel = (due: DueDateValue): string => dueLabel(due, this.dates);
+  protected readonly isOverdue = isTaskOverdue;
 
   protected assignee(task: PersonTask): string {
     if (!task.assigned_to) return 'Unassigned';
     const user = this.users().get(task.assigned_to);
     return user ? `${user.first_name} ${user.last_name ?? ''}`.trim() : 'Assigned';
-  }
-
-  protected isOverdue(task: PersonTask): boolean {
-    const due = dueDateKey(task.due_at);
-    return task.status !== 'done' && due !== '' && due < localDateKey();
   }
 
   protected async toggleDone(task: PersonTask): Promise<void> {

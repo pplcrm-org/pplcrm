@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { SupportLevel, VotingStatus } from './campaigns.schema';
 import { LIST_BACKED_UNIVERSE_PRESETS } from '../canvass-universes';
 import { TURF_DELIVERY_PURPOSES } from './deliveries.schema';
-import { MapViewportObj, PHONE_MAX_LENGTH, idSchema, nameSchema, notesSchema } from './core.schema';
+import { MapViewportObj, PHONE_MAX_LENGTH, emailSchema, idSchema, nameSchema, notesSchema } from './core.schema';
 
 /**
  * Canvassing §13 schemas. The turf/knock status vocabularies are `as const` so
@@ -87,11 +87,11 @@ export const KNOCK_OUTCOME_LABELS: Record<KnockOutcome, string> = {
   not_home: 'Not home',
   moved: 'Moved',
   refused: 'Refused',
-  inaccessible: "Couldn't reach",
+  inaccessible: 'Couldn’t reach',
   deceased: 'Deceased',
   data_error: 'Error in data',
   delivered: 'Delivered',
-  undeliverable: "Couldn't deliver",
+  undeliverable: 'Couldn’t deliver',
   cleared: 'Result cleared',
 };
 
@@ -336,7 +336,7 @@ export const CompanionSurveyObj = z.object({
    */
   senior: z.boolean().optional(),
   contact_phone: z.string().trim().max(COMPANION_SURVEY_PHONE_MAX).nullable().optional(),
-  contact_email: z.string().trim().email().max(200).nullable().optional(),
+  contact_email: emailSchema.max(200).nullable().optional(),
   subscribe: z.boolean().default(false),
   notes: z.string().trim().max(COMPANION_SURVEY_NOTES_MAX).nullable().optional(),
 });

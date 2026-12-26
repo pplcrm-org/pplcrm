@@ -114,7 +114,7 @@ export class BulkActionsController {
 
     if (!confirmed) return;
 
-    const end = this.grid._loading.begin();
+    using _ = this.grid._loading.begin();
     try {
       if (typeof svc.merge === 'function') {
         await svc.merge(primaryChoice.target.id, primaryChoice.source.id);
@@ -135,8 +135,6 @@ export class BulkActionsController {
     } catch (err) {
       console.error(err);
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t merge these records. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -245,14 +243,12 @@ export class BulkActionsController {
   }
 
   private async reportQueued(queue: () => Promise<void>): Promise<void> {
-    const end = this.grid._loading.begin();
+    using _ = this.grid._loading.begin();
     try {
       await queue();
       this.alertSvc.showSuccess('Export queued. Download the file from Exports when it’s ready.');
     } catch {
       this.alertSvc.showError(this.grid.config.messages.exportFailed);
-    } finally {
-      end();
     }
   }
 

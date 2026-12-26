@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { Table } from '@uxcommon/components/table/table';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
@@ -17,14 +18,23 @@ import { DonationReceiptsService } from '../../../services/api/donation-receipts
 import { downloadWithAuthHeader } from '../../../services/api/http-download';
 import { TokenService } from '../../../services/api/token-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
+import { reloadWhile } from '../../../shared/reload-while';
 import { DONATION_TABS } from './donation-tabs';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
 type StatementRun = Awaited<ReturnType<DonationReceiptsService['listStatementRuns']>>[number];
 type SettingsStatus = Awaited<ReturnType<DonationReceiptsService['getSettingsStatus']>>;
+
+/** This page shows a failure itself: in place of the list, or as a message when the list stays. */
+const QUIET = { skipErrorHandler: true };
+
+/** While a year-end run is active, its counts are read again this often. */
+const RUN_RELOAD_MS = 5000;
+
+const isActive = (run: StatementRun): boolean => run.status === 'running';
 
 /** How many prior years the statement year picker offers. */
 const STATEMENT_YEARS_BACK = 5;
@@ -42,7 +52,7 @@ const RECEIPT_ROW_CAP = 200;
  */
 @Component({
   selector: 'pc-donation-receipts-page',
-  imports: [ProgressBar, EmptyState, RouterLink, Icon, TabBar, Table, GridHeaderComponent],
+  imports: [ProgressBar, EmptyState, LoadFailed, RouterLink, Icon, TabBar, Table, GridHeaderComponent],
   templateUrl: './donation-receipts-page.html',
 })
 export class DonationReceiptsPageComponent implements OnInit {
@@ -76,28 +86,36 @@ export class DonationReceiptsPageComponent implements OnInit {
     changed: () => this.donationsChanged.version(),
     fetch: () =>
       Promise.all([
-        this.receiptsSvc.listReceipts({
-          limit: RECEIPT_ROW_CAP,
-          needsAttention: this.needsAttentionOnly() || undefined,
-          // An acknowledgement that needs attention is listed, though the others are hidden.
-          kinds:
-            this.showAcknowledgements() || this.needsAttentionOnly()
-              ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
-              : ['per_gift', 'cumulative', 'statement'],
-        }),
-        this.receiptsSvc.listStatementRuns(),
-        this.receiptsSvc.getSettingsStatus(),
+        this.receiptsSvc.listReceipts(
+          {
+            limit: RECEIPT_ROW_CAP,
+            needsAttention: this.needsAttentionOnly() || undefined,
+            // An acknowledgement that needs attention is listed, though the others are hidden.
+            kinds:
+              this.showAcknowledgements() || this.needsAttentionOnly()
+                ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
+                : ['per_gift', 'cumulative', 'statement'],
+          },
+          QUIET,
+        ),
+        this.receiptsSvc.listStatementRuns(QUIET),
+        this.receiptsSvc.getSettingsStatus(QUIET),
       ]),
     apply: ([receipts, runs, status]) => {
       this.receipts.set(receipts);
       this.runs.set(runs);
       this.settingsStatus.set(status);
     },
-    onError: (err) =>
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'We couldn’t load the receipts. Refresh the page to try again.'),
-      ),
+    onError: (err) => {
+      this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says it.
+      if (this.receipts().length > 0) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh the receipts. Try again.'));
+      }
+    },
   });
+
+  protected readonly loadFailed = computed(() => this._loading.failed() && this.receipts().length === 0);
 
   protected readonly isAdmin = computed(() => {
     const role = this.auth.getUser()?.role;
@@ -116,6 +134,14 @@ export class DonationReceiptsPageComponent implements OnInit {
   /** A full page means older documents exist that this list is not showing. */
   protected readonly atRowCap = computed(() => this.receipts().length >= RECEIPT_ROW_CAP);
 
+  constructor() {
+    reloadWhile(
+      () => this.runs().some(isActive),
+      RUN_RELOAD_MS,
+      () => this.refreshRuns(),
+    );
+  }
+
   ngOnInit(): void {
     if (this.isAdmin()) void this.load();
   }
@@ -126,16 +152,19 @@ export class DonationReceiptsPageComponent implements OnInit {
 
   /**
    * Server-side filter, so reloading is the point: filtering the fetched rows would have hidden
-   * every flagged receipt older than the newest {@link RECEIPT_ROW_CAP} documents.
+   * every flagged receipt older than the newest {@link RECEIPT_ROW_CAP} documents. The rows of the
+   * other filter go first: they must not stand under this one when the load fails.
    */
   protected toggleNeedsAttention(): void {
     this.needsAttentionOnly.update((v) => !v);
+    this.receipts.set([]);
     void this.load();
   }
 
   /** Server-side filter, so reloading is the point — the excluded rows were never fetched. */
   protected toggleAcknowledgements(): void {
     this.showAcknowledgements.update((v) => !v);
+    this.receipts.set([]);
     void this.load();
   }
 
@@ -224,6 +253,17 @@ export class DonationReceiptsPageComponent implements OnInit {
     } finally {
       this.running.set(false);
     }
+  }
+
+  /** Read the counts of the year-end runs. When a run has ended, its documents are in the list below. */
+  private async refreshRuns(): Promise<void> {
+    const activeIds = this.runs()
+      .filter(isActive)
+      .map((run) => run.id);
+    const runs = await this.receiptsSvc.listStatementRuns(QUIET);
+    this.runs.set(runs);
+    const hasEnded = activeIds.some((id) => !runs.some((run) => run.id === id && isActive(run)));
+    if (hasEnded) await this.load();
   }
 
   private load(): Promise<void> {

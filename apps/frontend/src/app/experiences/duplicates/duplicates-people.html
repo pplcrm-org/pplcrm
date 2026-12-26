@@ -5,6 +5,7 @@
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
   [loadFailed]="loadFailed()"
+  [pagingDisabled]="busy()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
@@ -13,6 +14,17 @@
   (prev)="prevPage()"
   (retry)="loadDuplicates()"
 >
+  <pc-duplicate-bulk-bar
+    *pcCanWrite
+    [total]="groups().length"
+    [selected]="selectedGroups().length"
+    [mergeable]="mergeableGroups().length"
+    [busy]="busy()"
+    [progress]="progress()"
+    (selectAll)="selectAllOnPage($event)"
+    (dismiss)="dismissSelected()"
+    (merge)="mergeSelected()"
+  />
   @for (group of groups(); track group.groupKey; let gIdx = $index) { @if (group.items.length === 2) {
   <!-- Spec §9.3 Fig. 12 pair card: confidence chip, why-flagged sentence, side-by-side
            field grid with highlighted match rows, result preview, quiet/primary actions. -->
@@ -20,6 +32,15 @@
   <div class="pc-table-shell">
     <div class="border-b border-line px-4 py-3 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
+        <input
+          *pcCanWrite
+          type="checkbox"
+          class="checkbox checkbox-sm shrink-0"
+          [attr.aria-label]="'Select ' + group.reason"
+          [checked]="isSelected(group.groupKey)"
+          [disabled]="busy()"
+          (change)="toggleSelected(group.groupKey, !isSelected(group.groupKey))"
+        />
         <span
           class="badge badge-sm font-semibold"
           [class]="confidence(group) === 'high' ? 'badge-warning' : 'badge-ghost'"
@@ -29,14 +50,14 @@
         <span class="text-sm text-base-content/70">{{ whyFlagged(group) }}</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <button *pcCanWrite type="button" class="btn btn-ghost btn-sm" (click)="dismissGroup(gIdx)">
+        <button *pcCanWrite type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="dismissGroup(gIdx)">
           Not duplicates
         </button>
         <button
           *pcCanWrite
           type="button"
           class="btn btn-primary btn-sm gap-2"
-          [disabled]="!group.selectedTargetId || !group.selectedSourceId"
+          [disabled]="busy() || !group.selectedTargetId || !group.selectedSourceId"
           (click)="mergeGroup(gIdx)"
         >
           <pc-icon name="merge" [size]="4"></pc-icon> Merge into one
@@ -190,11 +211,20 @@
   <div class="pc-table-shell">
     <div class="border-b border-line px-4 py-3 flex justify-between items-center">
       <div class="flex items-center gap-2">
+        <input
+          *pcCanWrite
+          type="checkbox"
+          class="checkbox checkbox-sm shrink-0"
+          [attr.aria-label]="'Select ' + group.reason"
+          [checked]="isSelected(group.groupKey)"
+          [disabled]="busy()"
+          (change)="toggleSelected(group.groupKey, !isSelected(group.groupKey))"
+        />
         <h3 class="text-sm font-semibold text-base-content">{{ group.reason }}</h3>
       </div>
       <div class="flex items-center gap-3">
         <span class="text-xs text-base-content/50">{{ group.items.length }} matching records</span>
-        <button *pcCanWrite type="button" class="btn btn-ghost btn-xs" (click)="dismissGroup(gIdx)">
+        <button *pcCanWrite type="button" class="btn btn-ghost btn-xs" [disabled]="busy()" (click)="dismissGroup(gIdx)">
           Not duplicates
         </button>
       </div>
@@ -256,10 +286,12 @@
 
         <pc-merge-summary
           *pcCanWrite
-          mergeDescription="The duplicate record will be removed, transferring tags, lists, and empty fields to the primary record."
+          mergeDescription="The duplicate record is removed. Its tags and lists move to the record you keep, and its values fill the blank fields there."
           [hasSelections]="!!group.selectedTargetId && !!group.selectedSourceId"
           [targetName]="getDisplayNameForId(group.items, group.selectedTargetId)"
           [sourceName]="getDisplayNameForId(group.items, group.selectedSourceId)"
+          [lost]="lostSentence(group)"
+          [busy]="busy()"
           (merge)="mergeGroup(gIdx)"
         ></pc-merge-summary>
       </div>

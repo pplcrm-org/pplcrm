@@ -87,7 +87,7 @@ export function checkKeyedSubmissionRateLimit(tenantId: string, surface: string)
     checkRateLimit(`wskey:${surface}:${tenantId}`, KEYED_RATE_LIMIT, KEYED_RATE_WINDOW_MS);
   } catch (err) {
     if (err instanceof TooManyRequestsError) {
-      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Rate limit exceeded. Please try again in a minute.' });
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many requests. Try again in a minute.' });
     }
     throw err;
   }

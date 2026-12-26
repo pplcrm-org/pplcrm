@@ -1,7 +1,8 @@
-import { Component, ElementRef, computed, inject, input, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
 import { FormField, type FieldTree } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 
 import { ONLY_SUBSCRIBED_TEXT, estimatedPeopleLabel, formatCount } from '../newsletter-add.helpers';
 import {
@@ -13,6 +14,7 @@ import {
   type RegularNewsletterPayload,
 } from '../newsletter-add.model';
 import { NewsletterComposeState } from '../newsletter-add.state';
+import type { SettingsReadState } from '../../services/sending-settings';
 
 /**
  * Step 3 of the newsletter wizard: the email details (subject, preview text, sender) and the
@@ -27,7 +29,7 @@ import { NewsletterComposeState } from '../newsletter-add.state';
  */
 @Component({
   selector: 'pc-newsletter-add-audience-step',
-  imports: [FormField, Icon],
+  imports: [FormField, Icon, LoadFailed],
   templateUrl: './newsletter-add-audience-step.html',
   host: { class: 'contents' },
 })
@@ -39,6 +41,10 @@ export class NewsletterAddAudienceStepComponent {
   public readonly form = input.required<FieldTree<RegularNewsletterPayload>>();
   /** The From addresses the picker may offer; empty when the workspace has none to choose. */
   public readonly fromOptions = input.required<string[]>();
+  /** Whether the workspace settings, which hold those addresses, have been read. */
+  public readonly settingsState = input<SettingsReadState>('done');
+  /** The user asks to read the settings again after that failed. */
+  public readonly reloadSettings = output<void>();
 
   private readonly subjectInput = viewChild<ElementRef<HTMLInputElement>>('subjectInput');
   private readonly fromNameInput = viewChild<ElementRef<HTMLInputElement>>('fromNameInput');

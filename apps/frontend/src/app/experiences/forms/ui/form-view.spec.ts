@@ -15,7 +15,10 @@ import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 describe('FormViewComponent when the record changes', () => {
   let fixture: ComponentFixture<FormViewComponent>;
   let component: FormViewComponent;
-  let forms: Record<'getById' | 'getSubmissionsCount' | 'deleteDraft' | 'triggerRefresh', ReturnType<typeof vi.fn>>;
+  let forms: Record<
+    'getById' | 'getSubmissionsCount' | 'deleteDraft' | 'archive' | 'triggerRefresh',
+    ReturnType<typeof vi.fn>
+  >;
   let users: { getUsers: ReturnType<typeof vi.fn> };
   let confirm: ReturnType<typeof vi.fn>;
 
@@ -30,6 +33,7 @@ describe('FormViewComponent when the record changes', () => {
       getById: vi.fn(async (id: string) => ({ id, name: `Form ${id}`, slug: `form-${id}`, fields: [] })),
       getSubmissionsCount: vi.fn().mockResolvedValue(0),
       deleteDraft: vi.fn().mockResolvedValue(true),
+      archive: vi.fn(async (id: string) => ({ id, name: `Form ${id}` })),
       triggerRefresh: vi.fn(),
     };
     users = { getUsers: vi.fn().mockResolvedValue([]) };
@@ -108,7 +112,8 @@ describe('FormViewComponent when the record changes', () => {
     fixture.componentRef.setInput('id', '2');
     await settle();
     expect(component['formRecord']()?.id).toBe('2');
-    expect(component['submissionsCount']()).toBe(0);
+    expect(component['submissionsCount']()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Not known');
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
@@ -120,5 +125,42 @@ describe('FormViewComponent when the record changes', () => {
     fixture.componentRef.setInput('id', '2');
     await settle();
     await vi.waitFor(() => expect(component['availableLists']()).toHaveLength(MANY_LISTS));
+  });
+
+  it.each([
+    ['draft', 0, 'Delete donation page', 'Archive donation page'],
+    ['draft', 3, 'Archive donation page', 'Delete donation page'],
+    ['published', 0, 'Archive donation page', 'Delete donation page'],
+  ])('offers for a %s page with %i gifts: %s', async (status, responses, offered, notOffered) => {
+    forms.getById.mockResolvedValue({ id: '2', name: 'Gala', fields: [], status });
+    forms.getSubmissionsCount.mockResolvedValue(responses);
+    fixture.componentRef.setInput('id', '2');
+    const text = () => (fixture.nativeElement as HTMLElement).textContent;
+    await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(text()).toContain(offered);
+    });
+    expect(text()).not.toContain(notOffered);
+  });
+
+  it('archives the page on screen and reads it again', async () => {
+    await component['archiveForm']();
+    expect(forms.archive).toHaveBeenCalledWith('1');
+    expect(forms.getById).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that the page could not be loaded, and loads it on Try again', async () => {
+    forms.getById.mockRejectedValueOnce(new Error('network'));
+    fixture.componentRef.setInput('id', '2');
+    await settle();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('We couldn’t load this donation page.');
+    expect(TestBed.inject(AlertService).showError).not.toHaveBeenCalled();
+    Array.from(page.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')
+      ?.click();
+    await settle();
+    expect(component['formRecord']()?.id).toBe('2');
   });
 });

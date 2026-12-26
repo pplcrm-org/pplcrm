@@ -103,3 +103,55 @@ describe('EmailPersonRail: the button that opens and closes the panel', () => {
     page.remove();
   });
 });
+
+describe('EmailPersonRail: before it is known who the sender is', () => {
+  const failed = signal(false);
+  const header = signal<unknown>(undefined);
+  const refreshEmailHeader = vi.fn();
+
+  function show(): HTMLElement {
+    TestBed.configureTestingModule({
+      imports: [EmailPersonRail],
+      providers: [
+        provideRouter([]),
+        { provide: PersonsService, useValue: {} },
+        { provide: AlertService, useValue: {} },
+        { provide: EmailStateStore, useValue: { personRailCollapsed: signal(false) } },
+        {
+          provide: EmailsStore,
+          useValue: {
+            getEmailHeaderById: () => header,
+            emailLoadFailed: () => failed,
+            emailLoading: signal(false),
+            refreshEmailHeader,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(EmailPersonRail);
+    fixture.componentRef.setInput('email', { id: '1', from_email: 'mia@example.com' } as EmailType);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('does not say that the sender is not in the CRM while the email is loading', () => {
+    header.set(undefined);
+    failed.set(false);
+    expect(show().textContent).not.toMatch(/isn.t matched|Add to Contacts/);
+  });
+
+  it('says so and offers Try again when the email could not be read', () => {
+    header.set(undefined);
+    failed.set(true);
+    const page = show();
+    expect(page.textContent).toContain('We couldn’t check who this sender is.');
+    expect(page.textContent).not.toContain('Add to Contacts');
+    page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    expect(refreshEmailHeader).toHaveBeenCalledExactlyOnceWith('1');
+  });
+
+  it('control: says it once the email has been read without a person', () => {
+    header.set({ email: {} });
+    expect(show().textContent).toContain('Add to Contacts');
+  });
+});

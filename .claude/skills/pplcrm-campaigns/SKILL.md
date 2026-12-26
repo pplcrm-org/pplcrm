@@ -59,7 +59,8 @@ It replaces the older rule that a newsletter unsubscribe ended one campaign's su
   trigger on `persons` (`keep_email_opt_out`) does the first and the last.
 - **Who can end it:** only the person. With the link in a confirmation email
   (`modules/campaigns/subscription-confirmation.ts`), or by turning a newsletter on in the donor portal. Both
-  subscribe one campaign; the others stay unsubscribed. A signup form and a tick at the door only queue that
+  subscribe one campaign (**Subscribe again** on the unsubscribe page only sends that email,
+  `modules/newsletters/services/subscribe-again.ts`); the others stay unsubscribed. A signup form and a tick at the door only queue that
   email, because either can be given somebody else's address; the same goes for a person who is unsubscribed
   in just that campaign. A link made before the unsubscribe does not work (`asked_at` in the token).
 - **Staff cannot end it.** `setSubscription('subscribed')` throws PRECONDITION_FAILED. Staff who set one

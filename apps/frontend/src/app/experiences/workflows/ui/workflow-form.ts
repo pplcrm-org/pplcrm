@@ -29,7 +29,10 @@ import type {
 import { Icon } from '@icons/icon';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { PcTabOption, TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -71,7 +74,7 @@ import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
 import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 interface OptionRow {
   id: string;
@@ -115,8 +118,11 @@ interface RunRow {
  */
 type StepsLoadState = { status: 'loading' } | { status: 'loaded'; storedStepCount: number } | { status: 'error' };
 
-/** Whether this page holds the automation's stored settings. A new automation starts `loaded`. */
-type WorkflowLoadState = 'loading' | 'loaded' | 'error';
+/**
+ * Whether this page holds the automation's stored settings. A new automation starts `loaded`.
+ * `missing`: the server answered that there is no such automation, so trying again does not help.
+ */
+type WorkflowLoadState = 'loading' | 'loaded' | 'missing' | 'error';
 
 interface EnrollmentRow {
   id: string;
@@ -130,6 +136,9 @@ interface EnrollmentRow {
 
 /** Contacts per page of the Enrolled contacts tab. */
 const ENROLLMENTS_PER_PAGE = 50;
+
+/** For the calls whose failure this page shows itself. */
+const QUIET = { skipErrorHandler: true };
 
 // Spec §16 Automations editor — trigger picker → vertical sequence flow + WORKFLOW SETTINGS /
 // ONLY ENROLL IF / SEQUENCE OVERVIEW / RECENT RUNS rail, plus the Enrolled contacts tab.
@@ -162,6 +171,9 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
     Menu,
     MenuTrigger,
     PcDatePipe,
+    EmptyState,
+    LoadFailed,
+    LoadingBlock,
   ],
   templateUrl: './workflow-form.html',
   providers: [ShiftsService, TagsService, FormsService, ListsService, EventsFrontendService],
@@ -204,6 +216,8 @@ export class WorkflowFormComponent implements OnInit {
   private readonly tabInAddress = injectTabInAddress(['sequence', 'enrolled']);
   protected readonly activeTab = this.tabInAddress.tab;
   protected readonly triggerSelected = signal(false);
+  /** The picker is open to replace a trigger that was chosen before, so that one can be kept. */
+  protected readonly changingTrigger = signal(false);
 
   // Which insertion point's ADD A STEP menu is open (index into insertion points), or null.
   protected readonly addMenuIndex = signal<number | null>(null);
@@ -226,19 +240,21 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly workflowState = signal<WorkflowLoadState>('loaded');
   /** One page of the enrolled contacts. The counts on this page come from `enrollmentCounts`. */
   protected readonly enrollments = signal<EnrollmentRow[]>([]);
-  protected readonly enrollmentCounts = signal<{ total: number; active: number }>({ total: 0, active: 0 });
+  /** Null until they have been read: until then nothing is said about who is enrolled. */
+  protected readonly enrollmentCounts = signal<{ total: number; active: number } | null>(null);
+  protected readonly enrollmentsGate = createLoadingGate();
   /** The page of enrolled contacts on screen, from 0. */
   protected readonly enrollmentPage = signal(0);
-  protected readonly enrollmentsLoading = signal(false);
   protected readonly enrollmentPageCount = computed(() =>
-    Math.ceil(this.enrollmentCounts().total / ENROLLMENTS_PER_PAGE),
+    Math.ceil((this.enrollmentCounts()?.total ?? 0) / ENROLLMENTS_PER_PAGE),
   );
   protected readonly enrollmentRangeLabel = computed(() => {
     const first = this.enrollmentPage() * ENROLLMENTS_PER_PAGE;
-    return `${first + 1}–${first + this.enrollments().length} of ${this.enrollmentCounts().total}`;
+    return `${first + 1}–${first + this.enrollments().length} of ${this.enrollmentCounts()?.total ?? 0}`;
   });
   private readonly enrollmentsGuard = createRequestGuard(inject(DestroyRef));
   protected readonly runs = signal<RunRow[]>([]);
+  protected readonly runsGate = createLoadingGate();
 
   // Picker option lists.
   protected readonly tags = signal<OptionRow[]>([]);
@@ -369,7 +385,7 @@ export class WorkflowFormComponent implements OnInit {
     {
       id: 'enrolled',
       label: 'Enrolled contacts',
-      badge: this.isNew() ? undefined : this.enrollmentCounts().total,
+      badge: this.isNew() ? undefined : this.enrollmentCounts()?.total,
       disabled: this.isNew(),
       tooltip: this.isNew() ? 'Save the automation to enroll contacts' : undefined,
     },
@@ -377,7 +393,7 @@ export class WorkflowFormComponent implements OnInit {
 
   /** How many contacts are part-way through the sequence right now. Saving re-numbers steps and
    *  the server remaps these enrollments onto the new order, so the editor says so up front. */
-  protected readonly activeEnrollmentCount = computed(() => this.enrollmentCounts().active);
+  protected readonly activeEnrollmentCount = computed(() => this.enrollmentCounts()?.active ?? 0);
 
   protected readonly triggerMeta = computed(() => triggerCardMeta(this.payload().trigger_type));
 
@@ -433,15 +449,15 @@ export class WorkflowFormComponent implements OnInit {
     }
   });
 
-  protected readonly pageTitle = computed(() =>
-    this.isNew() && !this.triggerSelected() ? 'New automation' : this.payload().name || 'Untitled automation',
-  );
+  protected readonly pageTitle = computed(() => {
+    // Until the automation is read, its name is not known.
+    if (this.workflowState() !== 'loaded') return 'Automation';
+    return this.isNew() && !this.triggerSelected() ? 'New automation' : this.payload().name || 'Untitled automation';
+  });
 
   constructor() {
     effect(() => {
-      // Until the automation is read, its name is not known.
-      const label = this.workflowState() === 'loaded' ? this.pageTitle() : 'Automation';
-      this.breadcrumbs.setCrumbs([{ label: 'Automations', route: '/automations' }, { label }]);
+      this.breadcrumbs.setCrumbs([{ label: 'Automations', route: '/automations' }, { label: this.pageTitle() }]);
     });
     warnBeforeTabCloses(() => this.emailEditor()?.imageUploading() ?? false);
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
@@ -492,11 +508,16 @@ export class WorkflowFormComponent implements OnInit {
         plain_text_content: step.plain_text_content,
       })),
     );
-    this.triggerSelected.set(true);
+    this.closeTriggerPicker();
   }
 
   // ── Trigger picker ─────────────────────────────────────────────────────────
   protected selectTrigger(type: WorkflowTriggerType): void {
+    // The trigger it had: its form, event, list or days stay as they were chosen.
+    if (this.changingTrigger() && type === this.payload().trigger_type) {
+      this.keepTrigger();
+      return;
+    }
     const meta = triggerCardMeta(type);
     this.payload.update((p) => ({
       ...p,
@@ -521,11 +542,22 @@ export class WorkflowFormComponent implements OnInit {
       // Seed a sensible first step so the sequence isn't blank.
       this.steps.set([this.makeStep('send_email')]);
     }
-    this.triggerSelected.set(true);
+    this.closeTriggerPicker();
   }
 
   protected changeTrigger(): void {
+    this.changingTrigger.set(true);
     this.triggerSelected.set(false);
+  }
+
+  /** Closes the picker and leaves the trigger, with what it is limited to, as it was. */
+  protected keepTrigger(): void {
+    this.closeTriggerPicker();
+  }
+
+  private closeTriggerPicker(): void {
+    this.changingTrigger.set(false);
+    this.triggerSelected.set(true);
   }
 
   /** True when something is stored but the dropdown has no option for it, so it needs its own. */
@@ -641,8 +673,31 @@ export class WorkflowFormComponent implements OnInit {
     if (kind === 'send_email') this.editingEmailStepIndex.set(index);
   }
 
+  /** Removes a step at once. The message offers Undo, because an email step holds written text. */
   protected removeStep(index: number): void {
+    const removed = this.steps()[index];
+    if (!removed) return;
+    const previous = this.steps()[index - 1]?.uid ?? null;
     this.steps.set(this.steps().filter((_, i) => i !== index));
+    this.alertSvc.showSuccess('Step removed', { label: 'Undo', run: () => this.putStepBack(removed, index, previous) });
+  }
+
+  /**
+   * Puts a removed step back after the step it followed, also when others were added or moved since.
+   * When that step is gone too, it goes back to the number it had, or to the end.
+   */
+  private putStepBack(step: SequenceStep, index: number, previous: string | null): void {
+    if (this.destroyed) {
+      this.alertSvc.showInfo('The step was not put back, because the automation is no longer open.');
+      return;
+    }
+    const steps = this.steps();
+    if (steps.some((s) => s.uid === step.uid)) return;
+    const after = previous === null ? -1 : steps.findIndex((s) => s.uid === previous);
+    const at = after >= 0 ? after + 1 : Math.min(index, steps.length);
+    this.steps.set([...steps.slice(0, at), step, ...steps.slice(at)]);
+    // The email designer may be open on a step that has just moved down by one.
+    this.editingEmailStepIndex.update((open) => (open !== null && open >= at ? open + 1 : open));
   }
 
   /**
@@ -978,7 +1033,7 @@ export class WorkflowFormComponent implements OnInit {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.delete(id);
       // Nothing is left to save, so leaving must not ask.
@@ -989,8 +1044,6 @@ export class WorkflowFormComponent implements OnInit {
       if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the automation. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -1009,15 +1062,13 @@ export class WorkflowFormComponent implements OnInit {
       cancelText: 'Keep it running',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.cancelEnrollment(enrollmentId);
       this.alertSvc.showSuccess('Stopped for this person');
       void this.loadEnrollments();
     } catch {
       this.alertSvc.showError('We couldn’t stop the automation for this person.');
-    } finally {
-      end();
     }
   }
 
@@ -1104,10 +1155,13 @@ export class WorkflowFormComponent implements OnInit {
     const id = this.workflowId();
     if (!id) return;
     this.workflowState.set('loading');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
-      const record = await this.workflowsSvc.getById(id);
-      if (!record) throw new Error('The automation did not arrive.');
+      const record = await this.workflowsSvc.getById(id, QUIET);
+      if (!record) {
+        this.workflowState.set('missing');
+        return;
+      }
       const storedClass = (record as Record<string, unknown>)['message_class'];
       const trigger = record.trigger_type || 'manual';
       this.payload.set({
@@ -1144,11 +1198,8 @@ export class WorkflowFormComponent implements OnInit {
       const loaded = this.outline();
       this.savedOutline.update((saved) => ({ ...loaded, steps: saved.steps }));
       this.workflowState.set('loaded');
-    } catch {
-      this.workflowState.set('error');
-      this.alertSvc.showError('We couldn’t load the automation. Refresh the page to try again.');
-    } finally {
-      end();
+    } catch (err) {
+      this.workflowState.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'error');
     }
   }
 
@@ -1167,7 +1218,7 @@ export class WorkflowFormComponent implements OnInit {
     if (!id) return;
     this.stepsState.set({ status: 'loading' });
     try {
-      const records: unknown = await this.workflowsSvc.getSteps(id);
+      const records: unknown = await this.workflowsSvc.getSteps(id, QUIET);
       // Anything other than a list is a failed read, not an automation with no steps.
       if (!Array.isArray(records)) throw new Error('The step list did not arrive.');
       const rows: unknown[] = records;
@@ -1178,11 +1229,10 @@ export class WorkflowFormComponent implements OnInit {
     } catch {
       this.steps.set([]);
       this.stepsState.set({ status: 'error' });
-      this.alertSvc.showError('We couldn’t load the steps of this automation. Saving will leave them unchanged.');
     }
   }
 
-  private async loadEnrollments(): Promise<void> {
+  protected async loadEnrollments(): Promise<void> {
     await this.showEnrollmentPage(this.enrollmentPage());
   }
 
@@ -1192,11 +1242,11 @@ export class WorkflowFormComponent implements OnInit {
     if (!id) return;
     const isCurrent = this.enrollmentsGuard.begin();
     const startRow = page * ENROLLMENTS_PER_PAGE;
-    this.enrollmentsLoading.set(true);
+    using _ = this.enrollmentsGate.begin();
     try {
       const [records, counts] = await Promise.all([
-        this.workflowsSvc.getEnrollments(id, { startRow, endRow: startRow + ENROLLMENTS_PER_PAGE }),
-        this.workflowsSvc.getEnrollmentCounts(id),
+        this.workflowsSvc.getEnrollments(id, { startRow, endRow: startRow + ENROLLMENTS_PER_PAGE }, QUIET),
+        this.workflowsSvc.getEnrollmentCounts(id, QUIET),
       ]);
       if (!isCurrent()) return;
       const lastPage = Math.max(0, Math.ceil(counts.total / ENROLLMENTS_PER_PAGE) - 1);
@@ -1205,22 +1255,24 @@ export class WorkflowFormComponent implements OnInit {
       this.enrollments.set((records ?? []) as unknown as EnrollmentRow[]);
       this.enrollmentCounts.set(counts);
       this.enrollmentPage.set(page);
-    } catch {
-      if (isCurrent())
-        this.alertSvc.showError('We couldn’t load the enrolled contacts. Refresh the page to try again.');
-    } finally {
-      if (isCurrent()) this.enrollmentsLoading.set(false);
+    } catch (err) {
+      if (!isCurrent()) return;
+      this.enrollmentsGate.fail(loadFailureReason(err));
+      // Before the first read the tab itself says it. Later, what was read stays on screen.
+      if (this.enrollmentCounts() !== null) this.alertSvc.showError('We couldn’t load the enrolled contacts.');
     }
   }
 
-  private async loadRuns(): Promise<void> {
+  protected async loadRuns(): Promise<void> {
     const id = this.workflowId();
     if (!id) return;
+    using _ = this.runsGate.begin();
     try {
-      const records = await this.workflowsSvc.getRuns(id, 20);
+      const records = await this.workflowsSvc.getRuns(id, 20, QUIET);
       this.runs.set((records ?? []) as unknown as RunRow[]);
-    } catch {
-      /* non-fatal */
+    } catch (err) {
+      this.runsGate.fail(loadFailureReason(err));
+      if (this.runsGate.loaded()) this.alertSvc.showError('We couldn’t refresh the recent runs.');
     }
   }
 

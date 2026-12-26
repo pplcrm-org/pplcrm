@@ -1,4 +1,14 @@
-import { Component, DestroyRef, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  WritableSignal,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -410,8 +420,30 @@ export class Sidebar {
     return this.visibilitySignals.get(key) ?? signal(!item.hidden && !item.hiddenByFavourite);
   }
 
+  /** The group that contains the current page, with the entry that is highlighted in it. */
+  private readonly currentGroup = computed(
+    () => {
+      for (const group of this.items()) {
+        const child = group.children?.find((item) => this.isShown(item) && this.isNavActive(item));
+        if (child) return { name: group.name, route: child.route };
+      }
+      return null;
+    },
+    { equal: (a, b) => a?.name === b?.name && a?.route === b?.route },
+  );
+
+  /** True when the user closed the group of the current page while on it. Opening another entry of
+   *  the sidebar starts again from open. */
+  private readonly currentGroupClosed = linkedSignal({ source: this.currentGroup, computation: () => false });
+
+  /** The group of the current page is open even when the user keeps it closed for other pages. */
   protected isCollapsed(name: string): boolean {
+    if (this.currentGroup()?.name === name) return this.currentGroupClosed();
     return this.sidebarSvc.isCollapsed(name);
+  }
+
+  private isShown(item: ISidebarItem): boolean {
+    return !item.hidden && !item.hiddenByFavourite;
   }
 
   /** Collapse is a text-density preference that only applies to the expanded desktop sidebar.
@@ -435,11 +467,20 @@ export class Sidebar {
    *  a `[class.x]` binding on the same class fight over ownership, and the binding's stale `false`
    *  wins when navigating deeper (e.g. /people -> /people/:id), un-highlighting the section. */
   protected isNavActive(nav: ISidebarItem): boolean {
-    return isSidebarRouteActive(this.pendingRoute() ?? this.currentUrl(), nav);
+    const url = this.pendingRoute() ?? this.currentUrl();
+    if (!isSidebarRouteActive(url, nav)) return false;
+    if (!nav.alsoActiveFor || isSidebarRouteActive(url, { ...nav, alsoActiveFor: undefined })) return true;
+    // Lit only through a sibling route: that route's own entry goes first when it is on screen (pinned).
+    return !this.flattenItems(this.items()).some(
+      (item) => this.isShown(item) && isSidebarRouteActive(url, { ...item, alsoActiveFor: undefined }),
+    );
   }
 
-  protected toggleCollapse(name: string) {
-    this.sidebarSvc.toggleCollapsed(name);
+  protected toggleCollapse(name: string): void {
+    const collapse = !this.isCollapsed(name);
+    if (this.currentGroup()?.name === name) this.currentGroupClosed.set(collapse);
+    // The current group can be open while its saved choice is closed, so save only a real change.
+    if (this.sidebarSvc.isCollapsed(name) !== collapse) this.sidebarSvc.toggleCollapsed(name);
   }
 
   protected toggleDrawer() {

@@ -30,10 +30,13 @@
   }
 
   <!-- Pledges table. A failed load is not an empty list — say which one this is. -->
-  @if (loadFailed() && pledges().length === 0) {
-  <pc-empty-state icon="exclamation-triangle" title="We couldn’t load monthly pledges.">
-    <button type="button" class="btn btn-sm btn-primary" (click)="retry()">Try again</button>
-  </pc-empty-state>
+  @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load monthly pledges."
+    [reason]="_loading.failedReason()"
+    [busy]="_loading.active()"
+    (retry)="retry()"
+  />
   } @else if (_loading.loaded() && pledges().length === 0) {
   <pc-empty-state
     icon="arrow-path"

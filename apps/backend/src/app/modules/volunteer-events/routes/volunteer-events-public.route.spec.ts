@@ -200,7 +200,7 @@ describe('volunteer events public route (/api/events)', () => {
     it('returns 404 with a fixed message for an unknown slug (no internal detail)', async () => {
       const res = await getEvent('no-such-event', seed.tenantSlug);
       expect(res.statusCode).toBe(404);
-      expect(res.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
+      expect(res.json()).toEqual({ error: 'We couldn’t find that shift. It may have been deleted.' });
     });
 
     it('returns 404 for an unknown tenant and when no tenant is given', async () => {
@@ -208,7 +208,7 @@ describe('volunteer events public route (/api/events)', () => {
       expect((await getEvent('phone-bank', `nope${rand()}`)).statusCode).toBe(404);
       const none = await app.inject({ method: 'GET', url: '/api/events/v/phone-bank', remoteAddress: nextIp() });
       expect(none.statusCode).toBe(404);
-      expect(none.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
+      expect(none.json()).toEqual({ error: 'We couldn’t find that shift. It may have been deleted.' });
     });
 
     // X1:FE-05: the pages show the times on the workspace's clock, like the emails.
@@ -322,7 +322,7 @@ describe('volunteer events public route (/api/events)', () => {
       }
       const refused = await getEvent('phone-bank', seed.tenantSlug, ip);
       expect(refused.statusCode).toBe(429);
-      expect(refused.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
+      expect(refused.json()).toEqual({ error: 'We couldn’t load this shift. Try again in a few minutes.' });
       expect((await getEvent('phone-bank', seed.tenantSlug, nextIp())).statusCode).toBe(200);
     });
   });
@@ -440,7 +440,7 @@ describe('volunteer events public route (/api/events)', () => {
       expect((await signup('phone-bank', seed.tenantSlug, { email: 'two@example.com' })).statusCode).toBe(200);
       const over = await signup('phone-bank', seed.tenantSlug, { email: 'three@example.com' });
       expect(over.statusCode).toBe(400);
-      expect(over.json()).toEqual({ error: 'This event is already at full capacity.' });
+      expect(over.json()).toEqual({ error: 'This shift is full. No spots are left.' });
       expect(await shifts()).toHaveLength(2);
       expect((await persons()).map((p: any) => p.email).sort()).toEqual(['one@example.com', 'two@example.com']);
     });
@@ -474,7 +474,7 @@ describe('volunteer events public route (/api/events)', () => {
       );
       const res = await getEvent('phone-bank', seed.tenantSlug);
       expect(res.statusCode).toBe(500);
-      expect(res.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
+      expect(res.json()).toEqual({ error: 'We couldn’t load this shift. Try again in a few minutes.' });
     });
 
     it('says a refused submission was not submitted, and an unknown result could not be confirmed', async () => {

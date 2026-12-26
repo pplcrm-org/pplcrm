@@ -170,3 +170,15 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/**
+ * Why a page could not be loaded, for `gate.fail(…)` and the "couldn't load" block. Only a reason the
+ * user can act on: the server's refusal, or a lost connection. An unexpected fault has none.
+ */
+export function loadFailureReason(error: unknown): string | undefined {
+  if (!isServerUnreachable(error)) {
+    const code = getServerErrorCode(error);
+    if (code === null || code === UNEXPECTED_SERVER_ERROR_CODE) return undefined;
+  }
+  return getUserErrorMessage(error, '') || undefined;
+}

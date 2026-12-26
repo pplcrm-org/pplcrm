@@ -79,6 +79,7 @@ export interface FieldSummary {
   inFieldCount: number;
   doorsAttempted: number;
   doorsTotal: number;
+  /** Turfs with nobody assigned, see `turfWaitsForCanvasser`. */
   waitingCount: number;
   /** Canvassers with an open shift right now — the Live tab's count pill. */
   outNowCount: number;
@@ -86,8 +87,12 @@ export interface FieldSummary {
 
 // ---- Live tab payloads --------------------------------------------------------------
 
-/** A turf as the live board reads it, distinct from the stored lifecycle. */
-export type LiveTurfStatus = 'finished' | 'walking' | 'paused' | 'waiting';
+/**
+ * A turf as the live board reads it, distinct from the stored lifecycle. `waiting` is the same
+ * "nobody is assigned" that the turf table and the header sentence use (`turfWaitsForCanvasser`).
+ * `not_started` has canvassers, but nobody is out on it and it has no knocks today.
+ */
+export type LiveTurfStatus = 'finished' | 'waiting' | 'walking' | 'paused' | 'not_started';
 
 /** One canvasser with an open shift. Coordinates are omitted under turf precision. */
 export interface LiveCanvasser {

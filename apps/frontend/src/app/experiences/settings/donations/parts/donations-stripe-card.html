@@ -4,7 +4,7 @@
     <div class="flex items-center gap-2">
       @if (stripeStatus()?.isMockMode) {
       <span class="badge badge-sm badge-info font-medium">Mock mode</span>
-      } @else {
+      } @else if (stripeStatus()) {
       <!-- The text below holds a string literal that spans a line break, so its whitespace is part of
            the literal. The formatter is kept away from it so that the literal stays as it was. -->
       <!-- prettier-ignore -->
@@ -40,13 +40,15 @@
   }
 
   <!-- Where donations are processed / where donor payment data is stored -->
+  @if (processingNotice(); as notice) {
   <div class="alert border border-info/30 bg-info/10 text-base-content">
     <pc-icon name="information-circle" [size]="5"></pc-icon>
     <div>
-      <span class="font-bold">{{ processingNotice().heading }}</span>
-      <p class="text-xs mt-0.5">{{ processingNotice().body }}</p>
+      <span class="font-bold">{{ notice.heading }}</span>
+      <p class="text-xs mt-0.5">{{ notice.body }}</p>
     </div>
   </div>
+  }
 
   <p class="text-xs text-base-content/65 max-w-2xl">
     Donations are charged directly to your campaign's own Stripe account, so your campaign stays the merchant of record.
@@ -54,7 +56,19 @@
     to paste: connecting sends you to Stripe to verify your campaign, then brings you back here.
   </p>
 
-  @if (stripeStatus()?.isMockMode) {
+  @if (!stripeStatus()) {
+  <!-- Not known, which is not "not connected": the button to connect would start a second onboarding. -->
+  @if (state.stripeLoad.failed()) {
+  <pc-load-failed
+    message="We couldn’t check your Stripe connection."
+    [compact]="true"
+    [reason]="state.stripeLoad.failedReason()"
+    [busy]="state.stripeLoad.active()"
+    (retry)="state.loadStripeStatus()"
+  />
+  } @else {
+  <pc-loading-block label="Checking your Stripe connection" [count]="2" />
+  } } @else if (stripeStatus()?.isMockMode) {
   <div class="alert border border-info/30 bg-info/10 text-base-content text-xs">
     <pc-icon name="information-circle" [size]="5"></pc-icon>
     <span>

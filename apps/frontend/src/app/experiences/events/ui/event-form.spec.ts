@@ -46,6 +46,7 @@ describe('EventFormComponent', () => {
 
     mockEventsSvc = {
       getTicketTypes: vi.fn().mockResolvedValue([]),
+      getRegistrations: vi.fn().mockResolvedValue([]),
       addTicketType: vi.fn(),
       updateTicketType: vi.fn().mockResolvedValue({}),
       deleteTicketType: vi.fn(),
@@ -465,9 +466,10 @@ describe('EventFormComponent', () => {
       await createComponent('e-1');
       await fixture.whenStable();
 
+      component['ticketTypes'].set([{ id: 't1', name: 'VIP' }]);
       await component['deleteTicketType']('t1');
 
-      expect(mockConfirmDialogSvc.confirm).toHaveBeenCalled();
+      expect(mockConfirmDialogSvc.confirm.mock.calls[0]?.[0].title).toBe('Delete “VIP”?');
       expect(mockEventsSvc.deleteTicketType).toHaveBeenCalledWith('t1');
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Ticket type deleted');
     });
@@ -561,7 +563,42 @@ describe('EventFormComponent', () => {
     });
   });
 
+  it('says that the ticket types could not be loaded, not that there are none, and tries again', async () => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+    mockEventsSvc.getTicketTypes.mockRejectedValueOnce(new TypeError('offline'));
+    await createComponent('e-1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('We couldn’t load the ticket types.');
+    });
+    expect(page.textContent).not.toContain('No ticket types defined');
+
+    page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('No ticket types defined');
+    });
+  });
+
   describe('deleteEvent', () => {
+    it.each([
+      [[{ id: 'r1' }], 'Its 1 registration is deleted too.'],
+      [[{ id: 'r1' }, { id: 'r2' }], 'Its 2 registrations are deleted too.'],
+      [null, 'Its registrations are deleted too.'],
+    ])('says how many registrations are deleted with it', async (rows, text) => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+      if (rows) mockEventsSvc.getRegistrations.mockResolvedValue(rows);
+      else mockEventsSvc.getRegistrations.mockRejectedValue(new TypeError('offline'));
+      mockConfirmDialogSvc.confirm.mockResolvedValue(false);
+      await createComponent('e-1');
+      await fixture.whenStable();
+      await component['deleteEvent']();
+      expect(mockConfirmDialogSvc.confirm.mock.calls[0]?.[0].message).toContain(text);
+    });
+
     it('should delete the event and navigate back to the list on confirm', async () => {
       mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
       mockEventsFrontendSvc.delete.mockResolvedValue(true);
@@ -571,6 +608,9 @@ describe('EventFormComponent', () => {
 
       await component['deleteEvent']();
 
+      const question = mockConfirmDialogSvc.confirm.mock.calls[0]?.[0];
+      expect(question.title).toBe('Delete “Town Hall”?');
+      expect(question.message).toBe('Nobody has registered for it. You can’t undo this.');
       expect(mockEventsFrontendSvc.delete).toHaveBeenCalledWith('e-1');
       expect(mockEventsFrontendSvc.triggerRefresh).toHaveBeenCalled();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event deleted');

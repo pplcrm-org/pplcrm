@@ -3,7 +3,7 @@ import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
-import { getServerErrorCode } from '../../../services/api/user-message';
+import { getServerErrorCode, loadFailureReason } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
@@ -25,7 +25,6 @@ import { PersonsService } from '../../persons/services/persons-service';
 import { NewPersonInline, type AddedPerson } from '../../persons/ui/new-person-inline';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
-import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
@@ -35,12 +34,15 @@ import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
+import { deleteEventQuestion } from './delete-event-question';
+
 type EventDetail = NonNullable<RouterOutputs['events']['getById']>;
 type TicketType = RouterOutputs['events']['getTicketTypesForEvent'][number];
 type Registration = RouterOutputs['events']['getRegistrationsForEvent'][number];
 type RegistrationStatus = Registration['status'];
 /** What changing a guest's status needs. Somebody added at the door is not in the guest list yet. */
-type Guest = Pick<Registration, 'id' | 'status'> & Partial<Pick<Registration, 'first_name' | 'last_name'>>;
+type Guest = Pick<Registration, 'id' | 'status'> &
+  Partial<Pick<Registration, 'first_name' | 'last_name' | 'checked_in_at'>>;
 
 const REGISTRATION_STATUSES: readonly string[] = [
   'registered',
@@ -74,6 +76,14 @@ function toFoundPerson(row: Record<string, unknown>): FoundPerson {
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
+const LOAD_FAILED_TEXT = 'We couldn’t load this event.';
+
+const STATUS_LABELS: Readonly<Record<string, string>> = {
+  registered: 'Registered',
+  attended: 'Attended',
+  no_show: 'No show',
+  cancelled: 'Cancelled',
+};
 
 /** From this long before the start, adding somebody usually means that they stand at the door. */
 const DOORS_OPEN_MS = 3 * 60 * 60 * 1000;
@@ -142,6 +152,10 @@ export class EventViewComponent {
 
   protected readonly ticketTypes = signal<TicketType[]>([]);
   protected readonly registrations = signal<Registration[]>([]);
+  protected readonly loadFailedText = signal(LOAD_FAILED_TEXT);
+  protected readonly statuses = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
+  /** Registrations with a request on its way. Their row takes no other change until it is answered. */
+  protected readonly busyIds = signal<ReadonlySet<string>>(new Set());
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Events', route: '/events' },
@@ -225,15 +239,15 @@ export class EventViewComponent {
     });
   }
 
-  protected async loadAllData(id: string) {
+  protected async loadAllData(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     const isNewestList = this.registrationsGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [eventData, ticketData, regData] = await Promise.all([
         this.eventsFrontendSvc.getById(id, QUIET),
-        this.eventsSvc.getTicketTypes(id),
-        this.eventsSvc.getRegistrations(id),
+        this.eventsSvc.getTicketTypes(id, QUIET),
+        this.eventsSvc.getRegistrations(id, QUIET),
       ]);
       if (!isCurrent()) return;
       const isOtherEvent = this.recordId() !== id;
@@ -250,9 +264,11 @@ export class EventViewComponent {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.event.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
-    } finally {
-      end();
+      if (getServerErrorCode(err) !== 'NOT_FOUND') this._loading.fail(loadFailureReason(err));
+      this.loadFailedText.set(getUserErrorMessage(err, LOAD_FAILED_TEXT));
+      if (this.event()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
+      }
     }
   }
 
@@ -281,15 +297,10 @@ export class EventViewComponent {
     // Read before the question: the page can move to another event while it is open.
     const id = this.recordId();
     if (!id) return;
-    const confirmed = await this.dialogs.confirm({
-      title: deleteTitle('event', this.event()?.name),
-      message: 'Are you sure you want to delete this event? All registrations will also be deleted.',
-      variant: 'danger',
-      confirmText: 'Delete',
-    });
+    const confirmed = await this.dialogs.confirm(deleteEventQuestion(this.event()?.name, this.registrations().length));
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.eventsFrontendSvc.delete(id);
       this.eventsFrontendSvc.triggerRefresh();
@@ -297,8 +308,6 @@ export class EventViewComponent {
       await this.router.navigate(['/events']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the event. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -371,7 +380,7 @@ export class EventViewComponent {
     await this.addRegistration({ checkIn: this.doorsOpen() });
   }
 
-  protected async addRegistration(options: { checkIn?: boolean } = {}) {
+  protected async addRegistration(options: { checkIn?: boolean } = {}): Promise<void> {
     const eventId = this.recordId();
     if (!eventId) return;
     const personId = this.selectedPersonId();
@@ -388,19 +397,20 @@ export class EventViewComponent {
       });
       if (options.checkIn) {
         // Registered already, whatever happens next, so a failure here is about the check-in only.
-        await this.checkIn({ id: added.id, first_name: this.personSearch(), status: 'registered' });
+        await this.saveCheckIn({ id: added.id, first_name: this.personSearch(), status: 'registered' });
       } else {
         this.alertSvc.showSuccess('Registration added');
       }
       // Another event may be on screen by now; leave its form and its list alone.
       if (this.recordId() !== eventId) return;
       this.clearRegistrationForm();
-      await this.reloadRegistrations();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the registration. Try again.'));
+      return;
     } finally {
       this.addingRegistration.set(false);
     }
+    await this.refreshRegistrations();
   }
 
   private clearRegistrationForm(): void {
@@ -413,17 +423,59 @@ export class EventViewComponent {
     this.personSearchResults.set([]);
   }
 
-  private async reloadRegistrations(): Promise<void> {
+  /**
+   * Reads the list again after a change that was saved. Never rejects: when the list cannot be read, the
+   * message is about the list, and never says or suggests that the change was not saved.
+   */
+  private async refreshRegistrations(): Promise<void> {
     const id = this.recordId();
     if (!id) return;
     const isNewestList = this.registrationsGuard.begin();
-    const regs = await this.eventsSvc.getRegistrations(id);
-    // Another event may be on screen by now; it keeps its own list.
-    if (isNewestList() && this.recordId() === id) this.registrations.set(regs || []);
+    // Another event may be on screen by the time of the answer; it keeps its own list.
+    const isWanted = (): boolean => isNewestList() && this.recordId() === id;
+    try {
+      const regs = await this.eventsSvc.getRegistrations(id, QUIET);
+      if (isWanted()) this.registrations.set(regs || []);
+    } catch {
+      if (isWanted()) {
+        this.alertSvc.showError(
+          'Saved, but we couldn’t refresh the attendee list. Refresh the page to see the latest.',
+        );
+      }
+    }
+  }
+
+  protected isBusy(reg: { id: unknown }): boolean {
+    return this.busyIds().has(String(reg.id));
+  }
+
+  /** Runs one request for a registration, with its row disabled. False when another one is still running. */
+  private async whileBusy(reg: { id: unknown }, save: () => Promise<boolean>): Promise<boolean> {
+    const id = String(reg.id);
+    if (this.busyIds().has(id)) return false;
+    this.busyIds.update((ids) => new Set([...ids, id]));
+    try {
+      return await save();
+    } finally {
+      this.busyIds.update((ids) => new Set([...ids].filter((busy) => busy !== id)));
+    }
+  }
+
+  /** Shows a saved change at once, so that it stays on screen also when the list cannot be read again. */
+  private showSaved(reg: { id: unknown }, change: { status: RegistrationStatus; checked_in_at: Date | null }): void {
+    this.registrations.update((list) =>
+      list.map((row) => (String(row.id) === String(reg.id) ? { ...row, ...change } : row)),
+    );
   }
 
   /** True when the person was checked in. */
   protected async checkIn(reg: Guest): Promise<boolean> {
+    const saved = await this.whileBusy(reg, () => this.saveCheckIn(reg));
+    if (saved) await this.refreshRegistrations();
+    return saved;
+  }
+
+  private async saveCheckIn(reg: Guest): Promise<boolean> {
     try {
       try {
         await this.eventsSvc.checkIn(String(reg.id));
@@ -433,11 +485,11 @@ export class EventViewComponent {
         if (!(await this.confirmOverCapacity(reg, err))) return false;
         await this.eventsSvc.checkInOverCapacity(String(reg.id));
       }
+      this.showSaved(reg, { status: 'attended', checked_in_at: new Date() });
       this.alertSvc.showSuccess(`${reg.first_name || personName(reg) || 'Guest'} checked in`, {
         label: 'Undo',
         run: () => void this.updateStatus({ ...reg, status: 'attended' }, reg.status),
       });
-      await this.reloadRegistrations();
       return true;
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t check this person in. Try again.'));
@@ -459,17 +511,21 @@ export class EventViewComponent {
   /** True when the change was saved. */
   protected async updateStatus(reg: Guest, status: RegistrationStatus): Promise<boolean> {
     if (reg.status === 'cancelled' && status === 'attended') return this.checkIn(reg);
-    try {
-      await this.eventsSvc.updateRegistration(String(reg.id), { status });
-      await this.reloadRegistrations();
-      return true;
-    } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the status. Try again.'));
-      return false;
-    }
+    const saved = await this.whileBusy(reg, async () => {
+      try {
+        await this.eventsSvc.updateRegistration(String(reg.id), { status });
+        this.showSaved(reg, { status, checked_in_at: status === 'attended' ? (reg.checked_in_at ?? null) : null });
+        return true;
+      } catch (err) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the status. Try again.'));
+        return false;
+      }
+    });
+    if (saved) await this.refreshRegistrations();
+    return saved;
   }
 
-  protected async deleteRegistration(reg: Guest) {
+  protected async deleteRegistration(reg: Guest): Promise<void> {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove registration',
       message: `Remove ${personName(reg) || 'this person'} from this event?`,
@@ -477,13 +533,18 @@ export class EventViewComponent {
       confirmText: 'Remove',
     });
     if (!confirmed) return;
-    try {
-      await this.eventsSvc.deleteRegistration(String(reg.id));
-      this.alertSvc.showSuccess('Registration removed');
-      await this.reloadRegistrations();
-    } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the registration. Try again.'));
-    }
+    const removed = await this.whileBusy(reg, async () => {
+      try {
+        await this.eventsSvc.deleteRegistration(String(reg.id));
+        this.registrations.update((list) => list.filter((row) => String(row.id) !== String(reg.id)));
+        this.alertSvc.showSuccess('Registration removed');
+        return true;
+      } catch (err) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the registration. Try again.'));
+        return false;
+      }
+    });
+    if (removed) await this.refreshRegistrations();
   }
 
   protected formatPrice(cents: number | null | undefined): string {
@@ -500,7 +561,7 @@ export class EventViewComponent {
       r.mobile ?? '',
       r.ticket_type_name ?? '',
       this.formatPrice(r.ticket_price_cents),
-      r.status ?? '',
+      STATUS_LABELS[r.status] ?? r.status ?? '',
       this.dates.formatDateTime(r.checked_in_at),
     ]);
 

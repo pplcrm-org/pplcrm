@@ -97,7 +97,7 @@ export class PersonConnections {
 
   protected async load() {
     const personId = this.personId();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const result = await this.connectionsSvc.getForPerson(personId, { skipErrorHandler: true });
       // A slow answer for a person who is no longer the one shown.
@@ -110,8 +110,6 @@ export class PersonConnections {
       if (this.personId() !== personId) return;
       this.loadFailed.set(true);
       this.countChange.emit(null);
-    } finally {
-      end();
     }
   }
 

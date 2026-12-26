@@ -538,8 +538,9 @@ export class AuthService extends TRPCService<'authusers'> {
     };
   }
 
-  public listPasskeys() {
-    return this.api.auth.listPasskeys.query();
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public listPasskeys(context?: { skipErrorHandler: boolean }) {
+    return this.api.auth.listPasskeys.query(undefined, context ? { context } : {});
   }
 
   public deletePasskey(id: string) {

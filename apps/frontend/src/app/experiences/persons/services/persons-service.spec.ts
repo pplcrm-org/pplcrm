@@ -225,10 +225,10 @@ describe('PersonsService', () => {
 
       const result = await service.mergePersons('target-1', 'source-1');
 
-      expect(mockApi.persons.mergePersons.mutate).toHaveBeenCalledWith({
-        target_id: 'target-1',
-        source_id: 'source-1',
-      });
+      expect(mockApi.persons.mergePersons.mutate).toHaveBeenCalledWith(
+        { target_id: 'target-1', source_id: 'source-1' },
+        { context: { skipErrorHandler: false } },
+      );
       expect(result).toEqual(response);
     });
   });

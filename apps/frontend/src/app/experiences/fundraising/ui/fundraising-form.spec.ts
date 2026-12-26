@@ -31,6 +31,8 @@ describe('FundraisingFormComponent', () => {
       // The page deletes through the draft-only guarded verb, which refuses a published or
       // already-answered page, not the generic CRUD delete.
       deleteDraft: vi.fn(),
+      archive: vi.fn(),
+      getSubmissionsCount: vi.fn().mockResolvedValue(0),
       triggerRefresh: vi.fn(),
     };
 
@@ -142,7 +144,7 @@ describe('FundraisingFormComponent', () => {
     await flush();
 
     expect(component['isNew']()).toBe(false);
-    expect(mockFormsSvc.getById).toHaveBeenCalledWith('page-123');
+    expect(mockFormsSvc.getById).toHaveBeenCalledWith('page-123', { skipErrorHandler: true });
     expect(component['payload']()).toEqual({
       name: 'Annual Gala',
       description: 'Yearly fundraiser',
@@ -538,6 +540,45 @@ describe('FundraisingFormComponent', () => {
       expect(await component['save']()).toBe(true);
       expect(mockFormsSvc.update).toHaveBeenCalledOnce();
       expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+    });
+  });
+
+  describe('taking a page away', () => {
+    const items = (): string[] =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-row-actions li button')).map(
+        (b) => b.textContent?.trim() ?? '',
+      );
+
+    async function open(status: string, responses: number | Error): Promise<void> {
+      mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+      mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Annual Gala', form_type: 'donation', status });
+      if (responses instanceof Error) mockFormsSvc.getSubmissionsCount.mockRejectedValue(responses);
+      else mockFormsSvc.getSubmissionsCount.mockResolvedValue(responses);
+      await createComponent();
+      fixture.detectChanges();
+      await flush();
+      await vi.waitFor(() => expect(component['pageState']()).toBe('loaded'));
+      fixture.detectChanges();
+    }
+
+    it.each([
+      ['draft', 0, ['Delete donation page']],
+      ['draft', 2, ['Archive donation page']],
+      ['draft', new Error('not read'), ['Archive donation page']],
+      ['published', 0, ['Archive donation page']],
+      ['archived', 3, []],
+    ])('offers for a %s page with %s gifts: %j', async (status, responses, expected) => {
+      await open(status, responses);
+      expect(items()).toEqual(expected);
+    });
+
+    it('archives the page and goes to it', async () => {
+      await open('published', 4);
+      mockFormsSvc.archive.mockResolvedValue({ id: 'page-123', name: 'Annual Gala' });
+      await component['archivePage']();
+      expect(mockFormsSvc.archive).toHaveBeenCalledWith('page-123');
+      expect(mockFormsSvc.deleteDraft).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'page-123']);
     });
   });
 });

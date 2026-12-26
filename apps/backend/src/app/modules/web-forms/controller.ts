@@ -66,7 +66,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return this.publicSubmission.submitFormPublic(tenant, slug, rawBody, clientIp, opts);
   }
 
-  public async confirmSubscription(token: string): Promise<{ success: boolean }> {
+  public async confirmSubscription(token: string): Promise<{ success: boolean; orgName: string | null }> {
     return this.publicSubmission.confirmSubscription(token);
   }
 

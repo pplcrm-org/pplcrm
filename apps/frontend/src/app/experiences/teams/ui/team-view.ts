@@ -12,11 +12,13 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import type { IAuthUser } from '../../../../../../../libs/common/src';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
+import { isTaskClosed, isTaskOverdue } from '../../tasks/services/task-due-date';
 import { TasksService } from '../../tasks/services/tasks-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import { TeamsService } from '../services/teams-service';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
@@ -29,6 +31,8 @@ import { SystemMetadata } from '@uxcommon/components/system-metadata/system-meta
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
+const LOAD_FAILED_TEXT = 'We couldn’t load this team.';
+const TASKS_FAILED_TEXT = 'We couldn’t load the tasks of this team.';
 
 @Component({
   selector: 'pc-team-view',
@@ -39,6 +43,7 @@ const QUIET = { skipErrorHandler: true };
     RecordColumns,
     SentenceLabelPipe,
     EmptyState,
+    LoadFailed,
     RouterModule,
     RecordActivities,
     DetailLayout,
@@ -73,7 +78,12 @@ export class TeamViewComponent {
     return record?.id == null ? null : String(record.id);
   });
 
-  protected readonly teamTasks = signal<any[]>([]);
+  protected readonly loadFailedText = signal(LOAD_FAILED_TEXT);
+  /** Null until the tasks of this team have been read. They are read apart from the team. */
+  protected readonly teamTasks = signal<any[] | null>(null);
+  protected readonly tasksGate = createLoadingGate();
+  protected readonly tasksFailedText = signal(TASKS_FAILED_TEXT);
+  protected readonly isOverdue = isTaskOverdue;
   protected readonly volunteers = computed(() => this.team()?.volunteers ?? []);
   protected readonly users = signal<IAuthUser[]>([]);
   private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
@@ -96,7 +106,7 @@ export class TeamViewComponent {
   protected readonly teamTabs = computed<PcTabOption[]>(() => [
     { id: 'volunteers', label: 'Volunteers', badge: this.volunteers().length },
     { id: 'lists', label: 'Target lists', badge: this.listCount() },
-    { id: 'tasks', label: 'Team tasks', badge: this.teamTasks().length },
+    { id: 'tasks', label: 'Team tasks', badge: this.teamTasks()?.length },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },
   ]);
@@ -111,12 +121,14 @@ export class TeamViewComponent {
   protected readonly leadName = computed(() => {
     const leadId = this.team()?.team_lead_user_id;
     if (!leadId) return '—';
+    const name: unknown = this.team()?.team_lead_user_name;
+    if (typeof name === 'string' && name) return name;
     const match = this.users().find((u) => String(u.id) === String(leadId));
     return match ? `${match.first_name} ${match.last_name || ''}`.trim() : '—';
   });
 
   protected readonly activeTasksCount = computed(() => {
-    return this.teamTasks().filter((t) => t.status !== 'done' && t.status !== 'archived').length;
+    return this.teamTasks()?.filter((t) => !isTaskClosed(t.status)).length;
   });
 
   constructor() {
@@ -132,29 +144,46 @@ export class TeamViewComponent {
       .catch(() => void 0);
   }
 
-  protected async loadAllData(id: string) {
+  protected async loadAllData(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     try {
-      // 1. Load team detail
       const data = await this.teamsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
-      if (this.recordId() !== id) this.teamTasks.set([]); // never the previous team's tasks
+      if (this.recordId() !== id) this.teamTasks.set(null); // never the previous team's tasks
       this.team.set(data);
-
-      // 2. Load associated tasks
-      const res = await this.tasksSvc.getAll({
-        filterModel: { team_id: { value: id } },
-      } as any);
-      if (!isCurrent()) return;
-      this.teamTasks.set(res?.rows ?? []);
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.team.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.'));
+      if (getServerErrorCode(err) !== 'NOT_FOUND') this._loading.fail(loadFailureReason(err));
+      this.loadFailedText.set(getUserErrorMessage(err, LOAD_FAILED_TEXT));
+      if (this.team()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.'));
+      }
+      return;
     } finally {
       end();
+    }
+    await this.loadTasks();
+  }
+
+  protected async loadTasks(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    using _ = this.tasksGate.begin();
+    try {
+      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: id } } } as any, QUIET);
+      if (this.recordId() === id) this.teamTasks.set(res?.rows ?? []);
+    } catch (err) {
+      if (this.recordId() !== id) return;
+      this.tasksGate.fail(loadFailureReason(err));
+      this.tasksFailedText.set(getUserErrorMessage(err, TASKS_FAILED_TEXT));
+      if (this.teamTasks()) {
+        this.alertSvc.showError(
+          getUserErrorMessage(err, 'We couldn’t refresh the tasks of this team. Refresh the page to see the latest.'),
+        );
+      }
     }
   }
 
@@ -168,12 +197,12 @@ export class TeamViewComponent {
     if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('team', this.team()?.name),
-      message: 'Are you sure you want to delete this team? This action cannot be undone.',
+      message: 'Its volunteers, lists and tasks are kept. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.teamsSvc.delete(id);
       this.teamsSvc.triggerRefresh();
@@ -182,8 +211,6 @@ export class TeamViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the team. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

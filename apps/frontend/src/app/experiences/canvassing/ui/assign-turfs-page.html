@@ -1,8 +1,11 @@
 <div class="pc-page flex flex-col gap-4">
-  @if (loadFailed() && !loaded()) {
-  <pc-empty-state icon="exclamation-triangle" title="The turfs could not be loaded" hint="Nothing was changed.">
-    <button type="button" class="btn btn-primary btn-sm" (click)="load()">Try again</button>
-  </pc-empty-state>
+  @if (gate.failed() && !loaded()) {
+  <pc-load-failed
+    message="We couldn’t load the turfs."
+    [reason]="gate.failedReason()"
+    [busy]="gate.active()"
+    (retry)="load()"
+  />
   } @else if (!loaded()) { @if (loading()) {
   <div class="flex flex-col gap-3" aria-hidden="true">
     <div class="skeleton h-8 w-56"></div>

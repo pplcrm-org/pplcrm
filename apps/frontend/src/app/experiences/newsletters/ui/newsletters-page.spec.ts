@@ -33,6 +33,7 @@ const sentRow = (overrides: Record<string, unknown> = {}) => ({
 class MockNewslettersService {
   getAll = vi.fn().mockResolvedValue({ rows: [], count: 0 });
   send = vi.fn().mockResolvedValue({});
+  deleteDraft = vi.fn().mockResolvedValue(undefined);
   refreshCount = signal(0);
 }
 
@@ -268,7 +269,7 @@ describe('NewslettersPage', () => {
     await create();
 
     expect(resumeButton()?.disabled).toBe(true);
-    expect(resumeButton()?.parentElement?.getAttribute('data-tip')).toContain('mailing address');
+    expect(resumeButton()?.closest('td')?.textContent).toContain('mailing address');
   });
 
   it('surfaces a send failure as an error toast', async () => {
@@ -277,6 +278,106 @@ describe('NewslettersPage', () => {
     svc.send.mockRejectedValue(new Error('boom'));
     await component['sendDraft'](draftRow());
     expect(alerts.showError).toHaveBeenCalled();
+  });
+
+  const pageText = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+  const buttonNamed = (name: string): HTMLButtonElement | undefined =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === name,
+    );
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+
+  it('offers Try again in place of the numbers and the table when the newsletters could not be loaded', async () => {
+    svc.getAll.mockRejectedValueOnce(new Error('offline'));
+    fixture = TestBed.createComponent(NewslettersPage);
+    component = fixture.componentInstance;
+    await settle();
+
+    expect(pageText()).toContain('We couldn’t load your newsletters.');
+    expect(pageText()).not.toContain('Sent newsletters');
+    expect(pageText()).not.toContain('No newsletters');
+    expect(alerts.showError).not.toHaveBeenCalled();
+
+    svc.getAll.mockResolvedValue({ rows: [sentRow()], count: 1 });
+    buttonNamed('Try again')?.click();
+    await settle();
+    expect(pageText()).toContain('Spring gala follow-up');
+    expect(pageText()).toContain('Sent newsletters');
+  });
+
+  it('keeps the newsletters on screen when a later load fails', async () => {
+    svc.getAll.mockResolvedValue({ rows: [sentRow()], count: 1 });
+    await create();
+    svc.getAll.mockRejectedValue(new Error('offline'));
+    await component['reload']();
+    fixture.detectChanges();
+    expect(pageText()).toContain('Spring gala follow-up');
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no open or click rate while nothing was delivered', async () => {
+    const nothing = { delivered_count: 0, open_rate: 0, click_rate: 0, unique_opens: 0, unique_clicks: 0 };
+    svc.getAll.mockResolvedValue({ rows: [sentRow(nothing)], count: 1 });
+    await create();
+    expect(component['stats']()).toMatchObject({ avgOpenRate: null, avgClickRate: null });
+    expect(pageText()).not.toContain('0.0%');
+  });
+
+  describe('Delete draft', () => {
+    beforeEach(async () => {
+      svc.getAll.mockResolvedValue({ rows: [draftRow()], count: 1 });
+      await create();
+    });
+
+    it('deletes only after a question that names the draft, then reads the list again', async () => {
+      dialogs.confirm.mockResolvedValue(false);
+      buttonNamed('Delete draft')?.click();
+      await settle();
+      expect(dialogs.confirm.mock.calls[0]?.[0]).toMatchObject({
+        title: expect.stringContaining('May canvass kickoff'),
+        variant: 'danger',
+      });
+      expect(svc.deleteDraft).not.toHaveBeenCalled();
+
+      dialogs.confirm.mockResolvedValue(true);
+      svc.getAll.mockResolvedValue({ rows: [], count: 0 });
+      buttonNamed('Delete draft')?.click();
+      await settle();
+      expect(svc.deleteDraft).toHaveBeenCalledWith('9');
+      expect(component['rows']()).toEqual([]);
+    });
+
+    it('shows the reason when the server refuses it', async () => {
+      svc.deleteDraft.mockRejectedValue(new Error('“May canvass kickoff” is scheduled.'));
+      await component['deleteDraft'](component['rows']()[0]!);
+      expect(alerts.showError).toHaveBeenCalledWith('“May canvass kickoff” is scheduled.');
+      expect(component['rows']()).toHaveLength(1);
+    });
+  });
+
+  it('offers no Delete draft for a newsletter that is not a draft', async () => {
+    const rows = ['scheduled', 'paused', 'sending', 'sent'].map((status, i) => sentRow({ id: String(i), status }));
+    svc.getAll.mockResolvedValue({ rows, count: rows.length });
+    await create();
+    expect(buttonNamed('Delete draft')).toBeUndefined();
+  });
+
+  it('does not call the mailing address missing while the settings are being read, or could not be read', async () => {
+    settings.snapshotSignal.set({});
+    let answer: () => void = () => undefined;
+    settings.load.mockReturnValue(new Promise<void>((_, reject) => (answer = () => reject(new Error('offline')))));
+    svc.getAll.mockResolvedValue({ rows: [draftRow({ has_audience: undefined })], count: 1 });
+    await create();
+    expect(component['sendBlocker'](draftRow())).toContain('Checking');
+
+    answer();
+    await settle();
+    // The server checks the address too, and says so if it is missing.
+    expect(component['sendBlocker'](draftRow())).toBeNull();
   });
 
   it('names the unmet send condition, in priority order', async () => {

@@ -1,3 +1,5 @@
+import { isPublicDomain } from '../shared/public-pages';
+
 /**
  * Routes reachable without an authenticated session. A stray UNAUTHORIZED/401 from a background
  * query on one of these pages must NOT evict the visitor to /signin — the whole point of a reset
@@ -5,7 +7,7 @@
  * with the public (unguarded) entries in app.routes.ts.
  *
  * Prefixes ending in '/' match a path segment family (e.g. '/f/' → '/f/:slug'); the rest match the
- * exact path or a deeper child of it.
+ * exact path or a deeper child of it. index.html has the same list: it runs before this code is loaded.
  */
 export const PUBLIC_ROUTE_PREFIXES = [
   '/signin',
@@ -42,5 +44,5 @@ export function isPublicRoute(url: string): boolean {
 export function isCurrentRoutePublic(routerUrl: string): boolean {
   if (isPublicRoute(routerUrl)) return true;
   if (typeof window === 'undefined') return false;
-  return isPublicRoute(window.location.pathname);
+  return isPublicDomain() || isPublicRoute(window.location.pathname);
 }

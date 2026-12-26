@@ -206,7 +206,7 @@ export class SignInPage implements OnInit, OnDestroy {
   }
 
   public async signInWithPasskey() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const result = await this.authService.signInWithPasskey(this.persistence());
       if (result.cancelled) {
@@ -221,8 +221,6 @@ export class SignInPage implements OnInit, OnDestroy {
         return;
       }
       this.handleError(err);
-    } finally {
-      end();
     }
   }
 

@@ -174,6 +174,17 @@ describe('ListsGridComponent', () => {
       await settle();
     });
 
+    it('says nothing until the lists are read, and nothing when they could not be read', async () => {
+      fixture.destroy();
+      lists.getAll.mockRejectedValue(new Error('offline'));
+      fixture = TestBed.createComponent(ListsGridComponent);
+      component = fixture.componentInstance;
+      expect(component['summarySentence']()).toBeNull();
+      await settle();
+      expect(component['summarySentence']()).toBeNull();
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('No lists yet');
+    });
+
     it('is counted once when the page opens', () => {
       expect(requests()).toEqual({ counts: 1, rows: 1 });
       expect(component['summarySentence']()).toMatch(/^3 lists/);

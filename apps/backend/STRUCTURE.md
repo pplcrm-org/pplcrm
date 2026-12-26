@@ -211,6 +211,7 @@ apps/
           domain-events.ts
           door-survey.ts
           download-headers.ts
+          duplicate-queue.ts
           durable-rate-limiter.ts
           edge-visitor.ts
           email-opt-outs.repo.ts
@@ -240,6 +241,7 @@ apps/
           plan-gate.ts
           profile-preferences.ts
           public-event-answers.ts
+          public-page-shell.ts
           public-route-errors.ts
           public-submission.ts
           public-tenant.ts
@@ -615,6 +617,7 @@ apps/
               newsletter-send.service.ts
               newsletter-service.base.ts
               newsletter-statistics.ts
+              subscribe-again.ts
             controller.ts
             newsletter-files.ts
             pause-notifications.ts
@@ -717,6 +720,7 @@ apps/
               web-forms.repo.ts
             routes/
               donation-page-script.ts
+              donation-page.ts
               web-forms-public.route.ts
             services/
               public-submission.service.ts
@@ -727,6 +731,7 @@ apps/
             test-utils/
               public-form-workspace.ts
             controller.ts
+            paid-amount-link.ts
             trpc.router.ts
             turnstile.ts
           workflows/

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { AuthService } from '../../auth/auth-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
@@ -101,7 +102,7 @@ describe('ProfilePage', () => {
     await flush();
 
     expect(mockAuthSvc.getCurrentUser).toHaveBeenCalled();
-    expect(mockUserSvc.getProfileById).toHaveBeenCalledWith('u1');
+    expect(mockUserSvc.getProfileById.mock.calls[0]?.[0]).toBe('u1');
     expect(component['detail']()).toEqual(baseUser);
     expect(component['payload']().email).toBe('jane@example.com');
     expect(component['payload']().first_name).toBe('Jane');
@@ -324,13 +325,103 @@ describe('ProfilePage', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile picture removed');
   });
 
-  it('should show an error alert when the initial load fails', async () => {
-    mockAuthSvc.getCurrentUser.mockRejectedValue(new Error('Session expired'));
+  it('says when the profile could not be loaded, and loads it on Try again', async () => {
+    mockAuthSvc.getCurrentUser.mockRejectedValueOnce(new Error('offline'));
 
     fixture.detectChanges();
     await flush();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.textContent).toContain('We couldn’t load your profile.');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
 
-    expect(component['error']()).toBe('Session expired');
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Session expired');
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Try again')?.click();
+    await flush();
+    expect(page.textContent).not.toContain('We couldn’t load your profile.');
+    expect(component['payload']().first_name).toBe('Jane');
+  });
+
+  describe('positioning a new photo', () => {
+    /** An image of 200 by 200 pixels, or one the browser cannot read. */
+    function stubImage(readable: boolean): void {
+      class FakeImage {
+        width = 200;
+        height = 200;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) {
+          setTimeout(() => (readable ? this.onload?.() : this.onerror?.()), 0);
+        }
+      }
+      vi.stubGlobal('Image', FakeImage as unknown as typeof Image);
+    }
+
+    function choose(name: string): void {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#avatar-file-input');
+      Object.defineProperty(input, 'files', { value: [new File(['x'], name)] });
+      input.dispatchEvent(new Event('change'));
+    }
+
+    const frame = (): HTMLElement => fixture.nativeElement.querySelector('[aria-label="Position of the photo"]');
+    const position = (): [number, number] => [component['cropX'](), component['cropY']()];
+
+    async function openPhoto(): Promise<void> {
+      stubDialogMethods();
+      stubImage(true);
+      fixture.detectChanges();
+      await flush();
+      choose('me.png');
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(frame()).not.toBeNull();
+      });
+      frame().setPointerCapture = vi.fn();
+    }
+
+    function pointer(type: string, pointerType: string, at: { x: number; y: number }, isPrimary = true): void {
+      const event = new MouseEvent(type, { bubbles: true, clientX: at.x, clientY: at.y });
+      Object.defineProperties(event, {
+        isPrimary: { value: isPrimary },
+        pointerId: { value: 1 },
+        pointerType: { value: pointerType },
+      });
+      frame().dispatchEvent(event);
+    }
+
+    it('follows a finger, and stops when it is lifted', async () => {
+      await openPhoto();
+      pointer('pointerdown', 'touch', { x: 100, y: 100 });
+      pointer('pointermove', 'touch', { x: 130, y: 90 });
+      pointer('pointermove', 'touch', { x: 500, y: 500 }, false); // a second finger
+      expect(position()).toEqual([30, -10]);
+
+      pointer('pointerup', 'touch', { x: 130, y: 90 });
+      pointer('pointermove', 'touch', { x: 10, y: 10 });
+      expect(position()).toEqual([30, -10]);
+    });
+
+    it('moves with the arrow keys', async () => {
+      await openPhoto();
+      const press = (key: string) => frame().dispatchEvent(new KeyboardEvent('keydown', { key }));
+      press('ArrowRight');
+      press('ArrowUp');
+      const [x, y] = position();
+      expect(x).toBeGreaterThan(0);
+      expect(y).toBeLessThan(0);
+
+      press('ArrowLeft');
+      press('ArrowDown');
+      expect(position()).toEqual([0, 0]);
+    });
+
+    it('says so when the file cannot be read as an image', async () => {
+      stubImage(false);
+      fixture.detectChanges();
+      await flush();
+      choose('notes.png');
+      await vi.waitFor(() =>
+        expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('We couldn’t read this image.')),
+      );
+      expect(frame()).toBeNull();
+    });
   });
 });

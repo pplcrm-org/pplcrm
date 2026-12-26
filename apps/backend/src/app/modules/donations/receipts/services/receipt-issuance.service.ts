@@ -133,6 +133,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
           tenantId,
           userId,
           String(donation.person_id),
+          [donationId],
           `Issued receipt ${receipt.receipt_number}`,
         );
         return receipt;
@@ -382,6 +383,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
           tenantId,
           auth.user_id,
           personId,
+          donations.map((d) => String(d.id)),
           `Issued cumulative receipt ${receipt.receipt_number} covering ${donations.length} gifts`,
         );
         return receipt;
@@ -494,18 +496,19 @@ export class ReceiptIssuanceService extends ReceiptsService {
     if (!receipt) throw new NotFoundError('We couldn’t find that receipt.');
     if (receipt.file_id) throw new ConflictError('This receipt already has a PDF. Reload the page to download it.');
 
+    const items = await repo.getItems(auth.tenant_id, receiptId);
     await repo.db.transaction().execute(async (trx) => {
       await repo.clearRenderFailure(auth.tenant_id, receiptId, trx);
       await this.enqueueRenderJob(trx, auth.tenant_id, receiptId, auth.user_id, false);
+      await this.lookups.logActivity(
+        trx,
+        auth.tenant_id,
+        auth.user_id,
+        receipt.person_id,
+        items.map((item) => String(item.donation_id)),
+        `Retried the PDF for receipt ${receipt.receipt_number ?? receipt.id}`,
+      );
     });
-
-    await this.lookups.logActivity(
-      undefined,
-      auth.tenant_id,
-      auth.user_id,
-      receipt.person_id,
-      `Retried the PDF for receipt ${receipt.receipt_number ?? receipt.id}`,
-    );
 
     const updated = await repo.getReceiptById(auth.tenant_id, receiptId);
     if (!updated) throw new NotFoundError('We couldn’t find that receipt.');

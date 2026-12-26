@@ -95,7 +95,7 @@ describe('CompanyForm', () => {
     await fixture.whenStable();
 
     expect(component['isNewMode']()).toBe(false);
-    expect(mockCompaniesSvc.getById).toHaveBeenCalledWith('c-1');
+    expect(mockCompaniesSvc.getById).toHaveBeenCalledWith('c-1', { skipErrorHandler: true });
     expect(component['payload']()).toEqual({
       name: 'Acme Corp',
       description: 'Widgets',

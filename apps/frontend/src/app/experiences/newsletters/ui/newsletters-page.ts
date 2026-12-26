@@ -7,18 +7,21 @@ import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badg
 import { Table } from '@uxcommon/components/table/table';
 import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
 import { createTableView } from '@uxcommon/components/table/table-view';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Icon } from '@icons/icon';
 
 import { MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { SettingsService } from '../../settings/services/settings-service';
+import { DELETE_DRAFT_FAILED, deleteDraftDialog } from '../services/draft-deletion';
+import { injectSendingSettings } from '../services/sending-settings';
 import {
   SENDING_RELOAD_MS,
   aboutPeople,
@@ -49,8 +52,9 @@ interface NewsletterRow {
 }
 
 interface NewsletterStats {
-  avgClickRate: number;
-  avgOpenRate: number;
+  /** Null when nothing was delivered: there is no rate of nothing. */
+  avgClickRate: number | null;
+  avgOpenRate: number | null;
   bounces: number;
   delivered: number;
   sentCount: number;
@@ -90,6 +94,9 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
     StatCard,
     CanWriteDirective,
     EmptyState,
+    LoadFailed,
+    Menu,
+    MenuTrigger,
     RouterLink,
     Icon,
     GridHeaderComponent,
@@ -110,7 +117,7 @@ export class NewslettersPage {
   private readonly context = inject(CampaignContextService);
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly settings = inject(SettingsService);
+  private readonly sendingSettings = injectSendingSettings();
   /** Times are shown on the workspace's clock, with the zone named. */
   protected readonly dates = inject(DateFormatService);
 
@@ -128,8 +135,8 @@ export class NewslettersPage {
       campaign: (row) => this.displayName(row),
       status: (row) => this.statusLabel(row.status),
       audience: (row) => row.total_recipients || null,
-      open: (row) => (row.status === 'sent' ? row.open_rate : null),
-      click: (row) => (row.status === 'sent' ? row.click_rate : null),
+      open: (row) => (this.hasRates(row) ? row.open_rate : null),
+      click: (row) => (this.hasRates(row) ? row.click_rate : null),
       date: (row) => row.send_date,
     },
   });
@@ -145,16 +152,15 @@ export class NewslettersPage {
       this.showRows(data);
       this.loaded.set(true);
     },
-    onError: (err) =>
-      this.alerts.showError(
-        getUserErrorMessage(err, 'We couldn’t load your newsletters. Refresh the page to try again.'),
-      ),
-  });
-
-  /** The compliance footer needs the org's mailing address, so sending is gated on it being set. */
-  protected readonly orgAddressSet = computed(() => {
-    const value = this.settings.snapshotSignal()['organization.address'];
-    return typeof value === 'string' && value.trim().length > 0;
+    onError: (err) => {
+      this.loading.fail(loadFailureReason(err));
+      // With newsletters on screen, they stay. With none, the page says it in their place.
+      if (this.loaded()) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t update your newsletters. Refresh the page to try again.'),
+        );
+      }
+    },
   });
 
   /** The page shows the newsletters of the selected campaign only, so an empty page names that campaign. */
@@ -183,8 +189,8 @@ export class NewslettersPage {
     return {
       sentCount: sent.length,
       delivered,
-      avgOpenRate: delivered > 0 ? (opens / delivered) * 100 : 0,
-      avgClickRate: delivered > 0 ? (clicks / delivered) * 100 : 0,
+      avgOpenRate: delivered > 0 ? (opens / delivered) * 100 : null,
+      avgClickRate: delivered > 0 ? (clicks / delivered) * 100 : null,
       bounces,
     };
   });
@@ -234,13 +240,18 @@ export class NewslettersPage {
     return this.numberFormatter.format(value);
   }
 
-  protected formatPercent(value: number): string {
-    return `${value.toFixed(1)}%`;
+  protected formatPercent(value: number | null): string {
+    return value === null ? '—' : `${value.toFixed(1)}%`;
+  }
+
+  /** Whether a newsletter has open and click rates: it was sent, and at least one email was delivered. */
+  protected hasRates(row: NewsletterRow): boolean {
+    return row.status === 'sent' && row.delivered_count > 0;
   }
 
   /**
    * The first unmet send condition for a draft, or null when it can go out (§2 explained-disabled:
-   * the Send button never greys out silently — the tooltip names exactly what's missing).
+   * the Send button never greys out silently: the text under it names what is missing).
    *
    * Sending-identity (a verified domain, or the workspace's own pplCRM address) is deliberately
    * NOT checked here: a workspace can be sendable via a verified domain with no click-verified
@@ -253,8 +264,8 @@ export class NewslettersPage {
   protected sendBlocker(row: NewsletterRow): string | null {
     const workspaceBlocker = this.workspaceSendBlocker();
     if (workspaceBlocker !== null) return workspaceBlocker;
-    if (!row.has_audience) return 'This draft has no audience yet. Pick lists or tags in the newsletter wizard';
-    if (!row.has_content) return 'This draft has no subject or content yet. Finish it in the newsletter wizard';
+    if (!row.has_audience) return 'This draft has no audience yet. Pick lists or tags in the newsletter wizard.';
+    if (!row.has_content) return 'This draft has no subject or content yet. Finish it in the newsletter wizard.';
     return null;
   }
 
@@ -266,10 +277,7 @@ export class NewslettersPage {
     if (this.isDemo()) {
       return 'Remove the demo data before sending newsletters.';
     }
-    if (!this.orgAddressSet()) {
-      return 'Set your organization’s mailing address under Workspace → Organization — it appears in the footer of every newsletter';
-    }
-    return null;
+    return this.sendingSettings.blocker();
   }
 
   /** What "Paused" means, shown under the status: the send stopped, and how many people are left. */
@@ -285,15 +293,13 @@ export class NewslettersPage {
     const confirmed = await this.dialogs.confirm(resumeSendingDialog(name, peopleLeftToMail(row)));
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.send(row.id);
       this.alerts.showSuccess(`"${name}" is queued to resume.`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t resume sending this newsletter.'));
-    } finally {
-      end();
     }
   }
 
@@ -310,15 +316,28 @@ export class NewslettersPage {
     });
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.send(row.id);
       this.alerts.showSuccess(`"${name}" is queued to send.`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the newsletter. Try again.'));
-    } finally {
-      end();
+    }
+  }
+
+  protected async deleteDraft(row: NewsletterRow): Promise<void> {
+    if (row.status !== 'draft') return;
+    const name = this.displayName(row);
+    if (!(await this.dialogs.confirm(deleteDraftDialog(name)))) return;
+
+    using _ = this.loading.begin();
+    try {
+      await this.svc.deleteDraft(row.id);
+      this.alerts.showSuccess(`Draft "${name}" deleted`);
+      await this.reload();
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, DELETE_DRAFT_FAILED));
     }
   }
 
@@ -332,15 +351,13 @@ export class NewslettersPage {
     });
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.cancelSchedule(row.id);
       this.alerts.showSuccess(`"${name}" is back in drafts`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the schedule. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -369,18 +386,8 @@ export class NewslettersPage {
     this.showRows(data);
   }
 
-  private async reload(): Promise<void> {
-    await this.loader.load();
-    await this.loadSettingsSnapshot();
-  }
-
-  /** Populates `settings.snapshotSignal`, which `orgAddressSet()` reads. */
-  private async loadSettingsSnapshot(): Promise<void> {
-    try {
-      await this.settings.load();
-    } catch {
-      // Non-fatal: with no snapshot the Send buttons stay disabled with the mailing-address tooltip.
-    }
+  protected async reload(): Promise<void> {
+    await Promise.all([this.loader.load(), this.sendingSettings.load()]);
   }
 
   private toRow(record: Record<string, unknown>): NewsletterRow {

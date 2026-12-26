@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -19,12 +20,12 @@ interface PortalLinkStatus {
 /**
  * The giving-portal panel on the person record's Donations tab. Narrates the link state honestly:
  * Send ADDS a link without turning off older ones, Revoke stops ALL live links immediately. In a
- * demo workspace emailing donors is locked (explained-disabled tooltip), but minting is not mail —
+ * demo workspace emailing donors is locked (the reason is under the buttons), but minting is not mail —
  * Create + copy link stays live so staff can still hand the donor their page.
  */
 @Component({
   selector: 'pc-donor-portal-panel',
-  imports: [CanWriteDirective, PcDatePipe],
+  imports: [CanWriteDirective, LoadFailed, PcDatePipe],
   template: `
     <div class="flex flex-col gap-3">
       <h3 class="text-sm font-semibold text-base-content">Giving portal</h3>
@@ -37,9 +38,14 @@ interface PortalLinkStatus {
             <p class="text-xs text-base-content/60">No giving-portal link has been sent.</p>
             <div *pcCanWrite class="flex flex-wrap items-center gap-2">
               @if (isDemo()) {
-                <span class="tooltip tooltip-right" [attr.data-tip]="demoTip">
-                  <button type="button" class="btn btn-outline btn-primary btn-sm" disabled>Send portal link</button>
-                </span>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-sm"
+                  aria-describedby="donor-portal-demo-reason"
+                  disabled
+                >
+                  Send portal link
+                </button>
                 <button
                   type="button"
                   class="btn btn-outline btn-primary btn-sm"
@@ -69,9 +75,14 @@ interface PortalLinkStatus {
             </p>
             <div *pcCanWrite class="flex flex-wrap items-center gap-2">
               @if (isDemo()) {
-                <span class="tooltip tooltip-right" [attr.data-tip]="demoTip">
-                  <button type="button" class="btn btn-outline btn-primary btn-sm" disabled>Send new link</button>
-                </span>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-sm"
+                  aria-describedby="donor-portal-demo-reason"
+                  disabled
+                >
+                  Send new link
+                </button>
                 <button
                   type="button"
                   class="btn btn-outline btn-primary btn-sm"
@@ -90,6 +101,9 @@ interface PortalLinkStatus {
               </button>
             </div>
           }
+          @if (isDemo()) {
+            <p *pcCanWrite id="donor-portal-demo-reason" class="text-xs text-base-content/70">{{ demoReason }}</p>
+          }
           @if (lastUrl(); as url) {
             <div class="flex items-center gap-2">
               <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="copy(url)">Copy link</button>
@@ -97,10 +111,7 @@ interface PortalLinkStatus {
             </div>
           }
         } @else {
-          <p class="text-xs text-base-content/60">We couldn’t load the link status.</p>
-          <button type="button" class="btn btn-outline btn-primary btn-xs self-start" (click)="reload()">
-            Try again
-          </button>
+          <pc-load-failed message="We couldn’t load the link status." [compact]="true" (retry)="reload()" />
         }
       }
     </div>
@@ -115,9 +126,9 @@ export class DonorPortalPanel {
   private readonly auth = inject(AuthService);
   private readonly userSignal = this.auth.getUserSignal();
 
-  /** Emailing donors is blocked server-side during demo mode; the tooltip explains it (§2). */
+  /** Emailing donors is blocked server-side during demo mode; the page says so (§2). */
   protected readonly isDemo = computed(() => !!this.userSignal()?.tenant_demo_mode_at);
-  protected readonly demoTip =
+  protected readonly demoReason =
     'Emailing donors is locked during the demo. Remove the demo data to unlock it. You can still copy the link.';
 
   protected readonly loaded = signal(false);

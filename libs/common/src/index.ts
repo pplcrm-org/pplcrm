@@ -133,7 +133,9 @@ export {
   ChangeListMembersObj,
   AddMarketingEmailObj,
   NEWSLETTER_CLIENT_STATUSES,
+  AddTaskLinkObj,
   AddTaskObj,
+  TaskSummaryCountsObj,
   TASK_STATUSES,
   TASK_BOARD_STATUSES,
   TASK_OPEN_STATUSES,
@@ -493,6 +495,8 @@ export {
 export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
+export { isMergedContactField, planContactMerge, sameEmail, samePhone } from './lib/merge-contact-values';
+export type { ContactMergePlan, MergedContactField } from './lib/merge-contact-values';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';
 export { SYSTEM_LIST_KEYS, SYSTEM_LISTS, systemListDefinition } from './lib/system-lists';
 export type { CanvassUniversePreset, ListBackedUniversePreset } from './lib/canvass-universes';
@@ -824,6 +828,7 @@ export {
   DEFAULT_DONATION_LIMIT_DOLLARS,
   ONLINE_DONATION_MAX_CENTS,
   ONLINE_DONATION_MIN_CENTS,
+  donationAmountLabel,
   donationAmountPattern,
   isWithinOnlineDonationLimits,
   onlineDonationAmountMessage,

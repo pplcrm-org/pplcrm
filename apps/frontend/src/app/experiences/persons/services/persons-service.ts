@@ -237,15 +237,23 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
   public getPotentialDuplicates(
     options?: RouterInputs['persons']['getPotentialDuplicates'],
   ): Promise<RouterOutputs['persons']['getPotentialDuplicates']> {
-    return this.api.persons.getPotentialDuplicates.query(options);
+    return this.api.persons.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
   public getDuplicateCounts(): Promise<RouterOutputs['persons']['getDuplicateCounts']> {
-    return this.api.persons.getDuplicateCounts.query();
+    return this.api.persons.getDuplicateCounts.query(undefined, { context: { skipErrorHandler: true } });
   }
 
-  public mergePersons(target_id: string, source_id: string): Promise<RouterOutputs['persons']['mergePersons']> {
-    return this.api.persons.mergePersons.mutate({ target_id, source_id });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergePersons(
+    target_id: string,
+    source_id: string,
+    options?: { quiet: boolean },
+  ): Promise<RouterOutputs['persons']['mergePersons']> {
+    return this.api.persons.mergePersons.mutate(
+      { target_id, source_id },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 
   /**

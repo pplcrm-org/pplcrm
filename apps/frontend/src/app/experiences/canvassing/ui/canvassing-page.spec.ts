@@ -1,10 +1,12 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthService } from '../../../auth/auth-service';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { DeliveriesRequestsService } from '../../deliveries/services/deliveries-requests-service';
 import { CanvassingService, type Coverage, type FieldReport, type TurfListItem } from '../services/canvassing-service';
@@ -97,7 +99,31 @@ const TODAY = {
   conversations: 1,
   responseMix: { supporter: 1, undecided: 0, non_supporter: 0, not_voting: 0, already_voted: 0, no_answer: 0 },
 };
+/** Longer than the wait after a pan, shorter than the time between two automatic refreshes. */
+const SETTLED_MS = 5_000;
 const VIEWPORT = { north: 45.5, south: 45.3, east: -75.6, west: -75.8, zoom: 12 };
+
+const TURF = {
+  id: '1',
+  campaign_id: '1',
+  name: 'Outing 1',
+  status: 'assigned',
+  mode: 'delivery',
+  travel: 'drive',
+  list_id: null,
+  list_name: null,
+  target_doors: 20,
+  boundary_name: null,
+  boundary_set_id: null,
+  centroid_lat: null,
+  centroid_lng: null,
+  door_count: 3,
+  attempted: 0,
+  conversations: 0,
+  canvassers: [],
+  has_link: false,
+  last_activity_at: null,
+} satisfies TurfListItem;
 
 describe('CanvassingPage', () => {
   let fixture: ComponentFixture<CanvassingPage>;
@@ -114,6 +140,20 @@ describe('CanvassingPage', () => {
     showSuccess: ReturnType<typeof vi.fn>;
     showWarn: ReturnType<typeof vi.fn>;
   };
+
+  /** Build the page with one turf and read what its table shows. */
+  async function tableText(over: Partial<TurfListItem>): Promise<string> {
+    svc.getTurfs.mockResolvedValue([{ ...TURF, ...over }]);
+    fixture = TestBed.createComponent(CanvassingPage);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component['selectTab']('turfs');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  }
 
   /** Build the page and open the field report, which is where coverage lives. */
   async function openReport(): Promise<void> {
@@ -366,16 +406,16 @@ describe('CanvassingPage', () => {
         fixture = TestBed.createComponent(CanvassingPage);
         component = fixture.componentInstance;
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
         component['selectTab']('report');
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
         svc.getCoverage.mockClear();
         svc.getCoverage.mockRejectedValue(new Error('coverage is unavailable'));
 
         component['onCoverageViewport'](VIEWPORT);
         fixture.destroy();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
 
         // The timer was cancelled, so the request for a page nobody is on was never made — and
         // no toast for it can appear over whatever page the reader opened next.
@@ -392,10 +432,10 @@ describe('CanvassingPage', () => {
         fixture = TestBed.createComponent(CanvassingPage);
         component = fixture.componentInstance;
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
         component['selectTab']('report');
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
 
         const pan = deferred<Coverage>();
         svc.getCoverage.mockReturnValueOnce(pan.promise);
@@ -403,7 +443,7 @@ describe('CanvassingPage', () => {
         vi.advanceTimersByTime(400);
         fixture.destroy();
         pan.reject(new Error('coverage'));
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
 
         expect(alerts.showError).not.toHaveBeenCalled();
       } finally {
@@ -419,14 +459,14 @@ describe('CanvassingPage', () => {
         fixture = TestBed.createComponent(CanvassingPage);
         component = fixture.componentInstance;
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
         component['selectTab']('report');
         fixture.detectChanges();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
 
         svc.getCoverage.mockResolvedValue(doorsOnly([{ lat: 45.41, lng: -75.69, status: 'attempted' }]));
         component['onCoverageViewport'](VIEWPORT);
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(SETTLED_MS);
 
         const held = component['coverage']();
         expect(held?.doors).toEqual([{ lat: 45.41, lng: -75.69, status: 'attempted' }]);
@@ -469,43 +509,157 @@ describe('CanvassingPage', () => {
 
   // field-8: refreshing a retired outing took approved requests out of the pool.
   it('offers to refresh the doors of a turf in use, and not of a retired one', async () => {
-    const turf = {
-      id: '1',
-      campaign_id: '1',
-      name: 'Outing 1',
-      status: 'assigned',
-      mode: 'delivery',
-      travel: 'drive',
-      list_id: null,
-      list_name: null,
-      target_doors: 20,
-      boundary_name: null,
-      boundary_set_id: null,
-      centroid_lat: null,
-      centroid_lng: null,
-      door_count: 3,
-      attempted: 0,
-      conversations: 0,
-      canvassers: [],
-      has_link: false,
-      last_activity_at: null,
-    } satisfies TurfListItem;
-    const menuText = async (status: TurfListItem['status']): Promise<string> => {
-      svc.getTurfs.mockResolvedValue([{ ...turf, status }]);
+    expect(await tableText({ status: 'assigned' })).toContain('Refresh doors from the request pool');
+    const retired = await tableText({ status: 'retired' });
+    expect(retired).toContain('Print walk map');
+    expect(retired).not.toContain('Refresh doors');
+  });
+
+  it('offers no canvassers, no join QR and no second retirement for a retired turf', async () => {
+    const actions = ['Add canvassers', 'Show join QR', 'Retire turf'];
+    const open = await tableText({ status: 'draft' });
+    for (const label of actions) expect(open).toContain(label);
+    const retired = await tableText({ status: 'retired' });
+    for (const label of actions) expect(retired).not.toContain(label);
+    expect(retired).toContain('Rename turf');
+  });
+
+  it('asks before retiring a turf as a step that cannot be undone', async () => {
+    await tableText({ status: 'assigned' });
+    const confirm = vi.mocked(TestBed.inject(ConfirmDialogService).confirm);
+    confirm.mockResolvedValue(false);
+    await component['retire']({ ...TURF, status: 'assigned' });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: 'danger', message: expect.stringContaining('This cannot be undone.') }),
+    );
+  });
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['user', false],
+  ])('shows Survey settings to a person with the role %s: %s', async (role, shown) => {
+    vi.spyOn(TestBed.inject(AuthService), 'getUserSignal').mockReturnValue(signal({ role }) as never);
+    expect((await tableText({})).includes('Survey settings')).toBe(shown);
+  });
+
+  describe('reading the table again on its own', () => {
+    const POLL_MS = 30_000;
+    let hidden: boolean;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      hidden = false;
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    async function openTable(): Promise<void> {
+      svc.getTurfs.mockResolvedValue([TURF]);
       fixture = TestBed.createComponent(CanvassingPage);
       component = fixture.componentInstance;
       fixture.detectChanges();
-      await fixture.whenStable();
       component['selectTab']('turfs');
+      await vi.advanceTimersByTimeAsync(SETTLED_MS);
       fixture.detectChanges();
+    }
+    async function afterOnePoll(): Promise<string> {
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    }
+
+    it('shows new knocks after 30 seconds without a loading state', async () => {
+      await openTable();
+      svc.getTurfs.mockResolvedValue([{ ...TURF, attempted: 2 }]);
+      svc.getFieldSummary.mockResolvedValue({ ...SUMMARY, waitingCount: 7 });
+      const shown = await afterOnePoll();
+      expect(shown).toContain('2 of 3');
+      expect(shown).toContain('7 waiting for a canvasser');
+      expect(component['loading']()).toBe(false);
+    });
+
+    it('reads nothing while the browser tab is hidden, and reads at once when it is back', async () => {
+      await openTable();
+      hidden = true;
+      svc.getTurfs.mockClear();
+      await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+      expect(svc.getTurfs).not.toHaveBeenCalled();
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(svc.getTurfs).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops when the page is left', async () => {
+      await openTable();
+      fixture.destroy();
+      svc.getTurfs.mockClear();
+      await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+      expect(svc.getTurfs).not.toHaveBeenCalled();
+    });
+
+    it('keeps the table and says it is not up to date when a refresh fails, without a message each time', async () => {
+      await openTable();
+      svc.getTurfs.mockRejectedValue(new Error('offline'));
+      const shown = await afterOnePoll();
+      expect(shown).toContain('Outing 1');
+      expect(shown).toContain('We couldn’t refresh');
+      expect(alerts.showError).not.toHaveBeenCalled();
+      svc.getTurfs.mockResolvedValue([TURF]);
+      expect(await afterOnePoll()).not.toContain('We couldn’t refresh');
+    });
+
+    it('does not put back what a refresh read before the turf was renamed', async () => {
+      await openTable();
+      const old = deferred<TurfListItem[]>();
+      svc.getTurfs.mockReturnValueOnce(old.promise);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      svc.getTurfs.mockResolvedValue([{ ...TURF, name: 'New name' }]);
+      await component['loadTurfs']();
+      old.resolve([TURF]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(component['turfs']().map((t) => t.name)).toEqual(['New name']);
+    });
+  });
+
+  describe('another period on the field report', () => {
+    const text = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+
+    it('takes the old figures off the screen while the new period loads', async () => {
+      await openReport();
+      expect(text()).toContain('Contact rate');
+      const next = deferred<FieldReport>();
+      svc.getFieldReport.mockReturnValueOnce(next.promise);
+      component['setRange']('today');
+      fixture.detectChanges();
+      expect(text()).not.toContain('Contact rate');
+      next.resolve(report({ doors: 77 }));
       await fixture.whenStable();
       fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).textContent ?? '';
-    };
-    expect(await menuText('assigned')).toContain('Refresh doors from the request pool');
-    const retired = await menuText('retired');
-    expect(retired).toContain('Retire turf');
-    expect(retired).not.toContain('Refresh doors');
+      expect(text()).toContain('77');
+    });
+
+    it('says the new period could not be loaded, and loads it on Try again', async () => {
+      await openReport();
+      svc.getFieldReport.mockRejectedValueOnce(new Error('offline'));
+      component['setRange']('today');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(text()).toContain('We couldn’t load the field report.');
+      expect(text()).not.toContain('Contact rate');
+      expect(alerts.showError).not.toHaveBeenCalled();
+
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Try again')
+        ?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(text()).toContain('Contact rate');
+      expect(svc.getFieldReport).toHaveBeenLastCalledWith(expect.objectContaining({ range: 'today' }));
+    });
   });
 
   it('labels each day with the date the server sent', async () => {

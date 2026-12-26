@@ -2,13 +2,14 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { JURISDICTIONS, isJurisdictionId, regionsForCountry, seatLabelFor } from '../../../../../../../libs/common/src';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignListItem, CampaignsService } from '../../campaigns/services/campaigns-service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 
 /**
@@ -20,7 +21,7 @@ import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
  */
 @Component({
   selector: 'pc-campaigns-settings',
-  imports: [RouterLink, Icon, PcDayPipe],
+  imports: [RouterLink, Icon, LoadFailed, PcDayPipe],
   templateUrl: './campaigns-settings.html',
 })
 export class CampaignsSettingsComponent implements OnInit {
@@ -28,9 +29,10 @@ export class CampaignsSettingsComponent implements OnInit {
   private readonly context = inject(CampaignContextService);
   private readonly alerts = inject(AlertService);
 
-  private readonly _loading = createLoadingGate();
-  protected readonly loading = this._loading.visible;
-  protected readonly loaded = signal(false);
+  protected readonly _loading = createLoadingGate();
+  protected readonly loaded = this._loading.loaded;
+  protected readonly failed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly campaigns = signal<CampaignListItem[]>([]);
 
   protected readonly activeContextId = this.context.activeCampaignId;
@@ -92,16 +94,16 @@ export class CampaignsSettingsComponent implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
+  protected async load(): Promise<void> {
+    using _ = this._loading.begin();
     try {
-      const [rows] = await Promise.all([this.campaignsSvc.getSwitcherList(), this.context.ensureLoaded()]);
+      const [rows] = await Promise.all([
+        this.campaignsSvc.getSwitcherList({ skipErrorHandler: true }),
+        this.context.ensureLoaded({ silent: true }),
+      ]);
       this.campaigns.set(rows);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaigns. Refresh the page to try again.'));
-    } finally {
-      this.loaded.set(true);
-      end();
+      this._loading.fail(loadFailureReason(err));
     }
   }
 }

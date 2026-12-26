@@ -1,8 +1,14 @@
-import type { PromptOptions } from '@uxcommon/components/confirm-dialog.service';
+import type { BaseDialogOptions, PromptOptions } from '@uxcommon/components/confirm-dialog.service';
 import type { PcMapVariant } from '@uxcommon/components/map/map-types';
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 
-import type { TurfMode } from '../../../../../../../libs/common/src';
+import {
+  KNOCK_OUTCOME_LABELS,
+  isKnockOutcome,
+  type KnockOutcome,
+  type TurfMode,
+} from '../../../../../../../libs/common/src';
+import type { TurfDoor } from '../services/canvassing-service';
 
 /**
  * The one vocabulary for turf status, shared by the turf list, the strip map and the
@@ -25,8 +31,8 @@ export const TURF_STATUS_LABEL: Record<TurfStatus, string> = {
 
 /** The sentence behind each label, shown on hover and listed in the guide. */
 export const TURF_STATUS_HINT: Record<TurfStatus, string> = {
-  draft: 'Cut and ready to walk. Nobody is on it yet.',
-  assigned: 'Its canvassers have their personal Companion links. No knocks logged yet.',
+  draft: 'Not finished, and nobody is assigned to it.',
+  assigned: 'Its canvassers have their personal Companion links. No knocks in the last few hours.',
   in_field: 'A knock was logged here in the last few hours.',
   complete: 'Every door in this turf has been tried at least once.',
   retired: 'Closed to new knocks. Everything it collected stays in the field report.',
@@ -39,6 +45,65 @@ export const TURF_STATUS_TONE: Record<TurfStatus, PcStatusType> = {
   complete: 'neutral',
   retired: 'ghost',
 };
+
+/**
+ * What a door is called on the turf page, in its filter, on its map and on the printed walk sheet: the
+ * real result of the last visit. A door where somebody talked stays "Talked", whatever came after. The
+ * two ways of recording that nobody answered (one for the door, one for a person) read the same.
+ */
+export type DoorResult = 'conversation' | 'not_yet' | 'visited' | Exclude<KnockOutcome, 'not_home' | 'cleared'>;
+
+export const DOOR_RESULT_LABEL: Record<DoorResult, string> = {
+  conversation: KNOCK_OUTCOME_LABELS.conversation,
+  no_answer: KNOCK_OUTCOME_LABELS.no_answer,
+  refused: KNOCK_OUTCOME_LABELS.refused,
+  inaccessible: KNOCK_OUTCOME_LABELS.inaccessible,
+  moved: KNOCK_OUTCOME_LABELS.moved,
+  deceased: KNOCK_OUTCOME_LABELS.deceased,
+  data_error: KNOCK_OUTCOME_LABELS.data_error,
+  delivered: KNOCK_OUTCOME_LABELS.delivered,
+  undeliverable: KNOCK_OUTCOME_LABELS.undeliverable,
+  visited: 'Visited',
+  not_yet: 'To walk',
+};
+
+/** The order the results are listed in, for the door filter. */
+export const DOOR_RESULTS = [
+  'conversation',
+  'no_answer',
+  'refused',
+  'inaccessible',
+  'moved',
+  'deceased',
+  'data_error',
+  'delivered',
+  'undeliverable',
+  'visited',
+  'not_yet',
+] as const satisfies readonly DoorResult[];
+
+export function doorResult(door: Pick<TurfDoor, 'status' | 'last_outcome'>): DoorResult {
+  if (door.status !== 'attempted') return door.status;
+  const outcome = door.last_outcome;
+  if (!outcome || !isKnockOutcome(outcome) || outcome === 'cleared' || outcome === 'conversation') return 'visited';
+  return outcome === 'not_home' ? 'no_answer' : outcome;
+}
+
+export function doorResultLabel(door: Pick<TurfDoor, 'status' | 'last_outcome'>): string {
+  return DOOR_RESULT_LABEL[doorResult(door)];
+}
+
+/** Asked before a turf is retired, wherever that is done. There is no way back from it. */
+export function retireTurfQuestion(name: string): BaseDialogOptions {
+  return {
+    title: 'Retire this turf?',
+    message:
+      `"${name}" stops accepting knocks, and the links of its canvassers stop working. Its totals stay in the ` +
+      'field report. This cannot be undone. To knock its doors again, cut new turfs.',
+    confirmText: 'Retire turf',
+    variant: 'danger',
+  };
+}
 
 /**
  * Badge tone for the turf's mode chip. Plain canvass turfs carry NO chip at all

@@ -3,13 +3,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { buildDeleteConfirmMessage, deletionRefusal } from '@experiences/lists/services/list-consumers';
 import { ListsType, hasUnfinishedRule } from '../../../../../../../libs/common/src';
+import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { PersonsGrid } from '@experiences/persons/ui/persons-grid';
@@ -18,6 +19,7 @@ import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
@@ -37,6 +39,7 @@ const QUIET = { skipErrorHandler: true };
     StatusBadge,
     DetailHeader,
     EmptyState,
+    LoadFailed,
     LoadingBlock,
     CanWriteDirective,
     Icon,
@@ -59,19 +62,40 @@ export class ListView implements OnDestroy {
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly dates = inject(DateFormatService);
-  protected loading = signal<boolean>(false);
+  protected readonly loading = createLoadingGate();
+  /** For the number of members and the newsletters, which are read after the list itself. */
+  protected readonly numbersLoading = createLoadingGate();
+  protected readonly deleting = signal<boolean>(false);
+  /** The server answered that there is no such list. */
+  protected readonly missing = signal<boolean>(false);
   protected refreshing = signal<boolean>(false);
-  protected memberCount = signal<number>(0);
+  /** Null until it is read, and when it could not be read. */
+  protected readonly memberCount = signal<number | null>(null);
   protected object = signal<'people' | 'households' | null>(null);
   protected listData = signal<ListsType | null>(null);
+  /** Null until they are read, and when they could not be read. */
   protected stats = signal<any>(null);
-  // Active tab state
+
+  protected readonly memberCountText = computed(() => {
+    const count = this.memberCount();
+    return count === null ? '—' : count.toLocaleString();
+  });
+
+  /** An average over nothing delivered is no average, not 0%. */
+  protected readonly averages = computed(() => {
+    const stats = this.stats();
+    return {
+      open: this.formatRate(stats?.avgOpenRate, stats?.totalDelivered),
+      click: this.formatRate(stats?.avgClickRate, stats?.totalDelivered),
+    };
+  });
+
   /** The open tab, kept in the address. */
   protected readonly tabs = injectTabInAddress(['members', 'newsletters', 'activity']);
 
   protected readonly listTabs = computed<PcTabOption[]>(() => [
-    { id: 'members', label: 'Members', badge: this.memberCount() },
-    { id: 'newsletters', label: 'Newsletters', badge: this.stats()?.newsletters?.length || 0 },
+    { id: 'members', label: 'Members', badge: this.memberCount() ?? undefined },
+    { id: 'newsletters', label: 'Newsletters', badge: this.stats()?.newsletters?.length },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },
   ]);
@@ -110,7 +134,10 @@ export class ListView implements OnDestroy {
         this.stopPolling();
         // Nothing of the list that was open before may stand under the next one.
         this.listData.set(null);
+        this.object.set(null);
+        this.memberCount.set(null);
         this.stats.set(null);
+        this.missing.set(false);
         if (currentId) void this.loadListDetails();
       });
     });
@@ -118,32 +145,47 @@ export class ListView implements OnDestroy {
 
   private readonly loadGuard = createRequestGuard();
 
-  protected async loadListDetails(id = this.id()) {
+  protected async loadListDetails(id = this.id()): Promise<void> {
     const isCurrent = this.loadGuard.begin();
+    const end = this.loading.begin();
     try {
-      this.loading.set(true);
-
       const list = (await this.lists.getById(id, QUIET)) as ListsType | undefined;
       if (!isCurrent()) return; // the user has moved to another list
-      if (!list) throw new Error('We couldn’t find this list. It may have been deleted.');
+      this.missing.set(!list);
+      if (!list) return;
       this.listData.set(list);
       this.object.set(list.object as 'people' | 'households');
-
-      // Fetch list membership count efficiently
-      const count = await this.lists.getMemberCount(id, QUIET);
-      if (!isCurrent()) return;
-      this.memberCount.set(count);
-
-      // Fetch campaign stats and history
-      const statsData = await this.lists.getListStats(id, QUIET);
-      if (!isCurrent()) return;
-      this.stats.set(statsData);
     } catch (e) {
-      if (isCurrent())
-        this.alerts.showError(getUserErrorMessage(e, 'We couldn’t load this list. Refresh the page to try again.'));
+      if (!isCurrent()) return;
+      if (getServerErrorCode(e) === 'NOT_FOUND') {
+        this.listData.set(null);
+        this.missing.set(true);
+      } else if (this.listData()) {
+        this.alerts.showError(getUserErrorMessage(e, 'We couldn’t update this list. Refresh the page to try again.'));
+      } else {
+        this.loading.fail(loadFailureReason(e));
+      }
+      return;
     } finally {
-      if (isCurrent()) this.loading.set(false);
+      end();
     }
+    await this.loadNumbers();
+  }
+
+  private readonly numbersGuard = createRequestGuard();
+
+  /** The number of members, and the newsletters with their averages. One can fail without the other. */
+  protected async loadNumbers(id = this.id()): Promise<void> {
+    const isCurrent = this.numbersGuard.begin();
+    using _ = this.numbersLoading.begin();
+    const [count, stats] = await Promise.allSettled([
+      this.lists.getMemberCount(id, QUIET),
+      this.lists.getListStats(id, QUIET),
+    ]);
+    if (!isCurrent()) return;
+    if (count.status === 'fulfilled') this.memberCount.set(count.value);
+    if (stats.status === 'fulfilled') this.stats.set(stats.value);
+    if (count.status === 'rejected' || stats.status === 'rejected') this.numbersLoading.fail();
   }
 
   /** Members were removed in the grid, which shows that itself. */
@@ -249,7 +291,7 @@ export class ListView implements OnDestroy {
       cancelText: 'Keep list',
     });
     if (!confirmed) return;
-    this.loading.set(true);
+    this.deleting.set(true);
     try {
       await this.lists.delete(this.id());
       this.lists.triggerRefresh();
@@ -258,7 +300,7 @@ export class ListView implements OnDestroy {
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the list. Try again.'));
     } finally {
-      this.loading.set(false);
+      this.deleting.set(false);
     }
   }
 
@@ -269,8 +311,9 @@ export class ListView implements OnDestroy {
     return this.dates.formatDateTime(date, 'compact');
   }
 
-  protected formatPercent(value: number | null | undefined): string {
-    if (value == null) return '—';
-    return `${value.toFixed(1)}%`;
+  /** A rate of what was delivered. With nothing delivered there is no rate. */
+  protected formatRate(rate: unknown, delivered: unknown): string {
+    if (rate == null || !(Number(delivered) > 0)) return '—';
+    return `${Number(rate).toFixed(1)}%`;
   }
 }

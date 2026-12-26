@@ -84,3 +84,13 @@ describe.each(PAGES)('%s page', (_name, page) => {
     expect(retryButton(host)).toBeUndefined();
   });
 });
+
+describe('confirm subscription page', () => {
+  it('names the organization whose emails were confirmed', async () => {
+    open.mockResolvedValue({ success: true, orgName: 'Riverton for All' });
+    const { text } = await show(ConfirmSubscriptionPage);
+    expect(text).toContain('Subscription confirmed');
+    expect(text).toContain('You will now receive emails from Riverton for All.');
+    open.mockReset();
+  });
+});

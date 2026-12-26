@@ -193,9 +193,10 @@ This project uses Angular's experimental signal-forms API (`form`, `required`, `
 - Wrap all async tRPC calls in `createLoadingGate()` to suppress spinner flicker on sub-300ms responses.
 - Pattern:
   ```ts
-  const end = this._loading.begin();
-  try { await ... } finally { end(); }
+  using _ = this._loading.begin(); // ends when the block is left, by any route
+  await ...
   ```
+  Keep `const end = this._loading.begin(); try { ... } finally { end(); }` only where the loading must end before the block does.
 - Use `@if (!detail())` for initial skeleton guards (prevents FOUC). Use `loading()` signal to disable buttons during in-progress actions.
 
 ### UX Requirements

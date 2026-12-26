@@ -703,7 +703,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       if (isRateLimited(`event-rsvp:${clientIp}`, RSVP_RATE_LIMIT_MAX, RSVP_RATE_LIMIT_WINDOW_MS)) {
         throw new TRPCError({
           code: 'TOO_MANY_REQUESTS',
-          message: 'Rate limit exceeded. Please try again in a minute.',
+          message: 'Too many tries. Try again in a minute.',
         });
       }
     }

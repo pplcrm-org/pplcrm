@@ -34,6 +34,9 @@ import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../..
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { deleteTitle } from '@frontend/shared/delete-title';
+import { deleteEventQuestion } from './delete-event-question';
 import { injectTypedTimes } from './typed-times';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
@@ -41,11 +44,14 @@ import { MoveButtons } from '@frontend/shared/components/move-buttons/move-butto
 import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { centsToPrice, priceToCents } from './ticket-price';
 import { changedValues } from '../../../shared/changed-values';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
 const TOGETHER = [['start_time', 'end_time']] as const;
+
+/** The page shows its own message for these requests. */
+const QUIET = { skipErrorHandler: true };
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
 function isZeroCapacity(capacity: number | null): boolean {
@@ -69,6 +75,7 @@ interface TicketDraft {
   selector: 'pc-event-form',
   imports: [
     LoadingBlock,
+    LoadFailed,
     NgTemplateOutlet,
     TimeZoneLabelPipe,
     FormField,
@@ -172,6 +179,7 @@ export class EventFormComponent implements OnInit {
   protected readonly slugUnique = signal<boolean | null>(null);
 
   // Ticket types
+  protected readonly ticketsGate = createLoadingGate();
   protected readonly ticketTypes = signal<any[]>([]);
   private readonly saveTicketOrder = createOrderSaver(this.ticketTypes);
 
@@ -255,18 +263,14 @@ export class EventFormComponent implements OnInit {
   }
 
   protected async deleteEvent() {
-    if (!this.id()) return;
-    const confirmed = await this.dialogs.confirm({
-      title: 'Delete event page',
-      message: 'Are you sure you want to delete this event page? All registrations will also be deleted.',
-      variant: 'danger',
-      confirmText: 'Delete',
-    });
-    if (!confirmed) return;
+    const id = this.id();
+    if (!id) return;
+    const registrations = await this.countRegistrations(id);
+    if (!(await this.dialogs.confirm(deleteEventQuestion(this.detail()?.name, registrations)))) return;
 
     this.saving.set(true);
     try {
-      await this.eventsFrontendSvc.delete(this.id()!);
+      await this.eventsFrontendSvc.delete(id);
       this.eventsFrontendSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
       // The edits belonged to a record that is gone, so leaving must not ask to save them.
@@ -276,6 +280,18 @@ export class EventFormComponent implements OnInit {
       await this.router.navigate(['/events']);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the event. Try again.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Null when the number cannot be read: the question then says only that registrations are deleted. */
+  private async countRegistrations(id: string): Promise<number | null> {
+    this.saving.set(true);
+    try {
+      return (await this.eventsSvc.getRegistrations(id, QUIET)).length;
+    } catch {
+      return null;
     } finally {
       this.saving.set(false);
     }
@@ -301,16 +317,17 @@ export class EventFormComponent implements OnInit {
     }
   }
 
-  protected async deleteTicketType(id: string) {
+  protected async deleteTicketType(id: string): Promise<void> {
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete ticket type',
-      message: 'Delete this ticket type?',
+      title: deleteTitle('ticket type', this.ticketTypes().find((ticket) => String(ticket.id) === id)?.name),
+      message: 'People who registered with it stay registered, without a ticket type. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
     if (!confirmed) return;
     try {
       await this.eventsSvc.deleteTicketType(id);
+      this.ticketTypes.update((tickets) => tickets.filter((ticket) => String(ticket.id) !== id));
       this.alerts.showSuccess('Ticket type deleted');
       await this.loadTicketTypes();
     } catch (err) {
@@ -370,13 +387,20 @@ export class EventFormComponent implements OnInit {
     }
   }
 
-  protected async loadTicketTypes() {
-    if (!this.id()) return;
+  /** Never rejects: it also runs after a save, which must not be reported as failed. */
+  protected async loadTicketTypes(): Promise<void> {
+    const id = this.id();
+    if (!id) return;
+    using _ = this.ticketsGate.begin();
     try {
-      const types = await this.eventsSvc.getTicketTypes(this.id()!);
+      const types = await this.eventsSvc.getTicketTypes(id, QUIET);
       this.ticketTypes.set(types || []);
     } catch (err) {
       console.error('Failed to load ticket types', err);
+      this.ticketsGate.fail(loadFailureReason(err));
+      if (this.ticketTypes().length) {
+        this.alerts.showError('We couldn’t refresh the ticket types. Refresh the page to see the latest.');
+      }
     }
   }
 

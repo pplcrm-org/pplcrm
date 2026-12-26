@@ -208,7 +208,7 @@ describe('AssignTurfsPage', () => {
   it('offers another try when the turfs cannot be loaded', async () => {
     svc.getTurfs.mockRejectedValueOnce(new Error('offline'));
     await open();
-    expect(text()).toContain('The turfs could not be loaded');
+    expect(text()).toContain('We couldn’t load the turfs.');
     await press('Try again');
     expect(text()).toContain('Assign 2 turfs');
   });

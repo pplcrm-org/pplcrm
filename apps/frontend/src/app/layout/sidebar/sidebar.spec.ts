@@ -14,8 +14,8 @@ import { VolunteerAccessService } from '@experiences/volunteer-access/services/v
 import { EmailsService } from '@experiences/emails/services/emails-service';
 import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { provideRouter } from '@angular/router';
-import { signal, type WritableSignal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
+import { Component, signal, type WritableSignal } from '@angular/core';
 
 describe('Sidebar Component', () => {
   let component: Sidebar;
@@ -593,5 +593,110 @@ describe('Sidebar Component', () => {
     await vi.waitFor(() => expect(sidebar.componentInstance['deliveriesReadyCount']()).toBe(3));
     await sidebar.whenStable();
     expect(sidebar.componentInstance['deliveriesReadyCount']()).toBe(3);
+  });
+
+  describe('the entry and group of the current page', () => {
+    @Component({ template: '' })
+    class Blank {}
+
+    let page: ComponentFixture<Sidebar>;
+    let harnessRouter: Router;
+
+    async function open(url: string): Promise<void> {
+      await harnessRouter.navigateByUrl(url);
+      page.detectChanges();
+    }
+
+    /** The real sidebar with its real service, on the wide screen where groups can be closed. */
+    async function start(url: string, pins: string[] = []): Promise<void> {
+      TestBed.resetTestingModule();
+      setLargeScreen(true);
+      localStorage.clear();
+      TestBed.configureTestingModule({
+        imports: [Sidebar],
+        providers: [
+          { provide: AuthService, useValue: mockAuthService },
+          { provide: TasksService, useValue: mockTasksSvc },
+          provideRouter([{ path: '**', component: Blank }]),
+        ],
+      });
+      harnessRouter = TestBed.inject(Router);
+      TestBed.inject(SidebarService).setItems(structuredClone(SidebarItems));
+      for (const pin of pins) TestBed.inject(SidebarService).setFavourite(pin, true);
+      page = TestBed.createComponent(Sidebar);
+      page.detectChanges();
+      await open(url);
+    }
+
+    function currentEntries(): string[] {
+      const links = (page.nativeElement as HTMLElement).querySelectorAll('a[aria-current="page"]');
+      return Array.from(links).map(
+        (link) =>
+          link
+            .querySelector('span')
+            ?.textContent?.trim()
+            .split(/\s{2,}/)[0] ?? '',
+      );
+    }
+
+    const shows = (name: string): boolean =>
+      Array.from((page.nativeElement as HTMLElement).querySelectorAll('nav a')).some((link) =>
+        link.textContent?.includes(name),
+      );
+
+    const toggle = (name: string): void => {
+      page.componentInstance['toggleCollapse'](name);
+      page.changeDetectorRef.markForCheck();
+      page.detectChanges();
+    };
+
+    it.each(['/people', '/people/5', '/households', '/households/5', '/companies', '/companies/5?tab=people'])(
+      'marks People as current on %s',
+      async (url) => {
+        await start(url);
+        expect(currentEntries()).toEqual(['People']);
+      },
+    );
+
+    it('marks only the pinned Households entry on a household page', async () => {
+      await start('/households/5', ['/households']);
+      expect(currentEntries()).toEqual(['Households']);
+      await open('/companies');
+      expect(currentEntries()).toEqual(['People']);
+    });
+
+    it.each(['/users', '/activity', '/workspace/billing'])('opens the Admin group on %s', async (url) => {
+      await start('/people');
+      expect(shows('Users')).toBe(false);
+      await open(url);
+      expect(shows('Users')).toBe(true);
+    });
+
+    it('closes the Admin group again on other pages when the user never opened it', async () => {
+      await start('/users');
+      await open('/people');
+      expect(shows('Users')).toBe(false);
+    });
+
+    it('keeps the Admin group open on other pages when the user opened it there', async () => {
+      await start('/people');
+      toggle('Admin');
+      await open('/users');
+      await open('/people');
+      expect(shows('Users')).toBe(true);
+    });
+
+    it('lets the user close the group of the current page, until another entry is opened', async () => {
+      await start('/users');
+      toggle('Admin');
+      expect(shows('Users')).toBe(false);
+      await open('/users/5');
+      expect(shows('Users')).toBe(false);
+      toggle('Admin');
+      expect(shows('Users')).toBe(true);
+      toggle('Admin');
+      await open('/activity');
+      expect(shows('Users')).toBe(true);
+    });
   });
 });

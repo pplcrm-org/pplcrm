@@ -2,18 +2,20 @@ import { Component, DestroyRef, OnInit, computed, inject, input, output, signal 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import type {
-  CompanionAccessKind,
-  CompanionAccessPayload,
-  CompanionVerifyChannel,
-  CompanionVerifyKind,
+import {
+  emailSchema,
+  type CompanionAccessKind,
+  type CompanionAccessPayload,
+  type CompanionVerifyChannel,
+  type CompanionVerifyKind,
 } from '@common/companion';
-import { Icon } from '@icons/icon';
 
 import { noSignalText } from '../offline/offline-text';
 import { retryDelayMs } from '../offline/request';
 import { deleteTurfCopy } from '../offline/turf-copy';
 import { CompanionApiError, CompanionSessionService } from './companion-api';
+import { DeadLinkPage } from './dead-link-page';
+import { LinkUnreachable } from './link-unreachable';
 
 const POLL_MS = 20_000;
 const RESEND_COOLDOWN_S = 30;
@@ -32,7 +34,7 @@ type GateView =
  */
 @Component({
   selector: 'pc-companion-gate',
-  imports: [FormsModule, Icon, RouterLink],
+  imports: [DeadLinkPage, FormsModule, LinkUnreachable, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
          the turf says they are still here. -->
@@ -50,27 +52,17 @@ type GateView =
         </div>
       }
       @case ('dead') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">This link isn't active</h1>
-          @if (access()?.organizerName) {
-            <p class="text-base-content/70">
-              It may have expired or been replaced. Contact {{ access()?.organizerName }} to get a new link.
-            </p>
-          } @else {
-            <p class="text-base-content/70">
-              It may have expired or been replaced. Ask your organizer to send a new one.
-            </p>
-          }
+        <pc-dead-link-page [organizerName]="access()?.organizerName ?? null">
           @if (hasSession()) {
             <a routerLink="/canvass" class="btn btn-primary">Continue where you left off</a>
           }
-        </div>
+        </pc-dead-link-page>
       }
       @case ('signed_out') {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">You're signed out</h1>
+          <h1 class="text-lg font-semibold">You’re signed out</h1>
           <p class="text-base-content/70">
-            Scan your organizer's QR code again or enter its code. If you were sent a personal link, open that link
+            Scan your organizer’s QR code again or enter its code. If you were sent a personal link, open that link
             again.
           </p>
           <a routerLink="/" class="btn btn-primary">Enter a code</a>
@@ -78,26 +70,14 @@ type GateView =
       }
       @case ('unreachable') {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <pc-icon name="exclamation-triangle" [size]="8" class="text-warning"></pc-icon>
-          <h1 class="text-lg font-semibold">Can't reach the server</h1>
-          <p class="text-base-content/70">
-            This is usually a weak connection, not a problem with your link. This page keeps retrying on its own, or you
-            can try now.
-          </p>
-          <button type="button" class="btn btn-primary" [disabled]="checking()" (click)="checkNow()">
-            @if (checking()) {
-              Trying…
-            } @else {
-              Try again
-            }
-          </button>
+          <pc-link-unreachable [busy]="checking()" [retriesByItself]="true" (retry)="checkNow()" />
         </div>
       }
       @case ('unassigned') {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">This link isn't ready yet</h1>
+          <h1 class="text-lg font-semibold">This link isn’t ready yet</h1>
           <p class="text-base-content/70">
-            It hasn't been connected to you.
+            It hasn’t been connected to you.
             @if (access()?.organizerName) {
               Ask {{ access()?.organizerName }} to re-send your personal link.
             } @else {
@@ -109,7 +89,7 @@ type GateView =
       @case ('pending') {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
           <span class="loading loading-ring loading-lg text-primary" aria-hidden="true"></span>
-          <h1 class="text-lg font-semibold">You're verified, waiting for approval</h1>
+          <h1 class="text-lg font-semibold">You’re verified, waiting for approval</h1>
           <p class="text-base-content/70">
             {{ access()?.organizerName || 'Your organizer' }} has been notified. This page checks automatically; keep it
             open or come back later.
@@ -131,12 +111,12 @@ type GateView =
                 {{ access()?.organizationName }}
               </p>
             }
-            <h1 class="text-lg font-semibold">Join the canvass</h1>
+            <h1 class="text-lg font-semibold">Join as a volunteer</h1>
             <!-- What am I signing up for? Answered before anything is typed (§1). -->
             @if (access()?.joiningLabel) {
-              <p class="text-base-content/70">You'll be helping with {{ access()?.joiningLabel }}.</p>
+              <p class="text-base-content/70">You’ll be helping with {{ access()?.joiningLabel }}.</p>
             } @else {
-              <p class="text-base-content/70">Tell us who you are and we'll send a code to confirm it.</p>
+              <p class="text-base-content/70">Tell us who you are and we’ll send a code to confirm it.</p>
             }
           </header>
 
@@ -210,9 +190,9 @@ type GateView =
             }
             <h1 class="text-lg font-semibold">
               @if (access()?.volunteerName) {
-                Hi {{ access()?.volunteerName }}. Let's confirm it's you
+                Hi {{ access()?.volunteerName }}. Let’s confirm it’s you
               } @else {
-                Let's confirm it's you
+                Let’s confirm it’s you
               }
             </h1>
             <p class="text-base-content/70">This personal link only works for you, so we verify each new phone once.</p>
@@ -237,7 +217,7 @@ type GateView =
               }
               @if ((access()?.contacts ?? []).length === 0) {
                 <p class="text-center text-base-content/70">
-                  There's no email or mobile number on file for you. Ask your organizer to add one, then reopen this
+                  There’s no email or mobile number on file for you. Ask your organizer to add one, then reopen this
                   link.
                 </p>
               }
@@ -340,12 +320,12 @@ export class CompanionGate implements OnInit {
     // Neither page has a sign-in field.
     if (view === 'signed_out' || view === 'dead') {
       return waiting === 1
-        ? '1 result is waiting on this phone. To send it, sign in again on this phone and open your turf.'
-        : `${waiting} results are waiting on this phone. To send them, sign in again on this phone and open your turf.`;
+        ? '1 result is waiting on this phone. To send it, sign in again on this phone and open your assignment.'
+        : `${waiting} results are waiting on this phone. To send them, sign in again on this phone and open your assignment.`;
     }
     return waiting === 1
-      ? '1 result is waiting on this phone. To send it, sign in here and open your turf.'
-      : `${waiting} results are waiting on this phone. To send them, sign in here and open your turf.`;
+      ? '1 result is waiting on this phone. To send it, sign in here and open your assignment.'
+      : `${waiting} results are waiting on this phone. To send them, sign in here and open your assignment.`;
   });
 
   protected codeValue = '';
@@ -407,7 +387,7 @@ export class CompanionGate implements OnInit {
         this.startPolling();
       }
     } catch (err: unknown) {
-      this.error.set(err instanceof CompanionApiError ? err.message : 'Something went wrong. Try again.');
+      this.error.set(err instanceof CompanionApiError ? err.message : 'We couldn’t check that code. Try again.');
     } finally {
       this.confirming.set(false);
     }
@@ -423,6 +403,10 @@ export class CompanionGate implements OnInit {
     const code = this.token();
     const contact = this.joinContact.trim();
     if (!code || !this.joinName.trim() || !contact) return;
+    if (contact.includes('@') && !emailSchema.safeParse(contact).success) {
+      this.error.set('Enter a complete email address, like name@example.com.');
+      return;
+    }
     this.sending.set(true);
     this.error.set(null);
     try {

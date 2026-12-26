@@ -46,7 +46,14 @@
     (changed)="applyBulk($event)"
     (cleared)="clearSelection()"
   />
-  } @if (!loaded()) {
+  } @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load the tasks."
+    [reason]="_loading.failedReason()"
+    [busy]="retrying()"
+    (retry)="load()"
+  />
+  } @else if (!loaded()) {
   <!-- First-load skeleton previewing a task group (design §4: skeleton for first paint) -->
   <div class="flex flex-col gap-5">
     <div class="flex flex-col gap-1">
@@ -168,7 +175,9 @@
                 <span class="truncate">{{ t.person_name || 'Unnamed person' }}</span>
               </a>
               } @if (t.due_at) {
-              <span class="shrink-0 tabular-nums sm:hidden">{{ dueLabel(t.due_at) }}</span>
+              <span class="shrink-0 tabular-nums sm:hidden" [class.text-error]="isOverdue(t)"
+                >{{ dueLabel(t.due_at) }}</span
+              >
               }
             </div>
             }
@@ -185,7 +194,10 @@
             {{ badge.text }}
           </span>
           } @if (t.due_at) {
-          <span class="text-base-content/60 hidden shrink-0 text-xs tabular-nums sm:inline"
+          <span
+            class="hidden shrink-0 text-xs tabular-nums sm:inline"
+            [class.text-error]="isOverdue(t)"
+            [class.text-base-content/60]="!isOverdue(t)"
             >{{ dueLabel(t.due_at) }}</span
           >
           } @if (t.assigned_to) {

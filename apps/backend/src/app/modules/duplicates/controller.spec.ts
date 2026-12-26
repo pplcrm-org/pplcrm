@@ -257,45 +257,72 @@ describe('Duplicates review endpoints — tenant safety', () => {
     });
   });
 
-  describe('dismissing a pair ("Not duplicates")', () => {
-    it('dismissGroup clears only the caller-tenant rows for that key — the other tenant keeps its queue', async () => {
-      await controller.dismissGroup(groupKey, a.auth as any);
-
-      // Caller's queue rows are gone and the verdict is recorded for the caller only.
-      expect(await pairRows(a.tenantId, groupKey)).toHaveLength(0);
-      const dismissedA = await db
+  describe('dismissing a pair ("Not duplicates") and taking it back', () => {
+    const verdicts = (tenantId: string) =>
+      db
         .selectFrom('dismissed_duplicate_groups')
         .selectAll()
-        .where('tenant_id', '=', a.tenantId)
+        .where('tenant_id', '=', tenantId)
         .where('group_key', '=', groupKey)
         .execute();
+
+    it('dismissGroups takes the pair out of the caller-tenant queue only — the other tenant keeps its queue', async () => {
+      await controller.dismissGroups([groupKey], a.auth as any);
+
+      const dismissedA = await verdicts(a.tenantId);
       expect(dismissedA).toHaveLength(1);
       expect(String(dismissedA[0].dismissed_by_id)).toBe(a.userId);
-      // The never-leak assertion: tenant B's rows under the identical key survive, and B has no
-      // dismissal verdict it never gave.
-      expect(await pairRows(b.tenantId, groupKey)).toHaveLength(2);
-      const dismissedB = await db
-        .selectFrom('dismissed_duplicate_groups')
-        .selectAll()
-        .where('tenant_id', '=', b.tenantId)
-        .where('group_key', '=', groupKey)
-        .execute();
-      expect(dismissedB).toHaveLength(0);
       expect(await controller.countQueue(a.auth as any)).toBe(0);
+      expect(await personsRepo.getDuplicateCount(a.tenantId)).toBe(0);
+      expect(await personsRepo.getPotentialDuplicates(a.tenantId)).toEqual({ groups: [], total: 0 });
+      // The never-leak assertion: B has no verdict it never gave, and its pair is still waiting.
+      expect(await verdicts(b.tenantId)).toHaveLength(0);
       expect(await controller.countQueue(b.auth as any)).toBe(1);
+      expect((await personsRepo.getPotentialDuplicates(b.tenantId)).total).toBe(1);
     });
 
     it('dismissing the same group twice is idempotent (one verdict row, no throw)', async () => {
-      await controller.dismissGroup(groupKey, a.auth as any);
-      await controller.dismissGroup(groupKey, a.auth as any);
+      await controller.dismissGroups([groupKey, groupKey], a.auth as any);
+      await controller.dismissGroups([groupKey], a.auth as any);
 
-      const dismissed = await db
-        .selectFrom('dismissed_duplicate_groups')
-        .selectAll()
-        .where('tenant_id', '=', a.tenantId)
-        .where('group_key', '=', groupKey)
+      expect(await verdicts(a.tenantId)).toHaveLength(1);
+    });
+
+    it('restoreGroups brings the pair back at its place in the queue', async () => {
+      const later = `${groupKey}-later`;
+      await db
+        .insertInto('potential_duplicates')
+        .values(
+          [a.targetId, a.sourceId].map((person_id) => ({
+            tenant_id: a.tenantId,
+            group_key: later,
+            person_id,
+            reason: 'Same email',
+          })),
+        )
         .execute();
-      expect(dismissed).toHaveLength(1);
+      const queue = async () =>
+        (await personsRepo.getPotentialDuplicates(a.tenantId)).groups.map(
+          (g) => (g as { group_key: string }).group_key,
+        );
+      expect(await queue()).toEqual([groupKey, later]);
+
+      await controller.dismissGroups([groupKey], a.auth as any);
+      expect(await queue()).toEqual([later]);
+
+      await controller.restoreGroups([groupKey], a.auth as any);
+      expect(await queue()).toEqual([groupKey, later]);
+      expect(await verdicts(a.tenantId)).toHaveLength(0);
+    });
+
+    it('restoreGroups leaves the verdict of another tenant about the same key', async () => {
+      await controller.dismissGroups([groupKey], a.auth as any);
+      await controller.dismissGroups([groupKey], b.auth as any);
+
+      await controller.restoreGroups([groupKey], a.auth as any);
+
+      expect(await verdicts(b.tenantId)).toHaveLength(1);
+      expect(await controller.countQueue(b.auth as any)).toBe(0);
     });
   });
 });

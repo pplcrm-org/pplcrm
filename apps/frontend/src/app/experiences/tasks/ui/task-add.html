@@ -99,37 +99,30 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Due -->
-      <div class="form-control flex w-full flex-col items-start">
-        <label class="label mb-1.5 font-semibold text-sm text-base-content">
-          <span class="label-text">Due</span>
-        </label>
-        <div class="join">
+      <fieldset class="flex w-full flex-col items-start">
+        <legend class="label mb-1.5 font-semibold text-sm text-base-content">Due date</legend>
+        <div class="flex flex-wrap items-center gap-2">
+          @for (pick of picks; track pick.days) { @let date = dateIn(pick.days);
           <button
             type="button"
-            class="btn join-item btn-sm"
-            [class.btn-primary]="duePick() === 'today'"
-            (click)="pickDue('today')"
+            class="btn btn-outline btn-primary btn-sm"
+            [class.btn-active]="payload().due_at === date"
+            [attr.aria-pressed]="payload().due_at === date"
+            (click)="pickDue(date)"
           >
-            Today
+            {{ pick.label }}
           </button>
-          <button
-            type="button"
-            class="btn join-item btn-sm"
-            [class.btn-primary]="duePick() === 'tomorrow'"
-            (click)="pickDue('tomorrow')"
-          >
-            Tomorrow
-          </button>
-          <button
-            type="button"
-            class="btn join-item btn-sm"
-            [class.btn-primary]="duePick() === 'next_week'"
-            (click)="pickDue('next_week')"
-          >
-            Next week
-          </button>
+          }
+          <input
+            id="due_at"
+            type="date"
+            class="input input-bordered input-sm w-auto"
+            aria-label="Another due date"
+            [value]="payload().due_at"
+            (input)="setDue($any($event.target).value)"
+          />
         </div>
-      </div>
+      </fieldset>
 
       <!-- Assigned To -->
       <div class="form-control w-full">
@@ -149,7 +142,15 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- Person -->
+      <div class="form-control w-full">
+        <label class="label mb-1.5 font-semibold text-sm text-base-content" for="task_person">
+          <span class="label-text">Person (optional)</span>
+        </label>
+        <pc-person-picker inputId="task_person" [(person)]="person" />
+      </div>
+
       <!-- Team -->
       <div class="form-control w-full">
         <label class="label mb-1.5 font-semibold text-sm text-base-content" for="team_id">

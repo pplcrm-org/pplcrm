@@ -1,6 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { SettingsService } from './services/settings-service';
@@ -10,6 +11,9 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
 import { AuthService } from '../../auth/auth-service';
 import { UserService } from '../../services/user.service';
+import { ConfirmDialogService } from '../../services/shared-dialog.service';
+import { BoundariesSettingsComponent } from './boundaries/boundaries-settings';
+import { BoundariesService } from './boundaries/services/boundaries-service';
 import { of } from 'rxjs';
 
 describe('SettingsPage', () => {
@@ -556,6 +560,99 @@ describe('SettingsPage', () => {
         'news@vote-jane.org',
       );
       expect(page.querySelector<HTMLSelectElement>('#communications_reply_to')?.value).toBe('office@x.org');
+    });
+  });
+
+  // The form library reads a date or time field again when it first appears, and marks it as edited.
+  describe('an area drawn on a boundary map that has no name yet', () => {
+    let boundaries: BoundariesSettingsComponent;
+    let confirm: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      const service = TestBed.inject(BoundariesService);
+      vi.spyOn(service, 'listSets').mockResolvedValue([]);
+      confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm');
+      fixture.componentRef.setInput('section', 'boundaries');
+      fixture.detectChanges();
+      boundaries = fixture.debugElement.query(By.directive(BoundariesSettingsComponent)).componentInstance;
+      boundaries['state'].pendingPath.set([{ lat: 45.4, lng: -75.7 }]);
+    });
+
+    it('is asked about before the page is left, and is kept when the person stays', async () => {
+      confirm.mockResolvedValue(false);
+      await expect(component.canDeactivate()).resolves.toBe(false);
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(boundaries.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('is dropped once the person agrees, so that the next question is not about it', async () => {
+      confirm.mockResolvedValue(true);
+      await expect(component.canDeactivate()).resolves.toBe(true);
+      expect(boundaries.hasUnsavedChanges()).toBe(false);
+      await expect(component.canDeactivate()).resolves.toBe(true);
+      expect(confirm).toHaveBeenCalledOnce();
+    });
+
+    it('is asked about before the tab closes', () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    });
+  });
+
+  describe('Service levels, which has time fields', () => {
+    const start = (): HTMLInputElement => fixture.nativeElement.querySelector('#sla_working_hours_start');
+    const isUnsaved = (): boolean => component['isSectionDirty'](sla());
+    const sla = () => component['sectionStates'].find((s) => s.config.id === 'sla')!;
+
+    /** What the browser does when the field is shown for the first time, and when it becomes readable or not. */
+    function validityAnimation(name: 'ng-valid' | 'ng-invalid'): void {
+      const event = new Event('animationstart');
+      Object.defineProperty(event, 'animationName', { value: name });
+      start().dispatchEvent(event);
+      fixture.detectChanges();
+    }
+
+    function type(value: string): void {
+      start().value = value;
+      start().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('section', 'sla');
+      fixture.detectChanges();
+      validityAnimation('ng-valid');
+    });
+
+    it('opens without unsaved changes, and can be left without a question', async () => {
+      expect(sla().form().dirty()).toBe(true); // control: the library did mark it
+      expect(isUnsaved()).toBe(false);
+      await expect(component.canDeactivate()).resolves.toBe(true);
+    });
+
+    it('takes over a value stored later, as for any field that was not edited', () => {
+      snapshotSignalValue.set({ 'sla.working_hours_start': '08:00' });
+      fixture.detectChanges();
+      expect(start().value).toBe('08:00');
+      expect(isUnsaved()).toBe(false);
+    });
+
+    it('counts a new time as unsaved and saves only that', async () => {
+      type('08:30');
+      expect(isUnsaved()).toBe(true);
+      await component['saveSection'](sla());
+      expect(mockSettingsSvc.upsert.mock.calls[0][0]).toEqual([{ key: 'sla.working_hours_start', value: '08:30' }]);
+      expect(isUnsaved()).toBe(false);
+    });
+
+    it('counts a time that cannot be read as unsaved, and does not save it', async () => {
+      Object.defineProperty(start(), 'validity', { value: { badInput: true }, configurable: true });
+      start().value = '';
+      validityAnimation('ng-invalid');
+      expect(isUnsaved()).toBe(true);
+      await component['saveSection'](sla());
+      expect(mockSettingsSvc.upsert).not.toHaveBeenCalled();
     });
   });
 });

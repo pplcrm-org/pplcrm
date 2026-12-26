@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -522,6 +523,66 @@ describe('UserViewComponent (merged view + edit)', () => {
       mockRouter.navigate.mockImplementation(() => component.canDeactivate());
       await component['deleteUser']();
       expect(choose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when the user cannot be loaded', () => {
+    const page = (): string => {
+      fixture.detectChanges();
+      return fixture.nativeElement.textContent;
+    };
+
+    async function openWith(failure: Error): Promise<void> {
+      mockUsersSvc.getById.mockRejectedValueOnce(failure);
+      fixture.componentRef.setInput('id', 'user-456');
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    it('says so and tries again on request, without claiming that the user is gone', async () => {
+      await openWith(new Error('offline'));
+      expect(page()).toContain('We couldn’t load this user.');
+      expect(page()).not.toContain('may have been deleted');
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+
+      mockUsersSvc.getById.mockResolvedValue(userDetail({ id: 'user-456', first_name: 'Ada' }));
+      const retry = [...fixture.nativeElement.querySelectorAll('button')].find(
+        (button: HTMLButtonElement) => button.textContent?.trim() === 'Try again',
+      );
+      retry.click();
+      await fixture.whenStable();
+      expect(page()).toContain('Ada Doe');
+    });
+
+    it('says that the user may have been deleted when the server has no such user', async () => {
+      await openWith(
+        new TRPCClientError('We couldn’t find that user.', {
+          result: { error: { message: 'We couldn’t find that user.', code: -32004, data: { code: 'NOT_FOUND' } } },
+        }),
+      );
+      expect(page()).toContain('may have been deleted');
+      expect(page()).not.toContain('Try again');
+    });
+  });
+
+  describe('sending a password reset', () => {
+    const button = (): HTMLButtonElement =>
+      [...fixture.nativeElement.querySelectorAll('button')].find(
+        (candidate: HTMLButtonElement) => candidate.textContent?.trim() === 'Send password reset',
+      );
+
+    it('is offered for an active user', () => {
+      expect(button().disabled).toBe(false);
+    });
+
+    it.each([
+      ['an owner, to an admin', { role: 'owner' }, 'admin', 'Only an owner can send an owner a password reset'],
+      ['a deactivated user', { deactivated_at: new Date() }, 'owner', 'Reactivate this user before you send'],
+      ['an invited user', { verified: false }, 'owner', 'Resend the invite instead'],
+    ])('is refused with a reason for %s', async (_who, overrides, callerRole, reason) => {
+      await setup(userDetail(overrides), { id: 'current-user-id', role: callerRole });
+      expect(button().disabled).toBe(true);
+      expect(fixture.nativeElement.textContent).toContain(reason);
     });
   });
 });

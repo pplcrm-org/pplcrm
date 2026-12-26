@@ -31,10 +31,6 @@
     </button>
     }
   </div>
-
-  <div pc-modal-footer class="flex gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="cancel()">Cancel</button>
-  </div>
   }
 
   <!-- Step 2 (delivery) — what the volunteers carry. The doors are the approved request
@@ -59,11 +55,6 @@
       <span class="block text-sm text-base-content/60">{{ purposeDescriptions[p] }}</span>
     </button>
     }
-  </div>
-
-  <div pc-modal-footer class="flex gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="back()">Back</button>
-    <button type="button" class="btn btn-primary" (click)="continueToSize()">Continue</button>
   </div>
   }
 
@@ -128,20 +119,6 @@
       </select>
       }
     </div>
-  </div>
-
-  <div pc-modal-footer class="flex gap-2">
-    <button type="button" class="btn btn-outline btn-accent" (click)="back()">Back</button>
-    <button
-      type="button"
-      class="btn btn-primary"
-      [disabled]="resolving() || universeChoice() == null || (universeChoice() === 'list' && !selectedListId())"
-      (click)="continueToSize()"
-    >
-      @if (resolving()) {
-      <span class="loading loading-spinner loading-sm"></span>
-      } Continue
-    </button>
   </div>
   }
 
@@ -260,9 +237,28 @@
     </p>
     }
   </div>
-  }
+  } }
 
+  <!-- One footer outside the steps: inside an @if with other content it is not placed in the footer. -->
   <div pc-modal-footer class="flex gap-2">
+    @if (step() === 1) {
+    <button type="button" class="btn btn-outline btn-accent" (click)="cancel()">Cancel</button>
+    } @if (step() === 2 && mode() === 'delivery') {
+    <button type="button" class="btn btn-outline btn-accent" (click)="back()">Back</button>
+    <button type="button" class="btn btn-primary" (click)="continueToSize()">Continue</button>
+    } @if (step() === 2 && mode() !== 'delivery') {
+    <button type="button" class="btn btn-outline btn-accent" (click)="back()">Back</button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="resolving() || universeChoice() == null || (universeChoice() === 'list' && !selectedListId())"
+      (click)="continueToSize()"
+    >
+      @if (resolving()) {
+      <span class="loading loading-spinner loading-sm"></span>
+      } Continue
+    </button>
+    } @if (step() === 3) {
     <button type="button" class="btn btn-outline btn-accent" [disabled]="saving()" (click)="back()">Back</button>
     <button
       type="button"
@@ -274,6 +270,6 @@
       <span class="loading loading-spinner loading-sm"></span>
       } Cut {{ preview()?.turfCount ?? 0 }} {{ preview()?.turfCount === 1 ? 'turf' : 'turfs' }}
     </button>
+    }
   </div>
-  }
 </pc-modal-shell>
