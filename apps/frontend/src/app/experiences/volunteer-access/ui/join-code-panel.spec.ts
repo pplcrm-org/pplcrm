@@ -278,6 +278,25 @@ describe('JoinCodePanel', () => {
       expect(limitBoxes()).toHaveLength(0);
     });
 
+    it('replaces a code only after the question that names the old one, and then shows the new link', async () => {
+      await render([link()]);
+      dialog.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+      await click('Rotate code');
+      expect(dialog.confirm.mock.calls[0]?.[0].message).toContain('ABCD2345');
+      expect(svc.rotate).not.toHaveBeenCalled();
+
+      svc.rotate.mockRejectedValueOnce(new Error('offline'));
+      await click('Rotate code');
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect(host().textContent).toContain('ABCD2345');
+
+      svc.getForCampaign.mockResolvedValue([link({ id: '2', code: 'NEWC0DE9' })]);
+      await click('Rotate code');
+      expect(svc.rotate.mock.calls).toEqual([['1'], ['1']]);
+      expect(host().textContent).toContain('NEWC0DE9');
+      expect(host().textContent).not.toContain('ABCD2345');
+    });
+
     it('renames a link', async () => {
       await render([link()]);
       dialog.prompt.mockResolvedValue('Sunday launch');
