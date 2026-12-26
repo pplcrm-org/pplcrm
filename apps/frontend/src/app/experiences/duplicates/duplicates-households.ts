@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { samePhone } from '@common';
 import { HouseholdsService } from '@experiences/households/services/households-service';
@@ -14,23 +15,8 @@ import {
 import { DuplicateGroupComponent, type ComparedRow } from './duplicate-group';
 import { DuplicateBulkBarComponent, DuplicatePageShellComponent } from './duplicate-page-parts';
 
-type Text = string | null | undefined;
-
-interface HouseholdDuplicateItem {
-  id: string;
-  street_num?: Text;
-  street1?: Text;
-  street2?: Text;
-  apt?: Text;
-  city?: Text;
-  state?: Text;
-  zip?: Text;
-  country?: Text;
-  home_phone?: Text;
-  notes?: Text;
-  created_at: string | Date;
-  persons?: { id: string; first_name: Text; last_name: Text; email: Text }[];
-}
+type Group = RouterOutputs['households']['getPotentialDuplicates']['groups'][number];
+type HouseholdDuplicateItem = Group['households'][number];
 
 /**
  * The table has one field for a phone number and one for notes, so a different value cannot be kept.
@@ -46,7 +32,10 @@ const MERGED_FIELDS: readonly ComparedField<keyof HouseholdDuplicateItem>[] = [
   imports: [CanWriteDirective, DuplicateBulkBarComponent, DuplicateGroupComponent, DuplicatePageShellComponent],
   templateUrl: './duplicates-page.html',
 })
-export class HouseholdDuplicatesComponent extends BaseDuplicateManager<HouseholdDuplicateItem> implements OnInit {
+export class HouseholdDuplicatesComponent
+  extends BaseDuplicateManager<HouseholdDuplicateItem, Group>
+  implements OnInit
+{
   protected readonly recordKind = 'households';
   protected readonly title = 'Households';
   protected readonly description = 'Review and merge households recorded at the same address.';
@@ -66,7 +55,7 @@ export class HouseholdDuplicatesComponent extends BaseDuplicateManager<Household
     return this.householdsSvc.getPotentialDuplicates(opts);
   }
 
-  protected getItemsFromRawGroup(raw: { households?: HouseholdDuplicateItem[] }): HouseholdDuplicateItem[] {
+  protected getItemsFromRawGroup(raw: Group): HouseholdDuplicateItem[] {
     return raw.households ?? [];
   }
 

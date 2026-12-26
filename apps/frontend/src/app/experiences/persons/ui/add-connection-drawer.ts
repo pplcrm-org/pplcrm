@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   DestroyRef,
@@ -109,7 +110,7 @@ export class AddConnectionDrawer {
   readonly personId = input.required<string>();
   readonly isOpen = input.required<boolean>();
   readonly closeDrawer = output<void>();
-  readonly saved = output<any>();
+  readonly saved = output<RouterOutputs['connections']['add']>();
 
   private readonly connectionsSvc = inject(ConnectionsService);
   private readonly alertSvc = inject(AlertService);

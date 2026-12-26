@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { formatNumber } from '@uxcommon/number-text';
 import { Component, inject, OnInit } from '@angular/core';
 import { sameEmail, samePhone } from '@common';
@@ -17,18 +18,8 @@ import { DuplicateBulkBarComponent, DuplicatePageShellComponent } from './duplic
 
 type Text = string | null | undefined;
 
-interface CompanyDuplicateItem {
-  id: string;
-  name?: Text;
-  website?: Text;
-  email?: Text;
-  phone?: Text;
-  industry?: Text;
-  description?: Text;
-  notes?: Text;
-  created_at: string | Date;
-  persons?: { id: string }[];
-}
+type Group = RouterOutputs['companies']['getPotentialDuplicates']['groups'][number];
+type CompanyDuplicateItem = Group['companies'][number];
 
 /** The table has one field for each of these, so a different value cannot be kept. */
 const MERGED_FIELDS: readonly ComparedField<keyof CompanyDuplicateItem>[] = [
@@ -45,7 +36,7 @@ const MERGED_FIELDS: readonly ComparedField<keyof CompanyDuplicateItem>[] = [
   imports: [CanWriteDirective, DuplicateBulkBarComponent, DuplicateGroupComponent, DuplicatePageShellComponent],
   templateUrl: './duplicates-page.html',
 })
-export class CompanyDuplicatesComponent extends BaseDuplicateManager<CompanyDuplicateItem> implements OnInit {
+export class CompanyDuplicatesComponent extends BaseDuplicateManager<CompanyDuplicateItem, Group> implements OnInit {
   protected readonly recordKind = 'companies';
   protected readonly title = 'Companies';
   protected readonly description = 'Review and merge duplicate company records sharing the same name.';
@@ -63,7 +54,7 @@ export class CompanyDuplicatesComponent extends BaseDuplicateManager<CompanyDupl
     return this.companiesSvc.getPotentialDuplicates(opts);
   }
 
-  protected getItemsFromRawGroup(raw: { companies?: CompanyDuplicateItem[] }): CompanyDuplicateItem[] {
+  protected getItemsFromRawGroup(raw: Group): CompanyDuplicateItem[] {
     return raw.companies ?? [];
   }
 

@@ -154,11 +154,11 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     return this.service.removeMembers(auth, input);
   }
 
-  public async refreshList(auth: IAuthKeyPayload, id: string): Promise<any> {
+  public async refreshList(auth: IAuthKeyPayload, id: string) {
     return this.service.refreshList(auth, id);
   }
 
-  public async executeListRefresh(tenant_id: string, id: string, user_id: string): Promise<any> {
+  public async executeListRefresh(tenant_id: string, id: string, user_id: string) {
     // No synthetic auth payload is built here any more: membership now resolves through the
     // repository scans below, which take the tenant id directly.
     const list = await this.getOneById({ tenant_id, id });
@@ -280,7 +280,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     return smartIds.length;
   }
 
-  public async getListStats(auth: IAuthKeyPayload, id: string): Promise<any> {
+  public async getListStats(auth: IAuthKeyPayload, id: string) {
     const list = await this.getOneById({ tenant_id: auth.tenant_id, id });
     if (!list) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that list. It may have been deleted.' });

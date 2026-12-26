@@ -60,11 +60,11 @@ export function parsePlace(place: google.maps.places.Place): AddressType {
     return address;
   }
 
-  addressComponents.forEach((component: any) => {
+  addressComponents.forEach((component) => {
     for (const mapKey in googleAddressToAddressTypeMap) {
       const key = mapKey as keyof typeof googleAddressToAddressTypeMap;
-      if (component.types && googleAddressToAddressTypeMap[key]?.indexOf(component.types[0]) !== -1) {
-        (address[key] as string) = key === 'country' ? component.shortText : component.longText;
+      if (component.types && googleAddressToAddressTypeMap[key]?.indexOf(component.types[0] ?? '') !== -1) {
+        (address[key] as string | null) = key === 'country' ? component.shortText : component.longText;
       }
     }
   });

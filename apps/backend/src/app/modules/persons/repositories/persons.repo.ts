@@ -374,10 +374,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return Number(countResult?.total ?? 0);
   }
 
-  public async getPotentialDuplicates(
-    tenant_id: string,
-    options?: { page?: number; pageSize?: number },
-  ): Promise<{ groups: unknown[]; total: number }> {
+  public async getPotentialDuplicates(tenant_id: string, options?: { page?: number; pageSize?: number }) {
     const page = options?.page ?? 1;
     const pageSize = options?.pageSize ?? 20;
 
@@ -470,7 +467,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       }
     }
 
-    const groupsMap = new Map<string, { reason: string; persons: Record<string, unknown>[] }>();
+    const groupsMap = new Map<string, { reason: string; persons: ((typeof rows)[number] & { tags: string[] })[] }>();
     for (const row of rows) {
       const groupKey = row.group_key;
       if (!groupsMap.has(groupKey)) {

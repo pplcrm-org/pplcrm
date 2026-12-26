@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit } from '@angular/core';
 
 import { type MergedContactField, planContactMerge } from '@common';
@@ -16,39 +17,8 @@ import {
   type MergeOutcome,
 } from './base-duplicates-manager';
 
-interface PersonDuplicateItem {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-  mobile: string | null;
-  middle_names?: string | null;
-  email2?: string | null;
-  home_phone?: string | null;
-  notes?: string | null;
-  company_name?: string | null;
-  linkedin?: string | null;
-  twitter?: string | null;
-  facebook?: string | null;
-  instagram?: string | null;
-  volunteer_status?: string | null;
-  staff_status?: string | null;
-  deceased_at?: string | Date | null;
-  senior?: boolean | null;
-  assigned_to?: string | null;
-  preferred_contact?: string | null;
-  household_id?: string | null;
-  /**
-   * Every electoral boundary the person's household falls inside, joined into one string by the
-   * backend. It replaces the old single `ward` text column, because an address is normally inside a
-   * riding AND a ward AND a precinct at once and one column could only ever show one of them.
-   * Keyed `any_electoral_area` — everywhere in the app that key means "all boundaries, joined",
-   * while `electoral_area` means the single value from the campaign's seat set.
-   */
-  any_electoral_area: string | null;
-  tags: string[];
-  created_at: string | Date;
-}
+type Group = RouterOutputs['persons']['getPotentialDuplicates']['groups'][number];
+type PersonDuplicateItem = Group['persons'][number];
 
 /** How each address and number is named on this page. The merge moves them by `planContactMerge`. */
 const CONTACT_LABELS: Record<MergedContactField, string> = {
@@ -85,7 +55,7 @@ const MERGED_FIELDS: readonly ComparedField<keyof PersonDuplicateItem>[] = [
   imports: [CanWriteDirective, DuplicateBulkBarComponent, DuplicateGroupComponent, DuplicatePageShellComponent],
   templateUrl: './duplicates-page.html',
 })
-export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem> implements OnInit {
+export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem, Group> implements OnInit {
   protected readonly recordKind = 'persons';
   protected readonly title = 'People';
   protected readonly description = 'Review and merge duplicate people records to keep your database clean.';
@@ -103,7 +73,7 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
     return this.personsSvc.getPotentialDuplicates(opts);
   }
 
-  protected getItemsFromRawGroup(raw: { persons?: PersonDuplicateItem[] }) {
+  protected getItemsFromRawGroup(raw: Group) {
     return raw.persons || [];
   }
 

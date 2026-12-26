@@ -21,6 +21,8 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
+type Pledge = Awaited<ReturnType<DonationsService['listPledges']>>[number];
+
 @Component({
   selector: 'pc-pledges-grid',
   imports: [
@@ -48,7 +50,7 @@ export class PledgesGridComponent implements OnInit {
 
   protected readonly countOf = countOf;
 
-  protected readonly pledges = signal<any[]>([]);
+  protected readonly pledges = signal<Pledge[]>([]);
   protected readonly _loading = createLoadingGate();
   protected readonly cancelling = signal<string | null>(null);
   /**
@@ -101,7 +103,7 @@ export class PledgesGridComponent implements OnInit {
     void this.load();
   }
 
-  protected async cancelPledge(pledge: any) {
+  protected async cancelPledge(pledge: Pledge) {
     const name = this.donorName(pledge) || pledge.person_email || 'this donor';
     const confirmed = await this.dialogs.confirm({
       title: `Cancel pledge for ${name}?`,
@@ -130,7 +132,7 @@ export class PledgesGridComponent implements OnInit {
     return this.money.format(amountCents, currency);
   }
 
-  protected formatDate(dateStr: string | null | undefined): string {
+  protected formatDate(dateStr: Date | string | null | undefined): string {
     return this.dates.format(dateStr, 'compact') || '—';
   }
 
@@ -139,7 +141,7 @@ export class PledgesGridComponent implements OnInit {
     return this.dates.formatDay(day, 'compact') || '—';
   }
 
-  protected toStr(val: any): string {
+  protected toStr(val: unknown): string {
     return String(val);
   }
 

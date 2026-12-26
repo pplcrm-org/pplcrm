@@ -1,10 +1,10 @@
 import { Service } from '@angular/core';
 import { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
-export class CompaniesService extends AbstractAPIService<'companies', any> {
+export class CompaniesService extends AbstractAPIService<'companies', RouterInputs['companies']['add']> {
   protected override readonly endpointName = 'companies';
 
   public add(row: RouterInputs['companies']['add']) {
@@ -37,7 +37,7 @@ export class CompaniesService extends AbstractAPIService<'companies', any> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getById(id: string, context?: { skipErrorHandler: boolean }): Promise<any> {
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
     return context ? this.api.companies.getById.query(id, { context }) : this.api.companies.getById.query(id);
   }
 

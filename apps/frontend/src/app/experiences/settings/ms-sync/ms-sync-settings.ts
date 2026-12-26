@@ -26,7 +26,7 @@ const MAX_POLL_FAILURES = 3;
   imports: [Icon, LoadFailed, LoadingBlock, MailboxDisconnectDialog, Notice, StatusBadge],
   templateUrl: './ms-sync-settings.html',
 })
-export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
+export class MsSyncSettings extends TRPCService implements OnInit {
   protected readonly countOf = countOf;
   private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);

@@ -26,7 +26,7 @@ const MAX_POLL_FAILURES = 3;
   imports: [Icon, LoadFailed, LoadingBlock, MailboxDisconnectDialog, Notice, StatusBadge],
   templateUrl: './google-sync-settings.html',
 })
-export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
+export class GoogleSyncSettings extends TRPCService implements OnInit {
   protected readonly countOf = countOf;
   private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);

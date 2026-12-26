@@ -79,7 +79,7 @@ export class ListView implements OnDestroy {
   protected object = signal<'people' | 'households' | null>(null);
   protected listData = signal<ListsType | null>(null);
   /** Null until they are read, and when they could not be read. */
-  protected stats = signal<any>(null);
+  protected stats = signal<Awaited<ReturnType<ListsService['getListStats']>> | null>(null);
 
   protected readonly memberCountText = computed(() => {
     const count = this.memberCount();

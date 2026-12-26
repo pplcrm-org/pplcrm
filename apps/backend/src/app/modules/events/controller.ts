@@ -1,3 +1,11 @@
+import type {
+  AddEventType,
+  AddRegistrationType,
+  AddTicketTypeType,
+  getAllOptionsType,
+  UpdateEventType,
+  UpdateTicketTypeType,
+} from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
@@ -51,11 +59,11 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     super(new EventsRepo());
   }
 
-  public async getAllEvents(auth: IAuthKeyPayload, options?: any) {
+  public async getAllEvents(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getRepo().getAllEventsWithCount({ tenant_id: auth.tenant_id, options });
   }
 
-  public async addEvent(payload: any, auth: IAuthKeyPayload) {
+  public async addEvent(payload: AddEventType, auth: IAuthKeyPayload) {
     const existing = await this.getRepo().findEventIdBySlug({ tenant_id: auth.tenant_id, slug: payload.slug });
 
     if (existing) {
@@ -215,7 +223,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return { unique: !existing };
   }
 
-  public async updateEvent(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateEvent(id: string, payload: UpdateEventType, auth: IAuthKeyPayload) {
     if (payload.slug) {
       const existing = await this.getRepo().findEventIdBySlug({
         tenant_id: auth.tenant_id,
@@ -301,7 +309,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return this.getRepo().getTicketTypesForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
-  public async addTicketType(payload: any, auth: IAuthKeyPayload) {
+  public async addTicketType(payload: AddTicketTypeType, auth: IAuthKeyPayload) {
     await this.assertEventWithinPin(String(payload.event_id), auth);
     return this.getRepo().addTicketType({
       tenant_id: auth.tenant_id,
@@ -315,7 +323,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     });
   }
 
-  public async updateTicketType(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateTicketType(id: string, payload: UpdateTicketTypeType, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_ticket_types', { tenant_id: auth.tenant_id, id });
     return this.getRepo().updateTicketType({ tenant_id: auth.tenant_id, id, row: payload, user_id: auth.user_id });
   }
@@ -364,7 +372,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return this.getRepo().getRegistrationsForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
-  public async addRegistration(payload: any, auth: IAuthKeyPayload) {
+  public async addRegistration(payload: AddRegistrationType, auth: IAuthKeyPayload) {
     await this.assertEventWithinPin(String(payload.event_id), auth);
     if (payload.ticket_type_id) {
       await this.getRepo().assertChildWithinPin('event_ticket_types', {
@@ -800,15 +808,22 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
           if (existing) {
             personId = String(existing.id);
-            const updateRow: any = { updatedby_id: creatorId, updated_at: sql`now()` };
-            if (!existing.first_name && firstName) updateRow.first_name = firstName;
-            if (!existing.last_name && lastName) updateRow.last_name = lastName;
-            Object.assign(updateRow, slugAfterRename(updateRow, existing));
-            if (!existing.mobile && mobile) updateRow.mobile = mobile;
+            const changes: Pick<
+              OperationDataType<'persons', 'update'>,
+              'first_name' | 'last_name' | 'mobile' | 'slug'
+            > = {};
+            if (!existing.first_name && firstName) changes.first_name = firstName;
+            if (!existing.last_name && lastName) changes.last_name = lastName;
+            Object.assign(changes, slugAfterRename(changes, existing));
+            if (!existing.mobile && mobile) changes.mobile = mobile;
             // Notes stay on the registration: anyone can type this person's address, so a visitor must
             // not be able to write in their record.
-            if (Object.keys(updateRow).length > 2) {
-              await this.rsvpRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
+            if (Object.keys(changes).length > 0) {
+              await this.rsvpRepo.updatePerson(trx, {
+                tenant_id: tenantId,
+                id: existing.id,
+                row: { ...changes, updatedby_id: creatorId, updated_at: sql`now()` },
+              });
             }
           }
           // Only possible when that person was deleted in the instant between the two statements.

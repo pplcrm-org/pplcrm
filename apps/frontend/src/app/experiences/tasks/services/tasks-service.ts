@@ -11,7 +11,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 import { localDateKey } from './task-due-date';
 
 /** Every page that uses these requests shows the failure itself. */
@@ -73,14 +73,14 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
 
   public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
     return this.api.tasks.getAll.query(options, { signal: this.ac.signal, ...(context && { context }) }) as Promise<{
-      rows: { [x: string]: any }[];
+      rows: { [x: string]: unknown }[];
       count: number;
     }>;
   }
 
   public getAllArchived(options?: getAllOptionsType) {
     return this.api.tasks.getArchived.query(options, { signal: this.ac.signal }) as Promise<{
-      rows: { [x: string]: any }[];
+      rows: { [x: string]: unknown }[];
       count: number;
     }>;
   }

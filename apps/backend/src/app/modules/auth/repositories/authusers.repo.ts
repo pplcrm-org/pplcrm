@@ -1,9 +1,9 @@
-import type { RawBuilder, Selectable, SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
+import type { RawBuilder, Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { GetOperandType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
-import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
+import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -114,7 +114,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
 
     const page = resolvePageWindow(options, 50);
 
-    const applyFilters = <QB extends SelectQueryBuilder<Models, any, any>>(qb: QB) =>
+    const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
         .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
         .where('authusers.tenant_id', '=', tenantId)
@@ -206,7 +206,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
       .execute();
 
     // The return type makes a field that is left out here an error (G1-3).
-    const rows = rowsRaw.map((row: any): AuthUserListRow => ({
+    const rows = rowsRaw.map((row): AuthUserListRow => ({
       id: row.id != null ? String(row.id) : undefined,
       email: row.email ?? '',
       first_name: row.first_name ?? '',

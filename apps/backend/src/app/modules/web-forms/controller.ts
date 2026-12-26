@@ -117,7 +117,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const created = await this.add(row as any, trx);
+        const created = await this.add(row, trx);
         if (payload.target_lists?.length) {
           await this.syncTargetLists(trx, auth, String(created.id), payload.target_lists);
         }
@@ -217,7 +217,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       target_tags: JSON.stringify([]),
       target_lists: JSON.stringify([]),
       fields: JSON.stringify(fields),
-      status: 'draft',
+      status: 'draft' as const,
       type: payload.type,
       form_type: 'standard',
       slug,
@@ -232,7 +232,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       createdby_id: auth.user_id,
       updatedby_id: auth.user_id,
     };
-    const created = await this.add(row as any);
+    const created = await this.add(row);
     return normalizeForm(created);
   }
 

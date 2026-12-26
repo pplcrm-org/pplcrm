@@ -1,4 +1,4 @@
-import type { Expression, RawBuilder, ReferenceExpression, Transaction, Selectable } from 'kysely';
+import type { Expression, RawBuilder, Transaction, Selectable } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { sql } from 'kysely';
@@ -279,10 +279,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
           .as('use_count_households'),
       ])
       .$if(!!options.sortModel?.length, (qb) =>
-        (options.sortModel ?? []).reduce(
-          (acc, sort) => acc.orderBy(sort.colId as ReferenceExpression<any, any>, sort.sort),
-          qb,
-        ),
+        (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sql.ref(sort.colId), sort.sort), qb),
       )
       .orderBy('tags.id')
       .offset(page.offset)

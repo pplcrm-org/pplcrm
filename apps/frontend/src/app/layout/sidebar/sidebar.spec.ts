@@ -118,6 +118,48 @@ describe('Sidebar Component', () => {
     expect(component['isVisuallyCollapsed']('section1')).toBe(false);
   });
 
+  it('should name the width button for what it will do, and switch the width when clicked', () => {
+    setLargeScreen(true);
+    mockSidebarSvc.isMobileOpen.mockReturnValue(false);
+    const buttonIn = (f: ComponentFixture<Sidebar>): HTMLButtonElement =>
+      f.nativeElement.querySelector('[data-testid="sidebar-width-toggle"]');
+
+    const full = TestBed.createComponent(Sidebar);
+    full.detectChanges();
+    expect(buttonIn(full).textContent?.trim()).toBe('Collapse sidebar');
+    expect(buttonIn(full).getAttribute('aria-label')).toBe('Collapse sidebar');
+    buttonIn(full).click();
+    expect(mockSidebarSvc.toggleDrawer).toHaveBeenCalledTimes(1);
+
+    mockSidebarSvc.isHalf.mockReturnValue(true);
+    const rail = TestBed.createComponent(Sidebar);
+    rail.detectChanges();
+    expect(buttonIn(rail).textContent?.trim()).toBe('');
+    expect(buttonIn(rail).getAttribute('aria-label')).toBe('Expand sidebar');
+    expect(buttonIn(rail).getAttribute('title')).toBe('Expand sidebar');
+  });
+
+  it('should give each entry of the icon rail a name for the pointer and for a screen reader', () => {
+    setLargeScreen(true);
+    mockSidebarSvc.isMobileOpen.mockReturnValue(false);
+    mockSidebarSvc.getItems.mockReturnValue(signal([{ name: 'Lists', route: '/lists', icon: 'queue-list' }]));
+    const entryIn = (f: ComponentFixture<Sidebar>): HTMLAnchorElement =>
+      f.nativeElement.querySelector('a[href="/lists"]');
+
+    const full = TestBed.createComponent(Sidebar);
+    full.detectChanges();
+    expect(entryIn(full).textContent?.trim()).toBe('Lists');
+    expect(entryIn(full).hasAttribute('title')).toBe(false);
+
+    mockSidebarSvc.isHalf.mockReturnValue(true);
+    const rail = TestBed.createComponent(Sidebar);
+    rail.detectChanges();
+    expect(entryIn(rail).title).toBe('Lists');
+    expect(entryIn(rail).getAttribute('aria-label')).toBe('Lists');
+    // The app's tooltip is not shown for a control whose text already says the same.
+    expect(entryIn(rail).textContent?.trim()).toBe('');
+  });
+
   /**
    * Module visibility. An off module — off by the MODE's default or by an explicit USER
    * override — is DIMMED, not dropped: it stays visible so the user learns it exists,

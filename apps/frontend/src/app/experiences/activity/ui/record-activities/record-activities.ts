@@ -31,7 +31,7 @@ export class RecordActivities {
   public entity = input.required<string>();
   public entityId = input.required<string>();
 
-  protected readonly activities = signal<any[]>([]);
+  protected readonly activities = signal<ActivityRows>([]);
   protected readonly hasMore = signal(false);
   protected readonly pageSize = 10;
 
@@ -151,13 +151,14 @@ export class RecordActivities {
   }
 
   /** Append the free-text note of a logged interaction, if any. */
-  private getNoteSuffix(meta: any): string {
+  private getNoteSuffix(meta: Record<string, unknown>): string {
     const note = typeof meta?.['note'] === 'string' ? meta['note'].trim() : '';
     return note ? `: “${note}”` : '';
   }
 
-  protected getActivityLabel(act: any): string {
-    const meta = act.metadata ?? {};
+  protected getActivityLabel(act: ActivityRows[number]): string {
+    const meta = asRecord(act.metadata);
+    const changes = asRecord(meta['changes']);
     const qty = act.quantity > 1 ? ` (${formatNumber(Number(act.quantity))} records)` : '';
     const ent = recordWord(act.entity);
     const entLower = (act.entity ?? '').toLowerCase();
@@ -185,7 +186,7 @@ export class RecordActivities {
           }
           return `removed the due date on this ${ent}`;
         }
-        const label = /^(attach|detach)_(tag|issue)$/.exec(meta['action'] ?? '');
+        const label = /^(attach|detach)_(tag|issue)$/.exec(String(meta['action'] ?? ''));
         if (label) {
           const words = `the ${label[2]} “${meta['name']}”`;
           return label[1] === 'attach' ? `added ${words} to this ${ent}` : `removed ${words} from this ${ent}`;
@@ -230,11 +231,11 @@ export class RecordActivities {
             'country',
             'formatted_address',
           ];
-          if (meta.changes && Object.keys(meta.changes).some((k) => addressFields.includes(k))) {
-            return `updated the address of this household` + describeChanges(meta.changes, this.dates);
+          if (Object.keys(changes).some((k) => addressFields.includes(k))) {
+            return `updated the address of this household` + describeChanges(changes, this.dates);
           }
         }
-        return `updated this ${ent}` + describeChanges(meta.changes, this.dates);
+        return `updated this ${ent}` + describeChanges(changes, this.dates);
       }
       case 'delete':
         return `deleted this ${ent}${qty}`;
@@ -273,4 +274,9 @@ export class RecordActivities {
         return `${ACTIVITY_VERBS[act.activity] ?? 'updated'} this ${ent}`;
     }
   }
+}
+
+/** The metadata of an entry is stored as JSON, whose fields depend on the kind of entry. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {};
 }

@@ -2,9 +2,10 @@ import type { EmailStatus } from '../../../../../../../libs/common/src';
 import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { SPECIAL_FOLDERS } from '../../../../../../../libs/common/src';
 
-import type { Selectable, Transaction } from 'kysely';
+import type { Expression, Selectable, SqlBool, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import type { AnyEB } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { findUserToNotify, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
@@ -138,7 +139,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
     limit?: number,
     offset?: number,
     sort: InboxSortOrder = 'newest',
-  ): Promise<any[]> {
+  ) {
     const whereForFolder = this.buildFolderPredicate(folder_id, user_id);
     const direction = sort === 'oldest' ? 'asc' : 'desc';
 
@@ -577,8 +578,8 @@ export class EmailRepo extends BaseRepository<'emails'> {
    * Trash shows a detached message the user deleted here (`deleted_at` is set): deleting took it off
    * those worklists, and without this it would be in no list at all.
    */
-  private buildFolderPredicate(folder_id: string, user_id: string): (eb: any) => any {
-    const attached = (eb: any) => eb('emails.detached_at', 'is', null);
+  private buildFolderPredicate(folder_id: string, user_id: string): (eb: AnyEB) => Expression<SqlBool> {
+    const attached = (eb: AnyEB) => eb('emails.detached_at', 'is', null);
 
     switch (folder_id) {
       case SPECIAL_FOLDERS.ALL_OPEN:

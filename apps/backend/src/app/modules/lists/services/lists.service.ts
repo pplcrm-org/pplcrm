@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 
 import type {
   AddListType,
@@ -11,6 +11,7 @@ import type { Models, OperationDataType } from '../../../../../../../libs/common
 
 import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { toTRPCError } from '../../../errors/to-trpc-errors';
+import type { AuthoredRecord, AuthorNames } from '../../../lib/base.controller';
 import { BaseController } from '../../../lib/base.controller';
 import type { QueryParams } from '../../../lib/base.repo';
 import { shortName } from '../../../lib/newsletter-audience';
@@ -155,10 +156,7 @@ function hasRule(group: unknown): boolean {
  * membership cleanup that `ListsController.delete` does.
  */
 class ListRecords extends BaseController<'lists', ListsRepo> {
-  public withCreatorAndUpdater(
-    tenantId: string,
-    record: Parameters<ListRecords['resolveCreatorAndUpdater']>[1],
-  ): ReturnType<ListRecords['resolveCreatorAndUpdater']> {
+  public withCreatorAndUpdater<TRecord extends AuthoredRecord>(tenantId: string, record: TRecord) {
     return this.resolveCreatorAndUpdater(tenantId, record);
   }
 
@@ -193,7 +191,7 @@ class ListRecords extends BaseController<'lists', ListsRepo> {
 export type CreatedList = Awaited<ReturnType<ListRecords['add']>>;
 
 /** A list row with the creator and updater names added, as `BaseController` types that result. */
-export type ListWithNames = Awaited<ReturnType<ListRecords['withCreatorAndUpdater']>>;
+export type ListWithNames = (Selectable<Models['lists']> & AuthorNames) | undefined;
 
 /** How many of the records `addMembers` was given are new on the list, and how many were on it already. */
 export interface AddedListMembers {
@@ -577,19 +575,17 @@ export class ListsService {
    * One list with its creator and updater names. Reading a smart list that was last refreshed
    * more than a day ago also queues a refresh, without waiting for it.
    */
-  public async getOneById(input: { tenant_id: string; id: string }): Promise<ListWithNames> {
-    const list: unknown = await this.records.getOneById(input);
-    if (isRecord(list) && list['is_dynamic']) {
+  public async getOneById(input: { tenant_id: string; id: string }) {
+    const list = await this.records.getOneById(input);
+    if (list?.is_dynamic) {
       const oneDayAgo = new Date(Date.now() - 24 * 3600 * 1000);
-      const lastRefreshedAt = list['last_refreshed_at'];
-      // The column arrives as a Date; a string is parsed the way `new Date(value)` parsed it before.
-      const lastRefreshed = lastRefreshedAt instanceof Date ? lastRefreshedAt : new Date(String(lastRefreshedAt));
-      if (!lastRefreshedAt || lastRefreshed < oneDayAgo) {
-        if (list['status'] !== 'refreshing') {
+      const lastRefreshedAt = list.last_refreshed_at;
+      if (!lastRefreshedAt || new Date(lastRefreshedAt) < oneDayAgo) {
+        if (list.status !== 'refreshing') {
           // Lazily trigger refresh in background
           const mockAuth: IAuthKeyPayload = {
             tenant_id: input.tenant_id,
-            user_id: String(list['createdby_id']),
+            user_id: String(list.createdby_id),
             name: 'System Worker',
             session_id: 'lazy-refresh',
           };

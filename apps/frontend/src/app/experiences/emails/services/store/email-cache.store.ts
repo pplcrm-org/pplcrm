@@ -1,8 +1,20 @@
+import type { RouterOutputs } from '../../../../services/api/trpc-types';
 import { computed, inject, Service } from '@angular/core';
 import { injectQuery, QueryClient } from '@tanstack/angular-query';
 
 import { EmailsService } from '../emails-service';
 import { type EmailId, EmailStateStore } from './email-state.store';
+
+type EmailWithHeaders = RouterOutputs['emails']['getEmailWithHeaders'];
+export type EmailHeaderData = NonNullable<EmailWithHeaders['header']>;
+type EmailComment = EmailHeaderData['comments'][number];
+type EmailActivities = RouterOutputs['emails']['getActivities'];
+
+/** What the reading pane keeps of one email. */
+interface CachedEmail {
+  body: string;
+  header: EmailHeaderData | null;
+}
 
 @Service()
 export class EmailCacheStore {
@@ -15,10 +27,7 @@ export class EmailCacheStore {
     queryFn: async () => {
       const id = this.state.selectedMailId();
       if (!id) return { body: '', header: null };
-      const res = (await this.svc.getEmailWithHeaders(id)) as unknown as {
-        body?: { body_html?: string } | null;
-        header?: any;
-      };
+      const res = await this.svc.getEmailWithHeaders(id);
       return {
         body: res?.body?.body_html ?? '',
         header: res?.header ?? null,
@@ -49,7 +58,7 @@ export class EmailCacheStore {
         return this.emailQuery.data()?.body;
       }
 
-      const cached = this.queryClient.getQueryData<{ body: string; header: any }>(['email', key]);
+      const cached = this.queryClient.getQueryData<CachedEmail>(['email', key]);
       return cached?.body;
     });
 
@@ -62,7 +71,7 @@ export class EmailCacheStore {
         return this.emailQuery.data()?.header;
       }
 
-      const cached = this.queryClient.getQueryData<{ body: string; header: any }>(['email', key]);
+      const cached = this.queryClient.getQueryData<CachedEmail>(['email', key]);
       return cached?.header;
     });
 
@@ -88,18 +97,20 @@ export class EmailCacheStore {
         return this.activitiesQuery.data();
       }
 
-      return this.queryClient.getQueryData<any[]>(['email-activities', key]);
+      return this.queryClient.getQueryData<EmailActivities>(['email-activities', key]);
     });
 
-  public appendCommentToHeader(emailId: EmailId, createdComment: any): void {
+  public appendCommentToHeader(emailId: EmailId, createdComment: EmailComment): void {
     const key = String(emailId);
-    this.queryClient.setQueryData<{ body: string; header: any }>(['email', key], (old) => {
+    this.queryClient.setQueryData<CachedEmail>(['email', key], (old) => {
       if (!old) return old;
       const existingHeader = old.header;
-      const nextHeader = existingHeader
-        ? { ...existingHeader, comments: [...(existingHeader.comments ?? []), createdComment] }
-        : { comments: [createdComment] };
-      return { ...old, header: nextHeader };
+      // Without a header there is nothing to add to: the comment arrives with the header when it loads.
+      if (!existingHeader) return old;
+      return {
+        ...old,
+        header: { ...existingHeader, comments: [...(existingHeader.comments ?? []), createdComment] },
+      };
     });
   }
 
@@ -108,10 +119,7 @@ export class EmailCacheStore {
     const data = await this.queryClient.fetchQuery({
       queryKey: ['email', key],
       queryFn: async () => {
-        const res = (await this.svc.getEmailWithHeaders(key)) as unknown as {
-          body?: { body_html?: string } | null;
-          header?: any;
-        };
+        const res = await this.svc.getEmailWithHeaders(key);
         return {
           body: res?.body?.body_html ?? '',
           header: res?.header ?? null,
@@ -122,15 +130,12 @@ export class EmailCacheStore {
     return data.body;
   }
 
-  public async loadEmailWithHeaders(emailId: EmailId): Promise<{ body: string; header: any }> {
+  public async loadEmailWithHeaders(emailId: EmailId): Promise<CachedEmail> {
     const key = String(emailId);
     return this.queryClient.fetchQuery({
       queryKey: ['email', key],
       queryFn: async () => {
-        const res = (await this.svc.getEmailWithHeaders(key)) as unknown as {
-          body?: { body_html?: string } | null;
-          header?: any;
-        };
+        const res = await this.svc.getEmailWithHeaders(key);
         return {
           body: res?.body?.body_html ?? '',
           header: res?.header ?? null,
@@ -140,7 +145,7 @@ export class EmailCacheStore {
     });
   }
 
-  public async loadEmailActivities(emailId: EmailId): Promise<any[]> {
+  public async loadEmailActivities(emailId: EmailId): Promise<EmailActivities> {
     const key = String(emailId);
     return this.queryClient.fetchQuery({
       queryKey: ['email-activities', key],
@@ -154,13 +159,13 @@ export class EmailCacheStore {
 
   public removeCommentFromHeader(emailId: EmailId, commentId: string | number): void {
     const key = String(emailId);
-    this.queryClient.setQueryData<{ body: string; header: any }>(['email', key], (old) => {
+    this.queryClient.setQueryData<CachedEmail>(['email', key], (old) => {
       if (!old) return old;
       const existingHeader = old.header;
       if (!existingHeader) return old;
       const nextHeader = {
         ...existingHeader,
-        comments: ((existingHeader as any).comments ?? []).filter((c: any) => String(c.id) !== String(commentId)),
+        comments: (existingHeader.comments ?? []).filter((c) => String(c.id) !== String(commentId)),
       };
       return { ...old, header: nextHeader };
     });
@@ -180,9 +185,9 @@ export class EmailCacheStore {
     void this.queryClient.invalidateQueries({ queryKey: ['email-activities', String(emailId)] });
   }
 
-  public replaceHeader(emailId: EmailId, header: any): void {
+  public replaceHeader(emailId: EmailId, header: EmailHeaderData | null): void {
     const key = String(emailId);
-    this.queryClient.setQueryData<{ body: string; header: any }>(['email', key], (old) => {
+    this.queryClient.setQueryData<CachedEmail>(['email', key], (old) => {
       if (!old) return { body: '', header };
       return { ...old, header };
     });

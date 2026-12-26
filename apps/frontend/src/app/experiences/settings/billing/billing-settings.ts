@@ -91,7 +91,7 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
     '(window:pageshow)': 'onPageShow($event)',
   },
 })
-export class BillingSettingsComponent extends TRPCService<any> implements OnInit {
+export class BillingSettingsComponent extends TRPCService implements OnInit {
   private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);

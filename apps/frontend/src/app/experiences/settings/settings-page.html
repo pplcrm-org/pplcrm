@@ -163,7 +163,7 @@
                 [label]="field.config.label"
                 [placeholder]="field.config.placeholder ?? ''"
                 [hint]="field.config.helper"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
                 [rows]="4"
               />
               } @case ('toggle') {
@@ -171,14 +171,14 @@
                 [id]="field.controlName"
                 [label]="field.config.label"
                 [hint]="field.config.helper"
-                [formField]="section.form[field.controlName]"
+                [formField]="toggleField(section, field.controlName)"
               />
               } @case ('select') {
               <pc-select
                 [id]="field.controlName"
                 [label]="field.config.label"
                 [hint]="field.config.helper"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               >
                 @for (option of field.config.options ?? []; track option.value ?? $index) {
                 <option [value]="option.value">{{ option.label }}</option>
@@ -214,7 +214,7 @@
                 [label]="field.config.label"
                 [placeholder]="field.config.placeholder ?? ''"
                 [hint]="field.config.helper"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } }
             </div>

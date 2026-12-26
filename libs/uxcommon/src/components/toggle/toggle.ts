@@ -1,3 +1,4 @@
+import type { FieldTree } from '@angular/forms/signals';
 import { Component, input } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 
@@ -36,5 +37,5 @@ export class Toggle {
   public label = input<string>();
   /** One line under the label that says what the switch does. */
   public hint = input<string>();
-  public formField = input.required<any>();
+  public formField = input.required<FieldTree<boolean>>();
 }

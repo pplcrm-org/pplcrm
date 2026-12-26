@@ -273,7 +273,8 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Collapse any section by clicking its heading (useful for areas you rarely use). The section of the page you are on opens by itself, and closes again when you leave if you had it closed. Collapsing applies to the full-width sidebar only; the icon-only rail always shows every icon.',
-          'On a narrow window the sidebar shrinks to an icon-only rail and the expand control is hidden; hover an icon to see its name. Widen the window past roughly 1024px to get the labels and the toggle back.',
+          'For more room, click **Collapse sidebar** at the bottom of the sidebar. Only the icons stay; click the double arrow in the same place to bring the names back.',
+          'On a narrow window the sidebar shrinks to an icon-only rail and the double arrow is hidden; hover an icon to see its name. Widen the window past roughly 1024px to get the names and the double arrow back.',
           'On a phone the sidebar tucks away: tap the ☰ menu button in the top-left to slide it open, and tap it again (now an ✕) to close.',
           'The logo takes you back to the [Dashboard](/dashboard) from anywhere.',
           'Jump without the mouse: press `g` then a section letter (point at an item to see its letter). Press `?` anytime for the full list. See [Keyboard shortcuts](/help/shortcuts).',

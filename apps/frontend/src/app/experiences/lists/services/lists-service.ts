@@ -27,7 +27,7 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
   public async add(row: AddListType) {
     const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const stamped = campaignId ? { ...row, campaign_id: campaignId } : row;
-    return (this.api.lists.add.mutate as unknown as (input: any, opts: any) => Promise<any>)(stamped, {
+    return this.api.lists.add.mutate(stamped, {
       context: { skipErrorHandler: true },
     });
   }

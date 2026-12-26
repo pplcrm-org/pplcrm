@@ -70,7 +70,7 @@ export class FormViewComponent {
   protected readonly recordNav = injectRecordNavigation('form', this.id);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly formRecord = signal<any | null>(null);
+  protected readonly formRecord = signal<Awaited<ReturnType<FormsService['getById']>> | null>(null);
 
   /** The form on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -82,13 +82,15 @@ export class FormViewComponent {
   protected readonly submissionsCount = signal<number | null>(null);
   /** The server deletes only a draft that nobody has answered. Every other page can be archived. */
   protected readonly canDelete = computed(() => this.formRecord()?.status === 'draft' && this.submissionsCount() === 0);
-  protected readonly canArchive = computed(
-    () =>
-      this.formRecord() !== null &&
-      this.formRecord().status !== 'archived' &&
+  protected readonly canArchive = computed(() => {
+    const record = this.formRecord();
+    return (
+      record != null &&
+      record.status !== 'archived' &&
       // Until the number of responses has arrived, it is not known which of the two a draft gets.
-      !(this.formRecord().status === 'draft' && (this._loading.active() || this.submissionsCount() === 0)),
-  );
+      !(record.status === 'draft' && (this._loading.active() || this.submissionsCount() === 0))
+    );
+  });
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Forms', route: '/forms' },
@@ -114,7 +116,7 @@ export class FormViewComponent {
     const record = this.formRecord();
     if (!record) return [];
     if (record.fields) {
-      return Array.isArray(record.fields) ? record.fields : JSON.parse(record.fields);
+      return Array.isArray(record.fields) ? record.fields : JSON.parse(String(record.fields));
     }
     return ['first_name', 'last_name', 'email', 'mobile', 'notes'];
   });
@@ -307,9 +309,9 @@ ${
       if (!isCurrent()) return;
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.availableLists.set(
-        rows.map((row: any) => ({
-          id: String(row.id),
-          name: String(row.name),
+        rows.map((row) => ({
+          id: String(row['id']),
+          name: String(row['name']),
         })),
       );
 

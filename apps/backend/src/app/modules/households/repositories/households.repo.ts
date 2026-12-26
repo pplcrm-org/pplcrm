@@ -406,10 +406,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     return Number(countResult?.total ?? 0);
   }
 
-  public async getPotentialDuplicates(
-    tenant_id: string,
-    options?: { page?: number; pageSize?: number },
-  ): Promise<{ groups: unknown[]; total: number }> {
+  public async getPotentialDuplicates(tenant_id: string, options?: { page?: number; pageSize?: number }) {
     const page = options?.page ?? 1;
     const pageSize = options?.pageSize ?? 20;
 
@@ -489,16 +486,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .where('household_id', 'in', hhIds)
       .execute();
 
-    const hhToPersons = new Map<
-      string,
-      Array<{
-        id: unknown;
-        first_name: string | null;
-        last_name: string | null;
-        email: string | null;
-        household_id: unknown;
-      }>
-    >();
+    const hhToPersons = new Map<string, typeof persons>();
     for (const p of persons) {
       const hhId = String(p.household_id);
       if (!hhToPersons.has(hhId)) {
@@ -507,7 +495,10 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       hhToPersons.get(hhId)?.push(p);
     }
 
-    const groupsMap = new Map<string, { reason: string; households: Record<string, unknown>[] }>();
+    const groupsMap = new Map<
+      string,
+      { reason: string; households: ((typeof rows)[number] & { persons: typeof persons })[] }
+    >();
     for (const row of rows) {
       const groupKey = row.group_key;
       if (!groupsMap.has(groupKey)) {

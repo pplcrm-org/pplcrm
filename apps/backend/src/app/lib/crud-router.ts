@@ -1,3 +1,9 @@
+import type {
+  ExportCsvInputType,
+  ExportCsvResponseType,
+  getAllOptionsType,
+  IAuthKeyPayload,
+} from '../../../../../libs/common/src';
 import {
   getAllOptions,
   idSchema,
@@ -7,14 +13,31 @@ import {
 } from '../../../../../libs/common/src';
 import { z } from 'zod';
 import { authProcedure } from '../../trpc';
-import type { BaseController } from './base.controller';
+
+/**
+ * What the router needs of a `BaseController` subclass. The type parameters carry what that subclass
+ * really answers through to the client, so `RouterOutputs['companies']['getById']` is a company.
+ */
+interface CrudController<TPage, TRecord, TAdded, TUpdated> {
+  getAllWithCounts(tenant: string, options?: getAllOptionsType): Promise<TPage>;
+  getOneById(input: { tenant_id: string; id: string }): Promise<TRecord>;
+  add(row: Record<string, unknown>): Promise<TAdded>;
+  update(input: { tenant_id: string; id: string; row: Record<string, unknown> }): Promise<TUpdated>;
+  delete(tenant_id: string, id: string, userId?: string): Promise<boolean>;
+  deleteManyAndLog(tenant_id: string, ids: string[], userId: string): Promise<boolean>;
+  getCount(tenant_id: string): Promise<number>;
+  exportCsv(input: ExportCsvInputType & { tenant_id: string }, auth?: IAuthKeyPayload): Promise<ExportCsvResponseType>;
+}
 
 export function createCrudRouter<
-  TController extends BaseController<any, any>,
+  TPage,
+  TRecord,
+  TAdded,
+  TUpdated,
   TInsertSchema extends z.ZodTypeAny,
   TUpdateSchema extends z.ZodTypeAny,
 >(
-  controller: TController,
+  controller: CrudController<TPage, TRecord, TAdded, TUpdated>,
   insertSchema: TInsertSchema,
   updateSchema: TUpdateSchema,
   // Plan-gated modules pass authProcedure.use(planFeatureGate(...)) so every CRUD mutation is

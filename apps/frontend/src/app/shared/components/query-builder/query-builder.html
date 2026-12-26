@@ -122,9 +122,7 @@
           />
         </div>
         @if (item.value) {
-        <span class="badge badge-neutral text-xs px-2 py-1 select-none"
-          >{{ item.value.charAt(0).toUpperCase() + item.value.slice(1) }}</span
-        >
+        <span class="badge badge-neutral text-xs px-2 py-1 select-none">{{ capitalized(item.value) }}</span>
         } } @else if (fieldDef?.inputType === 'select') {
         <select
           aria-label="Value"

@@ -208,7 +208,7 @@ export class EmailClient {
             preview_text: res.email.preview_text ?? undefined,
             assigned_to: res.email.assigned_to ?? undefined,
             has_attachment: (res.attachments?.length ?? 0) > 0,
-            is_read: !!(res.email as any).is_read,
+            is_read: 'is_read' in res.email && !!res.email.is_read,
             ...answerFieldsOf(res.email),
           };
 
