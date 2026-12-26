@@ -59,4 +59,17 @@ describe('the conditions of an automation', () => {
   ])('$what: starts $expected', async ({ conditions, expected }) => {
     expect(await starts(conditions)).toBe(expected);
   });
+
+  describe('a condition on the last name that Okafor does not meet', () => {
+    it('does not start for "is Price"', async () => {
+      expect(await starts({ rules: [rule('last_name', 'is', 'Price')] })).toBe(false);
+    });
+
+    // KNOWN DEFECT TR-A3-1: evaluateRule compares "at least" as numbers and counts it as met when either side is
+    // not a number. The editor offers "is at least" for first name, last name and email only, so it leaves nobody
+    // out. If the comparison is removed from the editor instead, change this test together with it.
+    it.fails('does not start for "is at least Price"', async () => {
+      expect(await starts({ rules: [rule('last_name', 'at_least', 'Price')] })).toBe(false);
+    });
+  });
 });
