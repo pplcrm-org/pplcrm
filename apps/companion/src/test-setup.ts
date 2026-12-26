@@ -9,7 +9,7 @@ import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-
 
 getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 
-(globalThis as any).fetch = vi.fn().mockResolvedValue({
+globalThis.fetch = vi.fn().mockResolvedValue({
   ok: true,
   text: () => Promise.resolve('<svg></svg>'),
 });

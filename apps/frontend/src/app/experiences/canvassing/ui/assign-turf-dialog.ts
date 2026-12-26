@@ -235,34 +235,10 @@ export class AssignTurfDialog implements OnInit {
   private readonly searchGuard = createRequestGuard();
   private readonly svc = inject(CanvassingService);
 
-  private readonly debouncedSearch = debounce(async (term: string, isCurrent: () => boolean) => {
-    if (term.trim().length < 2) {
-      this.options.set([]);
-      this.searchError.set(false);
-      return;
-    }
-    using _ = this.searchGate.begin();
-    try {
-      const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
-      if (!isCurrent()) return;
-      const rows = (res?.rows ?? []) as Record<string, unknown>[];
-      const excluded = new Set([...this.roster().map((c) => c.person_id), ...this.staged().map((s) => s.id)]);
-      this.options.set(
-        rows
-          .map((r) => ({
-            id: String(r['id']),
-            name: [r['first_name'], r['last_name']].filter(Boolean).join(' ') || String(r['name'] ?? 'Unnamed person'),
-            contact: [r['email'], r['mobile']].filter(Boolean).join(' · '),
-          }))
-          .filter((o) => !excluded.has(o.id)),
-      );
-      this.searchError.set(false);
-    } catch {
-      if (!isCurrent()) return;
-      this.options.set([]);
-      this.searchError.set(true);
-    }
-  }, 250);
+  private readonly debouncedSearch = debounce(
+    (term: string, isCurrent: () => boolean) => void this.search(term, isCurrent),
+    250,
+  );
 
   /**
    * Init, not the constructor: `turfId` is bound after this component is constructed, so
@@ -436,6 +412,35 @@ export class AssignTurfDialog implements OnInit {
           getUserErrorMessage(err, 'We couldn’t refresh the canvassers. Close and open this again.'),
         );
       }
+    }
+  }
+
+  private async search(term: string, isCurrent: () => boolean): Promise<void> {
+    if (term.trim().length < 2) {
+      this.options.set([]);
+      this.searchError.set(false);
+      return;
+    }
+    using _ = this.searchGate.begin();
+    try {
+      const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
+      if (!isCurrent()) return;
+      const rows = (res?.rows ?? []) as Record<string, unknown>[];
+      const excluded = new Set([...this.roster().map((c) => c.person_id), ...this.staged().map((s) => s.id)]);
+      this.options.set(
+        rows
+          .map((r) => ({
+            id: String(r['id']),
+            name: [r['first_name'], r['last_name']].filter(Boolean).join(' ') || String(r['name'] ?? 'Unnamed person'),
+            contact: [r['email'], r['mobile']].filter(Boolean).join(' · '),
+          }))
+          .filter((o) => !excluded.has(o.id)),
+      );
+      this.searchError.set(false);
+    } catch {
+      if (!isCurrent()) return;
+      this.options.set([]);
+      this.searchError.set(true);
     }
   }
 }

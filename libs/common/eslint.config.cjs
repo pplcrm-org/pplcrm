@@ -40,7 +40,6 @@ module.exports = [
       rules: {
         /* Shared TypeScript rules */
         '@typescript-eslint/consistent-type-imports': 'warn',
-        '@typescript-eslint/no-explicit-any': 'warn',
         '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
         '@typescript-eslint/no-inferrable-types': 'off',
         '@typescript-eslint/explicit-function-return-type': 'off',

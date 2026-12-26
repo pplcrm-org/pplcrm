@@ -255,7 +255,6 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         .leftJoin('tenants', 'tenants.id', 'households.tenant_id')
         // Knock recency (engagement-stats.ts) — a correlated scalar subquery, so like hd_areas
         // below it returns exactly one row per household and never multiplies the array_agg.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
         .$if(includeStats, (qb2) =>
           qb2.leftJoinLateral(
             (eb) => householdStatsLateral(eb, campaignId),
