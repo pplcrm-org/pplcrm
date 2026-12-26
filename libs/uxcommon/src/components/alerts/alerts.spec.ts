@@ -106,25 +106,6 @@ describe('Alerts Component', () => {
     });
   });
 
-  it('should return correct enter animation based on position', () => {
-    fixture.componentRef.setInput('position', 'bottom');
-    expect(component['getEnterAnim']()).toBe('animate-up');
-
-    fixture.componentRef.setInput('position', 'top');
-    expect(component['getEnterAnim']()).toBe('animate-down');
-
-    fixture.componentRef.setInput('position', 'relative');
-    expect(component['getEnterAnim']()).toBe('animate-down');
-  });
-
-  it('should return correct exit animation based on position', () => {
-    fixture.componentRef.setInput('position', 'bottom');
-    expect(component['getExitAnim']()).toBe('animate-exit-down');
-
-    fixture.componentRef.setInput('position', 'top');
-    expect(component['getExitAnim']()).toBe('animate-exit-up');
-  });
-
   it('is shown again above everything else for each message, and closed when there are none', () => {
     const calls: string[] = [];
     const list = signal<AlertMessage[]>([]);

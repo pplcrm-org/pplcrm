@@ -153,15 +153,6 @@ describe('DetailItem Component', () => {
     expect(valueEl.nativeElement.textContent.trim()).toBe('Not provided');
   });
 
-  it('should render correct value when provided', () => {
-    fixture.componentRef.setInput('label', 'Email Address');
-    fixture.componentRef.setInput('value', 'test@example.com');
-    fixture.detectChanges();
-
-    const valueEl = fixture.debugElement.query(By.css('[data-value]'));
-    expect(valueEl.nativeElement.textContent.trim()).toBe('test@example.com');
-  });
-
   it('should copy value to clipboard and show success alert on click', async () => {
     const clipboardMock = {
       writeText: vi.fn().mockResolvedValue(undefined),

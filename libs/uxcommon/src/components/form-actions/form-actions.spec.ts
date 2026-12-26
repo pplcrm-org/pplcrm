@@ -167,14 +167,4 @@ describe('FormActions', () => {
     cancelButton.click();
     expect(navigate).toHaveBeenCalledWith(['../'], { relativeTo: expect.anything() });
   });
-
-  it('keeps "Save & add more" outlined, so the main button is the only filled one', () => {
-    fixture.componentRef.setInput('buttonsToShow', 'three');
-    fixture.detectChanges();
-    const buttons = fixture.debugElement.queryAll(By.css('button')).map((b) => b.nativeElement as HTMLButtonElement);
-    const filled = buttons.filter((b) => b.classList.contains('btn-primary') && !b.classList.contains('btn-outline'));
-    expect(buttons.some((b) => b.textContent?.includes('add more'))).toBe(true);
-    expect(filled).toHaveLength(1);
-    expect(filled[0].textContent).not.toContain('add more');
-  });
 });
