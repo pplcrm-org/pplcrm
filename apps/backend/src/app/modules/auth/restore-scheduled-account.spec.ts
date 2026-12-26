@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'kysely';
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 
@@ -10,6 +9,7 @@ import { PasskeyController } from './passkey.controller';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
+import { waitForBlockedConnections } from '../../lib/test-utils/lock-waits';
 import { storeChallenge } from '../../lib/webauthn-challenges';
 
 /**
@@ -79,16 +79,7 @@ describe('restoring an account whose deletion is scheduled', () => {
     const trx = await db.startTransaction().execute();
     await trx.selectFrom('authusers').select('id').where('id', '=', userId).forUpdate().execute();
     const running = Promise.allSettled([restore()]);
-    await vi.waitFor(
-      async () => {
-        const waiting = await sql<{ n: number }>`
-          SELECT count(*)::int AS n FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock'
-            AND query ILIKE '%update "authusers"%'`.execute(db);
-        expect(waiting.rows[0]?.n).toBeGreaterThan(0);
-      },
-      { timeout: 10_000, interval: 50 },
-    );
+    await waitForBlockedConnections(1, trx);
     await trx
       .updateTable('authusers')
       .set({ email: `deleted-${userId}@deleted.invalid`, deletion_scheduled_at: null, deactivated_at: new Date() })
