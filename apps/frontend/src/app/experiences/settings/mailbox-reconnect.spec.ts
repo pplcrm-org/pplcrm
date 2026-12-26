@@ -22,7 +22,7 @@ describe.each([
   { component: GoogleSyncSettings, router: 'googleSync' },
   { component: MsSyncSettings, router: 'msSync' },
 ])('$router settings', ({ component, router }) => {
-  async function render(needsReconnect: boolean): Promise<string> {
+  async function render(readStatus: () => Promise<unknown>): Promise<string> {
     TestBed.configureTestingModule({
       imports: [component],
       providers: [
@@ -42,7 +42,7 @@ describe.each([
     });
     const fixture = TestBed.createComponent<GoogleSyncSettings | MsSyncSettings>(component);
     (fixture.componentInstance as any).api = {
-      [router]: { getConnectionStatus: { query: vi.fn().mockResolvedValue({ ...STATUS, needsReconnect }) } },
+      [router]: { getConnectionStatus: { query: vi.fn(readStatus) } },
     };
     const text = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
     await vi.waitFor(() => {
@@ -53,15 +53,29 @@ describe.each([
   }
 
   it('offers Reconnect instead of Sync now when the mailbox must be reconnected', async () => {
-    const text = await render(true);
+    const text = await render(async () => ({ ...STATUS, needsReconnect: true }));
     expect(text).toContain('Reconnect this mailbox');
     expect(text).not.toContain('Sync now');
     expect(text).not.toContain('support');
   });
 
   it('keeps the normal connected view otherwise', async () => {
-    const text = await render(false);
+    const text = await render(async () => ({ ...STATUS, needsReconnect: false }));
     expect(text).toContain('Sync now');
     expect(text).not.toContain('Reconnect this mailbox');
+  });
+
+  it('offers to connect a mailbox when the campaign has none', async () => {
+    const text = await render(async () => ({ ...STATUS, connected: false }));
+    expect(text).toMatch(/account to automatically sync incoming/);
+    expect(text).not.toContain('Sync now');
+  });
+
+  // KNOWN DEFECT TR-A7-2: a failed read of the status is shown as "no mailbox connected", with the
+  // offer to connect one, although the campaign may have a mailbox.
+  it.fails('does not offer to connect a mailbox when the status could not be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const text = await render(() => Promise.reject(new Error('The server did not answer.')));
+    expect(text).not.toMatch(/account to automatically sync incoming/);
   });
 });
