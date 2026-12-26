@@ -30,6 +30,14 @@ async function flushGrid(fixture: ComponentFixture<unknown>): Promise<void> {
   }
 }
 
+/**
+ * Opens the next grid on the route of `scope`. Replaces the route's data instead of changing it: the
+ * router freezes that object when a navigation ends, which can happen in the middle of a test.
+ */
+function setRouteScope(scope: string): void {
+  TestBed.inject(ActivatedRoute).snapshot.data = { scope };
+}
+
 describe('DonationsGridComponent', () => {
   let fixture: ComponentFixture<DonationsGridComponent>;
   let component: DonationsGridComponent;
@@ -157,7 +165,7 @@ describe('DonationsGridComponent', () => {
 
   // G8-7: totals that had not arrived were shown as totals of zero.
   it.each(['all', 'one-time'])('states no totals on the %s page until they have arrived', async (scope) => {
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope });
+    setRouteScope(scope);
     let answer: (value: typeof summary) => void = () => undefined;
     mockDonationsSvc.getLedgerSummary.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     fixture = TestBed.createComponent(DonationsGridComponent);
@@ -174,7 +182,6 @@ describe('DonationsGridComponent', () => {
     await flushGrid(fixture);
     expect(text()).toContain(scope === 'all' ? 'CA$150.00 raised in total' : 'CA$50.00 raised this month');
     expect(text()).toContain('all time · 2 gifts');
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
   });
 
   // UX-38: the "Record donation" command of the search window.
@@ -268,7 +275,7 @@ describe('DonationsGridComponent', () => {
   });
 
   it('fixes the service scope from its route before the grid first fetches', async () => {
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: 'one-time' });
+    setRouteScope('one-time');
 
     fixture = TestBed.createComponent(DonationsGridComponent);
     component = fixture.componentInstance;
@@ -277,8 +284,6 @@ describe('DonationsGridComponent', () => {
     expect(mockDonationsSvc.listScope).toBe('one-time');
     expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledWith('one-time');
     expect(component['headerSentence']()).toContain('raised this month');
-
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
   });
 
   it('reloads the summary and refreshes the grid when a gift is written anywhere', async () => {
