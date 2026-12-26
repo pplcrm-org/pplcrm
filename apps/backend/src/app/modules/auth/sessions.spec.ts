@@ -179,6 +179,16 @@ describe('listSessions', () => {
   });
 });
 
+describe('signOut', () => {
+  it('ends the session of this browser and no other', async () => {
+    const elsewhere = `alice-2-${rand()}`;
+    const other = await makeSession({ user_id: alice, tenant_id: tenantA, plainSessionId: elsewhere });
+    await controller.signOut(authFor(alice, tenantA, aliceCurrentPlain) as never);
+    const left = await controller.listSessions(authFor(alice, tenantA, elsewhere));
+    expect(left.map((row) => row.id)).toEqual([other]);
+  });
+});
+
 describe('revokeSession', () => {
   it('ends one of the caller’s own sessions', async () => {
     const target = await makeSession({ user_id: alice, tenant_id: tenantA, plainSessionId: `alice-2-${rand()}` });

@@ -36,6 +36,14 @@ describe('sign-in limits per address', () => {
       res: { setCookie: vi.fn(), clearCookie: vi.fn() },
     } as any);
 
+  /** Every call from an address of its own. */
+  let addresses = 0;
+  const otherAddress = () =>
+    AuthRouter.createCaller({
+      req: { ip: `${ip}:${(addresses += 1).toString(16)}`, headers: {}, cookies: {} },
+      res: { setCookie: vi.fn(), clearCookie: vi.fn() },
+    } as any);
+
   const answer = (call: Promise<unknown>): Promise<string> =>
     call.then(
       () => 'ok',
@@ -107,6 +115,46 @@ describe('sign-in limits per address', () => {
     expect(await wrong(limit)).toBe(refused);
     expect(await wrong(limit + 1)).toBe('TOO_MANY_REQUESTS');
     expect(await right('late')).toBe('TOO_MANY_REQUESTS');
+  });
+
+  // Each of these is open to anybody: it sends mail, guesses a code, or says whether an address is known.
+  const email = (person: number | string): string => `asker-${ip.replaceAll(':', '')}-${person}@example.com`;
+  it.each([
+    ['new passwords set with a link', 5, () => answer(caller().resetPassword({ code: 'x', password: 'y' })), null],
+    [
+      'password reset mails',
+      3,
+      (i: number | string) => answer(caller().sendPasswordResetEmail({ email: email(i) })),
+      () => answer(otherAddress().sendPasswordResetEmail({ email: email('same') })),
+    ],
+    ['confirmed addresses', 10, () => answer(caller().verifyEmail({ code: 'x' })), null],
+    [
+      'confirmation mails',
+      5,
+      (i: number | string) => answer(caller().resendVerificationEmail({ email: email(i) })),
+      () => answer(otherAddress().resendVerificationEmail({ email: email('same') })),
+    ],
+    ['passkey sign-ins started', 30, () => answer(caller().passkeyAuthenticationOptions()), null],
+    ['email addresses looked up', 20, (i: number | string) => answer(caller().checkEmail({ email: email(i) })), null],
+  ])('limits %s from one address', async (_what, limit, ask, aboutOnePerson) => {
+    vi.spyOn(AuthController.prototype, 'resetPassword').mockResolvedValue({} as never);
+    vi.spyOn(AuthController.prototype, 'sendPasswordResetEmail').mockResolvedValue({} as never);
+    vi.spyOn(AuthController.prototype, 'verifyEmail').mockResolvedValue({} as never);
+    vi.spyOn(AuthController.prototype, 'resendVerificationEmail').mockResolvedValue({} as never);
+    vi.spyOn(PasskeyController.prototype, 'getAuthenticationOptions').mockResolvedValue({} as never);
+    vi.spyOn(PasskeyController.prototype, 'checkEmailPasskeys').mockResolvedValue({} as never);
+
+    expect(await each(limit + 1, ask)).toEqual([...times(limit, 'ok'), 'TOO_MANY_REQUESTS']);
+    // Changing the address the requests come from does not help against one person.
+    if (aboutOnePerson) {
+      expect(await each(limit + 1, aboutOnePerson)).toEqual([...times(limit, 'ok'), 'TOO_MANY_REQUESTS']);
+    }
+  });
+
+  it('limits how often one email address is looked up, from any number of addresses', async () => {
+    vi.spyOn(PasskeyController.prototype, 'checkEmailPasskeys').mockResolvedValue({} as never);
+    const lookUp = () => answer(otherAddress().checkEmail({ email: email('same') }));
+    expect(await each(11, lookUp)).toEqual([...times(10, 'ok'), 'TOO_MANY_REQUESTS']);
   });
 
   it('counts attempts sent at the same moment before any password is checked', async () => {
