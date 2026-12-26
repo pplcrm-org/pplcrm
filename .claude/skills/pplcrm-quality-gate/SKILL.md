@@ -170,14 +170,19 @@ Things worth knowing about that workflow:
   so it follows automatically if the role model changes. It also sets `ALLOW_MOCK_PAYMENTS` and
   `ALLOW_MOCK_DOMAIN_VERIFICATION` — both fail closed, and `settings/controller.spec.ts` asserts
   against the latter.
-- **The `e2e` job runs the whole suite**, which is currently `signin.spec.ts` alone (12 tests). The
-  other four specs (`persons-grid`, `email-client`, `volunteer-events`, `web-forms`) were **deleted**
+- **The `e2e` job runs the whole suite**, eleven tests in four files, none of them stubbed:
+  `signin.spec.ts` (sign-in and session life), `authenticated-journey.spec.ts` (sign-up to first use),
+  `core-journeys.spec.ts` and `companion-offline.spec.ts` (the phone app without a signal, against a production
+  build served by `companion-preview.config.mts`). When you rename a label, button or heading, search `apps/frontend-e2e/src` for the
+  old text: that has been the usual cause of a red e2e job.
+
+  Four earlier specs (`persons-grid`, `email-client`, `volunteer-events`, `web-forms`) were **deleted**
   2026-07-25, not repaired: all 33 failures were stale against the two-step-signin rework, and the
   5 that "passed" asserted nothing — three were wrapped in `if (await x.isVisible())` so the body
   was skipped entirely, and the two web-forms ones mocked the whole HTML response and then asserted
   against the markup the test itself had written. They would have passed with the backend deleted.
-  The `@smoke` tags still in `signin.spec.ts` mark the highest-value journeys for a future
-  post-deploy production check; they do **not** scope the CI step.
+  The `@smoke` tags mark the highest-value journeys for a future post-deploy production check; they
+  do **not** scope the CI step.
 
   The lesson worth keeping: a vacuously-passing e2e test is worse than a missing one, because it
   reads as coverage. When adding specs here, assert against something the app actually produces —

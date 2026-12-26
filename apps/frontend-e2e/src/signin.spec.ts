@@ -1,168 +1,98 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { enterPassword, seedWorkspace, signIn, withDatabase, type SeededWorkspace } from './support/workspace';
+
 /**
- * Sign-in is critical journey #1: every other authenticated surface is behind it, so the
- * `@smoke` tests here are the ones CI gates deploys on (see .github/workflows/verify.yml).
+ * Sign-in and the life of a session, in a real browser against the real backend. Nothing is stubbed.
  *
- * The page is a STATE MACHINE, not a single form (apps/frontend/src/app/auth/signin-page):
- *   'email' -> Continue -> auth.checkEmail -> 'passkey' (hasPasskeys) | 'password'
- * There is no password field on first paint. Tests that need it must go through
- * `gotoPasswordStep()`, which stubs auth.checkEmail so the step transition is deterministic
- * and does not depend on a running backend.
+ * The states of the sign-in page itself (a badly formed address, the passkey and 2FA steps, a server
+ * that cannot be reached) belong to signin-page.spec.ts in the frontend, which checks them faster.
+ * What only a browser can show is that the refresh cookie, the in-memory token, the route guard and
+ * the session row in the database agree about who is signed in.
  */
 
-/** Stub auth.checkEmail so Continue lands on the password step (no passkey, no backend). */
-async function stubCheckEmail(page: Page, hasPasskeys = false): Promise<void> {
-  await page.route(/\/auth\.checkEmail/, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ result: { data: { json: { hasPasskeys } } } }),
-    }),
-  );
+/** Access tokens last 30 minutes (auth-tokens.ts), so by now the first one has run out. */
+const PAST_TOKEN_EXPIRY = '31:00';
+
+const seed = (): Promise<SeededWorkspace> => withDatabase(seedWorkspace);
+
+/** Both the address and the empty first step: either one alone could be a page on its way elsewhere. */
+async function expectSignedOut(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/signin/);
+  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
 }
 
-/** Drive the email step and land on the password step. */
-async function gotoPasswordStep(page: Page, email = 'test@example.com'): Promise<void> {
-  await stubCheckEmail(page);
-  await page.goto('/signin');
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByLabel('Password')).toBeVisible();
+/** The owner's own row comes from the backend, so it cannot appear without a working session. */
+async function expectSignedInAs(page: Page, email: string): Promise<void> {
+  await expect(page).toHaveURL(/\/users/);
+  await expect(page.getByText(email).first()).toBeVisible();
 }
 
-test.describe('Authentication', () => {
-  test.describe('Email step', () => {
-    test('@smoke loads the sign-in page on the email step', async ({ page }) => {
-      await page.goto('/signin');
-      await expect(page.getByRole('heading', { name: 'Sign in to pplCRM' })).toBeVisible();
-    });
-
-    test('@smoke shows the email field and Continue, but no password yet', async ({ page }) => {
-      await page.goto('/signin');
-
-      await expect(page.getByLabel('Email')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
-      // The password field belongs to a later step — asserting its absence is what pins
-      // the two-step contract in place.
-      await expect(page.getByLabel('Password')).toHaveCount(0);
-    });
-
-    test('rejects an invalid email instead of advancing', async ({ page }) => {
-      await stubCheckEmail(page);
-      await page.goto('/signin');
-
-      await page.getByLabel('Email').fill('invalid-email');
-      await page.getByRole('button', { name: 'Continue' }).click();
-
-      // Stays on the email step; the alert toast carries the message. The toast's own label contains
-      // "email", so the field is found by its role: getByLabel('Email') matches both.
-      await expect(page.getByRole('alert')).toContainText('Enter a valid email address.');
-      await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
-      await expect(page.getByLabel('Password')).toHaveCount(0);
-    });
+test.describe('Sign-in and sessions (real backend)', () => {
+  test('@smoke a visitor who is not signed in is sent to sign-in', async ({ page }) => {
+    await page.goto('/people');
+    await expectSignedOut(page);
   });
 
-  test.describe('Password step', () => {
-    test('@smoke advances from email to password', async ({ page }) => {
-      await gotoPasswordStep(page);
+  test('@smoke a wrong password is refused, and the right one works using only the keyboard', async ({ page }) => {
+    const { owner } = await seed();
 
-      await expect(page.getByLabel('Password')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'SIGN IN' })).toBeVisible();
-      // The chosen email is echoed back with a Change affordance.
-      await expect(page.getByText('test@example.com')).toBeVisible();
-    });
+    await enterPassword(page, { email: owner.email, password: `${owner.password}-wrong` });
+    await expect(page.getByRole('alert')).toContainText(/password/i);
+    await page.goto('/users');
+    await expectSignedOut(page);
 
-    test('offers remember-me and forgot-password on the password step', async ({ page }) => {
-      await gotoPasswordStep(page);
-
-      const rememberMe = page.locator('#remember_me');
-      await expect(rememberMe).toBeVisible();
-      await rememberMe.check();
-      await expect(rememberMe).toBeChecked();
-
-      await expect(page.getByRole('link', { name: 'Forgot your password?' })).toBeVisible();
-    });
-
-    test('Change returns to the email step', async ({ page }) => {
-      await gotoPasswordStep(page);
-
-      await page.getByRole('button', { name: 'Change' }).click();
-
-      await expect(page.getByLabel('Email')).toBeVisible();
-      await expect(page.getByLabel('Password')).toHaveCount(0);
-    });
-
-    test('routes to the passkey step when the account has passkeys', async ({ page }) => {
-      await stubCheckEmail(page, true);
-      await page.goto('/signin');
-
-      await page.getByLabel('Email').fill('passkey-user@example.com');
-      await page.getByRole('button', { name: 'Continue' }).click();
-
-      await expect(page.getByRole('heading', { name: 'Sign in with passkey' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Use password instead' })).toBeVisible();
-    });
+    await page.getByRole('textbox', { name: 'Email' }).fill(owner.email);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Password').fill(owner.password);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/dashboard/);
   });
 
-  test.describe('Authentication guards', () => {
-    test('@smoke redirects unauthenticated users to sign-in', async ({ page }) => {
-      await page.goto('/summary');
-      await expect(page).toHaveURL(/\/signin/);
-    });
+  test('a session survives a reload and is renewed when its token runs out', async ({ page }) => {
+    const { owner } = await seed();
+    await page.clock.install();
+    await signIn(page, owner);
+
+    // A reload loses the token held in memory: only the refresh cookie can bring the session back.
+    await page.goto('/users');
+    await expectSignedInAs(page, owner.email);
+
+    const renewed = page.waitForResponse((res) => res.url().includes('auth.renewAuthToken'));
+    await page.clock.fastForward(PAST_TOKEN_EXPIRY);
+    await page.getByRole('link', { name: 'People', exact: true }).first().click();
+    expect((await renewed).status()).toBe(200);
+    await expect(page).toHaveURL(/\/people/);
+    await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
   });
 
-  test.describe('Error handling', () => {
-    test('surfaces an error when sign-in credentials are rejected', async ({ page }) => {
-      await gotoPasswordStep(page);
+  test('signing out ends the session for good, even for a kept copy of its cookies', async ({ page, context }) => {
+    const { owner } = await seed();
+    await signIn(page, owner);
+    await page.goto('/users');
+    await expectSignedInAs(page, owner.email);
+    const cookies = await context.cookies();
 
-      await page.route(/\/auth\.signIn/, (route) =>
-        route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify([{ error: { json: { message: 'Invalid credentials' } } }]),
-        }),
-      );
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByText('Sign out', { exact: true }).click();
+    await expectSignedOut(page);
 
-      await page.getByLabel('Password').fill('wrongpassword');
-      await page.getByRole('button', { name: 'SIGN IN' }).click();
-
-      await expect(page.locator('[role="alert"], .alert')).toBeVisible();
-    });
-
-    test('surfaces an error when the backend is unreachable', async ({ page }) => {
-      await page.goto('/signin');
-      await page.route(/\/auth\.checkEmail/, (route) => route.abort());
-
-      await page.getByLabel('Email').fill('test@example.com');
-      await page.getByRole('button', { name: 'Continue' }).click();
-
-      // Unreachable backend must keep the user on the email step rather than walking them
-      // into a password prompt that cannot succeed (signin-page.ts continueWithEmail).
-      await expect(page.locator('[role="alert"], .alert')).toBeVisible();
-      await expect(page.getByLabel('Password')).toHaveCount(0);
-    });
+    await context.addCookies(cookies);
+    await page.goto('/users');
+    await expectSignedOut(page);
   });
 
-  test.describe('Accessibility', () => {
-    test('labels the email field and keeps it keyboard reachable', async ({ page }) => {
-      await page.goto('/signin');
+  test('a session ended on the server sends an open page to sign-in and says why', async ({ page }) => {
+    const { owner } = await seed();
+    await signIn(page, owner);
+    await page.goto('/users');
+    await expectSignedInAs(page, owner.email);
 
-      const email = page.getByLabel('Email');
-      await expect(email).toHaveAttribute('aria-label', 'Email');
-
-      await email.focus();
-      await expect(email).toBeFocused();
-      await page.keyboard.press('Tab');
-      await expect(page.getByRole('button', { name: 'Continue' })).toBeFocused();
-    });
-  });
-
-  test.describe('Sign-up navigation', () => {
-    test('links to sign-up from the email step', async ({ page }) => {
-      await page.goto('/signin');
-      await page.getByRole('link', { name: 'Create an account' }).click();
-      await expect(page).toHaveURL(/\/signup/);
-    });
+    await withDatabase((client) => client.query('DELETE FROM sessions WHERE user_id = $1', [owner.id]));
+    await page.getByRole('link', { name: 'People', exact: true }).first().click();
+    await expectSignedOut(page);
+    await expect(page.getByText('Your session has expired. Please sign in again.')).toBeVisible();
   });
 });
