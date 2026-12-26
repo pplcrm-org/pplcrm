@@ -45,7 +45,7 @@ export class StorageSettingsComponent implements OnInit {
   }
 
   private async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const summary = await this.filesSvc.getUsageSummary();
       this.usedBytes.set(summary.usedBytes);
@@ -54,8 +54,6 @@ export class StorageSettingsComponent implements OnInit {
       this.largestFiles.set(summary.largestFiles);
     } catch {
       this.alerts.showError('We couldn’t load your storage usage. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 

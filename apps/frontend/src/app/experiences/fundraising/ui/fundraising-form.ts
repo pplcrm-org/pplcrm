@@ -468,7 +468,7 @@ ${countries}
   private pageCampaignId: string | undefined;
 
   protected async loadLists(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.listsState.set('loading');
     try {
       const result = await this.listsSvc.getAll({
@@ -482,8 +482,6 @@ ${countries}
     } catch (err) {
       console.error('Failed to load lists', err);
       this.listsState.set('failed');
-    } finally {
-      end();
     }
   }
 
@@ -491,7 +489,7 @@ ${countries}
   protected async loadPageDetails(): Promise<void> {
     const id = this.formId();
     if (!id) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.pageState.set('loading');
     try {
       const record = (await this.formsSvc.getById(id)) as any;
@@ -524,8 +522,6 @@ ${countries}
         getUserErrorMessage(err, 'We couldn’t load this donation page. Refresh the page to try again.'),
       );
       this.pageState.set('failed');
-    } finally {
-      end();
     }
   }
 }

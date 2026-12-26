@@ -82,7 +82,7 @@ export class TaskAddComponent implements OnInit {
   }
 
   private async loadOnInit(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [us, ts] = await Promise.all([this.userService.getUsers(), this.teams.getAll({ limit: 1000 })]);
       this.users.set(us || []);
@@ -113,8 +113,6 @@ export class TaskAddComponent implements OnInit {
       this.alertSvc.showError(
         getUserErrorMessage(err, 'We couldn’t load teammates and teams. Refresh the page to try again.'),
       );
-    } finally {
-      end();
     }
   }
 
@@ -156,7 +154,7 @@ export class TaskAddComponent implements OnInit {
 
     this.submitting.set(true);
     this.error.set(null);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
 
     try {
       const taskData = this.toPayload();
@@ -180,7 +178,6 @@ export class TaskAddComponent implements OnInit {
       return false;
     } finally {
       this.submitting.set(false);
-      end();
     }
   }
 

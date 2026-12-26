@@ -283,7 +283,7 @@ export class DonationViewComponent {
 
   private async load(id: string): Promise<void> {
     const isCurrent = this.loadGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const donation = await this.donationsSvc.getDonation(id);
       if (!isCurrent()) return; // the user has moved to another gift
@@ -297,8 +297,6 @@ export class DonationViewComponent {
       if (!isCurrent()) return;
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this gift. Refresh the page to try again.'));
       void this.router.navigate(['/donations']);
-    } finally {
-      end();
     }
   }
 }

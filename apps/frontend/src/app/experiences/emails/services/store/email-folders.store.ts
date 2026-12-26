@@ -155,7 +155,7 @@ export class EmailFoldersStore {
 
     this.loadingMoreInFlight = true;
     const seq = this.listRequestSeq;
-    const end = this._loadingMore.begin();
+    using _ = this._loadingMore.begin();
     try {
       // A page in the chosen order does not follow rows that are still in the other one.
       if ((this.loadedOrder.get(folderId) ?? this.sortOrder()) !== this.sortOrder()) {
@@ -179,7 +179,6 @@ export class EmailFoldersStore {
     } catch (e) {
       console.error('Failed to load next page of emails', e);
     } finally {
-      end();
       this.loadingMoreInFlight = false;
     }
   }
@@ -269,7 +268,7 @@ export class EmailFoldersStore {
   private async loadRows(folderId: string, count: number): Promise<void> {
     const seq = ++this.listRequestSeq;
     this.runningReload = seq;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     if (folderId === this.currentSelectedFolderId()) this.hasMore.set(true);
     let loaded = false;
     try {
@@ -292,7 +291,6 @@ export class EmailFoldersStore {
       }
       loaded = true;
     } finally {
-      end();
       if (this.runningReload === seq) {
         this.runningReload = null;
         const wanted = this.nextPageWanted;

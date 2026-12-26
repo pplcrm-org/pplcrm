@@ -37,7 +37,7 @@ export class DuplicateSelectionComponent implements OnInit {
   }
 
   protected async loadOnInit(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.status.set('loading');
 
     try {
@@ -47,8 +47,6 @@ export class DuplicateSelectionComponent implements OnInit {
     } catch (error) {
       console.error('Failed to load duplicate counts', error);
       this.status.set('failed');
-    } finally {
-      end();
     }
   }
 }

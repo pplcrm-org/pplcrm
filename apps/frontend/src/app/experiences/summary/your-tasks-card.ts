@@ -111,7 +111,7 @@ export class YourTasksCard {
     const userId = this.userId();
     if (!userId) return;
     const request = ++this.newest;
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       const [{ rows }, counts] = await Promise.all([
         this.tasksSvc.getAll({
@@ -132,8 +132,6 @@ export class YourTasksCard {
       this.failed.set(false);
     } catch {
       if (request === this.newest) this.failed.set(true);
-    } finally {
-      end();
     }
   }
 }

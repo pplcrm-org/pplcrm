@@ -201,13 +201,11 @@ export class NewsletterComposeState {
 
   /** Loads the workspace's saved templates. A failure is silent: the built-in templates still serve. */
   public async loadSavedTemplates(): Promise<void> {
-    const end = this._templatesLoading.begin();
+    using _ = this._templatesLoading.begin();
     try {
       this.savedTemplates.set(await this.newslettersSvc.getTemplates());
     } catch {
       // Non-fatal: the presets still serve; the section simply stays hidden.
-    } finally {
-      end();
     }
   }
 

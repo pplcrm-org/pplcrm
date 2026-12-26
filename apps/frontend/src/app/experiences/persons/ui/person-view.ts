@@ -586,7 +586,7 @@ export class PersonView {
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. The record itself. The previous person stays on screen until this
       //    lands, so nothing below it may still be describing them once it does.
@@ -611,8 +611,6 @@ export class PersonView {
       // The address already names this person, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.clearPerson();
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -906,7 +904,7 @@ export class PersonView {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.delete(id);
       this.recordLists.reload('persons');
@@ -915,8 +913,6 @@ export class PersonView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

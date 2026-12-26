@@ -417,15 +417,13 @@ export class AssignTurfDialog implements OnInit {
   }
 
   protected async loadRoster(): Promise<void> {
-    const end = this.rosterGate.begin();
+    using _ = this.rosterGate.begin();
     try {
       this.roster.set(await this.svc.getCanvassers(this.turfId()));
       this.rosterError.set(false);
     } catch {
       this.roster.set([]);
       this.rosterError.set(true);
-    } finally {
-      end();
     }
   }
 }

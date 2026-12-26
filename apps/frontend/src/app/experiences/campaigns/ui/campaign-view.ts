@@ -268,7 +268,7 @@ export class CampaignViewComponent {
       confirmText: 'Archive',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const { newsletters_returned_to_draft: stopped } = await this.campaignsSvc.archive(id);
       await Promise.all([this.load(this.id()), this.refreshCampaignContext()]);
@@ -277,34 +277,28 @@ export class CampaignViewComponent {
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t archive the campaign. Try again.'));
-    } finally {
-      end();
     }
   }
 
   /** The scheduled newsletters that archiving would stop, or null, after an error message, when it is not known. */
   private async loadScheduledNewsletters(id: string): Promise<readonly string[] | null> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       return (await this.campaignsSvc.getArchivePreview(id)).scheduled_newsletters;
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t check what archiving would stop. Try again.'));
       return null;
-    } finally {
-      end();
     }
   }
 
   protected async unarchive(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.campaignsSvc.unarchive(this.id());
       await Promise.all([this.load(this.id()), this.refreshCampaignContext()]);
       this.alerts.showSuccess('Campaign unarchived');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t unarchive the campaign. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -322,15 +316,13 @@ export class CampaignViewComponent {
 
   private async load(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const data: CampaignDetail = await this.campaignsSvc.getById(id);
       if (!isCurrent()) return;
       this.campaign.set((data ?? null) as Record<string, unknown> | null);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaign. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 

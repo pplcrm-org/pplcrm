@@ -843,7 +843,7 @@ export class NewsletterDetailComponent {
       this.error.set('We couldn’t find this newsletter. It may have been deleted.');
       return;
     }
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       const record = (await this.service.getById(id)) as MarketingEmailType | null;
       if (!isCurrent()) return; // the user has moved to another newsletter
@@ -862,8 +862,6 @@ export class NewsletterDetailComponent {
       console.error(err);
       if (!isCurrent()) return;
       this.error.set('We couldn’t load this newsletter. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 

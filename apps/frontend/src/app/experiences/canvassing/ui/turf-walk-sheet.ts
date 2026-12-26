@@ -434,7 +434,7 @@ export class TurfWalkSheet {
   }
 
   private async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.read.set(false);
     this.basemapFailed.set(false);
     this.basemapLoaded.set(false);
@@ -447,7 +447,6 @@ export class TurfWalkSheet {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf. Refresh the page to try again.'));
     } finally {
       this.read.set(true);
-      end();
     }
   }
 

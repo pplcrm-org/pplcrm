@@ -221,15 +221,13 @@ export class AssignTurfsPage implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       this.turfs.set(await this.svc.getTurfs());
       this.loadFailed.set(false);
       this.loaded.set(true);
     } catch {
       this.loadFailed.set(true);
-    } finally {
-      end();
     }
   }
 

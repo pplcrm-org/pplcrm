@@ -691,7 +691,7 @@ export class CampaignFormComponent implements OnInit {
 
   private async loadCampaign(): Promise<void> {
     if (this.isNew()) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const campaign = await this.campaignsSvc.getById(this.id()!);
       this.detail.set(campaign);
@@ -700,8 +700,6 @@ export class CampaignFormComponent implements OnInit {
       const message = getUserErrorMessage(err, 'We couldn’t load the campaign. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 

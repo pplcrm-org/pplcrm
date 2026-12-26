@@ -134,7 +134,7 @@ export class TeamViewComponent {
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load team detail
       const data = await this.teamsSvc.getById(id, QUIET);
@@ -153,8 +153,6 @@ export class TeamViewComponent {
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.team.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -173,7 +171,7 @@ export class TeamViewComponent {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.teamsSvc.delete(id);
       this.teamsSvc.triggerRefresh();
@@ -182,8 +180,6 @@ export class TeamViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the team. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

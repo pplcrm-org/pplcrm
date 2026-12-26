@@ -166,19 +166,17 @@ export class DonationsSettingsState {
 
   /** Reads the Stripe connection status. Also called by the Stripe card after a disconnect. */
   public async loadStripeStatus(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const status = await this.donationsSvc.getStripeConnectStatus();
       this.stripeStatus.set(status);
     } catch {
       // non-fatal — the card falls back to its "not connected" state
-    } finally {
-      end();
     }
   }
 
   private async loadResidencyContext(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const ctx = await this.donationsSvc.getResidencyContext();
       this.residencyContext.set(ctx);
@@ -189,8 +187,6 @@ export class DonationsSettingsState {
       }
     } catch {
       // non-fatal — the disclaimers simply stay in their fail-safe (shown) state
-    } finally {
-      end();
     }
   }
 

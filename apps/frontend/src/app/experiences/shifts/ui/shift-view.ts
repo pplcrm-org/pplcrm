@@ -124,7 +124,7 @@ export class ShiftViewComponent {
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load the shift's details
       const detail = await this.volunteerEventsSvc.getById(id, QUIET);
@@ -141,8 +141,6 @@ export class ShiftViewComponent {
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.event.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -174,7 +172,7 @@ export class ShiftViewComponent {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
@@ -185,8 +183,6 @@ export class ShiftViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the shift. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 }

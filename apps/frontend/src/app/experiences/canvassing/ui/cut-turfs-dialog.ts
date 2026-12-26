@@ -197,7 +197,7 @@ export class CutTurfsDialog implements OnInit {
   });
 
   protected async loadUniverses(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = Array.isArray(res) ? res : (res.rows ?? []);
@@ -222,8 +222,6 @@ export class CutTurfsDialog implements OnInit {
       this.alerts.showError(
         getUserErrorMessage(err, 'We couldn’t load your lists. Close this window and open it again.'),
       );
-    } finally {
-      end();
     }
   }
 
@@ -336,7 +334,7 @@ export class CutTurfsDialog implements OnInit {
 
   protected async refreshPreview(): Promise<void> {
     const isCurrent = this.previewGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.previewing.set(true);
     try {
       const preview = await this.svc.previewCut({
@@ -352,7 +350,6 @@ export class CutTurfsDialog implements OnInit {
       this.preview.set(null);
     } finally {
       if (isCurrent()) this.previewing.set(false);
-      end();
     }
   }
 

@@ -178,19 +178,16 @@ export class HouseholdForm {
   }
 
   public handleAddressChange(address: AddressType) {
-    const end = this._loading.begin();
-    try {
-      if (!address || !address.street1) {
-        this.alertSvc.showError('Choose the correct address from the list, or leave it blank.');
-        return;
-      }
-      this.payload.update((prev) => ({ ...prev, ...addressFieldsFrom(address) }));
-      this.locatedAddress.set(locationKey(this.payload()));
-      this.form.street1().markAsDirty();
-      this.addressVerified = true;
-    } finally {
-      end();
+    using _ = this._loading.begin();
+
+    if (!address || !address.street1) {
+      this.alertSvc.showError('Choose the correct address from the list, or leave it blank.');
+      return;
     }
+    this.payload.update((prev) => ({ ...prev, ...addressFieldsFrom(address) }));
+    this.locatedAddress.set(locationKey(this.payload()));
+    this.form.street1().markAsDirty();
+    this.addressVerified = true;
   }
 
   /** Runs for the first household and again for every other household the address changes to. */
@@ -239,7 +236,7 @@ export class HouseholdForm {
   protected async deleteHousehold() {
     const id = this.recordId();
     if (!id) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Fetch people belonging to this household
       const people = (await this.personsSvc.getByHouseholdId(id, { columns: ['id'] })) as Array<{ id: string }>;
@@ -287,8 +284,6 @@ export class HouseholdForm {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the household. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -315,7 +310,7 @@ export class HouseholdForm {
     const data = this.values();
     if (!this.id()) {
       this.saving.set(true);
-      const end = this._loading.begin();
+      using _ = this._loading.begin();
       try {
         const result = await this.householdsSvc.add(data);
         this.announceAdded(result);
@@ -341,7 +336,6 @@ export class HouseholdForm {
         this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the household. Try again.'));
         return false;
       } finally {
-        end();
         this.saving.set(false);
       }
     }
@@ -385,7 +379,7 @@ export class HouseholdForm {
   }
 
   private async loadHousehold(id: string, isCurrent: () => boolean): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
 
     try {
       const household = (await this.householdsSvc.getById(id)) as Selectable<Households> | null | undefined;
@@ -410,8 +404,6 @@ export class HouseholdForm {
       this.alertSvc.showError(
         getUserErrorMessage(err, 'We couldn’t load the household. Refresh the page to try again.'),
       );
-    } finally {
-      end();
     }
   }
 
@@ -436,7 +428,7 @@ export class HouseholdForm {
     }
 
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.householdsSvc.update(id, data);
       this.alertSvc.showSuccess('Household updated.');
@@ -451,7 +443,6 @@ export class HouseholdForm {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save the household. Try again.'));
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }

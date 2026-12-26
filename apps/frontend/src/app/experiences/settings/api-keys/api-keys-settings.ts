@@ -225,14 +225,12 @@ export class ApiKeysSettingsComponent implements OnInit {
   }
 
   private async refresh(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       this.keys.set(await this.settingsSvc.listApiKeys());
     } catch {
       // See onCreate: the tRPC error link already toasted. The panel falls back to the empty
       // state, which is honest — we genuinely do not know what keys exist.
-    } finally {
-      end();
     }
   }
 }
