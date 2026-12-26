@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
@@ -214,6 +214,43 @@ describe('Seats at an event', () => {
         previous: expect.objectContaining({ status: 'cancelled', notes: 'Needs a ramp' }),
       }),
     );
+  });
+
+  it('refuses the 61st sign-up in an hour from one internet address, also after a restart', async () => {
+    // Half past the hour, so that the hour does not end during the test.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setMinutes(30) });
+    try {
+      const event = await addEvent(null);
+      const from = async (address: string) =>
+        (
+          await outcomes([controller.rsvpPublic(tenant_id, event.slug, { email: `n-${rand()}@example.com` }, address)])
+        )[0];
+      const busy = `busy-${tenant_id}`;
+      expect(await from(busy)).toBe('in');
+      // The count is a row in the database. 60 is the most that are accepted in an hour.
+      const counted = await db
+        .updateTable('rate_limits')
+        .set({ count: 59 })
+        .where('key', 'like', `%${tenant_id}:${busy}`)
+        .executeTakeFirstOrThrow();
+      expect(Number(counted.numUpdatedRows)).toBe(1);
+      expect(await from(busy)).toBe('in');
+      expect(await from(busy)).toMatch(/Too many registrations came from this internet connection/);
+      expect(await rows(event.id)).toHaveLength(2);
+      expect(await from(`calm-${tenant_id}`)).toBe('in');
+    } finally {
+      vi.useRealTimers();
+      await db.deleteFrom('rate_limits').where('key', 'like', `%${tenant_id}:%`).execute();
+    }
+  });
+
+  it("takes the waiting reminder of a deleted registration with it, and nobody else's", async () => {
+    const event = await addEvent(null);
+    const registration = await add(event.id, await addPerson());
+    await add(event.id, await addPerson());
+    expect(await reminders()).toEqual([REMINDER_AT, REMINDER_AT]);
+    await controller.deleteRegistration(String(registration.id), auth);
+    expect(await reminders()).toEqual([REMINDER_AT]);
   });
 
   it('takes a seat for a returning person like anyone else, with the ticket they choose now', async () => {
