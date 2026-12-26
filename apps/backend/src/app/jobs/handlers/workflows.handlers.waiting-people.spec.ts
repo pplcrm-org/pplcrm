@@ -43,9 +43,9 @@ describe('people who wait in an automation that does not run', () => {
     await removeWorkspace(small);
   });
 
-  async function enroll(w: AutomationWorkspace, count: number, next_run_at: Date): Promise<string> {
+  async function enroll(w: AutomationWorkspace, count: number, next_run_at: Date, firstName = 'Pat'): Promise<string> {
     const workflow_id = await addAutomation(w, { trigger_type: 'contact_created' });
-    const people = await addPeople(w, 'Pat', count);
+    const people = await addPeople(w, firstName, count);
     await db
       .insertInto('workflow_enrollments')
       .values(
@@ -80,6 +80,15 @@ describe('people who wait in an automation that does not run', () => {
     expect(await stillDue(small)).toBe(0);
     // Nothing was written for the people who wait.
     expect(await stillDue(large)).toBe(ONE_RUN);
+  });
+
+  it('runs the other automations of a workspace while one is paused', async () => {
+    await setStatus(await enroll(large, 1, LONG_DUE), 'paused');
+    await enroll(large, 1, LONG_DUE, 'Dana');
+
+    await handleProcessDripWorkflows(db);
+
+    expect(await stillDue(large)).toBe(1);
   });
 
   it('goes on with the people as soon as the automation is switched on again', async () => {
