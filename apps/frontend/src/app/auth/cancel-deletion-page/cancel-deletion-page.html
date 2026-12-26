@@ -14,7 +14,7 @@
       <pc-icon [size]="6" name="check-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight">Deletion cancelled</h2>
+      <h1 class="text-xl font-bold tracking-tight">Deletion cancelled</h1>
       <p class="text-sm text-base-content/70">
         Your account deletion has been cancelled. All your data is safe and your account remains active.
       </p>
@@ -27,7 +27,7 @@
       <pc-icon [size]="6" name="exclamation-triangle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight">Something went wrong</h2>
+      <h1 class="text-xl font-bold tracking-tight">Something went wrong</h1>
       <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
     <button type="button" class="btn btn-primary w-full" (click)="cancelViaToken()">Try again</button>
@@ -38,7 +38,7 @@
       <pc-icon [size]="6" name="exclamation-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight">We couldn’t cancel the deletion</h2>
+      <h1 class="text-xl font-bold tracking-tight">We couldn’t cancel the deletion</h1>
       <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
     <a class="btn btn-primary w-full" routerLink="/signin">Go to sign in</a>
@@ -52,7 +52,7 @@
         <pc-icon [size]="5" name="exclamation-triangle" />
       </div>
       <div>
-        <h2 class="text-lg font-bold tracking-tight">Account scheduled for deletion</h2>
+        <h1 class="text-lg font-bold tracking-tight">Account scheduled for deletion</h1>
         <p class="text-xs">
           @if (deletionDate) { Deletion date: {{ deletionDate | pcDateTime: 'compact' }} } @else { Deletion is pending.
           }

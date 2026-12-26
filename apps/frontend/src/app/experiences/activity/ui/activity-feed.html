@@ -3,12 +3,12 @@
   <pc-grid-header
     title="Activity feed"
     i18n-title="Activity feed page|Main heading of the activity feed page@@activityFeed.heading"
-    description="Real-time audit log of changes made to contacts, emails, tasks, and system settings."
+    description="Who changed what, and when: people, households, emails, tasks and settings."
     i18n-description="Activity feed page|Subtitle describing what the activity feed shows@@activityFeed.subtitle"
     helpArticle="activity-log"
     [totalSentence]="
       totalShown() > 0
-        ? 'Showing ' + totalShown().toLocaleString() + (totalShown() === 1 ? ' event' : ' events') + ' · pplCRM keeps the last 90 days of activity'
+        ? 'Showing ' + eventCount(totalShown()) + ' · pplCRM keeps the last 90 days of activity'
         : 'pplCRM keeps the last 90 days of activity'
     "
   >
@@ -92,9 +92,8 @@
   <pc-empty-state
     class="mx-auto mt-10 block max-w-md"
     icon="information-circle"
-    title="No activity logged yet"
-    i18n-title="Activity feed empty state|Heading when no activity has been logged yet@@activityFeed.emptyState.heading"
-    hint="Activity logs will appear here once actions are performed in the system."
+    [title]="hasActiveFilters() ? 'No activity matches these filters' : 'No activity logged yet'"
+    hint="Changes appear here as soon as somebody makes them."
     i18n-hint="
       Activity feed empty state|Description text when no activity has been logged
       yet@@activityFeed.emptyState.description"
@@ -142,44 +141,14 @@
         }
       </ul>
     </section>
-    }
-
-    <!-- Load More Button -->
-    @if (hasMore() && !loadFailed()) {
-    <div class="flex justify-center pt-4">
-      <button class="btn btn-outline btn-primary gap-2" [disabled]="isLoading()" (click)="loadMore()">
-        @if (isLoading()) {
-        <span class="loading loading-spinner loading-xs"></span>
-        }
-        <ng-container
-          i18n="
-                    Activity feed pagination|Label on the button to load more activity rows@@activityFeed.loadMore.label"
-          >Load more activity</ng-container
-        >
-      </button>
-    </div>
+    } @if (!loadFailed()) {
+    <pc-load-more [shown]="totalShown()" [hasMore]="hasMore()" [busy]="isLoading()" (more)="loadMore()" />
     }
   </div>
   }
 
   <!-- Load failure: on its own for the first page, under the rows already shown for a later one -->
   @if (loadFailed()) {
-  <pc-empty-state
-    class="mx-auto mt-10 block max-w-md"
-    icon="exclamation-triangle"
-    title="We couldn’t load the activity log"
-    i18n-title="Activity feed|Heading when the activity log could not be loaded@@activityFeed.loadError.heading"
-    hint="Check your connection, then try again."
-    i18n-hint="Activity feed|Hint when the activity log could not be loaded@@activityFeed.loadError.hint"
-  >
-    <button
-      type="button"
-      class="btn btn-outline btn-primary btn-sm mt-1"
-      (click)="retry()"
-      i18n="Activity feed|Button that loads the activity log again after a failure@@activityFeed.loadError.retry"
-    >
-      Try again
-    </button>
-  </pc-empty-state>
+  <pc-load-failed message="We couldn’t load the activity log." [compact]="activities().length > 0" (retry)="retry()" />
   }
 </div>

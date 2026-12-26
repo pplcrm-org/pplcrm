@@ -754,6 +754,45 @@ body {
   outline: none;
 }
 
+/* ── Touch: links, plain buttons and checkboxes ───────────────────────────────
+   "Room for a finger" in libs/uxcommon/src/styles/readable.css covers `.btn`, fields and tabs. This is
+   the rest: at least 24px each, and about 40px for a checkbox, a radio or a switch, without a visible
+   change. A mouse keeps the dense layout. A link gets its extra height above and below the line, where
+   it moves nothing, so a link in a sentence still looks like the rest of the sentence.
+
+   The base layer, so that a padding or size utility on the element itself still wins. */
+@media (pointer: coarse) {
+  @layer base {
+    a:where(:not(.btn)) {
+      padding-block: 0.25rem;
+    }
+    button:where(:not(.btn, .link)),
+    summary,
+    [role='button']:where(:not(.btn, .link)) {
+      min-width: 1.5rem;
+      min-height: 1.5rem;
+    }
+    /* A text button in a sentence: the margin takes back what the padding adds. */
+    button.link {
+      margin-block: -0.25rem;
+      padding-block: 0.25rem;
+    }
+    label:where(:has(> :is(.checkbox, .radio, .toggle))) {
+      min-height: 1.5rem;
+    }
+  }
+  /* The dots of the tour are drawn as small as they are; Back and Next do the same. */
+  .pc-tour-pip {
+    min-width: 0;
+    min-height: 0;
+  }
+  :is(.checkbox, .radio, .toggle)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 2.5rem) / 2));
+  }
+}
+
 /* Respect reduced-motion: collapse all animation/transition to near-instant (design §7). */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -11,17 +11,17 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { PageTitle } from '@uxcommon/components/page-title/page-title';
 import {
-  FormField,
   email,
   form,
   pattern,
   required,
   validate,
   type FieldTree,
+  type PathKind,
   type SchemaPath,
   type SchemaPathRules,
-  type PathKind,
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -29,6 +29,12 @@ import { PcIconNameType } from '@icons/icons.index';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Select } from '@uxcommon/components/select/select';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
+import { Toggle } from '@uxcommon/components/toggle/toggle';
 
 import {
   IAuthUserDetail,
@@ -68,6 +74,7 @@ import {
   WORKSPACE_NAV_GROUPS,
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
+import { PlanNotice } from '../../shared/components/plan-notice';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
 import { getUserErrorMessage, loadFailureReason } from '../../services/api/user-message';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
@@ -105,25 +112,32 @@ interface NavGroup {
 @Component({
   selector: 'pc-settings-page',
   imports: [
-    LoadFailed,
-    LoadingBlock,
-    FormField,
-    Icon,
-    RouterLink,
-    MsSyncSettings,
-    GoogleSyncSettings,
+    AccountSettingsComponent,
+    ApiKeysSettingsComponent,
     BillingSettingsComponent,
     BoundariesSettingsComponent,
     CampaignsSettingsComponent,
-    ModulesSettings,
     DomainSettingsComponent,
     DonationsSettingsComponent,
-    AccountSettingsComponent,
-    ApiKeysSettingsComponent,
-    StorageSettingsComponent,
-    PhoneVerification,
     EmptyState,
+    GoogleSyncSettings,
+    Icon,
+    Input,
+    LoadFailed,
+    LoadingBlock,
+    ModulesSettings,
+    PageTitle,
+    MsSyncSettings,
+    Notice,
     PcDatePipe,
+    PhoneVerification,
+    PlanNotice,
+    RouterLink,
+    Select,
+    StatusBadge,
+    StorageSettingsComponent,
+    Textarea,
+    Toggle,
   ],
   templateUrl: './settings-page.html',
 })
@@ -259,8 +273,8 @@ export class SettingsPage implements OnInit {
     return groups.filter((g) => g.items.length > 0);
   }
 
-  /** Custom sections whose actions the demo guard blocks; they render an explaining banner
-   *  and their controls are disabled instead of failing server-side. Billing is one of them:
+  /** Custom sections whose actions the demo guard blocks; they render the reason in place of
+   *  controls that would fail server-side. Billing is one of them:
    *  a demo workspace gates as the top tier, so there is nothing to buy, and every billing
    *  mutation is refused until the demo data is removed. */
   protected isDemoLocked(sectionId: string): boolean {
@@ -534,16 +548,8 @@ export class SettingsPage implements OnInit {
     return section.fields.some((field) => this.isFieldEdited(section, field));
   }
 
-  /**
-   * Angular's form library reads a date or time field again when it first appears, and marks it as
-   * dirty although nobody touched it. Such a field is edited only when it differs from what is
-   * stored, or when what is in it cannot be read as a date or time.
-   */
   private isFieldEdited(section: SectionState, field: SectionFieldState): boolean {
-    const state = section.form[field.controlName]?.();
-    if (!state?.dirty()) return false;
-    if (field.config.type !== 'date' && field.config.type !== 'time') return true;
-    return state.invalid() || state.value() !== section.stored()[field.controlName];
+    return section.form[field.controlName]?.().dirty() ?? false;
   }
 
   protected isSelected(sectionId: string) {
@@ -602,7 +608,7 @@ export class SettingsPage implements OnInit {
         purpose: 'turn-off-workspace-two-factor',
         title: 'Confirm it’s you',
         message:
-          'You are turning off the MFA requirement. Users who have not turned on two-factor authentication themselves will sign in on a new device with only their password.',
+          'You are turning off the requirement for two-factor authentication. Users who have not turned on two-factor authentication themselves will sign in on a new device with only their password.',
         confirmText: 'Turn off requirement',
       },
       (proof) => this.settingsSvc.upsert(entries, proof),
@@ -696,7 +702,7 @@ export class SettingsPage implements OnInit {
       // Clear only after success — on failure the user keeps their input to retry.
       this.senderEmailInput.set('');
       this.alerts.showSuccess(
-        `Verification email sent to ${email}. Please check your inbox (and spam folder) and click the verification link.`,
+        `Verification email sent to ${email}. Check your inbox, including the spam folder, and open the link in it.`,
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the verification email. Try again.'));

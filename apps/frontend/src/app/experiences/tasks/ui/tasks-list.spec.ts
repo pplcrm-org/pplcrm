@@ -157,7 +157,7 @@ describe('TasksList', () => {
 
     expect(component['serverTotal']()).toBe(4200);
     const text = String((fixture.nativeElement as HTMLElement).textContent);
-    expect(text).toContain('Only the first 1 of 4200 tasks');
+    expect(text).toContain('Only the first 1 of 4,200 tasks');
   });
 
   // P1:FE-7: the load is capped, and by id the cap left out the newest tasks.

@@ -1,7 +1,10 @@
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { form, required, email, disabled, validate, FormField } from '@angular/forms/signals';
 import {
   IAuthUserDetail,
@@ -43,19 +46,21 @@ const UNREADABLE_PHOTO = 'We couldn’t read this image. Choose a JPEG, PNG, GIF
 @Component({
   selector: 'pc-profile-page',
   imports: [
-    Section,
-    RecordColumns,
-    LoadFailed,
-    LoadingBlock,
     CanWriteDirective,
-    PcInput,
+    DecimalPipe,
     FormField,
     Icon,
-    UserAvatarComponent,
-    DecimalPipe,
-    RouterLink,
+    LoadFailed,
+    LoadingBlock,
     ModalShell,
+    Notice,
     PcDatePipe,
+    PcInput,
+    RecordColumns,
+    RouterLink,
+    Section,
+    StatusBadge,
+    UserAvatarComponent,
   ],
   templateUrl: './profile-page.html',
 })
@@ -163,6 +168,7 @@ export class ProfilePage implements OnInit {
   // used to compute the dirty count by hand and have no canDeactivate at all — it told the user
   // their work was at risk and then let them navigate away and lose it.
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  protected readonly countOf = countOf;
   protected readonly dirtyFieldCount = this.unsavedChanges.dirtyCount;
 
   protected readonly displayName = computed(() => {
@@ -173,27 +179,10 @@ export class ProfilePage implements OnInit {
     return name || user.email;
   });
 
-  protected readonly initials = computed(() => {
-    const first = this.payload().first_name?.trim();
-    const last = this.payload().last_name?.trim();
-    if (first && last) {
-      return (first[0]! + last[0]!).toUpperCase();
-    }
-    if (first) {
-      return first[0]!.toUpperCase();
-    }
-    const emailStr = this.payload().email?.trim();
-    if (emailStr) {
-      return emailStr[0]!.toUpperCase();
-    }
-    return '?';
-  });
-
   /** "Your activity" sentences (approved design) — counts are all-time, so no invented time windows. */
   protected readonly activityRows = computed(() => {
     const s = this.stats();
     if (!s) return [];
-    const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
     const emails = s.emails_assigned;
     const emailRest =
       emails.total === 0
@@ -202,27 +191,27 @@ export class ProfilePage implements OnInit {
           ? 'assigned to you, all open'
           : emails.open === 0
             ? 'assigned to you, all closed'
-            : `assigned to you, ${emails.open} open · ${emails.closed} closed`;
+            : `assigned to you, ${formatNumber(emails.open)} open · ${formatNumber(emails.closed)} closed`;
     return [
       {
         key: 'emails',
         icon: 'inbox-stack' as const,
         link: '/inbox',
-        count: plural(emails.total, 'conversation'),
+        count: countOf(emails.total, 'conversation'),
         rest: emailRest,
       },
       {
         key: 'contacts',
         icon: 'user-group' as const,
         link: '/people',
-        count: plural(s.contacts_added.total, 'contact'),
+        count: countOf(s.contacts_added.total, 'contact'),
         rest: 'added by you',
       },
       {
         key: 'files',
         icon: 'arrows-up-down-tray' as const,
         link: null,
-        count: `${plural(s.files_imported.count, 'import')} · ${plural(s.files_exported.count, 'export')}`,
+        count: `${countOf(s.files_imported.count, 'import')} · ${countOf(s.files_exported.count, 'export')}`,
         rest: 'all time',
       },
     ];

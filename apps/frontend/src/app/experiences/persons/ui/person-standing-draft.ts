@@ -12,6 +12,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import type { SupportLevel, VotingStatus, VolunteerStatus, StaffStatus } from '../../../../../../../libs/common/src';
 
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 
 /**
@@ -24,7 +25,7 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
  */
 @Component({
   selector: 'pc-person-standing-draft',
-  imports: [PcCard],
+  imports: [StatusBadge, PcCard],
   templateUrl: './person-standing-draft.html',
 })
 export class PersonStandingDraft {

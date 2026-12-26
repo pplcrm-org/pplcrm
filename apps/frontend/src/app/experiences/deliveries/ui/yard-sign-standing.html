@@ -6,10 +6,7 @@
     @if (householdId()) { @if (loadError(); as message) {
     <!-- A read that failed is not an answer. Showing "None requested" here would state, on the
        record, that nobody asked for a sign — including on plans where the read is refused. -->
-    <p class="py-1 text-xs text-warning">{{ message }}</p>
-    <button type="button" class="link self-start text-2xs text-base-content/60" (click)="retry()" i18n>
-      Try again
-    </button>
+    <pc-load-failed [compact]="true" [message]="message" (retry)="retry()" />
     } @else {
     <select
       class="select select-sm"
@@ -28,8 +25,8 @@
     @if (blockedByOtherCampaign()) {
     <!-- One open request per household, tenant-wide — say who holds it instead of a dead 409. -->
     <p class="text-xs text-base-content/40">
-      <ng-container i18n>Sign already requested in</ng-container> {{ openElsewhere()?.campaign_name }}
-      <ng-container i18n>— one open request per household.</ng-container>
+      <ng-container i18n>Sign already requested in</ng-container> {{ openElsewhere()?.campaign_name }}.
+      <ng-container i18n>A household can have one open request.</ng-container>
     </p>
     } } } @else {
     <!-- No address, no lawn — guide to the fix instead of a dead disabled control. -->

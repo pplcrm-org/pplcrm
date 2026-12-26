@@ -1,16 +1,25 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { formatNumber } from '../../number-text';
+import { PageTitle } from '../page-title/page-title';
 
+/**
+ * The head of every list page, in one order: the name (on a phone; see `PageTitle`), the count sentence with
+ * the actions at its right, and below this header the tabs. It is as high as one button even when it has
+ * none, so the tabs stay in place when the reader moves between the tabs of one section.
+ */
 @Component({
   selector: 'pc-grid-header',
-  imports: [Icon, RouterLink],
+  imports: [Icon, PageTitle, RouterLink],
   template: `
-    <header class="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <header class="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
-        <!-- The visible page title is the navbar breadcrumb's first crumb; keep an
-             sr-only h1 so the page still has an accessible heading. -->
-        <h1 class="sr-only">{{ title() }}</h1>
+        @if (embedded()) {
+          <h2 class="sr-only">{{ title() }}</h2>
+        } @else {
+          <h1 pcPageTitle>{{ title() }}</h1>
+        }
         <div class="flex items-center gap-1.5">
           @if (countText(); as text) {
             <p class="text-xs tabular-nums text-base-content/60" aria-live="polite">{{ text }}</p>
@@ -47,6 +56,9 @@ export class GridHeaderComponent {
   public readonly description = input<string>('');
   public readonly eyebrow = input<string>('');
 
+  /** True for a table inside a page that has its own heading, so the page keeps one main heading. */
+  public readonly embedded = input<boolean>(false);
+
   /**
    * Help Center article id for this page. When set, the ⓘ panel ends with a link
    * into `/help/:id` — the door from a section to the guide that explains it, so
@@ -76,19 +88,16 @@ export class GridHeaderComponent {
   /** The ⓘ affordance earns its place if there is either a blurb or a guide behind it. */
   protected readonly hasAbout = computed<boolean>(() => this.description() !== '' || this.helpArticle() !== '');
 
-  private readonly countFormatter = new Intl.NumberFormat();
-
   protected readonly countText = computed<string | null>(() => {
     const count = this.totalCount();
     const sentence = this.totalSentence();
     if (count !== null && this.filtered()) {
-      const matched =
-        count === 1 ? '1 matches your filters' : `${this.countFormatter.format(count)} match your filters`;
+      const matched = count === 1 ? '1 matches your filters' : `${formatNumber(count)} match your filters`;
       return sentence ? `${matched} · ${sentence}` : matched;
     }
     if (sentence) return sentence;
     if (count === null) return null;
-    return count === 1 ? '1 total' : `${this.countFormatter.format(count)} total`;
+    return count === 1 ? '1 total' : `${formatNumber(count)} total`;
   });
 
   protected toggleDescription(): void {

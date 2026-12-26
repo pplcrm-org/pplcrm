@@ -53,7 +53,7 @@ export const ONLY_SUBSCRIBED_TEXT = 'Only people who are subscribed in this news
 export function preflightBandCopy(band: PreflightBand): string {
   switch (band) {
     case 'good':
-      return 'Looking good — ready to send';
+      return 'Looking good, ready to send';
     case 'fix':
       return 'Fix these before sending';
     default:

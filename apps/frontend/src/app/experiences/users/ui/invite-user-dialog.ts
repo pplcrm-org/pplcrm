@@ -7,6 +7,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -33,7 +35,7 @@ const EMPTY_INVITATION = { email: '', first_name: '', last_name: '', role: DEFAU
  */
 @Component({
   selector: 'pc-invite-user-dialog',
-  imports: [Icon, PcInput, PcSelect, ModalShell],
+  imports: [Icon, ModalShell, PcInput, PcNumberPipe, PcSelect],
   templateUrl: './invite-user-dialog.html',
 })
 export class InviteUserDialog {
@@ -48,6 +50,7 @@ export class InviteUserDialog {
   public readonly seatUsage = input<SeatUsage | null>(null);
   public readonly saved = output<void>();
 
+  protected readonly countOf = countOf;
   protected readonly submitting = signal(false);
 
   protected readonly currentUserRole = computed(() => this.auth.getUser()?.role ?? null);

@@ -125,7 +125,7 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   (`donation-render.ts`, also the preview of the fundraising editor), which mirrors the fixed `/d/:slug` shape (amount + contact + address) rather
   than the normalized standard-form `fields`. The pane's chrome is donation-aware: no Form/Responses
   tab (donations don't write `form_submissions`), the public-link row points at `/d/:slug`
-  (`publicUrl()` branches on `isDonationForm`), the embed button is hidden, and an **Edit donation
+  (`publicUrl()` branches on `isDonationForm`), no embed code is offered, and an **Edit donation
   form** button (`openDonationEditor()`) hands off to the Stripe-backed fundraising editor at
   `/donation-pages/:id/edit`. `typeChip()`/`isDonationForm()` still render a **Donation** chip and the
   list row shows its type without a response count. `form_submissions` is
@@ -159,8 +159,11 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 - **Live edit has no Save.** `forms-page` debounces `forms.updateLive`; every control mutates
   immediately and the preview re-renders. The form name and the redirect address are checked when the
   person leaves the field, with the message under it; an invalid value is not sent, and the autosave
-  while typing shows no toast. The confirmation-email + embed dialogs are the exceptions
-  (explicit Save / Copy).
+  while typing shows no toast. The confirmation-email dialog is the exception
+  (explicit Save). The public address and the embed codes are one `pc-public-link-panel` above the preview
+  (`linkUnavailable` / `embedCodes`). The New form page and the editor have a `pc-detail-header`; Archive and
+  Delete draft are in its ⋯ menu. That header clears the breadcrumb trail when it goes away, so the page
+  publishes its own trail after each render.
 
 ## The Forms URL contract
 

@@ -39,58 +39,18 @@
 <!-- Public link, state, tabs and content of the selected form (browse + edit) -->
 <ng-template #previewPanel>
   @if (selected(); as form) {
-  <!-- Public link row -->
-  <div class="flex shrink-0 items-center gap-3 rounded-lg bg-base-200/60 px-4 py-2">
-    <span class="pc-eyebrow">Public link</span>
-    <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{{ publicUrl() }}</span>
-    <div class="flex items-center gap-1">
-      <button
-        class="btn btn-ghost btn-xs btn-square"
-        (click)="openPublicLink()"
-        [disabled]="form.status !== 'published'"
-        [title]="form.status === 'published' ? 'Open the live page' : 'Publish the form to get a live page'"
-        type="button"
-        aria-label="Open public page"
-      >
-        <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
-      </button>
-      <button
-        class="btn btn-ghost btn-xs btn-square"
-        (click)="copyLink()"
-        [disabled]="form.status !== 'published'"
-        [title]="form.status === 'published' ? 'Copy the public link' : 'Publish the form to get a live link'"
-        type="button"
-        aria-label="Copy public link"
-      >
-        <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-      </button>
-      <!-- The donation embed snippet lives in the fundraising editor (it carries the amount +
-             address fields Stripe needs), so it isn't offered from this read-only pane. -->
-      @if (!isDonationForm(form)) {
-      <button
-        class="btn btn-ghost btn-xs btn-square"
-        (click)="openEmbed()"
-        [disabled]="form.status !== 'published'"
-        [title]="form.status === 'published' ? 'Embed this form' : 'Publish the form to embed it'"
-        type="button"
-        aria-label="Embed form"
-      >
-        <pc-icon name="file-code" [size]="4"></pc-icon>
-      </button>
-      }
-    </div>
-  </div>
-
-  <!-- State banner -->
-  @if (form.status === 'draft') {
-  <div class="mt-3 shrink-0 rounded-lg bg-info/10 px-4 py-2.5 text-xs text-base-content/80">
-    @if (isDonationForm(form)) { Draft: only your team can see this preview. Open the editor to publish it. } @else {
-    Draft: only your team can see this preview. Publish to accept responses. }
-  </div>
-  } @else if (form.status === 'archived') {
-  <div class="mt-3 shrink-0 rounded-lg bg-base-200 px-4 py-2.5 text-xs text-base-content/70">
-    Archived: the public link shows a closed notice. Restore to edit or publish again.
-  </div>
+  <!-- The code for a donation page is in its own editor, which knows its amount and address fields. -->
+  <pc-public-link-panel
+    class="shrink-0 border-b border-line pb-3"
+    [compact]="true"
+    [url]="publicUrl()"
+    [unavailable]="linkUnavailable()"
+    [embed]="embedCodes()"
+  />
+  @if (form.status === 'archived') {
+  <pc-notice class="mt-3 shrink-0" tone="info">
+    This form is archived. The public page says that it is closed. Restore it to edit or publish it again.
+  </pc-notice>
   }
 
   <!-- Surface switch (Form / Responses) — the same underline tab row the People grid uses;
@@ -155,53 +115,37 @@
       </tr>
       }
     </pc-table>
-    <div class="mt-3 flex items-center justify-between px-1 text-xs text-base-content/50">
-      <span>Showing latest {{ submissions().length }} of {{ submissionsTotal() }}</span>
-      @if (submissionsCursor() != null) {
-      <button
-        type="button"
-        class="link link-primary text-xs"
-        [disabled]="submissionsLoadingMore()"
-        (click)="loadMoreSubmissions()"
-      >
-        {{ submissionsLoadingMore() ? 'Loading…' : 'Load more' }}
-      </button>
-      }
-    </div>
+    <pc-load-more
+      [shown]="submissions().length"
+      [total]="submissionsCursor() == null ? submissions().length : submissionsTotal()"
+      [busy]="submissionsLoadingMore()"
+      (more)="loadMoreSubmissions()"
+    />
     <p class="mt-2 px-1 text-xs text-base-content/50">
       Each response created or updated a person, applied the form’s tags and joined its lists.
     </p>
     } @else {
-    <div class="flex flex-col items-center gap-2 py-12 text-center">
-      <pc-icon name="inbox-stack" [size]="8" class="text-base-content/30"></pc-icon>
-      @switch (form.status) { @case ('draft') {
-      <p class="text-sm text-base-content/60">Publish the form to open the link and start collecting responses.</p>
-      } @case ('published') {
-      <p class="text-sm text-base-content/60">
-        Share the link to start collecting responses. Each one becomes a person.
-      </p>
-      } @case ('archived') {
-      <p class="text-sm text-base-content/60">No responses yet. Anything collected stayed on people’s records.</p>
-      } @default never; }
-    </div>
+    <pc-empty-state icon="inbox-stack" [bordered]="false" [title]="noResponsesText(form)" />
     } }
   </div>
   }
 </ng-template>
 
+<!-- The top bar has no room for the trail on a phone, so the way back to the list is on the page there. -->
+<ng-template #allForms>
+  <a
+    routerLink="/forms"
+    [queryParams]="donationPagesOnly() ? { show: show() } : null"
+    class="mb-2 flex items-center gap-1 self-start py-1 text-xs text-base-content/60 hover:text-base-content"
+  >
+    <pc-icon name="arrow-left" [size]="3"></pc-icon>
+    All forms
+  </a>
+</ng-template>
+
 <!-- Page ---------------------------------------------------------------------->
 @if (loading() && forms().length === 0) {
-<div class="flex flex-col gap-4 p-4">
-  <div class="skeleton h-10 w-48"></div>
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
-    <div class="flex flex-col gap-3">
-      <div class="skeleton h-20 w-full"></div>
-      <div class="skeleton h-20 w-full"></div>
-      <div class="skeleton h-20 w-full"></div>
-    </div>
-    <div class="skeleton h-96 w-full"></div>
-  </div>
-</div>
+<div class="p-4"><pc-loading-block shape="page" [gated]="true" /></div>
 } @else if (mode() === 'browse') {
 <!-- ── Browse mode ─────────────────────────────────────────────────────── -->
 <div class="flex min-h-full flex-col gap-4 p-4">
@@ -252,8 +196,8 @@
               <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{ $implicit: form }" />
             </span>
             <span class="text-xs text-base-content/60 tabular-nums">
-              {{ typeChip(form) }} · @if (!isDonationForm(form)) { {{ form.submission_count }} {{ form.submission_count
-              === 1 ? 'response' : 'responses' }} · } Updated {{ form.updated_at | pcDate: 'short' }}
+              {{ typeChip(form) }} · @if (!isDonationForm(form)) { {{ responsesText(form) }} · } Updated {{
+              form.updated_at | pcDate: 'short' }}
             </span>
           </span>
           @if (!sideBySide()) {
@@ -273,7 +217,7 @@
           type="button"
         >
           <pc-icon [name]="archivedOpen() ? 'chevron-down' : 'chevron-right'" [size]="3"></pc-icon>
-          Archived ({{ archivedForms().length }})
+          Archived ({{ archivedForms().length | pcNumber }})
         </button>
         @if (archivedOpen()) { @for (form of archivedForms(); track form.id) {
         <ng-container [ngTemplateOutlet]="formRow" [ngTemplateOutletContext]="{ $implicit: form }" />
@@ -292,19 +236,15 @@
     @if (showsForm()) { @if (selected(); as form) {
     <div class="flex min-w-0 flex-col lg:pl-6">
       @if (!sideBySide()) {
-      <!-- The top bar has no room for the trail on a phone, so the way back to the list is here. -->
-      <a
-        routerLink="/forms"
-        [queryParams]="donationPagesOnly() ? { show: show() } : null"
-        class="mb-3 flex items-center gap-1 self-start py-1 text-xs text-base-content/60 hover:text-base-content"
-      >
-        <pc-icon name="arrow-left" [size]="3"></pc-icon>
-        All forms
-      </a>
+      <ng-container [ngTemplateOutlet]="allForms"></ng-container>
       }
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
+          @if (sideBySide()) {
           <h2 class="min-w-0 truncate text-lg font-semibold">{{ form.name }}</h2>
+          } @else {
+          <h1 class="min-w-0 break-words text-xl font-semibold tracking-tight">{{ form.name }}</h1>
+          }
           <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
         </div>
         <div class="flex items-center gap-3">
@@ -332,17 +272,21 @@
 } @else if (mode() === 'create') {
 <!-- ── Create mode — pick a template card, then name it (stepper) ───────── -->
 <div class="pc-page flex max-w-5xl flex-col gap-6">
-  <div>
-    <button
-      class="mb-1 flex items-center gap-1 text-xs text-base-content/60 hover:text-base-content"
-      (click)="cancelNewForm()"
-      type="button"
+  <div class="flex flex-col">
+    @if (!sideBySide()) { <ng-container [ngTemplateOutlet]="allForms"></ng-container> }
+    <pc-detail-header
+      title="New form"
+      subtitle="Every form collects an email, so each response becomes a person."
+      [crumbs]="crumbs()"
+      [isLoading]="creating()"
+      [showActions]="false"
     >
-      <pc-icon name="arrow-left" [size]="3"></pc-icon>
-      All forms
-    </button>
-    <h2 class="text-xl font-semibold tracking-tight">New form</h2>
-    <p class="mt-0.5 text-xs text-base-content/70">Every form collects an email, so each response becomes a person.</p>
+      @if (sideBySide()) {
+      <button pc-actions-suffix type="button" class="btn btn-outline btn-accent btn-sm" (click)="cancelNewForm()">
+        Cancel
+      </button>
+      }
+    </pc-detail-header>
   </div>
 
   <pc-stepper [steps]="newFormSteps()" [currentId]="'' + newFormStep()" (stepSelected)="openNewFormStep($event)" />
@@ -362,7 +306,7 @@
         <pc-icon [name]="card.icon" [size]="5"></pc-icon>
       </div>
       <div class="flex flex-col gap-1">
-        <h3 class="text-sm font-semibold text-base-content">{{ card.title }}</h3>
+        <h2 class="text-sm font-semibold text-base-content">{{ card.title }}</h2>
         <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
       </div>
       <span class="mt-1 text-xs font-semibold text-primary">Select template →</span>
@@ -381,7 +325,7 @@
         <pc-icon [name]="card.icon" [size]="5"></pc-icon>
       </div>
       <div class="flex flex-col gap-1">
-        <h3 class="text-sm font-semibold text-base-content">{{ card.title }}</h3>
+        <h2 class="text-sm font-semibold text-base-content">{{ card.title }}</h2>
         <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
       </div>
       <span class="mt-1 text-xs font-semibold text-primary">{{ card.cta }} →</span>
@@ -411,30 +355,16 @@
     </div>
 
     <form (submit)="$event.preventDefault(); createForm()" novalidate class="flex flex-col gap-4">
-      <label class="flex flex-col gap-1">
-        <span class="text-sm font-medium text-base-content">Form name</span>
-        <input
-          class="input input-bordered w-full"
-          [class.input-error]="!!newFormError()"
-          [value]="newFormName()"
-          (input)="newFormName.set($any($event.target).value); newFormError.set(null)"
-          placeholder="June phone bank signup"
-          autofocus
-        />
-        @if (newFormError()) {
-        <span class="flex items-center gap-1 text-xs text-error">
-          <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
-          {{ newFormError() }}
-        </span>
-        }
-        <span class="text-xs text-base-content/50"
-          >Starts as a draft with the template’s fields. Publish when it’s ready.</span
-        >
-      </label>
+      <pc-input
+        label="Form name"
+        placeholder="June phone bank signup"
+        hint="Starts as a draft with the template’s fields. Publish it when it is ready."
+        [formField]="newForm.name"
+      />
 
       <div class="flex items-center justify-between">
-        <button class="btn" type="button" (click)="backToTemplates()">Back</button>
-        <button class="btn btn-primary" [disabled]="creating()" type="submit">Create draft</button>
+        <button class="btn btn-outline btn-primary btn-sm" type="button" (click)="backToTemplates()">Back</button>
+        <button class="btn btn-primary btn-sm" [disabled]="creating()" type="submit">Create draft</button>
       </div>
     </form>
   </div>
@@ -443,25 +373,36 @@
 } @else if (selected(); as form) {
 <!-- ── Edit mode ───────────────────────────────────────────────────────── -->
 <div class="flex flex-col gap-4 p-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <div class="flex items-center gap-2">
-        <h2 class="text-xl font-semibold">{{ form.name }}</h2>
-        <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
-      </div>
-      <p class="mt-0.5 text-xs text-base-content/60">
-        The preview updates as you type. Changes save automatically. @if (form.status === 'draft') { Publish when you’re
-        ready to share it. }
-      </p>
+  <pc-detail-header
+    [title]="form.name"
+    [subtitle]="editSubtitle(form)"
+    [crumbs]="crumbs()"
+    [isLoading]="mutating()"
+    btn1Text="Done editing"
+    btn1Icon="check-circle"
+    [btn1Primary]="false"
+    buttonsToShow="two"
+    [showCancel]="false"
+    [showDelete]="canDelete(form)"
+    deleteText="Delete draft"
+    (save)="exitEdit()"
+    (delete)="deleteDraft()"
+  >
+    <div pc-title-suffix class="flex shrink-0 items-center gap-2">
+      <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
     </div>
-    <div class="flex items-center gap-3">
-      <button class="btn btn-outline btn-primary btn-sm" (click)="exitEdit()" type="button">
-        <pc-icon name="check-circle" [size]="4"></pc-icon>
-        Done editing
-      </button>
+    <div pc-actions-suffix class="flex items-center gap-3">
       <ng-container [ngTemplateOutlet]="statusButton" [ngTemplateOutletContext]="{ $implicit: form }" />
     </div>
-  </div>
+    @if (form.status !== 'archived') {
+    <li *pcCanWrite pc-overflow-extra>
+      <button type="button" [disabled]="mutating()" (click)="archiveForm()">
+        <pc-icon name="archive-box" [size]="4"></pc-icon>
+        Archive form
+      </button>
+    </li>
+    }
+  </pc-detail-header>
 
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
     <!-- Settings column -->
@@ -619,9 +560,10 @@
           </div>
           @if (field.key === 'yard_sign' && field.on) {
           <p class="ml-14 text-xs text-base-content/50">
-            @if (planAllowsDeliveries()) { A checked box lands in Deliveries as a new sign request for the submitter's
-            address — turn on the address fields so new supporters have one. } @else { On the Movement plan a checked
-            box lands in Deliveries as a new sign request. On this plan the answer is only stored with the response. }
+            @if (planAllowsDeliveries()) { A checked box lands in Deliveries as a new sign request for the submitter’s
+            address. Turn on the address fields so that new supporters have one. } @else { On the Movement plan a
+            checked box lands in Deliveries as a new sign request. On this plan the answer is only stored with the
+            response. }
           </p>
           } }
         </div>
@@ -686,38 +628,6 @@
           applied automatically.
         </p>
       </section>
-
-      <!-- ARCHIVE -->
-      <section class="flex flex-col gap-3 border-t border-line pt-4">
-        <h2 class="pc-eyebrow">Archive</h2>
-        @if (canDelete(form)) {
-        <p class="text-xs text-base-content/60">
-          This draft has no responses, so you can delete it outright. Once a form has responses it can only be archived.
-        </p>
-        } @else {
-        <p class="text-xs text-base-content/60">
-          Forms with responses are archived, never deleted. Receipts and person timelines keep pointing at them.
-        </p>
-        }
-        <div class="flex gap-2">
-          @if (form.status !== 'archived') {
-          <button
-            class="btn btn-outline btn-warning btn-sm gap-1"
-            (click)="archiveForm()"
-            [disabled]="mutating()"
-            type="button"
-          >
-            <pc-icon name="archive-box" [size]="4"></pc-icon>
-            Archive form
-          </button>
-          } @if (canDelete(form)) {
-          <button class="btn btn-outline btn-error btn-sm gap-1" (click)="deleteDraft()" type="button">
-            <pc-icon name="trash-forever" [size]="4"></pc-icon>
-            Delete draft
-          </button>
-          }
-        </div>
-      </section>
     </div>
 
     <!-- Preview. It stays in view while the settings scroll; 9rem is what the bars around the page take. -->
@@ -729,43 +639,6 @@
   </div>
 </div>
 }
-
-<!-- Embed dialog -------------------------------------------------------------->
-<pc-modal-shell #embedDialog title="Embed this form" icon="file-code" boxClass="max-w-2xl">
-  <div class="join mb-3">
-    <button
-      class="btn join-item btn-sm"
-      [class.btn-active]="embedMode() === 'iframe'"
-      (click)="embedMode.set('iframe')"
-      type="button"
-    >
-      Embed (iframe)
-    </button>
-    <button
-      class="btn join-item btn-sm"
-      [class.btn-active]="embedMode() === 'html'"
-      (click)="embedMode.set('html')"
-      type="button"
-    >
-      Raw HTML form
-    </button>
-  </div>
-
-  <p class="mb-2 text-xs text-base-content/60">
-    @if (embedMode() === 'iframe') { Drops the hosted form into any page. Updates automatically when you edit the form.
-    } @else { A plain HTML form posting straight to pplCRM. Reflects the form’s currently enabled fields. }
-  </p>
-
-  <pre class="max-h-72 overflow-auto rounded-lg bg-base-200 p-3 font-mono text-xs text-base-content">
-{{ embedCode() }}</pre>
-
-  <div pc-modal-footer>
-    <button class="btn btn-primary btn-sm gap-1" (click)="copyEmbed()" type="button">
-      <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-      Copy code
-    </button>
-  </div>
-</pc-modal-shell>
 
 <!-- Confirmation-email dialog ------------------------------------------------->
 <pc-modal-shell
@@ -781,30 +654,14 @@
     novalidate
     class="flex flex-col gap-4"
   >
-    <label class="flex flex-col gap-1">
-      <span class="text-sm font-medium text-base-content">Subject</span>
-      <input
-        class="input input-bordered w-full"
-        maxlength="200"
-        [value]="confirmSubjectDraft()"
-        (input)="confirmSubjectDraft.set($any($event.target).value)"
-      />
-    </label>
-    <label class="flex flex-col gap-1">
-      <span class="text-sm font-medium text-base-content">Body</span>
-      <textarea
-        class="textarea textarea-bordered min-h-[140px] w-full"
-        maxlength="5000"
-        [value]="confirmBodyDraft()"
-        (input)="confirmBodyDraft.set($any($event.target).value)"
-      ></textarea>
-    </label>
+    <pc-input label="Subject" [formField]="confirmEmail.subject" />
+    <pc-textarea label="Body" [rows]="6" [formField]="confirmEmail.body" />
     <p class="text-xs text-base-content/50">
       Use <span class="rounded bg-base-200 px-1 font-mono text-2xs">[First name]</span> to personalize the greeting.
     </p>
   </form>
   <div pc-modal-footer class="flex gap-2">
-    <button class="btn btn-outline btn-accent" (click)="closeConfirmEmail()" type="button">Cancel</button>
-    <button class="btn btn-primary" type="submit" form="confirm-email-form">Save</button>
+    <button class="btn btn-outline btn-accent btn-sm" (click)="closeConfirmEmail()" type="button">Cancel</button>
+    <button class="btn btn-primary btn-sm" type="submit" form="confirm-email-form">Save</button>
   </div>
 </pc-modal-shell>

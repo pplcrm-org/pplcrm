@@ -266,8 +266,8 @@ describe('HouseholdsGrid', () => {
     const col = component['col'].find((c) => c.field === 'seat_status');
     const format = (value: string | null) => col?.valueFormatter?.({ value } as CellParams);
     expect(format('in')).toBe('Yes');
-    expect(format('other')).toBe('No — another area');
-    expect(format('outside')).toBe('No — outside the map');
+    expect(format('other')).toBe('No, another area');
+    expect(format('outside')).toBe('No, outside the map');
     expect(format('unknown')).toBe('Not placed yet');
     expect(format(null)).toBe('');
   });

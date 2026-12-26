@@ -41,7 +41,7 @@ export const OTHER_JURISDICTION: JurisdictionSpec = {
   id: 'other',
   country: null,
   label: 'Something else',
-  description: 'Any other race — school board, county, band council, or a country we do not model yet.',
+  description: 'Any other race: a school board, a county, a band council, or a country we do not model yet.',
   seatLabel: 'District',
   seatLabelPlural: 'Districts',
   subdivisionLabel: 'Subdivision',

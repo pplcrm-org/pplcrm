@@ -13,6 +13,7 @@ import { Icon } from '@icons/icon';
 import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { Swap } from '@uxcommon/components/swap/swap';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -66,6 +67,7 @@ type NotificationItem = {
     FavouriteToggle,
     Breadcrumbs,
     PersonalSettingsDialog,
+    UserAvatarComponent,
   ],
   templateUrl: './navbar.html',
   host: {
@@ -136,14 +138,10 @@ export class Navbar implements OnDestroy {
    */
   protected readonly canChangeOrgMode = computed(() => isPrivilegedRole(this.currentUser()?.role));
 
-  /** Initials shown in the avatar circle when the user has no picture. */
-  protected readonly userInitials = computed(() => {
+  /** Gives the initials in the avatar circle when the user has no picture. */
+  protected readonly userName = computed(() => {
     const user = this.currentUser();
-    if (!user) return '';
-    const first = (user.first_name ?? '').trim();
-    const last = (user.last_name ?? '').trim();
-    const initials = `${first.charAt(0)}${last.charAt(0)}`.trim();
-    return (initials || user.email?.charAt(0) || '?').toUpperCase();
+    return [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.email || '';
   });
 
   private pollInterval?: ReturnType<typeof setInterval>;

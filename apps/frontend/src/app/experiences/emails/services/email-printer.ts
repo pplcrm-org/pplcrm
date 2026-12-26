@@ -59,7 +59,7 @@ export class EmailPrinter {
       ['From', email.from_email ?? ''],
       ['To', addresses(details?.to_list) || (email.to_email ?? '')],
       ['Cc', addresses(details?.cc_list)],
-      ['Date', sent ? `${this.dates.format(sent, 'weekday')}, ${this.dates.formatDateTime(sent)}` : ''],
+      ['Date', sent ? `${this.dates.format(sent, 'weekday')}, ${this.dates.formatDateTimeForRecord(sent)}` : ''],
     ];
 
     const heading = document.createElement('header');

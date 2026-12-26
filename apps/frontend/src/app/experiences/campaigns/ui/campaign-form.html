@@ -1,7 +1,5 @@
 @if (error() && !detail() && !isNew()) {
-<div class="p-6 alert alert-error m-4">
-  <span>{{ error() }}</span>
-</div>
+<pc-load-failed [message]="error() ?? ''" [busy]="_loading.active()" (retry)="loadCampaign()" />
 } @else if (!isNew() && !detail()) {
 <div class="max-w-4xl p-6"><pc-loading-block shape="form" label="Loading the campaign" [count]="6" /></div>
 } @else {
@@ -25,9 +23,7 @@
   ></pc-detail-header>
 
   @if (error()) {
-  <div class="alert alert-error">
-    <span>{{ error() }}</span>
-  </div>
+  <pc-notice tone="error">{{ error() }}</pc-notice>
   }
 
   <form class="grid gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
@@ -92,13 +88,10 @@
 
       <!-- Guide, don't error: 'Something else' is a legitimate answer, so this is an offer, not a warning. -->
       @if (jurisdiction() === 'other') {
-      <div class="flex items-start gap-2.5 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5">
-        <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
-        <p class="text-xs leading-relaxed text-base-content/80" i18n>
-          This campaign has no office recorded, which is fine. Choosing a country and level above turns on your area's
-          own vocabulary and its boundary maps. You can still name a district and a title below without it.
-        </p>
-      </div>
+      <p class="text-xs leading-relaxed text-base-content/60" i18n>
+        This campaign has no office recorded, which is fine. Choose a country and level above to use your area's own
+        words and its boundary maps. You can still name a district and a title below without it.
+      </p>
       }
 
       <!-- 2. Province, territory or state. Skipped where the seat has no region of its own. -->
@@ -200,10 +193,10 @@
       <!-- 6b. Which map areas the seat is made of. Several when several elect one seat. -->
       <div class="grid gap-2">
         <div>
-          <span class="text-sm font-semibold">{{ areaSectionLabel() }}</span>
+          <span class="text-xs font-semibold">{{ areaSectionLabel() }}</span>
           <p class="text-xs text-base-content/60">
             Used to tell whether an address is in your territory. Most campaigns represent one. Add every one if your
-            seat is elected by several — a regional councillor elected by two wards represents both.
+            seat is elected by several: a regional councillor elected by two wards represents both.
           </p>
         </div>
 
@@ -212,18 +205,21 @@
           replace real areas with a guess, so the chooser is withheld and the reason is stated.
         -->
         @if (areasLoadFailed()) {
-        <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-          <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-          <div class="grid gap-2">
-            <p class="text-xs leading-relaxed text-base-content/80" i18n>
-              We could not read the areas this campaign already represents, so they cannot be edited right now. Saving
-              the rest of this form is safe: it leaves those areas exactly as they are.
-            </p>
-            <button type="button" class="btn btn-outline btn-primary btn-xs w-fit" (click)="retryLoadSeatAreas()" i18n>
-              Try again
-            </button>
-          </div>
-        </div>
+        <pc-notice tone="warning">
+          <ng-container i18n>
+            We couldn’t read the areas this campaign already represents, so you can’t change them now. You can save the
+            rest of this form: it leaves those areas as they are.
+          </ng-container>
+          <button
+            pcNoticeAction
+            type="button"
+            class="btn btn-outline btn-primary btn-sm"
+            (click)="retryLoadSeatAreas()"
+            i18n
+          >
+            Try again
+          </button>
+        </pc-notice>
         } @else { @if (seatAreas().length > 0) {
         <ul class="flex flex-wrap gap-2">
           @for (area of seatAreas(); track area.name) {

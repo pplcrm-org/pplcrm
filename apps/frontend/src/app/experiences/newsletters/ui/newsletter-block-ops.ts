@@ -62,7 +62,7 @@ export function createBlock(type: EmailBlockType): EmailBlock {
 
   // Set block defaults
   if (type === 'heading') {
-    newBlock.content = 'Heading Title';
+    newBlock.content = 'Heading';
     styles.fontSize = '24px';
     styles.color = '#1f2937';
   } else if (type === 'text') {
@@ -76,7 +76,7 @@ export function createBlock(type: EmailBlockType): EmailBlock {
     newBlock.imageAlt = 'Banner image';
     newBlock.imageWidth = '100%';
   } else if (type === 'button') {
-    newBlock.content = 'Click Here';
+    newBlock.content = 'Click here';
     newBlock.linkUrl = 'https://example.com';
     styles.backgroundColor = '#2563eb';
     styles.color = '#ffffff';

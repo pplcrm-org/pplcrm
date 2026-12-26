@@ -81,7 +81,7 @@
       <pc-stat-card
         title="Doors attempted"
         [value]="d.attempted"
-        [description]="'of ' + d.door_count + ' doors'"
+        [description]="'of ' + countOf(d.door_count, 'door')"
       ></pc-stat-card>
       <pc-stat-card title="Conversations" [value]="d.conversations" description="Somebody talked"></pc-stat-card>
       @if (!isDelivery()) {
@@ -100,7 +100,7 @@
       label="Doors attempted"
       [value]="d.attempted"
       [max]="d.door_count"
-      [valueText]="d.attempted + ' of ' + d.door_count + ' doors'"
+      [valueText]="formatNumber(d.attempted) + ' of ' + countOf(d.door_count, 'door')"
     />
   </div>
 
@@ -162,8 +162,8 @@
               {{ c.name }}
             </span>
             <span class="text-xs text-base-content/60">
-              {{ c.location_state === 'off' ? 'Location off' : liveAgo(c.last_ping_at) }} · {{ c.doors }} doors · {{
-              liveDistance(c.distance_m) }} ·
+              {{ c.location_state === 'off' ? 'Location off' : liveAgo(c.last_ping_at) }} · {{ countOf(c.doors, 'door')
+              }} · {{ liveDistance(c.distance_m) }} ·
               <a class="text-primary hover:underline" [routerLink]="['/people', c.person_id]">Canvasser record</a>
             </span>
           </div>
@@ -173,7 +173,8 @@
               <a class="hover:text-primary" [routerLink]="['/people', w.person_id]">{{ w.name }}</a>
             </span>
             <span class="text-xs"
-              >Ended {{ liveTime(w.ended_at) }} · {{ w.doors }} doors · {{ liveDistance(w.distance_m) }}</span
+              >Ended {{ liveTime(w.ended_at) }} · {{ countOf(w.doors, 'door') }} · {{ liveDistance(w.distance_m)
+              }}</span
             >
           </div>
           }
@@ -218,17 +219,18 @@
         </span>
         } @if (ungeocoded() > 0) {
         <span class="text-base-content/50">
-          {{ ungeocoded() }} {{ ungeocoded() === 1 ? 'door has' : 'doors have' }} no coordinates yet — they are in the
-          list below but not on the map.
+          {{ countOf(ungeocoded(), 'door has', 'doors have') }} no place on the map yet. The list below shows {{
+          ungeocoded() === 1 ? 'it' : 'them' }}.
         </span>
         }
       </div>
       } @else {
-      <div
-        class="flex h-32 items-center justify-center rounded-lg border border-dashed border-base-300 text-sm text-base-content/50"
-      >
-        None of this turf's doors are geocoded yet, so there is nothing to pin.
-      </div>
+      <pc-empty-state
+        icon="map-pin"
+        [compact]="true"
+        title="No map yet"
+        hint="The addresses of this turf have not been located."
+      />
       }
     </div>
   </pc-record-columns>
@@ -242,17 +244,17 @@
         <thead>
           <tr>
             <th>Canvasser</th>
-            <th>Team</th>
+            <th class="max-lg:hidden">Team</th>
             <th class="text-right">Doors</th>
             <th class="text-right">Conversations</th>
-            <th>Last knock</th>
+            <th class="max-lg:hidden">Last knock</th>
           </tr>
         </thead>
         <tbody>
           @for (c of d.canvassers; track c.name) {
           <tr>
             <td>
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 @if (c.person_id) {
                 <a class="font-medium text-primary" [routerLink]="['/people', c.person_id]">{{ c.name }}</a>
                 } @else {
@@ -260,21 +262,26 @@
                 }
                 <!-- Their link was revoked, but the doors they walked are still theirs. -->
                 @if (!c.active) {
-                <span class="badge badge-ghost badge-sm">No longer on this turf</span>
+                <pc-status-badge type="ghost">No longer on this turf</pc-status-badge>
                 }
               </div>
               @if (c.assigned_at) {
               <div class="text-xs text-base-content/50">Added {{ c.assigned_at | pcDate: 'short' }}</div>
               }
+              <!-- What the two columns that a narrow screen has no room for would say. -->
+              <div class="text-xs text-base-content/70 lg:hidden">
+                @if (c.team_name) { {{ c.team_name }} · } {{ c.last_knock_at ? 'Last knock ' + (c.last_knock_at |
+                pcDateTime: 'short') : 'Not started' }}
+              </div>
             </td>
-            <td class="text-base-content/70">
+            <td class="text-base-content/70 max-lg:hidden">
               @if (c.team_id) {
               <a class="hover:text-primary" [routerLink]="['/teams', c.team_id]">{{ c.team_name || 'Team' }}</a>
               } @else { {{ c.team_name || '—' }} }
             </td>
-            <td class="text-right tabular-nums">{{ c.doors }}</td>
-            <td class="text-right tabular-nums">{{ c.conversations }}</td>
-            <td class="whitespace-nowrap text-xs text-base-content/60">
+            <td class="text-right align-top tabular-nums">{{ c.doors | pcNumber }}</td>
+            <td class="text-right align-top tabular-nums">{{ c.conversations | pcNumber }}</td>
+            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
               {{ c.last_knock_at ? (c.last_knock_at | pcDateTime: 'short') : 'Not started' }}
             </td>
           </tr>
@@ -283,13 +290,13 @@
       </table>
     </div>
     <p class="mt-2 text-xs text-base-content/70">
-      Doors are credited by the name each volunteer's Companion signs its results with.
+      Doors are credited by the name each volunteer’s Canvass Companion signs its results with.
     </p>
     } @else {
     <pc-empty-state
       icon="user-plus"
       [title]="isRetired() ? 'Nobody was assigned to this turf' : 'Nobody is walking this turf yet'"
-      [hint]="canWrite() && !isRetired() ? 'Add a canvasser to send them their Companion link.' : undefined"
+      [hint]="canWrite() && !isRetired() ? 'Add a canvasser to send them their Canvass Companion link.' : undefined"
     >
       @if (!isRetired()) {
       <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="rosterOpen.set(true)">
@@ -317,49 +324,51 @@
           <tr>
             <th class="w-12">#</th>
             <th>Address</th>
-            <th>Who lives here</th>
-            <th>Status</th>
-            <th>Last visit</th>
-            <th>Knocked by</th>
-            <th>When</th>
+            <th class="max-lg:hidden">Who lives here</th>
+            <th class="max-lg:hidden">Status</th>
+            <th class="max-lg:hidden">Last visit</th>
+            <th class="max-lg:hidden">Knocked by</th>
+            <th class="max-lg:hidden">When</th>
           </tr>
         </thead>
         <tbody>
           @for (door of doors(); track door.household_id) {
           <tr>
-            <td class="tabular-nums text-base-content/50">{{ walkSeq().get(door.household_id) }}</td>
-            <td>
+            <td class="align-top tabular-nums text-base-content/50">{{ walkSeq().get(door.household_id) }}</td>
+            <td class="align-top lg:min-w-40">
               <a class="font-medium text-primary" [routerLink]="['/households', door.household_id]"
                 >{{ door.address }}</a
               >
-            </td>
-            <td>
-              @if (door.residents.length > 0) {
-              <div class="flex flex-wrap gap-1">
-                @for (p of door.residents; track p.id) {
-                <a
-                  class="badge badge-ghost badge-sm"
-                  [class.opacity-60]="p.dnc"
-                  [routerLink]="['/people', p.id]"
-                  [title]="p.dnc ? p.name + ' — do not contact' : p.name"
-                  >{{ p.name }}</a
-                >
+              <!-- A narrow screen has room for one column, so the others stand under the address. -->
+              <div class="mt-1 flex flex-col gap-1 lg:hidden">
+                <ng-container [ngTemplateOutlet]="residents" [ngTemplateOutletContext]="{ $implicit: door }" />
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-base-content/70">
+                  <pc-status-badge [type]="doorTone(door.status)">{{ doorResultLabel(door) }}</pc-status-badge>
+                  @if (door.attempts > 1) {
+                  <span>{{ countOf(door.attempts, 'visit') }}</span>
+                  }
+                </div>
+                @if (door.last_knocked_at) {
+                <span class="text-base-content/60">
+                  {{ door.last_canvasser ? door.last_canvasser + ', ' : '' }}{{ door.last_knocked_at | pcDateTime:
+                  'short' }}
+                </span>
                 }
               </div>
-              } @else {
-              <span class="text-xs text-base-content/50">Nobody on file</span>
-              }
             </td>
-            <td>
+            <td class="max-lg:hidden">
+              <ng-container [ngTemplateOutlet]="residents" [ngTemplateOutletContext]="{ $implicit: door }" />
+            </td>
+            <td class="max-lg:hidden">
               <pc-status-badge [type]="doorTone(door.status)">{{ doorResultLabel(door) }}</pc-status-badge>
             </td>
-            <td class="text-base-content/70">
+            <td class="text-base-content/70 max-lg:hidden">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
-              <span class="text-xs text-base-content/50">· {{ door.attempts }} visits</span>
+              <span class="text-xs text-base-content/50">· {{ countOf(door.attempts, 'visit') }}</span>
               }
             </td>
-            <td class="text-base-content/70">{{ door.last_canvasser || '—' }}</td>
-            <td class="whitespace-nowrap text-xs text-base-content/60">
+            <td class="text-base-content/70 max-lg:hidden">{{ door.last_canvasser || '—' }}</td>
+            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
               {{ door.last_knocked_at ? (door.last_knocked_at | pcDateTime: 'short') : '—' }}
             </td>
           </tr>
@@ -380,9 +389,9 @@
           </tr>
           } } @empty {
           <tr>
-            <td colspan="7" class="py-10 text-center text-sm text-base-content/60">
-              @if (activeDoorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. "Refresh doors from
-              {{ isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}" adds the ones that belong to it. }
+            <td colspan="7" class="py-10 text-center text-xs text-base-content/60">
+              @if (activeDoorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. “Refresh doors from
+              {{ isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}” adds the ones that belong to it. }
               @else { This turf has no doors yet. It was built by hand, so doors are added by cutting turfs from a list.
               } } @else { No doors in this view. }
             </td>
@@ -392,6 +401,24 @@
       </table>
     </div>
   </section>
+
+  <ng-template #residents let-door>
+    @if (door.residents.length > 0) {
+    <div class="flex flex-wrap gap-1">
+      @for (p of door.residents; track p.id) {
+      <a
+        class="badge badge-ghost badge-sm max-w-full"
+        [class.opacity-60]="p.dnc"
+        [routerLink]="['/people', p.id]"
+        [title]="p.dnc ? p.name + ': do not contact' : p.name"
+        ><span class="truncate">{{ p.name }}</span></a
+      >
+      }
+    </div>
+    } @else {
+    <span class="text-xs text-base-content/50">Nobody on file</span>
+    }
+  </ng-template>
 
   <section>
     <h2 class="mb-2 text-sm font-semibold">Activity</h2>
@@ -418,9 +445,11 @@
   }
 </div>
 } @else if (missing()) {
-<div class="pc-panel m-4 flex flex-wrap items-center justify-between gap-3 p-4 sm:m-6" role="alert">
-  <p class="text-xs">We couldn’t find this turf. It may belong to another campaign.</p>
-  <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-primary">All turfs</a>
+<div class="p-4 sm:p-6">
+  <pc-notice tone="error">
+    We couldn’t find this turf. It may belong to another campaign.
+    <a pcNoticeAction routerLink="/canvassing" class="btn btn-sm btn-outline btn-primary">All turfs</a>
+  </pc-notice>
 </div>
 } @else if (_loading.failed()) {
 <pc-load-failed

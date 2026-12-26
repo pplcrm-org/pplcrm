@@ -1,0 +1,45 @@
+<!-- The page of possible duplicates of one kind. People, households and companies all use it. -->
+<pc-duplicate-page-shell
+  [title]="title"
+  [description]="description"
+  [entityRoute]="entityRoute()"
+  [isLoading]="isLoading()"
+  [isEmpty]="groups().length === 0"
+  [loadFailed]="loadFailed()"
+  [pagingDisabled]="busy()"
+  [currentPage]="currentPage()"
+  [totalPages]="totalPages()"
+  [sweepSentence]="sweepSentence()"
+  (next)="nextPage()"
+  (prev)="prevPage()"
+  (retry)="loadDuplicates()"
+>
+  <pc-duplicate-bulk-bar
+    *pcCanWrite
+    [total]="groups().length"
+    [selected]="selectedGroups().length"
+    [mergeable]="mergeableGroups().length"
+    [busy]="busy()"
+    [progress]="progress()"
+    (selectAll)="selectAllOnPage($event)"
+    (dismiss)="dismissSelected()"
+    (merge)="mergeSelected()"
+  />
+  @for (card of cards(); track card.group.groupKey; let index = $index) {
+  <pc-duplicate-group
+    [records]="card.records"
+    [rows]="card.rows"
+    [confidence]="card.confidence"
+    [why]="card.why"
+    [preview]="card.preview"
+    [targetId]="card.group.selectedTargetId"
+    [sourceId]="card.group.selectedSourceId"
+    [selected]="isSelected(card.group.groupKey)"
+    [busy]="busy()"
+    (selectedChange)="toggleSelected(card.group.groupKey, $event)"
+    (roleChange)="selectRole(index, $event.id, $event.role)"
+    (dismiss)="dismissGroup(index)"
+    (merge)="mergeGroup(index)"
+  />
+  }
+</pc-duplicate-page-shell>

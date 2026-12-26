@@ -51,7 +51,7 @@ describe('leaving the donation page editor', () => {
   }
 
   async function click(label: string): Promise<void> {
-    const button = Array.from(page().querySelectorAll<HTMLButtonElement>('header button')).find((b) =>
+    const button = Array.from(page().querySelectorAll<HTMLButtonElement>('pc-detail-header button')).find((b) =>
       b.textContent?.includes(label),
     );
     if (!button || button.disabled) throw new Error(`"${label}" is ${button ? 'disabled' : 'missing'}.`);
@@ -60,7 +60,7 @@ describe('leaving the donation page editor', () => {
   }
 
   async function typeName(value: string): Promise<void> {
-    const box = page().querySelector<HTMLInputElement>('input[placeholder="E.g., Spring Fundraiser"]');
+    const box = page().querySelector<HTMLInputElement>('input[placeholder="Spring fundraiser"]');
     if (!box) throw new Error('No name field.');
     box.value = value;
     box.dispatchEvent(new Event('input', { bubbles: true }));

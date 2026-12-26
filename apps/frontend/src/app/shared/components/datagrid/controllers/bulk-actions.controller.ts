@@ -1,3 +1,4 @@
+import { formatNumber } from '@uxcommon/number-text';
 import { Injectable, inject } from '@angular/core';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { RecordListsService } from '@frontend/services/record-lists.service';
@@ -271,7 +272,7 @@ export class BulkActionsController {
       this.grid.allSelected.set(ids.length > 0);
       if (capped) {
         this.alertSvc.showWarn(
-          `Selected the first ${ids.length.toLocaleString()} of ${matched.toLocaleString()} matching rows. Narrow the filter to act on the rest.`,
+          `Selected the first ${formatNumber(ids.length)} of ${formatNumber(matched)} matching rows. Narrow the filter to act on the rest.`,
         );
       } else {
         this.alertSvc.showInfo(`Selected ${ids.length} row(s)`);

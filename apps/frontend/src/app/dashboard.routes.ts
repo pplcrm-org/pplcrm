@@ -605,7 +605,7 @@ export const dashboardRoutes: Routes = [
     path: 'go-live',
     canActivate: [roleGuard],
     loadComponent: () => import('./experiences/go-live/go-live-page').then((m) => m.GoLivePage),
-    data: { breadcrumb: 'Go live' },
+    data: { breadcrumb: 'Set up my workspace' },
   },
   {
     path: 'imports/new',

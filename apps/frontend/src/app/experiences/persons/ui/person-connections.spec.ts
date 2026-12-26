@@ -76,15 +76,15 @@ describe('PersonConnections when the person changes', () => {
     show('p3');
     await flush();
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('pc-section-load-failed')).not.toBeNull();
+    expect(page.querySelector('pc-load-failed')).not.toBeNull();
     expect(page.querySelector('pc-empty-state')).toBeNull();
     expect(counts).toEqual([null]);
 
-    page.querySelector('pc-section-load-failed')?.dispatchEvent(new Event('retry'));
+    page.querySelector('pc-load-failed')?.dispatchEvent(new Event('retry'));
     answers.get('p3')?.([{ id: 'c3' }]);
     await flush();
     expect(shown()).toEqual(['c3']);
-    expect(page.querySelector('pc-section-load-failed')).toBeNull();
+    expect(page.querySelector('pc-load-failed')).toBeNull();
     expect(counts).toEqual([null, 1]);
   });
 });

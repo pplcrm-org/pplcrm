@@ -2,6 +2,8 @@ import { Component, DestroyRef, type OnInit, inject, output, signal } from '@ang
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import type { DeliveryPurpose } from '../../../../../../../libs/common/src';
@@ -26,7 +28,7 @@ interface ListOption {
  */
 @Component({
   selector: 'pc-add-from-list-dialog',
-  imports: [ModalShell],
+  imports: [ModalShell, PcNumberPipe],
   template: `
     <pc-modal-shell
       [open]="true"
@@ -35,38 +37,36 @@ interface ListOption {
       title="Add requests from a list"
       icon="map-pin"
     >
-      <p class="-mt-3 text-sm text-base-content/60">
+      <p class="-mt-3 text-xs text-base-content/65">
         Creates one <strong>approved</strong> request per household in the list, ready to cut into delivery outings.
         Households that asked not to be contacted, and households already owed one of the same kind, are skipped.
       </p>
 
-      <label class="form-control mt-4 w-full">
-        <span class="label-text font-medium">Which list</span>
+      <label class="mt-4 flex w-full flex-col gap-1.5 text-xs font-medium">
+        Which list
         <select
-          class="select select-bordered select-sm mt-2 w-full"
+          class="select select-bordered w-full text-xs"
           [value]="selectedListId()"
           (change)="selectedListId.set($any($event.target).value)"
-          aria-label="Which list"
         >
           <option value="" disabled>Select a list…</option>
           @for (l of lists(); track l.id) {
             <option [value]="l.id">
-              {{ l.name }} — {{ l.count.toLocaleString() }} {{ l.is_dynamic ? '(smart)' : '(static)' }}
+              {{ l.name }} ({{ l.count | pcNumber }}, {{ l.is_dynamic ? 'smart' : 'static' }})
             </option>
           }
         </select>
       </label>
 
-      <div class="form-control mt-4">
-        <span class="label-text font-medium">What are they owed?</span>
-        <div class="mt-2 flex gap-2">
+      <div class="mt-4" role="group" aria-label="What are they owed?">
+        <span class="text-xs font-medium">What are they owed?</span>
+        <div class="mt-1.5 flex gap-2">
           @for (p of purposes; track p) {
             <button
               type="button"
-              class="btn btn-sm"
-              [class.btn-primary]="purpose() === p"
+              class="btn btn-sm btn-primary"
               [class.btn-outline]="purpose() !== p"
-              [class.btn-accent]="purpose() !== p"
+              [attr.aria-pressed]="purpose() === p"
               (click)="purpose.set(p)"
             >
               {{ purposeLabels[p] }}
@@ -146,9 +146,9 @@ export class AddFromListDialog implements OnInit {
     capped: boolean;
   }): string {
     const noun = this.purposeLabels[this.purpose()].toLowerCase();
-    const parts = [`Created ${res.created.toLocaleString()} approved ${noun} request${res.created === 1 ? '' : 's'}`];
-    if (res.skipped_open > 0) parts.push(`${res.skipped_open.toLocaleString()} already had one open`);
-    if (res.skipped_barred > 0) parts.push(`${res.skipped_barred.toLocaleString()} skipped for do-not-contact`);
+    const parts = [`Created ${countOf(res.created, `approved ${noun} request`)}`];
+    if (res.skipped_open > 0) parts.push(`${formatNumber(res.skipped_open)} already had one open`);
+    if (res.skipped_barred > 0) parts.push(`${formatNumber(res.skipped_barred)} skipped for do-not-contact`);
     let message = `${parts.join(' · ')}.`;
     if (res.capped) message += ' The list was larger than one batch allows. Run this again for the rest.';
     return message;

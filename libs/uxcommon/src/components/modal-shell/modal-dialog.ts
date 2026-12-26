@@ -1,4 +1,4 @@
-import { DestroyRef, inject } from '@angular/core';
+import { DestroyRef, Injector, afterNextRender, inject } from '@angular/core';
 import { ConfirmDialogService } from '../confirm-dialog.service';
 
 export interface ModalDialogOptions {
@@ -40,6 +40,7 @@ export function nextDialogTitleId(): string {
  */
 export function createModalDialog(options: ModalDialogOptions): ModalDialogHandle {
   const confirms = inject(ConfirmDialogService);
+  const injector = inject(Injector);
   let shown: HTMLDialogElement | null = null;
   let opener: Element | null = null;
   let asking = false;
@@ -103,6 +104,12 @@ export function createModalDialog(options: ModalDialogOptions): ModalDialogHandl
       dialog.showModal();
       shown = dialog;
       focusFirstField(dialog);
+      // A dialog can be shown before all its fields are made. Look again then, unless the user moved on.
+      const focused = document.activeElement;
+      const lookAgain = (): void => {
+        if (dialog.open && document.activeElement === focused) focusFirstField(dialog);
+      };
+      afterNextRender({ read: lookAgain }, { injector });
     },
   };
 }

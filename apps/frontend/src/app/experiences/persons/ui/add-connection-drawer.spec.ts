@@ -29,7 +29,7 @@ describe('AddConnectionDrawer', () => {
       imports: [PersonConnections],
       providers: [
         { provide: ConnectionsService, useValue: { getForPerson: vi.fn().mockResolvedValue([]), add } },
-        { provide: PersonsService, useValue: { getAllWithAddress: search } },
+        { provide: PersonsService, useValue: { getAll: search } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm } },
       ],
@@ -60,7 +60,7 @@ describe('AddConnectionDrawer', () => {
     input.dispatchEvent(new Event('input'));
     await settle();
   }
-  const SEARCH = 'pc-side-drawer input[type=text]';
+  const SEARCH = 'pc-side-drawer input[type=search]';
 
   // F5:REC-13
   it('keeps the results of the newest search when an older one answers later', async () => {

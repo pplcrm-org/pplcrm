@@ -263,8 +263,13 @@ describe('DataGrid', () => {
     it('prefixes "N match your filters" once a fetch has run and a filter is active', async () => {
       mockGridSvc.getAll.mockResolvedValue({ rows: [{ id: '1' }, { id: '2' }], count: 2 });
       fixture.componentRef.setInput('grainLayout', true);
+      fixture.componentRef.setInput('title', 'People');
       fixture.componentRef.setInput('totalSentence', '4 people total');
       await init();
+      const count = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('pc-grid-header p')?.textContent?.trim();
+      };
 
       // A fetch has completed — hasLoaded must be true even though the fast mock
       // never let the (gated) isLoading() signal flip true. This is the regression
@@ -273,7 +278,7 @@ describe('DataGrid', () => {
       expect(component.totalCountAll()).toBe(2);
 
       // Unfiltered → just the grand-total sentence, no prefix.
-      expect(component.countSentence()).toBe('4 people total');
+      expect(count()).toBe('4 people total');
 
       // Filter active → the same clause the export label already showed.
       component.toggleTagFilter('friend', true);
@@ -281,7 +286,7 @@ describe('DataGrid', () => {
       fixture.detectChanges();
 
       expect(component.anyFilterActive()).toBe(true);
-      expect(component.countSentence()).toBe('2 match your filters · 4 people total');
+      expect(count()).toBe('2 match your filters · 4 people total');
     });
   });
 

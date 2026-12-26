@@ -1,9 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { FormField, form, min } from '@angular/forms/signals';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { form, min } from '@angular/forms/signals';
 import { DEFAULT_DONATION_LIMIT_DOLLARS } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Select } from '@uxcommon/components/select/select';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { CampaignContextService } from '../../../../services/campaign-context.service';
@@ -30,15 +33,11 @@ import { getUserErrorMessage } from '../../../../services/api/user-message';
  *
  * The host element is `display: contents`, so the card is still the grid item of the page's
  * two-column grid, as it was before it had a component of its own.
- *
- * `donations-settings.css` hides the native spinner arrows on this card's two amount fields. The
- * stylesheet is loaded here because a component's styles do not reach markup in another component.
  */
 @Component({
   selector: 'pc-donations-periods-card',
-  imports: [EmptyState, FormField, Icon, StatusBadge],
+  imports: [EmptyState, Icon, Input, LoadFailed, Select, StatusBadge],
   templateUrl: './donations-periods-card.html',
-  styleUrl: '../donations-settings.css',
   host: { class: 'contents' },
 })
 export class DonationsPeriodsCardComponent {
@@ -55,21 +54,23 @@ export class DonationsPeriodsCardComponent {
   protected readonly openCampaigns = computed(() =>
     this.campaignContext.campaigns().filter((c) => c.status !== 'archived'),
   );
-  private readonly pickedCampaignId = signal<string | null>(null);
-  /** The campaign a new period is for: the one picked, or else the one being worked in. */
-  protected readonly newPeriodCampaignId = computed(
-    () => this.pickedCampaignId() ?? this.campaignContext.activeCampaignId(),
-  );
+  /** The campaign a new period is for: the one being worked in, until another is picked. */
+  protected readonly newPeriodCampaignId = linkedSignal(() => this.campaignContext.activeCampaignId() ?? '');
+  protected readonly newPeriodCampaignForm = form(this.newPeriodCampaignId);
 
   protected readonly donationLimit = this.state.donationLimit;
+  protected readonly donationLimitForm = form(this.donationLimit);
 
   // Donation periods
   protected readonly donationPeriods = this.state.donationPeriods;
   protected readonly periodsLoadFailed = this.state.periodsLoadFailed;
   protected readonly showAddPeriod = signal(false);
   protected readonly newPeriodName = signal('');
+  protected readonly newPeriodNameForm = form(this.newPeriodName);
   protected readonly newPeriodStartDate = signal('');
+  protected readonly newPeriodStartDateForm = form(this.newPeriodStartDate);
   protected readonly newPeriodEndDate = signal('');
+  protected readonly newPeriodEndDateForm = form(this.newPeriodEndDate);
   protected readonly newPeriodLimit = signal<number | null>(DEFAULT_DONATION_LIMIT_DOLLARS);
   /** Binds the period-limit number input; native number parsing yields null when cleared. */
   protected readonly newPeriodLimitForm = form(this.newPeriodLimit, (p) => {
@@ -83,10 +84,6 @@ export class DonationsPeriodsCardComponent {
     const limit = Number(this.donationLimit());
     return !Number.isFinite(limit) || limit <= 0;
   });
-
-  protected pickCampaign(id: string): void {
-    this.pickedCampaignId.set(id);
-  }
 
   protected campaignName(period: DonationPeriod): string {
     return this.campaignContext.campaigns().find((c) => c.id === String(period.campaign_id))?.name ?? '';
@@ -131,7 +128,7 @@ export class DonationsPeriodsCardComponent {
         limit_amount: dollarsToCents(limit),
         ...(campaignId ? { campaign_id: campaignId } : {}),
       });
-      this.alerts.showSuccess(`Donation period "${name}" created`);
+      this.alerts.showSuccess(`Donation period "${name}" created.`);
       this.newPeriodName.set('');
       this.newPeriodStartDate.set('');
       this.newPeriodEndDate.set('');
@@ -171,7 +168,7 @@ export class DonationsPeriodsCardComponent {
     if (!confirmed) return;
     try {
       await this.donationsSvc.deleteDonationPeriod(period.id);
-      this.alerts.showSuccess('Period deleted');
+      this.alerts.showSuccess('Period deleted.');
       await this.state.loadPeriods();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the period. Try again.'));

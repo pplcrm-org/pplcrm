@@ -130,8 +130,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return people;
   }
 
-  public getByCompanyId(id: string, options?: getAllOptionsType) {
-    return this.api.persons.getByCompanyId.query({ id: id, options });
+  public getByCompanyId(id: string, options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.api.persons.getByCompanyId.query({ id, options }, { context });
   }
 
   public countByCompanyId(id: string): Promise<number> {
@@ -295,7 +295,7 @@ const COMPANION_STATUS_WORDS: Record<CompanionVolunteerStatus, string> = {
 /** Shown when the impact query itself failed, so the dialog neither invents a consequence nor
  *  hides that it could not check. */
 export const COMPANION_MERGE_CHECK_FAILED =
-  'Companion volunteer access could not be checked just now. If both people use the canvassing or delivery app, merging keeps only the surviving record’s access and signs the other person out.';
+  'We couldn’t check whether both people use the volunteer app. If they do, merging keeps the access of the record you keep and signs the other person out.';
 
 /**
  * What this merge does to companion (volunteer app) access, in one sentence, or null when it

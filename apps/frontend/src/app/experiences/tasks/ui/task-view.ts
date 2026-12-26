@@ -1,4 +1,3 @@
-import { SlicePipe } from '@angular/common';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
@@ -40,23 +39,17 @@ import { injectRecordNavigation } from '@frontend/services/record-navigation.ser
 import { Icon } from '@icons/icon';
 import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
 import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
-import { MentionifyPipe } from '@uxcommon/pipes/mention.pipe';
-import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
-import { MentionController, userDisplay } from '@uxcommon/mentions/mention-controller';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { UserService } from '../../../services/user.service';
 
-import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
 import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective, WriteFieldsDirective } from '@uxcommon/write-access';
-import { MOD_KEY_WORD } from '../../../shared/platform-keys';
+import { CommentThread, type ThreadComment } from '../../../shared/components/comment-thread/comment-thread';
 import { TaskPriorityBadge } from './task-priority-badge';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
-import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
-import { DateFormatService } from '../../../shared/services/date-format.service';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
@@ -100,40 +93,33 @@ function siteName(url: string): string {
 @Component({
   selector: 'pc-task-view',
   imports: [
-    SystemMetadata,
-    Section,
-    RecordColumns,
-    WriteFieldsDirective,
-    ReadOnlyDirective,
     CanWriteDirective,
-    SlicePipe,
-    DetailLayout,
-    RouterModule,
-    RichTextEditor,
-    Icon,
-    SanitizeHtmlPipe,
-    MentionifyPipe,
-    TimeAgoPipe,
-    RecordActivities,
-    UserAvatarComponent,
-    CdkDropList,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
-    MoveButtons,
+    CdkDropList,
+    CommentThread,
+    DetailLayout,
+    Icon,
     LoadFailed,
-    TaskPriorityBadge,
+    MoveButtons,
     PcDatePipe,
-    PcDateTimePipe,
     PcDayPipe,
+    ReadOnlyDirective,
+    RecordActivities,
+    RecordColumns,
+    RichTextEditor,
+    RouterModule,
+    SanitizeHtmlPipe,
+    Section,
+    SystemMetadata,
+    TaskPriorityBadge,
+    WriteFieldsDirective,
   ],
   templateUrl: './task-view.html',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class TaskView {
-  private readonly dates = inject(DateFormatService);
-  /** For `timeAgo`, which writes a date once a week has passed. */
-  protected readonly writeDate = (date: Date): string => this.dates.format(date, 'compact');
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   readonly id = input.required<string>();
@@ -146,9 +132,6 @@ export class TaskView {
   private readonly teams = inject(TeamsService);
   private readonly userService = inject(UserService);
 
-  /** Comment-box hint, worded for the platform the browser reports (the handler takes either). */
-  protected readonly submitComboHint = `${MOD_KEY_WORD}+Enter`;
-
   protected readonly task = signal<TaskDetail | null>(null);
 
   /** The task on screen. While the next one loads, `id()` already names that next one. */
@@ -157,6 +140,14 @@ export class TaskView {
     return record?.id == null ? null : String(record.id);
   });
   protected readonly comments = signal<TaskComment[]>([]);
+  protected readonly threadComments = computed<ThreadComment[]>(() =>
+    this.comments().map((c) => ({
+      id: String(c.id),
+      authorId: (c.author_id || c.createdby_id) == null ? null : String(c.author_id || c.createdby_id),
+      text: String(c.comment ?? ''),
+      createdAt: c.created_at ?? null,
+    })),
+  );
   protected readonly attachments = signal<TaskAttachment[]>([]);
   protected readonly subtasks = signal<TaskSubtask[]>([]);
   private readonly saveSubtaskOrder = createOrderSaver(this.subtasks);
@@ -223,10 +214,6 @@ export class TaskView {
   protected showSubtasks = signal(true);
   protected showAttachments = signal(true);
 
-  // Autocomplete mentions (shared controller)
-  private readonly taskComposer = viewChild<{ nativeElement: HTMLTextAreaElement }>('taskComposer');
-  public mc = new MentionController(() => this.users());
-
   // Priority classes and options for display/inputs
   protected readonly priorities = TASK_PRIORITIES;
   protected readonly statuses = TASK_BOARD_STATUSES;
@@ -276,7 +263,6 @@ export class TaskView {
     this.attName.set('');
     this.attUrl.set('');
     this.linkChecked.set(false);
-    this.mc.updateFromInput('', 0);
   }
 
   /** Put another task on screen, or none, without anything that belongs to the one shown until now. */
@@ -696,49 +682,6 @@ export class TaskView {
     const u = this.users().find((x) => String(x.id) === uid);
     return u ? this.userService.resolveAvatarUrl(u.avatar_url) : null;
   }
-
-  protected myUserId(): string | null {
-    return this.auth.getUser()?.id ?? null;
-  }
-
-  // Mention autocomplete text area inputs
-  protected onComposerInput(ev: Event) {
-    const el = ev.target as HTMLTextAreaElement;
-    this.newComment.set(el.value);
-    const caret = el.selectionStart ?? this.newComment().length;
-    this.mc.updateFromInput(this.newComment(), caret);
-  }
-
-  protected onComposerClick(ev: Event) {
-    const el = ev.target as HTMLTextAreaElement;
-    const caret = el.selectionStart ?? 0;
-    this.mc.updateFromInput(this.newComment(), caret);
-  }
-
-  protected onComposerKeydown(ev: KeyboardEvent) {
-    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      void this.addComment();
-      return;
-    }
-    this.mc.handleKeydown(ev, (u) => this.selectMention(u));
-  }
-
-  protected selectMention(u: IAuthUser, ev?: Event) {
-    ev?.preventDefault();
-    const res = this.mc.select(u, this.newComment());
-    this.newComment.set(res.text);
-    const el = this.taskComposer()?.nativeElement as HTMLTextAreaElement | undefined;
-    setTimeout(() => {
-      if (el) {
-        el.focus();
-        el.setSelectionRange(res.caret, res.caret);
-      }
-    });
-  }
-
-  protected userDisplay = userDisplay;
 
   /** The picked day as YYYY-MM-DD; null when there is none. */
   private calendarDate(value: string | undefined): string | null {

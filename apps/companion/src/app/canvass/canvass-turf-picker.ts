@@ -35,7 +35,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
         }
         <div class="flex flex-col gap-0.5">
           @if (store.payload()?.campaign_name; as campaign) {
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">{{ campaign }}</p>
+            <p class="pc-eyebrow">{{ campaign }}</p>
           }
           <h1 class="text-xl font-bold">Choose where to help</h1>
         </div>
@@ -46,7 +46,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
       } @else if (choices(); as c) {
         @if (c.mine.length > 0) {
           <section class="flex flex-col gap-2">
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Assigned to you</p>
+            <p class="pc-eyebrow">Assigned to you</p>
             @for (t of sorted(c.mine); track t.turf_id) {
               <button
                 type="button"
@@ -70,7 +70,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
         @if (c.may_roam) {
           <section class="flex flex-col gap-2">
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Available near you</p>
+            <p class="pc-eyebrow">Available near you</p>
             @for (t of sorted(c.available); track t.turf_id) {
               <button
                 type="button"

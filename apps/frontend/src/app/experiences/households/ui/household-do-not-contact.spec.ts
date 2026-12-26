@@ -25,7 +25,7 @@ describe('HouseholdDoNotContact', () => {
     canWrite.set(role !== 'viewer');
     fixture.componentRef.setInput('householdId', 'h1');
     fixture.componentRef.setInput('marked', marked);
-    fixture.componentRef.setInput('markedAt', new Date(2026, 11, 3, 12));
+    fixture.componentRef.setInput('markedAt', new Date(2024, 11, 3, 12));
     fixture.componentRef.setInput('markedBy', 'Sam Volunteer');
     fixture.detectChanges();
   }
@@ -51,7 +51,7 @@ describe('HouseholdDoNotContact', () => {
     show(false);
     expect(text()).toBe('');
     show(true);
-    expect(text()).toContain('Recorded by Sam Volunteer on Dec 3, 2026 during canvassing.');
+    expect(text()).toContain('Recorded by Sam Volunteer on Dec 3, 2024 during canvassing.');
     expect(button()?.textContent?.trim()).toBe('Remove mark');
   });
 

@@ -1,6 +1,8 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
+import { Input } from '@uxcommon/components/input/input';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { REAUTH_FAILED_REASON, type ReauthProofType } from '../../../../../../libs/common/src';
 
 import { getServerErrorReason, getUserErrorMessage } from '../../services/api/user-message';
@@ -10,7 +12,7 @@ import { ReauthRequest, ReauthService } from './reauth.service';
 /** The one dialog that asks for a password or a passkey before a protected change. See ReauthService. */
 @Component({
   selector: 'pc-reauth-dialog',
-  imports: [FormField, ModalShell],
+  imports: [FormField, Input, ModalShell, Notice],
   templateUrl: './reauth-dialog.html',
 })
 export class ReauthDialog {

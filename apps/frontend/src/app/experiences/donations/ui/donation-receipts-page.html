@@ -1,60 +1,23 @@
 <div class="pc-page">
-  <pc-grid-header
-    title="Receipts &amp; statements"
-    description="Official donation receipts and year-end giving statements — numbered, immutable, and kept even when cancelled."
+  <pc-donations-header
+    description="The numbered tax receipts and the year-end summaries of your donors. A cancelled receipt stays in the list."
     helpArticle="donation-receipts"
-    totalSentence="Official receipts and year-end summaries"
-  >
-    <button class="btn btn-outline btn-primary btn-sm gap-2" (click)="refresh()">
-      <pc-icon name="arrow-path" [size]="4"></pc-icon>
-      Refresh
-    </button>
-  </pc-grid-header>
-
-  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
+    [sentence]="countSentence()"
+  />
 
   @if (!isAdmin()) {
   <pc-empty-state
     icon="lock-closed"
-    title="Receipts are managed by workspace admins"
-    hint="Issuing official receipts belongs to your workspace's declared signatory. Ask an admin or the workspace owner."
+    title="Only administrators can open this page"
+    hint="Only administrators can see and issue tax receipts. Ask an administrator or the workspace owner."
   />
-  } @else {
-
-  <!-- Settings status banner: guide, don't error -->
-  @if (settingsStatus(); as status) { @if (status.externalIssuance) {
-  <div class="alert alert-info mb-6 text-sm">
-    <pc-icon name="information-circle" [size]="5"></pc-icon>
-    <span>{{ status.message }}</span>
-  </div>
-  } @else if (!status.regime) {
-  <!-- No regime chosen is a legitimate resting state, not a fault: a municipal campaign or a United
-       States committee has no tax receipt to issue. Informational, never a warning. -->
-  <div class="alert alert-info mb-6 text-sm">
-    <pc-icon name="information-circle" [size]="5"></pc-icon>
-    <span>
-      {{ status.message }}
-      <a routerLink="/workspace/donations" class="link font-semibold">Choose one in Workspace settings → Donations</a>
-      if your organization issues tax receipts.
-    </span>
-  </div>
-  } @else if (!status.complete) {
-  <div class="alert alert-warning mb-6 text-sm">
-    <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-    <span>
-      Tax receipt setup is incomplete — {{ status.message }} Donors are still acknowledged for every gift.
-      <a routerLink="/workspace/donations" class="link font-semibold">Finish it in Workspace settings → Donations.</a>
-    </span>
-  </div>
-  } @else if (status.advisoryMessage) {
-  <div class="alert alert-info mb-6 text-sm">
-    <pc-icon name="information-circle" [size]="5"></pc-icon>
-    <span>
-      {{ status.advisoryMessage }}
-      <a routerLink="/workspace/donations" class="link font-semibold">Workspace settings → Donations.</a>
-    </span>
-  </div>
-  } }
+  } @else { @if (setupNotice(); as notice) {
+  <pc-notice class="mb-6" [tone]="notice.tone" [heading]="notice.heading">
+    {{ notice.text }} @if (notice.hasSettingsLink) {
+    <a pcNoticeAction routerLink="/workspace/donations" class="btn btn-outline btn-primary btn-sm">Donation settings</a>
+    }
+  </pc-notice>
+  }
 
   <!-- Year-end run panel -->
   <div class="mb-8 border-b border-line pb-6">
@@ -63,14 +26,14 @@
         <div>
           <h2 class="text-sm font-semibold text-base-content">Year-end run</h2>
           <p class="text-xs text-base-content/60 mt-1 max-w-xl">
-            One document per donor covering a calendar year — emailed where possible, marked for printing where not.
-            Donors this workspace can receipt get a numbered official tax receipt; everyone else gets a giving summary,
-            which is not an official receipt.
+            One document for each donor for the whole year: an official tax receipt where you can issue one, and
+            otherwise a giving summary. It is emailed when the donor has an email address, and marked for printing when
+            not.
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <select
-            aria-label="Statement year"
+            aria-label="Year"
             class="select select-bordered select-sm"
             [value]="statementYear()"
             (change)="setStatementYear($any($event.target).value)"
@@ -108,33 +71,31 @@
               <td class="font-semibold tabular-nums">{{ run.year }}</td>
               <td>
                 @switch (run.status) { @case ('running') {
-                <span class="badge badge-info badge-outline badge-sm font-semibold gap-1">
-                  <span class="loading loading-spinner loading-xs"></span> Running
-                </span>
+                <pc-status-badge type="info" size="sm">Running</pc-status-badge>
                 @if (run.donors_total; as donors) {
                 <pc-progress-bar
                   class="mt-1 max-w-32"
                   label="Year-end documents made"
                   [value]="run.generated_count"
                   [max]="donors"
-                  [valueText]="run.generated_count + ' of ' + donors + ' documents'"
+                  [valueText]="(run.generated_count | pcNumber) + ' of ' + (donors | pcNumber) + ' documents'"
                 />
                 <span class="text-xs tabular-nums text-base-content/60">
-                  {{ run.generated_count.toLocaleString() }} of {{ donors.toLocaleString() }} documents
+                  {{ run.generated_count | pcNumber }} of {{ donors | pcNumber }} documents
                 </span>
                 } } @case ('completed') {
-                <span class="badge badge-success badge-outline badge-sm font-semibold">Completed</span>
+                <pc-status-badge type="success" size="sm">Completed</pc-status-badge>
                 } @default {
-                <span class="badge badge-error badge-outline badge-sm font-semibold" [title]="run.error || ''"
-                  >Failed</span
-                >
+                <pc-status-badge type="error" size="sm" [title]="run.error || ''">Failed</pc-status-badge>
                 } }
               </td>
-              <td class="text-right tabular-nums">{{ run.donors_total ?? '—' }}</td>
-              <td class="text-right tabular-nums">{{ run.generated_count }}</td>
-              <td class="text-right tabular-nums">{{ run.emailed_count }}</td>
-              <td class="text-right tabular-nums">{{ run.skipped_no_email }}</td>
-              <td class="text-right tabular-nums" [class.text-error]="run.failed_count > 0">{{ run.failed_count }}</td>
+              <td class="text-right tabular-nums">{{ (run.donors_total | pcNumber) || '—' }}</td>
+              <td class="text-right tabular-nums">{{ run.generated_count | pcNumber }}</td>
+              <td class="text-right tabular-nums">{{ run.emailed_count | pcNumber }}</td>
+              <td class="text-right tabular-nums">{{ run.skipped_no_email | pcNumber }}</td>
+              <td class="text-right tabular-nums" [class.text-error]="run.failed_count > 0">
+                {{ run.failed_count | pcNumber }}
+              </td>
               <td class="text-xs tabular-nums">{{ formatDate(run.created_at) }}</td>
             </tr>
             @if (run.error) {
@@ -152,25 +113,29 @@
   <!-- Receipts ledger -->
   <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
     <h2 class="text-sm font-semibold text-base-content">Tax receipts and statements</h2>
-    <div class="flex items-center gap-4">
-      <label class="label cursor-pointer gap-2 text-xs" title="One is sent for every gift, so they are hidden here">
+    <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <label class="flex min-w-0 cursor-pointer items-center gap-2 text-xs" title="One is sent for every gift">
         <span>Show acknowledgements</span>
         <input
           type="checkbox"
-          class="toggle toggle-sm"
+          class="toggle toggle-primary toggle-sm shrink-0"
           [checked]="showAcknowledgements()"
           (change)="toggleAcknowledgements()"
         />
       </label>
-      <label class="label cursor-pointer gap-2 text-xs">
+      <label class="flex min-w-0 cursor-pointer items-center gap-2 text-xs">
         <span>Needs attention only</span>
         <input
           type="checkbox"
-          class="toggle toggle-sm toggle-warning"
+          class="toggle toggle-primary toggle-sm shrink-0"
           [checked]="needsAttentionOnly()"
           (change)="toggleNeedsAttention()"
         />
       </label>
+      <button type="button" class="btn btn-ghost btn-sm" [disabled]="_loading.active()" (click)="refresh()">
+        <pc-icon name="arrow-path" [size]="4"></pc-icon>
+        Refresh
+      </button>
     </div>
   </div>
 
@@ -205,21 +170,21 @@
       <td class="text-right font-bold tabular-nums">{{ formatCurrency(r.amount_cents, r.currency) }}</td>
       <td>
         @if (r.status === 'issued') {
-        <span class="badge badge-success badge-outline badge-sm font-semibold">Issued</span>
+        <pc-status-badge type="success" size="sm">Issued</pc-status-badge>
         } @else {
-        <span class="badge badge-warning badge-outline badge-sm font-semibold" [title]="r.cancelled_reason || ''"
-          >Cancelled</span
-        >
+        <pc-status-badge type="warning" size="sm" [title]="r.cancelled_reason || ''">Cancelled</pc-status-badge>
         } @if (r.reissue_required) {
-        <span class="badge badge-error badge-outline badge-sm font-semibold ml-1">Reissue required</span>
+        <pc-status-badge class="ml-1" type="error" size="sm">Reissue required</pc-status-badge>
         } @if (r.status === 'issued' && r.email_failed_at) {
-        <span
-          class="badge badge-error badge-outline badge-sm font-semibold ml-1"
+        <pc-status-badge
+          class="ml-1"
+          type="error"
+          size="sm"
           [title]="(r.email_error || 'The email could not be delivered.') + ' Check the address, or download the PDF and send it.'"
-          >Email failed</span
+          >Email failed</pc-status-badge
         >
         } @if (r.kind === 'statement' && !r.donor_email) {
-        <span class="badge badge-ghost badge-sm font-semibold ml-1">Print &amp; mail</span>
+        <pc-status-badge class="ml-1" size="sm">Print and mail</pc-status-badge>
         }
       </td>
       <td class="text-xs tabular-nums">{{ formatDate(r.issued_at) }}</td>
@@ -262,7 +227,7 @@
           icon="document-check"
           [bordered]="false"
           title="No receipts yet"
-          hint="Official tax receipts and giving summaries appear here after a year-end run, or when you issue one from a gift's page. Every gift's plain receipt is hidden unless you tick Show acknowledgements."
+          hint="They appear here after a year-end run, or when you issue a tax receipt on the page of a gift."
         />
         }
       </td>
@@ -270,8 +235,8 @@
     } }
   </pc-table>
   } @if (atRowCap()) {
-  <p class="text-xs text-base-content/55 mt-2">
-    Showing the newest {{ rowCap }} documents — use the filters to narrow.
+  <p class="mt-2 text-xs text-base-content/60">
+    Only the newest {{ rowCap }} documents are listed. For an older one, open the person or the gift.
   </p>
   } }
 </div>

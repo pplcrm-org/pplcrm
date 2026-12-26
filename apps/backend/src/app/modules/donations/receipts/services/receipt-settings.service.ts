@@ -119,12 +119,12 @@ export class ReceiptSettingsService extends ReceiptsService {
       return {
         regime: null,
         complete: false,
-        missing: ['receipting regime'],
+        missing: ['type of tax receipt'],
         advisory: [],
         advisoryMessage: null,
         externalIssuance: false,
         message:
-          'No receipting regime is chosen, so this workspace issues no official tax receipts. ' +
+          'No type of tax receipt is chosen, so this workspace issues no official tax receipts. ' +
           'Every gift is still acknowledged by email, and donors receive a year-end giving summary.',
       };
     }
@@ -150,8 +150,8 @@ export class ReceiptSettingsService extends ReceiptsService {
       missing,
       advisory,
       advisoryMessage: advisory.length
-        ? `This regime prescribes a ${advisory.join(', ')} on receipts. Receipts still issue without one — ` +
-          'add it if your organization wants it printed.'
+        ? `Receipts of this type should carry a ${advisory.join(', ')}. They are still issued without one. ` +
+          'Add it if you want it printed.'
         : null,
       externalIssuance: false,
       message: missing.length ? `Missing: ${missing.join(', ')}.` : null,
@@ -171,14 +171,14 @@ export class ReceiptSettingsService extends ReceiptsService {
     const settings = await this.loadSettings(tenantId);
     if (!settings.regime) {
       throw new PreconditionFailedError(
-        'Choose a receipting regime in Workspace settings → Donations before issuing receipts.',
+        'Choose a type of tax receipt in Workspace settings → Donations before issuing receipts.',
       );
     }
     const spec = RECEIPT_REGIMES[settings.regime];
     if (spec.issuance === 'external') {
       throw new PreconditionFailedError(
         spec.externalExplanation ??
-          'This regime’s receipts are issued by the electoral authority, not by this workspace.',
+          'Receipts of this type are issued by the electoral authority, not by this workspace.',
       );
     }
     if (campaign.isElection && spec.candidateIssuance === 'external') {

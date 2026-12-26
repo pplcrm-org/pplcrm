@@ -1,4 +1,5 @@
 import { LowerCasePipe } from '@angular/common';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Component, computed, effect, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -10,8 +11,8 @@ import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-heade
 
 @Component({
   selector: 'pc-duplicate-page-shell',
-  imports: [GridHeaderComponent, LoadFailed, LoadingBlock, EmptyState, RouterLink, Icon, LowerCasePipe],
-  templateUrl: './merge-summary.html',
+  imports: [GridHeaderComponent, LoadFailed, LoadingBlock, EmptyState, RouterLink, Icon, LowerCasePipe, PcNumberPipe],
+  templateUrl: './duplicate-page-shell.html',
 })
 export class DuplicatePageShellComponent {
   private readonly breadcrumbs = inject(BreadcrumbsService);
@@ -27,7 +28,6 @@ export class DuplicatePageShellComponent {
   pagingDisabled = input<boolean>(false);
   currentPage = input.required<number>();
   totalPages = input.required<number>();
-  totalGroups = input.required<number>();
   /** "N possible duplicates waiting · found by the nightly sweep — ... · last sweep TIME"
    * (spec §9.3) — see `BaseDuplicateManager.sweepSentence`. */
   sweepSentence = input<string | null>(null);
@@ -45,69 +45,6 @@ export class DuplicatePageShellComponent {
       ]);
     });
   }
-}
-
-@Component({
-  selector: 'pc-merge-summary',
-  imports: [Icon],
-  template: `
-    <div class="flex h-full flex-col justify-between rounded-xl bg-base-200/60">
-      <div class="card-body p-5">
-        <h4 class="font-bold text-base-content mb-2 flex items-center gap-2">
-          <pc-icon name="information-circle" class="text-warning" [size]="5"></pc-icon>
-          Merge summary
-        </h4>
-
-        <div class="space-y-3 text-sm flex-1">
-          @if (!hasSelections()) {
-            <div i18n class="text-base-content/65 py-4 text-center text-xs">
-              Select which record to Keep and which to Merge.
-            </div>
-          } @else {
-            <div class="space-y-3">
-              <div class="alert alert-info py-2 text-2xs leading-relaxed">
-                <span>{{ mergeDescription() }}</span>
-              </div>
-              @if (lost()) {
-                <p class="text-xs text-warning">{{ lost() }}</p>
-              }
-              <div class="text-xs space-y-1.5 bg-base-100 p-2.5 rounded-lg border border-base-300">
-                <div i18n class="font-semibold text-base-content/70">Merge Actions:</div>
-                <div class="flex justify-between text-success gap-2">
-                  <span i18n class="flex-shrink-0">Keep Primary:</span>
-                  <span class="font-bold truncate text-right flex-1" [title]="targetName()">{{ targetName() }}</span>
-                </div>
-                <div class="flex justify-between text-error gap-2">
-                  <span i18n class="flex-shrink-0">Remove Duplicate:</span>
-                  <span class="font-bold truncate text-right flex-1" [title]="sourceName()">{{ sourceName() }}</span>
-                </div>
-              </div>
-            </div>
-          }
-        </div>
-
-        <div class="card-actions mt-4 pt-3 border-t border-base-300">
-          <button
-            class="btn btn-primary btn-sm w-full gap-2"
-            [disabled]="!hasSelections() || busy()"
-            (click)="merge.emit()"
-          >
-            <pc-icon name="merge" [size]="4"></pc-icon> Merge records
-          </button>
-        </div>
-      </div>
-    </div>
-  `,
-})
-export class MergeSummaryComponent {
-  hasSelections = input.required<boolean>();
-  targetName = input<string>('');
-  sourceName = input<string>('');
-  mergeDescription = input.required<string>();
-  /** The values that the merge deletes for good, as a sentence; '' when there are none. */
-  lost = input<string>('');
-  busy = input<boolean>(false);
-  merge = output<void>();
 }
 
 /** Above the pairs: select them all, and merge or dismiss the selected ones together. */

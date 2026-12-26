@@ -1,105 +1,45 @@
 <div class="pc-page">
-  <div class="max-w-4xl">
-    <div class="mb-4">
-      <h1 class="sr-only">Find duplicates</h1>
-      <p class="text-xs text-base-content/70">
-        Select which records you want to scan for potential duplicates and merge to clean up your database.
-      </p>
-    </div>
+  <pc-grid-header
+    title="Find duplicates"
+    description="Records that look like the same person, household or company. Open a group to compare and merge them."
+    helpArticle="duplicates"
+  />
 
-    @if (status() === 'failed') {
-    <pc-load-failed
-      message="We couldn’t check how many duplicates are waiting."
-      [compact]="true"
-      (retry)="loadOnInit()"
-    />
+  @if (status() === 'failed') {
+  <pc-load-failed
+    message="We couldn’t check how many duplicates are waiting."
+    [compact]="true"
+    [busy]="isLoading()"
+    (retry)="loadOnInit()"
+  />
+  }
+
+  <div class="pc-table-shell max-w-4xl divide-y divide-line">
+    @for (kind of kinds; track kind.route) {
+    <a
+      [routerLink]="kind.route"
+      class="group flex items-center gap-3 px-4 py-3 no-underline transition-colors hover:bg-base-200/60"
+    >
+      <pc-icon [name]="kind.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-base-content">{{ kind.label }}</h2>
+          @if (isLoading()) {
+          <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
+          } @else if (counts()[kind.route] > 0) {
+          <pc-status-badge type="warning">{{ counts()[kind.route] | pcNumber }} found</pc-status-badge>
+          } @else if (status() === 'loaded') {
+          <pc-status-badge type="success">None waiting</pc-status-badge>
+          }
+        </div>
+        <p class="text-xs text-base-content/70">{{ kind.hint }}</p>
+      </div>
+      <pc-icon
+        name="chevron-right"
+        [size]="4"
+        class="shrink-0 text-base-content/30 transition-colors group-hover:text-primary"
+      ></pc-icon>
+    </a>
     }
-
-    <div class="pc-table-shell divide-y divide-line">
-      <a
-        routerLink="people"
-        class="group flex items-center justify-between gap-6 px-4 py-3 no-underline transition-colors hover:bg-base-200/60"
-      >
-        <div class="flex items-center gap-3 flex-1">
-          <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
-            <pc-icon name="identification" [size]="4"></pc-icon>
-          </div>
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold text-base-content">People</h2>
-              @if (isLoading()) {
-              <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
-              } @else if (counts().people > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().people | number }} found</span>
-              } @else if (status() === 'loaded') {
-              <span class="badge badge-success badge-sm">Clean</span>
-              }
-            </div>
-            <p class="text-xs text-base-content/70">
-              Review and merge duplicate contacts sharing the same email or name at the same address.
-            </p>
-          </div>
-        </div>
-        <div class="text-base-content/30 group-hover:text-primary transition-colors pr-2">
-          <pc-icon name="chevron-right" [size]="5"></pc-icon>
-        </div>
-      </a>
-
-      <a
-        routerLink="households"
-        class="group flex items-center justify-between gap-6 px-4 py-3 no-underline transition-colors hover:bg-base-200/60"
-      >
-        <div class="flex items-center gap-3 flex-1">
-          <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
-            <pc-icon name="house-modern" [size]="4"></pc-icon>
-          </div>
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold text-base-content">Households</h2>
-              @if (isLoading()) {
-              <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
-              } @else if (counts().households > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().households | number }} found</span>
-              } @else if (status() === 'loaded') {
-              <span class="badge badge-success badge-sm">Clean</span>
-              }
-            </div>
-            <p class="text-xs text-base-content/70">Review and merge households recorded at the same address.</p>
-          </div>
-        </div>
-        <div class="text-base-content/30 group-hover:text-primary transition-colors pr-2">
-          <pc-icon name="chevron-right" [size]="5"></pc-icon>
-        </div>
-      </a>
-
-      <a
-        routerLink="companies"
-        class="group flex items-center justify-between gap-6 px-4 py-3 no-underline transition-colors hover:bg-base-200/60"
-      >
-        <div class="flex items-center gap-3 flex-1">
-          <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
-            <pc-icon name="briefcase" [size]="4"></pc-icon>
-          </div>
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold text-base-content">Companies</h2>
-              @if (isLoading()) {
-              <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
-              } @else if (counts().companies > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().companies | number }} found</span>
-              } @else if (status() === 'loaded') {
-              <span class="badge badge-success badge-sm">Clean</span>
-              }
-            </div>
-            <p class="text-xs text-base-content/70">
-              Review and merge duplicate company records sharing the same name.
-            </p>
-          </div>
-        </div>
-        <div class="text-base-content/30 group-hover:text-primary transition-colors pr-2">
-          <pc-icon name="chevron-right" [size]="5"></pc-icon>
-        </div>
-      </a>
-    </div>
   </div>
 </div>

@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '../../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { UserService } from '../../../../services/user.service';
+import { CommentThread } from '../../../../shared/components/comment-thread/comment-thread';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailComments } from './email-comments';
 
@@ -26,6 +28,9 @@ describe('EmailComments when the open email changes', () => {
   let fixture: ComponentFixture<EmailComments>;
   const store = { getEmailHeaderById: () => signal(null), loadEmailWithHeaders: vi.fn(), addComment: vi.fn() };
   const textarea = (): HTMLTextAreaElement => fixture.nativeElement.querySelector('textarea');
+
+  const picking = (): boolean =>
+    fixture.debugElement.query(By.directive(CommentThread)).componentInstance['mentions'].open();
 
   async function open(value: EmailType): Promise<void> {
     fixture.componentRef.setInput('email', value);
@@ -56,13 +61,13 @@ describe('EmailComments when the open email changes', () => {
 
   it('gives each email its own text, and has it again when the email is opened later', async () => {
     await type('for A @ja');
-    expect(fixture.componentInstance.mc.open()).toBe(true);
+    expect(picking()).toBe(true);
 
     await open(email('B'));
 
     expect(textarea().value).toBe('');
     expect(fixture.componentInstance.newComment()).toBe('');
-    expect(fixture.componentInstance.mc.open()).toBe(false);
+    expect(picking()).toBe(false);
 
     await type('for B');
     await open(email('A'));

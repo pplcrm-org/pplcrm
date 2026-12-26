@@ -19,7 +19,7 @@
   <!-- Existing periods list -->
   <div class="space-y-2">
     @for (period of donationPeriods(); track period.id) {
-    <div class="flex items-start justify-between gap-3 p-3 rounded-lg border border-line bg-base-100 text-xs">
+    <div class="flex items-start justify-between gap-3 border-b border-line py-3 text-xs">
       <div class="space-y-0.5 flex-1 min-w-0">
         <div class="font-bold text-base-content truncate">{{ period.name }}</div>
         @if (hasSeveralCampaigns() && campaignName(period)) {
@@ -43,7 +43,7 @@
         <input
           [attr.aria-label]="'Enable ' + period.name"
           type="checkbox"
-          class="toggle toggle-xs toggle-success"
+          class="toggle toggle-sm toggle-primary"
           [checked]="period.is_active"
           (change)="togglePeriodActive(period, $event)"
           title="Enable/disable period"
@@ -60,89 +60,58 @@
       </div>
     </div>
     } @empty { @if (periodsLoadFailed()) {
-    <div class="text-xs text-error py-2 text-center space-y-1">
-      <div>We couldn’t load donation periods.</div>
-      <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="retryLoadPeriods()">Try again</button>
-    </div>
+    <pc-load-failed message="We couldn’t load your donation periods." [compact]="true" (retry)="retryLoadPeriods()" />
     } @else {
     <!-- No projected action: the header's "Add period" button sits directly above. -->
     <pc-empty-state
       icon="calendar"
       title="No donation periods yet"
-      hint="The fallback annual limit applies until you add one."
-      [bordered]="false"
+      hint="Until you add one, the calendar year limit applies."
+      [compact]="true"
     />
     } }
   </div>
 
   <!-- Add period form -->
   @if (showAddPeriod()) {
-  <div class="space-y-3 p-4 rounded-xl border border-base-300 bg-base-200/20 mt-1">
-    <h4 class="text-xs font-bold text-base-content/90">New donation period</h4>
-    <div class="flex flex-col gap-1.5">
-      <label for="donations-periods-card-period-name" class="text-xs font-semibold">Period name</label>
-      <input
-        id="donations-periods-card-period-name"
-        type="text"
-        class="input input-sm input-bordered bg-base-200/30"
-        placeholder="e.g. 2024 Municipal Campaign"
-        [value]="newPeriodName()"
-        (input)="newPeriodName.set($any($event.target).value)"
+  <div class="space-y-3 pc-panel p-4 mt-1">
+    <h4 class="text-xs font-semibold">New donation period</h4>
+    <pc-input
+      id="donations-periods-card-period-name"
+      label="Period name"
+      placeholder="e.g. 2027 municipal campaign"
+      [formField]="newPeriodNameForm"
+    />
+    @if (hasSeveralCampaigns()) {
+    <pc-select id="period_campaign" label="Campaign" [formField]="newPeriodCampaignForm">
+      @for (campaign of openCampaigns(); track campaign.id) {
+      <option [value]="campaign.id">{{ campaign.name }}</option>
+      }
+    </pc-select>
+    }
+    <div class="grid gap-3 sm:grid-cols-2">
+      <pc-input
+        id="donations-periods-card-start-date"
+        type="date"
+        label="Start date"
+        [formField]="newPeriodStartDateForm"
+      />
+      <pc-input
+        id="donations-periods-card-end-date-optional"
+        type="date"
+        label="End date (optional)"
+        [formField]="newPeriodEndDateForm"
       />
     </div>
-    @if (hasSeveralCampaigns()) {
-    <div class="flex flex-col gap-1.5">
-      <label class="text-xs font-semibold" for="period_campaign">Campaign</label>
-      <select
-        id="period_campaign"
-        class="select select-sm select-bordered bg-base-200/30"
-        (change)="pickCampaign($any($event.target).value)"
-      >
-        @for (campaign of openCampaigns(); track campaign.id) {
-        <option [value]="campaign.id" [selected]="campaign.id === newPeriodCampaignId()">{{ campaign.name }}</option>
-        }
-      </select>
-    </div>
-    }
-    <div class="grid grid-cols-2 gap-3">
-      <div class="flex flex-col gap-1.5">
-        <label for="donations-periods-card-start-date" class="text-xs font-semibold">Start date</label>
-        <input
-          id="donations-periods-card-start-date"
-          type="date"
-          class="input input-sm input-bordered bg-base-200/30"
-          [value]="newPeriodStartDate()"
-          (input)="newPeriodStartDate.set($any($event.target).value)"
-        />
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <label for="donations-periods-card-end-date-optional" class="text-xs font-semibold"
-          >End date <span class="text-base-content/40">(optional)</span></label
-        >
-        <input
-          id="donations-periods-card-end-date-optional"
-          type="date"
-          class="input input-sm input-bordered bg-base-200/30"
-          [value]="newPeriodEndDate()"
-          (input)="newPeriodEndDate.set($any($event.target).value)"
-        />
-      </div>
-    </div>
-    <div class="flex flex-col gap-1.5">
-      <label class="text-xs font-semibold">Limit per Donor ({{ money.currency() }})</label>
-      <div class="relative max-w-xs">
-        <input
-          aria-label="Donation limit for this period"
-          type="number"
-          class="input input-sm input-bordered bg-base-200/30 pl-12 w-full no-spinner"
-          [formField]="newPeriodLimitForm"
-        />
-        <span
-          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-bold"
-          >{{ money.currency() }}</span
-        >
-      </div>
-    </div>
+    <pc-input
+      id="period_limit"
+      class="max-w-xs"
+      type="number"
+      [label]="'Limit per donor (' + money.currency() + ')'"
+      [formField]="newPeriodLimitForm"
+    >
+      <span pc-prefix class="text-base-content/60">{{ money.currency() }}</span>
+    </pc-input>
     <div class="flex items-center gap-2 pt-1">
       <button type="button" class="btn btn-sm btn-primary" (click)="addPeriod()" [disabled]="isSavingPeriod()">
         @if (isSavingPeriod()) { <span class="loading loading-spinner loading-xs"></span> } Save period
@@ -157,30 +126,19 @@
 
   <!-- Fallback annual limit (used when no period is active) -->
   <div class="border-t border-line pt-4 mt-2">
-    <p class="text-xs text-base-content/50 mb-2 font-semibold">Fallback: Calendar Year Limit</p>
-    <p class="text-xs text-base-content/40 mb-2">
-      Applies to each campaign separately when it has no period covering the current date. Required — must be at least
-      {{ money.formatUnits(1) }}; there is no "no limit" option, so leaving it blank or zero would refuse every
-      donation.
+    <pc-input
+      id="donation_limit"
+      class="max-w-xs"
+      type="number"
+      label="Calendar year limit"
+      [formField]="donationLimitForm"
+      [error]="donationLimitInvalid() ? 'Enter an amount of at least ' + money.formatUnits(1) + '.' : null"
+    >
+      <span pc-prefix class="text-base-content/60">{{ money.currency() }}</span>
+    </pc-input>
+    <p class="mt-1 pl-1 text-xs text-base-content/60">
+      Used by each campaign that has no period for today. You always need a limit: without one, every donation would be
+      refused.
     </p>
-    <div class="relative max-w-xs">
-      <input
-        aria-label="Donation limit"
-        id="donation_limit"
-        type="number"
-        min="1"
-        class="input input-bordered focus:input-primary w-full pl-14 bg-base-200/30 text-xs font-semibold no-spinner"
-        [class.input-error]="donationLimitInvalid()"
-        [value]="donationLimit()"
-        (input)="donationLimit.set($any($event.target).value)"
-      />
-      <span
-        class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-base-content/50 font-semibold"
-        >{{ money.currency() }}</span
-      >
-    </div>
-    @if (donationLimitInvalid()) {
-    <p class="text-xs text-error mt-1">Enter an amount of at least {{ money.formatUnits(1) }}.</p>
-    }
   </div>
 </div>

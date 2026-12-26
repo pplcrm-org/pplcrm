@@ -25,16 +25,16 @@
        flash the empty state before the skeleton. -->
   <div class="overflow-hidden pc-panel">
     <div
-      class="hidden grid-cols-[auto_1fr_6rem_9rem] items-center gap-4 border-b border-line px-4 py-2 pc-eyebrow md:grid"
+      class="hidden grid-cols-[auto_1fr_7rem_9rem] items-center gap-4 border-b border-line px-4 py-2 pc-eyebrow md:grid"
     >
       <span class="w-24">Status</span>
       <span>Automation</span>
-      <span class="text-right">Runs 30d</span>
+      <span class="text-right">Runs in 30 days</span>
       <span>Last run</span>
     </div>
     @for (i of skeletonRows; track i) {
     <div
-      class="grid grid-cols-1 items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_1fr_6rem_9rem] md:gap-4"
+      class="grid grid-cols-1 items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_1fr_7rem_9rem] md:gap-4"
     >
       <div class="skeleton h-5 w-24"></div>
       <div class="min-w-0 space-y-1.5">
@@ -48,35 +48,29 @@
   </div>
   } @else if (rows().length === 0) {
   <!-- Empty state ------------------------------------------------------------->
-  <div class="rounded-2xl border border-dashed border-base-300 bg-base-100 px-6 py-16 text-center">
-    <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-base-200">
-      <pc-icon name="add-schedule" [size]="6"></pc-icon>
-    </div>
-    <h2 class="text-base font-semibold text-base-content">No automations yet</h2>
-    <p class="mx-auto mt-1 max-w-md text-sm text-base-content/60">
-      Automations run a sequence (waits, emails, tags, tasks and notifications) every time a trigger fires. Create your
-      first one to start.
-    </p>
-    <button *pcCanWrite class="btn btn-primary btn-sm mt-4" type="button" (click)="newAutomation()">
-      New automation
-    </button>
-  </div>
+  <pc-empty-state
+    icon="add-schedule"
+    title="No automations yet"
+    hint="An automation sends emails, adds tags or creates tasks each time something happens."
+  >
+    <button *pcCanWrite class="btn btn-primary btn-sm" type="button" (click)="newAutomation()">New automation</button>
+  </pc-empty-state>
   } @else {
   <!-- List -------------------------------------------------------------------->
   <div class="overflow-hidden pc-panel">
     <!-- Column header -->
     <div
-      class="hidden grid-cols-[auto_1fr_6rem_9rem] items-center gap-4 border-b border-line px-4 py-2 pc-eyebrow md:grid"
+      class="hidden grid-cols-[auto_1fr_7rem_9rem] items-center gap-4 border-b border-line px-4 py-2 pc-eyebrow md:grid"
     >
       <span class="w-24">Status</span>
       <span>Automation</span>
-      <span class="text-right">Runs 30d</span>
+      <span class="text-right">Runs in 30 days</span>
       <span>Last run</span>
     </div>
 
     @for (row of rows(); track row.id) {
     <div
-      class="grid cursor-pointer text-xs grid-cols-1 items-center gap-3 border-b border-line px-4 py-3 transition-colors last:border-b-0 hover:bg-base-200/40 md:grid-cols-[auto_1fr_6rem_9rem] md:gap-4"
+      class="grid cursor-pointer text-xs grid-cols-1 items-center gap-3 border-b border-line px-4 py-3 transition-colors last:border-b-0 hover:bg-base-200/40 md:grid-cols-[auto_1fr_7rem_9rem] md:gap-4"
       [class.opacity-60]="row.status === 'paused'"
       (click)="openAutomation(row)"
     >
@@ -91,7 +85,7 @@
           [attr.aria-label]="statusTooltip(row)"
           (change)="toggleStatus(row, $event)"
         />
-        <span>{{ row.status === 'active' ? 'Active' : row.status === 'draft' ? 'Draft' : 'Paused' }}</span>
+        <span>{{ row.status === 'active' ? 'Running' : row.status === 'draft' ? 'Draft' : 'Paused' }}</span>
       </div>
 
       <!-- AUTOMATION: name door + recipe sentence -->
@@ -105,7 +99,7 @@
 
       <!-- RUNS 30D -->
       <div class="text-xs tabular-nums text-base-content/80 md:text-right">
-        <span class="text-xs text-base-content/40 md:hidden">Runs 30d: </span>{{ row.runs_30d.toLocaleString() }}
+        <span class="text-xs text-base-content/40 md:hidden">Runs in 30 days: </span>{{ row.runs_30d | pcNumber }}
       </div>
 
       <!-- LAST RUN (+ inline failure narration) -->
@@ -125,9 +119,9 @@
     }
   </div>
 
-  <!-- Footer (verbatim spec copy) --------------------------------------------->
+  <!-- Footer --------------------------------------------->
   <p class="text-xs text-base-content/50">
-    Every run is written to the Activity log. Pausing stops new runs immediately. Nothing queues while paused.
+    Every run is written to the Activity log. A paused automation starts for nobody, and nobody waits for it.
   </p>
   }
 </div>

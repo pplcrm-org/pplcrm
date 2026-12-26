@@ -103,4 +103,31 @@ describe('CompanyDuplicatesComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('We couldn’t load the duplicates.');
     expect(component.isLoading()).toBe(false);
   });
+
+  it('asks which record to keep when there are more than two, and offers the merge after the choice', async () => {
+    mockCompaniesSvc.getPotentialDuplicates.mockResolvedValue({
+      groups: [
+        {
+          reason: 'Matching Company Name: "Acme Corp"',
+          group_key: 'gk1',
+          companies: [company1, company2, { ...company2, id: 'c3', website: 'acme.example' }],
+        },
+      ],
+      total: 1,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const buttons = (label: string): HTMLButtonElement[] =>
+      [...page.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label);
+    expect(buttons('Merge into one')[0]?.disabled).toBe(true);
+    expect(page.textContent).toContain('Choose which record to keep and which to merge into it.');
+
+    buttons('Keep')[0]?.click();
+    buttons('Merge away')[2]?.click();
+    fixture.detectChanges();
+    expect(buttons('Merge into one')[0]?.disabled).toBe(false);
+    expect(page.textContent).toContain('One record: Acme Corp · website filled in from the duplicate');
+  });
 });

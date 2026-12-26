@@ -1,19 +1,19 @@
 import type { OnInit } from '@angular/core';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { createRequestGuard } from '@uxcommon/request-guard';
+import { countOf } from '@uxcommon/number-text';
 import { Icon } from '@icons/icon';
 
-import { debounce } from '../../../../../../../libs/common/src';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { companionUrl, volunteerLinkDeliverySentence, type VolunteerLinkSent } from '../../../shared/public-pages';
-import { PersonsService } from '../../persons/services/persons-service';
+import { PersonPicker, type FoundPerson } from '../../../shared/components/person-picker/person-picker';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type TurfCanvasser } from '../services/canvassing-service';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
@@ -51,7 +51,7 @@ interface ManualLink {
  */
 @Component({
   selector: 'pc-assign-turf-dialog',
-  imports: [LoadFailed, LoadingBlock, FormsModule, Icon, ModalShell],
+  imports: [EmptyState, LoadFailed, LoadingBlock, Icon, ModalShell, Notice, PersonPicker],
   template: `
     <pc-modal-shell
       #dlg
@@ -103,46 +103,21 @@ interface ManualLink {
             }
           </ul>
         } @else if (rosterGate.loaded()) {
-          <div class="flex flex-col items-center gap-1 rounded-box border border-dashed border-base-300 p-6">
-            <pc-icon name="identification" [size]="6" />
-            <p class="text-xs text-base-content/60">Nobody is walking this turf yet.</p>
-          </div>
+          <pc-empty-state icon="identification" [compact]="true" title="Nobody is walking this turf yet" />
         }
 
         <div class="flex flex-col gap-2">
-          <label class="input input-bordered flex w-full items-center gap-2">
-            <input
-              type="text"
-              class="grow"
-              placeholder="Add canvassers by name…"
-              aria-label="Search people to add"
-              [ngModel]="query()"
-              (ngModelChange)="onQuery($event)"
-            />
-          </label>
-
-          @if (searching()) {
-            <pc-loading-block shape="rows" label="Searching" [count]="3" [gated]="true" />
-          } @else if (options().length > 0) {
-            <ul class="menu w-full rounded-box border border-base-300 bg-base-100 p-1">
-              @for (opt of options(); track opt.id) {
-                <li>
-                  <button type="button" class="cursor-pointer" (click)="stage(opt)">
-                    <span class="font-medium">{{ opt.name }}</span>
-                    <span class="text-xs text-base-content/50">{{ opt.contact || 'No email or mobile on file' }}</span>
-                  </button>
-                </li>
-              }
-            </ul>
-          } @else if (searchError()) {
-            <p class="text-xs text-error">We couldn’t search your people. Try again.</p>
-          } @else if (query().trim().length > 1) {
-            <p class="text-xs text-base-content/60">No people match. Check the spelling or add them first.</p>
-          }
+          <label for="assign-turf-search" class="text-xs font-semibold">Add canvassers</label>
+          <pc-person-picker
+            inputId="assign-turf-search"
+            [several]="true"
+            [exclude]="notOffered()"
+            (picked)="stage($event)"
+          />
 
           @for (link of manualLinks(); track link.id) {
-            <div class="flex flex-col gap-2 rounded-box border border-base-300 p-3" role="status">
-              <p class="text-xs">
+            <pc-notice tone="warning" role="status">
+              <p>
                 @if (link.reason === 'no-contact') {
                   {{ link.name }} has no email or valid mobile number, so we can’t send this link and they can’t open it
                   yet. Add one to their record, then share the link.
@@ -153,23 +128,23 @@ interface ManualLink {
               <input
                 #linkField
                 type="text"
-                class="input input-bordered input-sm w-full"
+                class="input input-bordered input-sm mt-2 w-full"
                 readonly
                 [attr.aria-label]="'Personal link for ' + link.name"
                 [value]="link.url"
                 (focus)="linkField.select()"
               />
-            </div>
+            </pc-notice>
           }
 
           @if (staged().length > 0) {
             <div class="flex flex-wrap gap-1">
               @for (s of staged(); track s.id) {
-                <span class="badge badge-outline badge-secondary gap-1">
+                <span class="badge gap-1 border-primary/30 bg-primary/10 pr-0.5 text-xs">
                   {{ s.name }}
                   <button
                     type="button"
-                    class="cursor-pointer"
+                    class="btn btn-circle btn-ghost btn-xs"
                     [attr.aria-label]="'Do not add ' + s.name"
                     (click)="unstage(s.id)"
                   >
@@ -180,8 +155,8 @@ interface ManualLink {
             </div>
             @if (stagedWithoutContact() > 0) {
               <p class="text-xs text-warning">
-                {{ stagedWithoutContact() }} of them have no email or mobile on file. We’ll create their link, but they
-                can’t open it until you add one to their record.
+                {{ countOf(stagedWithoutContact(), 'person has', 'people have') }} no email or mobile on file. We’ll
+                create their link, but they can’t open it until you add one to their record.
               </p>
             }
           }
@@ -211,34 +186,28 @@ export class AssignTurfDialog implements OnInit {
   public readonly closed = output<void>();
   protected readonly busyPersonId = signal<string | null>(null);
   protected readonly manualLinks = signal<ManualLink[]>([]);
-  protected readonly options = signal<PersonOption[]>([]);
-  protected readonly query = signal('');
   protected readonly roster = signal<TurfCanvasser[]>([]);
   protected readonly saving = signal(false);
-  protected readonly searchError = signal(false);
   protected readonly staged = signal<PersonOption[]>([]);
+  protected readonly countOf = countOf;
   /** The people a running "Add" is already adding; closing the dialog does not stop that. */
   private readonly adding = signal<ReadonlySet<string>>(new Set());
   /** Someone was picked and is not being added yet. */
   protected readonly hasUnsavedWork = computed(() => this.staged().some((s) => !this.adding().has(s.id)));
 
   protected readonly loadingRoster = computed(() => this.rosterGate.visible());
-  protected readonly searching = computed(() => this.searchGate.visible());
+  /** People on the turf already, or picked a moment ago. */
+  protected readonly notOffered = computed(() => [
+    ...this.roster().map((c) => c.person_id),
+    ...this.staged().map((s) => s.id),
+  ]);
   protected readonly stagedWithoutContact = computed(() => this.staged().filter((s) => !s.contact).length);
 
   private readonly alerts = inject(AlertService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly dates = inject(DateFormatService);
-  private readonly personsSvc = inject(PersonsService);
   protected readonly rosterGate = createLoadingGate();
-  private readonly searchGate = createLoadingGate();
-  private readonly searchGuard = createRequestGuard();
   private readonly svc = inject(CanvassingService);
-
-  private readonly debouncedSearch = debounce(
-    (term: string, isCurrent: () => boolean) => void this.search(term, isCurrent),
-    250,
-  );
 
   /**
    * Init, not the constructor: `turfId` is bound after this component is constructed, so
@@ -258,16 +227,11 @@ export class AssignTurfDialog implements OnInit {
     const count = this.staged().length;
     if (this.saving()) return 'Adding…';
     if (count === 0) return 'Add canvassers';
-    return count === 1 ? 'Add 1 canvasser' : `Add ${count} canvassers`;
+    return `Add ${countOf(count, 'canvasser')}`;
   }
 
   protected close(): void {
     this.closed.emit();
-  }
-
-  protected onQuery(value: string): void {
-    this.query.set(value);
-    this.debouncedSearch(value, this.searchGuard.begin());
   }
 
   protected async remove(c: TurfCanvasser): Promise<void> {
@@ -297,7 +261,7 @@ export class AssignTurfDialog implements OnInit {
     if (count === 0 && this.rosterGate.failed()) return ''; // the block below says it
     if (count === 0 && !this.rosterGate.loaded()) return 'Loading the roster…';
     if (count === 0) return 'No canvassers yet. Anyone you add gets their own personal link.';
-    return count === 1 ? '1 canvasser walking this turf' : `${count} canvassers walking this turf`;
+    return `${countOf(count, 'canvasser')} walking this turf`;
   }
 
   /**
@@ -307,7 +271,6 @@ export class AssignTurfDialog implements OnInit {
   protected async save(): Promise<void> {
     const people = this.staged();
     if (people.length === 0 || this.saving()) return;
-    const query = this.query();
     this.saving.set(true);
     this.adding.set(new Set(people.map((p) => p.id)));
     this.manualLinks.set([]);
@@ -328,14 +291,9 @@ export class AssignTurfDialog implements OnInit {
         }
       }
       await this.announce(added, failed);
-      // The dialog stays usable meanwhile: keep the people and the search entered since.
+      // The dialog stays usable meanwhile: keep the people picked since.
       const handled = new Set(people.map((p) => p.id));
       this.staged.update((list) => list.filter((s) => !handled.has(s.id)));
-      if (this.query() === query) {
-        this.searchGuard.begin(); // the box is emptied, so a search still running must not fill the list
-        this.query.set('');
-        this.options.set([]);
-      }
       await this.loadRoster();
     } finally {
       this.saving.set(false);
@@ -391,9 +349,9 @@ export class AssignTurfDialog implements OnInit {
     }
   }
 
-  protected stage(opt: PersonOption): void {
-    this.staged.update((list) => (list.some((s) => s.id === opt.id) ? list : [...list, opt]));
-    this.options.update((list) => list.filter((o) => o.id !== opt.id));
+  protected stage({ id, name, email, mobile }: FoundPerson): void {
+    const contact = [email, mobile].filter(Boolean).join(' · ');
+    this.staged.update((list) => (list.some((s) => s.id === id) ? list : [...list, { id, name, contact }]));
   }
 
   protected unstage(id: string): void {
@@ -412,35 +370,6 @@ export class AssignTurfDialog implements OnInit {
           getUserErrorMessage(err, 'We couldn’t refresh the canvassers. Close and open this again.'),
         );
       }
-    }
-  }
-
-  private async search(term: string, isCurrent: () => boolean): Promise<void> {
-    if (term.trim().length < 2) {
-      this.options.set([]);
-      this.searchError.set(false);
-      return;
-    }
-    using _ = this.searchGate.begin();
-    try {
-      const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
-      if (!isCurrent()) return;
-      const rows = (res?.rows ?? []) as Record<string, unknown>[];
-      const excluded = new Set([...this.roster().map((c) => c.person_id), ...this.staged().map((s) => s.id)]);
-      this.options.set(
-        rows
-          .map((r) => ({
-            id: String(r['id']),
-            name: [r['first_name'], r['last_name']].filter(Boolean).join(' ') || String(r['name'] ?? 'Unnamed person'),
-            contact: [r['email'], r['mobile']].filter(Boolean).join(' · '),
-          }))
-          .filter((o) => !excluded.has(o.id)),
-      );
-      this.searchError.set(false);
-    } catch {
-      if (!isCurrent()) return;
-      this.options.set([]);
-      this.searchError.set(true);
     }
   }
 }

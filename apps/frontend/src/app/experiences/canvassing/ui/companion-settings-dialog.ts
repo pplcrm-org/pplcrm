@@ -80,15 +80,16 @@ const MAX_ISSUES = 30;
         </label>
 
         <label class="flex flex-col gap-2">
-          <span class="text-xs font-medium">GOTV script (GOTV outings only)</span>
+          <span class="text-xs font-medium">Get-out-the-vote script (get-out-the-vote outings only)</span>
           <textarea
             class="textarea textarea-bordered h-20 w-full text-xs"
-            placeholder="Hi, I'm {name} with {campaign}. Election day is coming up — can we count on you to vote?"
+            placeholder="Hi, I'm {name} with {campaign}. Election day is coming up. Can we count on you to vote?"
             [ngModel]="gotvScript()"
             (ngModelChange)="gotvScript.set($event)"
           ></textarea>
           <span class="text-xs text-base-content/50">
-            Shown instead of the door script on turfs cut in GOTV mode. Leave blank to use the door script there too.
+            Shown instead of the door script on turfs cut to get out the vote. Leave blank to use the door script there
+            too.
           </span>
         </label>
 
@@ -113,8 +114,8 @@ const MAX_ISSUES = 30;
             (ngModelChange)="precision.set($event)"
             aria-label="Live location detail"
           >
-            <option value="street">Street level — dots and today's path on the map</option>
-            <option value="turf">Turf level — who is on which turf, no positions</option>
+            <option value="street">Street level: dots and today’s path on the map</option>
+            <option value="turf">Turf level: who is on which turf, no positions</option>
           </select>
           <span class="text-xs text-base-content/50">
             Either way, coordinates are deleted at midnight and volunteers see a sharing banner the whole shift.

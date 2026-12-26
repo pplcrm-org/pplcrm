@@ -20,7 +20,14 @@ import {
 } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
+import { FilePicker } from '@uxcommon/components/file-picker/file-picker';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { keepSetup } from '../../../layout/setup-return-bar';
@@ -108,7 +115,19 @@ const startingLower = (label: string): string => label.charAt(0).toLowerCase() +
 
 @Component({
   selector: 'pc-import-wizard',
-  imports: [Stepper, ProgressBar, LoadingBlock, Icon, NgTemplateOutlet, RouterLink],
+  imports: [
+    DetailHeader,
+    FilePicker,
+    Icon,
+    LoadingBlock,
+    NgTemplateOutlet,
+    Notice,
+    PcNumberPipe,
+    ProgressBar,
+    RouterLink,
+    StatusBadge,
+    Stepper,
+  ],
   templateUrl: './import-wizard.html',
 })
 export class ImportWizard {
@@ -116,6 +135,11 @@ export class ImportWizard {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
+
+  protected readonly crumbs = signal<PcBreadcrumb[]>([
+    { label: 'Imports', route: '/imports' },
+    { label: 'New import' },
+  ]);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly personsService = inject(PersonsService);
   private readonly companiesService = inject(CompaniesService);
@@ -190,7 +214,6 @@ export class ImportWizard {
 
   // --- Upload ---
   protected readonly parsing = signal(false);
-  protected readonly dragOver = signal(false);
   protected readonly fileName = signal<string | null>(null);
   /**
    * The picked file, exactly as picked. On Confirm it is PUT to blob storage whole and the server
@@ -448,28 +471,15 @@ export class ImportWizard {
 
   // --- Upload step ---
 
-  protected onDragOver(ev: DragEvent): void {
-    ev.preventDefault();
-    this.dragOver.set(true);
+  protected onFilePicked(file: File): void {
+    void this.readFile(file);
   }
 
-  protected onDragLeave(): void {
-    this.dragOver.set(false);
-  }
-
-  protected onDrop(ev: DragEvent): void {
-    ev.preventDefault();
-    this.dragOver.set(false);
-    const file = ev.dataTransfer?.files?.[0];
-    if (file) void this.readFile(file);
-  }
-
-  protected onFileSelected(ev: Event): void {
-    const input = ev.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) void this.readFile(file);
-    input.value = '';
-  }
+  /** The line under the name of the chosen file. */
+  protected readonly fileNote = computed(() => {
+    const size = `${this.counted(this.rowCount(), 'row')} · ${this.counted(this.columnCount(), 'column')}`;
+    return this.previewMode() ? `Previewing the first ${size}` : size;
+  });
 
   private async readFile(file: File): Promise<void> {
     if (file.size > MAX_IMPORT_FILE_BYTES) {
@@ -517,13 +527,13 @@ export class ImportWizard {
     const paidLimit = PLANS_BY_KEY.grassroots.importRowsPerFile;
     if (limit < paidLimit) {
       return (
-        `That file has ${rowCount.toLocaleString()} rows and imports on the ${PLANS_BY_KEY.free.name} plan are ` +
-        `capped at ${limit.toLocaleString()} rows per file. The ${PLANS_BY_KEY.grassroots.name} plan raises this ` +
-        `to ${paidLimit.toLocaleString()} rows per file. You can also split the file and import the parts one at a time.`
+        `That file has ${formatNumber(rowCount)} rows and imports on the ${PLANS_BY_KEY.free.name} plan are ` +
+        `capped at ${formatNumber(limit)} rows per file. The ${PLANS_BY_KEY.grassroots.name} plan raises this ` +
+        `to ${formatNumber(paidLimit)} rows per file. You can also split the file and import the parts one at a time.`
       );
     }
     return (
-      `That file has ${rowCount.toLocaleString()} rows and imports are capped at ${limit.toLocaleString()} rows ` +
+      `That file has ${formatNumber(rowCount)} rows and imports are capped at ${formatNumber(limit)} rows ` +
       `per file. Split it into smaller files and import them one at a time.`
     );
   }
@@ -606,7 +616,7 @@ export class ImportWizard {
   }
 
   protected counted(count: number, noun: string): string {
-    return `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
+    return countOf(count, noun);
   }
 
   protected chooseAnotherFile(): void {

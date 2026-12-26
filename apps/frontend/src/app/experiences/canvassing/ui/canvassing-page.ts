@@ -85,6 +85,9 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
+import { ShareBar, answerSegments, type ShareSegment } from './share-bar';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
@@ -142,7 +145,7 @@ const GETTING_STARTED: { title: string; detail: string }[] = [
   {
     title: 'Cut new turfs',
     detail:
-      'Say what the outing is for (every door, or GOTV), pick whose doors — Everyone, All supporters, All untouched, Not canvassed in X days, or any list you built — and their addresses are split into batches of roughly 40 doors that sit next to each other, never crossing a boundary line on the map your campaign uses.',
+      'Say what the outing is for, then pick whose doors: everyone, all supporters, or any list you built. Their addresses are split into batches of about 40 doors that sit next to each other, never crossing a boundary line on the map your campaign uses.',
   },
   {
     title: 'Add canvassers',
@@ -180,6 +183,8 @@ const RANGES: { key: ReportRange; label: string }[] = [
   selector: 'pc-canvassing-page',
   imports: [
     StatCard,
+    PcNumberPipe,
+    ShareBar,
     LoadFailed,
     LoadingBlock,
     ProgressBar,
@@ -267,7 +272,7 @@ export class CanvassingPage implements OnInit {
         id: 'requests',
         label: 'Requests',
         ...(ready != null && ready > 0
-          ? { badge: ready, tooltip: `${ready} approved request${ready === 1 ? '' : 's'} ready to go out` }
+          ? { badge: ready, tooltip: `${countOf(ready, 'approved request')} ready to go out` }
           : {}),
       });
     }
@@ -288,7 +293,7 @@ export class CanvassingPage implements OnInit {
 
   protected readonly reportRange = signal<ReportRange>('week');
   protected readonly report = signal<FieldReport | null>(null);
-  /** The range's GOTV knocks, or null when there are none — gates the GOTV report card. */
+  /** The range's get-out-the-vote knocks, or null when there are none — gates the get-out-the-vote card. */
   protected readonly gotvReport = computed(
     () => this.report()?.byMode.find((m) => m.mode === 'gotv' && m.doors > 0) ?? null,
   );
@@ -328,6 +333,7 @@ export class CanvassingPage implements OnInit {
   protected readonly statusTone = TURF_STATUS_TONE;
   protected readonly modeLabel = TURF_MODE_LABELS;
   protected readonly modeTone = TURF_MODE_TONE;
+  protected readonly countOf = countOf;
   protected readonly universeLine = turfUniverseLine;
   protected readonly coverageLegend = COVERAGE_LEGEND;
   protected readonly turfWalkedLegend = TURF_WALKED_LEGEND;
@@ -405,32 +411,22 @@ export class CanvassingPage implements OnInit {
     const s = this.summary();
     if (!s) return '';
     const parts = [
-      `${s.turfCount} ${s.turfCount === 1 ? 'turf' : 'turfs'}`,
+      countOf(s.turfCount, 'turf'),
       // Live count: canvassers with an open shift right now, not the older 6-hour
       // knock-window turf count — one number on all three tabs, matching the Live pill.
-      `${s.outNowCount} in the field now`,
-      `${s.doorsAttempted.toLocaleString()} of ${s.doorsTotal.toLocaleString()} doors attempted`,
-      `${s.waitingCount} waiting for a canvasser`,
+      `${formatNumber(s.outNowCount)} in the field now`,
+      `${formatNumber(s.doorsAttempted)} of ${countOf(s.doorsTotal, 'door')} attempted`,
+      `${formatNumber(s.waitingCount)} waiting for a canvasser`,
     ];
     return parts.join(' · ');
   });
 
-  /** Response-mix stacked bar segments for the "in the field today" card. */
-  protected readonly todaySegments = computed(() => {
+  /** The answers of today, without the ones nobody gave. */
+  protected readonly todaySegments = computed<ShareSegment[]>(() => {
     const t = this.today();
     if (!t) return [];
-    const m = t.responseMix;
-    return [
-      { key: 'supporter', label: 'Supporters', value: m.supporter, cls: 'bg-success' },
-      { key: 'undecided', label: 'Undecided', value: m.undecided, cls: 'bg-warning' },
-      { key: 'non_supporter', label: 'Non-supporters', value: m.non_supporter, cls: 'bg-error' },
-      { key: 'not_voting', label: 'Not voting', value: m.not_voting, cls: 'bg-base-content/30' },
-      { key: 'already_voted', label: 'Already voted', value: m.already_voted, cls: 'bg-info' },
-      { key: 'no_answer', label: 'No answer', value: m.no_answer, cls: 'bg-base-300' },
-    ].filter((s) => s.value > 0);
+    return answerSegments(t.responseMix).filter((segment) => segment.value > 0);
   });
-
-  protected readonly todayTotal = computed<number>(() => this.todaySegments().reduce((n, s) => n + s.value, 0));
 
   /**
    * Tinted turf-centroid markers over the turf map (§13.1 turf map strip).
@@ -443,7 +439,7 @@ export class CanvassingPage implements OnInit {
       .map((t) => ({
         position: { lat: Number(t.centroid_lat), lng: Number(t.centroid_lng) },
         variant: this.variantFor(t.status),
-        tooltip: `${t.name} — ${this.statusLabel[t.status]}`,
+        tooltip: `${t.name}: ${this.statusLabel[t.status]}`,
         id: t.id,
         payload: t.id,
       }));
@@ -597,7 +593,7 @@ export class CanvassingPage implements OnInit {
         path: t.path,
         variant: TURF_WALKED_VARIANT[turfWalkedBucket(pct)],
         dashed: true,
-        label: `${t.name} — ${pct}% knocked`,
+        label: `${t.name}: ${pct}% knocked`,
         id: t.id,
         payload: t.id,
       };
@@ -782,13 +778,13 @@ export class CanvassingPage implements OnInit {
   protected async refresh(t: TurfListItem): Promise<void> {
     if (!this.canRefresh(t)) return;
     // A delivery turf re-reads the request pool; every other turf re-reads its list
-    // (the Everyone universe has no list row; the explainer names it the way the wizard did).
+    // (a turf cut from Everyone has no list; the question names it the way the wizard did).
     const isDelivery = t.mode === 'delivery';
-    const universeName = t.list_name ?? EVERYONE;
+    const sourceName = t.list_name ?? EVERYONE;
     const mapMissing = t.boundary_name != null && t.boundary_set_id == null;
     const ok = await this.dialog.confirm({
-      title: isDelivery ? 'Re-check the request pool?' : `Re-read "${universeName}"?`,
-      message: isDelivery ? refreshFromPoolExplainer(mapMissing) : refreshFromListExplainer(universeName, mapMissing),
+      title: isDelivery ? 'Re-check the request pool?' : `Re-read "${sourceName}"?`,
+      message: isDelivery ? refreshFromPoolExplainer(mapMissing) : refreshFromListExplainer(sourceName, mapMissing),
       confirmText: 'Refresh doors',
     });
     if (!ok) return;
@@ -796,7 +792,7 @@ export class CanvassingPage implements OnInit {
     using _ = this._loading.begin();
     try {
       const res = await this.svc.refreshFromList(t.id);
-      this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(universeName, res));
+      this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(sourceName, res));
       await this.loadTurfs();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
@@ -864,6 +860,10 @@ export class CanvassingPage implements OnInit {
     return Math.round((value / max) * 100);
   }
 
+  protected answers(r: FieldReport): ShareSegment[] {
+    return answerSegments(r.responseMix);
+  }
+
   /** The results of coming to talk. A sign or flyer left at a door asked nobody anything. */
   protected canvassedResults(r: FieldReport): number {
     return r.results - r.deliveries;
@@ -887,8 +887,7 @@ export class CanvassingPage implements OnInit {
   }
 
   protected hourTitle(h: ReportHour): string {
-    const knocks = `${h.attempts} ${h.attempts === 1 ? 'knock' : 'knocks'}`;
-    return `${this.hourLabel(h.hour)}: ${h.conversations} of ${knocks} led to a conversation (${this.answeredPct(h)}%)`;
+    return `${this.hourLabel(h.hour)}: ${formatNumber(h.conversations)} of ${countOf(h.attempts, 'knock')} led to a conversation (${this.answeredPct(h)}%)`;
   }
 
   /**

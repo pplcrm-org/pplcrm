@@ -7,6 +7,7 @@ import { provideDataGridConfig } from '@frontend/shared/components/datagrid/data
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { MAX_PAGE_SIZE, UpdateListType } from '../../../../../../../libs/common/src';
@@ -32,10 +33,9 @@ function escapeHtml(value: string): string {
   imports: [CanWriteDirective, DataGrid, Icon, GridHeaderComponent],
   host: { class: 'block h-full' },
   template: `
-    <div class="flex h-full min-h-0 flex-col gap-4 p-6">
-      <!-- Page header: the one list-page header idiom (pc-grid-header, design §4). The grid's
-           own in-grid title/toolbar are switched off below so this is the only header, and its
-           p-6 padding moves here since the grid itself no longer applies it (no title/grainLayout). -->
+    <!-- The same distance from the edges as a page whose grid draws its own header. -->
+    <div class="flex h-full min-h-0 flex-col px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
+      <!-- The one header of a list page. The grid's own title and toolbar are switched off below. -->
       <pc-grid-header title="Lists" [totalSentence]="summarySentence()">
         <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="grid.doAdd()">
           <pc-icon name="plus" [size]="4"></pc-icon>
@@ -61,7 +61,7 @@ function escapeHtml(value: string): string {
       ></pc-datagrid>
 
       <!-- Footer explainer (verbatim §8): narrates what each list type does. -->
-      <p class="text-xs leading-relaxed text-base-content/60">
+      <p class="mt-3 text-xs leading-relaxed text-base-content/60">
         Smart lists update automatically as people and households change. Static lists keep the original matches. Open a
         list to see its members, newsletters and history.
       </p>
@@ -97,10 +97,8 @@ export class ListsGridComponent implements OnInit {
     // Not read yet, or could not be read: that is not "No lists yet".
     if (!counts) return null;
     const { total, smart, static: staticCount } = counts;
-    const n = (v: number) => new Intl.NumberFormat().format(v);
     if (total === 0) return 'No lists yet · create a smart list that refreshes itself or a static snapshot';
-    const listWord = total === 1 ? 'list' : 'lists';
-    return `${n(total)} ${listWord} · ${n(smart)} smart (refresh themselves), ${n(staticCount)} static (fixed snapshots)`;
+    return `${countOf(total, 'list')} · ${formatNumber(smart)} smart (refresh themselves), ${formatNumber(staticCount)} static (fixed snapshots)`;
   });
 
   constructor() {
@@ -159,7 +157,7 @@ export class ListsGridComponent implements OnInit {
         // Built-in lists (§8) carry the badge rather than a disabled-looking row:
         // say what it is up front instead of only explaining after a failed delete.
         if (p?.data?.['system_key']) {
-          return `<span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">${link}<span class="badge badge-ghost badge-xs whitespace-nowrap font-medium" title="Built in — always here, and can’t be deleted">Built in</span></span>`;
+          return `<span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">${link}<span class="badge badge-ghost badge-xs whitespace-nowrap font-medium" title="Built in. It is always here and can’t be deleted.">Built in</span></span>`;
         }
         return link;
       },
@@ -195,7 +193,7 @@ export class ListsGridComponent implements OnInit {
       field: 'list_size',
       headerName: 'Members',
       // Right-aligned, tabular figures (§1/§8). Populated for both types.
-      valueFormatter: (p: CellParams) => new Intl.NumberFormat().format(Number(p?.value ?? 0)),
+      valueFormatter: (p: CellParams) => formatNumber(Number(p?.value ?? 0)),
     },
     {
       field: 'last_used_in',

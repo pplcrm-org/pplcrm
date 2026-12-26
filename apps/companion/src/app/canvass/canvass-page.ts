@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input } from '@angular/core';
 
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
 import { CompanionGate } from '../gate/companion-gate';
@@ -33,6 +34,7 @@ type TabId = 'list' | 'map' | 'me';
   selector: 'pc-canvass-page',
   providers: [CanvassStore],
   imports: [
+    Notice,
     CompanionGate,
     CanvassBuilding,
     CanvassHeldResults,
@@ -73,10 +75,12 @@ type TabId = 'list' | 'map' | 'me';
           <h1 class="text-lg font-semibold">Shift ended</h1>
           <p class="text-base-content/70">This phone is signed out, and the names and addresses are deleted from it.</p>
           @if (store.unsyncedCount() > 0) {
-            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
-              {{ store.unsyncedCount() }} {{ store.unsyncedCount() === 1 ? 'result has' : 'results have' }} not reached
-              pplCRM. To send {{ store.unsyncedCount() === 1 ? 'it' : 'them' }}, sign in here again.
-            </p>
+            <pc-notice tone="warning" role="status" class="text-left">
+              <p class="text-sm">
+                {{ store.unsyncedCount() }} {{ store.unsyncedCount() === 1 ? 'result has' : 'results have' }} not
+                reached pplCRM. To send {{ store.unsyncedCount() === 1 ? 'it' : 'them' }}, sign in here again.
+              </p>
+            </pc-notice>
           }
           <button type="button" class="btn btn-outline btn-primary" (click)="reloadPage()">Sign in again</button>
         </div>

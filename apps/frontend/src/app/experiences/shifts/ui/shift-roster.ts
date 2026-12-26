@@ -1,9 +1,22 @@
-import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { type PcStatusType, StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
@@ -11,7 +24,7 @@ import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 import type { VolunteerStatus } from '../../../../../../../libs/common/src';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { PersonsService } from '../../persons/services/persons-service';
+import { PersonPicker, type FoundPerson } from '../../../shared/components/person-picker/person-picker';
 
 const STATUSES = ['signed_up', 'attended', 'no_show', 'cancelled'] as const;
 type ShiftStatus = (typeof STATUSES)[number];
@@ -38,8 +51,6 @@ const QUIET = { skipErrorHandler: true };
 
 const MAX_HOURS = 24;
 const HOUR_MS = 3_600_000;
-const SEARCH_DELAY_MS = 200;
-const SEARCH_ROWS = 25;
 const FLASH_MS = 1500;
 /** How many people a message names before it counts the rest. */
 const MAX_NAMES = 3;
@@ -58,7 +69,6 @@ export interface RosterRow {
 type RowChange = Partial<Pick<RosterRow, 'status' | 'hours_worked' | 'notes'>>;
 type TypedField = 'hours' | 'notes';
 type Typed = Partial<Record<TypedField, string>>;
-type Match = Pick<RosterRow, 'first_name' | 'last_name' | 'email'> & { id: string };
 
 interface MarkedRow {
   before: RosterRow;
@@ -94,13 +104,12 @@ export function toRosterRow(row: {
  */
 @Component({
   selector: 'pc-shift-roster',
-  imports: [EmptyState, Icon, RouterLink, StatusBadge],
+  imports: [EmptyState, Icon, PcNumberPipe, PersonPicker, RouterLink, StatusBadge],
   templateUrl: './shift-roster.html',
 })
 export class ShiftRoster {
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly personsSvc = inject(PersonsService);
   private readonly volunteerSvc = inject(VolunteerService);
 
   public readonly eventId = input.required<string>();
@@ -124,23 +133,13 @@ export class ShiftRoster {
   /** Read out by a screen reader after a row is saved. */
   protected readonly savedMessage = signal('');
 
-  protected readonly search = signal('');
-  /** The text the matches belong to, so that "nobody found" is not said before the answer is in. */
-  private readonly searchedFor = signal('');
-  private readonly found = signal<Match[]>([]);
-  protected readonly searchError = signal<string | null>(null);
-  protected readonly matches = computed(() => {
-    const onRoster = new Set(this.roster().map((r) => r.person_id));
-    return this.found().filter((person) => !onRoster.has(person.id));
-  });
-  protected readonly nobodyFound = computed(
-    () => this.searchedFor() !== '' && this.searchedFor() === this.search().trim() && this.matches().length === 0,
-  );
+  private readonly picker = viewChild(PersonPicker);
+  /** Which people the search offers. */
+  protected readonly addable = { volunteerStatus: [...ADDABLE_VOLUNTEER_STATUSES] };
+  protected readonly onRoster = computed(() => this.roster().map((r) => r.person_id));
 
   private destroyed = false;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
-  private searchTimer: ReturnType<typeof setTimeout> | undefined;
-  private searchToken = 0;
   /** The last write. Writes run one after another, so an earlier value never lands over a later one. */
   private lastWrite: Promise<unknown> = Promise.resolve();
 
@@ -149,14 +148,13 @@ export class ShiftRoster {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.flashTimer);
-      clearTimeout(this.searchTimer);
     });
     // The page moves from one shift to the next without being built again.
     effect(() => {
       this.eventId();
       untracked(() => {
         this.discardTyped();
-        this.clearSearch();
+        this.picker()?.clearSearch();
       });
     });
   }
@@ -267,7 +265,7 @@ export class ShiftRoster {
     );
     this.marking.set(false);
     if (done.length > 0) {
-      this.alerts.showSuccess(`${volunteers(done.length)} marked as attended`, {
+      this.alerts.showSuccess(`${countOf(done.length, 'volunteer')} marked as attended`, {
         label: 'Undo',
         run: () => void this.undoMarkAll(shift, done),
       });
@@ -290,7 +288,7 @@ export class ShiftRoster {
         })),
       );
     });
-    if (done.length > 0) this.alerts.showSuccess(`${volunteers(done.length)} set back to signed up`);
+    if (done.length > 0) this.alerts.showSuccess(`${countOf(done.length, 'volunteer')} set back to signed up`);
     if (failed.length > 0) this.alerts.showError(`Not undone: ${this.listNames(failed)}. ${reason}`);
   }
 
@@ -318,41 +316,7 @@ export class ShiftRoster {
 
   // Adding a volunteer
 
-  protected onSearch(event: Event): void {
-    if (!(event.target instanceof HTMLInputElement)) return;
-    this.search.set(event.target.value);
-    clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.findVolunteers(), SEARCH_DELAY_MS);
-  }
-
-  protected async findVolunteers(): Promise<void> {
-    const token = ++this.searchToken;
-    const text = this.search().trim();
-    this.searchError.set(null);
-    if (!text) {
-      this.clearSearch();
-      return;
-    }
-    try {
-      const res = await this.personsSvc.getAll({
-        searchStr: text,
-        volunteerStatus: [...ADDABLE_VOLUNTEER_STATUSES],
-        startRow: 0,
-        endRow: SEARCH_ROWS,
-        columns: ['id', 'first_name', 'last_name', 'email'],
-      });
-      if (token !== this.searchToken) return; // a newer search or another shift
-      this.found.set((res?.rows ?? []).map(toMatch));
-      this.searchedFor.set(text);
-    } catch (err) {
-      if (token !== this.searchToken) return;
-      this.searchError.set(
-        getUserErrorMessage(err, 'We couldn’t load your volunteers. Refresh the page to try again.'),
-      );
-    }
-  }
-
-  protected async addVolunteer(person: Match): Promise<void> {
+  protected async addVolunteer(person: FoundPerson): Promise<void> {
     const shift = this.eventId();
     try {
       const added = await this.volunteerSvc.signupVolunteer(
@@ -364,21 +328,11 @@ export class ShiftRoster {
       const { first_name, last_name, email } = person;
       const row = toRosterRow({ ...added, person_id: person.id, first_name, last_name, email });
       this.setRoster((rows) => [...rows.filter((r) => r.id !== row.id), row].sort(byLastName));
-      this.clearSearch();
     } catch (err) {
       this.alerts.showError(
         `${this.nameOf(person)}: ${getUserErrorMessage(err, 'We couldn’t add this volunteer. Try again.')}`,
       );
     }
-  }
-
-  private clearSearch(): void {
-    this.searchToken++;
-    clearTimeout(this.searchTimer);
-    this.search.set('');
-    this.searchedFor.set('');
-    this.found.set([]);
-    this.searchError.set(null);
   }
 
   // Saving
@@ -483,22 +437,8 @@ function isSaved(row: RosterRow, change: RowChange): boolean {
   );
 }
 
-function toMatch(row: Record<string, unknown>): Match {
-  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
-  return {
-    id: String(row['id']),
-    first_name: text(row['first_name']),
-    last_name: text(row['last_name']),
-    email: text(row['email']),
-  };
-}
-
 /** The order the server lists them in; people without a last name come last. */
 function byLastName(a: RosterRow, b: RosterRow): number {
   if (!a.last_name || !b.last_name) return Number(!a.last_name) - Number(!b.last_name);
   return a.last_name.localeCompare(b.last_name);
-}
-
-function volunteers(count: number): string {
-  return `${count} volunteer${count === 1 ? '' : 's'}`;
 }

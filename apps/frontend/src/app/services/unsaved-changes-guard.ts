@@ -11,6 +11,7 @@ import {
 import type { FieldTree } from '@angular/forms/signals';
 import { isReplacingDocument } from '../routing/session-end';
 import { ConfirmDialogService } from './shared-dialog.service';
+import { countOf } from '@uxcommon/number-text';
 
 /**
  * Writes the form's pending edits and resolves true only if the write landed. It must NOT navigate:
@@ -116,9 +117,7 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
   const dirtyNames = computed(() => [...dirtyKeys().map(humanizeFieldKey), ...(extraDirty?.() ?? [])]);
   const dirtyCount = computed(() => dirtyNames().length);
   warnBeforeTabCloses(() => dirtyCount() > 0);
-  const headerLine = computed(() =>
-    dirtyCount() > 0 ? `Unsaved changes · ${dirtyCount()} field${dirtyCount() === 1 ? '' : 's'}` : null,
-  );
+  const headerLine = computed(() => (dirtyCount() > 0 ? `Unsaved changes · ${countOf(dirtyCount(), 'field')}` : null));
 
   return {
     dirtyCount,

@@ -2,6 +2,7 @@ import { Service, computed, inject, linkedSignal, signal } from '@angular/core';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { countOf } from '@uxcommon/number-text';
 import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { ALL_FOLDERS, type EmailStatus } from '../../../../../../../../libs/common/src/lib/emails';
@@ -11,8 +12,8 @@ import { EmailCacheStore } from './email-cache.store';
 import { EmailStateStore } from './email-state.store';
 
 /** "1 email", "12 emails". */
-function countOf(ids: readonly string[]): string {
-  return ids.length === 1 ? '1 email' : `${ids.length} emails`;
+function emailCount(ids: readonly string[]): string {
+  return countOf(ids.length, 'email');
 }
 
 /**
@@ -90,7 +91,7 @@ export class EmailSelectionStore {
         this.alerts.showInfo(userId ? `Already assigned to ${name}.` : 'Nobody was assigned to these emails.');
       } else {
         this.alerts.showSuccess(
-          userId ? `Assigned ${countOf(changed)} to ${name}.` : `Unassigned ${countOf(changed)}.`,
+          userId ? `Assigned ${emailCount(changed)} to ${name}.` : `Unassigned ${emailCount(changed)}.`,
         );
       }
     });
@@ -103,7 +104,7 @@ export class EmailSelectionStore {
       if (changed.length === 0) return;
       const back: EmailStatus = status === 'closed' ? 'open' : 'closed';
       this.alerts.showSuccess(
-        status === 'closed' ? `Marked ${countOf(changed)} done.` : `Reopened ${countOf(changed)}.`,
+        status === 'closed' ? `Marked ${emailCount(changed)} done.` : `Reopened ${emailCount(changed)}.`,
         { label: 'Undo', run: () => void this.undoStatus(changed, back) },
       );
     });
@@ -121,10 +122,10 @@ export class EmailSelectionStore {
         await this.svc.deleteMany(ids, permanent);
         this.forget(ids);
         if (permanent) {
-          this.alerts.showSuccess(`Deleted ${countOf(ids)} forever.`);
+          this.alerts.showSuccess(`Deleted ${emailCount(ids)} forever.`);
           return;
         }
-        this.alerts.showSuccess(`Moved ${countOf(ids)} to Trash.`, {
+        this.alerts.showSuccess(`Moved ${emailCount(ids)} to Trash.`, {
           label: 'Undo',
           run: () => void this.undoDelete(ids),
         });
@@ -138,9 +139,9 @@ export class EmailSelectionStore {
       const restored = await this.svc.restoreFromTrash(ids);
       this.forget(ids);
       if (restored < ids.length) {
-        this.alerts.showInfo(`Restored ${restored} of ${countOf(ids)}. The others were no longer in Trash.`);
+        this.alerts.showInfo(`Restored ${restored} of ${emailCount(ids)}. The others were no longer in Trash.`);
       } else {
-        this.alerts.showSuccess(`Restored ${countOf(ids)}.`);
+        this.alerts.showSuccess(`Restored ${emailCount(ids)}.`);
       }
     });
   }
@@ -206,7 +207,7 @@ export class EmailSelectionStore {
 
   private confirmDeleteForever(ids: string[]): Promise<boolean> {
     return this.dialogs.confirm({
-      title: `Delete ${countOf(ids)} forever?`,
+      title: `Delete ${emailCount(ids)} forever?`,
       message:
         (ids.length === 1 ? 'It is removed from pplCRM with its' : 'They are removed from pplCRM with their') +
         ' comments and attachments. You cannot undo this. The copies in the connected mailbox are not affected.',

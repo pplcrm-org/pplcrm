@@ -11,7 +11,7 @@ import { DonorPortalPanel } from './donor-portal-panel';
 
 /**
  * The staff panel's three states (no link / active / just-sent with Copy link), the danger confirm
- * in front of Revoke, and the demo-mode split: Send is explained-disabled while Create + copy link
+ * in front of Revoke, and the demo-mode split: Send is explained-disabled while Create and copy link
  * stays live, because minting is not mail.
  */
 
@@ -137,7 +137,7 @@ describe('DonorPortalPanel', () => {
     expect(donationsMock.revokePortalLinks).toHaveBeenCalledWith('p1');
   });
 
-  it('demo mode: Send is explained-disabled, Create + copy link stays live', async () => {
+  it('demo mode: Send is explained-disabled, Create and copy link stays live', async () => {
     userSignal.set({ tenant_demo_mode_at: '2026-08-01T00:00:00Z' });
 
     await render();
@@ -147,7 +147,7 @@ describe('DonorPortalPanel', () => {
     const reason = (fixture.nativeElement as HTMLElement).querySelector(`#${send.getAttribute('aria-describedby')}`);
     expect(reason?.textContent).toContain('Emailing donors is locked during the demo');
 
-    const create = buttonByText('Create + copy link');
+    const create = buttonByText('Create and copy link');
     expect(create.disabled).toBe(false);
     create.click();
     await flushMicrotasks();

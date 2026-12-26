@@ -23,8 +23,8 @@
   </pc-grid-header>
 
   <p class="max-w-prose text-xs text-base-content/60">
-    Companion links are personal. A volunteer opening their turf or route link first verifies a code sent to their email
-    or phone on file, then needs your approval (once, for all their assignments). Revoke anytime.
+    Companion links are personal. A volunteer opening their link first verifies a code sent to their email or phone on
+    file, then needs your approval (once, for all their assignments). Revoke anytime.
   </p>
 
   <!-- The front door for people who aren't in the database yet. Above the table on
@@ -60,15 +60,15 @@
     </tr>
     } @else if (loading.loaded() && rows().length === 0) {
     <tr>
-      <td colspan="7" class="px-6 py-14 text-center">
-        <div class="flex flex-col items-center gap-3">
-          <pc-icon name="identification" [size]="8" class="text-base-content/30"></pc-icon>
-          <p class="text-sm text-base-content/60">
-            No volunteers yet. Assign a
-            <a class="text-primary hover:underline" routerLink="/canvassing">turf or delivery outing</a>
-            and send the link.
-          </p>
-        </div>
+      <td colspan="7">
+        <pc-empty-state
+          icon="identification"
+          [bordered]="false"
+          title="No volunteers yet"
+          hint="Assign a turf or a delivery outing to somebody, and they get a link. They appear here when they open it."
+        >
+          <a class="btn btn-primary btn-sm" routerLink="/canvassing">Open Canvassing</a>
+        </pc-empty-state>
       </td>
     </tr>
     } @else if (view.filtering() && view.shown() === 0) {
@@ -140,7 +140,7 @@
           Approve again
         </button>
         } @case ('invited') {
-        <span class="text-xs text-base-content/40">Hasn't verified yet</span>
+        <span class="text-xs text-base-content/40">Hasn’t verified yet</span>
         } @default never; }
       </td>
     </tr>

@@ -37,7 +37,7 @@ export const CRA_CHARITY_REGIME: ReceiptRegimeSpec = {
   footerLines: ['Canada Revenue Agency · canada.ca/charities-giving'],
   settingsCaveat:
     'Official donation receipts may only be issued by a registered charity or other qualified donee. ' +
-    'Confirm your registration status and receipting practices with your own counsel or the CRA — ' +
+    'Confirm your registration status and receipting practices with your own counsel or the CRA. ' +
     'pplCRM does not provide legal or tax advice.',
   sources: [
     'https://www.canada.ca/en/revenue-agency/services/charities-giving/charities/operating-a-registered-charity/issuing-receipts/what-information-must-on-official-donation-receipt-a-registered-charity.html',

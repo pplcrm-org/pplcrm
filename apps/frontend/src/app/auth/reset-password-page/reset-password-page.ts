@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, submit, required, email, FormField } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Input } from '@uxcommon/components/input/input';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
@@ -10,7 +11,7 @@ import { getUserErrorMessage } from '../../services/api/user-message';
 
 @Component({
   selector: 'pc-reset-password',
-  imports: [FormField, RouterLink, AuthLayoutComponent],
+  imports: [AuthLayoutComponent, FormField, Input, RouterLink],
   templateUrl: './reset-password-page.html',
 })
 export class ResetPasswordPage {

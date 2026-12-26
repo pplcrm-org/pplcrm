@@ -19,7 +19,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
-import { AddPersonTask } from '@experiences/tasks/ui/add-person-task';
+import { NewTaskDialog } from '@experiences/tasks/ui/new-task-dialog';
 import { PersonTasks, toPersonTask, type PersonTask } from '@experiences/tasks/ui/person-tasks';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
 import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
@@ -41,7 +41,6 @@ import { ConnectionsService } from '../../../services/api/connections-service';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonCanvassLiveCard } from './person-canvass-live';
 import { PersonConnections } from './person-connections';
-import { SectionLoadFailed } from './section-load-failed';
 import { replaceAddress } from '../../../routing/replace-address';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -65,6 +64,12 @@ import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '@frontend/shared/pipes/pc-date-time.pipe';
 import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
+import { countOf } from '@uxcommon/number-text';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
@@ -110,7 +115,7 @@ type PersonSection = (typeof PERSON_SECTIONS)[number];
     RecordActivities,
     LogInteraction,
     LogInteractionWindow,
-    AddPersonTask,
+    NewTaskDialog,
     PersonTasks,
     DetailLayout,
     Section,
@@ -123,7 +128,11 @@ type PersonSection = (typeof PERSON_SECTIONS)[number];
     PersonCampaignFacts,
     PersonCanvassLiveCard,
     PersonConnections,
-    SectionLoadFailed,
+    LoadFailed,
+    LoadMore,
+    LoadingBlock,
+    Notice,
+    StatCard,
     ModalShell,
     EmptyState,
     DonorPortalPanel,
@@ -137,7 +146,7 @@ export class PersonView {
   protected readonly recordNav = injectRecordNavigation('person', this.id);
   protected readonly activityFeed = viewChild(RecordActivities);
   private readonly interactionWindow = viewChild(LogInteractionWindow);
-  private readonly taskForm = viewChild(AddPersonTask);
+  private readonly taskForm = viewChild(NewTaskDialog);
   private readonly giftDialog = viewChild(RecordDonationDialog);
 
   private readonly alertSvc = inject(AlertService);
@@ -248,7 +257,7 @@ export class PersonView {
       const gifts = await this.donationsSvc.getHistory(id, QUIET);
       return () => this.donationHistory.set(gifts || []);
     },
-    // Powers the "Monthly donor" chip and the Giving band.
+    // Powers the "Monthly donor" chip and the monthly gift on the Donations tab.
     pledges: async (id) => {
       const pledges = await this.donationsSvc.getPersonPledges(id, QUIET);
       return () => this.personPledges.set(pledges || []);
@@ -272,15 +281,14 @@ export class PersonView {
     },
   };
 
-  // The person's pledges, as loaded — the "Monthly donor" chip and the Giving band both read them.
+  // The person's pledges, as loaded — the "Monthly donor" chip and the Donations tab both read them.
   protected readonly personPledges = signal<PersonPledge[]>([]);
   protected readonly hasActivePledge = computed(() =>
     this.personPledges().some((p) => String(p.status).toLowerCase() === 'active'),
   );
 
-  // The Giving card below the tabs (renders only for donors). Derived from the SAME section data the
-  // Donations tab renders, so the band and the tab can never disagree. Money = succeeded gifts
-  // only, matching the ledger's "money actually received" rule.
+  // The totals at the top of the Donations tab. Money = succeeded gifts only, matching the ledger's
+  // "money actually received" rule.
   protected readonly succeededDonations = computed(() =>
     this.donationHistory().filter((d) => String(d.status) === 'succeeded'),
   );
@@ -303,6 +311,7 @@ export class PersonView {
       this.succeededDonations().map((d) => ({ currency: d.currency, cents: Number(d.kept_amount || 0) })),
     ),
   );
+  protected readonly giftCountText = computed(() => `${countOf(this.succeededDonations().length, 'gift')} · all time`);
   protected readonly lastGift = computed(() => this.succeededDonations()[0] ?? null);
   protected readonly activePledgeMonthly = computed(() => {
     const active = this.personPledges().find((p) => String(p.status).toLowerCase() === 'active');
@@ -741,11 +750,18 @@ export class PersonView {
   }
 
   protected newTask(): void {
-    this.taskForm()?.open();
+    const person = this.person();
+    if (!person) return;
+    const name = this.fullName().replace(/\s+/g, ' ').trim();
+    this.taskForm()?.open({
+      name: name ? `Follow up with ${name}` : '',
+      person: { id: String(person.id), name: name || 'This person' },
+      mine: true,
+    });
   }
 
   /** A task was created for a person: list it, and open the list so it is seen. */
-  protected onTaskAdded(personId: string): void {
+  protected onTaskAdded(personId: string | null): void {
     if (this.recordId() !== personId) return;
     this.tabs.open('tasks');
     void this.reloadTasks();
@@ -874,7 +890,7 @@ export class PersonView {
       }
 
       this.closeDonationModal();
-      this.alertSvc.showSuccess('Redirecting to Stripe Checkout...');
+      this.alertSvc.showInfo('Opening the Stripe payment page.');
 
       // Redirect
       const session = await this.donationsSvc.createCheckout({

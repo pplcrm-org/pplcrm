@@ -78,7 +78,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'users-roles',
     category: 'admin',
     title: 'Users and roles',
-    summary: 'Invite users, choose their permissions and require multi-factor authentication.',
+    summary: 'Invite users, choose their permissions and require two-factor authentication.',
     keywords: [
       'users',
       'roles',
@@ -101,7 +101,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet), **Confirming new email** (has an account, but hasn’t confirmed a changed email address) or **Deactivated**. **MFA** shows who uses multi-factor authentication. **Last active** reflects sign-in sessions.',
+        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet), **Confirming new email** (has an account, but hasn’t confirmed a changed email address) or **Deactivated**. **Two-factor** shows who uses two-factor authentication. **Last active** reflects sign-in sessions.',
       },
       {
         kind: 'p',
@@ -145,10 +145,10 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'New invitations default to the role set under **Workspace → Teams & access**. Grant the least role that lets someone do their job. You can always raise it later.',
       },
-      { kind: 'h2', id: 'mfa', text: 'Multi-factor authentication' },
+      { kind: 'h2', id: 'mfa', text: 'Two-factor authentication' },
       {
         kind: 'p',
-        text: 'Turn on **Require MFA for all users** (Workspace → Teams & access) and every sign-in from a new device or location must be confirmed with an email verification code. Strongly recommended once more than a couple of people share the workspace. Turning the requirement off again asks for your password or a passkey.',
+        text: 'Turn on **Require two-factor authentication for everyone** (Workspace → Teams & access) and every sign-in from a new device or location must be confirmed with an email verification code. Strongly recommended once more than a couple of people share the workspace. Turning the requirement off again asks for your password or a passkey.',
       },
       {
         kind: 'callout',
@@ -198,17 +198,17 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In tight places, such as charts, the month is a short word and the year is left out. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
+          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In lists and charts the month is a short word, and a date in this year is written without the year. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
           '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
-          '**Teams & access**: default role for invitations and the MFA requirement.',
+          '**Teams & access**: default role for invitations, and whether everyone must use two-factor authentication.',
           '**Data & duplicates**: **Check addresses** compares every household address again. Use it if households at the same address are not listed as duplicates. You can do this once a month.',
           '**Communications**: default from-name and from-address (only an address on a domain you have verified, or your workspace’s own pplCRM address), reply-to, the newsletter footer disclaimer, and double opt-in for web-form subscribers.',
           '**Email sync**: connect your email provider so incoming and outgoing email syncs into your pplCRM inbox.',
           '**Domain verification**: the DNS records (SPF, DKIM, DMARC) that let you send email from your own domain.',
           '**Service levels**: response-time targets for email and tasks, working days and hours, and the warning/critical thresholds behind the dashboard status.',
-          '**Donations**: donation limit, residency restrictions, tax credit tiers, your Stripe connection, and tax receipt configuration — the receipting regime, registration number, signatory and signature image, and numbering prefix. None of it affects the donation receipt every gift gets automatically. See [Donation receipts and giving statements](/help/donation-receipts).',
+          '**Donations**: donation limit, residency restrictions, tax credit tiers, your Stripe connection, and tax receipts: the type of tax receipt, registration number, signatory and signature image, and numbering prefix. None of it affects the donation receipt every gift gets automatically. See [Donation receipts and giving statements](/help/donation-receipts).',
           '**App**: which turfs a canvasser can see: any turf in their campaign, or only the ones you assign. Volunteer links always expire, after 30 days or at the end of the campaign’s last day if that comes first.',
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
@@ -296,7 +296,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
   {
     id: 'volunteer-access',
     category: 'admin',
-    title: 'Volunteer access approvals',
+    title: 'Approvals: letting volunteers in',
     summary:
       'Volunteers verify their identity with a code. An administrator must approve each new volunteer before they can use the Companion.',
     keywords: [
@@ -322,7 +322,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'approve', text: 'Approving a volunteer' },
       {
         kind: 'p',
-        text: 'When a volunteer first verifies their contact details, all admins get an email and a notification in the bell menu. Open the notification or follow the badge on [Volunteer access](/volunteer-access) under Admin.',
+        text: 'When a volunteer first verifies their contact details, all admins get an email and a notification in the bell menu. Open the notification or follow the badge on [Approvals](/volunteer-access) under Volunteers.',
       },
       {
         kind: 'p',
@@ -388,7 +388,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Filter by **Actor**, **Item type**, or **Action** to narrow the trail, and events are grouped by day (Today, Yesterday, then dated) so a busy stretch stays scannable. Actions taken through a public token, like a delivery volunteer following their link, are labelled **via volunteer link** rather than pinned on a signed-in teammate. Use **Export log** to download the filtered trail as `activity-log.csv`. The workspace log keeps the last **90 days**; older events are pruned automatically.',
+        text: 'Choose a teammate, a kind of record or a kind of change to narrow the trail. Steps the system takes by itself, such as refreshing a smart list, are not shown. Events are grouped by day (Today, Yesterday, then dated) so a busy stretch stays scannable. Actions taken through a public token, like a delivery volunteer following their link, are labelled **via volunteer link** rather than pinned on a signed-in teammate. Use **Export log** to download the filtered trail as `activity-log.csv`. The workspace log keeps the last **90 days**; older events are pruned automatically.',
       },
       {
         kind: 'callout',

@@ -1,6 +1,8 @@
 import { Component, computed, inject, input } from '@angular/core';
 import type { BoundarySetRowType } from '@common';
 import { Card } from '@uxcommon/components/card/card';
+import { formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { BoundariesPageState } from '../boundaries-settings.state';
 
@@ -18,7 +20,7 @@ import { BoundariesPageState } from '../boundaries-settings.state';
  */
 @Component({
   selector: 'pc-boundaries-fit-card',
-  imports: [Card],
+  imports: [Card, PcNumberPipe],
   templateUrl: './boundaries-fit-card.html',
   host: { class: 'contents' },
 })
@@ -56,8 +58,8 @@ export class BoundariesFitCardComponent {
       return 'No household has coordinates yet, so there is nothing to check this map against.';
     }
     const parts = [
-      `${result.unmatched.toLocaleString()} of ${result.examined.toLocaleString()} located households fall in no area`,
-      `${result.multiply_matched.toLocaleString()} fall in more than one`,
+      `${formatNumber(result.unmatched)} of ${formatNumber(result.examined)} located households fall in no area`,
+      `${formatNumber(result.multiply_matched)} fall in more than one`,
     ];
     return `${parts.join(', and ')}.`;
   });

@@ -103,6 +103,14 @@ describe('ShiftFormComponent', () => {
     expect(component['payload']().capacity).toBe(20);
   });
 
+  it('shows the public link once', async () => {
+    mockShiftsSvc.getById.mockResolvedValue({ ...validPayload, id: 'v-1' });
+    await createComponent('v-1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('button[aria-label="Copy link"]')).toHaveLength(1);
+  });
+
   it('should not save when the form is invalid', async () => {
     await createComponent();
     await fixture.whenStable();

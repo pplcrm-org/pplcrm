@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -36,7 +37,7 @@ const MAX_KEYS = 2;
  */
 @Component({
   selector: 'pc-api-keys-settings',
-  imports: [Icon, EmptyState, LoadFailed, PcDatePipe, PcDateTimePipe],
+  imports: [EmptyState, Icon, LoadFailed, Notice, PcDatePipe, PcDateTimePipe],
   template: `
     @if (!loaded() && !failed()) {
       <div class="skeleton h-48 w-full max-w-2xl"></div>
@@ -95,26 +96,21 @@ const MAX_KEYS = 2;
           }
 
           @for (created of newKeys(); track created.slot) {
-            <div role="alert" class="alert alert-warning items-start text-left">
-              <pc-icon name="exclamation-triangle" [size]="5" />
-              <div class="flex min-w-0 flex-col gap-2">
-                <div>
-                  <p class="text-xs font-semibold">Save your new API key (key {{ created.slot }})</p>
-                  <p class="mt-0.5 text-xs opacity-80">
-                    This is the only time it will be shown. Store it somewhere safe. It cannot be retrieved again.
-                  </p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <code class="bg-base-100 text-base-content rounded px-2.5 py-1.5 font-mono text-xs break-all">
-                    {{ created.key }}
-                  </code>
-                  <button type="button" class="btn btn-xs" (click)="onCopy(created.key)">
-                    <pc-icon name="document-duplicate" [size]="4" />
-                    Copy
-                  </button>
-                </div>
-              </div>
-            </div>
+            <pc-notice tone="warning" [heading]="'Save your new API key (key ' + created.slot + ')'">
+              This is the only time it is shown, and it cannot be retrieved again. Store it somewhere safe.
+              <code class="bg-base-100 text-base-content mt-2 block rounded px-2.5 py-1.5 font-mono text-xs break-all">
+                {{ created.key }}
+              </code>
+              <button
+                pcNoticeAction
+                type="button"
+                class="btn btn-sm btn-outline btn-primary"
+                (click)="onCopy(created.key)"
+              >
+                <pc-icon name="document-duplicate" [size]="4" />
+                Copy
+              </button>
+            </pc-notice>
           }
 
           @if (!loaded()) {
@@ -219,7 +215,7 @@ export class ApiKeysSettingsComponent implements OnInit {
     const confirmed = await this.dialogs.confirm({
       title: `Revoke key ${key.slot}?`,
       message: stillInUse
-        ? 'This key has been used recently and stops working immediately. Anything still calling the API with it — including Zapier — will fail. Move those integrations onto your other key first.'
+        ? 'This key has been used recently and stops working immediately. Anything still calling the API with it, including Zapier, will fail. Move those integrations onto your other key first.'
         : 'This key has never been used, so revoking it should not affect anything. It stops working immediately and cannot be recovered.',
       variant: 'danger',
       confirmText: 'Revoke',

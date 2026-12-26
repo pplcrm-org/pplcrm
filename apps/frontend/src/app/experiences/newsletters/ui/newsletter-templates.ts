@@ -514,7 +514,7 @@ export function compileBlocksToPlainText(blockList: EmailBlock[]): string {
     } else if (block.type === 'image') {
       text += `\n\n[Image: ${block.imageAlt || ''}] (${block.imageUrl || ''})\n`;
     } else if (block.type === 'button') {
-      text += `\n\n${block.content || 'Click Here'}: ${block.linkUrl ? blockLinkHref(block.linkUrl) : ''}\n`;
+      text += `\n\n${block.content || 'Click here'}: ${block.linkUrl ? blockLinkHref(block.linkUrl) : ''}\n`;
     } else if (block.type === 'divider') {
       text += `\n\n-----------------------------------------\n`;
     } else if (block.type === 'spacer') {

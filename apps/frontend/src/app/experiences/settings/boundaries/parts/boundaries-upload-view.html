@@ -3,21 +3,17 @@
   <span class="text-xs text-base-content/60">Upload a GeoJSON file published by whoever draws the boundaries.</span>
 </div>
 
-<pc-card title="Choose the file" subtitle="GeoJSON only. Most open-data portals offer it directly.">
-  <div class="flex flex-wrap items-center gap-3">
-    <input
-      type="file"
-      accept=".geojson,.json,application/geo+json,application/json"
-      class="file-input file-input-bordered file-input-sm w-full max-w-sm"
-      aria-label="Choose a GeoJSON file"
-      (change)="chooseFile($event)"
-    />
-    @if (reading()) {
-    <span class="flex items-center gap-2 text-xs text-base-content/60">
-      <span class="loading loading-spinner loading-xs"></span> Reading the file
-    </span>
-    }
-  </div>
+<pc-card title="Choose the file" subtitle="GeoJSON only. Most open data websites offer it.">
+  <pc-file-picker
+    label="GeoJSON file"
+    accept=".geojson,.json,application/geo+json,application/json"
+    wrongKindText="Choose a GeoJSON file (.geojson or .json)."
+    busyText="Reading the file…"
+    [busy]="reading()"
+    [fileName]="chosenFile()?.name ?? null"
+    (picked)="chooseFile($event)"
+    (removed)="removeFile()"
+  />
 
   <p class="text-xs leading-relaxed text-base-content/60">
     Limits for one map: {{ maxUploadLabel }} per file, {{ maxAreasPerSet }} areas, and {{ maxPointsPerArea }} points in
@@ -27,19 +23,13 @@
   </p>
 
   @if (fileError(); as problem) {
-  <div class="flex items-start gap-2.5 rounded-lg border border-error/30 bg-error/10 px-3.5 py-2.5">
-    <pc-icon name="exclamation-circle" [size]="5" class="mt-0.5 shrink-0 text-error"></pc-icon>
-    <p class="text-xs leading-relaxed text-base-content/80">{{ problem }}</p>
-  </div>
+  <pc-notice tone="error">{{ problem }} </pc-notice>
   } @if (inspection(); as found) {
-  <div class="flex items-start gap-2.5 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5">
-    <pc-icon name="check-circle" [size]="5" class="mt-0.5 shrink-0 text-success"></pc-icon>
-    <p class="text-xs leading-relaxed text-base-content/80">
-      {{ found.areaCount.toLocaleString() }} areas found in {{ chosenFile()?.name }}. @if (found.skippedCount > 0) { {{
-      found.skippedCount.toLocaleString() }} other shapes are points or lines, so they enclose no area and will be left
-      out. } The most detailed area has {{ found.maxVertices.toLocaleString() }} points.
-    </p>
-  </div>
+  <pc-notice tone="success">
+    {{ found.areaCount | pcNumber }} areas found in {{ chosenFile()?.name }}. @if (found.skippedCount > 0) { {{
+    found.skippedCount | pcNumber }} other shapes are points or lines, so they enclose no area and will be left out. }
+    The most detailed area has {{ found.maxVertices | pcNumber }} points.
+  </pc-notice>
   }
 </pc-card>
 
@@ -65,8 +55,7 @@
   <p class="text-xs text-base-content/70">
     Your areas will be named:
     <span class="font-semibold">{{ namePreview().join(', ') }}</span>
-    @if (found.areaCount > namePreview().length) { and {{ (found.areaCount - namePreview().length).toLocaleString() }}
-    more. }
+    @if (found.areaCount > namePreview().length) { and {{ (found.areaCount - namePreview().length) | pcNumber }} more. }
   </p>
   } @else {
   <p class="text-xs text-warning">

@@ -68,7 +68,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
 
       @if (isPerson()) {
         <div class="flex flex-col gap-2">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">No conversation?</p>
+          <p class="pc-eyebrow">No conversation?</p>
           <div class="grid grid-cols-3 gap-2">
             @for (option of quickCodes; track option.result) {
               <button type="button" class="btn btn-outline btn-primary" (click)="recordNoConversation(option.result)">
@@ -90,7 +90,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
       }
 
       <div class="flex flex-col gap-2" role="radiogroup" aria-label="Support level">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Support level</p>
+        <p class="pc-eyebrow">Support level</p>
         @for (response of responses; track response) {
           <button
             type="button"
@@ -109,7 +109,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
 
       @if (issueOptions().length > 0) {
         <div class="flex flex-col gap-2">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Issues they raised</p>
+          <p class="pc-eyebrow">Issues they raised</p>
           <div class="flex flex-wrap gap-2">
             @for (issue of issueOptions(); track issue) {
               <button
@@ -129,7 +129,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
       }
 
       <div class="flex flex-col gap-1 pc-panel p-3">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Follow-ups</p>
+        <p class="pc-eyebrow">Follow-ups</p>
         @if (isPerson()) {
           <label class="flex min-h-11 items-center justify-between gap-3">
             <span>Wants to volunteer</span>
@@ -160,7 +160,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           <label class="flex min-h-11 items-center justify-between gap-3 pl-4">
             <span>
               I gave them one just now
-              <span class="block text-xs text-base-content/60">Marks the sign delivered — no driver needed</span>
+              <span class="block text-xs text-base-content/60">Marks the sign delivered. No driver is needed.</span>
             </span>
             <input
               type="checkbox"
@@ -195,7 +195,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
 
       @if (isPerson()) {
         <div class="flex flex-col gap-2 pc-panel p-3">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Contact info</p>
+          <p class="pc-eyebrow">Contact info</p>
           <input
             type="tel"
             class="input input-bordered min-h-11 w-full"
@@ -254,9 +254,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
         <!-- Record corrections. Last, quiet, and confirmed — these change the file for
              everyone, not just what happened at this door today. -->
         <div class="flex flex-col gap-2 rounded-lg border border-base-300 p-3">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-            Something wrong with this record?
-          </p>
+          <p class="pc-eyebrow">Something wrong with this record?</p>
 
           @if (correction() === null) {
             <div class="grid grid-cols-2 gap-2">

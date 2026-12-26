@@ -16,6 +16,8 @@ import { SettingsService } from '@experiences/settings/services/settings-service
 import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
@@ -28,6 +30,7 @@ import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
 import { TaskPriorityBadge } from './task-priority-badge';
 import { TaskFilterBar } from './task-filter-bar';
+import { TasksHeader } from './tasks-header';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 
 interface BoardTask {
@@ -57,16 +60,18 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-tasks-board',
   imports: [
-    ReadOnlyDirective,
     CanWriteDirective,
-    TaskPriorityBadge,
-    UserAvatarComponent,
-    Icon,
-    CdkDropList,
     CdkDrag,
     CdkDragPlaceholder,
-    TaskFilterBar,
+    CdkDropList,
+    Icon,
     LoadFailed,
+    PcNumberPipe,
+    ReadOnlyDirective,
+    TaskFilterBar,
+    TaskPriorityBadge,
+    TasksHeader,
+    UserAvatarComponent,
   ],
   templateUrl: './tasks-board.html',
 })
@@ -84,6 +89,7 @@ export class TasksBoard implements OnInit {
   protected readonly filters = injectTaskFilters();
   /** The filters of the newest load, so that a change of filters is loaded once. */
   private loadedFilters = this.filters.values();
+  protected readonly countOf = countOf;
   protected readonly gate = createLoadingGate();
   protected readonly loading = this.gate.visible;
 
@@ -202,7 +208,9 @@ export class TasksBoard implements OnInit {
   /** "12 open tasks · 3 overdue · 2 past the 24h target · 4 assigned to you · 3 waiting for an owner" (spec §4). */
   protected readonly countSentence = computed(() => {
     const c = this.counts();
-    return c ? `${taskCountSentence(c, taskTargetHours(this.settingsSvc))} · ${c.unassigned} waiting for an owner` : '';
+    return c
+      ? `${taskCountSentence(c, taskTargetHours(this.settingsSvc))} · ${formatNumber(c.unassigned)} waiting for an owner`
+      : '';
   });
 
   constructor() {
@@ -409,9 +417,5 @@ export class TasksBoard implements OnInit {
 
   protected openTask(t: BoardTask): void {
     void this.router.navigate(['tasks', t.id]);
-  }
-
-  protected openList(): void {
-    void this.router.navigate(['/tasks']);
   }
 }

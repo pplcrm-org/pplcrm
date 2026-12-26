@@ -1,14 +1,12 @@
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { Component, inject, signal, OnInit, linkedSignal, resource, computed, effect } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ActivityService } from '../services/activity.service';
 import { connectionText } from '../connection-text';
-import { changeText } from '../change-text';
 import { registrationText } from '../registration-text';
-import { isCalendarDayField, isEventTimeField } from '../event-time-fields';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
-import { PcIconNameType } from '@icons/icons.index';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { UserService } from '../../../services/user.service';
 import { saveCsvText } from '../../../shared/csv-download';
@@ -18,6 +16,9 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { localDateKey } from '@experiences/tasks/services/task-due-date';
 import { continueSentence } from '../activity-sentence';
+import { ACTIVITY_VERBS, activityIcon, describeChanges, recordWord } from '../activity-words';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type ActivityRow = RouterOutputs['activity']['getFeed']['rows'][number];
@@ -43,18 +44,12 @@ const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
 /** The entity of a row about a guest of an event. */
 const REGISTRATION = 'event_registrations';
 
-/** Ids that are only useful to the database, such as a form's. */
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-/** A moment as the database writes it, e.g. 2026-12-23T02:10:02.881Z. */
-const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-
 /** Plurals that are not the singular plus "s". */
 const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', company: 'companies' };
 
 @Component({
   selector: 'pc-activity-feed',
-  imports: [LoadingBlock, EmptyState, RouterLink, Icon, GridHeaderComponent, PcDateTimePipe],
+  imports: [LoadFailed, LoadMore, LoadingBlock, EmptyState, RouterLink, Icon, GridHeaderComponent, PcDateTimePipe],
   templateUrl: './activity-feed.html',
   styles: [
     `
@@ -71,6 +66,7 @@ export class ActivityFeed implements OnInit {
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
 
+  protected readonly eventCount = (count: number): string => countOf(count, 'event');
   protected readonly isLoadingExport = signal(false);
 
   protected readonly selectedUser = signal<string>('');
@@ -150,13 +146,6 @@ export class ActivityFeed implements OnInit {
         this.hasMore.set(newRows.length === this.pageSize);
       }
     });
-
-    effect(() => {
-      const err = this.activitiesResource.error();
-      if (err) {
-        this.alertSvc.showError('We couldn’t load the activity log. Refresh the page to try again.');
-      }
-    });
   }
 
   public ngOnInit() {
@@ -203,9 +192,7 @@ export class ActivityFeed implements OnInit {
         saveCsvText(res.fileName || 'activity-log.csv', res.csv);
         // Count exported events = CSV data rows (excludes the header and any trailing newline).
         const eventCount = res.csv.trim().split('\n').length - 1;
-        this.alertSvc.showSuccess(
-          `Exported ${eventCount} ${eventCount === 1 ? 'event' : 'events'} to activity-log.csv`,
-        );
+        this.alertSvc.showSuccess(`Exported ${countOf(eventCount, 'event')} to activity-log.csv`);
       } else {
         this.alertSvc.showError('There is no activity to export.');
       }
@@ -274,91 +261,32 @@ export class ActivityFeed implements OnInit {
     return `${act.first_name ?? ''} ${act.last_name ?? ''}`.trim();
   }
 
-  protected getActivityIcon(activity: string): PcIconNameType {
-    switch (activity) {
-      case 'create':
-        return 'plus';
-      case 'update':
-        return 'pencil-square';
-      case 'delete':
-        return 'trash';
-      case 'merge':
-        return 'merge';
-      case 'import':
-        return 'arrow-up-tray';
-      case 'export':
-        return 'arrow-down-tray';
-      case 'assign':
-        return 'user-plus';
-      case 'unassign':
-        return 'user-circle';
-      case 'close':
-        return 'check-circle';
-      case 'reopen':
-        return 'arrow-path';
-      default:
-        return 'information-circle';
-    }
-  }
-
-  private formatValue(field: string, val: unknown): string {
-    if (val === null || val === undefined || val === '') return 'none';
-    if (isEventTimeField(field)) return this.dates.formatDateTime(String(val));
-    if (isCalendarDayField(field)) return this.dates.formatDay(String(val), 'compact');
-    if (typeof val === 'boolean') return val ? 'yes' : 'no';
-    if (typeof val === 'object') return JSON.stringify(val);
-    const str = String(val);
-    if (ISO_MOMENT.test(str) && !Number.isNaN(Date.parse(str))) {
-      return this.dates.formatDateTime(str, 'compact');
-    }
-    if (str.length > 40) {
-      return `"${str.substring(0, 40)}..."`;
-    }
-    return `"${str}"`;
-  }
+  protected readonly getActivityIcon = activityIcon;
 
   protected getActivityPrefix(act: ActivityRow): string {
     const meta = metadataOf(act);
-    const ent = act.entity ?? 'record';
+    const ent = act.entity ?? '';
     if (act.entity === REGISTRATION) return ` ${registrationText(act.activity, meta).before} `;
 
     switch (act.activity) {
-      case 'create':
-        return ' created a new ';
-      case 'delete':
-        return ' deleted ';
       case 'merge':
-        return ' merged duplicate ';
-      case 'import':
-        return ' imported ';
-      case 'export':
-        return ' exported ';
+        return ' merged a duplicate into ';
       case 'assign':
         return connectionText(meta) ? ' connected ' : ' assigned ';
       case 'unassign':
         return connectionText(meta) ? ' removed the connection of ' : ' unassigned ';
-      case 'close':
-        return ' closed ';
-      case 'reopen':
-        return ' reopened ';
-      case 'submission':
-        return ' submitted ';
-      case 'signup':
-        return ' signed up for ';
-      case 'send':
-        return ' sent ';
       case 'update': {
         if (meta['action'] === 'add_comment') {
           return ' added a comment to ';
         }
         if (meta['action'] === 'add_subtask') {
-          return ` added subtask "${meta['subtask_name']}" to `;
+          return ` added subtask “${meta['subtask_name']}” to `;
         }
         if (meta['action'] === 'toggle_subtask') {
-          return ` ${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask "${meta['subtask_name']}" on `;
+          return ` ${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask “${meta['subtask_name']}” on `;
         }
         if (meta['action'] === 'add_attachment') {
-          return ` added the link "${meta['filename']}" to `;
+          return ` added the link “${meta['filename']}” to `;
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {
@@ -367,11 +295,10 @@ export class ActivityFeed implements OnInit {
           }
           return ' removed the due date on ';
         }
-        if (/^(bulk_)?attach_(tag|issue)$/.test(String(meta['action'] ?? ''))) {
-          return ` attached tag "${meta['name']}" to `;
-        }
-        if (/^(bulk_)?detach_(tag|issue)$/.test(String(meta['action'] ?? ''))) {
-          return ` detached tag "${meta['name']}" from `;
+        const tagged = /^(?:bulk_)?(attach|detach)_(tag|issue)$/.exec(String(meta['action'] ?? ''));
+        if (tagged) {
+          const words = `the ${tagged[2]} “${meta['name']}”`;
+          return tagged[1] === 'attach' ? ` added ${words} to ` : ` removed ${words} from `;
         }
         if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
           const members = this.countOf(meta['object'] === 'households' ? 'household' : 'person', meta['count']);
@@ -404,78 +331,31 @@ export class ActivityFeed implements OnInit {
       default:
         // Some activities are stored as a written sentence, others as one word.
         if (act.activity.includes(' ')) return ` ${continueSentence(act.activity)} for `;
-        return ` performed ${act.activity} on `;
+        return ` ${ACTIVITY_VERBS[act.activity] ?? 'updated'} `;
     }
   }
 
+  /** "person Sam Lee", "a person" for one without a stored name, or "12 people" for a row about many. */
   protected getEntityLabelText(act: ActivityRow): string {
-    const entLower = (act.entity ?? '').toLowerCase();
     const meta = metadataOf(act);
     if (act.entity === REGISTRATION) return textOf(meta['entity_label']) ?? 'a guest';
-    if (entLower === 'email' || entLower === 'emails') {
-      return 'email';
+    const word = recordWord(act.entity);
+    // The subject of an email stays with the people who may read that email.
+    if (word === 'email') return 'email';
+
+    // Never act.first_name / act.last_name: those name the staff member who acted.
+    const names = [meta['entity_label'], meta[`${word}_name`], meta['event_name']];
+    if (word === 'household') names.push(meta['address']);
+    if (!TAG_ACTION.test(String(meta['action'] ?? ''))) {
+      names.push(meta['name'], meta['subject'], meta['title'], meta['task_name']);
     }
-
-    let typePrefix = '';
-    if (entLower === 'persons' || entLower === 'person' || entLower === 'people') typePrefix = 'person ';
-    else if (entLower === 'households' || entLower === 'household') typePrefix = 'household ';
-    else if (entLower === 'companies' || entLower === 'company') typePrefix = 'company ';
-    else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') typePrefix = 'task ';
-    else if (entLower === 'teams' || entLower === 'team') typePrefix = 'team ';
-    else if (entLower === 'tags' || entLower === 'tag') typePrefix = 'tag ';
-    else if (entLower === 'web_forms' || entLower === 'web_form' || entLower === 'forms' || entLower === 'form')
-      typePrefix = 'form ';
-    else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') typePrefix = 'shift ';
-    else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'shift sign-up ';
-    else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
-    else if (entLower === 'turf' || entLower === 'turfs') typePrefix = 'turf ';
-    else if (entLower === 'workflow' || entLower === 'workflows') typePrefix = 'automation ';
-
-    const storedId = act.entity_id || textOf(meta['id']);
-    const id = UUID.test(storedId ?? '') ? null : storedId;
-    let label: string | null | undefined;
-    if (textOf(meta['entity_label'])) {
-      label = textOf(meta['entity_label']);
-    } else if (entLower === 'persons' || entLower === 'person' || entLower === 'people') {
-      // Never act.first_name / act.last_name: those name the staff member who acted.
-      label =
-        textOf(meta['person_name']) ||
-        (TAG_ACTION.test(String(meta['action'] ?? '')) ? null : textOf(meta['name'])) ||
-        (id && 'person #' + id);
-    } else if (entLower === 'households' || entLower === 'household') {
-      label = textOf(meta['household_name']) || textOf(meta['address']) || (id && 'household #' + id);
-    } else if (entLower === 'companies' || entLower === 'company') {
-      label = textOf(meta['company_name']) || textOf(meta['name']) || (id && 'company #' + id);
-    } else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') {
-      label = textOf(meta['task_name']) || textOf(meta['name']) || (id && 'task #' + id);
-    } else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') {
-      label = textOf(meta['event_name']) || textOf(meta['name']) || (id && 'shift #' + id);
-    } else if (entLower === 'teams' || entLower === 'team') {
-      label = textOf(meta['team_name']) || textOf(meta['name']) || (id && 'team #' + id);
-    } else if (entLower === 'tags' || entLower === 'tag') {
-      label = textOf(meta['tag_name']) || textOf(meta['name']) || (id && 'tag #' + id);
-    } else {
-      label =
-        textOf(meta['name']) ||
-        textOf(meta['subject']) ||
-        textOf(meta['title']) ||
-        textOf(meta['task_name']) ||
-        (id && '#' + id);
-    }
-
-    // One record that is known only by a database id.
-    if (!label && storedId && !id) return `a ${typePrefix.trim() || 'record'}`;
-
+    const name = names.map((value) => textOf(value)?.trim()).find((text) => text);
+    if (name) return name.toLowerCase().startsWith(word) ? name : `${word} ${name}`;
+    if (word === 'workspace settings' || word === 'activity log') return `the ${word}`;
+    // One record without a stored name. Its number means something to the database only.
+    if (act.entity_id || meta['id']) return `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`;
     // A row about many records (bulk delete, bulk tag, import, export) names none of them.
-    if (!label) return this.countOf(typePrefix.trim() || 'record', meta['count'] ?? act.quantity);
-
-    const normLabel = label.trim().toLowerCase();
-    const normPrefix = typePrefix.trim().toLowerCase();
-
-    if (normPrefix && normLabel.startsWith(normPrefix)) {
-      return label;
-    }
-    return `${typePrefix}${label}`;
+    return this.countOf(word, meta['count'] ?? act.quantity);
   }
 
   /** "12 people", or just "people" when the row does not say how many. */
@@ -483,7 +363,7 @@ export class ActivityFeed implements OnInit {
     const total = count == null ? NaN : Number(count);
     if (total === 1) return `1 ${singular}`;
     const plural = IRREGULAR_PLURALS[singular] ?? `${singular}s`;
-    return Number.isFinite(total) ? `${total.toLocaleString()} ${plural}` : plural;
+    return Number.isFinite(total) ? `${formatNumber(total)} ${plural}` : plural;
   }
 
   protected getActivitySuffix(act: ActivityRow): string {
@@ -496,18 +376,7 @@ export class ActivityFeed implements OnInit {
         meta['assigned_to_name'] ?? meta['person_name'] ?? (meta['volunteer_person_id'] ? 'a volunteer' : 'someone');
       return ` to ${assignee}`;
     }
-    if (act.activity === 'update') {
-      const parts: string[] = [];
-      const changes = recordOf(meta['changes']);
-      const keys = Object.keys(changes);
-      if (keys.length > 0) {
-        for (const key of keys) {
-          parts.push(changeText(key, recordOf(changes[key]), (field, val) => this.formatValue(field, val)));
-        }
-        return ` (changed ${parts.join(', ')})`;
-      }
-    }
-    return '';
+    return act.activity === 'update' ? describeChanges(meta['changes'], this.dates) : '';
   }
 
   protected getEntityLink(act: ActivityRow): { path: string; params?: Record<string, string>; label?: string } | null {

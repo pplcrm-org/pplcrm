@@ -3,12 +3,6 @@
  * (`donations-settings.state.ts`) and its card components (`parts/`).
  */
 
-/** Where donations are processed and payment data stored, derived from the Stripe Connect state. */
-export interface ProcessingNotice {
-  heading: string;
-  body: string;
-}
-
 export interface ResidencyContext {
   country: string | null;
   residencyAcknowledged: boolean;

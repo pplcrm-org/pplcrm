@@ -1,136 +1,123 @@
 <div class="pc-page flex h-full min-h-[calc(100vh-120px)] flex-col gap-6">
-  <!-- Header ------------------------------------------------------------------->
-  <div class="mb-2 flex items-center justify-between border-b border-line pb-4">
-    <div class="flex items-center gap-3">
-      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <pc-icon name="add-schedule" [size]="5"></pc-icon>
-      </div>
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-xl font-semibold tracking-tight">{{ pageTitle() }}</h1>
-          @if (triggerSelected() && workflowState() === 'loaded') {
-          <pc-status-badge
-            size="sm"
-            data-testid="run-state"
-            [type]="storedStatus() === 'active' ? 'success' : storedStatus() === 'paused' ? 'warning' : 'ghost'"
-          >
-            {{ runState() }}
-          </pc-status-badge>
-          }
-        </div>
-        <p class="mt-0.5 text-sm text-base-content/60">
-          {{ isNew() && !triggerSelected() ? 'Pick a trigger to begin.' : canWrite() ? 'Design the sequence and set who
-          enrolls.' : 'The sequence and who enrolls.' }}
-        </p>
-      </div>
-    </div>
-    @if (triggerSelected() && workflowState() === 'loaded') {
-    <pc-form-actions
-      [isLoading]="isLoading() || saving()"
-      [signalForm]="form"
-      (btn1Clicked)="save()"
-      buttonsToShow="two"
-      [btn1Text]="storedStatus() === 'draft' ? 'Save draft' : 'Save automation'"
-      [btn1Primary]="storedStatus() === 'active'"
-      btn1Icon="save"
-      [showDelete]="!isNew()"
-      deleteText="Delete automation"
-      (deleteClicked)="deleteWorkflow()"
+  <pc-detail-header
+    [title]="pageTitle()"
+    icon="add-schedule"
+    eyebrow="Automation"
+    [crumbs]="crumbs()"
+    [subtitle]="subtitle()"
+    [isLoading]="isLoading() || saving()"
+    [form]="form"
+    [showActions]="editorOpen()"
+    [hideActions]="!editorOpen()"
+    buttonsToShow="two"
+    [btn1Text]="storedStatus() === 'draft' ? 'Save draft' : 'Save automation'"
+    [btn1Primary]="storedStatus() === 'active'"
+    [showDelete]="editorOpen() && !isNew()"
+    deleteText="Delete automation"
+    [dirtyFieldCount]="editorOpen() ? unsavedChanges.dirtyCount() : 0"
+    (save)="save()"
+    (delete)="deleteWorkflow()"
+  >
+    @if (editorOpen()) {
+    <pc-status-badge
+      pc-title-suffix
+      size="sm"
+      data-testid="run-state"
+      [type]="storedStatus() === 'active' ? 'success' : storedStatus() === 'paused' ? 'warning' : 'ghost'"
     >
-      @if (storedStatus() !== 'active') {
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [disabled]="isLoading() || saving()"
-        (click)="saveAndActivate()"
-      >
-        <pc-icon name="check-circle" [size]="4"></pc-icon>
-        Save and activate
-      </button>
-      }
-    </pc-form-actions>
+      {{ runState() }}
+    </pc-status-badge>
+    } @if (editorOpen() && canWrite() && storedStatus() !== 'active') {
+    <button
+      pc-actions-suffix
+      type="button"
+      class="btn btn-primary btn-sm"
+      [disabled]="isLoading() || saving()"
+      (click)="saveAndActivate()"
+    >
+      <pc-icon name="check-circle" [size]="4"></pc-icon>
+      Save and activate
+    </button>
     }
-  </div>
+  </pc-detail-header>
 
   <!-- TRIGGER PICKER (new automation / Change) --------------------------------->
   @if (!triggerSelected()) {
-  <div class="mx-auto flex w-full max-w-5xl flex-col items-center gap-8 py-6">
+  <div class="flex w-full max-w-6xl flex-col gap-6">
     @if (isNew()) {
-    <!-- RECIPES: one-click starting points; everything stays editable before activation -->
-    <div class="flex w-full flex-col gap-4">
-      <div class="flex flex-col gap-2 text-center">
-        <h2 class="text-2xl font-bold tracking-tight text-base-content">Start from a recipe</h2>
-        <p class="text-sm text-base-content/60">
-          A ready-made sequence with starter copy. It lands as a draft: review every email, then activate.
+    <section class="flex flex-col gap-3" aria-labelledby="automation-recipes">
+      <div>
+        <h2 id="automation-recipes" class="text-sm font-semibold">Start from a recipe</h2>
+        <p class="mt-0.5 text-xs text-base-content/60">
+          A ready-made sequence with starter text. It is saved as a draft, so you can read every email first.
         </p>
       </div>
-      <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         @for (recipe of recipes; track recipe.id) {
         <button
           type="button"
+          class="pc-panel flex cursor-pointer items-start gap-3 p-3 text-left transition-colors hover:border-primary"
           (click)="applyRecipe(recipe)"
-          class="group flex cursor-pointer flex-col items-start gap-3 pc-panel p-5 text-left transition-all hover:border-primary hover:shadow-md"
         >
-          <div
-            class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
-          >
-            <pc-icon [name]="recipe.icon" [size]="5"></pc-icon>
-          </div>
-          <div class="flex flex-col gap-1">
-            <h3 class="font-semibold text-base-content">{{ recipe.title }}</h3>
-            <p class="text-xs leading-relaxed text-base-content/60">{{ recipe.description }}</p>
-          </div>
-          <span class="mt-1 text-xs font-semibold text-primary">Use recipe →</span>
+          <pc-icon [name]="recipe.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
+          <span class="min-w-0">
+            <span class="block text-xs font-semibold">{{ recipe.title }}</span>
+            <span class="mt-0.5 block text-xs text-base-content/60">{{ recipe.description }}</span>
+          </span>
         </button>
         }
       </div>
-    </div>
+    </section>
     }
 
-    <div class="flex flex-col gap-2 text-center">
-      <h2 class="text-2xl font-bold tracking-tight text-base-content">
-        {{ isNew() ? 'Or start from scratch' : 'Select a trigger event' }}
-      </h2>
-      <p class="text-sm text-base-content/60">
-        The trigger decides when someone enters this automation; everything after it is the sequence.
-      </p>
-      @if (changingTrigger()) {
-      <button type="button" class="btn btn-outline btn-accent btn-sm mx-auto mt-2" (click)="keepTrigger()">
-        Keep current trigger
-      </button>
-      }
-    </div>
+    <section class="flex flex-col gap-3" aria-labelledby="automation-triggers">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="automation-triggers" class="text-sm font-semibold">
+            {{ isNew() ? 'Or choose what starts it' : 'Choose what starts it' }}
+          </h2>
+          <p class="mt-0.5 text-xs text-base-content/60">
+            A person enters the automation each time this happens. You add the steps next.
+          </p>
+        </div>
+        @if (changingTrigger()) {
+        <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="keepTrigger()">
+          Keep current trigger
+        </button>
+        }
+      </div>
+      <div class="grid gap-x-8 gap-y-6 lg:grid-cols-3">
+        @for (group of triggerGroups; track group.id) {
+        <div>
+          <h3 class="pc-eyebrow border-b border-line pb-2">{{ group.title }}</h3>
+          <ul class="divide-y divide-line">
+            @for (card of group.triggers; track card.type) {
+            <li>
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-start gap-3 px-1 py-2 text-left transition-colors hover:bg-base-200/60"
+                (click)="selectTrigger(card.type)"
+              >
+                <pc-icon [name]="card.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
+                <span class="min-w-0">
+                  <span class="block text-xs font-semibold">{{ card.title }}</span>
+                  <span class="block text-xs text-base-content/60">{{ card.description }}</span>
+                </span>
+              </button>
+            </li>
+            }
+          </ul>
+        </div>
+        }
+      </div>
+    </section>
 
-    <!-- Cross-link: one message to everyone at a time you pick is a newsletter, not a journey. -->
     @if (isNew()) {
-    <div class="w-full rounded-lg border border-line bg-base-200/40 p-4 text-center">
-      <p class="text-xs text-base-content/60">
-        Sending one update to everyone, now or at a set time? That's a
-        <a routerLink="/newsletters/add" class="link link-primary font-medium">Newsletter</a>.
-      </p>
-    </div>
+    <p class="text-xs text-base-content/60">
+      One message to everyone, now or at a set time, is a
+      <a routerLink="/newsletters/add" class="link link-primary font-medium">newsletter</a>.
+    </p>
     }
-
-    <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      @for (card of triggerCards; track card.type) {
-      <button
-        type="button"
-        (click)="selectTrigger(card.type)"
-        class="group flex cursor-pointer flex-col items-start gap-3 pc-panel p-5 text-left transition-all hover:border-primary hover:shadow-md"
-      >
-        <div
-          class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
-        >
-          <pc-icon [name]="card.icon" [size]="5"></pc-icon>
-        </div>
-        <div class="flex flex-col gap-1">
-          <h3 class="font-semibold text-base-content">{{ card.title }}</h3>
-          <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
-        </div>
-        <span class="mt-1 text-xs font-semibold text-primary">Select trigger →</span>
-      </button>
-      }
-    </div>
   </div>
   }
 
@@ -163,31 +150,25 @@
       <div class="flex w-full flex-col items-start gap-6 lg:flex-row">
         <!-- Left: vertical sequence flow -->
         <div
-          class="flex w-full flex-1 flex-col items-center gap-0 rounded-2xl border border-base-300 bg-base-200/40 p-8"
+          class="flex w-full flex-1 flex-col items-center gap-0 rounded-2xl border border-base-300 bg-base-200/40 p-4 sm:p-8"
           cdkDropList
           (cdkDropListDropped)="reorderStep($event)"
         >
           <!-- Live-enrollment notice: step edits are re-numbered onto people already mid-sequence. -->
           @if (activeEnrollmentCount() > 0) {
-          <div
-            class="mb-6 flex w-80 items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-base-content"
-          >
-            <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-            <span>
-              <span class="font-semibold">{{ activeEnrollmentCount() }}</span>
-              {{ activeEnrollmentCount() === 1 ? 'contact is' : 'contacts are' }} currently moving through this
-              automation — edits apply to them immediately.
-            </span>
-          </div>
+          <pc-notice class="mb-6 w-80 max-w-full" tone="warning">
+            {{ activeEnrollmentCount() === 1 ? '1 contact is' : (activeEnrollmentCount() | pcNumber) + ' contacts are'
+            }} part-way through this automation. What you save applies to them at once.
+          </pc-notice>
           }
 
           <!-- Trigger card -->
           <fieldset
             pcWriteFields
-            class="w-80 rounded-2xl border-l-4 border-l-primary border-y border-r border-base-300 bg-base-100 p-4"
+            class="w-80 max-w-full rounded-2xl border-l-4 border-l-primary border-y border-r border-base-300 bg-base-100 p-4"
           >
             <div class="flex items-center justify-between">
-              <span class="pc-eyebrow">Trigger: when</span>
+              <span class="pc-eyebrow">Starts when</span>
               <button *pcCanWrite type="button" class="btn btn-ghost btn-xs text-primary" (click)="changeTrigger()">
                 Change
               </button>
@@ -198,7 +179,9 @@
               </div>
               <span class="text-sm font-semibold text-base-content">{{ triggerMeta()?.title ?? 'Trigger' }}</span>
             </div>
-            @if (triggerNeedsTarget()) {
+            @if (triggerMeta()?.note; as note) {
+            <p class="mt-2 text-xs text-base-content/60">{{ note }}</p>
+            } @if (triggerNeedsTarget()) {
             <select
               [attr.aria-label]="triggerMeta()?.title ?? 'Trigger'"
               class="select select-bordered select-sm mt-3 w-full text-xs"
@@ -258,7 +241,7 @@
               </select>
               @if (datedCampaigns().length === 0) {
               <span class="text-base-content/60"
-                >Only campaigns with an end date appear here — set one under Campaigns first.</span
+                >Only campaigns with an end date are listed. Set one under Campaigns first.</span
               >
               }
               <select
@@ -274,7 +257,8 @@
                 }
               </select>
               <span class="text-base-content/60"
-                >Everyone on the list on that day is enrolled once. Moving the campaign's end date moves the send.</span
+                >Everyone on the list on that day is enrolled once. If you move the end date, the emails move with
+                it.</span
               >
             </div>
             }
@@ -288,7 +272,7 @@
           @if (stepsState().status === 'loading') {
           <div class="flex flex-col items-center" aria-busy="true">
             <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
-            <div class="skeleton h-24 w-80 rounded-2xl"></div>
+            <div class="skeleton h-24 w-80 max-w-full rounded-2xl"></div>
             <span class="sr-only">Loading the steps of this automation</span>
             <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
           </div>
@@ -366,7 +350,7 @@
           </fieldset>
           } @else {
           <!-- STEP card -->
-          <div class="w-80 pc-panel p-4" cdkDrag [cdkDragDisabled]="!canWrite()">
+          <div class="w-80 max-w-full pc-panel p-4" cdkDrag [cdkDragDisabled]="!canWrite()">
             <div class="pc-drop-slot w-80" *cdkDragPlaceholder></div>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -429,8 +413,8 @@
                 </select>
                 @if (step.config.send_condition) {
                 <p class="mt-1 text-xs leading-relaxed text-base-content/50">
-                  Checked when this step runs, so put a Wait before it to give people time. Clicks are the reliable
-                  signal; Apple Mail opens emails automatically, so opens over-count.
+                  Checked when this step runs, so put a Wait before it to give people time. Clicks are more reliable
+                  than opens, because Apple Mail opens emails by itself.
                 </p>
                 } } } @case ('add_tag') {
                 <select
@@ -460,7 +444,8 @@
                 </select>
                 @if (staticPeopleLists().length === 0) {
                 <p class="mt-1 text-xs text-base-content/50">
-                  No static people lists yet — smart lists compute their own members, so this step needs a static one.
+                  You have no static list of people yet. This step cannot use a smart list, because a smart list fills
+                  itself.
                 </p>
                 } } @case ('create_task') {
                 <input
@@ -510,15 +495,13 @@
 
           <!-- Empty state -->
           @if (steps().length === 0) {
-          <div class="my-4 max-w-sm rounded-xl border border-dashed border-base-300 bg-base-100 px-4 py-6 text-center">
-            <p class="text-sm text-base-content/60">
-              No steps yet.
-              <ng-container *pcCanWrite
-                >Use the + above to add the first one. Waits, emails, tags, tasks and notifications can be mixed in any
-                order.</ng-container
-              >
-            </p>
-          </div>
+          <pc-empty-state
+            class="my-2 max-w-sm"
+            icon="add-schedule"
+            title="No steps yet."
+            [hint]="canWrite() ? 'Use the + above to add the first one.' : undefined"
+            [compact]="true"
+          />
           } }
 
           <!-- Exit terminator -->
@@ -535,37 +518,22 @@
             <section class="pc-part">
               <h2 class="text-sm font-semibold text-base-content">Automation settings</h2>
               <div class="mt-3 flex flex-col gap-4">
-                <div class="form-control">
-                  <label for="workflow-form-name" class="label label-text py-1 text-xs font-semibold">Name</label>
-                  <input
-                    id="workflow-form-name"
-                    type="text"
-                    class="input input-bordered input-sm w-full"
-                    placeholder="e.g. Volunteer follow-up"
-                    [formField]="form.name"
-                    [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
-                  />
-                  <p class="mt-1 text-xs text-base-content/50">
-                    Name the automation so the list and the Activity log can name it.
-                  </p>
-                </div>
+                <pc-input
+                  label="Name"
+                  placeholder="Volunteer follow-up"
+                  hint="Shown in the list and in the Activity log."
+                  [formField]="form.name"
+                />
+                <pc-textarea
+                  label="Description"
+                  placeholder="What it does, for your teammates"
+                  [rows]="3"
+                  [formField]="form.description"
+                />
 
-                <div class="form-control">
-                  <label for="workflow-form-description" class="label label-text py-1 text-xs font-semibold"
-                    >Description</label
-                  >
-                  <textarea
-                    id="workflow-form-description"
-                    class="textarea textarea-bordered textarea-sm w-full text-xs"
-                    rows="3"
-                    placeholder="What it does, for the next teammate"
-                    [formField]="form.description"
-                  ></textarea>
-                </div>
-
-                <div class="form-control">
+                <div>
                   @if (storedStatus() === 'active') {
-                  <label class="label cursor-pointer justify-start gap-3 py-1">
+                  <label class="flex cursor-pointer items-center gap-3 py-1">
                     <input
                       type="checkbox"
                       class="toggle toggle-primary toggle-sm"
@@ -591,23 +559,22 @@
 
                 <!-- Email type: relationship vs marketing. Locked triggers show a read-only line;
                    ambiguous triggers get the selector. The server enforces locked classes too. -->
-                <div class="form-control">
-                  <label class="label label-text py-1 text-xs font-semibold">Email type</label>
+                <div>
+                  <p class="py-1 pl-1 text-xs font-semibold text-base-content/70">Email type</p>
                   @if (lockedMessageClass(); as locked) {
                   <p class="text-xs font-semibold">
                     {{ locked === 'relationship' ? 'Relationship' : 'Marketing' }}
-                    <span class="font-normal text-base-content/50">— set by the trigger</span>
+                    <span class="font-normal text-base-content/60">(set by the trigger)</span>
                   </p>
                   <p class="mt-1 text-xs leading-relaxed text-base-content/50">
-                    @if (locked === 'relationship') { This trigger responds to something the person did themselves, so
-                    its emails are relationship mail: they can reach contacts who never subscribed to your newsletter.
-                    Suppressed and do-not-contact people are always skipped. } @else { Reaching out to someone because
-                    they went quiet is marketing mail: only subscribed contacts receive it, and your organization’s
-                    mailing address must be set before it can send. }
+                    @if (locked === 'relationship') { These emails answer something the person did, so they can also go
+                    to contacts who never subscribed to your newsletter. People who unsubscribed, whose address bounced
+                    or who are marked do-not-contact are always skipped. } @else { Only subscribed contacts get these
+                    emails. Enter your organization’s mailing address before you activate it. }
                   </p>
                   } @else {
                   <select
-                    aria-label="Kind of message"
+                    aria-label="Email type"
                     class="select select-bordered select-sm w-full"
                     (change)="setMessageClass($any($event.target).value)"
                   >
@@ -617,11 +584,10 @@
                     </option>
                   </select>
                   <p class="mt-1 text-xs leading-relaxed text-base-content/50">
-                    @if (payload().message_class === 'marketing') { Marketing emails only go to subscribed contacts, and
-                    your organization’s mailing address must be set before they can send. } @else { Relationship emails
-                    respond to something the person did themselves and can reach contacts who never subscribed. Choose
-                    this only if the sequence is a direct follow-up to their own action — you are responsible for that
-                    call. }
+                    @if (payload().message_class === 'marketing') { Only subscribed contacts get these emails. Enter
+                    your organization’s mailing address before you activate it. } @else { These emails can also go to
+                    contacts who never subscribed. Choose this only if they answer something the person did. You are
+                    responsible for that choice. }
                   </p>
                   }
                 </div>
@@ -639,7 +605,7 @@
                   (changed)="onConditionsChange()"
                 ></pc-query-builder>
                 @if (!hasConditions()) {
-                <p class="mt-2 text-xs text-base-content/50">No conditions. Everyone who hits the trigger enrolls.</p>
+                <p class="mt-2 text-xs text-base-content/50">No conditions. Everyone the trigger applies to enters.</p>
                 }
               </div>
             </section>
@@ -649,21 +615,21 @@
               <h2 class="text-sm font-semibold text-base-content">End early when</h2>
               <div class="mt-3 flex flex-col gap-2">
                 @for (option of exitConditionOptions; track option.value) {
-                <label class="label cursor-pointer justify-start gap-3 py-1">
+                <label class="flex cursor-pointer items-start gap-3 py-1">
                   <input
                     type="checkbox"
-                    class="checkbox checkbox-sm"
+                    class="checkbox checkbox-sm shrink-0"
                     [checked]="exitConditionChecked(option.value)"
                     (change)="toggleExitCondition(option.value)"
                   />
-                  <span class="flex flex-col">
+                  <span class="flex min-w-0 flex-col">
                     <span class="text-xs font-semibold">{{ option.label }}</span>
-                    <span class="text-2xs text-base-content/50">{{ option.hint }}</span>
+                    <span class="text-xs text-base-content/60">{{ option.hint }}</span>
                   </span>
                 </label>
                 } @if (exitConditions().length === 0) {
                 <p class="text-xs text-base-content/50">
-                  No goals set. Everyone goes through every step unless they unsubscribe.
+                  None chosen. Everyone gets every step unless they unsubscribe.
                 </p>
                 }
               </div>
@@ -680,7 +646,7 @@
               </div>
               <div class="flex justify-between">
                 <span>Enrolled contacts</span
-                ><span class="font-mono">{{ isNew() ? 0 : (enrollmentCounts()?.total ?? '—') }}</span>
+                ><span class="font-mono">{{ isNew() ? 0 : ((enrollmentCounts()?.total | pcNumber) || '—') }}</span>
               </div>
             </div>
           </section>
@@ -699,9 +665,12 @@
             } @else if (!isNew() && !runsGate.loaded()) {
             <pc-loading-block class="mt-3" label="Loading the recent runs" [count]="2" />
             } @else if (runs().length === 0) {
-            <p class="mt-3 text-xs text-base-content/50">
-              No runs yet. History appears here after the first trigger fires.
-            </p>
+            <pc-empty-state
+              icon="clock"
+              title="No runs yet."
+              hint="They appear here once the automation has started for someone."
+              [compact]="true"
+            />
             } @else {
             <ul class="mt-3 flex flex-col gap-2">
               @for (run of runs(); track run.id) {
@@ -748,7 +717,7 @@
     <pc-tab-panel id="enrolled" [activeTab]="activeTab()">
       <div class="flex flex-col gap-4">
         <p class="text-xs text-base-content/60">
-          Enrollment is per contact. Someone already in the sequence isn't enrolled twice by the same trigger.
+          Enrollment is per contact. Someone who is already in the sequence is not enrolled a second time.
         </p>
 
         @if (enrollmentCounts() === null) { @if (enrollmentsGate.failed()) {
@@ -762,15 +731,11 @@
         } @else {
         <pc-loading-block label="Loading the enrolled contacts" />
         } } @else if (enrollments().length === 0) {
-        <div class="rounded-2xl border border-dashed border-base-300 bg-base-100 px-6 py-12 text-center">
-          <div class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-base-200">
-            <pc-icon name="user-group" [size]="5"></pc-icon>
-          </div>
-          <p class="mx-auto max-w-md text-sm text-base-content/60">
-            No one enrolled yet. Contacts appear here the first time the trigger fires. Once the automation is
-            activated, it starts watching for its trigger immediately.
-          </p>
-        </div>
+        <pc-empty-state
+          icon="user-group"
+          title="No one enrolled yet"
+          hint="Contacts appear here once the automation is activated and its trigger applies to them."
+        />
         } @else {
         <div class="pc-table-shell">
           <table class="table pc-table w-full">
@@ -887,25 +852,33 @@
   </div>
 </ng-template>
 
-<!-- EMAIL DESIGNER modal ------------------------------------------------------->
+<!-- EMAIL DESIGNER: covers the whole page -------------------------------------->
 @if (editingEmailStepIndex() !== null) {
-<div class="animate-fade-in fixed inset-0 z-[150] flex flex-col bg-base-100">
-  <div class="flex items-center justify-between border-b border-base-300 bg-base-100 px-6 py-4">
-    <div class="flex items-center gap-3">
-      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <pc-icon name="paper-airplane" [size]="5"></pc-icon>
-      </div>
-      <div class="flex flex-col">
-        <h2 class="text-base font-bold text-base-content">{{ canWrite() ? 'Email designer' : 'Email' }}</h2>
-        <p class="text-xs text-base-content/50">Step {{ editingEmailStepIndex()! + 1 }} email</p>
+<dialog
+  #emailDialog
+  class="animate-fade-in m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-base-100 p-0 text-base-content open:flex"
+  [attr.aria-labelledby]="emailDialogTitleId"
+  (cancel)="onEmailDesignerCancel($event)"
+  (keydown)="onEmailDesignerKeydown($event)"
+>
+  <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+    <div class="flex min-w-0 items-center gap-3">
+      <pc-icon name="paper-airplane" [size]="5" class="shrink-0 text-primary"></pc-icon>
+      <div class="min-w-0">
+        <h2 [id]="emailDialogTitleId" class="text-sm font-semibold">
+          {{ canWrite() ? 'Email designer' : 'Email' }}: step {{ editingEmailStepIndex()! + 1 }}
+        </h2>
+        @if (canWrite()) {
+        <p class="text-xs text-base-content/60">Done keeps your changes. Save the automation to store them.</p>
+        }
       </div>
     </div>
-    <button type="button" class="btn btn-primary btn-sm gap-2" (click)="closeEmailDesigner()">
+    <button type="button" class="btn btn-primary btn-sm" (click)="closeEmailDesigner()">
       <pc-icon name="check-circle" [size]="4"></pc-icon>
       Done
     </button>
   </div>
-  <div class="flex-1 overflow-hidden bg-base-200 p-6">
+  <div class="min-h-0 flex-1 overflow-y-auto bg-base-200 p-3 sm:p-6">
     @if (canWrite()) {
     <pc-visual-newsletter-editor
       [htmlContent]="editingEmailHtml()"
@@ -923,5 +896,5 @@
     ></iframe>
     }
   </div>
-</div>
+</dialog>
 }

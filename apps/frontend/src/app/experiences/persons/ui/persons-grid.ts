@@ -247,7 +247,7 @@ export class PersonsGrid implements OnInit {
     // Whether this person's household is in the campaign's own territory. Comes from the household,
     // so a person with no address, or one not yet placed on the map, reads as blank rather than
     // "no". Hidden by default: the District column above names the riding outright, and a second
-    // column repeating "Yes / No — another area" only restates it. Still available in the column
+    // column repeating "Yes / No, another area" only restates it. Still available in the column
     // chooser, where it is the fastest way to sort your own doors to the top.
     {
       field: 'seat_status',
@@ -265,7 +265,7 @@ export class PersonsGrid implements OnInit {
     },
     {
       field: 'street_num',
-      headerName: 'Street Number',
+      headerName: 'Street number',
       editable: false,
       hide: true,
       onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),

@@ -171,7 +171,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Compare the records',
             detail:
-              'Each pair is marked **High confidence** or **Possible match**. Check why the records matched, such as a shared email address, then compare the two records side by side. For a pair of people, the line under the table names each value that the merge would delete, such as a different home phone or different notes.',
+              'Each pair is marked **High confidence** or **Possible match**. Check why the records matched, such as a shared email address, then compare the two records. The records of people, households and companies are compared in the same table. On a phone, each value of one record stands directly under the same value of the other. The line under the table names each value that the merge would delete, such as a different home phone or different notes.',
           },
           {
             title: 'Decide whether to merge',
@@ -227,7 +227,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Merging two volunteers keeps only one volunteer record',
-        text: 'If both people have a Companion volunteer record, the confirmation warns you that only the volunteer record linked to the profile you keep will remain. Phones signed in to the removed record lose access. If you remove the approved record, the volunteer must verify a new code and get administrator approval again before canvassing or making deliveries. See [Volunteer access approvals](/help/volunteer-access).',
+        text: 'If both people have a Companion volunteer record, the confirmation warns you that only the volunteer record linked to the profile you keep will remain. Phones signed in to the removed record lose access. If you remove the approved record, the volunteer must verify a new code and get administrator approval again before canvassing or making deliveries. See [Approvals](/help/volunteer-access).',
       },
       {
         kind: 'callout',

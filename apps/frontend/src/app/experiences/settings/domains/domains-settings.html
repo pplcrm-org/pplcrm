@@ -3,18 +3,7 @@
   <div class="border-b border-line pb-6">
     <h3 class="mb-3 text-sm font-semibold text-base-content">Add a sending domain</h3>
     <form (submit)="addDomain(); $event.preventDefault();" class="flex flex-col sm:flex-row gap-3">
-      <div class="flex-1">
-        <label for="new-domain-input" class="sr-only">Domain name</label>
-        <input
-          id="new-domain-input"
-          type="text"
-          class="input input-bordered focus:input-primary w-full bg-base-100"
-          placeholder="e.g. myorganization.org"
-          [value]="newDomain()"
-          (input)="newDomain.set($any($event.target).value)"
-          [disabled]="addingDomain()"
-        />
-      </div>
+      <pc-input class="flex-1" ariaLabel="Domain name" placeholder="myorganization.org" [formField]="newDomainField" />
       <button type="submit" class="btn btn-primary" [disabled]="addingDomain() || !newDomain().trim()">
         @if (addingDomain()) {
         <span class="loading loading-spinner loading-xs mr-2"></span>
@@ -22,8 +11,8 @@
       </button>
     </form>
     <p class="text-xs text-base-content/50 mt-2">
-      Enter the domain you send email from (the part after the &#64; in your From address). We'll walk you through a
-      short checklist to prove you own it; once it's verified, your newsletters can send from any address on it.
+      Enter the domain you send email from (the part after the &#64; in your From address). A short checklist shows you
+      how to prove that you own it. After that, your newsletters can come from any address on it.
     </p>
 
     <!-- Disclosed, not shown by default: `email` is right for almost everyone, and a field most
@@ -41,7 +30,7 @@
       <label for="link-subdomain-input" class="block text-xs font-semibold text-base-content">Link subdomain</label>
       <p class="text-xs text-base-content/60">
         Links inside your emails are rewritten to this host so clicks stay on your domain. It has to be a name you
-        aren't already using — pick anything, for example <span class="font-mono">links</span> or
+        aren’t already using. Pick anything, for example <span class="font-mono">links</span> or
         <span class="font-mono">go</span>.
       </p>
       <div class="flex items-center gap-1.5">
@@ -64,10 +53,7 @@
     <h3 class="text-sm font-semibold text-base-content">Your domains</h3>
 
     @if (loadFailed()) {
-    <div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
-      <p class="text-sm">We couldn’t load your sending domains.</p>
-      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadDomains()">Try again</button>
-    </div>
+    <pc-load-failed message="We couldn’t load your sending domains." [compact]="true" (retry)="loadDomains()" />
     } @else if (loaded() && domainsList().length === 0) {
     <pc-empty-state
       icon="globe-americas"

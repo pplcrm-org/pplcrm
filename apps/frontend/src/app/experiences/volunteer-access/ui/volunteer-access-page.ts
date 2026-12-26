@@ -11,7 +11,9 @@ import { Table } from '@uxcommon/components/table/table';
 import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
 import { createTableView } from '@uxcommon/components/table/table-view';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 
 import type { CompanionVolunteerRow, CompanionVolunteerStatus } from '../../../../../../../libs/common/src';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
@@ -34,7 +36,7 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
 };
 
 /**
- * Volunteer access admin page (COMPANION-APPS-PLAN.md §4 A3). Companion links
+ * The Approvals page (COMPANION-APPS-PLAN.md §4 A3). Companion links
  * are personal: the volunteer verifies a code sent to their contact on file,
  * then an admin approves them here — once per volunteer, revocable anytime.
  * A bespoke `pc-table` (not the datagrid): four statuses, two actions.
@@ -42,6 +44,7 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
 @Component({
   selector: 'pc-volunteer-access-page',
   imports: [
+    EmptyState,
     Icon,
     LoadFailed,
     StatusBadge,
@@ -198,9 +201,8 @@ export class VolunteerAccessPage implements OnInit {
     const pending = this.rows().filter((r) => r.status === 'verified').length;
     const total = this.rows().length;
     if (total === 0) return null;
-    return pending > 0
-      ? `${total} volunteer${total === 1 ? '' : 's'} · ${pending} awaiting approval`
-      : `${total} volunteer${total === 1 ? '' : 's'}`;
+    const volunteers = countOf(total, 'volunteer');
+    return pending > 0 ? `${volunteers} · ${formatNumber(pending)} awaiting approval` : volunteers;
   }
 
   protected async revoke(row: CompanionVolunteerRow): Promise<void> {

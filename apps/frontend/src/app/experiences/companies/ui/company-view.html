@@ -101,9 +101,9 @@
 
       <pc-tab-panel id="people" [activeTab]="tabs.tab()">
         @defer (on viewport) {
-        <pc-people-in-company [companyId]="c.id"></pc-people-in-company>
+        <pc-people-in-company [companyId]="c.id" [total]="employeeCount()"></pc-people-in-company>
         } @placeholder {
-        <div class="skeleton h-32 w-full"></div>
+        <pc-loading-block label="Loading the people at this company" [count]="2" />
         }
         <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/70">
           Grouped from the employer field. Edit a person’s employer and they move companies.

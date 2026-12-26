@@ -18,7 +18,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 /**
  * "Join by QR" — the surface an organizer holds up at a canvass launch.
  *
- * Serves two scopes from one component: the whole campaign (Volunteer access page) and
+ * Serves two scopes from one component: the whole campaign (the Approvals page) and
  * one turf (the canvassing row action). The only difference is `turfId`, which decides
  * whether a scanner lands on that turf with the group or on their own turf picker.
  *

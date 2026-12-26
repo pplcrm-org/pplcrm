@@ -203,7 +203,7 @@ describe('DataGrid selection when the search or a filter changes', () => {
   /** The selection banners above the rows ("All 100 rows are selected." and the like). */
   const banners = () => {
     fixture.detectChanges();
-    return Array.from(host().querySelectorAll('.alert')).map(textOf).join(' | ');
+    return Array.from(host().querySelectorAll('pc-notice')).map(textOf).join(' | ');
   };
 
   const tickedRowBoxes = () => {
