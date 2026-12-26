@@ -196,6 +196,22 @@ export const AssignTurfObj = z.object({
   volunteer_person_id: idSchema,
 });
 
+/** Most people one answer of the volunteer picker holds. The rest are found by typing a name. */
+export const ASSIGNABLE_VOLUNTEERS_LIMIT = 50;
+
+/** Most people whose contact details can be re-read at once, before their links are sent. */
+const MAX_ASSIGNABLE_PERSON_IDS = 500;
+
+/** Who the "Assign turfs" page may put on a turf. */
+export const AssignableVolunteersObj = z.object({
+  /** Part of a name, email or mobile number. */
+  search: z.string().trim().max(200).optional(),
+  /** Look through everyone in People, not only volunteers. */
+  everyone: z.boolean().default(false),
+  /** Exactly these people, whoever they are: used to re-read contact details just before sending. */
+  person_ids: z.array(idSchema).max(MAX_ASSIGNABLE_PERSON_IDS).optional(),
+});
+
 /**
  * Take one volunteer off a turf. Scoped to the person rather than the turf because
  * a turf can hold several canvassers, and removing one must leave the rest walking.

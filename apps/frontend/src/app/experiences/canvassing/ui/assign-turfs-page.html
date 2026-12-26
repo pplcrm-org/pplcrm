@@ -1,0 +1,191 @@
+<div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
+  @if (loadFailed() && !loaded()) {
+  <pc-empty-state icon="exclamation-triangle" title="The turfs could not be loaded" hint="Nothing was changed.">
+    <button type="button" class="btn btn-primary btn-sm" (click)="load()">Try again</button>
+  </pc-empty-state>
+  } @else if (!loaded()) { @if (loading()) {
+  <div class="flex flex-col gap-3" aria-hidden="true">
+    <div class="skeleton h-8 w-56"></div>
+    <div class="skeleton h-96 w-full"></div>
+  </div>
+  } } @else if (step() === 'choose' && rows().length === 0) {
+  <pc-empty-state
+    icon="map-pin"
+    [title]="hasOpenTurfs() ? 'Every turf has canvassers' : 'No turfs to assign'"
+    [hint]="hasOpenTurfs() ? 'You can still add more people to a turf.' : 'Cut turfs first. The ones that are finished or retired are not listed here.'"
+  >
+    @if (hasOpenTurfs()) {
+    <button type="button" class="btn btn-primary btn-sm" (click)="showAll.set(true)">Show all turfs</button>
+    } @else {
+    <a class="btn btn-primary btn-sm" routerLink="/canvassing">Open Canvassing</a>
+    }
+  </pc-empty-state>
+  } @else {
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
+      <h1 class="text-xl font-bold">{{ heading() }}</h1>
+      <p class="text-xs text-base-content/60" aria-live="polite">{{ summary() }}</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      @if (step() !== 'review' && printIds().length > 0) {
+      <!-- A new tab, so the people chosen here stay chosen. -->
+      <a
+        class="btn btn-outline btn-primary btn-sm"
+        routerLink="/canvassing/print"
+        [queryParams]="{ turfs: printIds().join(',') }"
+        target="_blank"
+        >{{ printLabel() }}</a
+      >
+      } @switch (step()) { @case ('choose') {
+      <button type="button" class="btn btn-primary btn-sm" [disabled]="checking()" (click)="review()">
+        {{ checking() ? 'Checking…' : 'Review and send links' }}
+      </button>
+      } @case ('review') {
+      <button
+        type="button"
+        class="btn btn-outline btn-accent btn-sm"
+        [disabled]="sending() !== null"
+        (click)="choose()"
+      >
+        Back to choosing
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        [disabled]="sending() !== null || toSend().length === 0"
+        (click)="send()"
+      >
+        {{ sendLabel() }}
+      </button>
+      } @case ('sent') {
+      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="choose()">Assign more</button>
+      <a class="btn btn-primary btn-sm" routerLink="/canvassing">Back to canvassing</a>
+      } }
+    </div>
+  </header>
+
+  @if (step() === 'choose') { @if (staffedCount() > 0) {
+  <label class="flex cursor-pointer items-center gap-2 self-start text-xs">
+    <input
+      type="checkbox"
+      class="checkbox checkbox-primary checkbox-sm"
+      [checked]="showAll()"
+      (change)="showAll.set(!showAll())"
+    />
+    Also show the {{ staffedCount() }} {{ staffedCount() === 1 ? 'turf that already has' : 'turfs that already have' }}
+    canvassers
+  </label>
+  }
+  <div class="flex flex-col items-stretch gap-4 lg:flex-row lg:items-start">
+    <section class="pc-panel min-w-0 flex-1 overflow-x-auto" aria-label="Turfs">
+      <table class="table pc-table">
+        <thead>
+          <tr>
+            <th>Turf</th>
+            <th>Canvassers</th>
+            <th><span class="sr-only">Add people</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.turf.id) {
+          <tr [class.bg-primary/10]="row.active">
+            <td>
+              <span class="block font-medium">{{ row.turf.name }}</span>
+              <span class="block text-xs text-base-content/60"
+                >{{ row.turf.door_count }} {{ row.turf.door_count === 1 ? 'door' : 'doors' }}</span
+              >
+            </td>
+            <td>
+              <div class="flex flex-wrap items-center gap-1.5">
+                @for (c of row.turf.canvassers; track c.person_id) {
+                <span class="badge badge-ghost badge-sm" title="Already on this turf">{{ c.name }}</span>
+                } @for (v of row.chosen; track v.person_id) {
+                <span class="badge gap-1 border-primary/30 bg-primary/10 pr-0.5 text-xs">
+                  {{ v.name }}
+                  <button
+                    type="button"
+                    class="btn btn-circle btn-ghost btn-xs"
+                    [attr.aria-label]="'Remove ' + v.name + ' from ' + row.turf.name"
+                    (click)="remove(row.turf, v)"
+                  >
+                    <pc-icon name="x-mark" [size]="3" />
+                  </button>
+                </span>
+                } @if (row.chosen.length === 0 && row.turf.canvassers.length === 0) {
+                <span class="text-xs font-medium text-warning">Nobody yet</span>
+                }
+              </div>
+            </td>
+            <td class="text-right">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [class.btn-outline]="!row.active"
+                [attr.aria-pressed]="row.active"
+                [attr.aria-label]="'Add people to ' + row.turf.name"
+                (click)="open(row.turf)"
+              >
+                {{ row.active ? 'Adding' : 'Add' }}
+              </button>
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (activeTurf(); as turf) {
+    <section class="pc-panel lg:sticky lg:top-4 lg:w-88" aria-label="Volunteers">
+      <pc-volunteer-picker
+        [turfId]="turf.id"
+        [turfName]="turf.name"
+        [choices]="choices()"
+        (toggled)="toggle(turf, $event)"
+      />
+      <div class="border-t border-base-300 p-3">
+        @if (nextEmpty(); as next) {
+        <button type="button" class="btn btn-outline btn-primary btn-sm btn-block" (click)="open(next)">
+          <span class="truncate">Next empty turf: {{ next.name }}</span>
+        </button>
+        } @else {
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-sm btn-block"
+          [disabled]="checking()"
+          (click)="review()"
+        >
+          Review and send links
+        </button>
+        }
+      </div>
+    </section>
+    }
+  </div>
+  } @else {
+  <section class="pc-panel overflow-x-auto" aria-label="Links">
+    <table class="table pc-table">
+      <thead>
+        <tr>
+          <th>Volunteer</th>
+          <th>Turf</th>
+          <th class="whitespace-normal">How the link reaches them</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (link of links(); track link.key) {
+        <tr>
+          <td>
+            <!-- A new tab, so the people chosen here stay chosen. -->
+            <a class="font-medium text-primary" [routerLink]="['/people', link.personId]" target="_blank"
+              >{{ link.name }}</a
+            >
+          </td>
+          <td>{{ link.turf }}</td>
+          <td [class]="link.tone">{{ link.how }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+  } }
+</div>

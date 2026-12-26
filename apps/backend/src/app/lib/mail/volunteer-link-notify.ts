@@ -3,6 +3,7 @@ import type { Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { normalizeE164 } from '../sms/phone';
 import { SmsService } from '../sms/sms.service';
+import { MAX_MAIL_WAIT_MS } from './send-or-drop';
 import { TransactionalEmailService } from './transactional-mail.service';
 import { html } from '../html-escape';
 
@@ -55,6 +56,9 @@ export async function notifyVolunteerOfLink(
             alone.
           </p>`,
         tenant_id: input.tenant_id,
+        // Over the workspace's hourly email limit it waits instead of being dropped: the organizer was
+        // told the link is on its way, and the volunteer cannot start without it.
+        retryCappedUntil: new Date(Date.now() + MAX_MAIL_WAIT_MS),
       },
       trx,
     );

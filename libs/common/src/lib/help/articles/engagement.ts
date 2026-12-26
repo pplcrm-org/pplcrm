@@ -690,6 +690,19 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         title: 'Before you assign',
         text: 'Make sure the volunteer’s person record has an email or mobile number. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app shows you the link so you can share it once you’ve added one to their record.',
       },
+      { kind: 'h2', id: 'assign-many', text: 'Assign many turfs at once' },
+      {
+        kind: 'p',
+        text: '**Assign turfs**, at the top of the Canvassing page, lists every turf that nobody walks yet, with your volunteers beside it. It also opens after you cut new turfs. Choose **Add** on a turf, then tick the people for it. Volunteers without a turf come first, and everyone else shows the turfs they already have. **Next empty turf** moves you to the next turf without canvassers. To find someone who is not a volunteer yet, type the name and choose **Search everyone in People**.',
+      },
+      {
+        kind: 'p',
+        text: 'Nothing is saved or sent while you choose. **Review and send links** shows each person, their turf, and whether the link goes by email, text or both. **Send links** then adds everyone and sends each person their own link. Someone with no email or mobile number is not added: add a contact to their record first. If one person cannot be added, the others still are, and the page says why.',
+      },
+      {
+        kind: 'p',
+        text: 'You can send links to as many different volunteers as you need. There are limits on repeats: three links an hour to one person for the same turf, and five an hour to one mobile number. If your workspace has emailed its contacts more than 200 times in an hour, the remaining link emails wait and go out later, within 24 hours.',
+      },
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
         kind: 'p',
@@ -709,6 +722,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: '**Print walk map**, in a turf’s ⋯ menu on the list or on the turf page, opens a printable walk sheet for that turf. The page has a header with the turf’s facts, a street map with a numbered dot for each door and a dashed line through the suggested route (door positions are approximate; without a Google Maps key the sheet falls back to a plain schematic with street names), and the full door list in walking order with blank Result and Notes columns for recording in pencil. A QR code on the sheet lets a volunteer with a phone scan it and join the same turf in the app.',
+      },
+      {
+        kind: 'p',
+        text: 'To print several turfs together, open **Assign turfs** and choose **Print walk sheets**. The button shows how many it will print. Each turf starts on a new page.',
       },
       {
         kind: 'p',

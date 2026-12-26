@@ -3,9 +3,11 @@ import { randomBytes } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import { normalizeE164 } from '@common';
+
 import { hashToken } from '../../../lib/token-hash';
 import { BaseRepository } from '../../../lib/base.repo';
-import { runAcrossTenants } from '../../../lib/tenant-context';
+import { pinnedCampaignId, runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface ResolvedAssignment {
@@ -32,6 +34,21 @@ export interface TurfCanvasser {
   team_name: string | null;
   assigned_at: string | null;
   expires_at: string | null;
+}
+
+/** Someone who can be put on a turf: which turfs they hold now, and how a link would reach them. */
+export interface AssignableVolunteer {
+  person_id: string;
+  name: string;
+  turfs: { id: string; name: string }[];
+  can_email: boolean;
+  can_text: boolean;
+}
+
+/** One answer of the volunteer picker. `total` counts everyone who matches, not only `rows`. */
+export interface AssignableVolunteers {
+  rows: AssignableVolunteer[];
+  total: number;
 }
 
 /**
@@ -197,6 +214,104 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
       .where('volunteer_person_id', '=', input.volunteer_person_id)
       .where('status', '=', 'active')
       .execute();
+  }
+
+  /**
+   * The people an organizer can put on a turf, those without a turf first.
+   *
+   * A volunteer is anyone with a volunteer standing, the rule of the built-in "All Volunteers" list,
+   * or anyone who was let into the volunteer app. `person_ids` names people outright and then ignores
+   * the other two filters. Someone who has died is never offered.
+   */
+  public async findAssignable(input: {
+    tenant_id: string;
+    everyone: boolean;
+    limit: number;
+    person_ids?: string[];
+    search?: string;
+  }): Promise<AssignableVolunteers> {
+    const search = this.normalizeSearch(input.search);
+    const name = sql<string>`concat_ws(' ', nullif(btrim(persons.first_name), ''), nullif(btrim(persons.last_name), ''))`;
+    const onTurf = sql<boolean>`EXISTS (
+      SELECT 1 FROM turf_assignments ta
+      JOIN turfs ON turfs.id = ta.turf_id AND turfs.tenant_id = ta.tenant_id
+      WHERE ta.tenant_id = persons.tenant_id AND ta.volunteer_person_id = persons.id
+        AND ta.status = 'active' AND turfs.status <> 'retired'
+    )`;
+
+    let query = this.db
+      .selectFrom('persons')
+      .where('persons.tenant_id', '=', input.tenant_id)
+      .where('persons.deceased_at', 'is', null);
+    if (input.person_ids) {
+      if (input.person_ids.length === 0) return { rows: [], total: 0 };
+      query = query.where('persons.id', 'in', input.person_ids);
+    } else {
+      if (!input.everyone) {
+        query = query.where(
+          sql<boolean>`(persons.volunteer_status IS NOT NULL OR EXISTS (
+            SELECT 1 FROM companion_volunteers cv
+            WHERE cv.tenant_id = persons.tenant_id AND cv.person_id = persons.id AND cv.status = 'approved'
+          ))`,
+        );
+      }
+      if (search) {
+        query = query.where(
+          sql<boolean>`(${name} ILIKE ${search} OR persons.email ILIKE ${search} OR persons.mobile ILIKE ${search})`,
+        );
+      }
+    }
+
+    const people = await query
+      .select(['persons.id as id', 'persons.email as email', 'persons.mobile as mobile'])
+      .select([name.as('name'), sql<string>`count(*) OVER ()`.as('total')])
+      .orderBy(onTurf)
+      .orderBy(sql`lower(${name})`)
+      .orderBy('persons.id')
+      .limit(input.limit)
+      .execute();
+    const turfs = await this.turfsByPerson(
+      input.tenant_id,
+      people.map((p) => String(p.id)),
+    );
+
+    return {
+      rows: people.map((p) => ({
+        person_id: String(p.id),
+        name: p.name || 'Unnamed person',
+        turfs: turfs.get(String(p.id)) ?? [],
+        can_email: Boolean(p.email?.trim()),
+        can_text: normalizeE164(p.mobile) != null,
+      })),
+      total: Number(people[0]?.total ?? 0),
+    };
+  }
+
+  /** The turfs in use that each person is on. Someone limited to one campaign sees that campaign's turfs only. */
+  private async turfsByPerson(
+    tenant_id: string,
+    person_ids: string[],
+  ): Promise<Map<string, { id: string; name: string }[]>> {
+    const byPerson = new Map<string, { id: string; name: string }[]>();
+    if (person_ids.length === 0) return byPerson;
+    const pin = pinnedCampaignId();
+    const rows = await this.getSelect()
+      .innerJoin('turfs', (join) =>
+        join.onRef('turfs.id', '=', 'turf_assignments.turf_id').on('turfs.tenant_id', '=', tenant_id),
+      )
+      .where('turf_assignments.tenant_id', '=', tenant_id)
+      .where('turf_assignments.status', '=', 'active')
+      .where('turf_assignments.volunteer_person_id', 'in', person_ids)
+      .where('turfs.status', '<>', 'retired')
+      .$if(pin !== null, (qb) => qb.where('turfs.campaign_id', '=', pin))
+      .orderBy('turfs.id')
+      .select(['turf_assignments.volunteer_person_id as person_id', 'turfs.id as id', 'turfs.name as name'])
+      .execute();
+    for (const row of rows) {
+      const key = String(row.person_id);
+      byPerson.set(key, [...(byPerson.get(key) ?? []), { id: String(row.id), name: row.name }]);
+    }
+    return byPerson;
   }
 
   /**

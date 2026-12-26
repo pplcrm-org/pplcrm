@@ -1,8 +1,10 @@
-import type {
-  AddTurfType,
-  AssignTurfType,
-  IAuthKeyPayload,
-  UpdateTurfType,
+import {
+  ASSIGNABLE_VOLUNTEERS_LIMIT,
+  type AddTurfType,
+  type AssignTurfType,
+  type AssignableVolunteersType,
+  type IAuthKeyPayload,
+  type UpdateTurfType,
 } from '../../../../../../../libs/common/src';
 import { env } from '../../../../env';
 import { assertVolunteerLinkResendAllowed } from '../../../lib/volunteer-link-resend-limit';
@@ -11,7 +13,11 @@ import { notifyVolunteerOfLink, type VolunteerLinkSendResult } from '../../../li
 import { publicOrgName } from '../../../lib/public-tenant';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { ListsRepo } from '../../lists/repositories/lists.repo';
-import { type TurfCanvasser, generateTurfToken } from '../repositories/turf-assignments.repo';
+import {
+  type AssignableVolunteers,
+  type TurfCanvasser,
+  generateTurfToken,
+} from '../repositories/turf-assignments.repo';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 
@@ -63,10 +69,11 @@ export class TurfAssignmentService extends CanvassingService {
     const orgName = await publicOrgName(auth.tenant_id);
     let sent: VolunteerLinkSendResult = { email: false, sms: false };
 
-    // Capped like the deliveries re-send (H3): repeated assign/unassign of the same turf
-    // would otherwise be an unlimited SMS bomber aimed at the person's number. Counted before the
-    // transaction because the limiter uses its own connection (N-1).
-    await assertVolunteerLinkResendAllowed(auth.tenant_id, input.turf_id, person.mobile);
+    // Repeated assign/unassign of the same person would otherwise be an unlimited SMS bomber aimed
+    // at their number (H3). Counted per person on the turf, not per turf: a group walking one turf
+    // together is several people who each get one link. Counted before the transaction because the
+    // limiter uses its own connection (N-1).
+    await assertVolunteerLinkResendAllowed(auth.tenant_id, `${input.turf_id}:${volunteerPersonId}`, person.mobile);
 
     await this.turfsRepo()
       .transaction()
@@ -135,6 +142,17 @@ export class TurfAssignmentService extends CanvassingService {
     });
 
     return { token, sent };
+  }
+
+  /** The people an organizer can put on a turf, with the turfs they already have and how a link reaches them. */
+  public findAssignable(auth: IAuthKeyPayload, input: AssignableVolunteersType): Promise<AssignableVolunteers> {
+    return this.assignments.findAssignable({
+      tenant_id: auth.tenant_id,
+      everyone: input.everyone,
+      limit: input.person_ids ? input.person_ids.length : ASSIGNABLE_VOLUNTEERS_LIMIT,
+      person_ids: input.person_ids,
+      search: input.search,
+    });
   }
 
   /** The active roster for one turf — who is walking it right now. */

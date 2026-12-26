@@ -1,11 +1,5 @@
 @if (detail(); as d) {
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
-  <!-- Screen only: everything here is navigation or an action, and neither belongs on paper. -->
-  <div class="pc-no-print flex flex-wrap items-center justify-between gap-2">
-    <a class="btn btn-ghost btn-sm" [routerLink]="['/canvassing', d.id]">Back to turf</a>
-    <button type="button" class="btn btn-primary" [disabled]="loading()" (click)="print()">Print</button>
-  </div>
-
+<div class="flex flex-col gap-4">
   <!-- Sheet header -->
   <section class="pc-panel flex flex-col gap-3 p-5">
     <h1 class="text-3xl font-bold tracking-tight">{{ d.name }}</h1>
@@ -28,7 +22,13 @@
   <section class="pc-walk-map pc-panel flex flex-col gap-2 p-5">
     <div class="relative">
       @if (m.imageUrl && !basemapFailed()) {
-      <img class="absolute inset-0 h-full w-full rounded" [src]="m.imageUrl" alt="" (error)="basemapFailed.set(true)" />
+      <img
+        class="absolute inset-0 h-full w-full rounded"
+        [src]="m.imageUrl"
+        alt=""
+        (load)="basemapLoaded.set(true)"
+        (error)="basemapFailed.set(true)"
+      />
       }
       <svg
         class="relative h-auto w-full"
@@ -161,6 +161,8 @@
   </section>
   }
 </div>
+} @else if (failed()) {
+<p class="text-xs text-error">This turf could not be loaded, so it has no walk sheet here.</p>
 } @else {
 <div class="flex min-h-[40vh] items-center justify-center">
   <span class="loading loading-spinner loading-lg text-primary"></span>

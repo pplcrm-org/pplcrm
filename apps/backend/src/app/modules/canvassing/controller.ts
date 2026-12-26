@@ -1,6 +1,7 @@
 import type {
   AddTurfType,
   AssignTurfType,
+  AssignableVolunteersType,
   CompanionClaimSegmentType,
   CompanionLocationPingType,
   LocationPrecision,
@@ -26,7 +27,11 @@ import { DeliveryRequestsService } from '../deliveries/services/delivery-request
 import { ListsService } from '../lists/services/lists.service';
 import { CanvassShiftsRepo } from './repositories/canvass-shifts.repo';
 import { TurfHouseholdsRepo } from './repositories/turf-households.repo';
-import { type TurfCanvasser, TurfAssignmentsRepo } from './repositories/turf-assignments.repo';
+import {
+  type AssignableVolunteers,
+  type TurfCanvasser,
+  TurfAssignmentsRepo,
+} from './repositories/turf-assignments.repo';
 import { TurfKnocksRepo, type FieldReport } from './repositories/turf-knocks.repo';
 import { TurfSegmentClaimsRepo } from './repositories/turf-segment-claims.repo';
 import { TurfsRepo } from './repositories/turfs.repo';
@@ -198,6 +203,10 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     input: AssignTurfType,
   ): Promise<{ token: string; sent: VolunteerLinkSendResult }> {
     return this.assignment.assignTurf(auth, input);
+  }
+
+  public findAssignable(auth: IAuthKeyPayload, input: AssignableVolunteersType): Promise<AssignableVolunteers> {
+    return this.assignment.findAssignable(auth, input);
   }
 
   public getTurfCanvassers(auth: IAuthKeyPayload, turfId: string): Promise<TurfCanvasser[]> {

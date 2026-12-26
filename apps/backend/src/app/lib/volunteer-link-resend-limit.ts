@@ -13,7 +13,7 @@ import { checkDurableRateLimit } from './durable-rate-limiter';
  * the phone-verification limiter in settings/controller.ts, which already got this right.
  */
 
-/** Re-sends allowed per route/turf assignment per window. */
+/** Links allowed to one volunteer for one turf per window. */
 const RESENDS_PER_ASSIGNMENT = 3;
 /** Re-sends allowed per destination phone number per window, across all assignments. */
 const RESENDS_PER_NUMBER = 5;
@@ -23,7 +23,8 @@ const TOO_MANY_MESSAGE =
   'This volunteer link has been re-sent several times recently. Wait an hour before sending it again.';
 
 /**
- * @param assignmentId the route or turf-assignment id the link belongs to
+ * @param assignmentId names one volunteer on one turf. Never the turf alone: a group walking a turf together
+ *   would then share one allowance, and its fourth member would be refused
  * @param mobile the destination number, if the volunteer has one on file
  */
 export async function assertVolunteerLinkResendAllowed(

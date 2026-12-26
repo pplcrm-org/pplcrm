@@ -11,6 +11,12 @@
       <pc-icon name="cog" [size]="4" />
       Survey settings
     </button>
+    @if (hasTurfs()) {
+    <a *pcCanWrite class="btn btn-outline btn-primary btn-sm" routerLink="/canvassing/assign">
+      <pc-icon name="user-group" [size]="4" />
+      Assign turfs
+    </a>
+    }
     <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="openCut()">
       <pc-icon name="map-pin" [size]="4" />
       Cut new turfs

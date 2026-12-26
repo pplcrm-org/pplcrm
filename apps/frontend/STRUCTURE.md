@@ -89,6 +89,8 @@ apps/
               canvassing-service.ts
             ui/
               assign-turf-dialog.ts
+              assign-turfs-page.html
+              assign-turfs-page.ts
               canvassing-page.html
               canvassing-page.ts
               companion-settings-dialog.ts
@@ -98,9 +100,12 @@ apps/
               live-tab.ts
               turf-detail-page.html
               turf-detail-page.ts
-              turf-print-page.html
               turf-print-page.ts
               turf-vocabulary.ts
+              turf-walk-sheet.html
+              turf-walk-sheet.ts
+              turfs-print-page.ts
+              volunteer-picker.ts
           companies/
             services/
               companies-service.ts
