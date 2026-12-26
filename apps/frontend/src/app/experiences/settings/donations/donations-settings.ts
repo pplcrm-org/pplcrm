@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
-import { Icon } from '@icons/icon';
+import { Notice } from '@uxcommon/components/notice/notice';
 
 import { TokenService } from '../../../services/api/token-service';
 import { DonationsSettingsState } from './donations-settings.state';
@@ -9,13 +9,7 @@ import { DonationsResidencyCardComponent } from './parts/donations-residency-car
 import { DonationsStripeCardComponent } from './parts/donations-stripe-card';
 import { DonationsTiersCardComponent } from './parts/donations-tiers-card';
 
-export type {
-  DonationPeriod,
-  ProcessingNotice,
-  ResidencyContext,
-  StripeConnectStatus,
-  TaxCreditTier,
-} from './donations-settings.model';
+export type { DonationPeriod, ResidencyContext, StripeConnectStatus, TaxCreditTier } from './donations-settings.model';
 
 /**
  * Workspace settings → Donations.
@@ -23,7 +17,7 @@ export type {
  * This component is the shell around five card components (`parts/`): Stripe, donation limit
  * periods, residency restrictions, tax credit tiers and donation receipts. It keeps what belongs to
  * the page as a whole: the compliance notice, the "Donations are paused" banner, and the footer
- * with the one Reset and the one Save.
+ * with the one Cancel and the one Save.
  *
  * The settings values, the first load, `reset()` and `save()` are in `DonationsSettingsState`, which
  * this component provides so that the page and its cards share one instance.
@@ -31,12 +25,12 @@ export type {
 @Component({
   selector: 'pc-donations-settings',
   imports: [
-    Icon,
     DonationsPeriodsCardComponent,
     DonationsReceiptsCardComponent,
     DonationsResidencyCardComponent,
     DonationsStripeCardComponent,
     DonationsTiersCardComponent,
+    Notice,
   ],
   providers: [DonationsSettingsState],
   templateUrl: './donations-settings.html',

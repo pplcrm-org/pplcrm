@@ -179,7 +179,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To include every record with no value, press **Group**, set that group to **OR (Any)**, and put two rules in it: “City is set, but not Ottawa” and “City is empty”. On status fields and areas, the second rule is “is not set”.',
+        text: 'To include every record with no value, press **Add group**, set that group to **Any of these**, and put two conditions in it: “City is set, but not Ottawa” and “City is empty”. On status fields and areas, the second rule is “is not set”.',
       },
       { kind: 'h2', id: 'table', text: 'Read the Lists table' },
       {

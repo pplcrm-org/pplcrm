@@ -100,38 +100,67 @@ describe('JoinCodePanel', () => {
     });
   });
 
+  it('shows the QR code full screen as a dialog that Escape and Done close', async () => {
+    await render([link()]);
+    const dialog = host().querySelector('dialog');
+    if (!dialog) throw new Error('no dialog');
+    // jsdom has no working <dialog>.
+    dialog.showModal = (): void => dialog.setAttribute('open', '');
+    dialog.close = (): void => {
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent(new Event('close'));
+    };
+    const press = async (name: string): Promise<void> => {
+      [...host().querySelectorAll('button')].find((b) => b.textContent?.trim() === name)?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await press('Show fullscreen');
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toContain('QR code for');
+    await press('Done');
+    expect(dialog.open).toBe(false);
+
+    await press('Show fullscreen');
+    // What the browser sends for Escape.
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await vi.waitFor(() => expect(dialog.open).toBe(false));
+    fixture.detectChanges();
+    expect(dialog.textContent?.trim()).toBe('');
+  });
+
   describe('the limit', () => {
     it('shows the count, the button and what it does, without a warning', async () => {
       await render([link()]);
       expect(textOf(limitBox())).toBe(
         '142 of 200 volunteers have joined. Allow 100 more This link stops accepting new people at 200. Allowing more keeps the same link and posters working.',
       );
-      expect(limitBox().className).not.toContain('alert');
+      expect(limitBox().querySelector('pc-notice')).toBeNull();
     });
 
     it('warns from 80%', async () => {
       await render([link({ verified_count: 159 })]);
-      expect(limitBox().className).not.toContain('alert');
+      expect(limitBox().querySelector('pc-notice')).toBeNull();
       await render([link({ verified_count: 160 })]);
-      expect(limitBox().className).toContain('alert-warning');
+      expect(limitBox().querySelector('pc-notice')).not.toBeNull();
       expect(textOf(limitBox())).toContain('This link is nearly full.');
       expect(buttons(limitBox())).toEqual(['Allow 100 more']);
     });
 
     it('shows an alert with the button when the link is full', async () => {
       await render([link({ verified_count: 200 })]);
-      expect(limitBox().className).toContain('alert-error');
-      expect(limitBox().getAttribute('role')).toBe('alert');
+      expect(limitBox().querySelector('[role="alert"]')).not.toBeNull();
       expect(paragraphs(limitBox())).toEqual([
         '200 of 200 volunteers have joined.',
-        "This link is full. New people can't join with it until you allow more.",
+        'This link is full. New people can’t join with it until you allow more.',
       ]);
       expect(buttons(limitBox())).toEqual(['Allow 100 more']);
     });
 
     it('shows the same alert when the link has sent all the codes it may', async () => {
       await render([link({ use_count: 600 })]);
-      expect(limitBox().getAttribute('role')).toBe('alert');
+      expect(limitBox().querySelector('[role="alert"]')).not.toBeNull();
       expect(textOf(limitBox())).toContain('This link has used all 600 of its sign-up requests.');
       expect(buttons(limitBox())).toEqual(['Allow 100 more']);
     });
@@ -145,7 +174,7 @@ describe('JoinCodePanel', () => {
       await render([link({ max_uses: 500, verified_count: 500 })]);
       expect(buttons(limitBox())).toEqual(['Create another link']);
       expect(textOf(limitBox())).toContain(
-        "This link is full. New people can't join with it. 500 is the maximum for one link.",
+        'This link is full. New people can’t join with it. 500 is the maximum for one link.',
       );
     });
 
@@ -160,7 +189,7 @@ describe('JoinCodePanel', () => {
       expect(buttons()).toEqual(['Copy link', 'Show fullscreen']);
       expect(paragraphs(limitBox())).toEqual([
         '200 of 200 volunteers have joined.',
-        "This link is full. New people can't join with it until an admin allows more.",
+        'This link is full. New people can’t join with it until an admin allows more.',
       ]);
     });
   });

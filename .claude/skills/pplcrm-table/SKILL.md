@@ -111,7 +111,7 @@ Inputs: `columns` (required — colspan for skeleton rows), `loading` (default f
    list-view newsletter table). Wrapping those in `<pc-table>` would double the border, so
    instead put `class="table pc-table"` on the raw `<table>`: the global rules still give it the
    shared header + density, and the card stays the container. Also the right choice
-   for a **non-list comparison matrix** (duplicates-people: fields-as-rows), where the component's
+   for a **non-list comparison matrix** (`duplicates/duplicate-group.html`: fields-as-rows, for people, households and companies), where the component's
    header slot doesn't fit — the class binds it to the density token without imposing list chrome.
 
 Rule of thumb: **has its own border → `<pc-table>`; lives inside a bordered card → `.pc-table`
@@ -122,7 +122,7 @@ class.** Either way the header/density/typography come from the one contract.
 Use `createTableView({ rows, search, sort })` from `libs/uxcommon/src/components/table/table-view.ts`
 with `<th pcSortHeader="key" [view]="view">`, `<pc-table-filter noun="pledges" [view]="view" />` and
 `<pc-table-no-match>`, and loop over `view.rows()`. Never use it on one page of a server-paged list:
-it would hide rows without saying so. Live: Pledges, Volunteer access, Newsletters.
+it would hide rows without saying so. Live: Pledges, Approvals, Newsletters.
 
 ## Per-row ⋯ actions — always `pc-row-actions`, never a hand-rolled dropdown
 
@@ -161,5 +161,5 @@ deliveries-routes, imports/exports (`imports-page.html`, two tables), forms subm
 newsletters (`newsletters/ui/newsletters-page.html` — stat tiles + campaign table with per-row
 Send…/View report actions).
 Class-only (`.pc-table`): canvassing (`canvassing-page.html`, three card-embedded tables),
-list-view newsletters (`lists/ui/list-view.html`), duplicates-people comparison matrix. Read one
+list-view newsletters (`lists/ui/list-view.html`), the duplicates comparison table (`duplicates/duplicate-group.html`). Read one
 of the matching kind before adding the next — copy the proven structure.

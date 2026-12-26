@@ -13,10 +13,10 @@
       <pc-template-thumb [html]="presetPreviewHtml(t.id)"></pc-template-thumb>
     </div>
     <div class="p-4">
-      <h4 class="flex items-center gap-1.5 text-sm font-semibold text-base-content">
+      <h3 class="flex items-center gap-1.5 text-sm font-semibold text-base-content">
         <pc-icon [name]="t.icon" [size]="4" class="text-primary"></pc-icon>
         {{ t.name }}
-      </h4>
+      </h3>
       <p class="mt-0.5 text-xs text-base-content/60">{{ t.description }}</p>
     </div>
   </button>
@@ -26,7 +26,7 @@
 <!-- Your templates — hidden entirely while the tenant has none (the presets are the empty case) -->
 @if (templatesLoading()) {
 <section>
-  <h3 class="mb-3 pc-eyebrow">Your templates</h3>
+  <h2 class="mb-3 pc-eyebrow">Your templates</h2>
   <div class="grid gap-5 sm:grid-cols-2">
     <div class="skeleton h-40 rounded-xl"></div>
     <div class="skeleton h-40 rounded-xl"></div>
@@ -34,7 +34,7 @@
 </section>
 } @else if (savedTemplates().length) {
 <section>
-  <h3 class="mb-3 pc-eyebrow">Your templates</h3>
+  <h2 class="mb-3 pc-eyebrow">Your templates</h2>
   <div class="grid gap-5 sm:grid-cols-2">
     @for (tpl of savedTemplates(); track tpl.id) {
     <div
@@ -49,10 +49,10 @@
           <pc-template-thumb [html]="tpl.html_content"></pc-template-thumb>
         </div>
         <div class="p-4 pr-12">
-          <h4 class="flex items-center gap-1.5 text-sm font-semibold text-base-content">
+          <h3 class="flex items-center gap-1.5 text-sm font-semibold text-base-content">
             <pc-icon name="bookmark" [size]="4" class="text-primary"></pc-icon>
             {{ tpl.name }}
-          </h4>
+          </h3>
           <p class="mt-0.5 text-xs text-base-content/60">{{ savedTemplateSubtitle(tpl) }}</p>
         </div>
       </button>

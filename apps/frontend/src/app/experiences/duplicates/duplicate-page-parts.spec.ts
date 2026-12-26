@@ -2,60 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi } from 'vitest';
-import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
-
-describe('MergeSummaryComponent', () => {
-  let component: MergeSummaryComponent;
-  let fixture: ComponentFixture<MergeSummaryComponent>;
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [MergeSummaryComponent],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(MergeSummaryComponent);
-    component = fixture.componentInstance;
-    fixture.componentRef.setInput('hasSelections', false);
-    fixture.componentRef.setInput('mergeDescription', 'Some description');
-  });
-
-  it('should show the placeholder prompt and a disabled merge button when nothing is selected', () => {
-    fixture.detectChanges();
-
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Select which record to Keep and which to Merge.');
-
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    expect(button.disabled).toBe(true);
-  });
-
-  it('should show target/source names and enable the merge button once both are selected', () => {
-    fixture.componentRef.setInput('hasSelections', true);
-    fixture.componentRef.setInput('targetName', 'John Doe');
-    fixture.componentRef.setInput('sourceName', 'Johnny Doe');
-    fixture.detectChanges();
-
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('John Doe');
-    expect(text).toContain('Johnny Doe');
-    expect(text).not.toContain('Select which record to Keep');
-
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    expect(button.disabled).toBe(false);
-  });
-
-  it('should emit merge when the merge button is clicked', () => {
-    const handler = vi.fn();
-    component.merge.subscribe(handler);
-    fixture.componentRef.setInput('hasSelections', true);
-    fixture.detectChanges();
-
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    button.click();
-
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-});
+import { DuplicatePageShellComponent } from './duplicate-page-parts';
 
 describe('DuplicatePageShellComponent', () => {
   let component: DuplicatePageShellComponent;
@@ -81,14 +28,12 @@ describe('DuplicatePageShellComponent', () => {
     fixture = TestBed.createComponent(DuplicatePageShellComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('title', 'People');
-    fixture.componentRef.setInput('icon', 'identification');
     fixture.componentRef.setInput('description', 'Review duplicates');
     fixture.componentRef.setInput('entityRoute', 'people');
     fixture.componentRef.setInput('isLoading', false);
     fixture.componentRef.setInput('isEmpty', false);
     fixture.componentRef.setInput('currentPage', 1);
     fixture.componentRef.setInput('totalPages', 1);
-    fixture.componentRef.setInput('totalGroups', 0);
   });
 
   it('does not say that there are no duplicates while it is still looking', () => {
@@ -111,12 +56,10 @@ describe('DuplicatePageShellComponent', () => {
   it('should render projected content and pagination controls when there are multiple pages', () => {
     fixture.componentRef.setInput('currentPage', 2);
     fixture.componentRef.setInput('totalPages', 3);
-    fixture.componentRef.setInput('totalGroups', 25);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Page');
-    expect(text).toContain('25 duplicate groups total');
+    expect(text).toContain('Page 2 of 3');
 
     const [prevBtn, nextBtn] = pageButtons();
     expect(prevBtn.disabled).toBe(false);

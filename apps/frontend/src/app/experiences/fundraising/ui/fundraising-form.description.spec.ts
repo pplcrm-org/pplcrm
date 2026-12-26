@@ -77,6 +77,8 @@ describe('description field of the donation page editor', () => {
     await saveWith({ name: 'Spring appeal', description: '', redirect_url: 'not an address' });
     expect(alerts.showError).toHaveBeenCalledWith('Check the highlighted fields before saving.');
     const field = (fixture.nativeElement as HTMLElement).querySelector('input[type="url"]');
-    expect(field?.closest('.form-control')?.querySelector('.text-error')?.textContent?.trim()).toBeTruthy();
+    expect(
+      document.getElementById(field?.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '')?.textContent?.trim(),
+    ).toBeTruthy();
   });
 });

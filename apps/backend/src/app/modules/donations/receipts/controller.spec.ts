@@ -282,7 +282,7 @@ describe('DonationReceiptsController', () => {
       .where('tenant_id', '=', seed.tenantId)
       .where('key', '=', 'receipts.regime')
       .execute();
-    await expect(controller.issueReceipt(auth(), d1, {})).rejects.toThrow(/regime/i);
+    await expect(controller.issueReceipt(auth(), d1, {})).rejects.toThrow(/type of tax receipt/i);
 
     await db.deleteFrom('settings').where('tenant_id', '=', seed.tenantId).where('key', 'like', 'receipts.%').execute();
     await seedReceiptSettings(db, seed.tenantId, seed.userId, {
@@ -1358,7 +1358,7 @@ describe('DonationReceiptsController', () => {
 
     it('needs a set of rules, and is not made where the authority prints the receipts itself', async () => {
       await setRegime(undefined);
-      await expect(controller.previewReceipt(seed.tenantId)).rejects.toThrow(/Choose a receipting regime/);
+      await expect(controller.previewReceipt(seed.tenantId)).rejects.toThrow(/Choose a type of tax receipt first/);
       await setRegime('political_qc');
       await expect(controller.previewReceipt(seed.tenantId)).rejects.toThrow(/Élections Québec/);
     });

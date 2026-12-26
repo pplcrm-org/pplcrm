@@ -15,9 +15,9 @@ import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from '.
   selector: 'pc-donor-link-request-page',
   imports: [PublicField, PublicMessage, PublicPage],
   template: `
-    <pc-public-page>
+    <pc-public-page [orgName]="orgName()">
       @if (sent()) {
-        <pc-public-message outcome="done" heading="Check your email" [orgName]="orgName()">
+        <pc-public-message outcome="done" heading="Check your email">
           <p>
             If that address matches our records, your giving link is on its way. It can take a few minutes to arrive.
           </p>
@@ -27,7 +27,7 @@ import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from '.
           </button>
         </pc-public-message>
       } @else {
-        <div class="pc-panel p-8">
+        <div class="pc-panel p-6">
           <h1 class="text-xl font-bold">Get your giving link</h1>
           <p class="mb-6 mt-1 text-sm leading-relaxed text-base-content/75">
             Enter the email address you used to donate and we will send you a private link to your giving page.

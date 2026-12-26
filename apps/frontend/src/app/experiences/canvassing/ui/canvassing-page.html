@@ -98,34 +98,20 @@
       @if (today(); as t) {
       <div class="flex flex-wrap items-center gap-6">
         <div>
-          <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.doorsKnocked }}</div>
-          <div class="text-xs text-base-content/60">doors knocked</div>
+          <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.doorsKnocked | pcNumber }}</div>
+          <div class="text-xs text-base-content/60">{{ t.doorsKnocked === 1 ? 'door' : 'doors' }} knocked</div>
         </div>
         <div>
-          <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.conversations }}</div>
-          <div class="text-xs text-base-content/60">conversations</div>
+          <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.conversations | pcNumber }}</div>
+          <div class="text-xs text-base-content/60">{{ t.conversations === 1 ? 'conversation' : 'conversations' }}</div>
         </div>
         <div class="min-w-48 flex-1">
-          @if (todayTotal() > 0) {
-          <div class="flex h-3 w-full overflow-hidden rounded-full">
-            @for (seg of todaySegments(); track seg.key) {
-            <div
-              class="h-full {{ seg.cls }}"
-              [style.width.%]="barPct(seg.value, todayTotal())"
-              [title]="seg.label + ': ' + seg.value"
-            ></div>
-            }
-          </div>
-          <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
-            @for (seg of todaySegments(); track seg.key) {
-            <span class="flex items-center gap-1">
-              <span class="inline-block h-2 w-2 rounded-full {{ seg.cls }}"></span>
-              {{ seg.label }} {{ seg.value }}
-            </span>
-            }
-          </div>
+          @if (todaySegments().length > 0) {
+          <pc-share-bar [segments]="todaySegments()" />
           } @else {
-          <p class="text-sm text-base-content/50">No knocks logged yet today. Outcomes appear as companions sync.</p>
+          <p class="text-xs text-base-content/60">
+            No knocks yet today. Results appear when the volunteers’ phones send them.
+          </p>
           }
         </div>
       </div>
@@ -146,11 +132,12 @@
         ariaLabel="Turf map"
       ></pc-map>
       } @else {
-      <div
-        class="flex h-32 items-center justify-center rounded-lg border border-dashed border-base-300 text-sm text-base-content/50"
-      >
-        Turfs appear here on the map once they are cut.
-      </div>
+      <pc-empty-state
+        icon="map-pin"
+        [compact]="true"
+        title="No turfs on the map"
+        hint="A turf appears here when its addresses have been located."
+      />
       }
       <p class="mt-2 text-xs text-base-content/50">
         One pin per turf, placed in the middle of its doors and coloured by status. Click a pin to open that turf. A
@@ -166,10 +153,10 @@
         <thead>
           <tr class="text-xs text-base-content/50">
             <th>Turf</th>
-            <th>Doors</th>
+            <th class="max-lg:hidden">Doors</th>
             <th>Canvassers</th>
-            <th>Doors tried</th>
-            <th>Last knock</th>
+            <th class="max-lg:hidden">Doors tried</th>
+            <th class="max-lg:hidden">Last knock</th>
             <th></th>
           </tr>
         </thead>
@@ -177,7 +164,7 @@
           @for (t of turfs(); track t.id) {
           <tr>
             <td>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <a class="font-medium text-primary" [routerLink]="['/canvassing', t.id]">{{ t.name }}</a>
                 <!-- The hint spells the badge out, so the word is never the whole story. -->
                 <span [title]="statusHint[t.status]">
@@ -191,13 +178,17 @@
               <div class="text-xs text-base-content/50">
                 {{ universeLine(t.list_name, t.target_doors, t.mode) }}@if (t.travel === 'drive') { · driving }
               </div>
+              <!-- What the columns that a narrow screen has no room for would say. -->
+              <div class="text-xs text-base-content/70 lg:hidden">
+                {{ t.attempted | pcNumber }} of {{ countOf(t.door_count, 'door') }} tried
+              </div>
             </td>
-            <td class="whitespace-nowrap">{{ t.door_count }} doors</td>
+            <td class="whitespace-nowrap max-lg:hidden">{{ countOf(t.door_count, 'door') }}</td>
             <td>
               @if (!canWrite() || t.status === 'retired') {
               <div class="flex flex-wrap items-center gap-1">
                 @for (c of visibleCanvassers(t); track c.person_id) {
-                <span class="badge badge-ghost badge-sm">{{ c.name }}</span>
+                <span class="badge badge-ghost badge-sm whitespace-nowrap">{{ c.name }}</span>
                 } @empty { <span class="text-base-content/40">—</span> } @if (extraCanvassers(t) > 0) {
                 <span class="text-xs text-base-content/60">+{{ extraCanvassers(t) }}</span>
                 }
@@ -206,32 +197,32 @@
               <button
                 type="button"
                 class="flex cursor-pointer flex-wrap items-center gap-1 text-left"
-                [attr.aria-label]="'Manage the ' + t.canvassers.length + ' canvassers on ' + t.name"
+                [attr.aria-label]="'Manage the ' + countOf(t.canvassers.length, 'canvasser') + ' on ' + t.name"
                 (click)="assign(t)"
               >
                 @for (c of visibleCanvassers(t); track c.person_id) {
-                <span class="badge badge-ghost badge-sm">{{ c.name }}</span>
+                <span class="badge badge-ghost badge-sm whitespace-nowrap">{{ c.name }}</span>
                 } @if (extraCanvassers(t) > 0) {
                 <span class="text-xs text-base-content/60">+{{ extraCanvassers(t) }}</span>
                 }
               </button>
               } @else {
-              <button type="button" class="btn btn-ghost btn-xs cursor-pointer border-dashed" (click)="assign(t)">
+              <button type="button" class="btn btn-outline btn-primary btn-xs whitespace-nowrap" (click)="assign(t)">
                 Add canvassers
               </button>
               }
             </td>
-            <td class="min-w-40">
+            <td class="min-w-40 max-lg:hidden">
               <div class="flex items-center gap-2">
                 <pc-progress-bar
                   class="max-w-24"
                   label="Doors attempted"
                   [value]="t.attempted"
                   [max]="t.door_count"
-                  [valueText]="t.attempted + ' of ' + t.door_count + ' doors'"
+                  [valueText]="t.attempted + ' of ' + countOf(t.door_count, 'door')"
                 />
                 <span class="whitespace-nowrap text-xs text-base-content/60"
-                  >{{ t.attempted }} of {{ t.door_count }}</span
+                  >{{ t.attempted | pcNumber }} of {{ t.door_count | pcNumber }}</span
                 >
                 @if (t.status === 'in_field') {
                 <span
@@ -241,10 +232,10 @@
                 }
               </div>
               @if (t.conversations > 0) {
-              <div class="text-xs text-base-content/50">{{ t.conversations }} conversations</div>
+              <div class="text-xs text-base-content/50">{{ countOf(t.conversations, 'conversation') }}</div>
               }
             </td>
-            <td class="whitespace-nowrap text-xs text-base-content/60">
+            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
               {{ t.last_activity_at ? (t.last_activity_at | pcDateTime: 'short') : '—' }}
             </td>
             <td class="text-right">
@@ -265,7 +256,7 @@
                 <li *pcCanWrite>
                   <button type="button" (click)="rename(t)">Rename turf</button>
                 </li>
-                <!-- Only a cut turf can be re-synced with its universe. Naming the list
+                <!-- Only a cut turf can be read again from where it was cut. Naming the list
                      in the label is what makes the action legible at all (§2/§3). A
                      retired turf takes no more doors. -->
                 @if (t.status !== 'retired') { @if (t.mode === 'delivery') {
@@ -278,7 +269,7 @@
                 </li>
                 } @else if (canRefresh(t)) {
                 <li *pcCanWrite>
-                  <button type="button" (click)="refresh(t)">Refresh doors — Everyone universe</button>
+                  <button type="button" (click)="refresh(t)">Refresh doors from Everyone</button>
                 </li>
                 } @else {
                 <li *pcCanWrite>
@@ -335,22 +326,22 @@
     @if (report(); as r) {
     <!-- Stat tiles -->
     <div class="pc-stat-strip mb-6 grid-cols-2 sm:grid-cols-4">
-      <pc-stat-card title="Doors" [value]="r.doors.toLocaleString()" />
-      <pc-stat-card title="Conversations" [value]="r.conversations.toLocaleString()" />
+      <pc-stat-card title="Doors" [value]="r.doors" />
+      <pc-stat-card title="Conversations" [value]="r.conversations" />
       <pc-stat-card title="Contact rate" [value]="r.contactRatePct + '%'" />
-      <pc-stat-card title="Support IDs" [value]="r.supportIds.toLocaleString()" />
+      <pc-stat-card title="Support IDs" [value]="r.supportIds" />
     </div>
 
-    <!-- GOTV work in its own words, only when the range holds any. On a GOTV turf a
-         'supporter' response is the reminder given, so folding it into "support IDs"
+    <!-- Get-out-the-vote work in its own words, only when the range holds any. On such a turf a
+         'supporter' response is the reminder given, so folding it into the support IDs
          above without this line would misname what those volunteers did. -->
     @if (gotvReport(); as g) {
     <div class="mb-6">
-      <div class="text-sm font-semibold text-base-content">GOTV outings</div>
+      <div class="text-sm font-semibold text-base-content">Get out the vote</div>
       <div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <span><span class="font-semibold">{{ g.doors }}</span> doors</span>
-        <span><span class="font-semibold">{{ g.supporter }}</span> reminded to vote</span>
-        <span><span class="font-semibold">{{ g.already_voted }}</span> already voted</span>
+        <span><span class="font-semibold">{{ g.doors | pcNumber }}</span> {{ g.doors === 1 ? 'door' : 'doors' }}</span>
+        <span><span class="font-semibold">{{ g.supporter | pcNumber }}</span> reminded to vote</span>
+        <span><span class="font-semibold">{{ g.already_voted | pcNumber }}</span> already voted</span>
       </div>
     </div>
     }
@@ -410,13 +401,13 @@
              the view holds more doors than can be drawn one by one. An empty door list means the
              first of those when the in-view count is zero and the last when it is not. -->
         <p class="mt-1 text-xs text-base-content/60">
-          @if (showingDoors()) { {{ doorsInView().toLocaleString() }} of your {{ doorsTotal().toLocaleString() }} doors
-          are in this view, each shown on its own. Click a turf outline to open that turf. } @else if (doorsInView() ===
-          0) { None of your {{ doorsTotal().toLocaleString() }} doors are in this view. Zoom out or pan to bring your
-          turfs back on screen. } @else { {{ doorsInView().toLocaleString() }} doors are in this view — too many to draw
-          one by one, so each turf is shaded by how much of it has been knocked. Those percentages count every door in
-          the turf, not just the ones on screen. Zoom in to see the doors themselves, or click a turf outline to open
-          it. } @if (coverageRefreshing()) {
+          @if (showingDoors()) { {{ doorsInView() | pcNumber }} of your {{ doorsTotal() | pcNumber }} doors are in this
+          view, each shown on its own. Click a turf outline to open that turf. } @else if (doorsInView() === 0) { None
+          of your {{ doorsTotal() | pcNumber }} doors are in this view. Zoom out or pan to bring your turfs back on
+          screen. } @else { {{ doorsInView() | pcNumber }} doors are in this view, too many to draw one by one, so each
+          turf is shaded by how much of it has been knocked. Those percentages count every door in the turf, not just
+          the ones on screen. Zoom in to see the doors themselves, or click a turf outline to open it. } @if
+          (coverageRefreshing()) {
           <span class="loading loading-spinner loading-xs align-middle"></span>
           }
         </p>
@@ -438,17 +429,17 @@
               @for (a of cov.byBoundary; track $index) {
               <tr>
                 <td class="font-medium">{{ a.boundary_name }}</td>
-                <td class="whitespace-nowrap">{{ a.doors }}</td>
+                <td class="whitespace-nowrap">{{ a.doors | pcNumber }}</td>
                 <td>
                   <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-base-200">
                     <div class="h-full bg-success" [style.width.%]="barPct(a.conversation, a.doors)"></div>
-                    <div class="h-full bg-warning" [style.width.%]="barPct(a.attempted, a.doors)"></div>
+                    <div class="h-full bg-info" [style.width.%]="barPct(a.attempted, a.doors)"></div>
                   </div>
                   <div class="mt-1 text-2xs text-base-content/50">
-                    {{ barPct(a.conversation + a.attempted, a.doors) }}% knocked · {{ a.not_yet }} not yet
+                    {{ barPct(a.conversation + a.attempted, a.doors) }}% knocked · {{ a.not_yet | pcNumber }} not yet
                   </div>
                 </td>
-                <td class="text-right">{{ a.conversation }}</td>
+                <td class="text-right">{{ a.conversation | pcNumber }}</td>
               </tr>
               }
             </tbody>
@@ -459,40 +450,20 @@
       </div>
     </div>
     } } @if (r.doors === 0) {
-    <div class="card border border-dashed border-base-300 p-10 text-center text-sm text-base-content/60">
-      No knocks in this range yet. Every number here flows in from synced Canvass Companions. Nothing is entered by
-      hand.
-    </div>
+    <pc-empty-state
+      icon="map-pin"
+      title="No knocks in this period"
+      hint="Results appear here when volunteers record them on their phones."
+    />
     } @else {
     <!-- What voters said -->
     <div class="mb-6">
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
-      <div class="flex h-3 w-full overflow-hidden rounded-full">
-        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, canvassedResults(r))"></div>
-        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, canvassedResults(r))"></div>
-        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, canvassedResults(r))"></div>
-        <div
-          class="h-full bg-base-content/30"
-          [style.width.%]="barPct(r.responseMix.not_voting, canvassedResults(r))"
-        ></div>
-        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, canvassedResults(r))"></div>
-        <div
-          class="h-full bg-base-300"
-          data-mix="no_answer"
-          [style.width.%]="barPct(r.responseMix.no_answer, canvassedResults(r))"
-        ></div>
-      </div>
-      <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
-        <span>Supporters {{ r.responseMix.supporter }}</span>
-        <span>Undecided {{ r.responseMix.undecided }}</span>
-        <span>Non-supporters {{ r.responseMix.non_supporter }}</span>
-        <span>Not voting {{ r.responseMix.not_voting }}</span>
-        <span>Already voted {{ r.responseMix.already_voted }}</span>
-        <span>No answer {{ r.responseMix.no_answer }}</span>
+      <pc-share-bar [segments]="answers(r)" [total]="canvassedResults(r)">
         @if (r.deliveries > 0) {
-        <span class="text-base-content/50">Deliveries {{ r.deliveries }} (not in the bar)</span>
+        <span class="text-base-content/60">Deliveries {{ r.deliveries | pcNumber }} (not in the bar)</span>
         }
-      </div>
+      </pc-share-bar>
     </div>
 
     <!-- Every result recorded, per day. One door can have several. -->
@@ -536,9 +507,9 @@
             @for (t of r.byTeam; track t.team_name) {
             <tr>
               <td>{{ t.team_name }}</td>
-              <td>{{ t.doors }}</td>
-              <td>{{ t.conversations }}</td>
-              <td>{{ t.supportIds }}</td>
+              <td>{{ t.doors | pcNumber }}</td>
+              <td>{{ t.conversations | pcNumber }}</td>
+              <td>{{ t.supportIds | pcNumber }}</td>
             </tr>
             }
           </tbody>
@@ -585,7 +556,7 @@
           @for (c of r.topCanvassers; track c.name) {
           <li class="flex justify-between text-sm">
             <span>{{ c.name }}</span>
-            <span class="text-base-content/60">{{ c.doors }} doors</span>
+            <span class="text-base-content/60">{{ countOf(c.doors, 'door') }}</span>
           </li>
           }
         </ol>
@@ -596,9 +567,9 @@
     </div>
 
     <p class="mt-4 text-xs text-base-content/50">
-      Every number here flows in from synced Canvass Companions. Nothing is entered by hand. A door counts once, however
-      many results were recorded there. Contact rate is the share of results that are conversations, without sign and
-      flyer deliveries; support IDs are strong + lean support. Totals include retired turfs.
+      Every number here comes from the results volunteers record on their phones. A door counts once, however many
+      results were recorded there. Contact rate is the share of results that are conversations, without sign and flyer
+      deliveries. Support IDs are the results where somebody said they support you. Totals include retired turfs.
     </p>
     } } @else if (reportGate.failed()) {
     <pc-load-failed

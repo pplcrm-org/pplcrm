@@ -16,6 +16,8 @@ import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
@@ -41,6 +43,7 @@ const ROSTER_FAILED_TEXT = 'We couldn’t load the volunteers of this shift.';
     Section,
     RecordColumns,
     PcDateTimePipe,
+    PcNumberPipe,
     ShiftRoster,
     LoadFailed,
     RecordActivities,
@@ -194,7 +197,7 @@ export class ShiftViewComponent {
   private async saveRosterThenLeave(roster: ShiftRoster): Promise<boolean> {
     const unsaved = await roster.saveTyped();
     if (unsaved === 0) return true;
-    const people = `${unsaved} volunteer${unsaved === 1 ? '' : 's'}`;
+    const people = countOf(unsaved, 'volunteer');
     return confirmDiscard(this.dialogs, `The hours or notes you typed for ${people} are not saved.`);
   }
 

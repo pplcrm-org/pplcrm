@@ -1,6 +1,7 @@
 import type { OnInit } from '@angular/core';
 import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 
+import { Notice } from '@uxcommon/components/notice/notice';
 import type { CompanionOrganizerPayload, CompanionOrganizerPending } from '@common/companion';
 import { Icon } from '@icons/icon';
 import { Qr } from '@uxcommon/components/qr/qr';
@@ -23,12 +24,12 @@ const POLL_MS = 20_000;
  * narrow: one join code's scanners, and nothing else in the workspace. The link is short-
  * lived and dies with its code — the expiry is shown rather than left to be discovered.
  *
- * Everything the CRM's Volunteer access page can do that this cannot is intentional. This
+ * Everything the CRM's Approvals page can do that this cannot is intentional. This
  * is the launch, not the administration of it.
  */
 @Component({
   selector: 'pc-organizer-page',
-  imports: [Icon, LinkUnreachable, Qr],
+  imports: [Notice, Icon, LinkUnreachable, Qr],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5">
       @if (loading()) {
@@ -41,7 +42,7 @@ const POLL_MS = 20_000;
         @if (p.state === 'live') {
           <header class="flex flex-col gap-1">
             @if (p.organizationName) {
-              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="pc-eyebrow">
                 {{ p.organizationName }}
               </p>
             }
@@ -69,10 +70,12 @@ const POLL_MS = 20_000;
           </button>
 
           @if (p.full) {
-            <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-sm" role="alert">
-              This link has reached its limit, so new people can’t join with it. An admin can allow more people or
-              create another link in pplCRM.
-            </p>
+            <pc-notice tone="error">
+              <p class="text-sm">
+                This link has reached its limit, so new people can’t join with it. An admin can allow more people or
+                create another link in pplCRM.
+              </p>
+            </pc-notice>
           }
 
           @if (error()) {
@@ -126,8 +129,7 @@ const POLL_MS = 20_000;
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
             <h1 class="text-lg font-semibold">This organizer link isn’t active</h1>
             <p class="text-base-content/70">
-              It may have expired, or the join code was rotated. Open Volunteer access in pplCRM and send yourself a new
-              one.
+              It may have expired, or the join code was rotated. Open Approvals in pplCRM and send yourself a new one.
             </p>
           </div>
         }

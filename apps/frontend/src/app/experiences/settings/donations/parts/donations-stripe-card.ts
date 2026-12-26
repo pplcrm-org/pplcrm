@@ -5,11 +5,12 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { DonationsService } from '../../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { openPendingWindow } from '../../../../shared/pending-window';
-import type { ProcessingNotice } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 
@@ -30,7 +31,7 @@ import { getUserErrorMessage } from '../../../../services/api/user-message';
  */
 @Component({
   selector: 'pc-donations-stripe-card',
-  imports: [Icon, LoadFailed, LoadingBlock, RouterLink],
+  imports: [Icon, LoadFailed, LoadingBlock, Notice, RouterLink, StatusBadge],
   templateUrl: './donations-stripe-card.html',
   host: { class: 'block' },
 })
@@ -51,22 +52,6 @@ export class DonationsStripeCardComponent {
   protected readonly stripeConfigured = computed(() => {
     const status = this.stripeStatus();
     return !!status?.connected && !status.isMockMode;
-  });
-
-  // Where donations are processed and where donor payment data is stored — driven by whether the
-  // tenant's Stripe account is actually connected. Null while that is not known.
-  protected readonly processingNotice = computed<ProcessingNotice | null>(() => {
-    if (!this.stripeStatus()) return null;
-    if (this.stripeConfigured()) {
-      return {
-        heading: 'Donations are processed in the United States',
-        body: 'Donations are processed by Stripe (United States). Donor payment data is stored in the US.',
-      };
-    }
-    return {
-      heading: 'Connect Stripe to accept donations',
-      body: 'Donations are processed by Stripe. Connect your Stripe account below to start accepting donations.',
-    };
   });
 
   /** Start (or resume) Stripe-hosted Connect onboarding — redirect-and-return, like the mailbox
@@ -109,7 +94,7 @@ export class DonationsStripeCardComponent {
     const confirmed = await this.dialogs.confirm({
       title: 'Remove Stripe connection?',
       message:
-        'Donations will stop until you reconnect Stripe. Your Stripe account is not deleted — reconnecting later starts a fresh onboarding.',
+        'Donations will stop until you reconnect Stripe. Your Stripe account is not deleted. If you connect again later, the setup starts from the beginning.',
       confirmText: 'Remove connection',
       cancelText: 'Cancel',
       variant: 'danger',
@@ -120,7 +105,7 @@ export class DonationsStripeCardComponent {
       // Out of date now, also when the new status cannot be read.
       this.state.stripeStatus.set(null);
       await this.state.loadStripeStatus();
-      this.alerts.showSuccess('Stripe connection removed');
+      this.alerts.showSuccess('Stripe connection removed.');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the Stripe connection. Try again.'));
     }

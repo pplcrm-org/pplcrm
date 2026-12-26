@@ -9,48 +9,24 @@
 <pc-loading-block shape="rows" label="Loading account status" />
 } @else {
 
-<!-- Account Status Banner -->
+<!-- What the account's state is, unless it is the normal one -->
 @if (status()!.deletion_scheduled_at) {
-<div class="alert alert-error mb-6">
-  <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-  <div>
-    <h4 class="font-bold">Account deletion scheduled</h4>
-    <p class="text-xs">
-      Your account and all its data are scheduled to be permanently deleted on {{ status()!.deletion_scheduled_at |
-      pcDateTime: 'compact' }}. You can still cancel the deletion below at any time before then.
-    </p>
-  </div>
-</div>
+<pc-notice class="mb-6" tone="error" heading="Account deletion scheduled">
+  Your account and all its data will be permanently deleted on {{ status()!.deletion_scheduled_at | pcDateTime:
+  'compact' }}. You can cancel the deletion below at any time before then.
+</pc-notice>
 } @else if (status()!.suspended_at) {
-<div class="alert alert-error mb-6">
-  <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-  <div>
-    <h4 class="font-bold">Account suspended</h4>
-    <p class="text-xs">
-      Your account has been suspended since {{ status()!.suspended_at | pcDate: 'compact' }}. Please contact support to
-      reactivate your account.
-    </p>
-  </div>
-</div>
+<pc-notice class="mb-6" tone="error" heading="Account suspended">
+  Your account has been suspended since {{ status()!.suspended_at | pcDate: 'compact' }}. Contact support to reactivate
+  it.
+</pc-notice>
 } @else if (status()!.paused_at) {
-<div class="alert alert-warning mb-6">
-  <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-  <div>
-    <h4 class="font-bold">Account paused</h4>
-    <p class="text-xs">
-      Your account has been paused since {{ status()!.paused_at | pcDate: 'compact' }}. Your data is preserved and
-      billing is paused. Reactivate below to restore full access.
-    </p>
-  </div>
-</div>
+<pc-notice class="mb-6" tone="warning" heading="Account paused">
+  Your account has been paused since {{ status()!.paused_at | pcDate: 'compact' }}. Your data is kept and billing is
+  paused. Reactivate below to restore full access.
+</pc-notice>
 } @else {
-<div class="alert alert-success mb-6">
-  <pc-icon name="check-circle" [size]="5"></pc-icon>
-  <div>
-    <h4 class="font-bold">Account active</h4>
-    <p class="text-xs">Your account is active and in good standing.</p>
-  </div>
-</div>
+<p class="mb-6 text-xs"><pc-status-badge type="success">Active</pc-status-badge> Your account is active.</p>
 }
 
 <!-- Pause / Reactivate Section -->
@@ -92,9 +68,9 @@
 </div>
 
 <!-- Danger Zone -->
-<div class="space-y-3 rounded-xl border border-error/30 bg-error/5 p-4">
+<div class="space-y-3 border-t border-line pt-6">
   <div class="space-y-1">
-    <h3 class="text-sm font-semibold text-error">Danger zone</h3>
+    <h3 class="text-sm font-semibold text-error">Delete account</h3>
     <p class="text-xs text-base-content/60">
       Permanently delete this organization and all its data. This includes all contacts, emails, campaigns, imports,
       exports, and settings. This action cannot be undone.
@@ -105,7 +81,7 @@
   <div class="space-y-3">
     <p class="text-xs text-error font-medium">
       Deletion is scheduled for {{ status()!.deletion_scheduled_at | pcDateTime: 'compact' }}. Your data is untouched
-      until then — cancel any time before that to keep your account.
+      until then. Cancel before that to keep your account.
     </p>
     <button
       type="button"

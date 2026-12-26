@@ -1,19 +1,11 @@
 <div class="flex flex-col flex-1 h-full rounded-lg bg-base-100 text-base-content">
   <div id="activities-panel" class="flex-1 min-h-0 overflow-auto email-scrollbar">
-    @if (isLoading()) {
-    <div class="flex items-center justify-center py-6">
-      <span class="loading loading-spinner loading-sm text-base-content/40" aria-label="Loading activities"></span>
-    </div>
-    } @else if (loadFailed() && activities().length === 0) {
-    <div class="flex flex-col items-center justify-center py-6 gap-2 text-base-content/60">
-      <span class="text-xs">The activity could not be loaded.</span>
-      <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="loadActivities()">Try again</button>
-    </div>
+    @if (activities().length === 0 && isLoading()) {
+    <pc-loading-block shape="rows" label="Loading the activity" [count]="3" />
+    } @else if (activities().length === 0 && loadFailed()) {
+    <pc-load-failed message="We couldn’t load the activity." [compact]="true" (retry)="loadActivities()" />
     } @else if (activities().length === 0) {
-    <div class="flex flex-col items-center justify-center py-6 gap-1 text-base-content/40">
-      <pc-icon name="information-circle" [size]="5"></pc-icon>
-      <span class="text-xs">No activity recorded yet</span>
-    </div>
+    <pc-empty-state icon="information-circle" [compact]="true" title="No activity recorded yet." />
     } @else {
     <ol class="relative border-l border-base-300 ml-4 py-3 pr-3 space-y-3" aria-label="Record activity timeline">
       @for (act of activities(); track act.id) {
@@ -38,7 +30,7 @@
           } @if (survey.issues.length > 0) {
           <p class="mt-0.5 text-xs text-base-content/60">Issues: {{ survey.issues.join(', ') }}</p>
           } }
-          <time class="text-2xs text-base-content/40 mt-0.5 block" [title]="act.created_at | pcDateTime: 'compact'"
+          <time class="text-2xs mt-0.5 block text-base-content/65" [title]="act.created_at | pcDateTime: 'compact'"
             >{{ act.created_at | pcDateTime: 'compact' }}</time
           >
         </div>
@@ -46,17 +38,7 @@
       }
     </ol>
 
-    @if (hasMore()) {
-    <div class="flex justify-center pt-2 pb-3">
-      <button class="btn btn-ghost btn-xs text-primary gap-1" [disabled]="isLoadingMore()" (click)="loadMore()">
-        @if (isLoadingMore()) {
-        <span class="loading loading-spinner loading-xs"></span>
-        } @else {
-        <pc-icon name="arrow-path" [size]="3"></pc-icon>
-        }
-        <span>Load more</span>
-      </button>
-    </div>
-    } }
+    <pc-load-more [shown]="activityCount()" [hasMore]="hasMore()" [busy]="isLoadingMore()" (more)="loadMore()" />
+    }
   </div>
 </div>

@@ -62,7 +62,7 @@ describe('QueryBuilderComponent', () => {
   it.each([
     ['a condition', 'Remove condition', 0, ['inner', 'r4'], ['r2', 'r3']],
     ['a condition inside a group', 'Remove condition', 2, ['r1', 'inner', 'r4'], ['r2']],
-    ['a group', 'Remove Group', 0, ['r1', 'r4'], ['r2', 'r3']],
+    ['a group', 'Remove group', 0, ['r1', 'r4'], ['r2', 'r3']],
   ])('removes %s, no other one, and tells the page once', (_what, label, index, outer, innerIds) => {
     const inner = group.rules[1] as QueryBuilderGroupNode;
     press(label, index);
@@ -84,7 +84,7 @@ describe('QueryBuilderComponent', () => {
   });
 
   it('joins with OR only the group where that is chosen', () => {
-    press('OR (Any)', 1);
+    press('Any of these', 1);
     expect(group.conjunction).toBe('AND');
     expect((group.rules[1] as QueryBuilderGroupNode).conjunction).toBe('OR');
     expect(changed).toHaveBeenCalledTimes(1);

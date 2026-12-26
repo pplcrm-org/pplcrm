@@ -197,13 +197,15 @@
     <!-- Attachment list -->
     @if (attachments().length) {
     <ul class="mt-2 space-y-1 max-h-40">
-      <li class="text-xs opacity-70">Attachments: {{ attachments().length }} file(s) • {{ totalSize()| fileSize }}</li>
+      <li class="text-xs opacity-70">
+        {{ countOf(attachments().length, 'attachment') }} · {{ totalSize() | fileSize }}
+      </li>
       @for (f of attachments(); track f.name + ':' + f.size + ':' + f.lastModified; let i = $index) {
       <li class="flex items-center justify-between rounded-md border border-base-300 px-2 py-1">
         <div class="flex items-center gap-2 min-w-0">
           <pc-attachment-icon [filename]="f.name" class="shrink-0"></pc-attachment-icon>
           <span class="truncate">{{ f.name }}</span>
-          <span class="text-xs opacity-60">({{ (f.size / 1024) | number:'1.0-0' }} KB)</span>
+          <span class="text-xs opacity-60">({{ f.size | fileSize }})</span>
         </div>
 
         <button

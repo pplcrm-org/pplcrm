@@ -17,9 +17,10 @@
       <!-- On a mobile section screen the section's own heading names the page, so this
            workspace-level title block would just repeat what the back link already says. -->
       <div class="space-y-1 md:block" [class.hidden]="!isIndex()">
-        <!-- The breadcrumb shows the title. -->
-        <h1 class="sr-only">Workspace settings</h1>
-        <p class="text-xs text-base-content/60">Applies to everyone in this workspace. Changes take effect on save.</p>
+        <h1 pcPageTitle>Workspace settings</h1>
+        <p class="text-xs text-base-content/60">
+          Applies to everyone in this workspace. @if (headerSection()) { Changes take effect when you save. }
+        </p>
       </div>
     </div>
 
@@ -139,125 +140,87 @@
         <form (submit)="saveSection(section); $event.preventDefault();" class="space-y-5" novalidate>
           @if (section.config.id === 'sla') {
           <!-- Consequence copy (§3 guide-don't-error): changing SLAs retroactively re-scores open work -->
-          <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-            <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-            <p class="text-xs leading-relaxed text-base-content/80">
-              Saving new service levels re-evaluates every currently open email and task against the updated targets.
-              Some may immediately count as breached (or clear) on the dashboard.
-            </p>
-          </div>
+          <pc-notice tone="warning">
+            New service levels apply to every open email and task at once. Some may count as past their target, or no
+            longer count, as soon as you save.
+          </pc-notice>
           } @if (section.config.id === 'communications') {
           <!-- Compliance copy (§3): outbound email is regulated (CAN-SPAM / CASL); the platform can't guarantee it -->
-          <div class="flex items-start gap-2.5 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5">
-            <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
-            <p class="text-xs leading-relaxed text-base-content/80">
-              You are responsible for ensuring your emails comply with the anti-spam and privacy laws that apply to you
-              and your recipients (such as CAN-SPAM and CASL) — including consent, accurate sender details, a valid
-              physical address, and a working unsubscribe link. pplCRM appends the disclaimer and unsubscribe link you
-              configure below, but is a platform only and cannot guarantee that any message satisfies your legal
-              obligations. When in doubt, consult a qualified legal or compliance advisor.
-            </p>
-          </div>
-          }
-
+          <p class="text-xs leading-relaxed text-base-content/70">
+            You are responsible for making sure that your emails comply with the anti-spam and privacy laws that apply
+            to you and your recipients, such as CAN-SPAM and CASL. That includes consent, accurate sender details, a
+            valid physical address and a working unsubscribe link. pplCRM adds the disclaimer and the unsubscribe link
+            you set up below, but it is a platform only and cannot guarantee that a message meets your legal
+            obligations. When in doubt, ask a qualified legal or compliance advisor.
+          </p>
+          } @if (section.fields.length) {
           <div class="grid gap-x-5 gap-y-4 md:grid-cols-2">
             @for (field of section.fields; track trackField($index, field)) {
-            <div
-              [class.md:col-span-2]="field.config.type === 'textarea' || field.config.fullWidth"
-              class="flex flex-col gap-1"
-            >
-              <label [attr.for]="field.controlName" class="text-xs font-medium text-base-content/70">
-                {{ field.config.label }}
-              </label>
-
+            <div [class.md:col-span-2]="field.config.type === 'textarea' || field.config.fullWidth">
               @switch (field.config.type) { @case ('textarea') {
-              <textarea
+              <pc-textarea
                 [id]="field.controlName"
-                class="textarea textarea-bordered focus:textarea-primary w-full bg-base-200/30"
-                [attr.placeholder]="field.config.placeholder ?? ''"
+                [label]="field.config.label"
+                [placeholder]="field.config.placeholder ?? ''"
+                [hint]="field.config.helper"
                 [formField]="textField(section, field.controlName)"
-                rows="4"
-              ></textarea>
+                [rows]="4"
+              />
               } @case ('toggle') {
-              <label class="flex items-center gap-3 cursor-pointer py-1">
-                <input
-                  [id]="field.controlName"
-                  type="checkbox"
-                  class="toggle toggle-primary toggle-md"
-                  [formField]="toggleField(section, field.controlName)"
-                />
-                <span class="text-xs font-normal text-base-content/70">
-                  {{ field.config.placeholder ?? (toggleField(section, field.controlName)().value() ? 'On' : 'Off') }}
-                </span>
-              </label>
-              } @case ('select') {
-              <select
+              <pc-toggle
                 [id]="field.controlName"
-                class="select select-bordered focus:select-primary w-full bg-base-200/30"
+                [label]="field.config.label"
+                [hint]="field.config.helper"
+                [formField]="toggleField(section, field.controlName)"
+              />
+              } @case ('select') {
+              <pc-select
+                [id]="field.controlName"
+                [label]="field.config.label"
+                [hint]="field.config.helper"
                 [formField]="textField(section, field.controlName)"
               >
                 @for (option of field.config.options ?? []; track option.value ?? $index) {
-                <option class="bg-base-100 text-base-content" [value]="option.value">{{ option.label }}</option>
+                <option [value]="option.value">{{ option.label }}</option>
                 }
-              </select>
-              } @case ('number') {
-              <input
-                [id]="field.controlName"
-                type="number"
-                class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="numberField(section, field.controlName)"
-              />
-              } @case ('date') {
-              <input
-                [id]="field.controlName"
-                type="date"
-                class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="textField(section, field.controlName)"
-              />
-              } @case ('time') {
-              <input
-                [id]="field.controlName"
-                type="time"
-                class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="textField(section, field.controlName)"
-              />
+              </pc-select>
               } @case ('day-toggles') {
-              <div class="flex flex-wrap gap-1.5 pt-0.5" role="group" [attr.aria-label]="field.config.label">
-                @for (day of dayChips; track day.value) {
-                <button
-                  type="button"
-                  class="btn btn-sm min-w-12 font-medium"
-                  [class.btn-primary]="isDaySelected(section, field.controlName, day.value)"
-                  [class.btn-outline]="!isDaySelected(section, field.controlName, day.value)"
-                  [class.btn-accent]="!isDaySelected(section, field.controlName, day.value)"
-                  [attr.aria-pressed]="isDaySelected(section, field.controlName, day.value)"
-                  (click)="toggleDay(section, field.controlName, day.value)"
-                >
-                  {{ day.label }}
-                </button>
+              <div class="flex flex-col gap-1">
+                <span class="pl-1 text-xs font-semibold text-base-content/70">{{ field.config.label }}</span>
+                <div class="flex flex-wrap gap-1.5" role="group" [attr.aria-label]="field.config.label">
+                  @for (day of dayChips; track day.value) {
+                  <button
+                    type="button"
+                    class="btn btn-sm min-w-12 font-medium"
+                    [class.btn-primary]="isDaySelected(section, field.controlName, day.value)"
+                    [class.btn-outline]="!isDaySelected(section, field.controlName, day.value)"
+                    [class.btn-accent]="!isDaySelected(section, field.controlName, day.value)"
+                    [attr.aria-pressed]="isDaySelected(section, field.controlName, day.value)"
+                    (click)="toggleDay(section, field.controlName, day.value)"
+                  >
+                    {{ day.label }}
+                  </button>
+                  }
+                </div>
+                @if (field.config.helper) {
+                <p class="pl-1 text-xs text-base-content/60">{{ field.config.helper }}</p>
                 }
               </div>
               } @default {
-              <input
+              <!-- text, email, tel, url, password, number, date and time are types of the browser's own field. -->
+              <pc-input
                 [id]="field.controlName"
-                [attr.type]="field.config.type === 'password' ? 'password' : field.config.type === 'url' ? 'url' : field.config.type === 'email' ? 'email' : field.config.type === 'tel' ? 'tel' : 'text'"
-                class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [attr.placeholder]="field.config.placeholder ?? ''"
+                [type]="field.config.type"
+                [label]="field.config.label"
+                [placeholder]="field.config.placeholder ?? ''"
+                [hint]="field.config.helper"
                 [formField]="textField(section, field.controlName)"
               />
-              } } @if (field.config.helper) {
-              <p class="text-xs text-base-content/50 mt-0.5">{{ field.config.helper }}</p>
-              } @if (textField(section, field.controlName)().invalid() && textField(section,
-              field.controlName)().touched()) {
-              <p class="text-xs text-error font-medium flex items-center gap-1 mt-0.5">
-                <pc-icon name="exclamation-circle"></pc-icon>
-                {{ textField(section, field.controlName)().errors()?.[0]?.message || 'Check this value.' }}
-              </p>
-              }
+              } }
             </div>
             }
           </div>
+          }
 
           <!-- Custom extensions for specific sections -->
           @if (section.config.id === 'communications') {
@@ -265,45 +228,28 @@
           <!-- Sending-identity explainer. Bulk mail needs DMARC alignment, which is a property of
                the DOMAIN, so the From picker offers fewer addresses than the verified list. An
                option that is silently absent reads as a bug; name the reason instead (§2). -->
-          @if (usingPlatformFrom()) {
-          <div
-            class="mt-4 flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5"
-            [class]="platformFromNeedsReplyTo() ? 'border-warning/40 bg-warning/10' : 'border-info/30 bg-info/10'"
-          >
-            <pc-icon
-              [name]="platformFromNeedsReplyTo() ? 'exclamation-triangle' : 'information-circle'"
-              [size]="5"
-              class="mt-0.5 shrink-0"
-              [class]="platformFromNeedsReplyTo() ? 'text-warning' : 'text-info'"
-            ></pc-icon>
-            <div class="min-w-0 space-y-1">
-              <p class="text-xs leading-relaxed text-base-content/80">
-                You're sending from your pplCRM address, so no DNS setup is needed. Recipients see your from name with a
-                small "via pplcrm.com" next to it.
-              </p>
-              @if (platformFromNeedsReplyTo()) {
-              <p class="text-xs leading-relaxed font-semibold text-base-content/90">
-                Set a reply-to address below, or replies will come to us instead of you. Newsletters won't send until
-                you do.
-              </p>
-              } @else {
-              <p class="text-xs leading-relaxed text-base-content/60">
-                Replies go to {{ currentReplyTo() }}. To drop the "via" line, verify a domain of your own under
-                <button type="button" class="link text-primary" (click)="selectSection('domains')">Domains</button>.
-              </p>
-              }
-            </div>
-          </div>
-          } @else if (unusableFromAddresses().length) {
-          <div class="mt-4 flex items-start gap-2.5 rounded-lg border border-line bg-base-200/40 px-3.5 py-2.5">
-            <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-base-content/40"></pc-icon>
-            <p class="text-xs leading-relaxed text-base-content/70">
-              {{ unusableFromAddresses().join(', ') }} can be used as a reply-to address, but not as a from address:
-              mailbox providers reject bulk email unless the sending domain is verified. Verify that domain under
-              <button type="button" class="link text-primary" (click)="selectSection('domains')">Domains</button>@if
-              (platformFromEmail()) {, or send from {{ platformFromEmail() }} instead}.
-            </p>
-          </div>
+          @if (usingPlatformFrom()) { @if (platformFromNeedsReplyTo()) {
+          <pc-notice tone="warning" heading="Set a reply-to address">
+            You're sending from your pplCRM address. Without a reply-to address, replies come to us instead of you, and
+            your newsletters won't send.
+          </pc-notice>
+          } @else {
+          <p class="text-xs leading-relaxed text-base-content/70">
+            You're sending from your pplCRM address, so no DNS setup is needed. Recipients see your from name with a
+            small "via pplcrm.com" next to it, and replies go to {{ currentReplyTo() }}. To drop the "via" line, verify
+            a domain of your own under
+            <button type="button" class="link link-primary" (click)="selectSection('domains')">
+              Domain verification</button
+            >.
+          </p>
+          } } @else if (unusableFromAddresses().length) {
+          <p class="text-xs leading-relaxed text-base-content/70">
+            {{ unusableFromAddresses().join(', ') }} can be used as a reply-to address, but not as a from address:
+            mailbox providers reject bulk email unless the sending domain is verified. Verify that domain under
+            <button type="button" class="link link-primary" (click)="selectSection('domains')">
+              Domain verification</button
+            >@if (platformFromEmail()) {, or send from {{ platformFromEmail() }} instead}.
+          </p>
           }
 
           <div class="border-t border-line pt-6 mt-6 space-y-6">
@@ -311,16 +257,21 @@
             <!-- Plan guard (§2/§3): verification is blocked server-side until a plan is settled,
                  and billing is closed until the demo data is gone — so name whichever of the two
                  is actually outstanding instead of pointing at a page that would also refuse. -->
-            <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-              <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-              <p class="text-xs leading-relaxed text-base-content/80">
-                @if (isDemo()) {
-                <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-                first, then choose a plan to verify your email or phone number. } @else { Choose a plan on the
-                <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-                page to verify your email or phone number. You can use Free. }
-              </p>
-            </div>
+            <pc-notice tone="warning" heading="Choose a plan to verify your email or phone number">
+              @if (isDemo()) { Remove the demo data first. Then you can choose a plan. } You can use Free. @if
+              (isDemo()) {
+              <a pcNoticeAction routerLink="/go-live" class="btn btn-outline btn-primary btn-sm">Set up my workspace</a>
+              } @else {
+              <button
+                pcNoticeAction
+                type="button"
+                class="btn btn-outline btn-primary btn-sm"
+                (click)="selectSection('billing')"
+              >
+                See plans
+              </button>
+              }
+            </pc-notice>
             }
             <fieldset class="min-w-0 space-y-6" [disabled]="!planSelected()">
               <div class="space-y-1">
@@ -337,7 +288,7 @@
                     aria-label="New sender email address"
                     type="email"
                     placeholder="sender@example.com"
-                    class="input input-bordered focus:input-primary w-full bg-base-200/30 text-xs"
+                    class="input input-bordered w-full"
                     [value]="senderEmailInput()"
                     (input)="senderEmailInput.set($any($event.target).value)"
                   />
@@ -360,43 +311,30 @@
               </div>
 
               @if (lastRequestedEmail() && emailCooldownSeconds()[lastRequestedEmail()!]) {
-              <div
-                class="text-xs text-base-content/70 flex flex-col gap-1 border-l-2 border-primary pl-3 py-1 bg-primary/5 rounded-r-lg max-w-lg"
-              >
-                <span class="font-semibold text-base-content flex items-center gap-1.5">
-                  <pc-icon name="envelope" [size]="4" class="text-primary"></pc-icon>
-                  Verification email requested for <strong class="text-primary">{{ lastRequestedEmail() }}</strong>
+              <pc-notice class="max-w-lg" icon="envelope">
+                <p class="font-semibold">Verification email requested for {{ lastRequestedEmail() }}</p>
+                Check your inbox, including the spam folder, and open the link in it. You can request it again in
+                <span class="countdown font-mono text-xs font-semibold">
+                  <span [style.--value]="emailCooldownSeconds()[lastRequestedEmail()!]"></span>
                 </span>
-                <span>
-                  Please check your inbox (including your <strong>spam/junk folder</strong>) to complete verification.
-                </span>
-                <span class="text-base-content/50 flex items-center gap-1">
-                  You can request verification again in
-                  <span class="countdown font-mono text-xs text-base-content/80 font-semibold">
-                    <span [style.--value]="emailCooldownSeconds()[lastRequestedEmail()!]"></span>
-                  </span>
-                  seconds.
-                </span>
-              </div>
+                seconds.
+              </pc-notice>
               }
 
               <!-- List of verified emails -->
               <div class="space-y-2">
-                <h4 class="pc-eyebrow">Verified sender emails</h4>
+                <h4 class="pc-eyebrow">Verified addresses</h4>
                 @if (verifiedEmailsList().length === 0) {
                 <pc-empty-state
                   icon="envelope"
-                  [bordered]="false"
+                  [compact]="true"
                   title="No verified sender emails yet"
                   hint="Add an email above to request verification."
                 />
                 } @else {
                 <div class="flex flex-wrap gap-2">
                   @for (email of verifiedEmailsList(); track email) {
-                  <span class="badge badge-success gap-1.5 py-3.5 px-3 font-medium text-xs">
-                    <pc-icon name="check-circle" [size]="4"></pc-icon>
-                    {{ email }}
-                  </span>
+                  <pc-status-badge type="success">{{ email }}</pc-status-badge>
                   }
                 </div>
                 }
@@ -409,7 +347,7 @@
             </fieldset>
           </div>
           } @if (section.config.id === 'data') {
-          <div class="border-t border-line pt-6 mt-6">
+          <div>
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div class="space-y-1">
                 <h4 class="text-xs font-bold text-base-content/90">Check addresses for duplicates</h4>
@@ -452,51 +390,35 @@
           <p class="mt-0.5 text-xs text-base-content/60">{{ custom.description }}</p>
         </header>
 
+        <!-- A section the server refuses (the demo, no plan chosen, a plan without it) shows the one reason and
+             the one way on. Its controls would all be switched off, so they are not drawn. -->
         @if (isDemoLocked(custom.id)) {
-        <!-- Demo guard (§2/§3): these actions are blocked server-side; explain it and prevent the dead end -->
-        <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-          <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-          <p class="text-xs leading-relaxed text-base-content/80">
-            <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-            @if (custom.id === 'billing') { to choose a plan. } @else if (custom.id === 'email-sync') { before
-            connecting a mailbox. } @else { before setting up donations. }
-          </p>
-        </div>
+        <pc-notice tone="warning" heading="Not available with the demo data">
+          @if (custom.id === 'billing') { Remove the demo data to choose a plan. } @else if (custom.id === 'email-sync')
+          { Remove the demo data before you connect a mailbox. } @else { Remove the demo data before you set up
+          donations. }
+          <a pcNoticeAction routerLink="/go-live" class="btn btn-outline btn-primary btn-sm">Set up my workspace</a>
+        </pc-notice>
         } @else if (isPlanLocked(custom.id)) {
-        <!-- Plan guard (§2/§3): domain verification needs a settled plan, which is only reachable
-             once the demo data is gone (billing is closed during the demo) -->
-        <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-          <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-          <p class="text-xs leading-relaxed text-base-content/80">
-            @if (isDemo()) {
-            <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-            first, then choose a plan to verify your domain. } @else { Choose a plan on the
-            <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-            page to verify your domain. You can use Free. }
-          </p>
-        </div>
-        } @else if (isTierLocked(custom.id)) {
-        <!-- Tier guard: mailbox sync and donations are Grassroots+ -->
-        <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-          <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-          <p class="text-xs leading-relaxed text-base-content/80">
-            @if (custom.id === 'email-sync') { The shared inbox — and mailbox sync with it — is part of the Grassroots
-            plan and higher. Upgrade on the
-            <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-            page to connect Gmail or Microsoft. } @else if (custom.id === 'donations') { Donations are part of the
-            Grassroots plan and higher. Upgrade on the
-            <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-            page to configure receipts and limits. } @else { Deliveries are part of the Movement plan and higher.
-            Upgrade on the
-            <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-            page to set route defaults. }
-          </p>
-        </div>
-        }
-        <fieldset
-          class="min-w-0 space-y-5"
-          [disabled]="isDemoLocked(custom.id) || isPlanLocked(custom.id) || isTierLocked(custom.id)"
+        <pc-notice tone="warning" heading="Choose a plan to verify your domain">
+          @if (isDemo()) { Remove the demo data first. Then you can choose a plan. } You can use Free.
+          <a
+            pcNoticeAction
+            [routerLink]="isDemo() ? '/go-live' : '/workspace/billing'"
+            class="btn btn-outline btn-primary btn-sm"
+            >{{ isDemo() ? 'Set up my workspace' : 'See plans' }}</a
+          >
+        </pc-notice>
+        } @else if (isTierLocked(custom.id)) { @if (custom.id === 'email-sync') {
+        <pc-plan-notice heading="The shared inbox is part of the Grassroots plan."
+          >It lets you connect Gmail or Microsoft and answer email together.</pc-plan-notice
         >
+        } @else {
+        <pc-plan-notice heading="Donations are part of the Grassroots plan."
+          >They let you take gifts online, set limits and send receipts.</pc-plan-notice
+        >
+        } } @else {
+        <div class="min-w-0 space-y-5">
           @switch (custom.id) { @case ('modules') {
           <pc-modules-settings></pc-modules-settings>
           } @case ('email-sync') {
@@ -553,17 +475,14 @@
           } @case ('storage') {
           <pc-storage-settings></pc-storage-settings>
           } @case ('billing') {
-          <!-- During the demo the banner above is the whole section: plan cards a demo workspace
-               cannot act on would be a wall of dead buttons, and their prices would be computed
-               from sample subscribers. -->
-          @if (!isDemoLocked('billing')) {
           <pc-billing-settings></pc-billing-settings>
-          } } @case ('api-keys') {
+          } @case ('api-keys') {
           <pc-api-keys-settings></pc-api-keys-settings>
           } @case ('account') {
           <pc-account-settings></pc-account-settings>
           } }
-        </fieldset>
+        </div>
+        }
       </section>
       } }
     </div>

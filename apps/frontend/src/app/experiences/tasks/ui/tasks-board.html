@@ -1,30 +1,21 @@
 <div class="pc-page flex flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <!-- Visible title lives in the navbar breadcrumb; keep an accessible heading only. -->
-      <h1 class="sr-only">Task board</h1>
-      @if (countSentence()) {
-      <p class="text-base-content/60 text-xs tabular-nums">{{ countSentence() }}</p>
-      } @if (serverTotal() > tasks().length) {
-      <!-- The load is capped; without this line the board read as complete while tasks were missing. -->
-      <p class="text-warning text-xs tabular-nums">
-        Only the first {{ tasks().length }} of {{ serverTotal() }} tasks are on the board — the counts above cover all
-        of them.
-      </p>
-      }
-    </div>
-    <button type="button" class="btn btn-outline btn-primary btn-sm gap-1.5" (click)="openList()">
-      <pc-icon name="queue-list" [size]="4"></pc-icon>
-      Open list
-    </button>
-  </div>
+  <pc-tasks-header heading="Task board" [counts]="countSentence()">
+    @if (serverTotal() > tasks().length) {
+    <!-- The load is capped; without this line the board read as complete while tasks were missing. -->
+    <p class="text-warning text-xs tabular-nums">
+      Only the first {{ tasks().length | pcNumber }} of {{ serverTotal() | pcNumber }} tasks are on the board. The
+      counts above cover all of them.
+    </p>
+    }
+  </pc-tasks-header>
 
   <div class="flex flex-col gap-2">
     <pc-task-filter-bar [filters]="filters" [users]="usersById()" />
     @if (filters.active()) {
     <p class="text-base-content/60 text-xs">
-      <span class="tabular-nums" aria-live="polite">{{ tasks().length }}</span> of the tasks on the board match your
-      filters.
+      <span class="tabular-nums" aria-live="polite"
+        >{{ countOf(tasks().length, 'task on the board matches', 'tasks on the board match') }} your filters.</span
+      >
       <span *pcCanWrite
         >You can move a card to another column. To change the order in a column, clear the filters.</span
       >
@@ -47,9 +38,9 @@
     @for (col of columns; track col) {
     <div class="bg-base-200 flex min-h-72 flex-col rounded-lg p-3">
       <div class="mb-2 flex items-center justify-between">
-        <h3 class="font-semibold">{{ columnLabel(col) }}</h3>
+        <h2 class="font-semibold">{{ columnLabel(col) }}</h2>
         @if (loaded()) {
-        <span class="badge badge-sm tabular-nums">{{ cardsFor(col).length }}</span>
+        <span class="badge badge-sm tabular-nums">{{ cardsFor(col).length | pcNumber }}</span>
         } @else {
         <div class="skeleton h-4 w-6"></div>
         }

@@ -155,7 +155,7 @@ describe('TurfDetailPage', () => {
   describe('the order the doors are shown in', () => {
     it('lists the doors in the derived walking order, not the stored one', async () => {
       await open();
-      const addresses = bodyRows().map((r) => r.querySelectorAll('td')[1]?.textContent?.trim() ?? '');
+      const addresses = bodyRows().map((r) => r.querySelector('a')?.textContent?.trim() ?? '');
       expect(addresses).toEqual(EXPECTED_ORDER.map((id) => DOORS.find((d) => d.household_id === id)?.address));
     });
 
@@ -280,7 +280,7 @@ describe('TurfDetailPage', () => {
       ]);
       component['selectDoorFilter']('refused');
       fixture.detectChanges();
-      expect(bodyRows().map((r) => r.querySelectorAll('td')[1]?.textContent?.trim())).toEqual(['218 Alder St']);
+      expect(bodyRows().map((r) => r.querySelector('a')?.textContent?.trim())).toEqual(['218 Alder St']);
     });
 
     it('goes back to all doors when the last door with the chosen result is gone', async () => {

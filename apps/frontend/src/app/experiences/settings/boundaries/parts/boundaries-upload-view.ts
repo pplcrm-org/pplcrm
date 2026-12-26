@@ -6,11 +6,14 @@ import {
   BOUNDARY_MAX_VERTICES_PER_FEATURE,
   BOUNDARY_UPLOAD_MAX_LABEL,
 } from '@common';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card } from '@uxcommon/components/card/card';
+import { FilePicker } from '@uxcommon/components/file-picker/file-picker';
 import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Select } from '@uxcommon/components/select/select';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import type { SetFormValue, UploadFormValue } from '../boundaries-settings.model';
@@ -39,7 +42,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-upload-view',
-  imports: [Card, Icon, Input, Select],
+  imports: [Card, FilePicker, Input, Notice, PcNumberPipe, Select],
   templateUrl: './boundaries-upload-view.html',
   host: { class: 'block space-y-5' },
 })
@@ -57,8 +60,8 @@ export class BoundariesUploadViewComponent {
   protected readonly roleOptions = this.state.roleOptions;
   protected readonly chamberOptions = this.state.chamberOptions;
   protected readonly maxSetsPerWorkspace = BOUNDARY_MAX_SETS_PER_TENANT;
-  protected readonly maxAreasPerSet = BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString();
-  protected readonly maxPointsPerArea = BOUNDARY_MAX_VERTICES_PER_FEATURE.toLocaleString();
+  protected readonly maxAreasPerSet = formatNumber(BOUNDARY_MAX_FEATURES_PER_SET);
+  protected readonly maxPointsPerArea = formatNumber(BOUNDARY_MAX_VERTICES_PER_FEATURE);
   protected readonly maxUploadLabel = BOUNDARY_UPLOAD_MAX_LABEL;
 
   protected readonly saving = this.state.saving;
@@ -88,16 +91,14 @@ export class BoundariesUploadViewComponent {
 
   // ── Uploading a map ───────────────────────────────────────────────────────────────────────────
 
-  protected async chooseFile(event: Event): Promise<void> {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    const file = input.files?.[0] ?? null;
-    input.value = '';
-    if (!file) return;
-
+  protected removeFile(): void {
     this.chosenFile.set(null);
     this.inspection.set(null);
     this.fileError.set(null);
+  }
+
+  protected async chooseFile(file: File): Promise<void> {
+    this.removeFile();
 
     const sizeProblem = checkBoundaryFileSize(file.size);
     if (sizeProblem) {
@@ -147,10 +148,10 @@ export class BoundariesUploadViewComponent {
       });
       this.state.sets.update((sets) => [created, ...sets]);
       this.alerts.showSuccess(
-        `${created.label} added with ${created.feature_count.toLocaleString()} areas. Matching your households against it has been queued.`,
+        `${created.label} added with ${countOf(created.feature_count, 'area')}. Matching your households against it has been queued.`,
       );
       if (leftOut > 0) {
-        const areas = leftOut === 1 ? '1 area was' : `${leftOut.toLocaleString()} areas were`;
+        const areas = `${countOf(leftOut, 'area')} ${leftOut === 1 ? 'was' : 'were'}`;
         const outlines = leftOut === 1 ? 'its outline' : 'their outlines';
         this.alerts.showWarn(
           `${areas} left out because ${outlines} could not be read. Draw what is missing on the map, or export the file again, delete this map and add the new file.`,

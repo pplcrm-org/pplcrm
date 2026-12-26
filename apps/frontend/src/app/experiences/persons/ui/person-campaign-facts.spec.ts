@@ -107,10 +107,10 @@ describe('PersonCampaignFacts', () => {
     });
 
     it('shows when the person unsubscribed from all email, and offers staff no way to subscribe them', async () => {
-      optedOutAt = '2026-12-20T15:00:00.000Z';
+      optedOutAt = '2024-12-20T15:00:00.000Z';
       await build('campaign', []);
       expect(text()).toContain('Unsubscribed from all email');
-      expect(text().replace(/\s+/g, ' ')).toContain('They unsubscribed on Dec 20, 2026');
+      expect(text().replace(/\s+/g, ' ')).toContain('They unsubscribed on Dec 20, 2024');
       expect(text()).toContain('signup forms');
       expect(buttons()).not.toContain('Subscribe');
       expect(buttons()).not.toContain('Unsubscribe');
@@ -207,7 +207,7 @@ describe('PersonCampaignFacts', () => {
 
     it('do-not-contact is set after the question, and taken off without one', async () => {
       await press('do-not-contact');
-      await press('Undo');
+      await press('Remove mark');
       expect(confirm()).toHaveBeenCalledTimes(1);
       expect(updatePerson.mock.calls).toEqual([
         ['p1', { do_not_contact: true }],
@@ -217,7 +217,7 @@ describe('PersonCampaignFacts', () => {
 
     it('a deceased person is also not contacted, and stays so when the mark is taken off', async () => {
       await press('deceased');
-      await press('Undo');
+      await press('Remove mark');
       expect(updatePerson.mock.calls).toEqual([
         ['p1', { deceased_at: expect.any(Date), do_not_contact: true }],
         ['p1', { deceased_at: null }],

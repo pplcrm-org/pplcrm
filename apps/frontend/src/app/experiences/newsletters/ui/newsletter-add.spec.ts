@@ -403,7 +403,7 @@ describe('NewsletterAddComponent', () => {
     fixture.detectChanges();
 
     expect(component['currentStep']()).toBe(3);
-    expect(document.activeElement?.id).toBe('newsletter-add-audience-step-from-name');
+    expect(document.activeElement?.getAttribute('placeholder')).toBe('Who is sending');
     expect(timesOnPage('Enter the sender name people will see in their inbox.')).toBe(1);
     expect(mockAlertSvc.showError).not.toHaveBeenCalled();
   });
@@ -422,7 +422,7 @@ describe('NewsletterAddComponent', () => {
       await openWith(new Promise(() => undefined));
       expect(component['sendBlockedTooltip']()).toContain('Checking');
       audienceStep();
-      expect(pageText()).not.toContain('No address to choose from');
+      expect(pageText()).not.toContain('There is no address to choose from');
     });
 
     it('leaves the check to the server when they could not be read, and offers to read the addresses again', async () => {
@@ -430,7 +430,7 @@ describe('NewsletterAddComponent', () => {
       expect(component['sendBlockedTooltip']()).toBeNull();
       audienceStep();
       expect(pageText()).toContain('We couldn’t load your sending addresses.');
-      expect(pageText()).not.toContain('No address to choose from');
+      expect(pageText()).not.toContain('There is no address to choose from');
 
       mockSettingsSvc.load.mockResolvedValue({});
       Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
@@ -438,7 +438,7 @@ describe('NewsletterAddComponent', () => {
         ?.click();
       await fixture.whenStable();
       fixture.detectChanges();
-      expect(pageText()).toContain('No address to choose from');
+      expect(pageText()).toContain('There is no address to choose from');
     });
 
     it('control: names the missing mailing address once they are read', () => {
@@ -636,7 +636,7 @@ describe('NewsletterAddComponent', () => {
     fixture.detectChanges();
     expect(text()).toMatch(/People chosen ?about 50 people/);
     expect(text()).toContain(onlySubscribed);
-    expect(text()).toContain('It can include people who are not subscribed');
+    expect(text()).toContain('can include people who are not subscribed');
     expect(text()).toContain('Send newsletter');
     expect(text()).not.toContain('to about 50 people');
     patchPayload({ timingMode: 'schedule' });

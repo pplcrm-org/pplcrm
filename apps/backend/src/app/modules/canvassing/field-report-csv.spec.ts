@@ -46,8 +46,8 @@ describe('canvassing field-report CSV export', () => {
       (await exportWithTeams([], modes)).content.split('\n').filter((line) => line.startsWith('By mode'));
     expect(await byMode([canvass, gotv])).toEqual([
       'By mode,Every door,6,3,2',
-      'By mode,GOTV,4,1,0',
-      'By mode,GOTV — already voted,3,,',
+      'By mode,Get out the vote,4,1,0',
+      'By mode,Get out the vote: already voted,3,,',
     ]);
     expect(await byMode([canvass])).toEqual([]);
   });

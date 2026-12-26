@@ -103,10 +103,7 @@
   @if (email(); as em) {
   <div class="w-full">
     @if (pausedExplanation(); as explanation) {
-    <div class="mb-6 flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-sm">
-      <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-      <p class="text-base-content/80">{{ explanation }}</p>
-    </div>
+    <pc-notice class="mb-6" tone="warning">{{ explanation }}</pc-notice>
     } @if (sendProgress(); as progress) {
     <div class="mb-6">
       <pc-progress-bar
@@ -189,8 +186,13 @@
             @for (row of funnel(); track row.label) {
             <div class="flex items-center gap-4">
               <span class="w-16 shrink-0 text-xs text-base-content/70">{{ row.label }}</span>
-              <div class="h-2 flex-1 overflow-hidden rounded-full bg-base-200">
-                <div class="h-full rounded-full bg-primary" [style.width.%]="row.width"></div>
+              <div class="min-w-0 flex-1">
+                <pc-progress-bar
+                  [label]="row.label"
+                  [value]="row.width"
+                  [max]="100"
+                  [valueText]="row.count + ', ' + row.share"
+                />
               </div>
               <span class="w-40 shrink-0 text-right text-xs tabular-nums">
                 <span class="font-bold text-base-content">{{ row.count }}</span>
@@ -200,21 +202,17 @@
             }
           </div>
           @if (report(); as rep) { @if (rep.bounces.total > 0) {
-          <div class="mt-4 flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs">
-            <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-            <p class="text-base-content/80">
-              {{ formatNumber(rep.bounces.total) }} {{ rep.bounces.total === 1 ? 'address' : 'addresses' }} bounced ({{
-              rep.bounces.hard }} hard · {{ rep.bounces.soft }} soft{{ rep.bounces.dropped > 0 ? ' · ' +
-              rep.bounces.dropped + ' dropped' : '' }}). Hard bounces joined the suppression list and future sends skip
-              them automatically per the
-              <a routerLink="/workspace" class="link underline-offset-2">Workspace setting</a>.
-            </p>
-          </div>
+          <pc-notice class="mt-4" tone="warning">
+            {{ countOf(rep.bounces.total, 'address', 'addresses') }} bounced ({{ bounceKinds(rep.bounces) }}).
+            Newsletters skip an address after a hard bounce, unless you change that in the workspace settings.
+            <a pcNoticeAction routerLink="/workspace">Workspace settings</a>
+          </pc-notice>
           } } } @else {
-          <div class="mt-4 flex flex-col items-center gap-2 py-8 text-center">
-            <pc-icon name="paper-airplane" [size]="6" class="text-base-content/30"></pc-icon>
-            <p class="text-xs text-base-content/60">Nothing has been sent yet. Delivery results will appear here.</p>
-          </div>
+          <pc-empty-state
+            icon="paper-airplane"
+            [compact]="true"
+            title="Nothing has been sent yet. Delivery results will appear here."
+          />
           }
         </section>
 
@@ -234,15 +232,15 @@
             >
               @if (isExportingBounces()) {
               <span class="loading loading-spinner loading-xs"></span>
-              } Export {{ formatNumber(rep.bounces.total) }} {{ rep.bounces.total === 1 ? 'bounce' : 'bounces' }} CSV
+              } Export {{ countOf(rep.bounces.total, 'bounce') }} CSV
             </button>
             }
           </div>
           @if (bounceRowsShown().length > 0) {
           <ul class="mt-3 divide-y divide-line">
             @for (bounce of bounceRowsShown(); track bounce.email) {
-            <li class="flex items-center justify-between gap-3 py-2.5">
-              <div class="min-w-0">
+            <li class="flex items-center justify-between gap-3 py-2.5 max-sm:flex-col max-sm:items-start">
+              <div class="min-w-0 max-w-full">
                 <p class="truncate font-mono text-xs text-base-content">{{ bounce.email }}</p>
                 <p class="mt-0.5 text-xs text-base-content/50">
                   {{ bounce.reason || 'No reason recorded by the provider' }}
@@ -254,13 +252,13 @@
                 >
                 @if (bounce.person; as person) {
                 <a
-                  class="link link-hover w-28 truncate text-right text-xs text-base-content underline decoration-base-content/20 underline-offset-[3px] hover:text-primary hover:decoration-primary"
+                  class="link link-hover w-28 truncate text-xs sm:text-right text-base-content underline decoration-base-content/20 underline-offset-[3px] hover:text-primary hover:decoration-primary"
                   [routerLink]="personRoute(person)"
                 >
                   {{ person.name }}
                 </a>
                 } @else {
-                <span class="w-28 text-right text-xs text-base-content/40">No CRM match</span>
+                <span class="w-28 text-xs text-base-content/40 sm:text-right">Not in your contacts</span>
                 }
               </div>
             </li>
@@ -271,12 +269,11 @@
             Hard bounces are left out of future sends. Soft bounces are retried by the provider.
           </p>
           } @else {
-          <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">
-            @if (!nothingSent()) {
-            <pc-icon name="check-circle" [size]="6" class="text-success/60"></pc-icon>
-            }
-            <p class="text-xs text-base-content/60">{{ noBouncesText() }}</p>
-          </div>
+          <pc-empty-state
+            [icon]="nothingSent() ? 'paper-airplane' : 'check-circle'"
+            [compact]="true"
+            [title]="noBouncesText()"
+          />
           }
         </section>
         }
@@ -315,12 +312,11 @@
           @if (opensIn24hSentence(); as sentence) {
           <p class="mt-3 text-xs text-base-content/50">{{ sentence }}</p>
           } } @else {
-          <div class="mt-4 flex flex-col items-center gap-2 py-8 text-center">
-            <pc-icon name="presentation-chart-line" [size]="6" class="text-base-content/30"></pc-icon>
-            <p class="text-xs text-base-content/60">
-              No hour-by-hour engagement to chart. Opens and clicks appear here as they arrive.
-            </p>
-          </div>
+          <pc-empty-state
+            icon="presentation-chart-line"
+            [compact]="true"
+            title="No opens or clicks yet. They appear here as they arrive."
+          />
           }
         </section>
 
@@ -335,32 +331,38 @@
           @if (topLinks().length > 0) {
           <ul class="mt-3 divide-y divide-line">
             @for (link of topLinks(); track link.url) {
-            <li class="flex items-center gap-4 py-2.5">
-              <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content" [title]="link.url">
+            <!-- On a phone the address has the whole first line, and may take more than one. -->
+            <li class="flex items-center gap-x-4 gap-y-1.5 py-2.5 max-sm:flex-wrap">
+              <span
+                class="min-w-0 flex-1 font-mono text-xs text-base-content max-sm:basis-full max-sm:break-all sm:truncate"
+                [title]="link.url"
+              >
                 {{ link.display }}
               </span>
-              <div class="h-1.5 w-32 shrink-0 overflow-hidden rounded-full bg-base-200">
-                <div class="h-full rounded-full bg-secondary" [style.width.%]="link.width"></div>
+              <div class="min-w-0 max-sm:flex-1 sm:w-32 sm:shrink-0">
+                <pc-progress-bar
+                  [label]="'Clicks on ' + link.display"
+                  [value]="link.width"
+                  [max]="100"
+                  [valueText]="countOf(link.clicks, 'click')"
+                />
               </div>
-              <span class="w-36 shrink-0 text-right text-xs tabular-nums text-base-content/70">
-                {{ formatNumber(link.clicks) }} {{ link.clicks === 1 ? 'click' : 'clicks' }}@if (link.people != null) {
-                · {{ formatNumber(link.people) }} {{ link.people === 1 ? 'person' : 'people' }} }
+              <span class="shrink-0 text-right text-xs tabular-nums text-base-content/70 sm:w-36">
+                {{ countOf(link.clicks, 'click') }}@if (link.people != null) { · {{ countOf(link.people, 'person',
+                'people') }} }
               </span>
             </li>
             }
           </ul>
           } @else {
-          <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">
-            <pc-icon name="queue-list" [size]="6" class="text-base-content/30"></pc-icon>
-            <p class="text-xs text-base-content/60">No link clicks recorded for this send yet.</p>
-          </div>
+          <pc-empty-state icon="queue-list" [compact]="true" title="Nobody has clicked a link yet." />
           }
         </section>
 
         <!-- Vs previous sends -->
         @if (!nothingSent() && comparison().length > 0) {
         <section class="pc-part">
-          <h2 class="text-sm font-semibold text-base-content">Vs previous sends</h2>
+          <h2 class="text-sm font-semibold text-base-content">Compared with earlier sends</h2>
           <div class="mt-4 flex flex-col gap-4">
             @for (row of comparison(); track row.label) {
             <div class="flex items-center gap-4">
@@ -386,7 +388,7 @@
           </div>
           <p class="mt-4 border-t border-line pt-3 text-xs text-base-content/50">
             The last {{ previousSendCount() + 1 }} sends in this campaign, oldest to newest. This send is the solid bar.
-            Deltas compare against the send before it.
+            The differences are with the send before it.
           </p>
         </section>
         } }
@@ -412,11 +414,11 @@
             >
               @if (isCreatingList()) {
               <span class="loading loading-spinner loading-xs"></span>
-              } Create list of {{ formatNumber(rep.unique_clickers) }} clickers
+              } Create list of {{ countOf(rep.unique_clickers, 'clicker') }}
             </button>
           </span>
           <p *pcCanWrite class="mt-2 text-xs text-base-content/50">
-            A static snapshot. Target the next send at the people who acted on this one.
+            The list keeps the people who clicked until now. Send them your next newsletter.
           </p>
 
           <div class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
@@ -433,11 +435,7 @@
             <ul class="mt-2 flex flex-col gap-2.5">
               @for (person of mostEngaged(); track person.email) {
               <li class="flex items-center gap-3">
-                <span
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xs font-bold text-primary"
-                >
-                  {{ person.initials }}
-                </span>
+                <pc-user-avatar [name]="person.displayName" />
                 <div class="min-w-0">
                   @if (person.person; as match) {
                   <a
@@ -488,7 +486,7 @@
             </li>
             } @if (rep.audience.suppressed_skipped > 0) {
             <li class="flex items-center justify-between gap-3">
-              <span class="text-base-content/60">Previously bounced skipped (Workspace setting)</span>
+              <span class="text-base-content/60">Skipped, bounced before</span>
               <span class="shrink-0 font-semibold tabular-nums text-base-content/60">
                 −{{ formatNumber(rep.audience.suppressed_skipped) }}
               </span>
@@ -509,13 +507,11 @@
             since }} } List counts reflect membership now. Lists may have changed since the send. }
           </p>
           } @else {
-          <div class="mt-3 flex flex-col items-center gap-2 py-6 text-center">
-            <pc-icon name="user-group" [size]="6" class="text-base-content/30"></pc-icon>
-            <p class="text-xs text-base-content/60">
-              {{ isUnsent() ? 'No audience chosen yet.' : 'No list or tag is on record. It may have been deleted since.'
-              }}
-            </p>
-          </div>
+          <pc-empty-state
+            icon="user-group"
+            [compact]="true"
+            [title]="isUnsent() ? 'No audience chosen yet.' : 'No list or tag is on record. It may have been deleted since.'"
+          />
           }
         </section>
 
@@ -536,7 +532,7 @@
             campaign.
           </p>
           } @else {
-          <p class="mt-3 py-4 text-center text-xs text-base-content/60">No unsubscribes from this send.</p>
+          <pc-empty-state icon="check-circle" [compact]="true" title="No unsubscribes from this send." />
           }
         </section>
 
@@ -557,19 +553,19 @@
             <div class="min-w-0">
               <p class="truncate font-mono text-xs text-base-content">{{ row.email }}</p>
               @if (row.timing) {
-              <p class="mt-0.5 text-xs text-base-content/50">Provider feedback loop · {{ row.timing }}</p>
+              <p class="mt-0.5 text-xs text-base-content/50">Reported by the email provider · {{ row.timing }}</p>
               }
             </div>
-            <pc-status-badge type="neutral">Suppressed</pc-status-badge>
+            <pc-status-badge type="neutral">No more emails</pc-status-badge>
           </div>
           }
           <p class="mt-3 border-t border-line pt-3 text-xs text-base-content/50">
-            Reporters are suppressed from every future send automatically. Providers throttle senders above 0.1%. @if
-            (spamRateIsSafe()) { This send is well clear. } @else { This send is over that line. Review the audience
-            before the next send. }
+            People who report spam get no more newsletters. Email providers slow down senders above 0.1%. @if
+            (spamRateIsSafe()) { This send is below that. } @else { This send is above that. Check the audience before
+            the next send. }
           </p>
           } @else {
-          <p class="mt-3 py-4 text-center text-xs text-base-content/60">No spam reports from this send.</p>
+          <pc-empty-state icon="check-circle" [compact]="true" title="No spam reports from this send." />
           }
         </section>
         } } @if (!isUnsent()) {
@@ -599,17 +595,24 @@
               </div>
               }
             </div>
-            @if (em.html_content || em.plain_text_content) {
-            <div
-              class="mt-3 overflow-auto rounded border border-line bg-base-200/20 p-3 text-xs"
+            @if (em.html_content || em.plain_text_content) { @if (em.html_content) {
+            <!-- A frame of its own: the email keeps its look, and its headings do not mix with those of the page.
+                 sandbox: the stored markup is shown, never run. -->
+            <iframe
+              class="mt-3 w-full rounded border border-line bg-white"
+              [class.h-56]="!emailExpanded()"
+              [class.h-[36rem]]="emailExpanded()"
+              title="The newsletter"
+              sandbox=""
+              [srcdoc]="contentPreview()"
+            ></iframe>
+            } @else {
+            <pre
+              class="mt-3 overflow-auto whitespace-pre-wrap rounded border border-line p-3 font-sans text-xs"
               [class.max-h-56]="!emailExpanded()"
             >
-              @if (em.html_content) {
-              <div [innerHTML]="em.html_content"></div>
-              } @else {
-              <pre class="whitespace-pre-wrap font-sans">{{ em.plain_text_content }}</pre>
-              }
-            </div>
+{{ em.plain_text_content }}</pre>
+            }
             <button
               type="button"
               class="btn btn-outline btn-primary btn-xs mt-3 w-full"
@@ -618,7 +621,7 @@
               {{ emailExpanded() ? 'Collapse email' : nothingSent() ? 'View email' : 'View sent email' }}
             </button>
             } @else {
-            <p class="mt-3 py-4 text-center text-xs text-base-content/60">No content stored for this newsletter.</p>
+            <pc-empty-state icon="document-text" [compact]="true" title="This newsletter has no content yet." />
             }
           </section>
         </ng-template>
@@ -662,9 +665,9 @@
             (retry)="loadAttachments()"
           />
           } @else {
-          <p class="mt-3 py-4 text-center text-xs text-base-content/60">Loading the attachments…</p>
+          <pc-loading-block class="mt-3" shape="rows" [count]="2" />
           } } @else if (attachmentCount() === 0) {
-          <p class="mt-3 py-4 text-center text-xs text-base-content/60">No files attached to this newsletter.</p>
+          <pc-empty-state icon="paper-clip" [compact]="true" title="No files attached to this newsletter." />
           } @if (attachments()?.length) {
           <ul class="mt-2 divide-y divide-line">
             @for (attachment of attachments(); track attachment.id) {
@@ -723,23 +726,15 @@
         About {{ formatNumber(nonOpenerEstimate()) }} recipients have no recorded opens or clicks. We’ll send them the
         newsletter again, skipping anyone who opens it or clicks a link before then.
       </p>
-      <div class="flex flex-col gap-1.5">
-        <label class="text-sm font-semibold text-base-content/80" for="resend-subject">New subject line</label>
-        <input
-          id="resend-subject"
-          type="text"
-          class="input input-bordered w-full"
-          [value]="resendSubject()"
-          (input)="resendSubject.set($any($event.target).value)"
-        />
-        <p class="text-xs text-base-content/50">
-          Try a different angle, not a tweak. The original was: "{{ em.subject }}"
-        </p>
-      </div>
-      <div class="rounded-lg bg-base-200/60 px-3 py-2 text-xs leading-relaxed text-base-content/60">
-        Best after waiting 2 to 3 days, and once per newsletter. Note: Apple Mail marks many emails as opened
-        automatically, so some quiet readers will not receive this.
-      </div>
+      <pc-input
+        label="New subject line"
+        [hint]="'Use a different idea, not a small change. The original was: “' + em.subject + '”'"
+        [formField]="resendField"
+      />
+      <pc-notice>
+        Wait 2 to 3 days first, and resend a newsletter only once. Apple Mail marks many emails as opened by itself, so
+        some people who did not read it will not receive this.
+      </pc-notice>
     </div>
     }
     <div pc-modal-footer class="flex justify-end gap-2">

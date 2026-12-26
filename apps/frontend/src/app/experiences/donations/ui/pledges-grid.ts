@@ -3,16 +3,16 @@ import { RouterLink } from '@angular/router';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { TabBar } from '@uxcommon/components/tabs/tabs';
+import { countOf } from '@uxcommon/number-text';
+import { type PcStatusType, StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { Table } from '@uxcommon/components/table/table';
 import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
 import { createTableView } from '@uxcommon/components/table/table-view';
-import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { DONATION_TABS } from './donation-tabs';
+import { DonationsHeader } from './donations-header';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { countryDisplayName } from '@common';
@@ -31,12 +31,12 @@ type Pledge = Awaited<ReturnType<DonationsService['listPledges']>>[number];
     CanWriteDirective,
     EmptyState,
     RouterLink,
-    TabBar,
+    StatusBadge,
     Table,
     SortHeader,
     TableFilter,
     TableNoMatch,
-    GridHeaderComponent,
+    DonationsHeader,
   ],
   templateUrl: './pledges-grid.html',
 })
@@ -48,8 +48,7 @@ export class PledgesGridComponent implements OnInit {
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly donationsChanged = inject(DonationsChangedService);
 
-  /** All / One-time / Monthly pledges are sibling pages — route-linked pills, same bar on each. */
-  protected readonly donationTabs = DONATION_TABS;
+  protected readonly countOf = countOf;
 
   protected readonly pledges = signal<Pledge[]>([]);
   protected readonly _loading = createLoadingGate();
@@ -119,7 +118,7 @@ export class PledgesGridComponent implements OnInit {
     this.cancelling.set(String(pledge.id));
     try {
       await this.donationsSvc.cancelPledge(String(pledge.id));
-      this.alertSvc.showSuccess('Pledge cancelled.');
+      this.alertSvc.showSuccess('Pledge cancelled');
       await this.load();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t cancel the pledge. Try again.'));
@@ -165,14 +164,14 @@ export class PledgesGridComponent implements OnInit {
     return [pledge.state, countryDisplayName(pledge.country)].filter(Boolean).join(', ');
   }
 
-  protected statusBadgeClass(status: string): string {
-    const map: Record<string, string> = {
-      active: 'badge-success',
-      past_due: 'badge-warning',
-      cancelled: 'badge-ghost',
-      unpaid: 'badge-error',
+  protected statusType(status: string): PcStatusType {
+    const types: Record<string, PcStatusType> = {
+      active: 'success',
+      past_due: 'warning',
+      cancelled: 'ghost',
+      unpaid: 'error',
     };
-    return map[status] ?? 'badge-neutral';
+    return types[status] ?? 'neutral';
   }
 
   /** Retry button on the load-failure state. */

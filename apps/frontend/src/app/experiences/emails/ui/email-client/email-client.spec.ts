@@ -1,6 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { AuthService } from '@frontend/auth/auth-service';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -16,6 +17,7 @@ import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { ComposeEmailComponent } from '../email-compose/email-compose';
 import { EmailClient } from './email-client';
+import { PlanNotice } from '../../../../shared/components/plan-notice';
 import { EmailSelectionStore } from '../../services/store/email-selection.store';
 
 /**
@@ -53,6 +55,7 @@ describe('EmailClient', () => {
     const yes = { confirm: vi.fn().mockResolvedValue(true) };
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: EmailSelectionStore, useValue: selection },
         {
           provide: EmailsStore,
@@ -79,7 +82,7 @@ describe('EmailClient', () => {
     });
     TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
     TestBed.overrideComponent(EmailClient, {
-      set: { imports: [ComposeEmailComponent], schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+      set: { imports: [ComposeEmailComponent, PlanNotice], schemas: [CUSTOM_ELEMENTS_SCHEMA] },
     });
     fixture = TestBed.createComponent(EmailClient);
     await settle();
@@ -157,15 +160,15 @@ describe('EmailClient', () => {
 
   // UX-33: only admins can open the Billing page.
   it.each([
-    ['owner', 'See plans on the Billing page'],
-    ['user', 'Ask a workspace admin to upgrade.'],
-    ['viewer', 'Ask a workspace admin to upgrade.'],
+    ['owner', 'See plans'],
+    ['user', 'Ask an owner or admin'],
+    ['viewer', 'Ask an owner or admin'],
   ])('on a plan without the inbox, tells the role "%s": %s', async (role, text) => {
     user.set({ role, tenant_plan: 'free' });
     await settle();
-    const page = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(page).toContain(text);
-    expect(page.includes('Billing page')).toBe(role === 'owner');
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain(text);
+    expect(page.querySelector('a[href="/workspace/billing"]') !== null).toBe(role === 'owner');
   });
 
   it('starts no email for a Viewer who presses c', async () => {

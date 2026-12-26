@@ -1,13 +1,14 @@
 import { Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
-import { FormField, type FieldTree } from '@angular/forms/signals';
+import type { FieldTree } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { Input } from '@uxcommon/components/input/input';
+import { Select } from '@uxcommon/components/select/select';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 
 import { ONLY_SUBSCRIBED_TEXT, estimatedPeopleLabel, formatCount } from '../newsletter-add.helpers';
 import {
-  FROM_ADDRESS_COACH,
-  FROM_NAME_COACH,
   SUBJECT_COACH,
   VERIFY_SENDER_LINK,
   type DetailField,
@@ -29,7 +30,7 @@ import type { SettingsReadState } from '../../services/sending-settings';
  */
 @Component({
   selector: 'pc-newsletter-add-audience-step',
-  imports: [FormField, Icon, LoadFailed],
+  imports: [Icon, Input, LoadFailed, Notice, Select],
   templateUrl: './newsletter-add-audience-step.html',
   host: { class: 'contents' },
 })
@@ -46,9 +47,11 @@ export class NewsletterAddAudienceStepComponent {
   /** The user asks to read the settings again after that failed. */
   public readonly reloadSettings = output<void>();
 
-  private readonly subjectInput = viewChild<ElementRef<HTMLInputElement>>('subjectInput');
-  private readonly fromNameInput = viewChild<ElementRef<HTMLInputElement>>('fromNameInput');
-  private readonly fromAddressInput = viewChild<ElementRef<HTMLSelectElement>>('fromAddressInput');
+  private readonly subjectInput = viewChild<string, ElementRef<HTMLElement>>('subjectInput', { read: ElementRef });
+  private readonly fromNameInput = viewChild<string, ElementRef<HTMLElement>>('fromNameInput', { read: ElementRef });
+  private readonly fromAddressInput = viewChild<string, ElementRef<HTMLElement>>('fromAddressInput', {
+    read: ElementRef,
+  });
 
   protected readonly availableLists = this.compose.availableLists;
   protected readonly availableTags = this.compose.availableTags;
@@ -67,8 +70,6 @@ export class NewsletterAddAudienceStepComponent {
   protected readonly hasAudienceSelection = this.compose.hasAudienceSelection;
 
   protected readonly subjectCoach = SUBJECT_COACH;
-  protected readonly fromNameCoach = FROM_NAME_COACH;
-  protected readonly fromAddressCoach = FROM_ADDRESS_COACH;
   protected readonly verifySenderLink = VERIFY_SENDER_LINK;
   protected readonly formatCount = formatCount;
   protected readonly estimatedPeopleLabel = estimatedPeopleLabel;
@@ -95,12 +96,12 @@ export class NewsletterAddAudienceStepComponent {
    * picker is not rendered while there are no addresses to choose from).
    */
   public focusField(field: DetailField): void {
-    const map = {
-      subject: this.subjectInput(),
-      fromName: this.fromNameInput(),
-      fromAddress: this.fromAddressInput(),
-    } as const;
-    map[field]?.nativeElement.focus();
+    const controls: Record<DetailField, HTMLElement | null | undefined> = {
+      subject: this.subjectInput()?.nativeElement.querySelector('input'),
+      fromName: this.fromNameInput()?.nativeElement.querySelector('input'),
+      fromAddress: this.fromAddressInput()?.nativeElement.querySelector('select'),
+    };
+    controls[field]?.focus();
   }
 
   // --- Audience: add / remove -----------------------------------------------

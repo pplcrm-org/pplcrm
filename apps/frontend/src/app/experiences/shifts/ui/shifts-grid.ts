@@ -68,7 +68,8 @@ export class ShiftsGridComponent {
       editable: false,
       width: 260,
       cellClass: `${SECONDARY_CELL_CLASS} tabular-nums`,
-      valueFormatter: (params: CellParams) => this.dates.formatDateTime(params.value as Date | string | null),
+      valueFormatter: (params: CellParams) =>
+        this.dates.formatDateTime(params.value as Date | string | null, 'compact'),
     },
     { field: 'location_address', headerName: 'Location', editable: false, width: 240, cellClass: SECONDARY_CELL_CLASS },
     {

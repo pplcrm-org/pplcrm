@@ -183,6 +183,12 @@ describe('TurfPrintPage', () => {
     });
   });
 
+  it('has one main heading', async () => {
+    await open();
+    const headings = [...(fixture.nativeElement as HTMLElement).querySelectorAll('h1')];
+    expect(headings.map((h) => h.textContent?.trim())).toEqual(['Print walk map']);
+  });
+
   describe('the head of the sheet', () => {
     it('names the turf and counts the doors and the ones still to walk', async () => {
       await open();
@@ -233,7 +239,7 @@ describe('TurfPrintPage', () => {
       await open();
       const circles = (fixture.nativeElement as HTMLElement).querySelectorAll('svg circle');
       expect(circles.length).toBe(GEOCODED);
-      expect(text()).toContain('1 doors have no map position yet; they appear only in the list.');
+      expect(text()).toContain('1 door has no map position yet. It is only in the list.');
       // The caption's shared sentence; whether the Google basemap renders depends on
       // whether the test environment carries a maps key, so only the constant is asserted.
       expect(text()).toContain('Door positions are approximate');

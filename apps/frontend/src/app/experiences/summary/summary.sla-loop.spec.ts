@@ -136,7 +136,7 @@ describe('Summary SLA drill-down request count', () => {
   /** The card of the tasks past their target; it opens the drill-down on the tasks tab. */
   const TASKS_CONTROL = 'Task';
   /** The emails tab inside the open drill-down. */
-  const EMAILS_TAB = 'Conversations (0)';
+  const EMAILS_TAB = 'Conversations';
 
   describe('tasks tab', () => {
     it('control: a drill-down that returns rows requests the first page once', async () => {
@@ -206,7 +206,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
 
       await click(TASKS_CONTROL); // closes
-      expect(pageText()).not.toContain('Tasks (0)');
+      expect(pageText()).not.toContain('Past their target');
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
 
       await click(TASKS_CONTROL); // re-opens: the explicit retry

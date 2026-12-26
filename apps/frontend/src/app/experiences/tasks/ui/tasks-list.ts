@@ -6,10 +6,11 @@ import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
-import { keepSetup } from '../../../layout/setup-return-bar';
 import { BulkUpdateTasksType, TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -35,6 +36,7 @@ import { computeTaskSla } from '../services/task-sla';
 import { TaskBulkBar, type TaskBulkChange } from './task-bulk-bar';
 import { TaskPriorityBadge } from './task-priority-badge';
 import { TaskFilterBar } from './task-filter-bar';
+import { TasksHeader } from './tasks-header';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
@@ -90,16 +92,18 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-tasks-list',
   imports: [
-    ReadOnlyDirective,
     CanWriteDirective,
-    TaskPriorityBadge,
-    UserAvatarComponent,
     Icon,
-    TabBar,
-    RouterLink,
-    TaskFilterBar,
-    TaskBulkBar,
     LoadFailed,
+    PcNumberPipe,
+    ReadOnlyDirective,
+    RouterLink,
+    TabBar,
+    TaskBulkBar,
+    TaskFilterBar,
+    TaskPriorityBadge,
+    TasksHeader,
+    UserAvatarComponent,
   ],
   templateUrl: './tasks-list.html',
 })
@@ -206,7 +210,7 @@ export class TasksList implements OnInit {
   protected readonly matchSentence = computed(() => {
     if (!this.filters.active() || !this.loaded()) return '';
     const total = this.serverTotal();
-    return `${total} ${total === 1 ? 'task matches' : 'tasks match'} your filters`;
+    return `${countOf(total, 'task matches', 'tasks match')} your filters`;
   });
 
   protected readonly tabCounts = computed(() => {
@@ -433,7 +437,7 @@ export class TasksList implements OnInit {
       this.clearSelection();
       const missing = ids.length - updated;
       this.alerts.showSuccess(
-        this.bulkMessage(change, `${updated} ${updated === 1 ? 'task' : 'tasks'}`) +
+        this.bulkMessage(change, countOf(updated, 'task')) +
           (missing > 0 ? `. ${missing} had been deleted or archived.` : ''),
       );
       // The tasks move to other groups, and may no longer match the filters.
@@ -497,17 +501,7 @@ export class TasksList implements OnInit {
     void this.router.navigate(['tasks', t.id]);
   }
 
-  protected openBoard(): void {
-    void this.router.navigate(['/tasks/board']);
-  }
-
   protected newTask(): void {
     void this.router.navigate(['/tasks/add']);
-  }
-
-  // The CSV import wizard (spec §17) replaced the old in-page import modal —
-  // one idiom for the job across every record type.
-  protected openImportWizard(): void {
-    void this.router.navigate(['/imports/new'], { queryParams: { ...keepSetup(this.router), type: 'tasks' } });
   }
 }

@@ -77,7 +77,7 @@ it.each([null, undefined, '', 'not a date'])('treats %j as no due date', (value)
 });
 
 it.each([
-  ['MMMM d, yyyy', 'Mar 9, 2025', 'Due Mar 9'],
+  ['MMMM d, yyyy', 'Mar 9', 'Due Mar 9'],
   ['MM/dd/yyyy', '03/09/2025', 'Due Mar 9'],
   ['dd/MM/yyyy', '09/03/2025', 'Due 9 Mar'],
 ])('writes a due date in the order of %s', (pattern, date, label) => {

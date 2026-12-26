@@ -1,11 +1,16 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormField, form } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Icon } from '@icons/icon';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Select } from '@uxcommon/components/select/select';
+import { Toggle } from '@uxcommon/components/toggle/toggle';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import {
@@ -33,7 +38,7 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 const MAX_NAMED_NEWSLETTERS = 5;
 
 function newsletterCount(count: number): string {
-  return count === 1 ? '1 scheduled newsletter' : `${count} scheduled newsletters`;
+  return countOf(count, 'scheduled newsletter');
 }
 
 /** Everything archiving stops, for the confirmation. The newsletters come first: mail that does not go out cannot wait. */
@@ -63,15 +68,19 @@ function archiveMessage(scheduled: readonly string[]): string {
 @Component({
   selector: 'pc-campaign-view',
   imports: [
-    StatusBadge,
     DetailItem,
-    Section,
+    DetailLayout,
+    FormField,
+    Icon,
+    Notice,
+    PcDayPipe,
+    RecordActivities,
     RecordColumns,
     RouterModule,
-    RecordActivities,
-    DetailLayout,
-    Icon,
-    PcDayPipe,
+    Section,
+    Select,
+    StatusBadge,
+    Toggle,
   ],
   templateUrl: './campaign-view.html',
 })
@@ -196,6 +205,9 @@ export class CampaignViewComponent {
   protected readonly carrySourceId = signal('');
   protected readonly carryCopySupport = signal(true);
   protected readonly carryCopySubscriptions = signal(false);
+  protected readonly carrySourceField = form(this.carrySourceId);
+  protected readonly carrySupportField = form(this.carryCopySupport);
+  protected readonly carrySubscriptionsField = form(this.carryCopySubscriptions);
   protected readonly carryRunning = signal(false);
   protected readonly carrySources = computed(() => this.context.campaigns().filter((c) => c.id !== this.id()));
 
@@ -217,10 +229,6 @@ export class CampaignViewComponent {
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch campaign. Try again.'));
     }
-  }
-
-  protected onCarrySourceChange(event: Event): void {
-    this.carrySourceId.set((event.target as HTMLSelectElement).value);
   }
 
   protected async runCarryOver(): Promise<void> {
@@ -246,7 +254,7 @@ export class CampaignViewComponent {
       });
       const r = result as { support_copied?: number; subscriptions_copied?: number };
       this.alerts.showSuccess(
-        `Carried over ${r.support_copied ?? 0} support level(s) and ${r.subscriptions_copied ?? 0} subscription(s)`,
+        `Carried over ${countOf(r.support_copied ?? 0, 'support level')} and ${countOf(r.subscriptions_copied ?? 0, 'subscription')}`,
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t carry over from that campaign. Try again.'));

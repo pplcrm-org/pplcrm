@@ -37,8 +37,8 @@ export const VOTING_STATUS_CHOICES: RuleChoice[] = choicesFrom(VOTING_STATUSES, 
 
 /** `persons.do_not_contact` is a boolean; rules compare it as text ('true'/'false'). */
 export const DO_NOT_CONTACT_CHOICES: RuleChoice[] = [
-  { value: 'true', label: 'Yes — do not contact' },
-  { value: 'false', label: 'No — contactable' },
+  { value: 'true', label: 'Yes, do not contact' },
+  { value: 'false', label: 'No, may be contacted' },
 ];
 
 /**
@@ -47,13 +47,13 @@ export const DO_NOT_CONTACT_CHOICES: RuleChoice[] = [
  * `is not set` operator.
  */
 export const SENIOR_CHOICES: RuleChoice[] = [
-  { value: 'true', label: 'Yes — 65 or older' },
-  { value: 'false', label: 'No — under 65' },
+  { value: 'true', label: 'Yes, 65 or older' },
+  { value: 'false', label: 'No, under 65' },
 ];
 
 /** Presence of `persons.deceased_at`, cast to a yes/no by the repo. */
 export const DECEASED_CHOICES: RuleChoice[] = [
-  { value: 'true', label: 'Yes — reported deceased' },
+  { value: 'true', label: 'Yes, reported deceased' },
   { value: 'false', label: 'No' },
 ];
 
@@ -94,7 +94,7 @@ export const NUMERIC_RULE_FIELDS = [
 
 /** `EXISTS` over active recurring pledges, cast to a yes/no by the repo like do_not_contact. */
 export const ACTIVE_PLEDGE_CHOICES: RuleChoice[] = [
-  { value: 'true', label: 'Yes — active recurring pledge' },
+  { value: 'true', label: 'Yes, gives every month' },
   { value: 'false', label: 'No active pledge' },
 ];
 

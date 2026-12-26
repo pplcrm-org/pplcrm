@@ -58,7 +58,7 @@ describe('TagAdminActions', () => {
 
     expect(await actions.delete(donor, 'tag')).toBe(true);
 
-    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('"donor" is applied to 5 applications');
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('"donor" is on 5 records');
     expect(tags.delete.mock.calls.map(([id]) => id)).toEqual(['1']);
   });
 

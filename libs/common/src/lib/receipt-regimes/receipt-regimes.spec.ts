@@ -112,7 +112,7 @@ describe('receiptRegimeHintForCampaign', () => {
   it('states in the suggestion itself that nothing has been selected', () => {
     const hint = receiptRegimeHintForCampaign('ca_provincial', 'AB');
     expect(hint?.message).toMatch(/suggestion only/i);
-    expect(hint?.message).toMatch(/nothing has been selected/i);
+    expect(hint?.message).toMatch(/nothing has been chosen/i);
     expect(hint?.message).toContain('Alberta');
   });
 

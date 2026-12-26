@@ -224,27 +224,12 @@
     <div>
       <button
         type="button"
-        class="btn btn-ghost btn-circle avatar btn-sm ml-1 max-sm:touch-target"
+        class="btn btn-ghost btn-circle btn-sm ml-1 max-sm:touch-target"
         [pcMenuTrigger]="profileMenu"
         aria-label="Account menu"
         i18n-aria-label="Navbar|Account menu button@@navbar.profile.menuButton"
       >
-        <div class="bg-base-100 w-8 overflow-hidden rounded-full">
-          @if (currentUserAvatar()) {
-          <img
-            [src]="currentUserAvatar()!"
-            alt="User Profile Picture"
-            i18n-alt="@@navbar.profile.avatarAlt"
-            class="w-full h-full object-cover"
-          />
-          } @else {
-          <span
-            class="flex h-full w-full items-center justify-center bg-primary/10 text-primary text-xs font-semibold select-none"
-            aria-hidden="true"
-            >{{ userInitials() }}</span
-          >
-          }
-        </div>
+        <pc-user-avatar [name]="userName()" [avatarUrl]="currentUserAvatar()" [size]="8" aria-hidden="true" />
       </button>
 
       <ul

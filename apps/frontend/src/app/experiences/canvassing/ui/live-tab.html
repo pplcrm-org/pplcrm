@@ -18,7 +18,7 @@
       <span class="text-xs text-warning" role="status"> We couldn’t refresh. This is from {{ timeOf(l.as_of) }}. </span>
       }
       <span class="text-xs text-base-content/50">
-        Pings every minute @if (newestPing(); as newest) { · last {{ agoOf(newest) }} }
+        Positions arrive every minute @if (newestPing(); as newest) { · last {{ agoOf(newest) }} }
       </span>
     </div>
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -82,22 +82,23 @@
         <!-- Pinned to the bottom: the reassignment answer, as information. The organizer
                acts in Turfs & assignments, where the assignment tools live. -->
         @if (waitingTurfs().length > 0) {
-        <div class="mt-auto rounded-lg border border-warning/40 bg-warning/10 p-3">
-          <div class="mb-1 text-xs font-semibold text-warning">
-            {{ waitingTurfs().length }} {{ waitingTurfs().length === 1 ? 'turf' : 'turfs' }} waiting for a canvasser
-          </div>
-          <ul class="flex flex-col gap-1">
+        <pc-notice
+          tone="warning"
+          class="mt-auto"
+          [heading]="countOf(waitingTurfs().length, 'turf') + ' waiting for a canvasser'"
+        >
+          <ul class="mt-1 flex flex-col gap-1">
             @for (turf of waitingTurfs(); track turf.id) {
-            <li class="flex items-baseline justify-between gap-2">
+            <li class="flex flex-wrap items-baseline gap-x-2">
               <a class="text-primary hover:underline" [routerLink]="['/canvassing', turf.id]">{{ turf.name }}</a>
-              <span class="text-xs text-base-content/60">
-                {{ turf.door_count }} doors @if (turf.nearest_crew; as crew) { · {{ crew.name.split(' ')[0] }} is {{
-                crewDistanceOf(crew.distance_m) }} away }
+              <span class="text-base-content/70">
+                {{ countOf(turf.door_count, 'door') }} @if (turf.nearest_crew; as crew) { · {{ crew.name.split(' ')[0]
+                }} is {{ crewDistanceOf(crew.distance_m) }} away }
               </span>
             </li>
             }
           </ul>
-        </div>
+        </pc-notice>
         }
       </div>
     </div>
@@ -108,13 +109,15 @@
     <div>
       <div class="flex items-center justify-between pb-2">
         <h2 class="text-sm font-semibold">Shift board</h2>
-        <span class="text-xs text-base-content/50">Knock tape: 5-minute slots since {{ timeOf(l.tape_start) }}</span>
+        <span class="text-xs text-base-content/50">Knocks: 5-minute slots since {{ timeOf(l.tape_start) }}</span>
       </div>
       @if (canvassers().length === 0 && wrapped().length === 0) {
-      <div class="text-xs text-base-content/60">
-        Nobody is in the field right now. @if (l.last_shift_ended_at) { The last shift ended at {{
-        timeOf(l.last_shift_ended_at) }}. }
-      </div>
+      <pc-empty-state
+        icon="user-group"
+        [compact]="true"
+        title="Nobody is in the field right now"
+        [hint]="l.last_shift_ended_at ? 'The last shift ended at ' + timeOf(l.last_shift_ended_at) + '.' : undefined"
+      />
       } @else {
       <div class="pc-table-shell">
         <table class="table pc-table">
@@ -151,7 +154,7 @@
               </td>
               <td class="whitespace-nowrap">{{ c.turf_name }}</td>
               <td class="whitespace-nowrap text-base-content/70">{{ lastSeenLabel(c) }}</td>
-              <td class="text-right tabular-nums">{{ c.doors }}</td>
+              <td class="text-right tabular-nums">{{ c.doors | pcNumber }}</td>
               <td>
                 <div class="flex h-2 w-full overflow-hidden rounded-full bg-base-200">
                   @for (run of tapeRunsOf(c.tape); track $index) {
@@ -170,7 +173,7 @@
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 py-1">
                   <span>
                     On {{ c.turf_name }} since {{ timeOf(c.started_at) }} · {{ distanceOf(c.distance_m) }} walked · {{
-                    c.conversations }} {{ c.conversations === 1 ? 'conversation' : 'conversations' }}
+                    countOf(c.conversations, 'conversation') }}
                   </span>
                   <span class="flex items-center gap-3">
                     <a class="text-primary hover:underline" [routerLink]="['/people', c.person_id]">
@@ -194,7 +197,7 @@
               </td>
               <td class="whitespace-nowrap">{{ w.turf_name }}</td>
               <td class="whitespace-nowrap">Ended {{ timeOf(w.ended_at) }}</td>
-              <td class="text-right tabular-nums">{{ w.doors }}</td>
+              <td class="text-right tabular-nums">{{ w.doors | pcNumber }}</td>
               <td>
                 <div class="flex h-2 w-full overflow-hidden rounded-full bg-base-200">
                   @for (run of tapeRunsOf(w.tape); track $index) {
@@ -219,11 +222,13 @@
       @if (selected(); as sel) {
       <div class="flex flex-wrap items-baseline justify-between gap-2 pb-2">
         <h2 class="text-sm font-semibold">{{ sel.name }} · {{ sel.turf_name }}</h2>
-        <span class="text-xs text-base-content/50">{{ sel.doors }} doors · since {{ timeOf(sel.started_at) }}</span>
+        <span class="text-xs text-base-content/50"
+          >{{ countOf(sel.doors, 'door') }} · since {{ timeOf(sel.started_at) }}</span
+        >
       </div>
       @if (sel.precision === 'turf') {
       <p class="pb-2 text-xs text-base-content/60">
-        This campaign shares turf-level presence only — doors below, no positions or paths.
+        This campaign shows which turf a volunteer is on, but no position or path.
       </p>
       }
       <div>
@@ -239,14 +244,9 @@
           Path is today only and clears at midnight. Pick any row to follow that canvasser.
         </p>
       </div>
-      } @else {
-      <div
-        class="flex h-full min-h-72 items-center justify-center rounded-xl bg-base-200/60 p-6 text-xs text-base-content/60"
-      >
-        @if (canvassers().length === 0) { Nobody is in the field right now. } @else { Pick a row to follow that
-        canvasser here. }
-      </div>
-      }
+      } @else { @if (canvassers().length > 0) {
+      <pc-empty-state icon="map-pin" [compact]="true" title="Pick a row to follow that canvasser here." />
+      } }
     </div>
   </section>
   }

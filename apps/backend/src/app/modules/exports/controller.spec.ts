@@ -130,8 +130,9 @@ describe('ExportsController & Recovery', () => {
   it('refuses the 31st export of an hour, however fast the others finished', async () => {
     const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
     const queue = () => controller.queueExport({ entity: 'persons', options: {} }, auth);
-    // The hours are those of the clock, so the 31 exports must not lie on both sides of one.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:30:00Z') });
+    // The hours are those of the clock, so the 31 exports must not lie on both sides of one. It is the
+    // current hour, because counters of more than a day ago are deleted while the test runs.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setMinutes(30) });
     for (let i = 0; i < 30; i++) {
       await queue();
       await db.updateTable('data_exports').set({ status: 'completed' }).where('tenant_id', '=', tenantId).execute();

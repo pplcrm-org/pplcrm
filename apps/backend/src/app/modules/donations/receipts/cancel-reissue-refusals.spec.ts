@@ -343,7 +343,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.agent_name', 'Financial Agent');
 
     await expect(controller.reissueReceipt(auth(), receipt.id, 'address correction')).rejects.toThrow(
-      /regime of your workspace has changed since this receipt was issued/,
+      /type of tax receipt of your workspace has changed since this receipt was issued/,
     );
 
     const row = await getReceiptRow(db, seed.tenantId, receipt.id);
@@ -773,7 +773,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.regime', 'political_federal');
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.agent_name', 'Financial Agent');
     await expect(controller.reissueReceipt(auth(), original.id, 'reason given')).rejects.toThrow(
-      /regime of your workspace has changed/,
+      /type of tax receipt of your workspace has changed/,
     );
     // Restore the original regime for the successful reissue below.
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.regime', 'cra_charity');

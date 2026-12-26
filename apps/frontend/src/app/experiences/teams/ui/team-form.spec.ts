@@ -511,11 +511,8 @@ describe('TeamFormComponent', () => {
     it('"Add task" opens the task form with this team', async () => {
       await openTeam();
       const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a[href*="/tasks/add"]'));
-      // One link in the card's header and one in its empty state.
-      expect(links.map((link) => link.getAttribute('href'))).toEqual([
-        '/tasks/add?team_id=123',
-        '/tasks/add?team_id=123',
-      ]);
+      // With no tasks yet the button stands in the empty state only.
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(['/tasks/add?team_id=123']);
     });
 
     // F1:ADM-12

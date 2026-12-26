@@ -42,10 +42,15 @@ describe('TurfsPrintPage', () => {
 
   it('can still be printed when a turf no longer loads, and says which sheet is missing', async () => {
     const el = await render('12,15');
-    expect(el.textContent).toContain('This turf could not be loaded');
+    expect(el.textContent).toContain('We couldn’t load this turf');
     const button = el.querySelector('button');
     expect(button?.textContent).toContain('Print 2 walk sheets');
     expect(button?.disabled).toBe(false);
+  });
+
+  it('has one main heading', async () => {
+    const el = await render('12,15');
+    expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual(['Print walk sheets']);
   });
 
   it('keeps printing disabled while a sheet is still being read', async () => {

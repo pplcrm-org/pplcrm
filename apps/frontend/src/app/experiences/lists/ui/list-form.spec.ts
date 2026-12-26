@@ -290,7 +290,7 @@ describe('ListForm', () => {
         form.goto(4);
         await counted();
         await typeName('Ottawa people');
-        expect(pageText()).not.toMatch(/Matches \d|\(\d+ now\)|snapshot \d/);
+        expect(pageText()).not.toMatch(/\d matches|Matches \d|\(\d+ now\)|snapshot \d/);
         expect(fixture.nativeElement.querySelector('pc-datagrid')).toBeNull();
 
         button(/Create (smart|static) list/)?.click();
@@ -360,7 +360,7 @@ describe('ListForm', () => {
     await typeName('');
     expect(await form.save(done, true)).toBe(false);
     await settle();
-    const box = (fixture.nativeElement as HTMLElement).querySelector('#list-name');
+    const box = (fixture.nativeElement as HTMLElement).querySelector('input[placeholder="List name"]');
     expect(box?.getAttribute('aria-invalid')).toBe('true');
     expect(fixture.nativeElement.textContent).toContain('Give the list a name');
     expect(lists.update).not.toHaveBeenCalled();
@@ -381,6 +381,23 @@ describe('ListForm', () => {
     await typeName('New name');
     expect(await form.save(() => undefined, true)).toBe(true);
     expect(lists.update).toHaveBeenCalledExactlyOnceWith(LIST_ID, { name: 'New name' }, { skipErrorHandler: true });
+  });
+
+  it('offers Delete in the menu of a list of your own, and not for a built-in list', async () => {
+    const deletes = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('[popover] li button')];
+    await open('edit');
+    expect(deletes().map((b) => b.textContent?.trim())).toEqual(['Delete list']);
+    // One way to delete, not a second button beside Save.
+    expect(pageText().match(/Delete list/g)).toHaveLength(1);
+
+    TestBed.resetTestingModule();
+    lists.getById.mockResolvedValue({ id: LIST_ID, name: 'All Subscribers', object: 'people', system_key: 'subs' });
+    await open('edit');
+    expect(deletes()).toEqual([]);
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[placeholder="List name"]',
+    );
+    expect(box?.readOnly).toBe(true);
   });
 
   // F6:OUT-6. The rules are kept outside the form, so the leave question did not see them.
@@ -455,7 +472,7 @@ describe('ListForm', () => {
       form.back();
       await counted();
       expect(form.matchCount()).toBe(12);
-      expect(pageText()).toContain('Matches: 12');
+      expect(pageText()).toContain('12 matches');
     });
 
     // P2:FE-4. The grid and the count share one service, and a closing grid used to cancel both.

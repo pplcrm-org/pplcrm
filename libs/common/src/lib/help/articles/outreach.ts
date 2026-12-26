@@ -183,11 +183,11 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'Read the engagement report' },
       {
         kind: 'p',
-        text: 'The report opens with delivered, open rate, click rate and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison of the last five sends in the campaign. Bounced addresses that match a person in the CRM link straight to their profile. The CSV export contains every bounced address, while the page lists up to 500. Before the send there is no report: the page lists what is left to do, such as choosing an audience or adding a subject, and shows the content. A rate shows “—” as long as no email has been delivered. During a send, or while it is paused, the numbers cover only the part sent so far.',
+        text: 'The report opens with delivered, open rate, click rate and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison with the earlier sends in the campaign. Bounced addresses that belong to a person in your contacts link straight to their profile. The CSV export contains every bounced address, while the page lists up to 500. Before the send there is no report: the page lists what is left to do, such as choosing an audience or adding a subject, and shows the content. A rate shows “—” as long as no email has been delivered. During a send, or while it is paused, the numbers cover only the part sent so far.',
       },
       {
         kind: 'p',
-        text: 'The **What to do next** panel turns the numbers into actions: **Create list of N clickers** snapshots everyone who clicked into a static list for the follow-up send, a link opens the [Inbox](/inbox), where you read the replies when your mailbox is connected, and the most engaged readers are listed by name. The side panels show the audience composition at send, unsubscribe and spam-report rates, and the exact content that went out. **Duplicate newsletter** starts the next send from a copy of this one.',
+        text: 'The **What to do next** panel turns the numbers into actions: **Create list of N clickers** snapshots everyone who clicked into a static list for the follow-up send, a link opens the [Inbox](/inbox), where you read the replies when your mailbox is connected, and the most engaged readers are listed by name. The side panels show the audience composition at send, unsubscribe and spam-report rates, and the email that went out; **View sent email** makes it larger. **Duplicate newsletter** starts the next send from a copy of this one.',
       },
       {
         kind: 'p',
@@ -572,12 +572,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Billing / payment event** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a task that passes its resolution target, the linked person can enter at most once a week. Tasks created by automations don’t count.',
+          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Invoice for your plan** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a task that passes its resolution target, the linked person can enter at most once a week. Tasks created by automations don’t count.',
           '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it reads the campaign’s end date again every hour, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day, from 8:00 AM in your workspace’s time zone. If the automation could not run that day, or you activated it a day or two late, it still enrolls them up to two days later. It never enrolls anyone after the campaign’s end date has passed.',
           '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner (the person who created it). If that person’s account is deactivated, the step fails and **Recent runs** says so. A contact an automation adds to a static list also fires any **List joined** automations watching that list. A tag an automation adds also starts the **Tag added** automations for that tag, but only if the contact did not have the tag yet. An automation never starts itself again with a tag it adds.',
           '**Email conditions**: from the second email on, a Send email step can be gated on what the person did with the previous email in the sequence, for example **Only if they didn’t open the previous email**. Put a Wait before a conditioned email so people have time to engage; a skipped step shows as a neutral **Skipped** with the reason.',
           '**End early when** sets sequence goals on the right rail: end the sequence the moment they donate, open any email in it, or click any email in it. Someone who converts stops getting the rest of the asks. A gift counts from the moment it is entered in pplCRM, so a cheque dated last week and entered today also ends the sequence.',
-          '**Only enroll if** sets optional conditions on the right rail. With none, everyone who hits the trigger enrolls.',
+          '**Only enroll if** sets optional conditions, on the right. Select **All of these** if a person must match every condition, or **Any of these** if one is enough. With no conditions, everyone the trigger applies to enters.',
           '**Status** is shown beside the name. **Draft, not running yet** means the automation has never been switched on. **Running** means it runs every time the trigger fires. **Paused** means it was switched off: no new runs start, and nothing queues. To pause a running automation, turn off its switch in the settings on the right and save, or use the switch in the list.',
         ],
       },
@@ -585,7 +585,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Clicks beat opens',
-        text: 'Apple Mail opens many emails automatically for privacy, so "opened" over-counts and "didn’t open" reaches fewer people than truly went quiet. When a click is a realistic ask, prefer click-based conditions and goals; they are the reliable signal.',
+        text: 'Apple Mail opens many emails automatically for privacy, so "opened" counts too many and "didn’t open" reaches fewer people than truly went quiet. When a click is a realistic ask, prefer click-based conditions and goals; they are the reliable signal.',
       },
       { kind: 'h2', id: 'first', text: 'Example automation' },
       {
@@ -593,7 +593,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Open [Automations](/automations) and click New automation',
-            detail: 'Pick a recipe, or a trigger from the cards. That’s the event that enrolls people.',
+            detail:
+              'Choose a recipe, or choose what starts the automation. The triggers are listed under three headings.',
           },
           {
             title: 'Build the sequence',
@@ -609,7 +610,11 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To use another trigger, select **Change** next to the current one. **Keep current trigger** closes the list without a change. If you remove a step by mistake, select **Undo** in the message that appears: the step comes back in its place with its content.',
+        text: 'To use another trigger, select **Change** next to the current one. **Keep current trigger** closes the list without a change. If you remove a step by mistake, select **Undo** in the message that appears: the step comes back in its place with its content. To delete the automation, open the ⋯ menu beside the buttons and select **Delete automation**.',
+      },
+      {
+        kind: 'p',
+        text: '**Design email** on an email step opens the email over the whole page. **Done** closes it and keeps your changes; save the automation to store them. The Escape key also closes it. If you changed the email, you are asked first, and **Discard changes** puts the email back as it was.',
       },
       {
         kind: 'p',

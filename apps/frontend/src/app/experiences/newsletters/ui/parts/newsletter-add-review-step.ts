@@ -1,6 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormField, type FieldTree } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
 import { TimeZoneLabelPipe } from '../../../../shared/pipes/time-zone-label.pipe';
@@ -40,7 +41,7 @@ import { DateFormatService } from '../../../../shared/services/date-format.servi
  */
 @Component({
   selector: 'pc-newsletter-add-review-step',
-  imports: [FormField, Icon, RouterLink, TimeZoneLabelPipe],
+  imports: [FormField, Icon, Notice, RouterLink, TimeZoneLabelPipe],
   templateUrl: './newsletter-add-review-step.html',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   host: { class: 'contents' },

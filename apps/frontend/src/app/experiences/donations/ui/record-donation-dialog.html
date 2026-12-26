@@ -85,7 +85,7 @@
           type="text"
           class="input input-bordered w-full pr-10 text-sm"
           [class.input-error]="donorInvalid()"
-          placeholder="Search by name or email..."
+          placeholder="Search by name or email"
           [value]="donorSearch()"
           (input)="onDonorSearchChange($any($event.target).value)"
           (blur)="touchedDonor.set(true)"
@@ -115,7 +115,7 @@
         }
       </div>
       } @if (isSearching() && donorSearch().length > 0) {
-      <span class="text-xs text-base-content/65">Searching...</span>
+      <span class="text-xs text-base-content/65">Searching…</span>
       } @if (newPersonText(); as typed) {
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         @if (donorResults().length === 0) {
@@ -295,8 +295,8 @@
     <p class="text-xs text-base-content/50 flex items-start gap-1.5">
       <pc-icon name="banknotes" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>
       <span>
-        This gift joins <span class="font-semibold text-base-content/70">{{ fundName() }}</span>, the context you are
-        working in. Switch context before recording to file it elsewhere.
+        This gift joins <span class="font-semibold text-base-content/70">{{ fundName() }}</span>, the campaign you are
+        working in. To record it in another campaign, switch to that campaign first.
       </span>
     </p>
 

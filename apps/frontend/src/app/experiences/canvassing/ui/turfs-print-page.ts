@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
+import { countOf } from '@uxcommon/number-text';
+
 import { OrgModeService } from '../../../services/org-mode.service';
 import { TurfWalkSheet } from './turf-walk-sheet';
 
@@ -34,9 +36,12 @@ function turfIds(raw: string | undefined): string[] {
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
       @if (ids().length > 0) {
         <div class="pc-no-print flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-base-content/60" role="status">{{ progress() }}</p>
-          <button type="button" class="btn btn-primary" [disabled]="!ready()" (click)="print()">
-            {{ ids().length === 1 ? 'Print 1 walk sheet' : 'Print ' + ids().length + ' walk sheets' }}
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight">Print walk sheets</h1>
+            <p class="text-xs text-base-content/65" role="status">{{ progress() }}</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="!ready()" (click)="print()">
+            Print {{ countOf(ids().length, 'walk sheet') }}
           </button>
         </div>
         @for (id of shown(); track id; let i = $index) {
@@ -56,6 +61,7 @@ export class TurfsPrintPage {
   /** The `turfs` parameter of the address. */
   public readonly turfs = input<string>();
 
+  protected readonly countOf = countOf;
   protected readonly ids = computed(() => turfIds(this.turfs()));
   private readonly settled = signal(0);
   protected readonly ready = computed(() => this.settled() >= this.ids().length);

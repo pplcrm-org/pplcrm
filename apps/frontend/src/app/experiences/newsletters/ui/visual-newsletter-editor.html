@@ -6,7 +6,7 @@
     <!-- CANVAS HEADER / TOOLBAR -->
     <div class="flex items-center justify-between px-4 py-3 bg-base-100 border-b border-base-300">
       <div class="flex items-center gap-2">
-        <span class="pc-eyebrow">Preview Mode:</span>
+        <span class="pc-eyebrow">Preview</span>
         <div class="join">
           <button
             type="button"
@@ -306,7 +306,7 @@
                                               block.imageUrl ||
                                               'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=600&q=80'
                                             "
-                      [alt]="block.imageAlt || 'Newsletter Image'"
+                      [alt]="block.imageAlt || 'Newsletter image'"
                       [style.max-width]="block.imageWidth || '100%'"
                       class="w-full height-auto border-0 block rounded"
                     />
@@ -354,7 +354,7 @@
                             <span
                               class="cursor-text select-none"
                               (click)="startEditing(block, $event)"
-                              [innerHTML]="resolveVariablesForPreview(block.content || 'Click Me', true)"
+                              [innerHTML]="resolveVariablesForPreview(block.content || 'Click here', true)"
                             ></span>
                             }
                           </span>
@@ -466,7 +466,7 @@
                 <p class="whitespace-pre-line">{{ footerAddress() }}</p>
                 } @else {
                 <p class="italic">
-                  Your organization's mailing address — an administrator sets it in Workspace settings
+                  Your organization’s mailing address. An administrator sets it in the workspace settings.
                 </p>
                 } @if (footerDisclaimer()) {
                 <p class="mt-1 whitespace-pre-line">{{ footerDisclaimer() }}</p>
@@ -481,14 +481,10 @@
       } @else {
       <!-- RAW CODE VIEW -->
       <div class="w-full h-full flex flex-col gap-2">
-        <div class="alert alert-warning text-xs py-2">
-          <pc-icon name="exclamation-triangle" [size]="4" class="mr-1"></pc-icon>
-          <span>
-            <strong>Caution:</strong> Editing raw HTML directly is fully supported, and your HTML is what gets sent. It
-            cannot be converted back into visual blocks: switching back to the visual editor replaces it with the
-            blocks, and asks you first.
-          </span>
-        </div>
+        <pc-notice tone="warning">
+          Your HTML is sent as you write it. It cannot be turned back into blocks. Going back to the visual editor
+          replaces it with the blocks, and asks you first.
+        </pc-notice>
         <textarea
           aria-label="Newsletter HTML"
           class="textarea textarea-bordered font-mono text-xs w-full flex-1"
@@ -543,13 +539,10 @@
           }
         </div>
 
-        <!-- Quick action tip -->
-        <div class="mt-4 rounded bg-info/10 border border-info/20 p-3 text-xs text-base-content">
-          <p>
-            <strong>Tip:</strong> Drag blocks on the canvas to rearrange them; the controls on a selected block move,
-            duplicate, or delete it. The plus between blocks inserts one right there.
-          </p>
-        </div>
+        <pc-notice>
+          Drag blocks on the canvas to change their order. The buttons on a selected block move, copy or delete it. The
+          plus between two blocks adds one there.
+        </pc-notice>
       </div>
       }
 
@@ -557,7 +550,7 @@
       @if (activeTab() === 'edit') { @if (selectedBlock(); as block) {
       <div class="space-y-4">
         <div class="flex items-center justify-between border-b border-line pb-2">
-          <span class="pc-eyebrow">Selected: {{ block.type }}</span>
+          <span class="pc-eyebrow">Selected: {{ blockLabel(block.type) }}</span>
           <button type="button" class="btn btn-xs btn-outline btn-error" (click)="deleteBlock(block.id)">
             Delete block
           </button>
@@ -639,7 +632,7 @@
             />
           </div>
           <div class="form-control">
-            <label for="block-color-hex" class="label text-xs font-semibold py-1">Color hex</label>
+            <label for="block-color-hex" class="label text-xs font-semibold py-1">Color code</label>
             <input
               id="block-color-hex"
               type="text"
@@ -709,7 +702,7 @@
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
             <label for="block-max-width-e-g-100-300px" class="label text-xs font-semibold py-1"
-              >Max Width (e.g. 100%, 300px)</label
+              >Maximum width, such as 100% or 300px</label
             >
             <input
               id="block-max-width-e-g-100-300px"
@@ -736,7 +729,7 @@
         </div>
 
         <div class="form-control">
-          <label for="block-link-url-optional" class="label text-xs font-semibold py-1">Link URL (Optional)</label>
+          <label for="block-link-url-optional" class="label text-xs font-semibold py-1">Link address (optional)</label>
           <input
             id="block-link-url-optional"
             type="text"
@@ -776,7 +769,7 @@
         </div>
 
         <div class="form-control">
-          <label for="block-link-url" class="label text-xs font-semibold py-1">Link URL</label>
+          <label for="block-link-url" class="label text-xs font-semibold py-1">Link address</label>
           <input
             id="block-link-url"
             type="text"
@@ -789,7 +782,7 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label for="block-bg-color" class="label text-xs font-semibold py-1">Bg color</label>
+            <label for="block-bg-color" class="label text-xs font-semibold py-1">Background color</label>
             <input
               id="block-bg-color"
               type="color"
@@ -812,7 +805,7 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label for="block-border-radius-px" class="label text-xs font-semibold py-1">Border Radius (px)</label>
+            <label for="block-border-radius-px" class="label text-xs font-semibold py-1">Rounded corners (px)</label>
             <input
               id="block-border-radius-px"
               type="number"
@@ -855,7 +848,7 @@
           </div>
 
           <div class="form-control">
-            <label for="block-line-thickness-px" class="label text-xs font-semibold py-1">Line Thickness (px)</label>
+            <label for="block-line-thickness-px" class="label text-xs font-semibold py-1">Line thickness (px)</label>
             <input
               id="block-line-thickness-px"
               type="number"
@@ -872,7 +865,7 @@
         <!-- SPACER EDIT FIELDS -->
         @if (block.type === 'spacer') {
         <div class="form-control">
-          <label for="block-spacer-height-px" class="label text-xs font-semibold py-1">Spacer Height (px)</label>
+          <label for="block-spacer-height-px" class="label text-xs font-semibold py-1">Height (px)</label>
           <input
             id="block-spacer-height-px"
             type="number"
@@ -890,7 +883,7 @@
         @if (block.type === 'social') {
         <div class="space-y-2">
           <div class="form-control">
-            <label for="block-icon-style-colors" class="label text-xs font-semibold py-1">Icon Style & Colors</label>
+            <label for="block-icon-style-colors" class="label text-xs font-semibold py-1">Icon style and colors</label>
             <select
               id="block-icon-style-colors"
               class="select select-bordered select-sm w-full"
@@ -940,7 +933,7 @@
           <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="form-control">
-              <label for="block-padding-top-px" class="label text-2xs font-bold py-0">Padding Top (px)</label>
+              <label for="block-padding-top-px" class="label text-2xs font-bold py-0">Space above (px)</label>
               <input
                 id="block-padding-top-px"
                 type="number"
@@ -953,7 +946,7 @@
             </div>
 
             <div class="form-control">
-              <label for="block-padding-bottom-px" class="label text-2xs font-bold py-0">Padding Bottom (px)</label>
+              <label for="block-padding-bottom-px" class="label text-2xs font-bold py-0">Space below (px)</label>
               <input
                 id="block-padding-bottom-px"
                 type="number"

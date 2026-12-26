@@ -171,6 +171,8 @@ libs/
         fields-selector/
           fields-selector.html
           fields-selector.ts
+        file-picker/
+          file-picker.ts
         form-actions/
           form-actions.html
           form-actions.ts
@@ -186,6 +188,8 @@ libs/
           input.ts
         load-failed/
           load-failed.ts
+        load-more/
+          load-more.ts
         loading-block/
           loading-block.ts
         map/
@@ -198,6 +202,12 @@ libs/
           modal-shell.ts
         not-found/
           not-found.ts
+        notice/
+          notice.ts
+        page-title/
+          page-title.ts
+        people-list/
+          people-list.ts
         progress-bar/
           progress-bar.ts
         public-link-panel/
@@ -263,6 +273,7 @@ libs/
         file-icon.util.ts
         filesize.pipe.ts
         mention.pipe.ts
+        number.pipe.ts
         sanitize-html.pipe.ts
         sentence-label.pipe.ts
         svg-html-pipe.ts
@@ -272,6 +283,7 @@ libs/
         themes.css
       index.ts
       loading-gate.ts
+      number-text.ts
       request-guard.ts
       test-setup.ts
       write-access.ts

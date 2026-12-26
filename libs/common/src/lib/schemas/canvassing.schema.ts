@@ -52,7 +52,7 @@ export type TurfMode = (typeof TURF_MODES)[number];
 
 export const TURF_MODE_LABELS: Record<TurfMode, string> = {
   canvass: 'Every door',
-  gotv: 'GOTV',
+  gotv: 'Get out the vote',
   delivery: 'Signs & flyers',
 };
 

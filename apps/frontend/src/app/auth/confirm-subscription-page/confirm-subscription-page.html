@@ -1,6 +1,6 @@
-<pc-public-page [loading]="isLoading()">
+<pc-public-page [orgName]="orgName()" [loading]="isLoading()">
   @switch (status()) { @case ('success') {
-  <pc-public-message outcome="done" heading="Subscription confirmed" [orgName]="orgName()">
+  <pc-public-message outcome="done" heading="Subscription confirmed">
     <p>You will now receive emails from {{ orgName() || 'the organization you subscribed to' }}.</p>
     <p>Every newsletter has a link to unsubscribe. You can close this page.</p>
   </pc-public-message>

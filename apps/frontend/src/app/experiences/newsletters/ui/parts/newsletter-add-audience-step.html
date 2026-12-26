@@ -3,75 +3,51 @@
   <div class="pc-panel space-y-4 p-5">
     <div class="flex items-center gap-2 border-b border-line pb-3">
       <pc-icon name="document-text" [size]="4" class="text-primary"></pc-icon>
-      <h3 class="pc-eyebrow">Email details</h3>
+      <h2 class="pc-eyebrow">Email details</h2>
     </div>
 
-    <div>
-      <label for="newsletter-add-audience-step-subject" class="mb-1 block text-xs font-medium">Subject</label>
-      <input
-        id="newsletter-add-audience-step-subject"
-        #subjectInput
-        class="input input-bordered input-sm w-full"
-        [formField]="form().subject"
-        placeholder="What recipients see first"
-        (input)="onFieldInput()"
-      />
-      @if (form().subject().invalid()) {
-      <p
-        class="mt-1 text-xs"
-        [class.text-error]="isInvalid('subject')"
-        [class.text-base-content/55]="!isInvalid('subject')"
-      >
-        {{ subjectCoach }}
-      </p>
-      }
-    </div>
+    <pc-input
+      #subjectInput
+      label="Subject"
+      placeholder="What recipients see first"
+      [hint]="form().subject().invalid() && !isInvalid('subject') ? subjectCoach : undefined"
+      [formField]="form().subject"
+      (input)="onFieldInput()"
+    />
+    <pc-input
+      label="Preview text"
+      placeholder="Optional. Shows after the subject in most inboxes"
+      [formField]="form().previewText"
+      (input)="onFieldInput()"
+    />
+    <pc-input
+      #fromNameInput
+      label="From name"
+      placeholder="Who is sending"
+      [formField]="form().fromName"
+      (input)="onFieldInput()"
+    />
 
     <div>
-      <label for="newsletter-add-audience-step-preview-text" class="mb-1 block text-xs font-medium">Preview text</label>
-      <input
-        id="newsletter-add-audience-step-preview-text"
-        class="input input-bordered input-sm w-full"
-        [formField]="form().previewText"
-        placeholder="Optional. Shows after the subject in most inboxes"
-        (input)="onFieldInput()"
-      />
-    </div>
-
-    <div>
-      <label for="newsletter-add-audience-step-from-name" class="mb-1 block text-xs font-medium">From name</label>
-      <input
-        id="newsletter-add-audience-step-from-name"
-        #fromNameInput
-        class="input input-bordered input-sm w-full"
-        [formField]="form().fromName"
-        placeholder="Who is sending"
-        (input)="onFieldInput()"
-      />
-      @if (isInvalid('fromName')) {
-      <p class="mt-1 text-xs text-error">{{ fromNameCoach }}</p>
-      }
-    </div>
-
-    <div>
-      <label for="newsletter-add-audience-step-from-address" class="mb-1 block text-xs font-medium">From address</label>
       @if (fromOptions().length) {
-      <select
-        id="newsletter-add-audience-step-from-address"
+      <pc-select
         #fromAddressInput
-        class="select select-bordered select-sm w-full"
+        label="From address"
+        placeholder="Choose a sending address"
+        hint="Filled in from Workspace settings → Communications."
         [formField]="form().fromAddress"
         (change)="onFieldInput()"
       >
-        <option value="" disabled>Choose a sending address</option>
         @for (sender of fromOptions(); track sender) {
         <option [value]="sender">{{ sender }}</option>
         }
-      </select>
+      </pc-select>
       <button type="button" class="link link-primary mt-1 text-xs" (click)="goToVerifySender()">
         Add a sending address…
       </button>
-      } @else if (settingsState() === 'loading') {
+      } @else {
+      <p class="mb-1 pl-1 text-xs font-semibold text-base-content/70">From address</p>
+      @if (settingsState() === 'loading') {
       <div class="skeleton h-8 w-full"></div>
       } @else if (settingsState() === 'failed') {
       <pc-load-failed
@@ -80,20 +56,12 @@
         (retry)="reloadSettings.emit()"
       />
       } @else {
-      <div class="rounded-lg border border-dashed border-base-300 p-4 text-center">
-        <p class="text-xs text-base-content/60">
-          No address to choose from yet, so this newsletter will be sent from your workspace's default From address.
-          Bulk email can only come from a domain you have verified.
-        </p>
-        <button type="button" class="btn btn-xs btn-primary mt-2" (click)="goToVerifySender()">
-          Set up a sending address
-        </button>
-      </div>
-      } @if (isInvalid('fromAddress')) {
-      <p class="mt-1 text-xs text-error">{{ fromAddressCoach }}</p>
-      } @if (fromOptions().length) {
-      <p class="mt-1 text-xs text-base-content/50">Prefilled from Workspace settings → Communications.</p>
-      }
+      <pc-notice>
+        There is no address to choose from yet, so this newsletter is sent from your workspace’s default From address.
+        Newsletters can only come from a domain you have verified.
+        <button pcNoticeAction type="button" (click)="goToVerifySender()">Set up a sending address</button>
+      </pc-notice>
+      } }
     </div>
   </div>
 
@@ -101,12 +69,12 @@
   <div class="pc-panel space-y-5 p-5">
     <div class="flex items-center gap-2 border-b border-line pb-3">
       <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
-      <h3 class="pc-eyebrow">Audience</h3>
+      <h2 class="pc-eyebrow">Audience</h2>
     </div>
 
     <!-- Include lists -->
     <div>
-      <h4 class="mb-2 pc-eyebrow">Include lists</h4>
+      <h3 class="mb-2 pc-eyebrow">Include lists</h3>
       @if (loadingLists()) {
       <div class="skeleton h-5 w-2/3"></div>
       } @else {
@@ -139,7 +107,7 @@
 
     <!-- Include tags -->
     <div>
-      <h4 class="mb-2 pc-eyebrow">Include tags</h4>
+      <h3 class="mb-2 pc-eyebrow">Include tags</h3>
       @if (loadingTags()) {
       <div class="skeleton h-5 w-2/3"></div>
       } @else {
@@ -172,7 +140,7 @@
 
     <!-- Exclude lists -->
     <div>
-      <h4 class="mb-2 pc-eyebrow">Exclude lists</h4>
+      <h3 class="mb-2 pc-eyebrow">Exclude lists</h3>
       @if (!loadingLists()) {
       <div class="flex flex-wrap gap-1.5">
         @for (id of excludeListIds(); track id) {
@@ -203,7 +171,7 @@
 
     <!-- Exclude tags -->
     <div>
-      <h4 class="mb-2 pc-eyebrow">Exclude tags</h4>
+      <h3 class="mb-2 pc-eyebrow">Exclude tags</h3>
       @if (!loadingTags()) {
       <div class="flex flex-wrap gap-1.5">
         @for (name of excludeTagsList(); track name) {

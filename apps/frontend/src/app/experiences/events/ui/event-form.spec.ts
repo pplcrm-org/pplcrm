@@ -138,20 +138,20 @@ describe('EventFormComponent', () => {
       const text = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(text()).toMatch(/No ticket types defined|load the ticket types/);
+        expect(text()).toMatch(/No ticket types yet|load the ticket types/);
       });
       return text();
     };
 
     it('control: says that an event without ticket types is free', async () => {
-      expect(await shown()).toContain('No ticket types defined');
+      expect(await shown()).toContain('No ticket types yet');
     });
 
     it('does not say that an event is free when its ticket types could not be read', async () => {
       mockEventsSvc.getTicketTypes.mockRejectedValue(new Error('Could not reach the server'));
       const text = await shown();
       expect(text).toContain('We couldn’t load the ticket types.');
-      expect(text).not.toContain('No ticket types defined');
+      expect(text).not.toContain('No ticket types yet');
     });
   });
 
@@ -612,12 +612,12 @@ describe('EventFormComponent', () => {
       fixture.detectChanges();
       expect(page.textContent).toContain('We couldn’t load the ticket types.');
     });
-    expect(page.textContent).not.toContain('No ticket types defined');
+    expect(page.textContent).not.toContain('No ticket types yet');
 
     page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(page.textContent).toContain('No ticket types defined');
+      expect(page.textContent).toContain('No ticket types yet');
     });
   });
 

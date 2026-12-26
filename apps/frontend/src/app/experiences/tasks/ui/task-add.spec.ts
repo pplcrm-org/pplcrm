@@ -60,7 +60,7 @@ describe('TaskAddComponent leaving with an unsaved task', () => {
     Array.from(page().querySelectorAll('button')).find((b) => b.textContent.includes(text));
 
   function typeName(name: string): void {
-    const input: HTMLInputElement = fixture.nativeElement.querySelector('#name');
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#task_name input');
     input.value = name;
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -74,7 +74,7 @@ describe('TaskAddComponent leaving with an unsaved task', () => {
   it('asks after typing or picking a due date, and stays when the person keeps editing', async () => {
     dialogs.choose.mockResolvedValue(null);
     typeName('Call donor');
-    component['pickDue'](dateKeyInDays(0));
+    button('Today')?.click();
 
     await expect(component.canDeactivate()).resolves.toBe(false);
     expect(dialogs.choose.mock.calls[0]?.[0].message).toContain('name and due date');
@@ -95,13 +95,15 @@ describe('TaskAddComponent leaving with an unsaved task', () => {
     await Promise.all([component['submit'](), component['submit']()]);
 
     expect(tasks.add).toHaveBeenCalledTimes(1);
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#name')?.value).toBe('Call donor');
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#task_name input')?.value).toBe(
+      'Call donor',
+    );
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('does not ask once the task was created', async () => {
     typeName('Call donor');
-    component['pickDue'](dateKeyInDays(0));
+    button('Today')?.click();
     await component['submit']();
 
     await expect(component.canDeactivate()).resolves.toBe(true);
@@ -110,7 +112,7 @@ describe('TaskAddComponent leaving with an unsaved task', () => {
 
   it('saves the date picked in the date field, and marks the button of the same day', async () => {
     typeName('Call donor');
-    const field = page().querySelector<HTMLInputElement>('#due_at');
+    const field = page().querySelector<HTMLInputElement>('#task_due input');
     if (!field) throw new Error('no date field');
     field.value = '2031-04-05';
     field.dispatchEvent(new Event('input'));

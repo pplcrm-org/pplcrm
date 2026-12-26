@@ -42,11 +42,11 @@ import { placesTaken } from './places-taken';
     { provide: AbstractAPIService, useExisting: EventsFrontendService },
     provideDataGridConfig({
       messages: {
-        loadFailed: 'We couldn’t load your event pages. Refresh the page to try again.',
-        entityNoun: 'event page',
-        entityNounPlural: 'event pages',
-        empty: { title: 'No upcoming event pages', hint: 'Create one to see it here. Past ones have their own list.' },
-        archiveEmpty: { title: 'No past event pages', hint: 'They move here once they end.' },
+        loadFailed: 'We couldn’t load your events. Refresh the page to try again.',
+        entityNoun: 'event',
+        entityNounPlural: 'events',
+        empty: { title: 'No upcoming events', hint: 'Create one to see it here. Past ones have their own list.' },
+        archiveEmpty: { title: 'No past events', hint: 'They move here once they end.' },
       },
     }),
   ],
@@ -65,7 +65,8 @@ export class EventsGridComponent {
       editable: false,
       width: 260,
       cellClass: `${SECONDARY_CELL_CLASS} tabular-nums`,
-      valueFormatter: (params: CellParams) => this.dates.formatDateTime(params.value as Date | string | null),
+      valueFormatter: (params: CellParams) =>
+        this.dates.formatDateTime(params.value as Date | string | null, 'compact'),
     },
     { field: 'location_address', headerName: 'Location', editable: false, width: 240, cellClass: SECONDARY_CELL_CLASS },
     {

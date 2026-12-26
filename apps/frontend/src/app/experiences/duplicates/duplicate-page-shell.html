@@ -26,13 +26,10 @@
 
   @if (totalPages() > 1) {
   <div class="flex flex-col sm:flex-row items-center justify-between mt-4 gap-4">
-    <div class="text-xs text-base-content/60">
-      Page <span class="font-semibold text-base-content">{{ currentPage() }}</span> of
-      <span class="font-semibold text-base-content">{{ totalPages() }}</span>
-      ({{ totalGroups() }} duplicate groups total)
-    </div>
+    <div class="text-xs text-base-content/60">Page {{ currentPage() | pcNumber }} of {{ totalPages() | pcNumber }}</div>
     <div class="join">
       <button
+        type="button"
         class="join-item btn btn-outline btn-primary btn-sm gap-1"
         [disabled]="currentPage() === 1 || pagingDisabled()"
         (click)="prev.emit()"
@@ -40,6 +37,7 @@
         <pc-icon name="chevron-left" [size]="4"></pc-icon> Previous
       </button>
       <button
+        type="button"
         class="join-item btn btn-outline btn-primary btn-sm gap-1"
         [disabled]="currentPage() >= totalPages() || pagingDisabled()"
         (click)="next.emit()"

@@ -148,9 +148,9 @@ export function seatStatusShortLabelFor(status: string | null | undefined): stri
     case 'in':
       return 'Yes';
     case 'other':
-      return 'No — another area';
+      return 'No, another area';
     case 'outside':
-      return 'No — outside the map';
+      return 'No, outside the map';
     case 'unknown':
       return 'Not placed yet';
     default:

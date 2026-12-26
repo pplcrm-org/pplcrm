@@ -212,7 +212,7 @@ export const FORM_TEMPLATES: Record<FormType, { submitLabel: string; description
   },
   pledge: {
     submitLabel: 'Make my pledge',
-    description: 'Pledge your support — every contribution helps.',
+    description: 'Pledge your support. Every contribution helps.',
     fields: [
       NAME_FIELD,
       FORM_EMAIL_FIELD,

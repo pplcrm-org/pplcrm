@@ -1,7 +1,11 @@
 import type { RouterOutputs } from '../../services/api/trpc-types';
-import { Component, input, model, output } from '@angular/core';
+import { Component, computed, input, model, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@icons/icon';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { Table } from '@uxcommon/components/table/table';
+import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 
 /**
  * What is known about a list's first page. No rows means "nothing is overdue" only once it is
@@ -11,7 +15,7 @@ export type SlaListState = 'loading' | 'loaded' | 'failed';
 
 @Component({
   selector: 'pc-sla-details',
-  imports: [Icon, RouterLink],
+  imports: [EmptyState, LoadFailed, LoadMore, RouterLink, TabBar, Table],
   templateUrl: './sla-details.html',
 })
 export class SlaDetails {
@@ -36,4 +40,9 @@ export class SlaDetails {
   public readonly loadMoreTasks = output<void>();
 
   public readonly activeTab = model<'emails' | 'tasks'>('emails');
+
+  protected readonly tabs = computed<PcTabOption[]>(() => [
+    { id: 'emails', label: 'Conversations', badge: this.totalEmailBreaches() },
+    { id: 'tasks', label: 'Tasks', badge: this.totalTaskBreaches() },
+  ]);
 }

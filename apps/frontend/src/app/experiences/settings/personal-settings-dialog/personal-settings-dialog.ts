@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, model, output, signal,
 import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { IAuthUserDetail, UpdateAuthUserType } from '../../../../../../../libs/common/src';
@@ -116,7 +117,7 @@ const NOTIF_ROWS: NotifRow[] = [
  */
 @Component({
   selector: 'pc-personal-settings-dialog',
-  imports: [ModalShell, RouterLink, PasskeySettingsComponent, SessionSettingsComponent],
+  imports: [ModalShell, PasskeySettingsComponent, RouterLink, SessionSettingsComponent, UserAvatarComponent],
   templateUrl: 'personal-settings-dialog.html',
 })
 export class PersonalSettingsDialog {
@@ -165,10 +166,9 @@ export class PersonalSettingsDialog {
     return smsOn && user !== null && !user.mobile;
   });
 
-  protected readonly initial = computed<string>(() => {
-    const u = this.user();
-    const src = u?.first_name || u?.email || '?';
-    return src.charAt(0).toUpperCase();
+  protected readonly userName = computed<string>(() => {
+    const user = this.user();
+    return `${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim() || (user?.email ?? '');
   });
 
   constructor() {

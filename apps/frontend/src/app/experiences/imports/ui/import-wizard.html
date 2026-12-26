@@ -1,9 +1,12 @@
 <div class="pc-page max-w-5xl">
-  <!-- Where am I? / Where was I? -->
-  <div class="mb-6">
-    <h1 class="text-xl font-semibold tracking-tight text-base-content">Import {{ config().noun }} from CSV</h1>
-    <p class="text-xs text-base-content/60 mt-1">{{ config().subtitle }}</p>
-  </div>
+  <pc-detail-header
+    class="mb-6"
+    [title]="'Import ' + config().noun + ' from CSV'"
+    [subtitle]="config().subtitle"
+    [crumbs]="crumbs()"
+    [isLoading]="false"
+    [showActions]="false"
+  ></pc-detail-header>
 
   <!-- Step indicator -->
   <pc-stepper class="mb-6 block" [steps]="wizardSteps()" [currentId]="step()" (stepSelected)="goToStepId($event)" />
@@ -41,52 +44,29 @@
 
     <div class="pc-part">
       <div class="flex flex-col gap-4">
+        <pc-file-picker
+          label="CSV file"
+          prompt="Drop a CSV here,"
+          accept=".csv,text/csv"
+          [fileName]="fileName()"
+          [fileNote]="fileNote()"
+          [busy]="parsing()"
+          [busyText]="'Reading ' + fileName() + '…'"
+          wrongKindText="Only CSV files can be imported. Save the spreadsheet as CSV and choose that file."
+          (picked)="onFilePicked($event)"
+          (removed)="chooseAnotherFile()"
+        ></pc-file-picker>
         @if (!fileName()) {
-        <div
-          class="border-2 border-dashed rounded-xl p-10 text-center transition-colors"
-          [class.border-primary]="dragOver()"
-          [class.bg-primary/5]="dragOver()"
-          [class.border-base-300]="!dragOver()"
-          (dragover)="onDragOver($event)"
-          (dragleave)="onDragLeave()"
-          (drop)="onDrop($event)"
-        >
-          <pc-icon name="cloud-arrow-up" class="mb-3 flex justify-center text-primary" [size]="10"></pc-icon>
-          <label class="btn btn-primary gap-2 cursor-pointer">
-            <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
-            Drop a CSV here, or click to browse
-            <input type="file" accept=".csv,text/csv" class="hidden" (change)="onFileSelected($event)" />
-          </label>
-        </div>
         <ul class="text-xs text-base-content/60 space-y-1 list-disc list-inside">
           <li>First row must have column headers. They drive the automatic mapping on the next step.</li>
           @if (config().supportsEmailReview) {
-          <li>Duplicates are matched by email, so we'll catch them on the review step, not silently.</li>
+          <li>Duplicates are matched by email, so we’ll catch them on the review step, not silently.</li>
           } @if (config().reviewNote) {
           <li>{{ config().reviewNote }}</li>
           }
-          <li>UTF-8 and Excel both work. Files up to {{ maxFileMb }} MB and {{ maxRows().toLocaleString() }} rows.</li>
+          <li>UTF-8 and Excel both work. Files up to {{ maxFileMb }} MB and {{ maxRows() | pcNumber }} rows.</li>
         </ul>
-        } @else if (parsing()) {
-        <p
-          role="status"
-          class="flex items-center gap-2 rounded-lg border border-base-300 bg-base-200/40 p-4 text-xs text-base-content/70"
-        >
-          <pc-icon name="arrow-path" class="animate-spin" [size]="4"></pc-icon>
-          Reading {{ fileName() }}…
-        </p>
-        } @else {
-        <div class="flex items-center justify-between gap-4 rounded-lg border border-base-300 bg-base-200/40 p-4">
-          <div class="flex items-center gap-3 min-w-0">
-            <pc-icon name="document-text" class="text-primary shrink-0" [size]="6"></pc-icon>
-            <span class="font-mono text-sm text-base-content truncate">
-              @if (previewMode()) { {{ fileName() }} · previewing the first {{ counted(rowCount(), 'row') }} · {{
-              counted(columnCount(), 'column') }} } @else { {{ fileName() }} · {{ counted(rowCount(), 'row') }} · {{
-              counted(columnCount(), 'column') }} }
-            </span>
-          </div>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="chooseAnotherFile()">Choose another file</button>
-        </div>
+        } @else if (!parsing()) {
         <div class="flex flex-wrap items-center justify-end gap-3">
           @if (!rowCount()) {
           <p class="text-xs text-base-content/70">
@@ -109,8 +89,8 @@
   <div class="pc-part">
     <div class="flex flex-col gap-4">
       <p class="text-xs text-base-content/70">
-        {{ mappedColumnCount() }} of {{ columnCount() }} columns mapped · {{ skippedColumnCount() }} will be skipped ·
-        matching by the header row
+        {{ mappedColumnCount() }} of {{ counted(columnCount(), 'column') }} mapped · {{ skippedColumnCount() }} will be
+        skipped · matching by the header row
       </p>
 
       <div class="divide-y divide-line border border-base-300 rounded-lg overflow-hidden">
@@ -130,7 +110,7 @@
               <!-- [selected] on the options, not just [value] on the select: the select's
                    value is assigned before the @for options exist in the DOM, so an
                    auto-mapped field would otherwise render as unselected. -->
-              <option value="" [selected]="!mapping()[idx]">— Skip this column —</option>
+              <option value="" [selected]="!mapping()[idx]">Skip this column</option>
               @for (field of config().mappableFields; track field) {
               <option [value]="field" [selected]="mapping()[idx] === field">
                 {{ config().fieldLabels[field] ?? field }}
@@ -138,7 +118,7 @@
               }
             </select>
             @if (!mapping()[idx]) {
-            <span class="badge badge-ghost text-xs">Skipped</span>
+            <pc-status-badge type="ghost">Skipped</pc-status-badge>
             }
           </div>
         </div>
@@ -146,15 +126,11 @@
       </div>
 
       @if (missingRequiredFields().length > 0) {
-      <div class="alert bg-warning/10 border border-warning/30 gap-2 text-sm text-base-content">
-        <pc-icon name="exclamation-triangle" class="text-warning" [size]="5"></pc-icon>
-        <span>Map a column to {{ missingRequiredFieldLabels() }} to continue. Rows without one can't be imported.</span>
-      </div>
+      <pc-notice tone="warning">
+        Map a column to {{ missingRequiredFieldLabels() }} to continue. Rows without one can’t be imported.
+      </pc-notice>
       } @else if (mappedColumnCount() === 0) {
-      <div class="alert bg-warning/10 border border-warning/30 gap-2 text-sm text-base-content">
-        <pc-icon name="exclamation-triangle" class="text-warning" [size]="5"></pc-icon>
-        <span>Choose a field for at least one column to continue.</span>
-      </div>
+      <pc-notice tone="warning"> Choose a field for at least one column to continue. </pc-notice>
       }
 
       <div class="flex justify-between">
@@ -192,15 +168,15 @@
       <div class="flex flex-col gap-2">
         @if (previewMode()) {
         <p class="text-sm text-base-content">
-          This file is large, so only its first {{ rowCount() }} rows were read to set up the column mapping.
+          This file is large, so only its first {{ rowCount() | pcNumber }} rows were read to set up the column mapping.
         </p>
         <p class="text-xs text-base-content/60">
           Row totals and skipped rows are counted while the import runs and reported in the completion summary.
         </p>
         } @else {
         <p class="text-sm text-base-content">
-          <span class="font-medium">{{ finalRowCount() }}</span> of {{ rowCount() }} rows will be imported as {{
-          config().noun }}
+          <span class="font-medium">{{ finalRowCount() | pcNumber }}</span> of {{ counted(rowCount(), 'row') }} will be
+          imported as {{ config().noun }}
         </p>
         @if (missingRequiredRowCount() > 0) {
         <p class="text-xs text-base-content/60">{{ skippedRowsText() }}</p>
@@ -225,24 +201,18 @@
       </div>
     </div>
     } @if (config().supportsEmailReview && !previewMode()) { @if (duplicateCheckFailed()) {
-    <div class="alert bg-warning/10 border border-warning/30 gap-2 text-sm text-base-content">
-      <pc-icon name="exclamation-triangle" class="text-warning" [size]="5"></pc-icon>
-      <span
-        >We couldn't check this file for duplicates — the import will still handle duplicates according to your choice
-        below.</span
-      >
-    </div>
+    <pc-notice tone="warning">
+      We couldn’t check this file for duplicates. The import still handles them the way you choose below.
+    </pc-notice>
     } @if (reviewIsClean()) {
-    <div class="alert bg-success/10 text-base-content border border-success/30 gap-2">
-      <pc-icon name="check-circle" class="text-success" [size]="5"></pc-icon>
-      <span>No duplicate emails and no email problems found in this file.</span>
-    </div>
+    <pc-notice tone="success"> No duplicate emails and no email problems found in this file. </pc-notice>
     } @if (duplicateCheckFailed() || duplicateChoiceRowCount()) {
     <div class="pc-part">
       <div class="flex flex-col gap-3">
         @if (duplicateMatches().length > 0) {
         <h2 class="text-sm font-semibold text-base-content">
-          {{ duplicateRowCount() }} rows match people you already have
+          {{ counted(duplicateRowCount(), 'row') }} {{ duplicateRowCount() === 1 ? 'matches' : 'match' }} people you
+          already have
         </h2>
         <ul class="space-y-1">
           @for (match of duplicateMatches(); track match.person_id) {
@@ -268,9 +238,9 @@
         <h2 class="text-sm font-semibold text-base-content">Duplicates</h2>
         } @if (repeatedEmailRowCount() > 0) {
         <p class="text-xs text-base-content/70">
-          {{ repeatedEmailRowCount() }} {{ repeatedEmailRowCount() === 1 ? 'row repeats' : 'rows repeat' }} an email
-          address of an earlier row in this file. The choice below also applies to them: people who share an address
-          become one person when they are merged.
+          {{ counted(repeatedEmailRowCount(), 'row') }} {{ repeatedEmailRowCount() === 1 ? 'repeats' : 'repeat' }} an
+          email address of an earlier row in this file. The choice below also applies to them: people who share an
+          address become one person when they are merged.
         </p>
         }
 
@@ -280,7 +250,9 @@
     } @if (badEmailRows().length > 0) {
     <div class="pc-part">
       <div class="flex flex-col gap-3">
-        <h2 class="text-sm font-semibold text-base-content">{{ badEmailRows().length }} rows have email problems</h2>
+        <h2 class="text-sm font-semibold text-base-content">
+          {{ counted(badEmailRows().length, 'row') }} {{ badEmailRows().length === 1 ? 'has' : 'have' }} email problems
+        </h2>
         <ul class="space-y-1">
           @for (row of badEmailRows(); track row.idx) {
           <li class="text-sm">
@@ -303,23 +275,23 @@
       <div class="flex flex-col gap-4">
         @if (config().supportsTags) {
         <label class="form-control gap-1">
-          <span class="text-sm font-medium text-base-content">Tag everything in this import (optional)</span>
+          <span class="pl-1 text-xs font-semibold text-base-content/70">Tag everything in this import</span>
           <input
             type="text"
             class="input input-bordered"
-            placeholder="Comma separated e.g. donor, canvass-2026"
+            placeholder="Optional. Separate tags with commas"
             [value]="tagsText()"
             (input)="tagsText.set($any($event.target).value)"
           />
         </label>
         } @if (config().supportsList) {
         <label class="form-control gap-1">
-          <span class="text-sm font-medium text-base-content">Add everyone to a list (optional)</span>
+          <span class="pl-1 text-xs font-semibold text-base-content/70">Add everyone to a list</span>
           <input
             type="text"
             class="input input-bordered"
             list="existing-static-lists"
-            placeholder="New or existing list name"
+            placeholder="Optional. New or existing list"
             [value]="listName()"
             (input)="listName.set($any($event.target).value)"
           />
@@ -360,8 +332,9 @@
       @let r = run(); @switch (r.status) { @case ('idle') {
       <div class="space-y-2 text-sm text-base-content">
         <p class="font-mono text-base-content/70">
-          @if (previewMode()) { {{ fileName() }} · {{ mappedColumnCount() }} columns mapped · rows counted during the
-          import } @else { {{ fileName() }} · {{ finalRowCount() }} rows · {{ mappedColumnCount() }} columns mapped }
+          @if (previewMode()) { {{ fileName() }} · {{ counted(mappedColumnCount(), 'column') }} mapped · rows counted
+          during the import } @else { {{ fileName() }} · {{ counted(finalRowCount(), 'row') }} · {{
+          counted(mappedColumnCount(), 'column') }} mapped }
         </p>
         <ul class="list-disc list-inside text-base-content/70 space-y-1">
           <li>Importing as {{ config().noun }}</li>
@@ -371,7 +344,7 @@
             'skip duplicate rows' : 'import as new anyway' }}
           </li>
           @if (badEmailRows().length > 0) {
-          <li>{{ badEmailRows().length }} rows with an invalid email are imported without one</li>
+          <li>{{ counted(badEmailRows().length, 'row') }} with an invalid email imported without one</li>
           } } @if (!previewMode() && missingRequiredRowCount() > 0) {
           <li>{{ skippedRowsText() }}</li>
           } @if (parsedTags().length > 0 && config().supportsTags) {
@@ -392,8 +365,8 @@
         </button>
         <button type="button" class="btn btn-primary btn-sm gap-2" (click)="runImport()">
           <pc-icon name="paper-airplane" [size]="4"></pc-icon>
-          @if (previewMode()) { Import {{ config().noun }} from {{ fileName() }} } @else { Import {{ finalRowCount() }}
-          {{ config().noun }} }
+          @if (previewMode()) { Import {{ config().noun }} from {{ fileName() }} } @else { Import {{ finalRowCount() |
+          pcNumber }} {{ config().noun }} }
         </button>
       </div>
       } @case ('running') {
@@ -405,7 +378,7 @@
         } @else { @if (previewMode()) {
         <p class="text-base-content font-medium">Importing {{ fileName() }}…</p>
         } @else {
-        <p class="text-base-content font-medium">Importing {{ finalRowCount() }} rows…</p>
+        <p class="text-base-content font-medium">Importing {{ counted(finalRowCount(), 'row') }}…</p>
         }
         <ng-container [ngTemplateOutlet]="rowsDoneBar" />
         <p class="text-xs text-base-content/60">{{ runningHint() }}</p>
@@ -435,13 +408,10 @@
       </div>
       } @case ('no_answer') {
       <div class="flex flex-col gap-4">
-        <div class="alert alert-warning gap-2" role="alert">
-          <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-          <span>
-            This import may have started, but the connection was lost before we got an answer. Look in the import
-            history. Import the file again only if it is not listed there.
-          </span>
-        </div>
+        <pc-notice tone="warning">
+          This import may have started, but the connection was lost before we got an answer. Look in the import history.
+          Import the file again only if it is not listed there.
+        </pc-notice>
         <div>
           <button type="button" class="btn btn-primary btn-sm gap-2" (click)="backToHistory()">
             <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
@@ -453,24 +423,26 @@
       <div class="flex flex-col gap-4">
         <div class="flex items-center gap-3">
           <pc-icon name="check-circle" class="text-success" [size]="8"></pc-icon>
-          <h2 class="text-xl font-bold text-base-content">Imported {{ r.inserted }} {{ config().noun }}</h2>
+          <h2 class="text-base font-semibold text-base-content">
+            Imported {{ r.inserted | pcNumber }} {{ config().noun }}
+          </h2>
         </div>
         <ul class="text-xs text-base-content/70 space-y-1">
-          <li>{{ r.inserted }} imported</li>
+          <li>{{ r.inserted | pcNumber }} imported</li>
           @if (r.merged > 0) {
-          <li>{{ r.merged }} merged into existing people</li>
+          <li>{{ r.merged | pcNumber }} merged into existing people</li>
           } @if (r.skipped > 0) {
-          <li>{{ r.skipped }} skipped</li>
+          <li>{{ r.skipped | pcNumber }} skipped</li>
           } @if (r.errors > 0) {
-          <li class="text-error">{{ r.errors }} errors</li>
+          <li class="text-error">{{ counted(r.errors, 'error') }}</li>
           } @if (r.tag) {
           <li>Tagged {{ r.tag }}</li>
           }
         </ul>
         @if (showGeocodePacingNote()) {
         <p class="text-xs text-base-content/60">
-          Imported addresses are located gradually in the background over the coming days, within your workspace's daily
-          lookup budget — results appear on household pages as they complete.
+          Imported addresses are located gradually in the background over the coming days, within your workspace’s daily
+          lookup budget. Results appear on household pages as they complete.
         </p>
         }
         <div class="flex flex-wrap gap-2 mt-2">
@@ -478,11 +450,11 @@
             <pc-icon [name]="config().icon" [size]="4"></pc-icon>
             View imported {{ config().noun }}
           </button>
-          <button type="button" class="btn btn-outline btn-primary gap-2" (click)="startOver()">
+          <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="startOver()">
             <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
             Import another file
           </button>
-          <button type="button" class="btn btn-ghost gap-2" (click)="backToHistory()">
+          <button type="button" class="btn btn-ghost btn-sm gap-2" (click)="backToHistory()">
             <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
             Back to import history
           </button>
@@ -490,16 +462,15 @@
       </div>
       } @case ('error') {
       <div class="flex flex-col gap-4">
-        <div class="alert alert-error gap-2">
-          <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-          <span>{{ r.message }}</span>
-        </div>
+        <pc-notice tone="error"> {{ r.message }} </pc-notice>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-primary btn-sm gap-2" (click)="runImport()">
             <pc-icon name="arrow-path" [size]="4"></pc-icon>
             Try again
           </button>
-          <button type="button" class="btn btn-ghost gap-2" (click)="backToHistory()">Back to import history</button>
+          <button type="button" class="btn btn-ghost btn-sm gap-2" (click)="backToHistory()">
+            Back to import history
+          </button>
         </div>
       </div>
       } @default never(r); }
@@ -533,8 +504,8 @@
         (change)="duplicateDecision.set('skip')"
       />
       <span class="text-sm font-medium text-base-content">
-        @if (duplicateChoiceRowCount(); as count) { Skip the {{ count }} duplicate {{ count === 1 ? 'row' : 'rows' }} }
-        @else { Skip duplicate rows }
+        @if (duplicateChoiceRowCount(); as count) { Skip the {{ count | pcNumber }} duplicate {{ count === 1 ? 'row' :
+        'rows' }} } @else { Skip duplicate rows }
       </span>
     </label>
     <label class="flex items-start gap-3 cursor-pointer">
@@ -548,8 +519,8 @@
       <span class="text-sm">
         <span class="font-medium text-base-content">Import as new anyway</span>
         <span class="block text-xs text-base-content/60">
-          @if (duplicateChoiceRowCount(); as count) { Creates {{ count }} {{ count === 1 ? 'duplicate' : 'duplicates' }}
-          to resolve later in Duplicates } @else { Creates duplicates to resolve later in Duplicates }
+          @if (duplicateChoiceRowCount(); as count) { Creates {{ counted(count, 'duplicate') }} to resolve later in
+          Duplicates } @else { Creates duplicates to resolve later in Duplicates }
         </span>
       </span>
     </label>
@@ -564,10 +535,10 @@
       label="Rows imported"
       [value]="rows.done"
       [max]="rows.total"
-      [valueText]="rows.done + ' of ' + rows.total + ' rows'"
+      [valueText]="(rows.done | pcNumber) + ' of ' + (rows.total | pcNumber) + ' rows'"
     />
     <p class="mt-1 text-center text-xs tabular-nums text-base-content/60">
-      {{ rows.done.toLocaleString() }} of {{ rows.total.toLocaleString() }} rows
+      {{ rows.done | pcNumber }} of {{ rows.total | pcNumber }} rows
     </p>
   </div>
   } @else {

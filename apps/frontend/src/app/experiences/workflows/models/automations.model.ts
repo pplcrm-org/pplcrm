@@ -2,114 +2,138 @@ import type { PcIconNameType } from '@icons/icons.index';
 import type { WorkflowExitCondition, WorkflowSendCondition, WorkflowStepKind, WorkflowTriggerType } from '@common';
 import type { QueryBuilderGroupNode, QueryBuilderRuleNode } from '@common';
 
-// Spec §16 — the trigger cards of the picker, in the spec's order (the spec's original twelve
-// plus the field-ops and date cards added 2026-08-20). Copy (title + description) is lifted to
-// match the spec; the one shown verbatim in the mockup is marked.
+/** The headings the picker lists the triggers under. */
+export const TRIGGER_GROUPS = [
+  { id: 'contacts', title: 'Contacts and subscribers' },
+  { id: 'activity', title: 'Forms, events and giving' },
+  { id: 'internal', title: 'Dates, tasks and billing' },
+] as const;
+export type TriggerGroupId = (typeof TRIGGER_GROUPS)[number]['id'];
+
 export interface TriggerCardMeta {
   type: WorkflowTriggerType;
+  /** The part of the picker the trigger is in; null for one that is not offered there. */
+  group: TriggerGroupId | null;
   icon: PcIconNameType;
   title: string;
+  /** One short sentence: the picker shows every trigger at once. What needs more words goes in `note`. */
   description: string;
+  /** What the author must know once the trigger is chosen. Shown on the trigger card of the sequence. */
+  note?: string;
 }
 
 export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
   {
     type: 'manual',
+    group: null,
     icon: 'user-plus',
     title: 'Manual enrollment',
-    // Not the mockup's copy: it named a grid action, a person-page action and automation-to-automation
-    // enrollment, none of which exist. Enrollment for this trigger is API-only today.
-    description:
-      'Runs only for contacts you enroll deliberately. There is no in-app enroll button yet — sequences with this trigger stay idle until one exists.',
+    // Enrollment for this trigger is API-only today.
+    description: 'Runs only for contacts you enroll yourself.',
+    note: 'There is no button for this yet, so an automation with this trigger does not run for anyone.',
   },
   {
     type: 'web_form_submitted',
+    group: 'activity',
     icon: 'add-form',
     title: 'Form submitted',
-    // Verbatim (mockup).
-    description: 'Runs when a public form comes in: signups, petitions, requests.',
+    description: 'Someone sends in one of your forms.',
   },
   {
     type: 'contact_created',
+    group: 'contacts',
     icon: 'add-users',
     title: 'Person created',
-    description:
-      'A welcome series for every new contact, however they arrive: a form, an event or volunteer sign-up, an import, a manual add, a volunteer at the door or a volunteer link.',
+    description: 'A new contact is added in any way.',
+    note: 'Runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer at the door or a volunteer link.',
   },
   {
     type: 'tag_added',
+    group: 'contacts',
     icon: 'add-label',
     title: 'Tag added',
-    description: 'Runs when a contact gets a tag they did not have, also when another automation adds it.',
+    description: 'A contact gets a tag they did not have.',
+    note: 'Also runs when another automation adds the tag.',
   },
   {
     type: 'list_joined',
+    group: 'contacts',
     icon: 'add-list',
     title: 'List joined',
-    description: 'Runs when a contact is added to a static list.',
+    description: 'A contact is added to a static list.',
   },
   {
     type: 'donation_recorded',
+    group: 'activity',
     icon: 'add-fundraising',
     title: 'Donation recorded',
-    description: 'Runs when a gift is recorded (one-time or the first of a recurring plan).',
+    description: 'A one-time gift, or the first of a monthly one.',
   },
   {
     type: 'payment_event',
+    group: 'internal',
     icon: 'credit-card',
-    title: 'Billing / payment event',
-    description:
-      'Runs when an invoice for your own pplCRM plan is paid, or when its payment fails. It enrolls the contact who has the same email address as your workspace owner.',
+    title: 'Invoice for your plan',
+    description: 'Your own pplCRM invoice is paid, or its payment fails.',
+    note: 'It enrolls the contact who has the same email address as your workspace owner.',
   },
   {
     type: 'volunteer_shift_status',
+    group: 'activity',
     icon: 'add-volunteer',
     title: 'Volunteer shift status',
-    description: 'Runs when a volunteer shift is marked attended, no-show or cancelled.',
+    description: 'A shift is marked attended, no-show or cancelled.',
   },
   {
     type: 'task_sla_breach',
+    group: 'internal',
     icon: 'exclamation-triangle',
     title: 'Task passes its resolution target',
-    description: 'Runs when a task is still open after the number of working hours set under Service levels.',
+    description: 'A task is open longer than your service level allows.',
+    note: 'You set the number of working hours under Service levels.',
   },
   {
     type: 'new_subscriber',
+    group: 'contacts',
     icon: 'add-newsletter',
     title: 'New subscriber',
-    description: 'Runs when someone opts in to your newsletter.',
+    description: 'Someone subscribes to your newsletter.',
   },
   {
     type: 'new_unsubscriber',
+    group: 'contacts',
     icon: 'x-circle',
     title: 'New unsubscriber',
-    description:
-      'Runs when someone opts out. This is the one automation that may email a person who just unsubscribed, and it may do so exactly once — enough for a win-back or a quiet goodbye. People who bounced, reported spam, or are marked do-not-contact are still never emailed.',
+    description: 'Someone unsubscribes. You may send them one last email.',
+    note: 'Only this automation may email a person who has just unsubscribed, and only once. People whose address bounced, who reported spam or who are marked do-not-contact are never emailed.',
   },
   {
     type: 'supporter_lapsed',
+    group: 'contacts',
     icon: 'calendar',
     title: 'Supporter goes quiet',
-    description: 'Runs when a subscriber has not opened or clicked anything for a while (you pick how long).',
+    description: 'A subscriber has not opened or clicked for a while.',
   },
   {
     type: 'event_registered',
+    group: 'activity',
     icon: 'add-ticket',
     title: 'Event registration',
-    description: 'Runs when someone registers for an event — new contact or existing supporter.',
+    description: 'Someone registers for an event.',
   },
   {
     type: 'sign_delivered',
+    group: 'activity',
     icon: 'map-pin',
     title: 'Yard sign delivered',
-    description: 'Runs when a requested yard sign reaches the house — a thank-you the moment it lands.',
+    description: 'A requested yard sign reaches the house.',
   },
   {
     type: 'date_arrives',
+    group: 'internal',
     icon: 'add-schedule',
     title: 'Campaign date arrives',
-    description:
-      'Runs for everyone on a list a set number of days before a campaign’s end date — countdown reminders, election-day sends.',
+    description: 'A set number of days before a campaign ends, for a list.',
   },
 ] as const;
 
@@ -182,7 +206,7 @@ export const EXIT_CONDITION_OPTIONS: readonly { value: WorkflowExitCondition; la
   {
     value: 'opened_any_email',
     label: 'They open any email in it',
-    hint: 'Opens can over-count (Apple Mail opens emails automatically).',
+    hint: 'Counts too many opens, because Apple Mail opens emails by itself.',
   },
   { value: 'clicked_any_email', label: 'They click any email in it', hint: 'The most reliable engagement signal.' },
 ] as const;

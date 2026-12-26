@@ -1,6 +1,6 @@
 import { Component, inject, input, output, signal } from '@angular/core';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { getUserErrorMessage } from '../../../services/api/user-message';
@@ -14,30 +14,27 @@ import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
  */
 @Component({
   selector: 'pc-household-do-not-contact',
-  imports: [Icon, PcDatePipe],
+  imports: [Notice, PcDatePipe],
   template: `
     @if (marked()) {
-      <section
-        class="flex flex-wrap items-start gap-3 rounded-lg border border-error/30 bg-error/10 px-4 py-3"
-        aria-label="Do not contact"
-      >
-        <pc-icon name="shield-exclamation" [size]="5" class="mt-0.5 shrink-0 text-error"></pc-icon>
-        <div class="min-w-0 flex-1 text-sm">
-          <p class="font-medium text-error">Do not contact this household</p>
-          <p class="text-base-content/70">
-            Recorded{{ markedBy() ? ' by ' + markedBy() : '' }}
-            @if (markedAt(); as at) {
-              on {{ at | pcDate: 'compact' }}
-            }
-            during canvassing. New turfs and deliveries leave this address out.
-          </p>
-        </div>
+      <pc-notice tone="error" icon="shield-exclamation" heading="Do not contact this household">
+        Recorded{{ markedBy() ? ' by ' + markedBy() : '' }}
+        @if (markedAt(); as at) {
+          on {{ at | pcDate: 'compact' }}
+        }
+        during canvassing. New turfs and deliveries leave this address out.
         @if (canClear()) {
-          <button type="button" class="btn btn-outline btn-error btn-sm" [disabled]="sending()" (click)="clear()">
+          <button
+            pcNoticeAction
+            type="button"
+            class="btn btn-outline btn-error btn-sm"
+            [disabled]="sending()"
+            (click)="clear()"
+          >
             Remove mark
           </button>
         }
-      </section>
+      </pc-notice>
     }
   `,
 })

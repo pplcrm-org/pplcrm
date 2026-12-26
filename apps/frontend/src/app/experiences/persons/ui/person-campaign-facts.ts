@@ -1,7 +1,6 @@
 import type { WritableSignal } from '@angular/core';
 import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -33,6 +32,8 @@ import {
 import { PersonsService } from '../services/persons-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { supportDotClass } from './support-level-tone';
 
 /**
@@ -47,7 +48,7 @@ import { supportDotClass } from './support-level-tone';
  */
 @Component({
   selector: 'pc-person-campaign-facts',
-  imports: [CanWriteDirective, Icon, RouterLink, YardSignStanding, PcDatePipe],
+  imports: [StatusBadge, Notice, CanWriteDirective, RouterLink, YardSignStanding, PcDatePipe],
   templateUrl: './person-campaign-facts.html',
 })
 export class PersonCampaignFacts {
@@ -180,17 +181,17 @@ export class PersonCampaignFacts {
    * One honest, derived sendability state for the active context (§15):
    * not unsubscribed from all email ∧ subscribed in this campaign ∧ address healthy ∧ not DNC(email).
    */
-  protected readonly sendState = computed<{ label: string; tone: 'ok' | 'warn' | 'muted' }>(() => {
-    if (this.loadFailed()) return { label: 'Could not be loaded', tone: 'warn' };
-    if (!this.hasEmail()) return { label: 'No email address', tone: 'muted' };
-    if (this.doNotContact()) return { label: 'Do not contact', tone: 'warn' };
-    if (this.optedOutAt()) return { label: 'Unsubscribed from all email', tone: 'warn' };
+  protected readonly sendState = computed<{ label: string; type: PcStatusType }>(() => {
+    if (this.loadFailed()) return { label: 'Could not be loaded', type: 'warning' };
+    if (!this.hasEmail()) return { label: 'No email address', type: 'ghost' };
+    if (this.doNotContact()) return { label: 'Do not contact', type: 'warning' };
+    if (this.optedOutAt()) return { label: 'Unsubscribed from all email', type: 'warning' };
     const sub = this.activeSubscription();
-    if (!sub) return { label: 'Never asked', tone: 'muted' };
-    if (sub.status === 'pending') return { label: 'Awaiting opt-in confirmation', tone: 'muted' };
-    if (sub.status === 'unsubscribed') return { label: 'Unsubscribed', tone: 'warn' };
-    if (this.suppressed()) return { label: 'Subscribed, address bouncing', tone: 'warn' };
-    return { label: 'Subscribed', tone: 'ok' };
+    if (!sub) return { label: 'Never asked', type: 'ghost' };
+    if (sub.status === 'pending') return { label: 'Awaiting opt-in confirmation', type: 'ghost' };
+    if (sub.status === 'unsubscribed') return { label: 'Unsubscribed', type: 'warning' };
+    if (this.suppressed()) return { label: 'Subscribed, address bouncing', type: 'warning' };
+    return { label: 'Subscribed', type: 'success' };
   });
 
   constructor() {
@@ -200,21 +201,21 @@ export class PersonCampaignFacts {
     });
   }
 
-  protected supportBadgeClass(level: string | null): string {
+  protected supportBadgeType(level: string | null): PcStatusType {
     switch (level) {
       case 'strong':
-        return 'badge-success';
+        return 'success';
       case 'leaning':
-        return 'badge-info';
+        return 'info';
       case 'leaning_against':
-        return 'badge-warning';
+        return 'warning';
       case 'against':
-        return 'badge-error';
+        return 'error';
       case 'neutral':
       case 'undecided':
-        return 'badge-neutral';
+        return 'neutral';
       default:
-        return 'badge-ghost';
+        return 'ghost';
     }
   }
 

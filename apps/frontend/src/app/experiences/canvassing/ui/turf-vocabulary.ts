@@ -1,5 +1,6 @@
 import type { BaseDialogOptions, PromptOptions } from '@uxcommon/components/confirm-dialog.service';
 import type { PcMapVariant } from '@uxcommon/components/map/map-types';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 
 import {
@@ -107,7 +108,7 @@ export function retireTurfQuestion(name: string): BaseDialogOptions {
 
 /**
  * Badge tone for the turf's mode chip. Plain canvass turfs carry NO chip at all
- * (the common case must not wear a label); only GOTV and delivery outings are
+ * (the common case must not wear a label); only get-out-the-vote and delivery outings are
  * marked, since they change what the volunteer's door screen does.
  */
 export const TURF_MODE_TONE: Record<TurfMode, PcStatusType> = {
@@ -118,18 +119,18 @@ export const TURF_MODE_TONE: Record<TurfMode, PcStatusType> = {
 
 /**
  * The one sentence under a turf name saying where its doors came from.
- * `targetDoors` set with no list = cut from the "Everyone" universe (the whole
+ * `targetDoors` set with no list = cut from the "Everyone" choice (the whole
  * workspace, no list); neither = the turf was added by hand. A delivery outing
  * also has `targetDoors` and no list, but holds only doors with an approved request.
  */
 export function turfUniverseLine(listName: string | null, targetDoors: number | null, mode: TurfMode): string {
   if (mode === 'delivery') return 'Cut from the approved requests';
   if (listName) return `Cut from ${listName}`;
-  if (targetDoors != null) return 'Cut from Everyone — the whole workspace';
+  if (targetDoors != null) return 'Cut from everyone in the workspace';
   return 'Built by hand, not from a list';
 }
 
-/** What the wizard, the refresh question and its result call the universe of a turf cut without a list. */
+/** What the wizard, the refresh question and its result call the source of a turf cut without a list. */
 export const EVERYONE = 'Everyone';
 
 /**
@@ -215,34 +216,32 @@ function leftOutSentence(count: number): string {
   if (count <= 0) return '';
   const one = count === 1;
   return (
-    ` ${count.toLocaleString('en-US')} more matching ${one ? 'door is' : 'doors are'} in no turf, but ${one ? 'does' : 'do'} ` +
+    ` ${formatNumber(count)} more matching ${one ? 'door is' : 'doors are'} in no turf, but ${one ? 'does' : 'do'} ` +
     `not fit this one. Cut turfs again to cover ${one ? 'it' : 'them'}.`
   );
 }
 
 /** The toast after a cut: how many turfs, and how many doors were left out because a turf has them. */
 export function cutResultMessage(res: { created: number; already_in_turf: number }): string {
-  const cut = `Cut ${res.created} ${res.created === 1 ? 'turf' : 'turfs'}.`;
+  const cut = `Cut ${countOf(res.created, 'turf')}.`;
   if (res.already_in_turf === 0) return cut;
   const one = res.already_in_turf === 1;
   return (
-    `${cut} ${res.already_in_turf.toLocaleString('en-US')} ${one ? 'door was' : 'doors were'} left out because ` +
+    `${cut} ${countOf(res.already_in_turf, 'door was', 'doors were')} left out because ` +
     `${one ? 'it is' : 'they are'} already in a turf.`
   );
 }
 
 /** Toast after a delivery turf's pool refresh — the pool sibling of {@link refreshResultMessage}. */
 export function poolRefreshResultMessage(res: RefreshResult): string {
-  const doors = (n: number): string => `${n} ${n === 1 ? 'door' : 'doors'}`;
+  const doors = (n: number): string => countOf(n, 'door');
   const joinedCount = res.requests_joined ?? 0;
   const joined =
-    joinedCount > 0
-      ? `${joinedCount} waiting ${joinedCount === 1 ? 'request' : 'requests'} joined doors already on this outing`
-      : '';
+    joinedCount > 0 ? `${countOf(joinedCount, 'waiting request')} joined doors already on this outing` : '';
   if (res.boundary_map_missing) {
     const removed = res.removed > 0 ? `${doors(res.removed)} removed.` : 'No doors were removed.';
     return (
-      `Refreshed from the request pool: ${removed}${joined ? ` ${joined}.` : ''} This outing keeps its doors but cannot take new ones — ` +
+      `Refreshed from the request pool: ${removed}${joined ? ` ${joined}.` : ''} This outing keeps its doors but cannot take new ones, because ` +
       'the boundary map it was cut against is no longer available. Deliveries already recorded were kept.'
     );
   }
@@ -277,7 +276,7 @@ export function renameTurfPrompt(currentName: string): PromptOptions {
     title: 'Rename turf',
     message:
       `Canvassers already walking this turf see its name in the Companion, and the field report files it ` +
-      `under that name — both follow the new one straight away. Nothing else changes: its doors, the knocks ` +
+      `under that name. Both follow the new one straight away. Nothing else changes: its doors, the knocks ` +
       `already logged and every link that has been handed out all keep working.`,
     defaultValue: currentName,
     inputPlaceholder: 'e.g. North of Elm',
@@ -317,10 +316,9 @@ export function renameResultMessage(from: string, to: string): string {
  */
 export function refreshResultMessage(listName: string, res: RefreshResult): string {
   if (res.boundary_map_missing) {
-    const removed =
-      res.removed > 0 ? `${res.removed} ${res.removed === 1 ? 'door' : 'doors'} removed.` : 'No doors were removed.';
+    const removed = res.removed > 0 ? `${countOf(res.removed, 'door')} removed.` : 'No doors were removed.';
     return (
-      `Refreshed from "${listName}": ${removed} This turf keeps its doors but cannot take new ones — ` +
+      `Refreshed from "${listName}": ${removed} This turf keeps its doors but cannot take new ones, because ` +
       'the boundary map it was cut against is no longer available. Knocks already logged were kept.'
     );
   }
@@ -331,8 +329,8 @@ export function refreshResultMessage(listName: string, res: RefreshResult): stri
       : `This turf already matches "${listName}". Nothing changed.`;
   }
   const parts: string[] = [];
-  if (res.added > 0) parts.push(`${res.added} ${res.added === 1 ? 'door' : 'doors'} added`);
-  if (res.removed > 0) parts.push(`${res.removed} ${res.removed === 1 ? 'door' : 'doors'} removed`);
+  if (res.added > 0) parts.push(`${countOf(res.added, 'door')} added`);
+  if (res.removed > 0) parts.push(`${countOf(res.removed, 'door')} removed`);
   return `Refreshed from "${listName}": ${parts.join(', ')}. Knocks already logged were kept.${leftOut}`;
 }
 

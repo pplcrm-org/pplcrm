@@ -1,9 +1,13 @@
 import { Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { debounce } from '../../../../../../../libs/common/src';
+import { loadFailureReason } from '../../../services/api/user-message';
 import { CanvassingService, type AssignableVolunteer } from '../services/canvassing-service';
 
 const SEARCH_DELAY_MS = 250;
@@ -26,6 +30,7 @@ interface PickerRow {
  */
 @Component({
   selector: 'pc-volunteer-picker',
+  imports: [EmptyState, LoadFailed, PcNumberPipe],
   host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-3 border-b border-base-300 p-4">
@@ -54,11 +59,14 @@ interface PickerRow {
       </label>
     </div>
 
-    @if (error()) {
-      <div class="flex flex-col items-start gap-2 p-4">
-        <p class="text-xs text-error">The list could not be loaded.</p>
-        <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="load()">Try again</button>
-      </div>
+    @if (gate.failed()) {
+      <pc-load-failed
+        message="We couldn’t load the volunteers."
+        [compact]="true"
+        [reason]="gate.failedReason()"
+        [busy]="gate.active()"
+        (retry)="load()"
+      />
     } @else if (rows().length > 0) {
       <ul class="max-h-96 overflow-y-auto p-1.5" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
         @for (row of rows(); track row.volunteer.person_id) {
@@ -85,18 +93,17 @@ interface PickerRow {
       </ul>
       @if (hidden() > 0) {
         <p class="border-t border-base-300 px-4 py-2 text-xs text-base-content/60">
-          Showing {{ rows().length }} of {{ total().toLocaleString() }}. Type a name to find the others.
+          Showing {{ rows().length | pcNumber }} of {{ total() | pcNumber }}. Type a name to find the others.
         </p>
       }
     } @else if (loaded()) {
-      <div class="flex flex-col items-start gap-2 p-4 text-xs text-base-content/60">
-        <p>{{ emptyText() }}</p>
+      <pc-empty-state icon="user-group" [compact]="true" [title]="emptyText()">
         @if (!everyone()) {
           <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="searchEveryone(true)">
             Search everyone in People
           </button>
         }
-      </div>
+      </pc-empty-state>
     } @else if (loading()) {
       <div class="flex flex-col gap-2 p-4" aria-hidden="true">
         @for (line of [1, 2, 3, 4]; track line) {
@@ -114,13 +121,12 @@ export class VolunteerPicker {
   public readonly toggled = output<AssignableVolunteer>();
 
   protected readonly everyone = signal(false);
-  protected readonly error = signal(false);
   protected readonly loaded = signal(false);
   protected readonly query = signal('');
   protected readonly total = signal(0);
   private readonly found = signal<AssignableVolunteer[]>([]);
 
-  private readonly gate = createLoadingGate();
+  protected readonly gate = createLoadingGate();
   protected readonly loading = this.gate.visible;
   private readonly guard = createRequestGuard(inject(DestroyRef));
   private readonly svc = inject(CanvassingService);
@@ -197,9 +203,8 @@ export class VolunteerPicker {
       this.found.set(answer.rows);
       this.total.set(answer.total);
       this.loaded.set(true);
-      this.error.set(false);
-    } catch {
-      if (isCurrent()) this.error.set(true);
+    } catch (err) {
+      if (isCurrent()) this.gate.fail(loadFailureReason(err));
     }
   }
 }

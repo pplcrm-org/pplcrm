@@ -1,3 +1,4 @@
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -14,6 +15,10 @@ import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { AddTagDialog } from './add-tag';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TagsIssuesNav } from './tags-issues-nav';
 
 const UNUSED_DAYS = 90;
@@ -28,6 +33,10 @@ const UNUSED_MS = UNUSED_DAYS * 24 * 60 * 60 * 1000;
 @Component({
   selector: 'pc-tags-admin',
   imports: [
+    StatusBadge,
+    PcNumberPipe,
+    Notice,
+    EmptyState,
     CanWriteDirective,
     Icon,
     RouterLink,
@@ -75,12 +84,9 @@ export class TagsAdmin implements OnInit {
   protected readonly sentence = computed(() => {
     const tagCount = this.rows().length;
     const unusedCount = this.unusedRows().length;
-    const parts = [
-      `${tagCount.toLocaleString()} tag${tagCount === 1 ? '' : 's'}`,
-      `${this.totalApplications().toLocaleString()} application${this.totalApplications() === 1 ? '' : 's'}`,
-    ];
+    const parts = [countOf(tagCount, 'tag'), `used ${countOf(this.totalApplications(), 'time')}`];
     if (unusedCount > 0) {
-      parts.push(`${unusedCount} unused in ${UNUSED_DAYS} days`);
+      parts.push(`${formatNumber(unusedCount)} unused in ${UNUSED_DAYS} days`);
     }
     return parts.join(' · ');
   });

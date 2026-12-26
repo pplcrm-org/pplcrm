@@ -25,13 +25,18 @@ describe('PeopleInHousehold', () => {
     fixture = TestBed.createComponent(PeopleInHousehold);
   });
 
-  it('shows "No one else" when the household has no other members', async () => {
+  it('says that nobody lives there, or nobody else beside the person whose page it is', async () => {
     fixture.componentRef.setInput('householdId', 'h1');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No people at this address yet.');
 
-    expect(fixture.nativeElement.textContent).toContain('No one else');
+    fixture.componentRef.setInput('excludePersonId', '1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No one else at this address yet.');
   });
 
   it('renders each returned person as a link to their record', async () => {
@@ -62,7 +67,7 @@ describe('PeopleInHousehold', () => {
     expect(links[0].nativeElement.textContent).toContain('Jane Doe');
   });
 
-  it('shows a "- More -" button only when a full page was returned, and loadMore appends the next page', async () => {
+  it('shows a "Load more" button only when a full page was returned, and loadMore appends the next page', async () => {
     const firstPage = Array.from({ length: 25 }, (_, i) => person(String(i), 'First', `Last${i}`));
     const secondPage = [person('25', 'Extra', 'Person')];
     mockPersonsSvc.getPeopleInHousehold.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);

@@ -138,7 +138,7 @@ describe('PledgesGridComponent', () => {
       expect.objectContaining({ title: 'Cancel pledge for Jane Doe?' }),
     );
     expect(mockDonationsSvc.cancelPledge).toHaveBeenCalledWith('1');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Pledge cancelled.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Pledge cancelled');
     expect(component['cancelling']()).toBeNull();
   });
 
@@ -184,12 +184,8 @@ describe('PledgesGridComponent', () => {
     fixture.detectChanges();
 
     const cells = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr:first-child td');
-    const expected = new Date(2027, 0, 15).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-    expect(cells[4]?.textContent?.trim()).toBe(expected);
+    // Without the year once that year is the current one.
+    expect(cells[4]?.textContent?.trim()).toMatch(/^Jan 15(, 2027)?$/);
   });
 
   it('should format currency and dates defensively', () => {
@@ -197,7 +193,7 @@ describe('PledgesGridComponent', () => {
     expect(component['formatCurrency'](2000)).toBe('CA$20.00');
     expect(component['formatCurrency'](null)).toBe('CA$0.00');
     expect(component['formatDate'](null)).toBe('—');
-    expect(component['formatDate']('2026-02-01T00:00:00Z')).toContain('2026');
+    expect(component['formatDate']('2024-02-15T12:00:00Z')).toBe('Feb 15, 2024');
   });
 
   // UX-39

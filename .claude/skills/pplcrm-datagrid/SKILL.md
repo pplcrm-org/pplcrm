@@ -177,6 +177,10 @@ Page, filters, sort, selection, scroll position and undo history stay. While a c
 the reload waits, and an answer that arrives during an edit or after a save is dropped and asked
 for again. Ticked rows that no longer exist (or no longer match) are unticked.
 
+**The page name and the summary sentence** come from `pc-grid-header`. The name is visible on a phone
+only (`h1[pcPageTitle]`). The messages about a selection ("All 100 rows are selected") are `pc-notice`s
+with one action button.
+
 **Totals outside the grid** (summary sentence, grain tabs, tiles) belong to the page. Load them on
 the grid's `(reloading)` output, which fires once for each reload above and never for the first
 load, for paging or for a filter change. Guard the request with `createRequestGuard()` so a slow

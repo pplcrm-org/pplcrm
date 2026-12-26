@@ -41,6 +41,8 @@ import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
+import { countOf } from '@uxcommon/number-text';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Section } from '@uxcommon/components/section/section';
 
 /** The page shows its own message, and only while the record is still wanted. */
@@ -49,6 +51,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    LoadingBlock,
     Section,
     RecordColumns,
     PcDatePipe,
@@ -156,7 +159,7 @@ export class CompanyView {
     const industry = this.company()?.industry;
     if (industry) parts.push(industry);
     const n = this.employeeCount();
-    if (n !== null) parts.push(`${n} ${n === 1 ? 'person' : 'people'}`);
+    if (n !== null) parts.push(countOf(n, 'person', 'people'));
     return parts.join(' · ');
   });
 

@@ -275,17 +275,27 @@ describe('NewsletterDetailComponent', () => {
     const rows = component['comparison']();
     expect(rows).toHaveLength(4);
     expect(rows[0]?.label).toBe('Open rate');
-    expect(rows[0]?.delta).toBe('+5.7 pts vs "April update"');
+    expect(rows[0]?.delta).toBe('+5.7 points vs "April update"');
     expect(rows[0]?.deltaClass).toBe('text-success');
     // Unsubscribe rate went down — lower is better, so that is good news too.
-    expect(rows[2]?.delta).toBe('−0.2 pts vs "April update"');
+    expect(rows[2]?.delta).toBe('−0.2 points vs "April update"');
     expect(rows[2]?.deltaClass).toBe('text-success');
   });
 
-  it('should summarize the most engaged readers with initials and links', () => {
+  // The headings of the email are not headings of the page: the report has one title.
+  it('shows the email in a frame of its own that cannot run anything', async () => {
+    mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, html_content: '<h1>Spring is here!</h1>' });
+    await openNewsletter('77');
+    const page = fixture.nativeElement as HTMLElement;
+    expect(Array.from(page.querySelectorAll('h1'))).toHaveLength(1);
+    const frame = page.querySelector('iframe');
+    expect(frame?.getAttribute('sandbox')).toBe('');
+    expect(frame?.getAttribute('srcdoc')).toContain('Spring is here!');
+  });
+
+  it('should summarize the most engaged readers with their links', () => {
     const engaged = component['mostEngaged']();
     expect(engaged[0]?.displayName).toBe('Cee Dee');
-    expect(engaged[0]?.initials).toBe('CD');
     expect(engaged[0]?.summary).toBe('Opened 3× · clicked 2 links');
   });
 
@@ -770,7 +780,7 @@ describe('NewsletterDetailComponent', () => {
   });
 
   it('should narrate audience changes since the send', () => {
-    expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 joined the bounce list.');
+    expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 bounced.');
   });
 
   describe('while the newsletter is being sent', () => {

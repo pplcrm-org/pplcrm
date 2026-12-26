@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 import { vi, describe, afterEach, beforeEach, it, expect } from 'vitest';
+import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { FormField } from '../../../../../../../libs/common/src';
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -296,12 +297,12 @@ describe('FormsPageComponent — field reorder', () => {
 
   it('creates one form on a double click, and keeps the typed name when the server refuses it', async () => {
     mockFormsSvc.createForm = vi.fn().mockRejectedValue(new Error('This name is in use.'));
-    (component as any).newFormName.set('June signup');
+    (component as any).newForm.name().value.set('June signup');
     await Promise.all([(component as any).createForm(), (component as any).createForm()]);
 
     expect(mockFormsSvc.createForm).toHaveBeenCalledTimes(1);
-    expect((component as any).newFormError()).toBe('This name is in use.');
-    expect((component as any).newFormName()).toBe('June signup');
+    expect(vi.mocked(TestBed.inject(AlertService).showError).mock.calls).toEqual([['This name is in use.']]);
+    expect((component as any).newForm.name().value()).toBe('June signup');
 
     // The page can be used again after the refusal.
     await (component as any).createForm();
@@ -725,9 +726,10 @@ describe('FormsPageComponent — field reorder', () => {
     const c = component as any;
     const choice = (key: string, required: boolean) =>
       field(key, { type: 'select', options: ['Yes', 'No & never'], required });
-    seed([field('email'), choice('must', true), choice('may', false)]);
-    c.embedMode.set('html');
-    const page = new DOMParser().parseFromString(c.embedCode(), 'text/html');
+    c.forms.set([{ ...formDetail([field('email'), choice('must', true), choice('may', false)]), status: 'published' }]);
+    c.selectedId.set('form-1');
+    const plain = c.embedCodes().find((embed: { label: string }) => embed.label === 'Plain HTML');
+    const page = new DOMParser().parseFromString(plain.code, 'text/html');
     for (const name of ['must', 'may']) {
       const select = page.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
       expect(select?.value).toBe('');
@@ -756,6 +758,68 @@ describe('FormsPageComponent — field reorder', () => {
     seed([field('email')]);
     for (const typed of ['', '  ', ',']) (component as any).addTag(typed);
     expect((component as any).pendingPatch).toEqual({});
+  });
+
+  it('names the New form page once, and asks for a name before it makes a draft', async () => {
+    const page = fixture.nativeElement as HTMLElement;
+    const press = (name: string) => {
+      const button = Array.from(page.querySelectorAll('button')).find((b) => b.textContent?.includes(name));
+      if (!button) throw new Error(`No button “${name}”`);
+      button.click();
+      fixture.detectChanges();
+    };
+    mockFormsSvc.createForm = vi.fn().mockResolvedValue(formDetail([field('email')]));
+    fixture.componentRef.setInput('formMode', 'new');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(Array.from(page.querySelectorAll('h1')).map((h) => h.textContent?.trim())).toEqual(['New form']);
+
+    press('Survey');
+    press('Create draft');
+    expect(page.textContent).toContain('Give your form a name so that you can find it later.');
+    expect(mockFormsSvc.createForm).not.toHaveBeenCalled();
+
+    const name = page.querySelector<HTMLInputElement>('pc-input input');
+    if (!name) throw new Error('No name field');
+    name.value = ' Doorstep survey ';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    press('Create draft');
+    expect(mockFormsSvc.createForm).toHaveBeenCalledWith({ name: 'Doorstep survey', type: 'survey' });
+  });
+
+  it('keeps the trail when the editor closes', async () => {
+    mockFormsSvc.listForms.mockResolvedValue([formDetail([field('email')])]);
+    const trail = () =>
+      TestBed.inject(BreadcrumbsService)
+        .trail()
+        ?.crumbs.map((crumb) => crumb.label);
+    fixture.componentRef.setInput('formId', 'form-1');
+    fixture.componentRef.setInput('formMode', 'edit');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(trail()).toEqual(['Forms', 'June signup', 'Edit']);
+
+    fixture.componentRef.setInput('formMode', undefined);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(trail()).toEqual(['Forms', 'June signup']);
+  });
+
+  it('gives the link and the code only once the form is published', () => {
+    const c = component as any;
+    seed([field('email')]);
+    expect(c.linkUnavailable()).toContain('Publish the form');
+    expect(c.embedCodes()).toEqual([]);
+
+    c.forms.update((forms: FormDetail[]) => forms.map((f) => ({ ...f, status: 'published' })));
+    expect(c.linkUnavailable()).toBe('');
+    expect(c.embedCodes()).toHaveLength(2);
+    // A donation page needs the amount and the address, which only its own editor knows.
+    c.forms.update((forms: FormDetail[]) => forms.map((f) => ({ ...f, form_type: 'donation' })));
+    expect(c.embedCodes()).toEqual([]);
   });
 
   // Item 311 of the browser test: the page shows the selected campaign only, and said "No forms yet".

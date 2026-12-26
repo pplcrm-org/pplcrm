@@ -123,7 +123,7 @@ describe('CampaignViewComponent', () => {
     const hint = component['receiptHint']();
     expect(hint?.kind).toBe('suggested');
     expect(component['suggestedRegimeLabel']().length).toBeGreaterThan(0);
-    expect(hint?.message).toContain('nothing has been selected for you');
+    expect(hint?.message).toContain('nothing has been chosen for you');
   });
 
   it('says plainly that US political contributions are not receipted', async () => {
@@ -251,9 +251,10 @@ describe('CampaignViewComponent', () => {
 
     const choose = (id: string): void => {
       fixture.detectChanges();
-      const select = page().querySelector<HTMLSelectElement>('select[aria-label="Campaign to copy from"]');
+      const select = page().querySelector<HTMLSelectElement>('pc-select select');
       if (!select) throw new Error('There is no list of campaigns to copy from.');
       select.value = id;
+      select.dispatchEvent(new Event('input'));
       select.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
@@ -281,7 +282,7 @@ describe('CampaignViewComponent', () => {
           },
         ],
       ]);
-      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Carried over 3 support level(s) and 0 subscription(s)');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Carried over 3 support levels and 0 subscriptions');
     });
 
     // The consent of one campaign does not automatically hold for another one.

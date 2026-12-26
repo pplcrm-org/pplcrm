@@ -33,7 +33,7 @@ describe('EmailCreateTaskDialog', () => {
 
   async function open(person: { id: string; first_name: string; last_name: string } | null): Promise<void> {
     fixture.componentRef.setInput('person', person);
-    await fixture.componentInstance.open();
+    fixture.componentInstance.open();
     await fixture.whenStable();
   }
 
@@ -44,6 +44,9 @@ describe('EmailCreateTaskDialog', () => {
     await vi.waitFor(() => expect(tasks.add).toHaveBeenCalledTimes(1));
     return tasks.add.mock.calls[0]?.[0].person_id;
   }
+
+  const button = (text: string): HTMLButtonElement =>
+    Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.trim() === text)!;
 
   /** Reports an edit the way the editor does after the user types. */
   function editDetails(html: string): void {
@@ -69,13 +72,13 @@ describe('EmailCreateTaskDialog', () => {
 
   it('links the task to the sender when they are in the CRM', async () => {
     await open({ id: '44', first_name: 'Jo', last_name: 'Park' });
-    expect(page().textContent).toContain('Link this task to Jo Park');
+    expect(page().textContent).toContain('Jo Park');
     expect(await create()).toBe('44');
   });
 
-  it('does not link it when the box is cleared', async () => {
+  it('does not link it when the sender is removed', async () => {
     await open({ id: '44', first_name: 'Jo', last_name: 'Park' });
-    page().querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    button('Remove').click();
     expect(await create()).toBeNull();
   });
 
@@ -107,7 +110,11 @@ describe('EmailCreateTaskDialog', () => {
   it('starts again with the details of the next email', async () => {
     await open(null);
     editDetails('<p>Bring two signs</p>');
-    fixture.componentInstance.close();
+    await fixture.whenStable();
+    dialogs.confirm.mockResolvedValueOnce(true);
+    button('Cancel').click();
+    await vi.waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await fixture.whenStable();
     expect(page().querySelector('[role=textbox]')).toBeNull();
 
@@ -125,25 +132,23 @@ describe('EmailCreateTaskDialog', () => {
       .querySelector('form')!
       .dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
-    expect(page().textContent).toContain('The details are too long');
+    expect(page().textContent).toContain('The description is too long');
     expect(tasks.add).not.toHaveBeenCalled();
   });
 
-  it('offers no link when the sender is not in the CRM', async () => {
+  it('starts without a person when the sender is not in the CRM', async () => {
     await open(null);
-    expect(page().querySelector('input[type=checkbox]')).toBeNull();
     expect(await create()).toBeNull();
   });
 
   describe('Cancel', () => {
     const cancel = async (): Promise<void> => {
       await fixture.whenStable();
-      Array.from(page().querySelectorAll('button'))
-        .find((b) => b.textContent?.trim() === 'Cancel')!
-        .click();
+      button('Cancel').click();
       await new Promise((resolve) => setTimeout(resolve, 5));
+      await fixture.whenStable();
     };
-    const isOpen = (): boolean => page().querySelector('dialog')!.open;
+    const isOpen = (): boolean => page().querySelector('dialog')?.open ?? false;
 
     it('closes without a question when nothing was changed', async () => {
       await open(null);

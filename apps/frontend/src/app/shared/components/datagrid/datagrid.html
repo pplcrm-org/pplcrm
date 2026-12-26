@@ -9,10 +9,16 @@
   [class.pb-2]="showToolbar() && (displayTitle() || grainLayout())"
 >
   @if (grainLayout()) { @if (displayTitle(); as heading) {
-  <h1 class="sr-only">{{ heading }}</h1>
+  <pc-grid-header
+    [title]="heading"
+    [embedded]="!showToolbar()"
+    [totalCount]="knownTotal()"
+    [filtered]="anyFilterActive()"
+    [totalSentence]="totalSentence()"
+  />
   }
   <!-- Grain layout (People/Households/Companies, owner screenshot): grain tabs (left) + toolbar
-       (right) share one band. No in-grid title/ⓘ — redundant with the sidebar + breadcrumb. -->
+       (right) share one band, under the same count sentence as on every other list page. -->
   <!-- flex-wrap: on narrow screens the toolbar drops below the tabs instead of
        painting over them (tabs can't shrink; toolbar is shrink-0). -->
   <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-3 sm:gap-y-2 sm:border-b sm:border-line">
@@ -24,6 +30,7 @@
   } @else { @if (displayTitle()) {
   <pc-grid-header
     [title]="displayTitle()!"
+    [embedded]="!showToolbar()"
     [open]="showDescription()"
     [description]="description() || ''"
     [totalCount]="knownTotal()"
@@ -52,7 +59,7 @@
         (click)="selectNarrowType(opt.value)"
       >
         {{ opt.label }} @if (opt.count != null) {
-        <span class="tabular-nums opacity-70">{{ opt.count }}</span>
+        <span class="tabular-nums opacity-70">{{ formatCount(opt.count) }}</span>
         }
       </button>
       }
@@ -61,47 +68,43 @@
   } @if (showsFilterRow() && (grainLayout() || displayTitle())) {
   <!-- On a phone the filter button stands on the same line as the actions of a grain page. -->
   <pc-dg-filter-chips class="mb-3 block" [class.max-sm:-mt-[2.375rem]]="grainLayout()" />
-  }
-  <!-- Count sentence: it stands at the end of the filter row; without that row, and on a phone, here. -->
-  @if (grainLayout() && countSentence()) {
-  <p [class.sm:hidden]="showsFilterRow()" class="mb-3 text-xs tabular-nums text-base-content/60" aria-live="polite">
-    {{ countSentence() }}
-  </p>
   } @if (isPageFullySelected() && displayedCount() < totalCountAll()) {
-  <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
+  <pc-notice class="mb-3">
     <span i18n="Datagrid|Message indicating all rows on page are selected@@datagrid.selection.allPageSelected"
-      >All {{ displayedCount() }} rows on this page are selected.</span
+      >All {{ formatCount(displayedCount()) }} rows on this page are selected.</span
     >
     <button
+      pcNoticeAction
       type="button"
-      class="link hover:no-underline"
+      class="btn btn-outline btn-primary btn-xs"
       (click)="selectAllMatching()"
       i18n="Datagrid|Button to select all matching rows@@datagrid.selection.selectAllMatching"
     >
       Select all {{ formatCount(totalCountAll()) }} rows
     </button>
-  </div>
+  </pc-notice>
   } @if (allSelected()) {
   <!-- Capped answers say so: claiming "all N" while holding the first window silently ran bulk
        actions on a fraction of what the user believed was selected. -->
   @if (allSelectedCapped()) {
-  <div class="alert alert-warning flex items-center gap-2 py-2 text-sm">
+  <pc-notice class="mb-3" tone="warning">
     <span
       i18n="Datagrid|Message indicating only the first window of matching rows is selected@@datagrid.selection.firstOfMatching"
       >The first {{ formatCount(allSelectedCount()) }} of {{ formatCount(allSelectedMatched()) }} matching rows are
       selected. Narrow the filter to act on the rest.</span
     >
     <button
+      pcNoticeAction
       type="button"
-      class="link hover:no-underline"
+      class="btn btn-outline btn-primary btn-xs"
       (click)="clearAllSelection()"
       i18n="Datagrid|Button to clear current selection@@datagrid.selection.clear"
     >
       Clear selection
     </button>
-  </div>
+  </pc-notice>
   } @else {
-  <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
+  <pc-notice class="mb-3">
     @if (allSelectedCount() < allSelectedMatched()) {
     <span i18n="Datagrid|Message after some rows were unticked from a full selection@@datagrid.selection.someOfMatching"
       >{{ formatCount(allSelectedCount()) }} of {{ formatCount(allSelectedMatched()) }} matching rows are
@@ -113,14 +116,15 @@
     >
     }
     <button
+      pcNoticeAction
       type="button"
-      class="link hover:no-underline"
+      class="btn btn-outline btn-primary btn-xs"
       (click)="clearAllSelection()"
       i18n="Datagrid|Button to clear current selection@@datagrid.selection.clear"
     >
       Clear selection
     </button>
-  </div>
+  </pc-notice>
   } } @if (hasSelectionState()) {
   <!-- Bulk action bar: appears on any selection (§2) -->
   <pc-dg-bulk-bar />

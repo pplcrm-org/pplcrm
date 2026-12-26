@@ -1,39 +1,33 @@
 <pc-auth-layout [heading]="heading()" [subheading]="subheading()">
   @if (rateLimitSecondsLeft() > 0) {
-  <div class="alert alert-error text-sm mb-4">
-    <pc-icon name="exclamation-circle" [size]="5" class="shrink-0"></pc-icon>
-    <div>
-      <p class="font-semibold" i18n>Too many attempts</p>
-      <p class="text-xs mt-1 flex items-center gap-1">
-        <span i18n>Try again in</span>
-        <span class="countdown font-mono text-lg">
-          @if (rateLimitMins() > 0) {
-          <span [style]="'--value:' + rateLimitMins()" aria-live="polite" [attr.aria-label]="rateLimitMins()"
-            >{{rateLimitMins()}}</span
-          >
-          m }
-          <span [style]="'--value:' + rateLimitRemSecs()" aria-live="polite" [attr.aria-label]="rateLimitRemSecs()"
-            >{{rateLimitRemSecs()}}</span
-          >
-          s
-        </span>
-      </p>
-    </div>
-  </div>
+  <pc-notice tone="error" class="mb-4" heading="Too many attempts" i18n-heading>
+    <p class="flex items-center gap-1">
+      <span i18n>Try again in</span>
+      <span class="countdown font-mono">
+        @if (rateLimitMins() > 0) {
+        <span [style]="'--value:' + rateLimitMins()" aria-live="polite" [attr.aria-label]="rateLimitMins()"
+          >{{rateLimitMins()}}</span
+        >
+        m }
+        <span [style]="'--value:' + rateLimitRemSecs()" aria-live="polite" [attr.aria-label]="rateLimitRemSecs()"
+          >{{rateLimitRemSecs()}}</span
+        >
+        s
+      </span>
+    </p>
+  </pc-notice>
   } @let currentStep = step(); @switch (currentStep) { @case ('email') {
-  <label class="label mb-1 font-semibold text-base-content">Email</label>
   <form (submit)="continueWithEmail($event)" novalidate>
     <div class="space-y-3">
-      <label class="input w-full validator">
-        <pc-icon [size]="4" name="at-symbol" />
-        <input
-          type="email"
-          placeholder="Enter your email"
-          [formField]="emailForm.email"
-          aria-label="Email"
-          autocomplete="email"
-        />
-      </label>
+      <pc-input
+        label="Email"
+        type="email"
+        placeholder="Enter your email"
+        [formField]="emailForm.email"
+        autocomplete="email"
+      >
+        <pc-icon pc-prefix [size]="4" name="at-symbol" />
+      </pc-input>
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">
           @if (isLoading()) {
@@ -87,56 +81,37 @@
     and there is nothing for the user to fix, so this narrates the wait instead of raising an
     alarm. It ends with a real next step rather than a dead end.
   -->
-  <div class="mb-4 rounded-xl border border-info/40 bg-info/10 p-4 text-sm">
-    <div class="flex flex-col gap-2 w-full">
-      <div class="flex items-center gap-2 font-semibold">
-        <pc-icon name="clock" [size]="5" class="text-info"></pc-icon>
-        <span>Waiting for approval</span>
-      </div>
-      <p class="text-xs text-base-content/70">{{ approvalPendingMessage }}</p>
-      @if (pendingEmail()) {
-      <p class="text-xs text-base-content/70">
-        We will write to <strong class="text-base-content">{{ pendingEmail() }}</strong> as soon as your workspace is
-        open.
-      </p>
-      }
-      <!--
-        Always leave a way through. This panel can be reached from a bookmarked
-        ?approvalPending=true URL, which would otherwise still be showing long after the
-        workspace was opened.
-      -->
-      <div class="flex flex-wrap gap-2 mt-1">
-        <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="dismissApprovalNotice()">
-          Try signing in
-        </button>
-        <a href="mailto:hello@pplcrm.com?subject=pplCRM beta access" class="btn btn-xs btn-ghost">
-          Ask about your workspace
-        </a>
-      </div>
-    </div>
-  </div>
+  <pc-notice class="mb-4" heading="Waiting for approval" icon="clock">
+    <p>{{ approvalPendingMessage }}</p>
+    @if (pendingEmail()) {
+    <p>We will write to <strong>{{ pendingEmail() }}</strong> as soon as your workspace is open.</p>
+    }
+    <p class="mt-1">
+      <a href="mailto:hello@pplcrm.com?subject=pplCRM beta access" class="link">Ask about your workspace</a>
+    </p>
+    <!--
+      Always leave a way through. This panel can be reached from a bookmarked
+      ?approvalPending=true URL, which would otherwise still be showing long after the
+      workspace was opened.
+    -->
+    <button pcNoticeAction type="button" class="btn btn-outline btn-primary btn-sm" (click)="dismissApprovalNotice()">
+      Try signing in
+    </button>
+  </pc-notice>
   } @else if (verificationPending()) {
-  <div class="mb-4 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm">
-    <div class="flex flex-col gap-2 w-full">
-      <div class="flex items-center gap-2 font-semibold">
-        <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-        <span>Verification pending</span>
-      </div>
-      <p class="text-xs text-base-content/70">
-        A verification link was sent to <strong class="text-base-content">{{ pendingEmail() }}</strong>. Please check
-        your inbox.
-      </p>
-      <button
-        class="btn btn-xs btn-outline btn-warning mt-1 w-fit"
-        type="button"
-        (click)="resendVerification()"
-        [disabled]="resending() || resendCooldownSeconds() > 0"
-      >
-        @if (resending()) { Sending... } @else if (resendCooldownSeconds() > 0) { Resend in @if (resendCooldownMins() >
-        0) { {{ resendCooldownMins() }}m } {{ resendCooldownRemSecs() }}s } @else { Resend verification email }
-      </button>
-    </div>
-  </div>
+  <pc-notice tone="warning" class="mb-4" heading="Verification pending">
+    We sent a verification link to <strong>{{ pendingEmail() }}</strong>. Open it to finish.
+    <button
+      pcNoticeAction
+      class="btn btn-outline btn-primary btn-sm"
+      type="button"
+      (click)="resendVerification()"
+      [disabled]="resending() || resendCooldownSeconds() > 0"
+    >
+      @if (resending()) { Sending… } @else if (resendCooldownSeconds() > 0) { Resend in @if (resendCooldownMins() > 0) {
+      {{ resendCooldownMins() }}m } {{ resendCooldownRemSecs() }}s } @else { Resend verification email }
+    </button>
+  </pc-notice>
   }
 
   <div class="flex items-center gap-2 text-sm mb-3">
@@ -148,19 +123,17 @@
   </div>
 
   @if (!verificationPending() && !approvalPending()) {
-  <label class="label mb-1 font-semibold text-base-content">Password</label>
   <form (submit)="signIn($event)" novalidate>
     <div class="space-y-3">
-      <label class="input w-full validator">
-        <pc-icon [size]="4" name="lock-closed" />
-        <input
-          type="password"
-          placeholder="Enter your password"
-          [formField]="passwordForm.password"
-          aria-label="Password"
-          autocomplete="current-password"
-        />
-      </label>
+      <pc-input
+        label="Password"
+        type="password"
+        placeholder="Enter your password"
+        [formField]="passwordForm.password"
+        autocomplete="current-password"
+      >
+        <pc-icon pc-prefix [size]="4" name="lock-closed" />
+      </pc-input>
 
       <div class="flex items-center justify-between pt-2">
         <div class="flex items-center">
@@ -189,19 +162,17 @@
     </div>
   </form>
   } } @case ('2fa') {
-  <label class="label mb-1 font-semibold text-base-content">Verification code</label>
   <form (submit)="verify2FA($event)" novalidate>
     <div class="space-y-3">
-      <label class="input w-full validator">
-        <pc-icon [size]="4" name="shield-exclamation" />
-        <input
-          type="text"
-          placeholder="6-digit code"
-          [formField]="otpForm.code"
-          aria-label="Verification code"
-          autocomplete="one-time-code"
-        />
-      </label>
+      <pc-input
+        label="Verification code"
+        inputmode="numeric"
+        placeholder="6-digit code"
+        [formField]="otpForm.code"
+        autocomplete="one-time-code"
+      >
+        <pc-icon pc-prefix [size]="4" name="shield-exclamation" />
+      </pc-input>
 
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">

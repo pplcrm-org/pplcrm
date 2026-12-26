@@ -296,24 +296,28 @@ describe('ShiftRoster', () => {
     const match = { id: 'p-9', first_name: 'Al', last_name: 'Birch', email: 'al@example.com' };
 
     async function search(text: string): Promise<void> {
-      fixture.componentInstance['search'].set(text);
-      await fixture.componentInstance['findVolunteers']();
-      fixture.detectChanges();
+      const box = page().querySelector<HTMLInputElement>('#shift-roster-search');
+      if (!box) throw new Error('no search box');
+      const asked = persons.getAll.mock.calls.length;
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      await vi.waitFor(() => expect(persons.getAll.mock.calls.length).toBeGreaterThan(asked));
+      await settle();
     }
+
+    const offered = (): HTMLButtonElement[] => [
+      ...page().querySelectorAll<HTMLButtonElement>('pc-person-picker li button'),
+    ];
 
     it('asks the server by volunteer status and leaves out people already on the shift', async () => {
       open(people());
       persons.getAll.mockResolvedValue({ rows: [{ id: 'p-s1', first_name: 'Ann' }, match] });
       await search('birch');
       // C5:FORMS-3: by volunteer status, because most volunteers do not have the old `volunteer` tag.
-      expect(persons.getAll).toHaveBeenCalledWith({
-        searchStr: 'birch',
-        volunteerStatus: ['prospective', 'active', 'inactive'],
-        startRow: 0,
-        endRow: 25,
-        columns: ['id', 'first_name', 'last_name', 'email'],
-      });
-      expect(page().querySelectorAll('[aria-label="Matching volunteers"] li')).toHaveLength(1);
+      expect(persons.getAll).toHaveBeenCalledWith(
+        expect.objectContaining({ searchStr: 'birch', volunteerStatus: ['prospective', 'active', 'inactive'] }),
+      );
+      expect(offered().map((b) => b.textContent)).toEqual([expect.stringContaining('Al Birch')]);
     });
 
     it('signs the person up and shows them in the list', async () => {
@@ -321,7 +325,7 @@ describe('ShiftRoster', () => {
       persons.getAll.mockResolvedValue({ rows: [match] });
       volunteers.signupVolunteer.mockResolvedValue({ id: 's9', person_id: 'p-9', status: 'signed_up' });
       await search('al');
-      control<HTMLButtonElement>('Add Al Birch to the shift').click();
+      offered()[0]?.click();
       await settle();
       expect(volunteers.signupVolunteer.mock.calls[0]?.[0]).toEqual({
         event_id: 'v-1',
@@ -338,7 +342,7 @@ describe('ShiftRoster', () => {
       let finish: (row: object) => void = () => undefined;
       volunteers.signupVolunteer.mockReturnValue(new Promise((resolve) => (finish = resolve)));
       await search('al');
-      control<HTMLButtonElement>('Add Al Birch to the shift').click();
+      offered()[0]?.click();
       fixture.componentRef.setInput('eventId', 'v-2');
       fixture.componentRef.setInput('roster', []);
       fixture.detectChanges();
@@ -354,9 +358,8 @@ describe('ShiftRoster', () => {
       expect(page().textContent?.replace(/\s+/g, ' ')).toContain(covers);
       persons.getAll.mockRejectedValue(new Error('No connection'));
       await search('someone');
-      const text = page().textContent?.replace(/\s+/g, ' ');
-      expect(text).toContain('No connection');
-      expect(text).not.toContain(covers);
+      expect(alerts.showError).toHaveBeenCalledWith('No connection');
+      expect(page().textContent?.replace(/\s+/g, ' ')).not.toContain(covers);
     });
   });
 

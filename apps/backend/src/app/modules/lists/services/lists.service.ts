@@ -551,16 +551,19 @@ export class ListsService {
       return list;
     }
 
-    // Set list status to refreshing
-    await this.records.update({
-      tenant_id: auth.tenant_id,
-      id,
-      row: {
-        status: 'refreshing',
-        updatedby_id: auth.user_id,
-        updated_at: new Date(),
+    // Set list status to refreshing. Nobody changed the list, so its history says nothing about this.
+    await this.records.update(
+      {
+        tenant_id: auth.tenant_id,
+        id,
+        row: {
+          status: 'refreshing',
+          updatedby_id: auth.user_id,
+          updated_at: new Date(),
+        },
       },
-    });
+      { skipActivity: true },
+    );
 
     // Queue background job
     await this.relatedRepo.queueListRefreshJob({ tenant_id: auth.tenant_id, list_id: id, user_id: auth.user_id });

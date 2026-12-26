@@ -5,8 +5,11 @@ import type { BoundarySetRowType } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { Table } from '@uxcommon/components/table/table';
+import { formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -29,7 +32,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-list-view',
-  imports: [EmptyState, Icon, RouterLink, RowActions, Table],
+  imports: [EmptyState, Icon, Notice, PcNumberPipe, RouterLink, RowActions, Table],
   templateUrl: './boundaries-list-view.html',
   host: { class: 'block space-y-5' },
 })
@@ -83,7 +86,7 @@ export class BoundariesListViewComponent {
   protected async deleteSet(set: BoundarySetRowType): Promise<void> {
     const confirmed = await this.dialogs.confirm({
       title: `Delete ${set.label}?`,
-      message: `This removes the map, its ${set.feature_count.toLocaleString()} areas, and every household's membership in it. Your other maps and the areas they assign are untouched. This cannot be undone.`,
+      message: `This removes the map, its ${formatNumber(set.feature_count)} areas, and every household's membership in it. Your other maps and the areas they assign are untouched. This cannot be undone.`,
       variant: 'danger',
       confirmText: 'Delete map',
     });

@@ -4,10 +4,12 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
-import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { Notice, type NoticeTone } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { Table } from '@uxcommon/components/table/table';
-import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { RECEIPT_KIND_LABELS, type ReceiptKind } from '@common';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
@@ -19,7 +21,7 @@ import { downloadWithAuthHeader } from '../../../services/api/http-download';
 import { TokenService } from '../../../services/api/token-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { reloadWhile } from '../../../shared/reload-while';
-import { DONATION_TABS } from './donation-tabs';
+import { DonationsHeader } from './donations-header';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
@@ -45,6 +47,13 @@ const STATEMENT_YEARS_BACK = 5;
  */
 const RECEIPT_ROW_CAP = 200;
 
+interface SetupNotice {
+  tone: NoticeTone;
+  heading?: string;
+  text: string;
+  hasSettingsLink: boolean;
+}
+
 /**
  * Receipts & year-end statements — the workspace-wide receipts ledger (official receipts and
  * giving statements), the needs-attention filter, and the batch statement runs. Admin/owner
@@ -52,7 +61,18 @@ const RECEIPT_ROW_CAP = 200;
  */
 @Component({
   selector: 'pc-donation-receipts-page',
-  imports: [ProgressBar, EmptyState, LoadFailed, RouterLink, Icon, TabBar, Table, GridHeaderComponent],
+  imports: [
+    DonationsHeader,
+    EmptyState,
+    Icon,
+    LoadFailed,
+    Notice,
+    PcNumberPipe,
+    ProgressBar,
+    RouterLink,
+    StatusBadge,
+    Table,
+  ],
   templateUrl: './donation-receipts-page.html',
 })
 export class DonationReceiptsPageComponent implements OnInit {
@@ -65,7 +85,6 @@ export class DonationReceiptsPageComponent implements OnInit {
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly donationsChanged = inject(DonationsChangedService);
 
-  protected readonly donationTabs = DONATION_TABS;
   protected readonly _loading = createLoadingGate();
 
   protected readonly receipts = signal<ReceiptRowT[]>([]);
@@ -134,6 +153,45 @@ export class DonationReceiptsPageComponent implements OnInit {
   /** A full page means older documents exist that this list is not showing. */
   protected readonly atRowCap = computed(() => this.receipts().length >= RECEIPT_ROW_CAP);
 
+  protected readonly countSentence = computed<string | null>(() => {
+    if (!this.isAdmin() || !this._loading.loaded() || this.loadFailed()) return null;
+    return this.atRowCap() ? `The newest ${RECEIPT_ROW_CAP} documents` : countOf(this.receipts().length, 'document');
+  });
+
+  /** What the author of the receipts must know about their setup, or null when there is nothing to say. */
+  protected readonly setupNotice = computed<SetupNotice | null>(() => {
+    const status = this.settingsStatus();
+    if (!status) return null;
+    if (status.externalIssuance) {
+      return status.message ? { tone: 'info', text: status.message, hasSettingsLink: false } : null;
+    }
+    // Not a fault: a municipal campaign, for example, has no tax receipt to issue.
+    if (!status.regime) {
+      return {
+        tone: 'info',
+        heading: 'This workspace does not issue tax receipts',
+        text:
+          'Donors still get an email for every gift, and a giving summary at the end of the year. ' +
+          'If your organization issues tax receipts, set them up first.',
+        hasSettingsLink: true,
+      };
+    }
+    if (!status.complete) {
+      return {
+        tone: 'warning',
+        heading: 'Tax receipts are not fully set up',
+        text: `Still missing: ${status.missing.join(', ')}. Donors still get an email for every gift.`,
+        hasSettingsLink: true,
+      };
+    }
+    if (status.advisory.length === 0) return null;
+    return {
+      tone: 'info',
+      text: `Your receipts are sent without a ${status.advisory.join(', ')}. Add it if you want it printed on them.`,
+      hasSettingsLink: true,
+    };
+  });
+
   constructor() {
     reloadWhile(
       () => this.runs().some(isActive),
@@ -195,7 +253,7 @@ export class DonationReceiptsPageComponent implements OnInit {
     this.retrying.set(true);
     try {
       await this.receiptsSvc.retryReceiptPdf({ receiptId: receipt.id });
-      this.alertSvc.showSuccess('Generating the PDF again — refresh in a moment to download it.');
+      this.alertSvc.showSuccess('The PDF is being made again. Refresh in a moment to download it.');
       await this.load();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t make the PDF. Try again.'));
@@ -208,8 +266,8 @@ export class DonationReceiptsPageComponent implements OnInit {
     if (!receipt.file_id) {
       this.alertSvc.showInfo(
         receipt.pdf_failed_at
-          ? 'This PDF could not be generated. Use Retry PDF to try again.'
-          : 'The PDF is still being generated — try again in a moment.',
+          ? 'We couldn’t make this PDF. Press Retry PDF to try again.'
+          : 'The PDF is still being made. Try again in a moment.',
       );
       return;
     }
@@ -246,7 +304,7 @@ export class DonationReceiptsPageComponent implements OnInit {
     this.running.set(true);
     try {
       await this.receiptsSvc.runYearEndStatements(year);
-      this.alertSvc.showSuccess(`${year} year-end run started. You'll be notified when it completes.`);
+      this.alertSvc.showSuccess(`${year} year-end run started. You get a notification when it is finished.`);
       await this.load();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t start the year-end run. Try again.'));

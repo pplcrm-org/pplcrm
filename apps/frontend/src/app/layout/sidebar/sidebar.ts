@@ -17,6 +17,7 @@ import { effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
 import { Icon } from '@icons/icon';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
@@ -35,7 +36,7 @@ import { EmailFoldersStore } from '@experiences/emails/services/store/email-fold
 
 @Component({
   selector: 'pc-sidebar',
-  imports: [NgTemplateOutlet, Icon, RouterLink, Swap, AnimateIfDirective, TourAnchor],
+  imports: [NgTemplateOutlet, Icon, RouterLink, Swap, AnimateIfDirective, PcNumberPipe, TourAnchor],
   templateUrl: './sidebar.html',
 })
 export class Sidebar {
@@ -75,8 +76,8 @@ export class Sidebar {
   /** Drops a delivery count that was requested for the campaign selected before. */
   private readonly deliveriesCountGuard = createRequestGuard();
 
-  /** Volunteers awaiting companion-access approval, for the Volunteer access badge. Unlike the
-   *  badges above this one is owned by the service, so approving on the Volunteer access page
+  /** Volunteers awaiting companion-access approval, for the Approvals badge. Unlike the
+   *  badges above this one is owned by the service, so approving on the Approvals page
    *  drops the badge in the same beat instead of leaving a stale count until the next reload. */
   protected readonly volunteerAccessPending = this.volunteerAccessSvc.pendingApprovals;
 
@@ -326,8 +327,8 @@ export class Sidebar {
     }
   }
 
-  /** Volunteer access badge = volunteers awaiting approval. One fetch per session; the
-   *  Volunteer access page keeps it current from there on. */
+  /** Approvals badge = volunteers awaiting approval. One fetch per session; the
+   *  Approvals page keeps it current from there on. */
   private async loadVolunteerAccessPending(): Promise<void> {
     try {
       await this.volunteerAccessSvc.refreshPendingCount();
@@ -367,7 +368,7 @@ export class Sidebar {
   }
 
   /** Stamps the live `badgeCount` onto the badge-bearing entries (Inbox, Tasks, Duplicates,
-   *  Deliveries, Volunteer access) — every other item is untouched. */
+   *  Deliveries, Approvals) — every other item is untouched. */
   private applyBadges(items: ISidebarItem[]): ISidebarItem[] {
     const breaches = this.taskSlaBreaches();
     const duplicatesQueue = this.duplicatesQueueCount();

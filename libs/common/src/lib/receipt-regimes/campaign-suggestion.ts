@@ -47,7 +47,7 @@ import type { ReceiptRegimeId } from './receipt-regime.types';
  */
 export const US_POLITICAL_CONTRIBUTIONS_NOT_RECEIPTED =
   'Contributions to United States candidates, parties and political committees are not ' +
-  'tax-deductible, so there is no tax receipt to issue and no receipting regime that applies. ' +
+  'tax-deductible, so there is no tax receipt to issue. ' +
   'Gifts are still recorded here in full. pplCRM does not prepare FEC or state disclosure filings.';
 
 /**
@@ -104,8 +104,7 @@ export function receiptRegimeHintForCampaign(
     regime,
     message:
       `This campaign contests a ${spec.label} office${where ? ` in ${where}` : ''}, where this ` +
-      'regime usually applies. It is a suggestion only, and nothing has been selected for you: ' +
-      'which regime you may issue under depends on how your organization is registered, which only ' +
-      'you can answer.',
+      'type of tax receipt usually applies. It is a suggestion only, and nothing has been chosen for ' +
+      'you: which type you may issue depends on how your organization is registered.',
   };
 }

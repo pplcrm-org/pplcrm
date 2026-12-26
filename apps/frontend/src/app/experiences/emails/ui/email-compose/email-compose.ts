@@ -1,5 +1,4 @@
 // pc-compose-email.component.ts
-import { DecimalPipe } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -31,6 +30,7 @@ import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 import {
   RichTextEditor,
@@ -83,18 +83,17 @@ function carriesFiles(e: DragEvent): boolean {
 @Component({
   selector: 'pc-compose-email',
   imports: [
+    AttachmentIconComponent,
     CanWriteDirective,
+    ComposeSender,
+    FileSizePipe,
     FormField,
-    RichTextEditor,
     Icon,
     LoadFailed,
     LoadingBlock,
-    AttachmentIconComponent,
-    DecimalPipe,
-    FileSizePipe,
-    Swap,
-    ComposeSender,
     RecipientField,
+    RichTextEditor,
+    Swap,
   ],
   host: { ngSkipHydration: 'true' }, // avoids hydration mismatches with rich editors
   templateUrl: './email-compose.html',
@@ -115,6 +114,7 @@ export class ComposeEmailComponent {
    * The campaign whose mailbox this email leaves through: that of the email it answers, or of the
    * stored draft. Undefined for a new email, which belongs to the selected campaign.
    */
+  protected readonly countOf = countOf;
   protected readonly campaignId = signal<string | undefined>(undefined);
 
   public readonly finished = output<void>();

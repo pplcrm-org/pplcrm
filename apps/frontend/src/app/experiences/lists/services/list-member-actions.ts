@@ -1,3 +1,4 @@
+import { countOf } from '@uxcommon/number-text';
 import { type Signal, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
@@ -14,8 +15,7 @@ export type ListObject = 'people' | 'households';
 
 /** "1 person", "1,204 households". */
 export function memberCountText(object: ListObject, count: number): string {
-  if (object === 'people') return `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
-  return `${count.toLocaleString()} ${count === 1 ? 'household' : 'households'}`;
+  return object === 'people' ? countOf(count, 'person', 'people') : countOf(count, 'household');
 }
 
 /** What the two actions need to know about the People or Households page they are on. */

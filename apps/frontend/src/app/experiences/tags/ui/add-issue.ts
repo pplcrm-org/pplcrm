@@ -56,7 +56,9 @@ function randomHexColor(): string {
     </form>
 
     <div pc-modal-footer class="flex gap-2">
-      <button type="button" class="btn btn-ghost" (click)="close()" [disabled]="isLoading()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-accent" (click)="close()" [disabled]="isLoading()">
+        Cancel
+      </button>
       <button type="submit" form="add-issue-form" class="btn btn-primary gap-2" [disabled]="isLoading()">
         @if (isLoading()) {
           <span class="loading loading-spinner loading-xs"></span>

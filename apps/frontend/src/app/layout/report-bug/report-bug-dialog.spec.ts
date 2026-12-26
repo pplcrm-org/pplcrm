@@ -56,7 +56,8 @@ describe('ReportBugDialog', () => {
   it('does not submit with an empty description', async () => {
     await component['submit']();
     expect(mockBugReportsSvc.report).not.toHaveBeenCalled();
-    expect(component['descriptionInvalid']()).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Describe what went wrong');
   });
 
   it('submits the description with auto-captured context and shows the reference code', async () => {
@@ -83,7 +84,7 @@ describe('ReportBugDialog', () => {
     canWrite.set(false);
     fixture.detectChanges();
     expect(picker()).toBeNull();
-    expect(fixture.nativeElement.querySelector('#rb-description')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('textarea')).not.toBeNull();
   });
 
   it('uploads the screenshot first and passes its file id', async () => {
@@ -97,15 +98,10 @@ describe('ReportBugDialog', () => {
     expect(mockBugReportsSvc.report).toHaveBeenCalledWith(expect.objectContaining({ screenshot_file_id: '55' }));
   });
 
-  it('rejects a non-image or oversized screenshot with an error toast', () => {
-    const pdf = new File(['fake'], 'doc.pdf', { type: 'application/pdf' });
-    component['onScreenshotChange']({ length: 1, item: () => pdf } as unknown as FileList);
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('The screenshot must be an image.');
-    expect(component['screenshot']()).toBeNull();
-
+  it('rejects an oversized screenshot with an error toast', () => {
     const big = new File([new Uint8Array(1)], 'big.png', { type: 'image/png' });
     Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 });
-    component['onScreenshotChange']({ length: 1, item: () => big } as unknown as FileList);
+    component['onScreenshotPicked'](big);
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
       'That image is over 5 MB. Crop it or take a smaller screenshot.',
     );

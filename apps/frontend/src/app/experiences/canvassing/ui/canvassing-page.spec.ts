@@ -505,7 +505,7 @@ describe('CanvassingPage', () => {
     it('explains the shaded outlines when there are more doors than can be drawn', async () => {
       svc.getCoverage.mockResolvedValue(fullCoverage({ doors: [], doors_in_view: 9000, doors_total: 9000 }));
       await openReport();
-      expect(caption()).toContain('9,000 doors are in this view — too many to draw one by one');
+      expect(caption()).toContain('9,000 doors are in this view, too many to draw one by one');
     });
   });
 
@@ -673,7 +673,7 @@ describe('CanvassingPage', () => {
   it('shows when a turf was last knocked on the clock of the workspace', () => {
     // 1:30 AM UTC on 11 June is 9:30 PM the evening before in Toronto, the zone used when none is set.
     const dates = TestBed.inject(DateFormatService);
-    expect(dates.formatDateTime('2025-06-11T01:30:00Z', 'short')).toBe('Jun 10, 9:30 PM EDT');
+    expect(dates.formatDateTime('2025-06-11T01:30:00Z', 'short')).toBe('Jun 10, 9:30 PM');
   });
 
   describe('changing a turf from its menu', () => {

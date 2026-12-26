@@ -1,10 +1,24 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ADDRESS_COUNTRIES, CA_PROVINCES, FRENCH_REGIONS, GERMAN_STATES, INDIAN_STATES, US_STATES } from '@common';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { DonationsSettingsState } from '../donations-settings.state';
 import { getUserErrorMessage } from '../../../../services/api/user-message';
+
+/** Shared with the check of a donor's address, so that a region has one code and one name. */
+const REGION_GROUPS: readonly {
+  country: string;
+  title: string;
+  regions: readonly { code: string; name: string }[];
+}[] = [
+  { country: 'CA', title: 'Canadian provinces', regions: CA_PROVINCES },
+  { country: 'US', title: 'US states', regions: US_STATES },
+  { country: 'DE', title: 'German states', regions: GERMAN_STATES },
+  { country: 'FR', title: 'French regions', regions: FRENCH_REGIONS },
+  { country: 'IN', title: 'Indian states and union territories', regions: INDIAN_STATES },
+];
 
 /**
  * The "Residency Restrictions" card of the donations settings page: the switch that turns the
@@ -22,7 +36,7 @@ import { getUserErrorMessage } from '../../../../services/api/user-message';
  */
 @Component({
   selector: 'pc-donations-residency-card',
-  imports: [Icon],
+  imports: [Notice, StatusBadge],
   templateUrl: './donations-residency-card.html',
   host: { class: 'contents' },
 })
@@ -48,13 +62,6 @@ export class DonationsResidencyCardComponent {
 
   protected readonly allCountries = ADDRESS_COUNTRIES;
 
-  // Shared with the check of a donor's address, so that a region has one code and one name.
-  protected readonly canadaProvinces = CA_PROVINCES;
-  protected readonly usStates = US_STATES;
-  protected readonly germanyStates = GERMAN_STATES;
-  protected readonly franceRegions = FRENCH_REGIONS;
-  protected readonly indiaStates = INDIAN_STATES;
-
   protected readonly availableCountriesToSelect = computed(() => {
     const search = this.countrySearch().toLowerCase().trim();
     const selected = new Set(this.selectedCountries());
@@ -69,11 +76,10 @@ export class DonationsResidencyCardComponent {
     () => this.restrictResidency() && this.selectedCountries().length === 0,
   );
 
-  protected readonly isCanadaSelected = computed(() => this.selectedCountries().includes('CA'));
-  protected readonly isUsaSelected = computed(() => this.selectedCountries().includes('US'));
-  protected readonly isGermanySelected = computed(() => this.selectedCountries().includes('DE'));
-  protected readonly isFranceSelected = computed(() => this.selectedCountries().includes('FR'));
-  protected readonly isIndiaSelected = computed(() => this.selectedCountries().includes('IN'));
+  /** The provinces and states of each allowed country that has a list of them. */
+  protected readonly regionGroups = computed(() =>
+    REGION_GROUPS.filter((group) => this.selectedCountries().includes(group.country)),
+  );
 
   protected selectCountry(country: { code: string; name: string }) {
     this.selectedCountries.update((list) => [...list, country.code]);
@@ -83,23 +89,8 @@ export class DonationsResidencyCardComponent {
 
   protected removeCountry(code: string) {
     this.selectedCountries.update((list) => list.filter((c) => c !== code));
-    // Clean up regions for removed countries
-    if (code === 'CA') {
-      const provinceCodes = new Set(this.canadaProvinces.map((p) => p.code));
-      this.selectedRegions.update((list) => list.filter((r) => !provinceCodes.has(r)));
-    } else if (code === 'US') {
-      const stateCodes = new Set(this.usStates.map((s) => s.code));
-      this.selectedRegions.update((list) => list.filter((r) => !stateCodes.has(r)));
-    } else if (code === 'DE') {
-      const stateCodes = new Set(this.germanyStates.map((s) => s.code));
-      this.selectedRegions.update((list) => list.filter((r) => !stateCodes.has(r)));
-    } else if (code === 'FR') {
-      const regionCodes = new Set(this.franceRegions.map((r) => r.code));
-      this.selectedRegions.update((list) => list.filter((r) => !regionCodes.has(r)));
-    } else if (code === 'IN') {
-      const stateCodes = new Set(this.indiaStates.map((s) => s.code));
-      this.selectedRegions.update((list) => list.filter((r) => !stateCodes.has(r)));
-    }
+    const removed = new Set(REGION_GROUPS.find((group) => group.country === code)?.regions.map((r) => r.code));
+    this.selectedRegions.update((list) => list.filter((region) => !removed.has(region)));
   }
 
   protected toggleRegion(code: string) {

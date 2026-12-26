@@ -2,7 +2,6 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { workspaceTimeZone } from '@common';
 
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { formatStartAndEnd } from '../../../shared/format-in-zone';
@@ -35,20 +34,18 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
  */
 @Component({
   selector: 'pc-public-volunteer-list',
-  imports: [PublicMessage, PublicOrgHeader, PublicPage, RouterLink],
+  imports: [PublicMessage, PublicPage, RouterLink],
   template: `
-    <pc-public-page [wide]="state() === 'open'" [loading]="state() === 'loading'">
+    <pc-public-page [orgName]="orgName()" [wide]="state() === 'open'" [loading]="state() === 'loading'">
       @let currentState = state();
       @switch (currentState) {
         @case ('loading') {}
         @case ('open') {
-          <pc-public-org-header class="mb-6 block" [name]="orgName()" />
-
           <h1 class="mb-1 text-xl font-bold">Volunteer shifts</h1>
           <p class="mb-6 text-sm text-base-content/75">Join us and make a difference. Pick an upcoming shift below.</p>
 
           @if (events().length === 0) {
-            <div class="pc-panel p-8 text-center">
+            <div class="pc-panel p-6 text-center">
               <p class="text-sm">No upcoming volunteer shifts are scheduled right now.</p>
               <p class="mt-1 text-sm text-base-content/75">Check back later for new ones.</p>
             </div>

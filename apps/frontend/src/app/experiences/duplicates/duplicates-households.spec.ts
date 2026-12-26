@@ -91,17 +91,43 @@ describe('HouseholdDuplicatesComponent', () => {
     expect(component.getDisplayNameForId([household1], 'h1')).toBe('10 Pine St in Seattle, WA');
   });
 
-  it('should fall back to the household id when no address fields are present', () => {
+  it('names a household without an address in words, not by its internal number', () => {
     const bare = { id: 'h9', created_at: '2024-01-01T00:00:00Z' } as any;
-    expect(component.getDisplayNameForId([bare], 'h9')).toBe('Household ID: h9');
+    expect(component.getDisplayNameForId([bare], 'h9')).toBe('Household without an address');
   });
 
   it('should build the full comma-separated address for display', () => {
-    expect(component.getFullAddress(household1)).toBe('10, Pine St, Seattle, WA, 98101, USA');
+    expect(component.getFullAddress(household1)).toBe('10 Pine St, Seattle, WA, 98101, USA');
   });
 
-  it('should report "No address details" when a household has no address fields at all', () => {
-    expect(component.getFullAddress({} as any)).toBe('No address details');
+  it('compares the two households field by field and says what the merge does', async () => {
+    const persons = [
+      { id: 'p1', first_name: 'Ana', last_name: 'Lee', email: null },
+      { id: 'p2', first_name: null, last_name: null, email: 'sam@example.com' },
+    ];
+    mockHouseholdsSvc.getPotentialDuplicates.mockResolvedValue({
+      groups: [
+        {
+          reason: 'Matching Address: "10 Pine St"',
+          group_key: 'gk1',
+          households: [household1, { ...household2, home_phone: '555-0100', persons }],
+        },
+      ],
+      total: 1,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const rows = [...page.querySelectorAll('tbody tr')].map((row) =>
+      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()),
+    );
+    expect(rows).toContainEqual(['Home phone', '—', '555-0100']);
+    expect(rows).toContainEqual(['Members', '—', 'Ana Lee\nsam@example.com']);
+    expect(page.textContent).toContain('home phone filled in from the duplicate');
+    expect(page.textContent).toContain('2 members move to it');
+    expect(page.textContent).not.toMatch(/\bID\b/);
   });
 
   // S7:UI-4: these pages stay in memory and reload only when they are told to.

@@ -123,7 +123,7 @@ describe('NewslettersPage', () => {
     svc.getAll.mockResolvedValue({ rows: [sentRow({ status: 'draft', send_date })], count: 1 });
     await create();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Planned Mar 1, 9:00 AM EST, not scheduled');
+    expect(text).toContain('Planned Mar 1, 9:00 AM, not scheduled');
   });
 
   // G8-4: the number of a newsletter that is not sent yet includes people who are not subscribed.

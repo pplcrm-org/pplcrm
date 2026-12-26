@@ -1,0 +1,49 @@
+import { Component, computed, input } from '@angular/core';
+import { Icon } from '@icons/icon';
+import type { PcIconNameType } from '@icons/icons.index';
+
+export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
+
+const LOOK: Record<NoticeTone, { box: string; icon: string; iconName: PcIconNameType }> = {
+  info: { box: 'border-info/30 bg-info/10', icon: 'text-info', iconName: 'information-circle' },
+  success: { box: 'border-success/30 bg-success/10', icon: 'text-success', iconName: 'check-circle' },
+  warning: { box: 'border-warning/30 bg-warning/10', icon: 'text-warning', iconName: 'exclamation-triangle' },
+  error: { box: 'border-error/30 bg-error/10', icon: 'text-error', iconName: 'exclamation-circle' },
+};
+
+/**
+ * The one notice box: a short message that stays on the page beside the thing it is about.
+ * A failed load is `pc-load-failed`, an empty list is `pc-empty-state`, and the result of an action is
+ * a toast. Put at most one button or link in `[pcNoticeAction]`.
+ */
+@Component({
+  selector: 'pc-notice',
+  imports: [Icon],
+  host: { class: 'block' },
+  template: `
+    <div
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-xs leading-relaxed text-base-content"
+      [class]="look().box"
+      [attr.role]="tone() === 'error' ? 'alert' : null"
+    >
+      <div class="flex min-w-0 flex-1 basis-60 items-start gap-2.5">
+        <pc-icon [name]="icon() ?? look().iconName" [size]="4" class="mt-px shrink-0" [class]="look().icon" />
+        <div class="min-w-0">
+          @if (heading(); as text) {
+            <p class="font-semibold">{{ text }}</p>
+          }
+          <ng-content />
+        </div>
+      </div>
+      <ng-content select="[pcNoticeAction]" />
+    </div>
+  `,
+})
+export class Notice {
+  public readonly tone = input<NoticeTone>('info');
+  public readonly heading = input<string>();
+  /** Only when another icon says more than the one of the tone. */
+  public readonly icon = input<PcIconNameType>();
+
+  protected readonly look = computed(() => LOOK[this.tone()]);
+}
