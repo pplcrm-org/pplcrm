@@ -305,7 +305,6 @@ describe('an action the server refuses once', () => {
     ['lists.refresh', 'refreshing a list', () => listPage()['refreshList']()],
     ['lists.delete', 'deleting a list in its form', () => editList()['deleteList']()],
     ['lists.update', 'saving a list', () => editList()['save']()],
-    ['lists.getById', 'opening a list to edit it', () => editList()['loadList']()],
     ['tags.rename', 'renaming a tag', () => tags()['rename'](tag('1'), 'tag')],
     ['tags.merge', 'merging a tag', () => tags()['merge'](tag('1'), [tag('2')], 'tag')],
     ['tags.delete', 'deleting a tag', () => tags()['delete'](tag('1'), 'tag')],
@@ -372,13 +371,22 @@ describe('an action the server refuses once', () => {
   // These pages show a failed load in the page itself, so there is no message beside it.
   it.each<[string, string, () => Page]>([
     ['lists.getById', 'a list', () => listPage()],
+    [
+      'lists.getById',
+      'a list that is edited',
+      () => {
+        const view = editList();
+        void view['loadList']();
+        return view;
+      },
+    ],
     ['newsletters.getAllWithCounts', 'the newsletters', () => page(NewslettersPage)],
     ['campaigns.getContext', 'the newsletters without a campaign', () => page(NewslettersPage)],
   ])('%s: the page of %s says why it could not be loaded', async (path, _page, open) => {
     refused = path;
     const view = open();
     await vi.waitFor(() => expect(sent).toContain(path));
-    await vi.waitFor(() => expect(view['loading'].failedReason()).toBe(REFUSAL));
+    await vi.waitFor(() => expect((view['loading'] ?? view['_loading']).failedReason()).toBe(REFUSAL));
     expect(TestBed.inject(AlertService).getAlerts()).toEqual([]);
   });
 

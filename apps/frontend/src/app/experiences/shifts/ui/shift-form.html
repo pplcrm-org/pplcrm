@@ -1,9 +1,7 @@
 <div class="pc-page max-w-7xl space-y-6">
   <!-- Loading State -->
   @if (error() && !detail() && !isNew()) {
-  <div class="alert alert-error m-4">
-    <span>{{ error() }}</span>
-  </div>
+  <pc-load-failed [message]="error()!" (retry)="retryLoad()" />
   } @else if (!isNew() && !detail()) {
   <pc-loading-block shape="form" label="Loading the shift" [count]="6" />
   } @else {
@@ -26,23 +24,13 @@
       (delete)="deleteEvent()"
     ></pc-detail-header>
 
-    <!-- Error alert -->
-    @if (error()) {
-    <div class="alert alert-error shadow-sm py-3 text-sm">
-      <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-      <span>{{ error() }}</span>
-    </div>
-    }
-
-    <!-- Shift has passed alert -->
-    @if (eventPassed()) {
-    <div class="alert alert-warning shadow-sm py-3 text-sm flex items-center gap-2">
-      <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-      <span>
-        This shift has ended. @if (id(); as shiftId) { Record attendance on
-        <a class="link" [routerLink]="['/shifts', shiftId]">the shift’s page</a>. }
-      </span>
-    </div>
+    @if (error(); as text) {
+    <pc-notice tone="error">{{ text }}</pc-notice>
+    } @if (eventPassed()) {
+    <pc-notice tone="warning">
+      This shift has ended. @if (id(); as shiftId) { Record attendance on
+      <a class="link" [routerLink]="['/shifts', shiftId]">the shift’s page</a>. }
+    </pc-notice>
     }
 
     <!-- Shift details form -->
@@ -60,7 +48,7 @@
             label="Shift name"
             [required]="true"
             [formField]="form.name"
-            placeholder="E.g., Weekend Door Knocking Campaign"
+            placeholder="e.g. Weekend Door Knocking Campaign"
           ></pc-input>
 
           <div>
@@ -88,7 +76,7 @@
             id="event-desc"
             label="Description"
             [formField]="form.description"
-            placeholder="Describe the purpose, tasks, and instructions for volunteers..."
+            placeholder="What volunteers will do, and what to bring"
             [rows]="4"
           ></pc-textarea>
 
@@ -96,13 +84,13 @@
             id="event-location"
             label="Location address"
             [formField]="form.location_address"
-            placeholder="E.g., Central Park Pavilion, or street coordinates"
+            placeholder="e.g. Central Park Pavilion, or street coordinates"
           ></pc-input>
 
           <div class="divider mt-4"></div>
           <div>
-            <h4 class="font-bold text-md">Collected fields</h4>
-            <h5>Choose which fields appear on the public signup form.</h5>
+            <h3 class="text-sm font-semibold text-base-content">Collected fields</h3>
+            <p class="mb-3 text-xs text-base-content/70">Choose which fields appear on the public signup form.</p>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
               (fieldsChange)="selectedFields.set($event)"
@@ -110,13 +98,8 @@
           </div>
           <div class="divider"></div>
 
-          <h4 class="font-bold text-sm text-base-content flex items-center gap-2">
-            <pc-icon name="user-circle" class="text-primary" [size]="5"></pc-icon>
-            Organizer contact point
-          </h4>
-          <p class="text-xs text-base-content/60">
-            Provide contact info for constituents who have questions about this shift.
-          </p>
+          <h3 class="text-sm font-semibold text-base-content">Organizer contact</h3>
+          <p class="text-xs text-base-content/60">For people who have questions about this shift.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
@@ -130,7 +113,7 @@
               id="contact-phone"
               label="Contact phone"
               [formField]="form.contact_phone"
-              placeholder="E.g., 555-0199"
+              placeholder="e.g. 555-0199"
             ></pc-input>
           </div>
         </pc-card>
@@ -139,43 +122,22 @@
       <!-- Right 1 col: Timing, Capacity, Actions -->
       <div class="space-y-6">
         @if (!isNew() && publicUrl()) {
-        <pc-card
-          title="Public signup link"
-          subtitle="Constituents can use this URL to view the shift and sign up for it."
+        <pc-public-link-panel
+          [url]="publicUrl()"
+          label="Public signup link"
+          subtitle="Share this link so volunteers can sign up for the shift."
         >
-          <div class="flex gap-2 items-center">
-            <input
-              aria-label="Public signup link"
-              #publicUrlInput
-              readonly
-              type="text"
-              class="input input-bordered input-sm flex-1 font-mono text-xs"
-              [value]="publicUrl()"
-            />
-            <button
-              type="button"
-              class="btn btn-primary btn-sm btn-square"
-              title="Copy link"
-              (click)="copyToClipboard(publicUrl())"
-            >
-              <pc-icon name="document-duplicate" [size]="5"></pc-icon>
-            </button>
-          </div>
-
           @if (detail()?.is_private) {
-          <div class="alert alert-warning py-2 text-xs flex gap-2 mt-2">
-            <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-            <span>This shift is <strong>Private</strong>. Only constituents with this direct link can view it.</span>
-          </div>
+          <p class="mt-2 text-xs text-base-content/70">This shift is private. Only people with this link can see it.</p>
           } @else {
-          <div class="text-xs text-base-content/50 mt-1 flex flex-col gap-1">
-            <span>Page with all your public shifts:</span>
-            <a [href]="volunteerListUrl()" target="_blank" class="link link-primary font-mono text-2xs break-all">
-              {{ volunteerListUrl() }}
-            </a>
-          </div>
+          <p class="mt-2 text-xs text-base-content/70">
+            It is also on
+            <a [href]="volunteerListUrl()" target="_blank" rel="noopener" class="link link-primary"
+              >the page with all your public shifts</a
+            >.
+          </p>
           }
-        </pc-card>
+        </pc-public-link-panel>
         }
         <pc-card title="Scheduling">
           @if (times.zone(); as zone) {
@@ -214,80 +176,32 @@
 
           <div class="divider"></div>
 
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send shift reminder</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  Send automated reminder emails to signed up volunteers 24 hours before the shift start time.
-                </p>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary mt-1 shrink-0" [formField]="form.send_reminder" />
-            </label>
-          </div>
+          <pc-toggle
+            label="Send shift reminder"
+            hint="Email everyone who signed up 24 hours before the shift starts."
+            [formField]="form.send_reminder"
+          ></pc-toggle>
 
-          <div class="divider"></div>
+          <pc-toggle
+            label="Send signup confirmation"
+            hint="Email people the shift and contact details when they sign up."
+            [formField]="form.send_signup_confirmation"
+          ></pc-toggle>
 
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send signup confirmation</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  Send a confirmation email with shift and coordinator details to constituents when they sign up.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                class="toggle toggle-primary mt-1 shrink-0"
-                [formField]="form.send_signup_confirmation"
-              />
-            </label>
-          </div>
+          <pc-toggle
+            label="Send volunteer alert"
+            hint="Email the organizer, or your admins, when somebody signs up."
+            [formField]="form.send_volunteer_alert"
+          ></pc-toggle>
 
-          <div class="divider"></div>
-
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send volunteer alert</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  Send email alert notifications to the shift coordinator or organization admins upon new volunteer
-                  signups.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                class="toggle toggle-primary mt-1 shrink-0"
-                [formField]="form.send_volunteer_alert"
-              />
-            </label>
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Private shift</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  If enabled, this shift will not be shown on the public upcoming list. Only constituents with the
-                  direct link can sign up.
-                </p>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary mt-1 shrink-0" [formField]="form.is_private" />
-            </label>
-          </div>
+          <pc-toggle
+            label="Private shift"
+            hint="Leave this shift off your public page. Only people with the link can sign up."
+            [formField]="form.is_private"
+          ></pc-toggle>
         </pc-card>
       </div>
     </form>
-
-    @if (!isNew() && publicUrl()) {
-    <pc-public-link-panel
-      [url]="publicUrl()"
-      label="Public signup link"
-      subtitle="Share this link so volunteers can sign up for the shift."
-    ></pc-public-link-panel>
-    }
   </div>
 
   }

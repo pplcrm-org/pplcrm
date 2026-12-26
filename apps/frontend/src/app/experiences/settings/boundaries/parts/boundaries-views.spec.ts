@@ -424,7 +424,7 @@ describe('BoundariesSettingsComponent view components', () => {
     boundaries.validate.mockClear();
     page['state'].validationStale.set(true);
     fixture.detectChanges();
-    expect(root().textContent).toContain('press Check again to refresh these numbers');
+    expect(root().textContent).toContain('Press Check again to refresh these numbers');
 
     await press('Check again');
     expect(boundaries.validate).toHaveBeenCalledWith('1');

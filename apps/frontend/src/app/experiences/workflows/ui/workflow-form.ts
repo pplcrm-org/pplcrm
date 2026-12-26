@@ -1,6 +1,17 @@
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
@@ -27,15 +38,21 @@ import type {
   WorkflowTriggerType,
 } from '@common';
 import { Icon } from '@icons/icon';
-import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { FormActions } from '@uxcommon/components/form-actions/form-actions';
+import { Input } from '@uxcommon/components/input/input';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { createModalDialog, nextDialogTitleId } from '@uxcommon/components/modal-shell/modal-dialog';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { PcTabOption, TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { TagsService } from '@experiences/tags/services/tags-service';
@@ -61,6 +78,7 @@ import {
   STEP_KINDS,
   StepKindMeta,
   TRIGGER_CARDS,
+  TRIGGER_GROUPS,
   newUid,
   runStateLabel,
   sendConditionLabel,
@@ -140,8 +158,6 @@ const ENROLLMENTS_PER_PAGE = 50;
 /** For the calls whose failure this page shows itself. */
 const QUIET = { skipErrorHandler: true };
 
-// Spec §16 Automations editor — trigger picker → vertical sequence flow + WORKFLOW SETTINGS /
-// ONLY ENROLL IF / SEQUENCE OVERVIEW / RECENT RUNS rail, plus the Enrolled contacts tab.
 /** The parts of an automation that are not form fields, named as the leave prompt shows them. */
 const OUTLINE_PARTS = ['trigger', 'email type', 'status', 'conditions', 'exit conditions', 'steps'] as const;
 type OutlinePart = (typeof OUTLINE_PARTS)[number];
@@ -158,7 +174,11 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
     Icon,
     RecordActivities,
     VisualNewsletterEditorComponent,
-    FormActions,
+    DetailHeader,
+    Input,
+    Notice,
+    PcNumberPipe,
+    Textarea,
     Tabs,
     TabPanel,
     QueryBuilderComponent,
@@ -184,7 +204,6 @@ export class WorkflowFormComponent implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
-  private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
   private readonly alertSvc = inject(AlertService);
@@ -209,6 +228,10 @@ export class WorkflowFormComponent implements OnInit {
 
   /** Nothing in the app can enroll a person by hand yet, so an automation started that way would never run. */
   protected readonly triggerCards = TRIGGER_CARDS.filter((card) => card.type !== 'manual');
+  protected readonly triggerGroups = TRIGGER_GROUPS.map((group) => ({
+    ...group,
+    triggers: this.triggerCards.filter((card) => card.group === group.id),
+  }));
   protected readonly stepKinds = STEP_KINDS;
 
   protected readonly isNew = signal(true);
@@ -219,11 +242,19 @@ export class WorkflowFormComponent implements OnInit {
   /** The picker is open to replace a trigger that was chosen before, so that one can be kept. */
   protected readonly changingTrigger = signal(false);
 
-  // Which insertion point's ADD A STEP menu is open (index into insertion points), or null.
-  protected readonly addMenuIndex = signal<number | null>(null);
   protected readonly editingEmailStepIndex = signal<number | null>(null);
   /** The email designer's editor while it is open. */
   private readonly emailEditor = viewChild(VisualNewsletterEditorComponent);
+  private readonly emailDialogRef = viewChild<ElementRef<HTMLDialogElement>>('emailDialog');
+  protected readonly emailDialogTitleId = nextDialogTitleId();
+  /** The email as it was when the designer opened: what is put back when its changes are discarded. */
+  private openedEmail: { uid: string; html: string | null; text: string | null } | null = null;
+  private readonly emailDialog = createModalDialog({
+    element: () => this.emailDialogRef()?.nativeElement,
+    canDismiss: () => !this.emailEditor()?.imageUploading(),
+    hasUnsavedWork: () => this.emailChangedSinceOpened(),
+    close: () => this.discardEmailChanges(),
+  });
 
   protected readonly steps = signal<SequenceStep[]>([]);
   /**
@@ -250,7 +281,8 @@ export class WorkflowFormComponent implements OnInit {
   );
   protected readonly enrollmentRangeLabel = computed(() => {
     const first = this.enrollmentPage() * ENROLLMENTS_PER_PAGE;
-    return `${first + 1}–${first + this.enrollments().length} of ${this.enrollmentCounts()?.total ?? 0}`;
+    const last = first + this.enrollments().length;
+    return `${formatNumber(first + 1)}–${formatNumber(last)} of ${formatNumber(this.enrollmentCounts()?.total ?? 0)}`;
   });
   private readonly enrollmentsGuard = createRequestGuard(inject(DestroyRef));
   protected readonly runs = signal<RunRow[]>([]);
@@ -385,7 +417,7 @@ export class WorkflowFormComponent implements OnInit {
     {
       id: 'enrolled',
       label: 'Enrolled contacts',
-      badge: this.isNew() ? undefined : this.enrollmentCounts()?.total,
+      badge: this.isNew() ? undefined : formatCount(this.enrollmentCounts()?.total),
       disabled: this.isNew(),
       tooltip: this.isNew() ? 'Save the automation to enroll contacts' : undefined,
     },
@@ -455,9 +487,32 @@ export class WorkflowFormComponent implements OnInit {
     return this.isNew() && !this.triggerSelected() ? 'New automation' : this.payload().name || 'Untitled automation';
   });
 
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
+    { label: 'Automations', route: '/automations' },
+    { label: this.pageTitle() },
+  ]);
+
+  /** True once there are settings on the page to edit: the trigger is chosen and what is stored was read. */
+  protected readonly editorOpen = computed(() => this.triggerSelected() && this.workflowState() === 'loaded');
+
+  protected readonly subtitle = computed(() => {
+    if (this.isNew() && !this.triggerSelected()) return 'Start from a recipe, or choose what starts it.';
+    return this.canWrite() ? 'Set who enters and what happens next.' : 'Who enters and what happens next.';
+  });
+
   constructor() {
+    // The designer is on the page only while an email is open, so the dialog is shown once it is there.
     effect(() => {
-      this.breadcrumbs.setCrumbs([{ label: 'Automations', route: '/automations' }, { label: this.pageTitle() }]);
+      const shown = this.emailDialogRef();
+      untracked(() => {
+        if (!shown) {
+          this.emailDialog.returnFocus();
+          return;
+        }
+        // The editor has filled an empty email with its starter design by now, which is not the author's change.
+        this.openedEmail = this.emailInDesigner();
+        this.emailDialog.show();
+      });
     });
     warnBeforeTabCloses(() => this.emailEditor()?.imageUploading() ?? false);
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
@@ -657,19 +712,10 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   // ── Sequence editing ───────────────────────────────────────────────────────
-  protected openAddMenu(index: number): void {
-    this.addMenuIndex.set(this.addMenuIndex() === index ? null : index);
-  }
-
-  protected closeAddMenu(): void {
-    this.addMenuIndex.set(null);
-  }
-
   protected addStepAt(index: number, kind: WorkflowStepKind): void {
     const current = [...this.steps()];
     current.splice(index, 0, this.makeStep(kind));
     this.steps.set(current);
-    this.addMenuIndex.set(null);
     if (kind === 'send_email') this.editingEmailStepIndex.set(index);
   }
 
@@ -794,10 +840,49 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   protected closeEmailDesigner(): void {
-    // The finished image is written into the open editor, so closing it now would lose the image.
-    if (this.emailEditor()?.imageUploading()) {
-      this.alertSvc.showInfo(IMAGE_UPLOADING_MESSAGE);
-      return;
+    if (this.saysImageIsUploading()) return;
+    this.editingEmailStepIndex.set(null);
+  }
+
+  /** Escape. A second Escape would close the dialog whatever the page does, so the key itself is stopped. */
+  protected onEmailDesignerKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && !event.defaultPrevented && this.saysImageIsUploading()) event.preventDefault();
+    else this.emailDialog.onKeydown(event);
+  }
+
+  protected onEmailDesignerCancel(event: Event): void {
+    if (event.target === event.currentTarget && this.saysImageIsUploading()) event.preventDefault();
+    else this.emailDialog.onCancel(event);
+  }
+
+  /** The finished image is written into the open editor, so closing it before then would lose the image. */
+  private saysImageIsUploading(): boolean {
+    if (!this.emailEditor()?.imageUploading()) return false;
+    this.alertSvc.showInfo(IMAGE_UPLOADING_MESSAGE);
+    return true;
+  }
+
+  private emailInDesigner(): { uid: string; html: string | null; text: string | null } | null {
+    const index = this.editingEmailStepIndex();
+    const step = index === null ? undefined : this.steps()[index];
+    return step ? { uid: step.uid, html: step.html_content, text: step.plain_text_content } : null;
+  }
+
+  private emailChangedSinceOpened(): boolean {
+    const opened = this.openedEmail;
+    const now = this.emailInDesigner();
+    return !!opened && !!now && (opened.html !== now.html || opened.text !== now.text);
+  }
+
+  /** Closes the designer and puts the email back as it was. The user agreed when there was a change. */
+  private discardEmailChanges(): void {
+    const opened = this.openedEmail;
+    if (opened && this.emailChangedSinceOpened()) {
+      this.steps.update((steps) =>
+        steps.map((step) =>
+          step.uid === opened.uid ? { ...step, html_content: opened.html, plain_text_content: opened.text } : step,
+        ),
+      );
     }
     this.editingEmailStepIndex.set(null);
   }
@@ -1077,8 +1162,9 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   protected stepPositionLabel(row: EnrollmentRow): string {
+    if (row.status === 'completed') return 'Finished';
+    if (row.status !== 'active') return `Stopped at step ${row.current_step_number}`;
     const total = this.steps().length;
-    if (row.status !== 'active') return row.status;
     return total > 0 ? `Step ${row.current_step_number} of ${total}` : `Step ${row.current_step_number}`;
   }
 
@@ -1370,6 +1456,10 @@ function savedMessage(status: 'active' | 'draft' | 'paused', statusChanged: bool
   if (status === 'active') return statusChanged ? 'Automation saved. It is running now.' : 'Automation saved';
   if (status === 'draft') return 'Draft saved. It is not running yet.';
   return statusChanged ? 'Automation saved and paused' : 'Automation saved. It is still paused.';
+}
+
+function formatCount(count: number | undefined): string | undefined {
+  return count === undefined ? undefined : formatNumber(count);
 }
 
 function emptyConditions(): QueryBuilderGroupNode {

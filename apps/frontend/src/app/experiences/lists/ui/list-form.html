@@ -1,86 +1,65 @@
-<div class="flex min-h-full flex-col bg-base-100">
+<div class="pc-page flex min-h-full flex-col gap-6">
+  @if (!isNew()) {
+  <pc-detail-header
+    [title]="payload().name || 'Edit list'"
+    eyebrow="Edit list"
+    [subtitle]="
+      isSystem()
+        ? 'You can edit the description of this built-in list. Its name and rules are fixed.'
+        : 'Change the name and description of this list.'
+    "
+    [crumbs]="crumbs()"
+    [form]="form"
+    [isLoading]="isLoading() || saving()"
+    buttonsToShow="two"
+    btn1Text="Save list"
+    [showDelete]="!isSystem()"
+    deleteText="Delete list"
+    [hideActions]="loadState() !== 'loaded'"
+    (save)="save($event)"
+    (delete)="deleteList()"
+  ></pc-detail-header>
+
   @if (loadState() === 'error') {
-  <div class="pc-panel mx-5 my-8 flex flex-wrap items-center justify-between gap-3 p-4 sm:mx-10" role="alert">
-    <p class="text-sm">This list could not be loaded.</p>
-    <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadList()">Try again</button>
-  </div>
-  } @else if (!isNew()) {
-  <!-- Simple Edit Form -->
-  <form class="pc-page flex flex-col gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)">
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight">Edit {{ payload().name || 'List' }}</h1>
-        <p class="mt-0.5 text-xs text-base-content/70">
-          @if (isSystem()) { You can edit the description of this built-in list. Its name and rules are fixed. } @else {
-          Modify the name and description of this list. }
-        </p>
-      </div>
-      <pc-form-actions
-        [isLoading]="isLoading() || saving()"
-        [signalForm]="form"
-        (btn1Clicked)="save($event)"
-        btn1Text="Save list"
-        [showDelete]="!isSystem()"
-        deleteText="Delete list"
-        (deleteClicked)="deleteList()"
-        buttonsToShow="two"
-      ></pc-form-actions>
-    </div>
-
-    <section class="grid max-w-3xl gap-6">
-      <div class="space-y-2">
-        <label class="text-sm font-medium text-base-content/80" for="list-name">List name</label>
-        <!-- Built-in lists (§8) are found by name; renaming one would break that
-             recognition, so the field explains itself instead of erroring on save. -->
-        <input
-          id="list-name"
-          type="text"
-          class="input input-bordered w-full"
-          [formField]="form.name"
-          [readOnly]="isSystem()"
-          [class.bg-primary/5]="isSystem()"
-          [class.cursor-not-allowed]="isSystem()"
-          [class.opacity-70]="isSystem()"
-          [class.input-error]="nameMissing()"
-          [attr.aria-invalid]="nameMissing() || null"
-          [attr.aria-describedby]="nameMissing() ? 'list-name-error' : null"
-          placeholder="List name"
-        />
-        @if (nameMissing()) {
-        <span id="list-name-error" class="flex items-center gap-1 text-xs text-error">
-          <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
-          Give the list a name so you can find it later.
-        </span>
-        } @if (isSystem()) {
-        <p class="text-xs text-base-content/60">Built-in lists keep their name.</p>
-        }
-      </div>
-
-      <div class="space-y-2">
-        <label class="text-sm font-medium text-base-content/80" for="list-description">Description</label>
-        <textarea
-          id="list-description"
-          rows="4"
-          class="textarea textarea-bordered w-full"
-          placeholder="Describe the purpose of this list"
-          [formField]="form.description"
-        ></textarea>
-      </div>
-    </section>
-  </form>
+  <pc-load-failed
+    message="We couldn’t load this list."
+    [reason]="loadFailedReason()"
+    [busy]="isLoading()"
+    (retry)="loadList()"
+  />
+  } @else if (loadState() === 'loading') {
+  <pc-loading-block shape="form" label="Loading the list" [count]="2" />
   } @else {
+  <form class="flex max-w-3xl flex-col gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)">
+    <!-- Built-in lists (§8) are found by name; renaming one would break that recognition. -->
+    <pc-input
+      label="List name"
+      placeholder="List name"
+      [hint]="isSystem() ? 'Built-in lists keep their name.' : undefined"
+      [formField]="form.name"
+    >
+      @if (isSystem()) {
+      <pc-icon pc-suffix name="lock-closed" class="text-base-content/50" [size]="4"></pc-icon>
+      }
+    </pc-input>
+    <pc-textarea
+      label="Description"
+      placeholder="What this list is for"
+      [rows]="4"
+      [formField]="form.description"
+    ></pc-textarea>
+  </form>
+  } } @else {
   <!-- Stepper Form for New Lists -->
-  <form class="pc-page flex flex-col gap-6" [attr.inert]="saving() ? '' : null">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight">New list</h1>
-        <p class="mt-0.5 text-xs text-base-content/70">
-          A smart list that refreshes itself, or a static snapshot you curate once.
-        </p>
-      </div>
-    </div>
+  <pc-detail-header
+    title="New list"
+    subtitle="A smart list that refreshes itself, or a static snapshot you curate once."
+    [crumbs]="crumbs()"
+    [isLoading]="false"
+    [showActions]="false"
+  ></pc-detail-header>
 
+  <form class="flex flex-col gap-6" [attr.inert]="saving() ? '' : null">
     <pc-stepper [steps]="wizardSteps" [currentId]="'' + step()" (stepSelected)="openStep($event)" />
 
     <!-- Step 1: Type selection -->
@@ -174,15 +153,12 @@
         ></pc-query-builder>
         <div class="text-xs text-base-content/70">
           Match on tags and issues, on standing (volunteer, subscriber, staff, support, voting), or on any contact or
-          address field. Use AND/OR and nested groups to combine them.
+          address field. Choose “All of these” or “Any of these”, and add groups to combine them.
         </div>
         <div class="text-xs text-base-content/70">{{ noValueNote() }}</div>
         <!-- The two electoral fields look alike in a bare picker; this is the only place their
              difference can be stated (design principles §2 and §3: explain, do not just label). -->
-        <div class="flex items-start gap-2 rounded-lg bg-base-200/60 p-3 text-xs text-base-content/70">
-          <pc-icon name="map-pin" class="mt-0.5 shrink-0 text-primary" [size]="4"></pc-icon>
-          <span>{{ electoralFieldNote() }}</span>
-        </div>
+        <pc-notice icon="map-pin">{{ electoralFieldNote() }}</pc-notice>
       </div>
       <!-- Matches are shown in the summary line above -->
       <div class="flex items-center justify-between mt-2">
@@ -199,30 +175,9 @@
     <!-- Step 4: Preview — the live count does its math in public (§8) -->
     @if (step() === 4) {
     <div class="grid gap-4">
-      <div class="grid sm:grid-cols-2 gap-4">
-        <div class="flex flex-col gap-1">
-          <input
-            class="input input-bordered w-full"
-            placeholder="List name"
-            aria-label="List name"
-            [formField]="form.name"
-            [class.input-error]="nameMissing()"
-            [attr.aria-invalid]="nameMissing() || null"
-            [attr.aria-describedby]="nameMissing() ? 'list-name-error' : null"
-          />
-          @if (nameMissing()) {
-          <span id="list-name-error" class="flex items-center gap-1 text-xs text-error">
-            <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
-            Give the list a name so you can find it later.
-          </span>
-          }
-        </div>
-        <input
-          class="input input-bordered w-full"
-          placeholder="Description (optional)"
-          aria-label="Description"
-          [formField]="form.description"
-        />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <pc-input label="List name" placeholder="List name" [formField]="form.name"></pc-input>
+        <pc-input label="Description" placeholder="Optional" [formField]="form.description"></pc-input>
       </div>
 
       <!-- Live preview headline + verbatim mode note -->

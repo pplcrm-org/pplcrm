@@ -94,13 +94,13 @@ describe('the saved definition sentence', () => {
 
   it.each([
     ['support_level', 'neq', 'strong', "Support level is set, but not 'Strong'"],
-    ['senior', 'neq', 'true', "Senior (65+) is set, but not 'Yes — 65 or older'"],
+    ['senior', 'neq', 'true', "Senior (65+) is set, but not 'Yes, 65 or older'"],
     [ELECTORAL_AREA_FIELD, 'notEquals', 'Ward 4', "Ward is set, but not 'Ward 4'"],
     [ANY_ELECTORAL_AREA_FIELD, 'notContains', 'Ward 4', "Any electoral boundary is set, without 'Ward 4'"],
     ['company_name', 'notEquals', 'Acme', "Company is set, but not 'Acme'"],
     ['tags', 'neq', 'donor', "Tags has one that’s not 'donor'"],
     ['issues', 'notContains', 'tax', "Issues has one without 'tax'"],
-    ['do_not_contact', 'neq', 'true', "Do not contact is not 'Yes — do not contact'"],
+    ['do_not_contact', 'neq', 'true', "Do not contact is not 'Yes, do not contact'"],
     ['city', 'notEquals', 'Ottawa', "City is set, but not 'Ottawa'"],
     ['email', 'notContains', 'gmail', "Email is set, without 'gmail'"],
   ])('words a negative rule on %s (%s) by what it matches', (field, op, value, sentence) => {

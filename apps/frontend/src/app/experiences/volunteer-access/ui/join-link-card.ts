@@ -1,10 +1,24 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
+import { Notice, type NoticeTone } from '@uxcommon/components/notice/notice';
 import { Qr } from '@uxcommon/components/qr/qr';
 
 import {
@@ -22,7 +36,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 /** One volunteer link: its code and QR, how many people it has let in, and what an admin can do with it. */
 @Component({
   selector: 'pc-join-link-card',
-  imports: [Icon, NgTemplateOutlet, Qr, RouterLink],
+  imports: [Icon, NgTemplateOutlet, Notice, Qr, RouterLink],
   template: `
     <article class="flex flex-col gap-4" [attr.aria-label]="name()">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -41,7 +55,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
             type="button"
             class="btn btn-outline btn-primary btn-sm"
             [disabled]="!qr()"
-            (click)="fullscreen.set(true)"
+            (click)="openFullscreen()"
           >
             <pc-icon name="arrows-pointing-out" [size]="4" />
             Show fullscreen
@@ -73,23 +87,22 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
           }
         </div>
         <div class="flex min-w-0 flex-1 basis-72 flex-col gap-2">
-          <p class="text-xs text-base-content/60">Can't scan? Enter this code at {{ joinHost() }}</p>
+          <p class="text-xs text-base-content/60">Can’t scan? Enter this code at {{ joinHost() }}</p>
           <p class="font-mono text-2xl font-semibold tabular-nums tracking-[0.25em]">{{ link().code }}</p>
 
-          <div [class]="boxClass()" [attr.role]="closed() ? 'alert' : null" data-testid="link-limit">
-            <!-- The alert colours are too pale for text this size, so the box carries the colour. -->
-            <div class="flex w-full flex-col gap-2 text-base-content">
+          <div data-testid="link-limit">
+            @if (limitTone(); as tone) {
+              <pc-notice [tone]="tone" [heading]="countLine()">
+                <p>{{ explanation() }}</p>
+                <div pcNoticeAction><ng-container [ngTemplateOutlet]="limitAction" /></div>
+              </pc-notice>
+            } @else {
               <div class="flex flex-wrap items-center gap-3">
                 <p class="text-sm font-semibold tabular-nums">{{ countLine() }}</p>
-                @if (!closed()) {
-                  <ng-container [ngTemplateOutlet]="limitAction" />
-                }
+                <ng-container [ngTemplateOutlet]="limitAction" />
               </div>
-              <p class="max-w-prose text-xs">{{ explanation() }}</p>
-              @if (closed()) {
-                <div><ng-container [ngTemplateOutlet]="limitAction" /></div>
-              }
-            </div>
+              <p class="mt-1 max-w-prose text-xs">{{ explanation() }}</p>
+            }
           </div>
 
           <ng-template #limitAction>
@@ -136,22 +149,29 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
       </div>
     </article>
 
-    <!-- Fullscreen: the whole point is a code readable from across a church basement. -->
-    @if (fullscreen() && qr(); as bitmap) {
-      <div
-        class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-6"
-        role="dialog"
-        aria-modal="true"
-        [attr.aria-label]="'QR code for ' + name()"
-      >
-        <div class="w-full max-w-[min(80vh,80vw)]">
-          <pc-qr [matrix]="bitmap.matrix" [alt]="'QR code for ' + name()" />
-        </div>
-        <p class="font-mono text-3xl font-semibold tabular-nums tracking-[0.3em] text-black">{{ bitmap.code }}</p>
-        <p class="text-sm text-black/60">{{ joinHost() }}</p>
-        <button type="button" class="btn btn-primary btn-sm" (click)="fullscreen.set(false)">Done</button>
-      </div>
-    }
+    <!-- Full screen: the whole point is a code readable from across a church basement. A native dialog, so that
+         Escape closes it and the focus stays inside it and returns to the button. -->
+    <dialog
+      #screen
+      class="m-0 h-dvh max-h-none w-dvw max-w-none bg-white p-0"
+      [attr.aria-label]="'QR code for ' + name()"
+      (close)="fullscreen.set(false)"
+      (cancel)="modal.onCancel($event)"
+      (keydown)="modal.onKeydown($event)"
+    >
+      @if (fullscreen()) {
+        @if (qr(); as bitmap) {
+          <div class="flex h-full flex-col items-center justify-center gap-6 p-6">
+            <div class="w-full max-w-[min(70dvh,80vw)]">
+              <pc-qr [matrix]="bitmap.matrix" [alt]="'QR code for ' + name()" />
+            </div>
+            <p class="font-mono text-3xl font-semibold tabular-nums tracking-[0.3em] text-black">{{ bitmap.code }}</p>
+            <p class="text-sm text-black/60">{{ joinHost() }}</p>
+            <button type="button" class="btn btn-primary btn-sm" (click)="closeFullscreen()">Done</button>
+          </div>
+        }
+      }
+    </dialog>
   `,
 })
 export class JoinLinkCard {
@@ -173,6 +193,14 @@ export class JoinLinkCard {
   protected readonly busy = signal(false);
   protected readonly raising = signal(false);
   protected readonly fullscreen = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly screen = viewChild.required<ElementRef<HTMLDialogElement>>('screen');
+  protected readonly modal = createModalDialog({
+    element: () => this.screen().nativeElement,
+    canDismiss: () => true,
+    hasUnsavedWork: () => false,
+    close: () => this.closeFullscreen(),
+  });
   protected readonly qr = signal<JoinCodeQr | null>(null);
   /** Outcome of the last "Send to my phone", narrated in place rather than as a toast. */
   protected readonly phoneSend = signal<JoinCodePhoneSendResult | null>(null);
@@ -198,8 +226,8 @@ export class JoinLinkCard {
         this.state() === 'full'
           ? 'This link is full.'
           : `This link has used all ${joinLinkRequestLimit(limit)} of its sign-up requests.`;
-      if (this.atMaximum()) return `${reason} New people can't join with it. ${maximum}`;
-      return `${reason} New people can't join with it until ${this.canManage() ? 'you allow' : 'an admin allows'} more.`;
+      if (this.atMaximum()) return `${reason} New people can’t join with it. ${maximum}`;
+      return `${reason} New people can’t join with it until ${this.canManage() ? 'you allow' : 'an admin allows'} more.`;
     }
     const stops = `This link stops accepting new people at ${limit}.`;
     const nearly = this.state() === 'nearly_full' ? 'This link is nearly full. ' : '';
@@ -209,9 +237,10 @@ export class JoinLinkCard {
       : `${nearly}${stops}`;
   });
 
-  protected readonly boxClass = computed(() => {
-    if (this.closed()) return 'alert alert-error alert-soft';
-    return this.state() === 'nearly_full' ? 'alert alert-warning alert-soft' : '';
+  /** A notice only while the limit needs attention. */
+  protected readonly limitTone = computed<NoticeTone | null>(() => {
+    if (this.closed()) return 'error';
+    return this.state() === 'nearly_full' ? 'warning' : null;
   });
 
   protected readonly needsMobile = computed(() => this.phoneSend()?.status === 'no_mobile');
@@ -242,6 +271,16 @@ export class JoinLinkCard {
 
   constructor() {
     effect(() => void this.loadQr(this.linkId()));
+  }
+
+  /** The dialog is shown once its content is drawn, so that the focus lands on Done. */
+  protected openFullscreen(): void {
+    this.fullscreen.set(true);
+    afterNextRender(() => this.modal.show(), { injector: this.injector });
+  }
+
+  protected closeFullscreen(): void {
+    this.screen().nativeElement.close();
   }
 
   protected async allowMore(): Promise<void> {

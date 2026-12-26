@@ -112,11 +112,13 @@ import { GridStoreService } from './services/grid-store.service';
 import { isRecord } from './is-record';
 import { rowDisplayName } from './row-display-name';
 import { TagCellController } from './controllers/tag-cell.controller';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { UndoManager } from './undo-redo-mgr';
 
 @Component({
   selector: 'pc-datagrid',
   imports: [
+    Notice,
     Icon,
     EmptyState,
     DataGridToolbarComponent,
@@ -801,8 +803,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   /**
    * Grain-tab layout (People/Households/Companies grids, spec §5 + owner screenshot):
-   * no in-grid title/ⓘ (redundant with the sidebar + breadcrumb) — the grain tabs and
-   * toolbar share one band, and the count sentence renders below the filter row.
+   * the grain tabs and toolbar share one band. The count sentence stands above the tabs,
+   * as on every other list page.
    */
   public grainLayout = input<boolean>(false);
 
@@ -826,20 +828,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.showToolbar() &&
       (this.allowFilter() || this.showTagFilter() || this.showIssueFilter() || this.showListFilter()),
   );
-
-  /** The "43 match your filters · 5,012 people total" sentence, rendered below the filter row in grain layout. */
-  public readonly countSentence = computed<string | null>(() => {
-    const count = this.knownTotal();
-    const sentence = this.totalSentence();
-    if (count !== null && this.anyFilterActive()) {
-      const matched =
-        count === 1 ? '1 matches your filters' : `${this.countFormatter.format(count)} match your filters`;
-      return sentence ? `${matched} · ${sentence}` : matched;
-    }
-    if (sentence) return sentence;
-    if (count === null) return null;
-    return count === 1 ? '1 total' : `${this.countFormatter.format(count)} total`;
-  });
 
   protected readonly dgTagOptionsSvc = inject(TagOptionsService);
   private readonly tagNamesChanged = inject(TagNamesChangedService);

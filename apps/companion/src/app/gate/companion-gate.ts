@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Notice } from '@uxcommon/components/notice/notice';
 
 import {
   emailSchema,
@@ -34,7 +35,7 @@ type GateView =
  */
 @Component({
   selector: 'pc-companion-gate',
-  imports: [DeadLinkPage, FormsModule, LinkUnreachable, RouterLink],
+  imports: [Notice, DeadLinkPage, FormsModule, LinkUnreachable, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
          the turf says they are still here. -->
@@ -107,7 +108,7 @@ type GateView =
         <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
           <header class="flex flex-col gap-1 text-center">
             @if (access()?.organizationName) {
-              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="pc-eyebrow">
                 {{ access()?.organizationName }}
               </p>
             }
@@ -121,16 +122,20 @@ type GateView =
           </header>
 
           @if (access()?.closed) {
-            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
-              This campaign is closed and takes no new volunteers. Ask
-              {{ access()?.organizerName || 'your organizer' }} for a new link. If you have already been approved, enter
-              the same contact to sign in on this phone.
-            </p>
+            <pc-notice tone="warning" role="status">
+              <p class="text-sm">
+                This campaign is closed and takes no new volunteers. Ask
+                {{ access()?.organizerName || 'your organizer' }} for a new link. If you have already been approved,
+                enter the same contact to sign in on this phone.
+              </p>
+            </pc-notice>
           } @else if (access()?.full) {
-            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
-              This link is full for new volunteers. Ask {{ access()?.organizerName || 'your organizer' }} for a new one.
-              If you have already joined, enter the same contact to sign in on this phone.
-            </p>
+            <pc-notice tone="warning" role="status">
+              <p class="text-sm">
+                This link is full for new volunteers. Ask {{ access()?.organizerName || 'your organizer' }} for a new
+                one. If you have already joined, enter the same contact to sign in on this phone.
+              </p>
+            </pc-notice>
           }
 
           <form class="flex flex-col gap-3" (submit)="submitIdentity($event)">
@@ -184,7 +189,7 @@ type GateView =
         <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
           <header class="flex flex-col gap-1 text-center">
             @if (access()?.organizationName) {
-              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="pc-eyebrow">
                 {{ access()?.organizationName }}
               </p>
             }

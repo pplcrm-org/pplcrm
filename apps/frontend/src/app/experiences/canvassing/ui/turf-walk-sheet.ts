@@ -1,6 +1,9 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Qr } from '@uxcommon/components/qr/qr';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
@@ -132,7 +135,7 @@ function isDoNotContact(door: TurfDoor): boolean {
  */
 @Component({
   selector: 'pc-turf-walk-sheet',
-  imports: [LoadingBlock, Qr, PcDatePipe],
+  imports: [LoadingBlock, Notice, PcNumberPipe, Qr, PcDatePipe],
   templateUrl: './turf-walk-sheet.html',
   styles: [
     `
@@ -237,6 +240,7 @@ export class TurfWalkSheet {
     return seq;
   });
 
+  protected readonly countOf = countOf;
   protected readonly toWalkCount = computed<number>(
     () => this.walkDoors().filter((d) => d.status === 'not_yet').length,
   );

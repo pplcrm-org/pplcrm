@@ -35,6 +35,9 @@ import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../..
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Toggle as PcToggle } from '@uxcommon/components/toggle/toggle';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { deleteEventQuestion } from './delete-event-question';
@@ -80,6 +83,9 @@ type TicketType = Awaited<ReturnType<EventsService['getTicketTypes']>>[number];
     LoadingBlock,
     LoadFailed,
     NgTemplateOutlet,
+    Notice,
+    PcNumberPipe,
+    PcToggle,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
@@ -354,6 +360,11 @@ export class EventFormComponent implements OnInit {
     }
   }
 
+  protected retryLoad(): void {
+    this.error.set(null);
+    this.ngOnInit();
+  }
+
   protected async loadEvent() {
     if (this.isNew()) {
       await this.prepareTimes();
@@ -386,7 +397,7 @@ export class EventFormComponent implements OnInit {
       this.stored = start && end ? this.values(start, end) : null;
       await this.loadTicketTypes();
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the event.'));
       this.alerts.showError(this.error()!);
     }
   }

@@ -125,7 +125,7 @@ export class ReceiptCancellationService extends ReceiptsService {
     const { settings } = await this.settings.assertIssuable(tenantId, campaign);
     if (settings.regime !== predecessor.regime) {
       throw new PreconditionFailedError(
-        'The receipting regime of your workspace has changed since this receipt was issued. Cancel it and issue a new receipt instead.',
+        'The type of tax receipt of your workspace has changed since this receipt was issued. Cancel it and issue a new receipt instead.',
       );
     }
 

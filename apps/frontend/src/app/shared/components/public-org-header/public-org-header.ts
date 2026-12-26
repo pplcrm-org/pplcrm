@@ -7,14 +7,14 @@ const FALLBACK_INITIALS = 'pC';
 @Component({
   selector: 'pc-public-org-header',
   template: `
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-3">
       <div
-        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
+        class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-content"
         aria-hidden="true"
       >
         {{ initials() }}
       </div>
-      <span class="text-sm font-semibold text-base-content">{{ name() }}</span>
+      <span class="min-w-0 text-base font-semibold break-words text-base-content">{{ name() }}</span>
     </div>
   `,
 })

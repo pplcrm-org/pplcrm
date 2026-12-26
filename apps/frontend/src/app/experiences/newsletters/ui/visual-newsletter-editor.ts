@@ -17,6 +17,7 @@ import { MERGE_FIELD_NAMES, type MergeFieldName } from '@common';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
@@ -84,6 +85,7 @@ interface PaletteEntry {
     CdkScrollable,
     InlineBlockText,
     NgTemplateOutlet,
+    Notice,
   ],
   templateUrl: './visual-newsletter-editor.html',
   host: { '(document:keydown)': 'onDocumentKeydown($event)' },
@@ -135,10 +137,10 @@ export class VisualNewsletterEditorComponent implements OnInit {
     { type: 'heading', label: 'Heading', icon: 'document-text', iconClass: 'text-primary' },
     { type: 'text', label: 'Paragraph', icon: 'document-text', iconClass: 'text-success' },
     { type: 'image', label: 'Image', icon: 'file-image', iconClass: 'text-warning' },
-    { type: 'button', label: 'CTA Button', icon: 'star-filled', iconClass: 'text-info' },
+    { type: 'button', label: 'Button', icon: 'star-filled', iconClass: 'text-info' },
     { type: 'divider', label: 'Divider', icon: 'bars-3', iconClass: 'text-neutral-content' },
     { type: 'spacer', label: 'Spacer', icon: 'arrows-pointing-out', iconClass: '' },
-    { type: 'social', label: 'Social Links', icon: 'user-group', iconClass: 'text-primary' },
+    { type: 'social', label: 'Social links', icon: 'user-group', iconClass: 'text-primary' },
   ];
 
   protected readonly panelTabs: PcTabOption[] = [
@@ -156,6 +158,11 @@ export class VisualNewsletterEditorComponent implements OnInit {
   }
   protected getSocialIconColor(platform: string, style: string) {
     return getSocialIconColor(platform, style);
+  }
+
+  /** The name of a block, as the palette gives it. */
+  protected blockLabel(type: EmailBlock['type']): string {
+    return this.paletteTypes.find((entry) => entry.type === type)?.label ?? 'Block';
   }
 
   protected getMockVariableValue(name: string): string | undefined {
@@ -197,8 +204,8 @@ export class VisualNewsletterEditorComponent implements OnInit {
 
   /** Merge fields offered for heading/paragraph copy. */
   protected readonly textVariables: readonly MergeVariable[] = [
-    { name: 'FirstName', label: 'First Name' },
-    { name: 'LastName', label: 'Last Name' },
+    { name: 'FirstName', label: 'First name' },
+    { name: 'LastName', label: 'Last name' },
     { name: 'Email', label: 'Email' },
     { name: 'Phone', label: 'Phone' },
   ];

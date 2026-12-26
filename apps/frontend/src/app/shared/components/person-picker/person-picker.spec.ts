@@ -58,6 +58,33 @@ describe('PersonPicker', () => {
     expect(page().querySelector('#who')).not.toBeNull();
   });
 
+  it('reports each choice and keeps the search box when the page collects several people', async () => {
+    const picked = vi.fn();
+    fixture.componentInstance.picked.subscribe(picked);
+    fixture.componentRef.setInput('several', true);
+    fixture.componentRef.setInput('exclude', ['8']);
+    fixture.componentRef.setInput('only', { filterModel: { volunteer_status: { op: 'equals', value: 'active' } } });
+    persons.getAll.mockResolvedValue({
+      rows: [
+        { id: 7, first_name: 'Jo', last_name: 'Park', mobile: '613 555 0100' },
+        { id: 8, first_name: 'Jo', last_name: 'Reid' },
+      ],
+    });
+    type('jo');
+    await shows('613 555 0100');
+    expect(persons.getAll).toHaveBeenCalledWith(expect.objectContaining({ filterModel: expect.anything() }));
+    expect(page().textContent).not.toContain('Jo Reid');
+
+    page().querySelector<HTMLButtonElement>('li button')?.click();
+    fixture.detectChanges();
+    expect(picked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '7', name: 'Jo Park' }));
+    expect(page().querySelector<HTMLInputElement>('#who')?.value).toBe('');
+
+    fixture.componentRef.setInput('exclude', ['7', '8']);
+    type('jo');
+    await shows('Nobody else matches “jo”.');
+  });
+
   it('compares a full name with names', async () => {
     persons.getAll.mockResolvedValue({ rows: [] });
     type('Jo  Park');

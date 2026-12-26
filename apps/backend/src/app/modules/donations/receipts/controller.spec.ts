@@ -279,7 +279,7 @@ describe('DonationReceiptsController', () => {
       .where('tenant_id', '=', seed.tenantId)
       .where('key', '=', 'receipts.regime')
       .execute();
-    await expect(controller.issueReceipt(auth(), d1, {})).rejects.toThrow(/regime/i);
+    await expect(controller.issueReceipt(auth(), d1, {})).rejects.toThrow(/type of tax receipt/i);
 
     await db.deleteFrom('settings').where('tenant_id', '=', seed.tenantId).where('key', 'like', 'receipts.%').execute();
     await seedReceiptSettings(db, seed.tenantId, seed.userId, {

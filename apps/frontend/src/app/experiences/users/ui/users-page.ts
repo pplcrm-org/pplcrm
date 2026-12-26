@@ -30,6 +30,7 @@ import {
 } from '../user-status';
 import { InviteUserDialog, type SeatUsage } from './invite-user-dialog';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
@@ -188,16 +189,16 @@ export class UsersPageComponent implements OnInit {
   /** Header grain sentence, e.g. "5 users · 3 active, 1 invited · 2 admins · 4 of 10 seats on the Team plan". */
   protected readonly headerSentence = computed(() => {
     const total = this.rows().length;
-    const parts = [`${total} user${total === 1 ? '' : 's'}`];
-    const statusBits = [`${this.activeCount()} active`];
-    if (this.invitedCount() > 0) statusBits.push(`${this.invitedCount()} invited`);
-    if (this.deactivatedCount() > 0) statusBits.push(`${this.deactivatedCount()} deactivated`);
+    const parts = [countOf(total, 'user')];
+    const statusBits = [`${formatNumber(this.activeCount())} active`];
+    if (this.invitedCount() > 0) statusBits.push(`${formatNumber(this.invitedCount())} invited`);
+    if (this.deactivatedCount() > 0) statusBits.push(`${formatNumber(this.deactivatedCount())} deactivated`);
     parts.push(statusBits.join(', '));
-    parts.push(`${this.adminCount()} admin${this.adminCount() === 1 ? '' : 's'}`);
+    parts.push(countOf(this.adminCount(), 'admin'));
     const usage = this.seatUsage();
     if (usage) {
       const seats = Number.isFinite(usage.seatLimit)
-        ? `${usage.seatsUsed} of ${usage.seatLimit} seats`
+        ? `${formatNumber(usage.seatsUsed)} of ${countOf(usage.seatLimit, 'seat')}`
         : 'unlimited seats';
       parts.push(`${seats} on the ${this.planLabel()} plan`);
     }

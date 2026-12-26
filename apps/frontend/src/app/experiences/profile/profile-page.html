@@ -58,12 +58,9 @@
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-xl font-semibold tracking-tight">{{ displayName() }}</h1>
-            <span class="badge badge-ghost text-xs font-medium">{{ roleLabel() }}</span>
+            <pc-status-badge>{{ roleLabel() }}</pc-status-badge>
             @if (detail()?.verified) {
-            <span class="badge badge-success gap-1 text-xs font-medium">
-              <pc-icon name="check-circle" [size]="3"></pc-icon>
-              Verified
-            </span>
+            <pc-status-badge type="success">Verified</pc-status-badge>
             }
           </div>
           <p class="mt-0.5 truncate text-xs text-base-content/70">
@@ -75,23 +72,14 @@
     </div>
 
     @if (detail()?.previous_email) {
-    <div class="alert alert-warning shadow-sm rounded-xl flex justify-between items-center">
-      <div class="flex items-center gap-3">
-        <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-        <div>
-          <h3 i18n class="font-semibold">Verification pending</h3>
-          <div i18n class="text-xs text-base-content/80">
-            A verification link was sent to your new email. You will not be able to make changes until verified.
-          </div>
-        </div>
-      </div>
-      <button i18n class="btn btn-sm btn-outline btn-accent ml-4" (click)="cancelEmailChange()">Undo change</button>
-    </div>
+    <pc-notice tone="warning" heading="Verification pending">
+      We sent a verification link to your new email address. You can change your details again after you open it.
+      <button pcNoticeAction type="button" class="btn btn-outline btn-primary btn-sm" (click)="cancelEmailChange()">
+        Undo change
+      </button>
+    </pc-notice>
     } @if (error()) {
-    <div class="alert alert-error shadow-sm rounded-xl">
-      <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-      <span>{{ error() }}</span>
-    </div>
+    <pc-notice tone="error">{{ error() }}</pc-notice>
     }
 
     <pc-record-columns>
@@ -146,7 +134,7 @@
               @if (dirtyFieldCount() > 0) {
               <span class="inline-flex items-center gap-1.5 font-medium text-warning">
                 <span class="inline-block h-2 w-2 rounded-full bg-warning"></span>
-                Unsaved changes · {{ dirtyFieldCount() }} {{ dirtyFieldCount() === 1 ? 'field' : 'fields' }}
+                Unsaved changes · {{ countOf(dirtyFieldCount(), 'field') }}
               </span>
               } @else {
               <span>No unsaved changes</span>
@@ -159,7 +147,7 @@
                 (click)="resetForm()"
                 [disabled]="saving() || !form().dirty()"
               >
-                Reset
+                Cancel
               </button>
               <!-- Save stays enabled on invalid input — submitting coaches the fields instead (§3) -->
               <button class="btn btn-primary btn-sm" type="submit" [disabled]="saving() || loading()">
@@ -223,7 +211,7 @@
   <pc-modal-shell
     [open]="true"
     (closed)="cancelCrop()"
-    title="Crop profile picture"
+    title="Crop profile photo"
     icon="user-circle"
     boxClass="max-w-md"
     [dismissible]="false"
@@ -280,7 +268,7 @@
     <!-- Action buttons -->
     <div pc-modal-footer class="flex gap-2">
       <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="cancelCrop()">Cancel</button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="cropAndUpload()">Save avatar</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="cropAndUpload()">Save photo</button>
     </div>
   </pc-modal-shell>
   }

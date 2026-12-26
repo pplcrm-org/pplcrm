@@ -86,6 +86,15 @@ describe('TasksBoard', () => {
     );
   });
 
+  it('has New task, and a switch to the list and the board', async () => {
+    await runInit();
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'));
+    const target = (text: string) => links.find((a) => a.textContent?.trim() === text)?.getAttribute('href');
+    expect(target('New task')).toBe('/tasks/add');
+    expect(target('List')).toBe('/tasks');
+    expect(target('Board')).toBe('/tasks/board');
+  });
+
   it('shows the waiting reason as text, without the HTML of the description', async () => {
     mockTasksSvc.getAll.mockResolvedValue({
       rows: [
@@ -122,7 +131,7 @@ describe('TasksBoard', () => {
 
     expect(component['serverTotal']()).toBe(4200);
     const text = String((fixture.nativeElement as HTMLElement).textContent);
-    expect(text).toContain('Only the first 1 of 4200 tasks');
+    expect(text).toContain('Only the first 1 of 4,200 tasks');
   });
 
   it('should move a card one column via moveCard and flash it', async () => {

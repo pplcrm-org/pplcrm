@@ -52,7 +52,7 @@ export class ReceiptPdfService extends ReceiptsService {
   public async previewReceipt(tenantId: string): Promise<{ pdfBase64: string }> {
     const settings = await this.settings.loadSettings(tenantId);
     if (!settings.regime) {
-      throw new PreconditionFailedError('Choose a receipting regime first.');
+      throw new PreconditionFailedError('Choose a type of tax receipt first.');
     }
     const spec = RECEIPT_REGIMES[settings.regime];
     if (spec.issuance === 'external') {
@@ -134,7 +134,7 @@ export class ReceiptPdfService extends ReceiptsService {
   public async buildPdfForReceipt(tenantId: string, receipt: ReceiptRow): Promise<Buffer> {
     const spec = receipt.regime ? RECEIPT_REGIMES[receipt.regime as ReceiptRegimeId] : undefined;
     if (!spec) {
-      throw new BadRequestError('This receipt has no receipting regime, so it can’t be made as a tax receipt.');
+      throw new BadRequestError('This receipt has no type, so it can’t be made as a tax receipt.');
     }
     const settings = await this.settings.loadSettings(tenantId);
     const issuer = (

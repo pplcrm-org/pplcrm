@@ -1,376 +1,219 @@
-<div class="flex h-full flex-col bg-base-100">
-  <!-- Header -->
-  <!-- Stacks below sm so the action buttons drop under the title instead of
-       painting over the wrapped heading. -->
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 pt-4 sm:px-6">
-    <h1 class="text-xl font-semibold tracking-tight">{{ isNew() ? 'New donation page' : 'Edit donation page' }}</h1>
-    <pc-form-actions
-      [isLoading]="saving()"
-      [signalForm]="form"
-      [disabled]="pageState() !== 'loaded'"
-      (btn1Clicked)="save()"
-      buttonsToShow="two"
-      [btn1Text]="isNew() ? 'Create donation page' : 'Save donation page'"
-    >
-      @if (canDelete() || canArchive()) {
-      <pc-row-actions *pcCanWrite class="self-center" label="More actions for this donation page">
-        @if (canDelete()) {
-        <li>
-          <button type="button" class="text-error" [disabled]="saving()" (click)="deleteForm()">
-            <pc-icon name="trash" [size]="4"></pc-icon>
-            Delete donation page
-          </button>
-        </li>
-        } @else {
-        <li>
-          <button type="button" [disabled]="saving()" (click)="archivePage()">
-            <pc-icon name="archive-box" [size]="4"></pc-icon>
-            Archive donation page
-          </button>
-        </li>
-        }
-      </pc-row-actions>
-      }
-    </pc-form-actions>
-  </header>
-
-  <!-- Main Content -->
-  <div class="flex-1 overflow-y-auto px-4 pb-10 sm:px-6 pt-6">
-    @if (pageState() === 'loading') {
-    <div class="max-w-4xl space-y-4">
-      <div class="skeleton h-8 w-1/3"></div>
-      <div class="skeleton h-12 w-full"></div>
-      <div class="skeleton h-12 w-full"></div>
-      <div class="skeleton h-24 w-full"></div>
-    </div>
-    } @else if (pageState() === 'failed') {
-    <pc-load-failed [message]="pageError()" (retry)="loadPageDetails()" />
-    } @else { @if (!stripeConnected()) {
-    <div class="mb-6">
-      <div class="alert alert-warning">
-        <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-        <div>
-          <span class="font-semibold">Connect Stripe to accept donations</span>
-          <p class="mt-0.5 text-xs">
-            Donation pages need a connected Stripe account to process payments.
-            <a routerLink="/workspace/donations" class="link link-primary font-semibold">Connect Stripe</a>
-          </p>
-        </div>
-      </div>
-    </div>
-    } @if (!residencyAcknowledged()) {
-    <div class="mb-6">
-      <div class="alert alert-warning">
-        <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-        <div>
-          <span class="font-semibold">Donations are paused</span>
-          <p class="mt-0.5 text-xs">
-            Confirm residency restrictions in
-            <a routerLink="/workspace/donations" class="link link-primary font-semibold">Workspace → Donations</a>
-            before this page can accept gifts.
-          </p>
-        </div>
-      </div>
-    </div>
-    } @if (error()) {
-    <div class="mb-6">
-      <div class="alert alert-error">
-        <pc-icon name="shield-exclamation" [size]="6"></pc-icon>
-        <span>{{ error() }}</span>
-      </div>
-    </div>
+<div class="pc-page space-y-6">
+  <pc-detail-header
+    [title]="title()"
+    eyebrow="Donation page"
+    [crumbs]="crumbs()"
+    [isLoading]="saving()"
+    [form]="form"
+    [showActions]="pageState() === 'loaded'"
+    [hideActions]="pageState() !== 'loaded'"
+    buttonsToShow="two"
+    [btn1Text]="isNew() ? 'Create donation page' : 'Save donation page'"
+    [showDelete]="canDelete()"
+    deleteText="Delete donation page"
+    [dirtyFieldCount]="isNew() ? 0 : unsavedChanges.dirtyCount()"
+    (save)="save()"
+    (delete)="deleteForm()"
+  >
+    @if (canArchive()) {
+    <li *pcCanWrite pc-overflow-extra>
+      <button type="button" [disabled]="saving()" (click)="archivePage()">
+        <pc-icon name="archive-box" [size]="4"></pc-icon>
+        Archive donation page
+      </button>
+    </li>
     }
+  </pc-detail-header>
 
-    <div>
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <!-- Settings, in the style of the form editor -->
-        <form class="flex flex-col gap-6" (submit)="save($event)">
-          <section class="flex flex-col gap-3">
-            <h2 class="pc-eyebrow">Donation page</h2>
-            <!-- Donation Type -->
-            <div class="form-control flex flex-col gap-1">
-              <span class="text-sm font-medium text-base-content">Donation type</span>
-              @if (isNew()) {
-              <div class="flex gap-6">
-                <label class="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="donationType"
-                    class="radio radio-primary radio-sm"
-                    [checked]="!isRecurring()"
-                    (change)="setType('donation')"
-                  />
-                  <div>
-                    <span class="text-sm font-medium text-base-content">One-time</span>
-                    <p class="text-xs text-base-content/60">Single donation via Stripe Checkout</p>
-                  </div>
-                </label>
-                <label class="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="donationType"
-                    class="radio radio-primary radio-sm"
-                    [checked]="isRecurring()"
-                    (change)="setType('recurring_donation')"
-                  />
-                  <div>
-                    <span class="text-sm font-medium text-base-content">Recurring</span>
-                    <p class="text-xs text-base-content/60">Monthly pledge via Stripe Subscription</p>
-                  </div>
-                </label>
+  @if (pageState() === 'loading') {
+  <pc-loading-block shape="form" label="Loading the donation page" />
+  } @else if (pageState() === 'failed') {
+  <pc-load-failed [message]="pageError()" (retry)="loadPageDetails()" />
+  } @else { @if (!stripeConnected()) {
+  <pc-notice tone="warning" heading="Connect Stripe to accept donations">
+    Card payments go through your own Stripe account.
+    <a pcNoticeAction routerLink="/workspace/donations" class="btn btn-outline btn-primary btn-sm">Connect Stripe</a>
+  </pc-notice>
+  } @if (!residencyAcknowledged()) {
+  <pc-notice tone="warning" heading="Donations are paused">
+    Confirm where your donors may live before this page can accept gifts.
+    <a pcNoticeAction routerLink="/workspace/donations" class="btn btn-outline btn-primary btn-sm">Donation settings</a>
+  </pc-notice>
+  } @if (error()) {
+  <pc-notice tone="error">{{ error() }}</pc-notice>
+  }
+
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+    <!-- Settings, in the style of the form editor -->
+    <form class="flex flex-col gap-6" (submit)="save($event)">
+      <section class="flex flex-col gap-3">
+        <h2 class="pc-eyebrow">Donation page</h2>
+        <!-- Donation Type -->
+        <div class="flex flex-col gap-1">
+          <span class="pl-1 text-xs font-semibold text-base-content/70">Donation type</span>
+          @if (isNew()) {
+          <div class="flex flex-col gap-2">
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="radio"
+                name="donationType"
+                class="radio radio-primary radio-sm"
+                [checked]="!isRecurring()"
+                (change)="setType('donation')"
+              />
+              <div>
+                <span class="text-xs font-medium">One-time</span>
+                <p class="text-xs text-base-content/60">The donor pays once.</p>
               </div>
-              } @else {
-              <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-line">
-                @if (isRecurring()) {
-                <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
-                <span class="font-medium text-sm">Recurring (monthly pledge)</span>
-                } @else {
-                <pc-icon name="currency-dollar" class="text-success" [size]="5"></pc-icon>
-                <span class="font-medium text-sm">One-time donation</span>
-                }
-              </div>
-              <p class="text-xs text-base-content/60">Donation type cannot be changed after creation.</p>
-              }
-            </div>
-
-            <!-- Name -->
-            <div class="form-control flex flex-col gap-1">
-              <label for="fundraising-form-page-name" class="text-sm font-medium text-base-content"
-                >Page name <span class="text-error" aria-hidden="true">*</span></label
-              >
-              <input
-                id="fundraising-form-page-name"
-                type="text"
-                [formField]="form.name"
-                class="input input-bordered input-sm w-full"
-                placeholder="E.g., Spring Fundraiser"
-                [class.input-error]="form.name().invalid() && (form.name().dirty() || form.name().touched())"
-              />
-              @if (form.name().invalid() && (form.name().dirty() || form.name().touched())) { @for (err of
-              form.name().errors(); track err) {
-              <p class="text-xs text-error">{{ err.message }}</p>
-              } }
-            </div>
-
-            <!-- Description -->
-            <div class="form-control flex flex-col gap-1">
-              <label for="fundraising-form-description" class="text-sm font-medium text-base-content"
-                >Public description</label
-              >
-              <textarea
-                id="fundraising-form-description"
-                [formField]="form.description"
-                class="textarea textarea-bordered textarea-sm w-full"
-                rows="2"
-                placeholder="Donors see this text on the donation page"
-                [class.textarea-error]="form.description().invalid() && (form.description().dirty() || form.description().touched())"
-              ></textarea>
-              @if (form.description().invalid() && (form.description().dirty() || form.description().touched())) { @for
-              (err of form.description().errors(); track err) {
-              <p class="text-xs text-error">{{ err.message }}</p>
-              } }
-            </div>
-
-            <!-- Redirect URL -->
-            <div class="form-control flex flex-col gap-1">
-              <label for="fundraising-form-redirect-url-after-payment-o" class="text-sm font-medium text-base-content"
-                >Redirect after payment (optional)</label
-              >
-              <input
-                id="fundraising-form-redirect-url-after-payment-o"
-                type="url"
-                [formField]="form.redirect_url"
-                class="input input-bordered input-sm w-full"
-                placeholder="https://…"
-                [class.input-error]="form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())"
-              />
-              @if (form.redirect_url().invalid() && (form.redirect_url().dirty() || form.redirect_url().touched())) {
-              @for (err of form.redirect_url().errors(); track err) {
-              <p class="text-xs text-error">{{ err.message }}</p>
-              } }
-              <p class="text-xs text-base-content/60">
-                Donors go here after they pay. Leave blank to show a thank-you page.
-              </p>
-            </div>
-
-            <!-- Status -->
-            <div class="form-control flex flex-col gap-1">
-              <label for="fundraising-form-status" class="text-sm font-medium text-base-content">Status</label>
-              <select
-                id="fundraising-form-status"
-                [formField]="form.status"
-                class="select select-bordered select-sm w-full"
-              >
-                @if (loadedAsDraft()) {
-                <option value="draft">Draft</option>
-                }
-                <option value="active">Active</option>
-                <option value="archived">Archived</option>
-              </select>
-            </div>
-          </section>
-          <section class="flex flex-col gap-3">
-            <h2 class="pc-eyebrow">After a donation</h2>
-            <label class="flex items-start gap-3">
-              <input
-                type="checkbox"
-                [formField]="form.send_confirmation"
-                class="toggle toggle-primary toggle-sm mt-0.5"
-              />
-              <span class="flex flex-col">
-                <span class="text-sm font-medium text-base-content">Confirmation email</span>
-                <span class="text-xs text-base-content/60">Thanks donors by email after they give.</span>
-              </span>
             </label>
-            <label class="flex items-start gap-3">
-              <input type="checkbox" [formField]="form.send_alert" class="toggle toggle-primary toggle-sm mt-0.5" />
-              <span class="flex flex-col">
-                <span class="text-sm font-medium text-base-content">Notify the team</span>
-                <span class="text-xs text-base-content/60"
-                  >Emails the workspace owner when a donation arrives. If there is no active owner, an admin gets
-                  it.</span
-                >
-              </span>
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="radio"
+                name="donationType"
+                class="radio radio-primary radio-sm"
+                [checked]="isRecurring()"
+                (change)="setType('recurring_donation')"
+              />
+              <div>
+                <span class="text-xs font-medium">Monthly</span>
+                <p class="text-xs text-base-content/60">The donor pays every month until they cancel.</p>
+              </div>
             </label>
-          </section>
-          <section class="flex flex-col gap-3">
-            <h2 class="pc-eyebrow">Fields</h2>
-            <p class="text-xs text-base-content/60">Donation pages always collect:</p>
-            <ul class="list-disc pl-4 text-xs text-base-content">
-              <li>{{ isRecurring() ? monthlyAmountLabel() : amountLabel() }}, {{ limitsLabel() }}</li>
-              <li>First name and last name</li>
-              <li>Email address</li>
-              <li>Street address, city, state or province, postal code and country</li>
-            </ul>
-          </section>
-          <section class="flex flex-col gap-3">
-            <h2 class="pc-eyebrow">Audience</h2>
-            <!-- Lists mapping -->
-            <div class="form-control flex flex-col gap-1">
-              <span class="text-sm font-medium text-base-content">Add donors to a list</span>
-              @if (listsState() === 'loading') {
-              <pc-loading-block label="Loading your lists" [count]="1" />
-              } @else if (listsState() === 'failed') {
-              <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60" role="alert">
-                <span>Your lists could not be loaded. Saving keeps the lists this page already has.</span>
-                <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="loadLists()">
-                  Try again
-                </button>
-              </div>
-              } @else { @if (!choosableLists().length) {
-              <p class="text-xs text-base-content/60">
-                No static lists of people yet. Donors can still be tagged below.
-              </p>
-              } @else {
-              <select
-                aria-label="Add donors to a list"
-                class="select select-bordered select-sm w-full"
-                (change)="handleListSelect($event)"
-              >
-                <option value="">Select a list to target</option>
-                @for (list of choosableLists(); track list.id) {
-                <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
-                }
-              </select>
-              <p class="text-xs text-base-content/60">Only static lists of people are offered.</p>
-              }
-              <div class="mt-2 flex flex-wrap gap-1.5">
-                @if (!selectedLists().length && choosableLists().length) {
-                <span class="text-2xs text-base-content/70">No lists selected.</span>
-                } @else { @for (listId of selectedLists(); track listId) {
-                <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
-                } }
-              </div>
-              }
-            </div>
-
-            <!-- Tags mapping -->
-            <div class="form-control flex flex-col gap-1">
-              <span class="text-sm font-medium text-base-content">Apply tags to donors</span>
-              <div class="rounded-field border border-line p-2">
-                <pc-tags
-                  [tags]="selectedTags()"
-                  [enableAutoComplete]="true"
-                  placeholder="Add tag"
-                  (tagsChange)="handleTagsChange($event)"
-                ></pc-tags>
-              </div>
-              <p class="text-xs text-base-content/60">
-                A system tag <code class="rounded bg-base-200 px-1 font-mono text-2xs">Source: [Page Name]</code> will
-                be applied automatically.
-              </p>
-            </div>
-          </section>
-        </form>
-        <!-- Preview. It stays in view while the settings scroll; 13rem is what the bars around the page take. -->
-        <div
-          class="flex min-w-0 flex-col lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:self-start lg:border-l lg:border-line lg:pl-6"
-        >
-          <div class="flex shrink-0 items-center gap-3 rounded-lg bg-base-200/60 px-4 py-2">
-            <span class="pc-eyebrow">Public link</span>
-            @if (isNew()) {
-            <span class="text-xs text-base-content/60">Create the page to get its link and embed code.</span>
+          </div>
+          } @else {
+          <div class="flex items-center gap-2 px-3 py-2 bg-base-200/50 rounded-lg border border-line">
+            @if (isRecurring()) {
+            <pc-icon name="arrow-path" class="text-primary" [size]="5"></pc-icon>
+            <span class="text-xs font-medium">Monthly</span>
             } @else {
-            <span class="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{{ formUrl() }}</span>
-            <div class="flex items-center gap-1">
-              <a
-                [href]="formUrl()"
-                target="_blank"
-                rel="noopener"
-                class="btn btn-ghost btn-xs btn-square"
-                title="Open the public page"
-                aria-label="Open public page"
-              >
-                <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
-              </a>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs btn-square"
-                (click)="copyUrl()"
-                title="Copy the public link"
-                aria-label="Copy public link"
-              >
-                <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs btn-square"
-                (click)="embedDialog.show()"
-                title="Embed this donation page"
-                aria-label="Embed donation page"
-              >
-                <pc-icon name="file-code" [size]="4"></pc-icon>
-              </button>
-            </div>
+            <pc-icon name="currency-dollar" class="text-primary" [size]="5"></pc-icon>
+            <span class="text-xs font-medium">One-time</span>
             }
           </div>
-          <div class="min-h-0 flex-1 overflow-y-auto py-6">
-            <pc-donation-render
-              [form]="preview()"
-              [orgName]="orgName()"
-              [closed]="payload().status === 'archived'"
-            ></pc-donation-render>
-          </div>
+          <p class="text-xs text-base-content/60">You cannot change this after the page is made.</p>
+          }
         </div>
+
+        <pc-input label="Page name" placeholder="Spring fundraiser" [formField]="form.name" />
+        <pc-textarea
+          label="Public description"
+          placeholder="Donors see this text on the page"
+          [rows]="2"
+          [formField]="form.description"
+        />
+        <pc-input
+          label="Redirect after payment (optional)"
+          type="url"
+          placeholder="https://…"
+          hint="Donors go here after they pay. Leave blank to show a thank-you page."
+          [formField]="form.redirect_url"
+        />
+        <pc-select label="Status" [formField]="form.status">
+          @if (loadedAsDraft()) {
+          <option value="draft">Draft</option>
+          }
+          <option value="active">Published</option>
+          <option value="archived">Archived</option>
+        </pc-select>
+      </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="pc-eyebrow">After a donation</h2>
+        <div>
+          <pc-toggle label="Confirmation email" [formField]="form.send_confirmation" />
+          <p class="pl-1 text-xs text-base-content/60">Thanks donors by email after they give.</p>
+        </div>
+        <div>
+          <pc-toggle label="Notify the team" [formField]="form.send_alert" />
+          <p class="pl-1 text-xs text-base-content/60">
+            Emails the workspace owner when a donation arrives. If there is no active owner, an administrator gets it.
+          </p>
+        </div>
+      </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="pc-eyebrow">Fields</h2>
+        <p class="text-xs text-base-content/60">Donation pages always collect:</p>
+        <ul class="list-disc pl-4 text-xs text-base-content">
+          <li>{{ isRecurring() ? monthlyAmountLabel() : amountLabel() }}, {{ limitsLabel() }}</li>
+          <li>First name and last name</li>
+          <li>Email address</li>
+          <li>Street address, city, state or province, postal code and country</li>
+        </ul>
+      </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="pc-eyebrow">Audience</h2>
+        <!-- Lists mapping -->
+        <div class="flex flex-col gap-1">
+          <span class="pl-1 text-xs font-semibold text-base-content/70">Add donors to a list</span>
+          @if (listsState() === 'loading') {
+          <pc-loading-block label="Loading your lists" [count]="1" />
+          } @else if (listsState() === 'failed') {
+          <pc-load-failed
+            message="We couldn’t load your lists. Saving keeps the lists this page already has."
+            [compact]="true"
+            (retry)="loadLists()"
+          />
+          } @else { @if (!choosableLists().length) {
+          <p class="text-xs text-base-content/60">No static lists of people yet. Donors can still be tagged below.</p>
+          } @else {
+          <select
+            aria-label="Add donors to a list"
+            class="select select-bordered select-sm w-full"
+            (change)="handleListSelect($event)"
+          >
+            <option value="">Choose a list</option>
+            @for (list of choosableLists(); track list.id) {
+            <option [value]="list.id" [disabled]="selectedLists().includes(list.id)">{{ list.name }}</option>
+            }
+          </select>
+          <p class="text-xs text-base-content/60">You can choose static lists of people.</p>
+          }
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            @if (!selectedLists().length && choosableLists().length) {
+            <span class="text-xs text-base-content/70">No list chosen.</span>
+            } @else { @for (listId of selectedLists(); track listId) {
+            <pc-tagitem [name]="listName(listId)" (tagClosed)="removeList(listId)"></pc-tagitem>
+            } }
+          </div>
+          }
+        </div>
+
+        <!-- Tags mapping -->
+        <div class="flex flex-col gap-1">
+          <span class="pl-1 text-xs font-semibold text-base-content/70">Add tags to donors</span>
+          <div class="rounded-field border border-line p-2">
+            <pc-tags
+              [tags]="selectedTags()"
+              [enableAutoComplete]="true"
+              placeholder="Add tag"
+              (tagsChange)="handleTagsChange($event)"
+            ></pc-tags>
+          </div>
+          <p class="text-xs text-base-content/60">
+            Every donor also gets the tag
+            <code class="rounded bg-base-200 px-1 font-mono text-2xs">Source: [Page Name]</code>.
+          </p>
+        </div>
+      </section>
+    </form>
+    <!-- Preview. It stays in view while the settings scroll; 13rem is what the bars around the page take. -->
+    <div
+      class="flex min-w-0 flex-col lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:self-start lg:border-l lg:border-line lg:pl-6"
+    >
+      <pc-public-link-panel
+        class="shrink-0 border-b border-line pb-4"
+        [compact]="true"
+        [url]="formUrl()"
+        [unavailable]="linkUnavailable()"
+        [embed]="embedCodes()"
+      />
+      <div class="min-h-0 flex-1 overflow-y-auto py-6">
+        <pc-donation-render
+          [form]="preview()"
+          [orgName]="orgName()"
+          [closed]="payload().status === 'archived'"
+        ></pc-donation-render>
       </div>
     </div>
-    }
   </div>
+  }
 </div>
-
-<!-- Embed dialog: the same place as in the form editor -->
-<pc-modal-shell #embedDialog title="Embed this donation page" icon="file-code" boxClass="max-w-2xl">
-  <p class="mb-2 text-xs text-base-content/60">
-    A plain HTML form that posts to pplCRM. After pressing the button, a donor may be asked to complete a security check
-    on our own site before the payment. A hidden field rejects spam.
-  </p>
-  <pre class="max-h-72 overflow-auto rounded-lg bg-base-200 p-3 font-mono text-xs text-base-content">
-{{ embedSnippet() }}</pre>
-  <p class="mt-2 text-xs text-base-content/60">Page ID: <span class="font-mono select-all">{{ formId() }}</span></p>
-  <div pc-modal-footer>
-    <button type="button" class="btn btn-primary btn-sm" (click)="copySnippet()">
-      <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-      Copy code
-    </button>
-  </div>
-</pc-modal-shell>

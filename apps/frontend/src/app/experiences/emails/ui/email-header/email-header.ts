@@ -1,10 +1,10 @@
-import { UpperCasePipe } from '@angular/common';
 import { Component, ElementRef, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 
@@ -29,16 +29,16 @@ let nextEmailHeaderId = 0;
   // include swap for expand/collapse control
   imports: [
     CanWriteDirective,
-    PcDatePipe,
-    PcDateTimePipe,
-    UpperCasePipe,
     EmailAssign,
+    EmailCreateTaskDialog,
     Icon,
     Menu,
     MenuTrigger,
+    PcDatePipe,
+    PcDateTimePipe,
     RouterLink,
     Tags,
-    EmailCreateTaskDialog,
+    UserAvatarComponent,
   ],
   host: {
     '(document:keydown)': 'handleDocumentKeydown($event)',
@@ -345,7 +345,7 @@ export class EmailHeader {
   }
 
   protected handleCreateTask(): void {
-    void this.createTaskDialog()?.open();
+    this.createTaskDialog()?.open();
   }
 
   protected toggleExpand(): void {

@@ -1,37 +1,23 @@
 <div class="space-y-6">
-  <!-- Compliance Disclaimer (top priority) -->
-  <div class="flex items-start gap-3 rounded-xl border border-info/30 bg-info/5 p-3 text-xs text-base-content">
-    <pc-icon name="information-circle" [size]="5" class="shrink-0 mt-0.5 text-info"></pc-icon>
-    <div>
-      <strong class="font-semibold">Compliance is your responsibility</strong>
-      <p class="mt-0.5 text-base-content/70">
-        You are solely responsible for ensuring that your donation collection, contribution limits, residency rules, and
-        tax-receipting comply with the campaign finance and charitable-solicitation laws that apply to you and your
-        contributors. pplCRM is a software platform only — the settings below are tools you configure, and we make no
-        representation or warranty that any configuration satisfies your legal obligations. When in doubt, consult a
-        qualified legal or compliance advisor.
-      </p>
-    </div>
-  </div>
+  <p class="text-xs leading-relaxed text-base-content/70">
+    You are responsible for making sure that your donations, limits, residency rules and tax receipts comply with the
+    campaign finance and charity laws that apply to you and your donors. pplCRM is a software platform only: you choose
+    the settings below, and we do not promise that they meet your legal obligations. When in doubt, ask a qualified
+    legal or compliance advisor.
+  </p>
 
-  <!-- Donations paused: residency not yet acknowledged (fail-closed gate) -->
+  <!-- Paused until the residency rules are confirmed once (the server refuses donations meanwhile). -->
   @if (!residencyAcknowledged()) {
-  <div class="alert border border-warning/30 bg-warning/10 text-base-content">
-    <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-    <div>
-      <span class="font-bold">Donations are paused</span>
-      <p class="text-xs mt-0.5">
-        Review the
-        <a
-          href="#residency-restrictions-card"
-          class="link link-primary font-semibold"
-          (click)="showResidencyCard($event)"
-          >Residency restrictions</a
-        >
-        card below, then click "Confirm residency settings" there before this organization can accept donations.
-      </p>
-    </div>
-  </div>
+  <pc-notice tone="warning" heading="Donations are paused">
+    Check who may give under Residency restrictions, then confirm it there.
+    <a
+      pcNoticeAction
+      href="#residency-restrictions-card"
+      class="btn btn-outline btn-primary btn-sm"
+      (click)="showResidencyCard($event)"
+      >Go to residency restrictions</a
+    >
+  </pc-notice>
   }
 
   <!-- Stripe Connect Section — hosted onboarding; no keys to paste -->
@@ -53,31 +39,12 @@
   <pc-donations-receipts-card></pc-donations-receipts-card>
 
   <!-- Action buttons footer -->
-  <div class="border-t border-line pt-6 mt-8 flex items-center justify-between">
-    <div>
-      @if (isSaving()) {
-      <span class="text-xs font-medium text-base-content/60 flex items-center">
-        <span class="loading loading-spinner loading-xs mr-2"></span>
-        Saving donations configuration…
-      </span>
-      }
-    </div>
-
+  <div class="border-t border-line pt-6 mt-8 flex justify-end">
     <div class="flex items-center gap-3">
-      <button
-        type="button"
-        class="btn btn-ghost hover:bg-base-200 font-semibold text-xs"
-        (click)="reset()"
-        [disabled]="isSaving()"
-      >
-        Reset
+      <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="reset()" [disabled]="isSaving()">
+        Cancel
       </button>
-      <button
-        type="button"
-        class="btn btn-primary min-w-[120px] font-semibold text-xs"
-        (click)="save()"
-        [disabled]="isSaving()"
-      >
+      <button type="button" class="btn btn-primary btn-sm" (click)="save()" [disabled]="isSaving()">
         @if (isSaving()) {
         <span class="loading loading-spinner loading-xs mr-2"></span>
         } Save changes

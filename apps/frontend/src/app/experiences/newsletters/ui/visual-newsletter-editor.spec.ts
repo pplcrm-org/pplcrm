@@ -118,7 +118,7 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(blocks).toHaveLength(before + 1);
       const added = blocks.at(1);
       expect(added?.type).toBe('heading');
-      expect(added?.content).toBe('Heading Title');
+      expect(added?.content).toBe('Heading');
       expect(component['selectedBlockId']()).toBe(added?.id);
     });
 
@@ -494,7 +494,7 @@ describe('VisualNewsletterEditorComponent', () => {
       const host: HTMLElement = fixture.nativeElement;
       expect(host.textContent).toContain('Added to every send');
       expect(host.textContent).toContain('Unsubscribe');
-      expect(host.textContent).toContain("Your organization's mailing address");
+      expect(host.textContent).toContain('Your organization’s mailing address');
     });
 
     it('should show the real address and disclaimer from the settings snapshot', async () => {
@@ -510,7 +510,7 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(host.textContent).toContain('Riverdale Community Org');
       expect(host.textContent).toContain('1 Main St, Springfield');
       expect(host.textContent).toContain('Paid for by the committee.');
-      expect(host.textContent).not.toContain("Your organization's mailing address");
+      expect(host.textContent).not.toContain('Your organization’s mailing address');
     });
   });
 

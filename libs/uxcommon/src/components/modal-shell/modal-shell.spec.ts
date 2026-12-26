@@ -1,8 +1,10 @@
 import { Component, signal } from '@angular/core';
+import { form } from '@angular/forms/signals';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialogService } from '../confirm-dialog.service';
+import { Input } from '../input/input';
 import { SideDrawer } from '../side-drawer/side-drawer';
 import { stubDialogMethods } from './modal-dialog.testing';
 import { ModalShell } from './modal-shell';
@@ -137,4 +139,30 @@ describe('a pc-modal-shell that may not be dismissed', () => {
     fixture.nativeElement.querySelector('dialog').dispatchEvent(key);
     expect(key.defaultPrevented).toBe(true);
   });
+});
+
+@Component({
+  imports: [Input, ModalShell],
+  template: `
+    @if (shown()) {
+      <pc-modal-shell [open]="true" title="New task">
+        <pc-input label="Task name" [formField]="fields.name" />
+        <select></select>
+      </pc-modal-shell>
+    }
+  `,
+})
+class FormHost {
+  readonly shown = signal(false);
+  protected readonly fields = form(signal({ name: '' }));
+}
+
+it('starts in the first field, although a shared text field is made after the dialog is shown', async () => {
+  stubDialogMethods();
+  const fixture = TestBed.createComponent(FormHost);
+  document.body.appendChild(fixture.nativeElement);
+  fixture.componentInstance.shown.set(true);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(document.activeElement?.tagName).toBe('INPUT');
 });

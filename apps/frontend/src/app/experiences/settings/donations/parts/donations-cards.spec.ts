@@ -91,6 +91,7 @@ describe('DonationsSettingsComponent card components', () => {
   function choose(selector: string, value: string): void {
     const select = find<HTMLSelectElement>(selector);
     select.value = value;
+    select.dispatchEvent(new Event('input'));
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
   }
@@ -239,21 +240,21 @@ describe('DonationsSettingsComponent card components', () => {
     expect(tiers).toContain('exceeding £400.00.');
     expect(tiers).toContain('Bracket upper limit (GBP)');
     await press('Add period');
-    expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('Limit per Donor (GBP)');
+    expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('Limit per donor (GBP)');
     expect(root().textContent).not.toContain('$');
   });
 
   it('offers every open campaign for a new period, with the one being worked in chosen', async () => {
     await press('Add period');
-    const select = find<HTMLSelectElement>('#period_campaign');
+    const select = find<HTMLSelectElement>('#period_campaign select');
     expect([...select.options].map((o) => o.text.trim())).toEqual(['Office', 'Spring election']);
     expect(select.value).toBe('1');
   });
 
   it('writes the fallback limit typed in the periods card to the page, and Save sends it', async () => {
-    expect(find<HTMLInputElement>('#donation_limit').value).toBe('1500');
+    expect(find<HTMLInputElement>('#donation_limit input').value).toBe('1500');
 
-    type('#donation_limit', '2500');
+    type('#donation_limit input', '2500');
     expect(Number(page['state'].donationLimit())).toBe(2500);
 
     await press('Save changes');
@@ -262,8 +263,8 @@ describe('DonationsSettingsComponent card components', () => {
   });
 
   it('refuses to save, with the fallback limit marked, when the limit typed in the periods card is zero', async () => {
-    type('#donation_limit', '0');
-    expect(find<HTMLInputElement>('#donation_limit').classList.contains('input-error')).toBe(true);
+    type('#donation_limit input', '0');
+    expect(find<HTMLInputElement>('#donation_limit input').getAttribute('aria-invalid')).toBe('true');
 
     await press('Save changes');
 
@@ -306,8 +307,8 @@ describe('DonationsSettingsComponent card components', () => {
   });
 
   it('adds and deletes a tier in the tiers card on the list the page holds, and Save sends the list', async () => {
-    type('#new_limit', '900');
-    type('#new_rate', '50');
+    type('#new_limit input', '900');
+    type('#new_rate input', '50');
     await press('Add tier');
     expect(page['state'].taxCreditTiers()).toEqual([
       { limit: 400, rate: 0.75 },
@@ -325,13 +326,13 @@ describe('DonationsSettingsComponent card components', () => {
   it('does not say that tax credits are calculated, because nothing calculates them', async () => {
     await press('Delete');
     const card = find<HTMLElement>('pc-donations-tiers-card').textContent ?? '';
-    expect(card).toContain('No tax credit tiers defined yet.');
+    expect(card).toContain('No tax credit tiers yet');
     expect(card).not.toMatch(/computed automatically|set up credit calculations|will not receive any tax credit/);
   });
 
   it('offers a country outside North America for the donors it accepts', () => {
     setChecked('#restrict_residency', true);
-    find('input[placeholder="Type to search country..."]').dispatchEvent(new Event('focus'));
+    find('input[placeholder="Type to search countries"]').dispatchEvent(new Event('focus'));
     fixture.detectChanges();
     const names = [...root().querySelectorAll('pc-donations-residency-card li')].map((li) => li.textContent?.trim());
     expect(names).toContain('Ireland (IE)');
@@ -342,10 +343,10 @@ describe('DonationsSettingsComponent card components', () => {
     // The issuer fields are offered only once a regime that this workspace issues itself is chosen.
     expect(root().querySelector('#receipt-org-name')).toBeNull();
 
-    choose('#receipt-regime', 'cra_charity');
+    choose('#receipt-regime select', 'cra_charity');
     expect(page['state'].receiptRegime()).toBe('cra_charity');
 
-    type('#receipt-org-name', ' Friends of Ward 4 ');
+    type('#receipt-org-name input', ' Friends of Ward 4 ');
     expect(page['state'].receiptOrgName()).toBe(' Friends of Ward 4 ');
 
     await press('Save changes');
@@ -356,27 +357,30 @@ describe('DonationsSettingsComponent card components', () => {
   // X-3
   it('names the smallest fallback limit in the currency of the workspace', () => {
     settings.snapshotSignal.set({ 'organization.currency': 'GBP' });
-    type('#donation_limit', '0');
+    type('#donation_limit input', '0');
     const text = find<HTMLElement>('pc-donations-periods-card').textContent ?? '';
     expect(text).toContain('Enter an amount of at least £1.00.');
     expect(text).not.toContain('$');
   });
 
-  // G8-3: a field that comes later in the page can cover the code.
-  it('places the currency code after each amount field, so that the field does not cover it', async () => {
+  it('names the currency beside each amount field', async () => {
     await press('Add period');
-    const fields = ['#new_limit', '#donation_limit', 'pc-donations-periods-card input[type="number"].input-sm'];
-    expect(fields.map((field) => find(field).nextElementSibling?.textContent?.trim())).toEqual(['CAD', 'CAD', 'CAD']);
+    const fields = ['#new_limit', '#donation_limit', '#period_limit'];
+    expect(fields.map((field) => find(field).querySelector('[pc-prefix]')?.textContent?.trim())).toEqual([
+      'CAD',
+      'CAD',
+      'CAD',
+    ]);
   });
 
-  it('puts every card back to the saved values when Reset is pressed', async () => {
-    type('#donation_limit', '2500');
+  it('puts every card back to the saved values when Cancel is pressed', async () => {
+    type('#donation_limit input', '2500');
     setChecked('#restrict_residency', true);
     await press('×');
     await press('Delete');
-    choose('#receipt-regime', 'cra_charity');
+    choose('#receipt-regime select', 'cra_charity');
 
-    await press('Reset');
+    await press('Cancel');
 
     expect(page['state'].donationLimit()).toBe(1500);
     expect(page['state'].restrictResidency()).toBe(false);
@@ -384,7 +388,7 @@ describe('DonationsSettingsComponent card components', () => {
     expect(page['state'].selectedRegions()).toEqual(['ON']);
     expect(page['state'].taxCreditTiers()).toEqual([{ limit: 400, rate: 0.75 }]);
     expect(page['state'].receiptRegime()).toBe('');
-    expect(find<HTMLInputElement>('#donation_limit').value).toBe('1500');
+    expect(find<HTMLInputElement>('#donation_limit input').value).toBe('1500');
     expect(find<HTMLInputElement>('#restrict_residency').checked).toBe(false);
     expect(root().querySelector('#receipt-org-name')).toBeNull();
     expect(alerts.showSuccess).toHaveBeenCalledWith('Settings reset to saved values');

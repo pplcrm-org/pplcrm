@@ -574,12 +574,12 @@ describe('EventFormComponent', () => {
       fixture.detectChanges();
       expect(page.textContent).toContain('We couldn’t load the ticket types.');
     });
-    expect(page.textContent).not.toContain('No ticket types defined');
+    expect(page.textContent).not.toContain('No ticket types yet');
 
     page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(page.textContent).toContain('No ticket types defined');
+      expect(page.textContent).toContain('No ticket types yet');
     });
   });
 

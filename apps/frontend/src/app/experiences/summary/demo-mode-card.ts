@@ -1,8 +1,7 @@
 import { Component, computed, inject, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { isPrivilegedRole } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../auth/auth-service';
@@ -11,8 +10,9 @@ import { ConfirmDialogService } from '../../services/shared-dialog.service';
 import { DemoService } from './services/demo.service';
 
 /**
- * Demo-mode callout on the dashboard: explains what was seeded and hosts the
- * one place to exit demo mode. Demo mode is the pre-plan test drive — the
+ * The demo notice on the dashboard: what is off during the demo, and the button that removes the
+ * demo data. That this is demo data, and the way to the setup steps, is in the bar above every page
+ * and is not repeated here. Demo mode is the pre-plan test drive — the
  * workspace gates as the top plan tier while the flag is set (effectivePlanKey,
  * 2026-08-10) so every feature can be tried, while the backend blocks everything
  * outward-facing (senders, domains, mailbox sync, newsletter sending,
@@ -25,49 +25,31 @@ import { DemoService } from './services/demo.service';
  */
 @Component({
   selector: 'pc-demo-mode-card',
-  imports: [Icon, RouterLink],
+  imports: [Notice],
   template: `
     @if (visible()) {
-      <div class="animate-drop card pc-panel mb-8">
-        <div class="card-body gap-3 p-5">
-          <div class="pc-eyebrow flex items-center gap-2">
-            <pc-icon name="information-circle" [size]="4" class="text-primary"></pc-icon>
-            Demo mode
-          </div>
-
-          <p class="text-xs text-base-content/80">
-            Explore sample contacts and newsletter reports. During the demo, you can’t send emails, invite teammates,
-            connect a mailbox or Stripe, or change your billing plan.
-          </p>
-          @if (canSetUp()) {
-            <p class="text-xs text-base-content/70">
-              Remove the demo data to choose a plan. You’ll keep the records you created.
-            </p>
-
-            <div class="card-actions items-center gap-3">
-              <!-- Two doors, and the difference is real. The wizard walks the whole sequence in the
-                 order it has to happen — remove the demo data, choose a plan, organization
-                 address, sending identity — while the second button does only the first of those
-                 for someone who knows what they want. It no longer refuses: removing the demo
-                 data has no prerequisites. -->
-              <a routerLink="/go-live" class="btn btn-primary btn-sm">Set up my workspace</a>
-              <button
-                type="button"
-                class="btn btn-error btn-outline btn-sm"
-                [disabled]="loading()"
-                (click)="exitDemo()"
-              >
-                @if (loading()) {
-                  <span class="loading loading-spinner loading-xs"></span>
-                }
-                Remove demo data
-              </button>
-            </div>
-          } @else {
-            <p class="text-xs text-base-content/70">Ask a workspace admin to remove the demo data and choose a plan.</p>
-          }
-        </div>
-      </div>
+      <pc-notice heading="What waits until the demo data is gone">
+        You can’t send emails, invite teammates, connect a mailbox or Stripe, or choose a plan.
+        @if (canSetUp()) {
+          Removing the demo data keeps the records you created.
+        } @else {
+          Ask a workspace admin to remove the demo data and choose a plan.
+        }
+        @if (canSetUp()) {
+          <button
+            pcNoticeAction
+            type="button"
+            class="btn btn-error btn-outline btn-sm"
+            [disabled]="loading()"
+            (click)="exitDemo()"
+          >
+            @if (loading()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            }
+            Remove demo data
+          </button>
+        }
+      </pc-notice>
     }
   `,
 })

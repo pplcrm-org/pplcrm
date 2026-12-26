@@ -131,7 +131,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         defaultValue: DEFAULT_CURRENCY,
         options: CURRENCY_OPTIONS,
         helper:
-          'Used for donations, pledges, and event pricing — both what donors are charged and what you see. You can change it only while the workspace has no gifts or monthly gifts in the current currency.',
+          'Used for donations, pledges and event prices: what donors are charged and what you see. You can change it only while the workspace has no gifts or monthly gifts in the current currency.',
       },
       {
         key: 'appearance.date_format',
@@ -162,7 +162,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   {
     id: 'data',
     title: 'Data & duplicates',
-    description: 'Maintenance for the matching that powers duplicate detection.',
+    description: 'Check your household addresses for duplicates again.',
     icon: 'document-duplicate',
     // No stored settings — duplicate matching has no thresholds to tune. The section exists
     // to give the address-fingerprint recompute tool (rendered from settings-page.html) a home;
@@ -182,18 +182,18 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         defaultValue: 'campaign',
         fullWidth: true,
         options: [
-          { label: 'Any turf in their campaign — they pick their own', value: 'campaign' },
-          { label: 'Only turfs you assign them', value: 'assigned' },
+          { label: 'Any turf in their campaign. They pick their own.', value: 'campaign' },
+          { label: 'Only turfs you assign them.', value: 'assigned' },
         ],
         helper:
-          'This decides what an approved canvasser can see, not just what you hand them. On “any turf in their campaign” they get a turf picker in the app: they can start on an unclaimed turf, join one someone else is already walking, and switch between turfs mid-shift without you sending a new link. They never leave the campaigns you have already placed them in, and they still need your one-time approval first. Choose “only turfs you assign them” if you would rather place every canvasser by hand. You can override this for one person from Volunteer access.',
+          'This decides what an approved canvasser can see, not just what you hand them. On “any turf in their campaign” they get a turf picker in the app: they can start on an unclaimed turf, join one someone else is already walking, and switch between turfs mid-shift without you sending a new link. They never leave the campaigns you have already placed them in, and they still need your one-time approval first. Choose “only turfs you assign them” if you would rather place every canvasser by hand. You can override this for one person from Approvals.',
       },
     ],
   },
   {
     id: 'communications',
     title: 'Communications',
-    description: 'Email delivery, inbox routing, and compliance copy.',
+    description: 'Who your emails come from, and what stands at the bottom of them.',
     icon: 'envelope',
     fields: [
       {
@@ -237,7 +237,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   {
     id: 'access',
     title: 'Teams & access',
-    description: 'Default role for new invites, and whether everyone must use two-step sign-in.',
+    description: 'Default role for new invites, and whether everyone must use two-factor authentication.',
     icon: 'user-group',
     fields: [
       {
@@ -256,7 +256,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
       },
       {
         key: 'access.mfa_required',
-        label: 'Require MFA for all users',
+        label: 'Require two-factor authentication for everyone',
         type: 'toggle',
         defaultValue: false,
         helper:
@@ -377,7 +377,7 @@ export const CUSTOM_SECTIONS: CustomSectionConfig[] = [
     icon: 'envelope',
     title: 'Email sync',
     description:
-      'Connect your email provider to automatically sync incoming and outgoing emails into your pplcrm inbox.',
+      'Connect your email provider to automatically sync incoming and outgoing emails into your pplCRM inbox.',
   },
   {
     id: 'domains',
@@ -389,8 +389,7 @@ export const CUSTOM_SECTIONS: CustomSectionConfig[] = [
     id: 'donations',
     icon: 'currency-dollar',
     title: 'Donations',
-    description:
-      'Configure donation limit, residency restrictions, progressive tax credit tiers, and connect your Stripe account.',
+    description: 'Your Stripe account, donation limits, who may give, tax credit tiers and receipts.',
   },
   {
     id: 'storage',
@@ -402,7 +401,7 @@ export const CUSTOM_SECTIONS: CustomSectionConfig[] = [
     id: 'billing',
     icon: 'credit-card',
     title: 'Billing',
-    description: 'Manage your subscription plans, view invoice details, and update payment methods.',
+    description: 'Your plan, invoices and payment method.',
   },
   {
     id: 'account',

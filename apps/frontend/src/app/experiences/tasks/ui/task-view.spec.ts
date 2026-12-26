@@ -310,7 +310,6 @@ describe('TaskView', () => {
     it('is cleared', async () => {
       await taskLoaded('t1');
       component['newComment'].set('for task 1 @us');
-      component['mc'].updateFromInput('for task 1 @us', 14);
       component['subtaskName'].set('subtask for task 1');
       component['attName'].set('file for task 1');
       component['attUrl'].set('https://example.org/1');
@@ -321,7 +320,6 @@ describe('TaskView', () => {
       expect(component['subtaskName']()).toBe('');
       expect(component['attName']()).toBe('');
       expect(component['attUrl']()).toBe('');
-      expect(component['mc'].open()).toBe(false);
     });
 
     it.each([

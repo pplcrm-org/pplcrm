@@ -11,24 +11,24 @@
     <div class="pc-panel p-3">
       <div class="pc-eyebrow">In no area</div>
       <div class="text-lg font-semibold tabular-nums" [class.text-warning]="(validation()?.unmatched ?? 0) > 0">
-        {{ (validation()?.unmatched ?? 0).toLocaleString() }}
+        {{ (validation()?.unmatched ?? 0) | pcNumber }}
       </div>
       <p class="text-xs text-base-content/60">A gap between shapes, or a household outside the map.</p>
     </div>
     <div class="pc-panel p-3">
       <div class="pc-eyebrow">In more than one area</div>
       <div class="text-lg font-semibold tabular-nums" [class.text-warning]="(validation()?.multiply_matched ?? 0) > 0">
-        {{ (validation()?.multiply_matched ?? 0).toLocaleString() }}
+        {{ (validation()?.multiply_matched ?? 0) | pcNumber }}
       </div>
       <p class="text-xs text-base-content/60">Two shapes overlap. The match stays the same on every run.</p>
     </div>
     <div class="pc-panel p-3">
       <div class="pc-eyebrow">Households checked</div>
-      <div class="text-lg font-semibold tabular-nums">{{ (validation()?.examined ?? 0).toLocaleString() }}</div>
+      <div class="text-lg font-semibold tabular-nums">{{ (validation()?.examined ?? 0) | pcNumber }}</div>
       <p class="text-xs text-base-content/60">
-        @if (validation()?.capped) { Stopped early, out of {{ (validation()?.total_geocoded ?? 0).toLocaleString() }}
-        located households. } @else if (noAreas()) { Out of {{ (validation()?.total_geocoded ?? 0).toLocaleString() }}
-        located households. } @else { Every household that has coordinates. }
+        @if (validation()?.capped) { Stopped early, out of {{ (validation()?.total_geocoded ?? 0) | pcNumber }} located
+        households. } @else if (noAreas()) { Out of {{ (validation()?.total_geocoded ?? 0) | pcNumber }} located
+        households. } @else { Every household that has coordinates. }
       </p>
     </div>
   </div>
@@ -39,7 +39,7 @@
 
   <div class="flex flex-wrap items-center justify-end gap-2">
     @if (validationStale()) {
-    <p class="mr-auto text-xs text-warning">Areas changed — press Check again to refresh these numbers.</p>
+    <p class="mr-auto text-xs text-warning">The areas have changed. Press Check again to refresh these numbers.</p>
     }
     <button
       type="button"

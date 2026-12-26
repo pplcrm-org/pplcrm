@@ -1,8 +1,10 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { Icon } from '@icons/icon';
+import { FormField, form } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Input } from '@uxcommon/components/input/input';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { SettingsService } from '../services/settings-service';
@@ -29,7 +31,7 @@ export interface PhoneVerificationStatus {
  */
 @Component({
   selector: 'pc-phone-verification',
-  imports: [Icon, LoadFailed, LoadingBlock],
+  imports: [FormField, Input, LoadFailed, LoadingBlock, StatusBadge],
   template: `
     @if (showHeader()) {
       <div class="space-y-1">
@@ -39,10 +41,7 @@ export interface PhoneVerificationStatus {
     }
 
     @if (status()?.verified) {
-      <span class="badge badge-success gap-1.5 px-3 py-3.5 text-xs font-medium">
-        <pc-icon name="check-circle" [size]="4"></pc-icon>
-        {{ status()?.phone }} verified
-      </span>
+      <pc-status-badge type="success">{{ status()?.phone }} verified</pc-status-badge>
     } @else if (!status() && gate.failed()) {
       <!-- Not the form: the number may be verified already. -->
       <pc-load-failed
@@ -56,17 +55,14 @@ export interface PhoneVerificationStatus {
       <pc-loading-block label="Checking your number" [count]="1" />
     } @else {
       <div class="flex max-w-lg flex-col gap-3 sm:flex-row">
-        <div class="flex-1">
-          <input
-            aria-label="Phone number"
-            type="tel"
-            autocomplete="tel"
-            placeholder="+1 555 123 4567"
-            class="input input-bordered focus:input-primary w-full bg-base-200/30 text-xs"
-            [value]="phone()"
-            (input)="phone.set($any($event.target).value)"
-          />
-        </div>
+        <pc-input
+          class="flex-1"
+          ariaLabel="Phone number"
+          type="tel"
+          autocomplete="tel"
+          placeholder="+1 555 123 4567"
+          [formField]="phoneField"
+        />
         <button type="button" class="btn btn-primary" (click)="requestCode()" [disabled]="busy() || !phone().trim()">
           @if (busy() && !codeSentTo()) {
             <span class="loading loading-spinner loading-xs"></span>
@@ -78,24 +74,19 @@ export interface PhoneVerificationStatus {
 
       @if (codeSentTo()) {
         <div class="mt-3 flex max-w-lg flex-col gap-3 sm:flex-row">
-          <div class="flex-1">
-            <input
-              aria-label="6-digit code"
-              type="text"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="6"
-              placeholder="6-digit code"
-              class="input input-bordered focus:input-primary w-full bg-base-200/30 text-xs"
-              [value]="code()"
-              (input)="code.set($any($event.target).value)"
-            />
-          </div>
+          <pc-input
+            class="flex-1"
+            ariaLabel="6-digit code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="6-digit code"
+            [formField]="codeField"
+          />
           <button
             type="button"
             class="btn btn-primary"
             (click)="confirmCode()"
-            [disabled]="busy() || code().trim().length < 6"
+            [disabled]="busy() || code().trim().length !== 6"
           >
             @if (busy()) {
               <span class="loading loading-spinner loading-xs"></span>
@@ -125,6 +116,8 @@ export class PhoneVerification implements OnInit {
   protected readonly status = signal<PhoneVerificationStatus | null>(null);
   protected readonly phone = signal('');
   protected readonly code = signal('');
+  protected readonly phoneField = form(this.phone);
+  protected readonly codeField = form(this.code);
   protected readonly busy = signal(false);
   protected readonly codeSentTo = signal<string | null>(null);
 

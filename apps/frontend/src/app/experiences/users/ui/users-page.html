@@ -31,7 +31,7 @@
       <th>Campaign</th>
       }
       <th>Status</th>
-      <th>MFA</th>
+      <th>Two-factor</th>
       <th>Last active</th>
       <th class="w-10"></th>
     </ng-container>
@@ -129,7 +129,7 @@
       </td>
       <td>
         @if (row.two_factor_enabled) {
-        <span class="tooltip" data-tip="MFA enabled">
+        <span class="tooltip" data-tip="Two-factor authentication is on">
           <pc-icon name="check-circle" [size]="5" class="text-success"></pc-icon>
         </span>
         } @else {
@@ -170,7 +170,7 @@
     <div pcTableFooter class="border-t border-line px-4 py-3 text-xs text-base-content/50">
       Users are staff logins. Volunteers live in
       <a routerLink="/teams" class="link link-hover text-primary">Teams</a>
-      and don't need an account.
+      and don’t need an account.
     </div>
   </pc-table>
 

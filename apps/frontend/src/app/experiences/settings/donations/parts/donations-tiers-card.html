@@ -1,30 +1,30 @@
 <div class="space-y-3">
   <h3 class="text-sm font-semibold text-base-content">Tax credit tiers</h3>
-  <p class="text-xs text-base-content/60">Define progressive tax credit brackets.</p>
+  <p class="text-xs text-base-content/60">What part of a gift a donor gets back as a tax credit, bracket by bracket.</p>
 
   <!-- Table of existing tiers -->
   <div class="mt-3">
     <pc-table [columns]="4">
       <ng-container pcTableHead>
-        <th>Bracket tier</th>
-        <th>Up to limit</th>
-        <th>Credit percentage</th>
+        <th>Tier</th>
+        <th>Up to</th>
+        <th>Credit</th>
         <th class="text-right w-24">Actions</th>
       </ng-container>
       @for (tier of taxCreditTiers(); track $index) {
       <tr>
         <td class="font-bold text-base-content">Tier {{ $index + 1 }}</td>
         <td class="font-semibold text-base-content/80">{{ money.formatUnits(tier.limit) }}</td>
-        <td>
-          <span class="badge badge-success gap-1 font-semibold py-2 px-2.5"> {{ formatRatePercent(tier.rate) }}% </span>
-        </td>
+        <td>{{ formatRatePercent(tier.rate) }}%</td>
         <td class="text-right">
           <button type="button" class="btn btn-xs btn-ghost text-error" (click)="removeTier($index)">Delete</button>
         </td>
       </tr>
       } @empty {
       <tr>
-        <td colspan="4" class="text-center py-6 text-sm text-base-content/65">No tax credit tiers defined yet.</td>
+        <td colspan="4">
+          <pc-empty-state icon="table-cells" title="No tax credit tiers yet" hint="Add one below." [compact]="true" />
+        </td>
       </tr>
       }
     </pc-table>
@@ -32,12 +32,9 @@
 
   <!-- Progressive bracket summary -->
   @if (taxCreditTiers().length) {
-  <div class="mt-4 p-4 rounded-xl border border-line bg-base-200/20 text-xs">
-    <h4 class="font-bold text-base-content/85 flex items-center gap-1.5 mb-2">
-      <pc-icon name="information-circle" class="text-primary" [size]="4"></pc-icon>
-      Tax Credit Bracket Summary (Plain Language)
-    </h4>
-    <ul class="list-disc list-inside space-y-1 text-base-content/75 font-semibold">
+  <div class="mt-4 text-xs">
+    <h4 class="mb-1.5 font-semibold">What this means</h4>
+    <ul class="list-disc list-inside space-y-1 text-base-content/70">
       @for (line of taxCreditSummary(); track $index) {
       <li>{{ line }}</li>
       }
@@ -46,44 +43,28 @@
   }
 
   <!-- Add new tier form -->
-  <div class="card pc-panel p-4 mt-3 flex flex-col sm:flex-row sm:items-end gap-4">
-    <!-- Tier Limit -->
-    <div class="flex flex-col gap-1.5 w-full sm:flex-1">
-      <label for="new_limit" class="text-xs font-semibold text-base-content/95"
-        >Bracket upper limit ({{ money.currency() }})</label
-      >
-      <div class="relative">
-        <input
-          id="new_limit"
-          type="number"
-          placeholder="500"
-          class="input input-bordered focus:input-primary w-full pl-12 bg-base-200/20 text-xs font-semibold no-spinner"
-          [formField]="newLimitForm"
-        />
-        <span
-          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold"
-          >{{ money.currency() }}</span
-        >
-      </div>
-    </div>
-
-    <!-- Tier Rate -->
-    <div class="flex flex-col gap-1.5 w-full sm:flex-1">
-      <label for="new_rate" class="text-xs font-semibold text-base-content/95">Credit percentage (%)</label>
-      <div class="relative">
-        <input
-          id="new_rate"
-          type="number"
-          placeholder="75"
-          class="input input-bordered focus:input-primary w-full pr-7 bg-base-200/20 text-xs font-semibold no-spinner"
-          [formField]="newRateForm"
-        />
-        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold">%</span>
-      </div>
-    </div>
-
-    <!-- Add button -->
-    <button type="button" class="btn btn-sm btn-primary w-full sm:w-auto font-semibold" (click)="addTier()">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-end">
+    <pc-input
+      id="new_limit"
+      class="w-full sm:flex-1"
+      type="number"
+      placeholder="500"
+      [label]="'Bracket upper limit (' + money.currency() + ')'"
+      [formField]="newLimitForm"
+    >
+      <span pc-prefix class="text-base-content/60">{{ money.currency() }}</span>
+    </pc-input>
+    <pc-input
+      id="new_rate"
+      class="w-full sm:flex-1"
+      type="number"
+      placeholder="75"
+      label="Credit percentage"
+      [formField]="newRateForm"
+    >
+      <span pc-suffix class="text-base-content/60">%</span>
+    </pc-input>
+    <button type="button" class="btn btn-outline btn-primary" (click)="addTier()">
       <pc-icon name="plus" [size]="4"></pc-icon>
       Add tier
     </button>

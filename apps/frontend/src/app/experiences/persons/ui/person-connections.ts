@@ -1,5 +1,7 @@
 import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -9,11 +11,10 @@ import { ConnectionsService } from '../../../services/api/connections-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AddConnectionDrawer } from './add-connection-drawer';
 import { ConnectionCard } from './connection-card';
-import { SectionLoadFailed } from './section-load-failed';
 
 @Component({
   selector: 'pc-person-connections',
-  imports: [CanWriteDirective, EmptyState, ConnectionCard, AddConnectionDrawer, Icon, SectionLoadFailed],
+  imports: [CanWriteDirective, EmptyState, ConnectionCard, AddConnectionDrawer, Icon, LoadFailed, LoadingBlock],
   template: `
     <div class="flex flex-col gap-4">
       <!-- Header — the section title lives on the host page; this row only offers the add action -->
@@ -26,12 +27,14 @@ import { SectionLoadFailed } from './section-load-failed';
 
       <!-- Loading skeleton -->
       @if (isLoading()) {
-        <div class="flex flex-col gap-2">
-          <div class="skeleton h-16 w-full rounded-xl"></div>
-          <div class="skeleton h-16 w-full rounded-xl"></div>
-        </div>
+        <pc-loading-block label="Loading the connections" [gated]="true" [count]="2" />
       } @else if (loadFailed()) {
-        <pc-section-load-failed what="connections" [busy]="refetching()" (retry)="load()" />
+        <pc-load-failed
+          [compact]="true"
+          message="We couldn’t load connections."
+          [busy]="refetching()"
+          (retry)="load()"
+        />
       } @else if (loaded() && !(refetching() && connections().length === 0)) {
         <!-- Only decide empty-vs-list once a fetch has finished, so a sub-300ms
              load (which never trips the skeleton) can't flash the empty state. -->

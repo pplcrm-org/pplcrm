@@ -10,14 +10,11 @@
 </div>
 
 @if (set.source === 'drawn') {
-<div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-  <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-  <p class="text-xs leading-relaxed text-base-content/80">
-    Hand-drawn areas are approximate. They are right for organizing canvassing work and wrong for anything legal, such
-    as the electoral district printed on a donation receipt.
-    <a routerLink="/help/drawing-boundaries" class="link text-primary">How drawing works</a>
-  </p>
-</div>
+<pc-notice tone="warning">
+  Hand-drawn areas are approximate. They are right for organizing canvassing work and wrong for anything legal, such as
+  the electoral district printed on a donation receipt.
+  <a routerLink="/help/drawing-boundaries" class="link text-primary">How drawing works</a>
+</pc-notice>
 }
 
 <div class="grid gap-4 lg:grid-cols-3">
@@ -85,13 +82,13 @@
       your households, so none are shown. Move the map to try again. } @else if (pinsTotal() === 0) { No household has
       coordinates yet, so there is nothing to draw around. Households get coordinates from geocoding after an address is
       added or imported. @if (drawing()) { Zoom to your area, then click to place corners. } } @else if (pinsInView()
-      === 0) { None of your {{ pinsTotal().toLocaleString() }} located households are in this view. Press Fit map to
-      everything to go back to them. } @else if (showingClusters()) { {{ pinsInView().toLocaleString() }} households are
-      in this view — too many to draw one by one, so they are grouped by area with a count on each. Zoom in, or click a
-      group, to see the doors themselves. } @else if (pinsInView() < pinsTotal()) { {{ pinsShown().toLocaleString() }}
-      households shown here, out of {{ pinsTotal().toLocaleString() }} located in the workspace. Matching runs over all
-      of them, not just the ones in view. } @else { All {{ pinsShown().toLocaleString() }} of your located households
-      are shown as pins. } @if (pinsRefreshing()) {
+      === 0) { None of your {{ pinsTotal() | pcNumber }} located households are in this view. Press Fit map to
+      everything to go back to them. } @else if (showingClusters()) { {{ pinsInView() | pcNumber }} households are in
+      this view, too many to draw one by one, so they are grouped by area with a count on each. Zoom in, or click a
+      group, to see the doors themselves. } @else if (pinsInView() < pinsTotal()) { {{ pinsShown() | pcNumber }}
+      households shown here, out of {{ pinsTotal() | pcNumber }} located in the workspace. Matching runs over all of
+      them, not just the ones in view. } @else { All {{ pinsShown() | pcNumber }} of your located households are shown
+      as pins. } @if (pinsRefreshing()) {
       <span class="loading loading-spinner loading-xs align-middle"></span>
       }
     </p>
@@ -135,10 +132,10 @@
       <pc-input label="Area name" [formField]="areaForm.name"></pc-input>
       <pc-input label="Code (optional)" [formField]="areaForm.code"></pc-input>
       <p class="text-xs leading-relaxed text-base-content/70">
-        @if (tooDetailedToReshape(feature)) { This area has {{ featurePointCount(feature).toLocaleString() }} points,
-        too detailed to reshape here. Replace it by uploading a corrected file. Renaming and deleting still work. }
-        @else if (isMultiPart(feature)) { This area is drawn in more than one piece. Drag any piece's corners on the map
-        to reshape it. } @else if (drawing()) { Drag its corners on the map to reshape it. Changes save on their own a
+        @if (tooDetailedToReshape(feature)) { This area has {{ featurePointCount(feature) | pcNumber }} points, too
+        detailed to reshape here. Replace it by uploading a corrected file. Renaming and deleting still work. } @else if
+        (isMultiPart(feature)) { This area is drawn in more than one piece. Drag any piece's corners on the map to
+        reshape it. } @else if (drawing()) { Drag its corners on the map to reshape it. Changes save on their own a
         moment after you stop. } @else { Turn on Edit map to reshape this area on the map. }
       </p>
       <div class="flex justify-end gap-2">
@@ -167,16 +164,16 @@
         <span class="text-sm font-semibold">Areas in this map</span>
         @if (featuresLoaded() && !featuresFailed()) {
         <span class="text-xs text-base-content/60">
-          @if (featuresTruncated()) { {{ features().length.toLocaleString() }} of {{ featuresTotal().toLocaleString() }}
-          } @else { {{ features().length.toLocaleString() }} }
+          @if (featuresTruncated()) { {{ features().length | pcNumber }} of {{ featuresTotal() | pcNumber }} } @else {
+          {{ features().length | pcNumber }} }
         </span>
         }
       </div>
       @if (featuresTruncated()) {
       <p class="pb-2 text-xs leading-relaxed text-warning">
-        This map is too large to draw all at once, so only the first {{ features().length.toLocaleString() }} of its {{
-        featuresTotal().toLocaleString() }} areas are shown here. Every area is still matched against your households —
-        this limit is only on what one screen loads.
+        This map is too large to draw all at once, so only the first {{ features().length | pcNumber }} of its {{
+        featuresTotal() | pcNumber }} areas are shown here. Every area is still matched against your households. Only
+        this drawing is limited.
       </p>
       } @if (!featuresLoaded()) {
       <div class="space-y-2">

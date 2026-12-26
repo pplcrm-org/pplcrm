@@ -29,7 +29,12 @@ import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
+import { PeopleList, type PeopleListRow } from '@uxcommon/components/people-list/people-list';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
+import { countOf } from '@uxcommon/number-text';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
+
+import { taskStatusType } from './task-status-type';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -46,6 +51,8 @@ const TASKS_FAILED_TEXT = 'We couldn’t load the tasks of this team.';
     SentenceLabelPipe,
     EmptyState,
     LoadFailed,
+    PcNumberPipe,
+    PeopleList,
     RouterModule,
     RecordActivities,
     DetailLayout,
@@ -60,6 +67,9 @@ const TASKS_FAILED_TEXT = 'We couldn’t load the tasks of this team.';
 })
 export class TeamViewComponent {
   readonly id = input.required<string>();
+
+  protected readonly countOf = countOf;
+  protected readonly taskStatusType = taskStatusType;
 
   protected readonly recordNav = injectRecordNavigation('team', this.id);
 
@@ -87,6 +97,13 @@ export class TeamViewComponent {
   protected readonly tasksFailedText = signal(TASKS_FAILED_TEXT);
   protected readonly isOverdue = isTaskOverdue;
   protected readonly volunteers = computed(() => this.team()?.volunteers ?? []);
+  protected readonly volunteerRows = computed<PeopleListRow[]>(() =>
+    this.volunteers().map((v) => ({
+      id: String(v.id),
+      name: [v.first_name, v.last_name].filter(Boolean).join(' ') || v.email || 'Unnamed person',
+      detail: v.email ?? undefined,
+    })),
+  );
   protected readonly users = signal<IAuthUser[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
@@ -223,21 +240,5 @@ export class TeamViewComponent {
   protected getUpdatedAt(): Date | null {
     const date = this.team()?.updated_at;
     return date ? new Date(date) : null;
-  }
-
-  protected getStatusType(status: string | null | undefined) {
-    const s = String(status || '').toLowerCase();
-    switch (s) {
-      case 'done':
-        return 'success';
-      case 'in_progress':
-        return 'info';
-      case 'waiting':
-        return 'error';
-      case 'archived':
-        return 'neutral';
-      default:
-        return 'ghost';
-    }
   }
 }

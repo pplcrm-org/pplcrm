@@ -1,5 +1,9 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
-import { RouterModule } from '@angular/router';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { PeopleList, type PeopleListRow } from '@uxcommon/components/people-list/people-list';
 import type { Selectable } from 'kysely';
 import { PersonsService } from '../../persons/services/persons-service';
 import type { Persons } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -12,54 +16,51 @@ import type { Persons } from '../../../../../../../libs/common/src/lib/kysely.mo
 const PERSON_COLUMNS = ['id', 'first_name', 'last_name', 'email'] as const satisfies ReadonlyArray<keyof Persons>;
 
 type PersonRow = Pick<Selectable<Persons>, (typeof PERSON_COLUMNS)[number]>;
-type PersonListItem = PersonRow & { full_name: string };
 
 @Component({
   selector: 'pc-people-in-company',
-  imports: [RouterModule],
-  template: `<div class="flex flex-col">
-    @if (!peopleInCompany().length && !isLoading()) {
-      <p i18n class="py-2 text-sm text-base-content/60">No people linked to this company yet.</p>
+  imports: [EmptyState, LoadFailed, LoadMore, LoadingBlock, PeopleList],
+  template: `
+    <pc-people-list [people]="rows()" />
+    @if (failedOffset() !== null) {
+      <pc-load-failed
+        message="We couldn’t load the people at this company."
+        [compact]="true"
+        [busy]="isLoading()"
+        (retry)="retry()"
+      />
+    } @else if (!rows().length) {
+      @if (isLoading()) {
+        <pc-loading-block shape="rows" [count]="2" label="Loading the people at this company" />
+      } @else {
+        <pc-empty-state icon="user-group" [compact]="true" title="No people linked to this company yet." />
+      }
+    } @else {
+      <pc-load-more
+        [shown]="rows().length"
+        [total]="hasMore() ? total() : null"
+        [hasMore]="hasMore()"
+        [busy]="isLoading()"
+        (more)="loadMore()"
+      />
     }
-    @for (person of peopleInCompany(); track person.id) {
-      <a
-        routerLink="/people/{{ person.id }}"
-        class="flex items-center gap-3 rounded-lg px-2 py-2.5 no-underline transition-colors hover:bg-base-200/60"
-      >
-        <span
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-          aria-hidden="true"
-          >{{ initials(person) }}</span
-        >
-        <span class="flex min-w-0 flex-col">
-          <span class="truncate text-sm font-semibold text-base-content">{{
-            person.full_name || 'Unnamed person'
-          }}</span>
-          @if (person.email) {
-            <span class="truncate text-xs text-base-content/50">{{ person.email }}</span>
-          }
-        </span>
-      </a>
-    }
-    @if (hasMore()) {
-      <button
-        i18n
-        type="button"
-        class="mt-1 self-start text-xs text-primary hover:underline"
-        (click)="loadMore()"
-        [disabled]="isLoading()"
-      >
-        Show more
-      </button>
-    }
-  </div>`,
+  `,
 })
 export class PeopleInCompany {
   private personsSvc = inject(PersonsService);
 
-  protected peopleInCompany = signal<PersonListItem[]>([]);
+  protected peopleInCompany = signal<PersonRow[]>([]);
+  protected readonly rows = computed<PeopleListRow[]>(() =>
+    this.peopleInCompany().map((person) => ({
+      id: person.id,
+      name: [person.first_name, person.last_name].filter(Boolean).join(' ') || person.email || 'Unnamed person',
+      detail: person.email,
+    })),
+  );
   protected isLoading = signal(false);
   protected hasMore = signal(false);
+  /** Where the page that failed to load starts, or null. */
+  protected readonly failedOffset = signal<number | null>(null);
 
   private readonly pageSize = 25;
   private currentOffset = signal(0);
@@ -67,6 +68,8 @@ export class PeopleInCompany {
   private lastParams: { id: string } | null = null;
 
   public companyId = input.required<string>();
+  /** How many people the company has, when the page knows it. */
+  readonly total = input<number | null>(null);
 
   constructor() {
     effect(() => {
@@ -88,12 +91,6 @@ export class PeopleInCompany {
     });
   }
 
-  protected initials(person: PersonListItem): string {
-    const first = person.first_name?.trim()?.[0] ?? '';
-    const last = person.last_name?.trim()?.[0] ?? '';
-    return (first + last).toUpperCase() || (person.full_name?.trim()?.[0]?.toUpperCase() ?? '?');
-  }
-
   protected async loadMore() {
     if (this.isLoading() || !this.hasMore()) {
       return;
@@ -108,7 +105,14 @@ export class PeopleInCompany {
     await this.fetchPage({ id, offset, replace: false });
   }
 
+  protected async retry(): Promise<void> {
+    const offset = this.failedOffset();
+    if (offset === null || this.isLoading()) return;
+    await this.fetchPage({ id: this.companyId(), offset, replace: offset === 0 });
+  }
+
   private resetState() {
+    this.failedOffset.set(null);
     this.peopleInCompany.set([]);
     this.currentOffset.set(0);
     this.hasMore.set(false);
@@ -124,29 +128,25 @@ export class PeopleInCompany {
     try {
       // The cast is needed because tRPC infers `{}[]` for a query with a caller-chosen column list.
       // It is tied to the request: PersonRow is built from the same PERSON_COLUMNS sent here.
-      const people = (await this.personsSvc.getByCompanyId(id, {
-        limit: this.pageSize,
-        offset,
-        columns: [...PERSON_COLUMNS],
-      })) as PersonRow[];
+      const options = { limit: this.pageSize, offset, columns: [...PERSON_COLUMNS] };
+      const people = (await this.personsSvc.getByCompanyId(id, options, { skipErrorHandler: true })) as PersonRow[];
 
       if (requestId !== this.requestSequence) {
         return;
       }
 
-      const mapped = people.map((person) => ({
-        ...person,
-        full_name: `${person.first_name || ''} ${person.last_name || ''}`.trim(),
-      }));
-
+      this.failedOffset.set(null);
       if (replace) {
-        this.peopleInCompany.set(mapped);
+        this.peopleInCompany.set(people);
       } else {
-        this.peopleInCompany.update((current) => [...current, ...mapped]);
+        this.peopleInCompany.update((current) => [...current, ...people]);
       }
 
       this.currentOffset.set(offset + people.length);
       this.hasMore.set(people.length === this.pageSize);
+    } catch (err) {
+      console.error('Failed to load the people at this company', err);
+      if (requestId === this.requestSequence) this.failedOffset.set(offset);
     } finally {
       if (requestId === this.requestSequence) {
         this.isLoading.set(false);

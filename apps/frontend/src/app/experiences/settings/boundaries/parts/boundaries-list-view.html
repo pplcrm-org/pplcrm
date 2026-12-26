@@ -6,15 +6,12 @@
 </p>
 
 <!-- The single most common wrong assumption on this page, answered before it is made. -->
-<div class="flex items-start gap-2.5 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5">
-  <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
-  <p class="text-xs leading-relaxed text-base-content/80">
-    Adding a map, drawing on it, and re-matching your households all cost nothing and call no paid service. They only
-    re-read coordinates already stored on each household. The step that does cost money is geocoding, which turns a
-    brand-new address into coordinates.
-    <a routerLink="/help/geocoding-and-costs" class="link text-primary">What costs money</a>
-  </p>
-</div>
+<p class="text-xs leading-relaxed text-base-content/70">
+  Adding a map, drawing on it, and re-matching your households all cost nothing and call no paid service. They only
+  re-read coordinates already stored on each household. The step that does cost money is geocoding, which turns a
+  brand-new address into coordinates.
+  <a routerLink="/help/geocoding-and-costs" class="link text-primary">What costs money</a>
+</p>
 
 @if (sets().length === 0) {
 <pc-empty-state
@@ -41,8 +38,8 @@
         <span class="text-sm font-semibold">Add a published map</span>
       </div>
       <p class="grow text-xs leading-relaxed text-base-content/70">
-        Where a government publishes the boundaries — federal ridings, congressional districts, state legislative
-        districts — pick the one you need and we load it. Nothing to download, convert or upload.
+        Where a government publishes the boundaries (federal ridings, congressional districts, state legislative
+        districts), pick the one you need and we load it. Nothing to download, convert or upload.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="btn btn-primary btn-sm" [disabled]="!canEdit()" (click)="startCatalog.emit()">
@@ -164,13 +161,10 @@
 </div>
 
 @if (atSetLimit()) {
-<div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-  <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-  <p class="text-xs leading-relaxed text-base-content/80">
-    This workspace holds the maximum of {{ maxSetsPerWorkspace }} boundary maps. Delete one you no longer use before
-    adding another.
-  </p>
-</div>
+<pc-notice tone="warning">
+  This workspace holds the maximum of {{ maxSetsPerWorkspace }} boundary maps. Delete one you no longer use before
+  adding another.
+</pc-notice>
 } @if (!canEdit()) {
 <p class="text-xs text-base-content/60">Only an admin or the workspace owner can add or change a boundary map.</p>
 }
@@ -203,7 +197,7 @@
       <div class="text-base-content/60">Area names only, so there is no shape to open.</div>
       }
     </td>
-    <td class="text-right tabular-nums">{{ set.feature_count.toLocaleString() }}</td>
+    <td class="text-right tabular-nums">{{ set.feature_count | pcNumber }}</td>
     <td>{{ set.vintage || '—' }}</td>
     <td class="text-right">
       <pc-row-actions [label]="'Actions for ' + set.label">

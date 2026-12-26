@@ -61,7 +61,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+          <p class="pc-eyebrow">
             {{ store.payload()?.campaign_name }}
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>

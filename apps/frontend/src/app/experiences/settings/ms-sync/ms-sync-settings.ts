@@ -12,7 +12,10 @@ import { mailboxReturnAddress } from '../mailbox-return-address';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
 import { MailboxDisconnectDialog } from '../mailbox-disconnect-dialog';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
@@ -20,10 +23,11 @@ const MAX_POLL_FAILURES = 3;
 
 @Component({
   selector: 'pc-ms-sync-settings',
-  imports: [LoadFailed, LoadingBlock, Icon, MailboxDisconnectDialog],
+  imports: [Icon, LoadFailed, LoadingBlock, MailboxDisconnectDialog, Notice, StatusBadge],
   templateUrl: './ms-sync-settings.html',
 })
 export class MsSyncSettings extends TRPCService implements OnInit {
+  protected readonly countOf = countOf;
   private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly route = inject(ActivatedRoute);

@@ -161,8 +161,8 @@ describe('FundraisingFormComponent', () => {
 
   // money2-9: the database stores 'published', which is not one of the choices.
   it.each([
-    ['published', 'active', 'Active'],
-    ['active', 'active', 'Active'],
+    ['published', 'active', 'Published'],
+    ['active', 'active', 'Published'],
     ['archived', 'archived', 'Archived'],
     ['draft', 'draft', 'Draft'],
   ])('shows the status of a %s page, and nothing as changed', async (stored, value, label) => {
@@ -221,7 +221,7 @@ describe('FundraisingFormComponent', () => {
     expect(mockFormsSvc.add).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Spring Fundraiser', form_type: 'donation' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page created.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page created');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'new-page-id']);
   });
 
@@ -246,7 +246,7 @@ describe('FundraisingFormComponent', () => {
       'page-123',
       expect.objectContaining({ name: 'Annual Gala Updated' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page updated.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page saved');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'page-123']);
   });
 
@@ -388,7 +388,7 @@ describe('FundraisingFormComponent', () => {
     expect(snippet).toContain('<option value="IN">India</option>');
   });
 
-  it('should copy the embed snippet to the clipboard and show a success alert', async () => {
+  it('copies the code for another website', async () => {
     mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
     mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Gala', slug: 'gala', form_type: 'donation' });
 
@@ -399,11 +399,18 @@ describe('FundraisingFormComponent', () => {
     fixture.detectChanges();
     await flush();
 
-    component['copySnippet']();
-    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    const press = (name: string): void => {
+      const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+      buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)?.click();
+      fixture.detectChanges();
+    };
+    press('Put it on your website');
+    press('Copy code');
+    await flush();
 
-    expect(writeText).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page code copied to your clipboard.');
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/api/forms/submit/gala'));
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Code copied');
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
@@ -442,7 +449,7 @@ describe('FundraisingFormComponent', () => {
     };
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
     const nameBox = (): HTMLInputElement | null =>
-      page().querySelector<HTMLInputElement>('input[placeholder="E.g., Spring Fundraiser"]');
+      page().querySelector<HTMLInputElement>('input[placeholder="Spring fundraiser"]');
 
     function button(label: string): HTMLButtonElement {
       const found = Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.includes(label));
@@ -482,7 +489,7 @@ describe('FundraisingFormComponent', () => {
       fail();
       await open();
       expect(nameBox()).toBeNull();
-      expect(button('Save donation page').disabled).toBe(true);
+      expect(page().textContent).not.toContain('Save donation page');
       component['payload'].update((p) => ({ ...p, name: 'Annual Gala' }));
       expect(await component['save']()).toBe(false);
       expect(mockFormsSvc.update).not.toHaveBeenCalled();
@@ -502,7 +509,7 @@ describe('FundraisingFormComponent', () => {
       mockListsSvc.getAll.mockRejectedValue(new Error('offline'));
       await open();
       expect(page().textContent).not.toContain('No lists created yet');
-      expect(page().textContent).toContain('Your lists could not be loaded');
+      expect(page().textContent).toContain('We couldn’t load your lists');
       typeName('Annual Gala 2027');
       expect(await component['save']()).toBe(true);
       expect(mockFormsSvc.update).toHaveBeenCalledExactlyOnceWith('page-1', { name: 'Annual Gala 2027' });
@@ -545,7 +552,7 @@ describe('FundraisingFormComponent', () => {
 
   describe('taking a page away', () => {
     const items = (): string[] =>
-      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-row-actions li button')).map(
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-detail-header li button')).map(
         (b) => b.textContent?.trim() ?? '',
       );
 

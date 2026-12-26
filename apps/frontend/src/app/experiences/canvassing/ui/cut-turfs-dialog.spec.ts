@@ -83,7 +83,7 @@ describe('CutTurfsDialog', () => {
     it('says that everything is covered, instead of that nobody has an address', async () => {
       const text = await previewText({ doors: 0, turfCount: 0, already_in_turf: 40 });
       expect(text).toContain('All 40 located doors here are already in a turf');
-      expect(text).not.toContain('Nobody in this universe');
+      expect(text).not.toContain('None of these people has');
     });
 
     it('hands the result of the cut to the page, and nothing when it is cancelled', async () => {

@@ -113,7 +113,7 @@ describe('CampaignViewComponent', () => {
     const hint = component['receiptHint']();
     expect(hint?.kind).toBe('suggested');
     expect(component['suggestedRegimeLabel']().length).toBeGreaterThan(0);
-    expect(hint?.message).toContain('nothing has been selected for you');
+    expect(hint?.message).toContain('nothing has been chosen for you');
   });
 
   it('says plainly that US political contributions are not receipted', async () => {

@@ -3,6 +3,7 @@
      nothing exists until the last step is submitted. Only step 1 refuses to be left incomplete.
      The address holds the number of the step (?step=2) and never an answer. -->
 <pc-auth-layout>
+  <h1 class="sr-only">Create your workspace</h1>
   <!-- Where am I, and how much is left. Steps already passed can be reopened; answers survive. -->
   <ul class="steps steps-horizontal w-full mb-3">
     @for (s of steps; track s; let idx = $index) {
@@ -329,7 +330,7 @@
     <span class="label-text-alt text-warning -my-2 pb-2">
       Choosing where your data lives is part of the {{ residencyMinPlanName }} plan. On any other plan your data is
       stored in {{ defaultRegionLabel }} and this choice does not apply. @if (regionNotLiveYet()) { {{
-      chosenRegionLabel() }} hosting is also not open yet — for now every workspace is created in {{ actualRegionLabel()
+      chosenRegionLabel() }} hosting is also not open yet. For now every workspace is created in {{ actualRegionLabel()
       }}, and we have recorded that you asked for {{ chosenRegionLabel() }}. }
     </span>
     } @else {

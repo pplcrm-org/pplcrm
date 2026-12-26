@@ -3,7 +3,7 @@ import { escapeHtml } from '@common';
 import type { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** The part of `DateFormatService` a quoted message needs. */
-type QuoteDates = Pick<DateFormatService, 'formatDateTime'>;
+type QuoteDates = Pick<DateFormatService, 'formatDateTimeForRecord'>;
 
 /** Finds the email addresses in a header value such as `"Ada" <ada@example.org>, bob@example.org`. */
 const ADDRESS_PATTERN = /[^\s<>,;"']+@[^\s<>,;"']+/g;
@@ -107,7 +107,7 @@ export function sanitizeQuotedHtml(html: string): string {
 /** "Jan 5, 2027, 1:00 PM EST": the zone is named because the reader can be anywhere. */
 function formatDate(date: Date | null, dates: QuoteDates): string {
   if (!date || Number.isNaN(date.getTime())) return 'an unknown date';
-  return dates.formatDateTime(date, 'compact');
+  return dates.formatDateTimeForRecord(date, 'compact');
 }
 
 function senderLabel(original: Pick<OriginalMessage, 'fromEmail' | 'fromName'>): string {

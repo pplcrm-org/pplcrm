@@ -139,7 +139,7 @@ describe('newsletter times when the browser is in Toronto', () => {
   };
 
   it('the newsletter list shows the Toronto time in a Toronto workspace', async () => {
-    expect(await listText('America/Toronto')).toContain('Mar 1, 8:00 AM EST');
+    expect(await listText('America/Toronto')).toContain('Mar 1, 8:00 AM');
   });
 
   it('the newsletter list shows the workspace time in a Halifax workspace', async () => {

@@ -6,6 +6,7 @@ import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
@@ -37,7 +38,17 @@ interface RailPerson {
  */
 @Component({
   selector: 'pc-email-person-rail',
-  imports: [CanWriteDirective, RouterLink, Icon, LoadFailed, LoadingBlock, Swap, TagItem, TimeAgoPipe],
+  imports: [
+    CanWriteDirective,
+    Icon,
+    LoadFailed,
+    LoadingBlock,
+    RouterLink,
+    Swap,
+    TagItem,
+    TimeAgoPipe,
+    UserAvatarComponent,
+  ],
   templateUrl: 'email-person-rail.html',
 })
 export class EmailPersonRail {
@@ -80,8 +91,6 @@ export class EmailPersonRail {
     const e = this.email();
     return e?.from_email ?? 'Unknown sender';
   });
-
-  protected readonly initial = computed<string>(() => (this.displayName()[0] ?? '?').toUpperCase());
 
   /** Honest role subline: only what the tags/fields actually say (§0 — no faked data). */
   protected readonly subline = computed<string | null>(() => {

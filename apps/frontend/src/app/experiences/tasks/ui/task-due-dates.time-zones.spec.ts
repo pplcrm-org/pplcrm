@@ -1,6 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,7 @@ import { TeamFormComponent } from '../../teams/ui/team-form';
 import { TeamViewComponent } from '../../teams/ui/team-view';
 import { TasksService } from '../services/tasks-service';
 import { TaskAddComponent } from './task-add';
+import { NewTaskDialog } from './new-task-dialog';
 import { TaskView } from './task-view';
 import { TasksBoard } from './tasks-board';
 import { TasksList } from './tasks-list';
@@ -219,7 +221,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
   it('the detail page shows the stored calendar date, and opens its picker on it', async () => {
     tasksSvc.getById.mockResolvedValue(task('x1', stored('2025-03-09')));
     const fixture = await render(TaskView, { id: 'x1' });
-    await expectText(fixture, 'Mar 9, 2025');
+    await expectText(fixture, 'Mar 9');
     expect(fixture.componentInstance['dateOnly'](stored('2025-03-09'))).toBe('2025-03-09');
   });
 
@@ -227,20 +229,21 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
     const fixture = await render(TeamViewComponent, { id: 'x1' });
     fixture.componentInstance['tabs'].open('tasks');
-    await expectText(fixture, 'Mar 9, 2025');
+    await expectText(fixture, 'Mar 9');
   });
 
   it('the team edit form shows the stored calendar date', async () => {
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
-    await expectText(await render(TeamFormComponent, { id: 'x1' }), 'Mar 9, 2025');
+    await expectText(await render(TeamFormComponent, { id: 'x1' }), 'Mar 9');
   });
 
   it('creating a task from an email saves the picked date and repeats it in the message', async () => {
     const fixture = await render(EmailCreateTaskDialog, { email: { id: 'e1', subject: 'Signs' } });
-    const component = fixture.componentInstance;
-    component['payload'].update((p) => ({ ...p, name: 'Print signs', due_at: '2025-03-09' }));
-    await component['submit']();
+    fixture.componentInstance.open();
+    const dialog = fixture.debugElement.query(By.directive(NewTaskDialog)).componentInstance as NewTaskDialog;
+    dialog['draft'].payload.update((p) => ({ ...p, name: 'Print signs', due_at: '2025-03-09' }));
+    await dialog['save']();
     expect(tasksSvc.add).toHaveBeenCalledWith(expect.objectContaining({ due_at: stored('2025-03-09') }));
-    expect(alerts.showSuccess).toHaveBeenCalledWith(expect.stringContaining('due Mar 9, 2025'));
+    expect(alerts.showSuccess).toHaveBeenCalledWith(expect.stringContaining('due 2d ago.'));
   });
 });

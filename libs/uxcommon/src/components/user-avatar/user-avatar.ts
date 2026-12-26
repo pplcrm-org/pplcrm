@@ -1,5 +1,12 @@
 import { Component, computed, input } from '@angular/core';
 
+/** "JS" for "Jane A. Smith", "C" for "Cher", "?" for no name. Also for a map pin, where no component fits. */
+export function initialsOf(name: string | null | undefined): string {
+  const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const last = words.length > 1 ? words[words.length - 1] : undefined;
+  return `${words[0]?.charAt(0) ?? ''}${last?.charAt(0) ?? ''}`.toUpperCase() || '?';
+}
+
 @Component({
   selector: 'pc-user-avatar',
   template: `
@@ -41,13 +48,5 @@ export class UserAvatarComponent {
   protected readonly sizeRem = computed(() => this.size() * 0.25);
   protected readonly fontSizeRem = computed(() => Math.max(0.5, this.size() * 0.25 * 0.4));
 
-  protected readonly initials = computed(() => {
-    const n = (this.name() ?? '').trim();
-    if (!n) return '?';
-    const parts = n.split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0]![0]! + parts.at(-1)![0]!).toUpperCase();
-    }
-    return n[0]!.toUpperCase();
-  });
+  protected readonly initials = computed(() => initialsOf(this.name()));
 }

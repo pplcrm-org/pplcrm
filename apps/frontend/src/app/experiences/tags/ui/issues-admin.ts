@@ -1,3 +1,4 @@
+import { countOf } from '@uxcommon/number-text';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -16,6 +17,7 @@ import { AddIssueDialog } from './add-issue';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { TagsIssuesNav } from './tags-issues-nav';
 
 /**
@@ -31,6 +33,7 @@ import { TagsIssuesNav } from './tags-issues-nav';
 @Component({
   selector: 'pc-issues-admin',
   imports: [
+    PcNumberPipe,
     CanWriteDirective,
     EmptyState,
     Icon,
@@ -88,8 +91,8 @@ export class IssuesAdmin implements OnInit {
   protected readonly sentence = computed(() => {
     const issueCount = this.rows().length;
     return (
-      `${issueCount.toLocaleString()} issue${issueCount === 1 ? '' : 's'} · ` +
-      `${this.peopleSharedCount().toLocaleString()} people shared what they care about, from forms, surveys and profile edits.`
+      `${countOf(issueCount, 'issue')} · ` +
+      `${countOf(this.peopleSharedCount(), 'person', 'people')} shared what they care about, from forms, surveys and profile edits.`
     );
   });
 

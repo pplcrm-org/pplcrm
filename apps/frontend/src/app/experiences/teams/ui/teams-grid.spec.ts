@@ -89,12 +89,6 @@ describe('TeamsGridComponent', () => {
     expect(text).toContain('Captain: Omar Diaz');
   });
 
-  it('should compute initials from a lead name', () => {
-    expect(component['initialsOf']('Jane Smith')).toBe('JS');
-    expect(component['initialsOf']('Cher')).toBe('C');
-    expect(component['initialsOf']('')).toBe('?');
-  });
-
   it('says that the teams could not be loaded, not that there are none, and tries again', async () => {
     teamsSvc.getAll.mockRejectedValueOnce(new Error('boom'));
     fixture.detectChanges();
