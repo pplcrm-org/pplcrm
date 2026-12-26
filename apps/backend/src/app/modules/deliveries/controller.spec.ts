@@ -5,7 +5,6 @@ import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
 import { generateToken, hashToken } from '../../lib/token-hash';
 import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.repo';
-import { CompanionAccessController } from '../companion-access/controller';
 import { DeliveriesController } from './controller';
 import { WorkflowsController } from '../workflows/controller';
 
@@ -166,35 +165,6 @@ async function seed(db: Db): Promise<Seed> {
   }
 
   return { tenantId, adminId, organizerId, campaignId, volunteerPersonId, routeId, routeToken, stopIds };
-}
-
-/** Insert an approved companion volunteer + device session directly; returns the raw session token. */
-async function mintApprovedSession(db: Db, tenantId: string, personId: string, createdBy: string): Promise<string> {
-  const volunteer = await db
-    .insertInto('companion_volunteers')
-    .values({
-      tenant_id: tenantId,
-      person_id: personId,
-      status: 'approved',
-      verified_at: new Date(),
-      approved_by: createdBy,
-      approved_at: new Date(),
-      createdby_id: createdBy,
-      updatedby_id: createdBy,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  const raw = generateToken();
-  await db
-    .insertInto('companion_sessions')
-    .values({
-      tenant_id: tenantId,
-      volunteer_id: volunteer.id,
-      token_hash: hashToken(raw),
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    })
-    .execute();
-  return raw;
 }
 
 async function cleanup(db: Db, tenantId: string): Promise<void> {
@@ -616,12 +586,89 @@ describe('DeliveriesController — request purposes (one open request per househ
     expect(doors).toEqual([]);
   });
 
+  it('takes a declined door off its outing, and off no other turf that has the door', async () => {
+    const householdId = await freshHousehold();
+    const stamp = { tenant_id: s.tenantId, createdby_id: s.organizerId, updatedby_id: s.organizerId };
+    const [outingId, walkId] = [rand(), rand()];
+    await db
+      .insertInto('turfs')
+      .values([
+        { ...stamp, id: outingId, campaign_id: s.campaignId, name: 'Outing', mode: 'delivery' },
+        { ...stamp, id: walkId, campaign_id: s.campaignId, name: 'Walk', mode: 'canvass' },
+      ])
+      .execute();
+    await db
+      .insertInto('turf_households')
+      .values([outingId, walkId].map((turf_id) => ({ ...stamp, turf_id, household_id: householdId })))
+      .execute();
+    const { id } = await controller.addRequest(staffAuth, { household_id: householdId, campaign_id: s.campaignId });
+    await db
+      .updateTable('delivery_requests')
+      .set({ status: 'approved', turf_id: outingId })
+      .where('tenant_id', '=', s.tenantId)
+      .where('id', '=', id)
+      .execute();
+
+    await controller.setRequestStatus(staffAuth, { ids: [id], status: 'declined' });
+    const doors = await db
+      .selectFrom('turf_households')
+      .select('turf_id')
+      .where('tenant_id', '=', s.tenantId)
+      .where('household_id', '=', householdId)
+      .execute();
+    expect(doors.map((door) => String(door.turf_id))).toEqual([walkId]);
+  });
+
   it('a second open flyer request is refused with a flyer-named conflict', async () => {
     const householdId = await freshHousehold();
     await controller.addRequest(staffAuth, { household_id: householdId, campaign_id: s.campaignId, purpose: 'flyer' });
     await expect(
       controller.addRequest(staffAuth, { household_id: householdId, campaign_id: s.campaignId, purpose: 'flyer' }),
     ).rejects.toThrow(/already has an open flyer-drop request/i);
+  });
+
+  it('lists the requests with the chosen status, and "open" as the new and the approved ones', async () => {
+    const seeded = (await controller.getAllRequests(s.tenantId)).rows.map((row) => row.id);
+    const byStatus = new Map<string, string>();
+    for (const status of ['new', 'approved', 'declined', 'delivered'] as const) {
+      const { id } = await controller.addRequest(staffAuth, {
+        household_id: await freshHousehold(),
+        campaign_id: s.campaignId,
+      });
+      await controller.setRequestStatus(staffAuth, { ids: [id], status });
+      byStatus.set(id, status);
+    }
+    const listed = async (status: string): Promise<(string | undefined)[]> => {
+      const { rows, count } = await controller.getAllRequests(s.tenantId, {
+        filterModel: { status: { value: status } },
+      } as never);
+      expect(count).toBe(rows.length);
+      return rows
+        .filter((row) => !seeded.includes(row.id))
+        .map((row) => byStatus.get(row.id))
+        .sort();
+    };
+    expect(await listed('open')).toEqual(['approved', 'new']);
+    expect(await listed('declined')).toEqual(['declined']);
+    expect(await listed('delivered')).toEqual(['delivered']);
+  });
+
+  it('says that a request is gone when its note is saved after somebody deleted it', async () => {
+    const { id } = await controller.addRequest(staffAuth, {
+      household_id: await freshHousehold(),
+      campaign_id: s.campaignId,
+    });
+    await controller.updateRequestNotes(staffAuth, id, { notes: 'By the garage' });
+    const note = await db
+      .selectFrom('delivery_requests')
+      .select('notes')
+      .where('tenant_id', '=', s.tenantId)
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(note.notes).toBe('By the garage');
+    await expect(controller.updateRequestNotes(staffAuth, '1', { notes: 'x' })).rejects.toThrow(
+      /couldn’t find that request/,
+    );
   });
 
   it('getSignStatus ignores flyer requests — a flyer never reads as yard-sign standing', async () => {
