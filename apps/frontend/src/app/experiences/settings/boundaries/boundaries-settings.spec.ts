@@ -376,6 +376,17 @@ describe('BoundariesSettingsComponent', () => {
       expect(component['state'].pendingPath()).toBeNull();
     });
 
+    it('saves a traced shape once on a double click, and keeps it on the map when the server refuses it', async () => {
+      boundaries.addFeature.mockRejectedValue(new Error('This area crosses itself.'));
+      mapView()['onPolygonDrawn'](TRIANGLE);
+      mapView()['areaPayload'].set({ name: 'Ward 13', code: '13' });
+      await Promise.all([mapView()['savePendingShape'](), mapView()['savePendingShape']()]);
+
+      expect(boundaries.addFeature).toHaveBeenCalledTimes(1);
+      expect(component['state'].pendingPath()).toEqual(TRIANGLE);
+      expect(mapView()['areaPayload']()).toEqual({ name: 'Ward 13', code: '13' });
+    });
+
     it('refuses to name a shape with no name, without a bare failure', async () => {
       mapView()['onPolygonDrawn']([
         { lat: 45.4, lng: -75.7 },
@@ -550,6 +561,15 @@ describe('BoundariesSettingsComponent', () => {
       expect(dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'danger' }));
       expect(boundaries.deleteFeature).toHaveBeenCalledWith('10');
       expect(component['state'].features()).toHaveLength(0);
+    });
+
+    it('keeps the area when the user says no', async () => {
+      dialogs.confirm.mockResolvedValue(false);
+      await mapView()['selectFeature']('10');
+      await mapView()['deleteSelected']();
+      expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+      expect(boundaries.deleteFeature).not.toHaveBeenCalled();
+      expect(component['state'].features()).toHaveLength(1);
     });
 
     it('turns drawing on and off without moving the map', () => {
@@ -855,6 +875,28 @@ describe('BoundariesSettingsComponent', () => {
       await build([]);
       expect(component['state'].canEdit()).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Only an admin or the workspace owner');
+    });
+
+    it.each([
+      ['admin', true],
+      ['viewer', false],
+    ])('a member with the role %s may change or delete a map and its areas: %s', async (role, allowed) => {
+      TestBed.overrideProvider(AuthService, { useValue: { getUserSignal: () => signal({ role }) } });
+      await build([makeSet()]);
+      const page = fixture.nativeElement as HTMLElement;
+      const usable = (label: string): boolean => {
+        const found = [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === label);
+        if (!found) throw new Error(`There is no button ${label}.`);
+        return !found.disabled;
+      };
+      expect([usable('Delete map'), usable('Re-match households')]).toEqual([allowed, allowed]);
+
+      [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Open the map')?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await mapView()['selectFeature']('10');
+      fixture.detectChanges();
+      expect([usable('Edit map'), usable('Delete area'), usable('Save name')]).toEqual([allowed, allowed, allowed]);
     });
   });
 

@@ -67,6 +67,16 @@ describe('TaskAddComponent leaving with an unsaved task', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('creates one task on a double click, and keeps what was typed when the server refuses it', async () => {
+    tasks.add.mockRejectedValue(new Error('The team was deleted.'));
+    typeName('Call donor');
+    await Promise.all([component['submit'](), component['submit']()]);
+
+    expect(tasks.add).toHaveBeenCalledTimes(1);
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#name')?.value).toBe('Call donor');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('does not ask once the task was created', async () => {
     typeName('Call donor');
     component['pickDue']('today');

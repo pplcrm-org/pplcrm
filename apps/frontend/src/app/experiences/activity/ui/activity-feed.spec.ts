@@ -253,6 +253,32 @@ describe('ActivityFeed', () => {
     expect(component['isLoadingExport']()).toBe(false);
   });
 
+  it('asks for the rows the user chose, and exports the same ones', async () => {
+    fixture.detectChanges();
+    await flush();
+    const page: HTMLElement = fixture.nativeElement;
+    const choose = (label: string, value: string): void => {
+      const select = page.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+      if (!select) throw new Error(`There is no list "${label}".`);
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    choose('Kind of record', 'tasks');
+    choose('Kind of change', 'delete');
+    await flush();
+    expect(mockActivitySvc.getFeed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startRow: 0, entity: 'tasks', activity: 'delete' }),
+    );
+
+    mockActivitySvc.exportCsv.mockRejectedValue(new Error('Could not reach the server'));
+    await component['exportFeed']();
+    expect(mockActivitySvc.exportCsv).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { userId: undefined, entity: 'tasks', activity: 'delete' } }),
+    );
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t export the activity log. Try again.');
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+  });
+
   it('should notify the user when the export is queued for async delivery', async () => {
     fixture.detectChanges();
     await flush();
