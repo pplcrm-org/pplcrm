@@ -96,6 +96,8 @@ async function cleanTenant(db: any, tenantId: string): Promise<void> {
     'donation_receipts',
     'donor_portal_links',
     'donations',
+    'map_teams_persons',
+    'teams',
     'potential_duplicates',
     'persons',
     'households',
@@ -200,24 +202,126 @@ describe('mergePersons re-points everything that names the source person', () =>
     await cleanTenant(db, seed.tenantId);
   });
 
+  const connect = (from: string, to: string, relation_type: string, is_mutual: boolean): Promise<unknown> =>
+    db
+      .insertInto('person_connections')
+      .values({
+        tenant_id: seed.tenantId,
+        from_person_id: from,
+        to_person_id: to,
+        relation_type,
+        is_mutual,
+        createdby_id: seed.userId,
+        updatedby_id: seed.userId,
+      })
+      .execute();
+  /** Every connection of the workspace, as "from relation to". */
+  const connections = async (): Promise<string[]> => {
+    const rows: { from_person_id: string; to_person_id: string; relation_type: string }[] = await db
+      .selectFrom('person_connections')
+      .select(['from_person_id', 'to_person_id', 'relation_type'])
+      .where('tenant_id', '=', seed.tenantId)
+      .execute();
+    return rows.map((c) => `${c.from_person_id} ${c.relation_type} ${c.to_person_id}`).sort();
+  };
+
+  // A connection may not join a person to themselves and may exist once only, so without these deletes the
+  // database refuses the merge.
+  it.each(['from the kept person', 'from the removed person'])(
+    'drops the connection between the two merged people, entered %s, and keeps their others',
+    async (direction) => {
+      const target = await addPerson('Kept');
+      const source = await addPerson('Merged');
+      const friend = await addPerson('Friend');
+      const [from, to] = direction === 'from the kept person' ? [target, source] : [source, target];
+      await connect(from.id, to.id, 'family_member', false);
+      await connect(source.id, friend.id, 'colleague', false);
+
+      await repo.mergePersons({
+        tenant_id: seed.tenantId,
+        target_id: target.id,
+        source_id: source.id,
+        user_id: seed.userId,
+      });
+
+      expect(await connections()).toEqual([`${target.id} colleague ${friend.id}`]);
+    },
+  );
+
+  it('keeps one copy of a connection that both people have to the same third person, in each direction', async () => {
+    const target = await addPerson('Kept');
+    const source = await addPerson('Merged');
+    const friend = await addPerson('Friend');
+    for (const person of [target, source]) {
+      await connect(person.id, friend.id, 'referred_to', false);
+      await connect(friend.id, person.id, 'colleague', false);
+    }
+    // The same two people, another relation: not a repeat, so it moves.
+    await connect(source.id, friend.id, 'close_friend', false);
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    expect(await connections()).toEqual(
+      [
+        `${target.id} referred_to ${friend.id}`,
+        `${target.id} close_friend ${friend.id}`,
+        `${friend.id} colleague ${target.id}`,
+      ].sort(),
+    );
+  });
+
+  it('puts the kept person on every team of the removed person, once each', async () => {
+    const target = await addPerson('Kept');
+    const source = await addPerson('Merged');
+    const teammate = await addPerson('Teammate');
+    const audit = { tenant_id: seed.tenantId, createdby_id: seed.userId, updatedby_id: seed.userId };
+    const [shared, onlySource] = [rand(), rand()];
+    for (const id of [shared, onlySource]) {
+      await db
+        .insertInto('teams')
+        .values({ ...audit, id, name: `Team ${id}` })
+        .execute();
+    }
+    const members: [string, string][] = [
+      [shared, target.id],
+      [shared, source.id],
+      [onlySource, source.id],
+      [onlySource, teammate.id],
+    ];
+    for (const [team_id, person_id] of members) {
+      await db
+        .insertInto('map_teams_persons')
+        .values({ ...audit, team_id, person_id })
+        .execute();
+    }
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    const rows: { team_id: string; person_id: string }[] = await db
+      .selectFrom('map_teams_persons')
+      .select(['team_id', 'person_id'])
+      .where('tenant_id', '=', seed.tenantId)
+      .execute();
+    expect(rows.map((row) => `${row.team_id} ${row.person_id}`).sort()).toEqual(
+      [`${shared} ${target.id}`, `${onlySource} ${target.id}`, `${onlySource} ${teammate.id}`].sort(),
+    );
+  });
+
   // Each duplicate can have the same spouse, entered once from the duplicate and once from the spouse.
   it('keeps one mutual connection when both people had it, entered from opposite sides', async () => {
     const target = await addPerson('Kept');
     const source = await addPerson('Merged');
     const spouse = await addPerson('Spouse');
-    const connect = (from: string, to: string, relation_type: string, is_mutual: boolean): Promise<unknown> =>
-      db
-        .insertInto('person_connections')
-        .values({
-          tenant_id: seed.tenantId,
-          from_person_id: from,
-          to_person_id: to,
-          relation_type,
-          is_mutual,
-          createdby_id: seed.userId,
-          updatedby_id: seed.userId,
-        })
-        .execute();
     await connect(target.id, spouse.id, 'spouse', true);
     await connect(spouse.id, source.id, 'spouse', true);
     await connect(target.id, spouse.id, 'referred_to', false);
