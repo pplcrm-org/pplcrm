@@ -1,3 +1,4 @@
+import { invitationEmail, resetPasswordEmail } from '../../../lib/mail/messages/account';
 import { randomBytes } from 'crypto';
 import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
@@ -12,7 +13,6 @@ import {
 import type { IAuthKeyPayload, InviteAuthUserType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { signedFileDownloadUrl } from '../../../lib/signed-download';
-import { env } from '../../../../env';
 import {
   BadRequestError,
   ConflictError,
@@ -21,13 +21,11 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
 import { getPlanLimits } from '../../billing/usage-limits';
 import { hashPassword } from '../../../lib/password-hash';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
 import { logger } from '../../../logger';
 import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../demo/demo-guard';
-import { RESET_EFFECT_NOTE } from '../auth-constants';
 import { AuthServiceBase } from './auth-service-base';
 
 /** Administering the workspace's users: invitations, deactivation, deletion, the users list. */
@@ -162,7 +160,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     return { success: true };
   }
 
-  /** Re-sends the invitation email to a user who hasn't activated yet, with a fresh temp password + code. */
+  /** Re-sends the invitation email to a user who hasn't activated yet, with a fresh activation link. */
   public async adminResendInvite(auth: IAuthKeyPayload, userId: string) {
     // Same capability as inviteUser — locked during the demo (see demo-guard).
     await assertNotDemoMode(this.getRepo().db, auth.tenant_id, DEMO_MODE_INVITES_BLOCKED_MESSAGE);
@@ -196,7 +194,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const password = await hashPassword(tempPassword);
 
     await repo.transaction().execute(async (trx) => {
-      // The old temp password stops working; the emailed activation link carries a fresh code.
+      // A password nobody knows, until the activation link sets a real one.
       await trx
         .updateTable('authusers')
         .set({ password, updated_at: new Date(), updatedby_id: auth.user_id })
@@ -211,7 +209,6 @@ export class AuthUserAdminService extends AuthServiceBase {
         tenantId: auth.tenant_id,
         firstName: authUser.first_name ?? '',
         inviterName: auth.name,
-        tempPassword,
         code: codeObj?.password_reset_code,
       });
 
@@ -263,19 +260,7 @@ export class AuthUserAdminService extends AuthServiceBase {
           {
             to: authUser.email,
             tenant_id: auth.tenant_id,
-            subject: 'Reset your pplCRM password',
-            text: `Hi ${authUser.first_name},\n\nAn administrator has requested a password reset for your pplCRM account.\n\nReset your password using this link:\n${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}\n\nThis link is valid for 15 minutes.`,
-            html: html`<h2>Reset your password</h2>
-              <p>Hi ${authUser.first_name},</p>
-              <p>
-                An administrator has requested a password reset for your pplCRM account. Click the button below to
-                choose a new password:
-              </p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
-              </div>
-              <p>${RESET_EFFECT_NOTE}</p>
-              <p class="warning">For security, this reset link is single-use and expires in 15 minutes.</p>`,
+            ...resetPasswordEmail({ code, firstName: authUser.first_name, byAdministrator: true }),
           },
           trx,
         );
@@ -630,7 +615,6 @@ export class AuthUserAdminService extends AuthServiceBase {
         tenantId: auth.tenant_id,
         firstName: input.first_name,
         inviterName: auth.name,
-        tempPassword,
         code: codeObj?.password_reset_code,
       });
 
@@ -710,27 +694,14 @@ export class AuthUserAdminService extends AuthServiceBase {
       tenantId: string;
       firstName: string;
       inviterName: string | undefined;
-      tempPassword: string;
       code: string | null | undefined;
     },
   ) {
-    const inviter = opts.inviterName || 'your team';
     await this.mailService.enqueueMail(
       {
         to: opts.to,
         tenant_id: opts.tenantId,
-        subject: `You've been invited to join ${inviter} on pplCRM`,
-        text: `Hi ${opts.firstName},\n\nYou have been invited to join the campaign team by ${inviter}.\n\nYour temporary password is: ${opts.tempPassword}\n\nActivate your account at: ${env.appUrl}/new-password?code=${opts.code}\n\nThis invitation expires in 7 days.`,
-        html: html`<h2>You've been invited</h2>
-          <p>Hi ${opts.firstName},</p>
-          <p>You have been invited to join the campaign team by <strong>${inviter}</strong>.</p>
-          <p>To join the team, activate your account, and set up your password, click the button below:</p>
-          <div class="btn-container">
-            <a href="${env.appUrl}/new-password?code=${opts.code}" class="btn">Activate account</a>
-          </div>
-          <p>Your temporary password is: <code>${opts.tempPassword}</code></p>
-          <p>This invitation expires in 7 days.</p>
-          <p class="warning">If you did not expect this invitation, you can safely ignore this email.</p>`,
+        ...invitationEmail({ firstName: opts.firstName, inviterName: opts.inviterName, code: opts.code }),
       },
       trx,
     );

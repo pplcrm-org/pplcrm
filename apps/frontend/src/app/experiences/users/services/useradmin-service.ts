@@ -84,7 +84,7 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
     return this.api.authusers.reactivateUser.mutate({ id }) as Promise<{ success: boolean }>;
   }
 
-  /** Re-sends the invitation email with a fresh temp password + activation code. */
+  /** Re-sends the invitation email with a fresh activation link. */
   public resendInvite(id: string): Promise<{ success: boolean }> {
     return this.api.authusers.resendInvite.mutate({ id }) as Promise<{ success: boolean }>;
   }

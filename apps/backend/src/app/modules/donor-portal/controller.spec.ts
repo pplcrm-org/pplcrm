@@ -803,7 +803,7 @@ describe('DonorPortalController (integration)', () => {
       const mails = await donorMails();
       expect(mails).toHaveLength(1);
       expect(mails[0].subject).toBe('Your monthly gift to Donor Portal Tenant was cancelled');
-      expect(mails[0].text).toContain('You will not be charged again.');
+      expect(mails[0].text).toContain("You won't be charged again.");
       expect(await notifyJobsFor(seed.tenantId)).toHaveLength(1);
     });
 
@@ -869,7 +869,7 @@ describe('DonorPortalController (integration)', () => {
         const [mail] = await donorMails();
         const text = String(mail['text']);
         expect(text).not.toMatch(/next payment/i);
-        expect(text).toContain('Payments for this gift have stopped, and this change does not start them again.');
+        expect(text).toContain("Payments for this gift have stopped, and this change doesn't start them again.");
         expect(text).toContain('cancel this monthly gift');
       });
 

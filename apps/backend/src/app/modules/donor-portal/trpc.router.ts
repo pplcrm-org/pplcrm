@@ -1,3 +1,4 @@
+import { givingPageEmail } from '../../lib/mail/messages/supporter';
 import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.schema';
@@ -7,7 +8,6 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { NotFoundError } from '../../errors/app-errors';
 import { DonorPortalController } from './controller';
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
-import { givingPageMail } from './giving-page-mail';
 import { donorPortalUrl } from './portal-url';
 import { publicOrgName } from '../../lib/public-tenant';
 
@@ -55,9 +55,10 @@ export const DonorPortalRouter = router({
       // enqueued payloads cannot carry attachments, and this one needs none.
       await new TransactionalEmailService().enqueueMail({
         to: String(person.email),
-        ...givingPageMail({ orgName, firstName: person.first_name, url, askedByDonor: false }),
+        ...givingPageEmail({ firstName: person.first_name, orgName, url, asked: false }),
         tenant_id: ctx.auth.tenant_id,
         audience: 'contact',
+        fromOrganization: true,
         retryCappedUntil: new Date(Date.now() + MAX_MAIL_WAIT_MS),
       });
       emailed = true;

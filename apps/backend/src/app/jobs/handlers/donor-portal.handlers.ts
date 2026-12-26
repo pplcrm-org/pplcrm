@@ -1,10 +1,10 @@
+import { givingPageEmail } from '../../lib/mail/messages/supporter';
+import { pledgeCancelledEmail } from '../../lib/mail/messages/staff';
 import { formatMoney, toWorkspaceCurrency } from '@common';
 import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../env';
 import { logger } from '../../logger';
-import { html } from '../../lib/html-escape';
 import { MAX_MAIL_WAIT_MS, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { isOpenTransaction } from '../../lib/statement-timeout';
@@ -12,7 +12,6 @@ import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
 import { hashToken } from '../../lib/token-hash';
 import { DonorPortalController } from '../../modules/donor-portal/controller';
-import { givingPageMail } from '../../modules/donor-portal/giving-page-mail';
 import { donorPortalUrl } from '../../modules/donor-portal/portal-url';
 import { findJobCreatedAt } from '../../lib/jobs/job-created-at';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
@@ -89,9 +88,10 @@ async function emailDonorPortalLink(
   const askedAt = await findJobCreatedAt(db, jobId);
   const message: SendMailOptions = {
     to,
-    ...givingPageMail({ orgName, firstName, url, askedByDonor: true }),
+    ...givingPageEmail({ firstName, orgName, url, asked: true }),
     tenant_id: tenantId,
     audience: 'contact',
+    fromOrganization: true,
   };
   const lastRetryAt = new Date(askedAt.getTime() + MAX_MAIL_WAIT_MS);
   return sendMailOrPostpone(new TransactionalEmailService(), message, 'giving-page link', lastRetryAt);
@@ -136,7 +136,7 @@ export async function handleNotifyDonorPledgeCancelled(
 
   const donorName = [pledge.first_name, pledge.last_name].filter(Boolean).join(' ') || 'A donor';
   const amount = `${formatMoney(Number(pledge.monthly_amount), toWorkspaceCurrency(pledge.currency))}/month`;
-  const how = job.source === 'portal' ? 'from their giving portal' : 'through the payment provider';
+  const how = job.source === 'portal' ? 'on their giving page' : 'through the payment provider';
   const summary = `${donorName} cancelled their ${amount} gift ${how}.`;
 
   const admins = await db
@@ -173,18 +173,9 @@ export async function handleNotifyDonorPledgeCancelled(
         await staffMail.enqueueMail(
           {
             to: admin.email,
-            subject: 'A donor cancelled their monthly pledge',
+            ...pledgeCancelledEmail({ firstName: admin.first_name, summary }),
             notificationSettingsLink: true,
             tenant_id: job.tenant_id,
-            text: `Hi ${admin.first_name || 'there'},\n\n${summary}\n\nSee your pledges under Donations → Pledges: ${env.appUrl}/donations/pledges`,
-            // `summary` carries the donor's name as the donor typed it on the public donation
-            // form: `html` escapes it here. The text body and the bell use it as plain text.
-            html: html`<h2>Monthly pledge cancelled</h2>
-              <p>Hi ${admin.first_name || 'there'},</p>
-              <p>${summary}</p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a>
-              </div>`,
           },
           trx,
         );

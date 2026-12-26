@@ -1,3 +1,4 @@
+import { volunteerCodeEmail } from '../../../lib/mail/messages/supporter';
 import { randomInt } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import { mintJoinClaim } from '../join-claim';
@@ -22,7 +23,6 @@ import { inSavepoint } from '../../../lib/savepoint';
 import { logger } from '../../../logger';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
-import { volunteerCodeMail } from '../volunteer-code-mail';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
 import type { CompanionAccessLookups } from './companion-access-lookups.service';
@@ -172,8 +172,9 @@ export class JoinService extends CompanionAccessService {
         await this.mailService.enqueueMail(
           {
             to: destination,
-            ...volunteerCodeMail(verifyCode, orgName),
+            ...volunteerCodeEmail({ orgName, code: verifyCode }),
             tenant_id: joinCode.tenant_id,
+            fromOrganization: true,
           },
           trx,
         );

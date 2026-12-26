@@ -153,7 +153,7 @@ describe('TasksController Notifications', () => {
       expect(htmlBody).not.toContain('&lt;p&gt;');
       expect(htmlBody).not.toContain('<script');
       expect(htmlBody).not.toContain('onerror');
-      expect(mail.text).toContain('Details:\nCall Dana');
+      expect(mail.text).toContain('\n\nCall Dana\n\n');
       expect(mail.text).not.toMatch(/<[^>]+>/);
     }
 
@@ -187,7 +187,7 @@ describe('TasksController Notifications', () => {
       expectCleanDetails(mailSpy.mock.calls[0][0]);
     });
 
-    it('says "None" when the task has no description', async () => {
+    it('leaves the description out when the task has none', async () => {
       const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
       vi.spyOn(controller, 'add').mockResolvedValue({ id: 'task-1', name: 'Test Task' } as any);
       const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
@@ -196,8 +196,8 @@ describe('TasksController Notifications', () => {
       await controller.addTask({ name: 'Test Task', assigned_to: 'user-2' } as any, auth);
 
       const mail: any = mailSpy.mock.calls[0][0];
-      expect(mail.text).toContain('Details:\nNone');
-      expect(String(mail.html)).toContain('<div>None</div>');
+      expect(mail.text).toContain('Alex assigned this task to you.\n\nOpen task: ');
+      expect(mail.text).not.toMatch(/none|details/i);
     });
 
     // Without tenant_id the anti-abuse send gate has no workspace to check, so a suspended or

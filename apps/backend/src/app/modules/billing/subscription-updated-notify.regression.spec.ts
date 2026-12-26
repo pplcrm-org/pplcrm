@@ -169,7 +169,7 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
     expect(sendMail).toHaveBeenCalledTimes(1);
     const msg = sendMail.mock.calls[0][0] as { to: string; subject: string };
     expect(msg.to).toBe(`owner-${userId}@example.com`);
-    expect(msg.subject).toContain('Welcome to the Movement plan');
+    expect(msg.subject).toBe("You're on the Movement plan");
     expect(await alertRow()).toBeUndefined();
 
     // The event replayed now sees the new plan as "previous": no second email.

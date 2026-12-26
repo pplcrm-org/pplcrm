@@ -1,3 +1,4 @@
+import { workspaceReadyEmail } from '../../../lib/mail/messages/account';
 import formBody from '@fastify/formbody';
 import type { FastifyPluginCallback } from 'fastify';
 
@@ -5,7 +6,6 @@ import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.
 import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkSharedRateLimit } from '../../../lib/durable-rate-limiter';
 import { bindRequestTenant, runAcrossTenants } from '../../../lib/tenant-context';
-import { env } from '../../../../env';
 import { html } from '../../../lib/html-escape';
 import { publicButtonForm, renderPublicMessage } from '../../../lib/public-page-shell';
 import { findTenantByApprovalToken, recordApprovalDecision } from '../tenant-approval';
@@ -73,15 +73,7 @@ async function notifyOwnerApproved(tenantId: string, email: string, firstName: s
       to: email,
       tenant_id: tenantId,
       audience: 'account',
-      subject: 'Your pplCRM workspace is ready',
-      text: `Hi ${firstName ?? 'there'},\n\nGood news: your pplCRM workspace has been approved and is open. Sign in at ${env.appUrl}/signin.\n\nThanks for your patience while we let beta workspaces in gradually.`,
-      html: html`<h2>Your workspace is ready</h2>
-        <p>Hi ${firstName ?? 'there'},</p>
-        <p>Good news: your pplCRM workspace has been approved and is open for business.</p>
-        <div class="btn-container">
-          <a href="${env.appUrl}/signin" class="btn">Sign in to pplCRM</a>
-        </div>
-        <p>Thanks for your patience while we let beta workspaces in gradually.</p>`,
+      ...workspaceReadyEmail({ firstName }),
     });
   } catch (err) {
     logger.error({ err, tenantId }, '[tenant-approval] Approved, but the owner notification failed to send');

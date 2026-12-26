@@ -427,7 +427,7 @@ export class UserViewComponent {
     const emailChanging = this.emailLock() === null && !!previousEmail && !!nextEmail && previousEmail !== nextEmail;
     const ownEmailChanging = emailChanging && this.isSelf();
     // Correcting the address on an invitation mails the new address a verification link only.
-    // The activation link and temporary password went to the old one, so name the next step.
+    // The activation link went to the old one, so name the next step.
     const correctedInvite = this.isInvited() && emailChanging;
     if (emailChanging && !ownEmailChanging) {
       const confirmed = await this.dialogs.confirm({

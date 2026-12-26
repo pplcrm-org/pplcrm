@@ -665,14 +665,15 @@ describe('CompanionAccessController', () => {
         html: String(toAdmin[0].html),
       };
 
-      const sentence = 'verified their contact and is waiting for approval to use their volunteer link.';
+      const sentence = 'opened their volunteer link and confirmed their contact details.';
       const approveUrl = `${env.appUrl}/volunteer-access`;
-      expect(mail.html).toContain(`<p>${escaped} ${sentence}</p>`);
-      expect(mail.html).toContain(`<a class="btn" href="${approveUrl}">Review in pplCRM</a>`);
+      expect(mail.html).toContain(`>${escaped} ${sentence}`);
+      expect(mail.html).toContain(`href="${approveUrl}"`);
       for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
 
-      expect(mail.text).toBe(`${typed} ${sentence} Approve them at ${approveUrl}`);
-      expect(mail.subject).toBe(`${typed} is waiting for companion app approval`);
+      expect(mail.text).toContain(`${typed} ${sentence}`);
+      expect(mail.text).toContain(approveUrl);
+      expect(mail.subject).toBe(`${typed} is waiting for your approval`);
     });
   });
 

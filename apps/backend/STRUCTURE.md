@@ -137,10 +137,20 @@ apps/
             wiped-tenant-queue.ts
             worker.ts
           mail/
+            messages/
+              account.ts
+              operations.ts
+              README.md
+              staff.ts
+              supporter.ts
+              workspace.ts
             address-list.ts
             automation-email-check.ts
             automation-render.ts
             disposable-email-domains.ts
+            email-content.ts
+            email-layout.ts
+            email-theme.ts
             email-verifier.service.ts
             from-address-policy.ts
             html-limits.ts
@@ -148,13 +158,13 @@ apps/
             mentions-util.ts
             newsletter-mail.service.ts
             newsletter-render.ts
+            organization-sender.ts
             sanitize-util.ts
             send-or-drop.ts
             sendgrid-whitelabel.service.ts
             shared-sending-domain.ts
             transactional-mail.service.ts
             transactional-send-guard.ts
-            verification-code-mail.ts
             volunteer-link-notify.ts
           pdf/
             fonts/
@@ -407,7 +417,6 @@ apps/
             join-destination-limit.ts
             trpc.router.ts
             verification-code-hash.ts
-            volunteer-code-mail.ts
           dashboard/
             repositories/
               dashboard.repo.ts
@@ -475,7 +484,6 @@ apps/
             routes/
               donor-portal-public.route.ts
             controller.ts
-            giving-page-mail.ts
             pledge-change-mail.ts
             portal-url.ts
             trpc.router.ts
@@ -675,7 +683,6 @@ apps/
               task-comments.repo.ts
               task-subtasks.repo.ts
               tasks.repo.ts
-            assigned-task-email.ts
             attachments.controller.ts
             comments.controller.ts
             controller.ts

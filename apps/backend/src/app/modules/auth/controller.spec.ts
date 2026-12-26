@@ -998,7 +998,7 @@ describe('AuthController', () => {
     const result = await controller.adminResendInvite(authFor(owner), invited.id);
     expect(result.success).toBe(true);
 
-    // A fresh temp password and activation code were issued, and the email was queued in the outbox.
+    // The old password and link stopped working, a new activation code was issued, and the email was queued in the outbox.
     const after = await db.selectFrom('authusers').selectAll().where('id', '=', invited.id).executeTakeFirst();
     expect(after.password).not.toBe(before.password);
     expect(after.password_reset_code).not.toBeNull();

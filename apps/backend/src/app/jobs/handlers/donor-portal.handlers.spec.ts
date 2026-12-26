@@ -247,7 +247,7 @@ describe('donor-portal job handlers', () => {
         await handleSendDonorPortalLink({ type: 'send-donor-portal-link', tenant_id: seed.tenantId, email }, db);
 
         const mail = sentMail();
-        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`>Hi ${escaped},</p>`);
         expect(mail.html).toContain(`giving page for Friends of ${escaped}.`);
         for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
 
@@ -266,7 +266,7 @@ describe('donor-portal job handlers', () => {
       const mail = sentMail();
       const url = mail.text.match(/\S+\/g\/\S+/)?.[0];
       expect(url).toBeTruthy();
-      expect(mail.html).toContain(`<a href="${url}" class="btn">Open your giving page</a>`);
+      expect(mail.html).toContain(`href="${url}"`);
     });
   });
 
@@ -365,14 +365,14 @@ describe('donor-portal job handlers', () => {
           db,
         );
 
-        const summary = 'Donor cancelled their CA$25.00/month gift from their giving portal.';
+        const summary = 'Donor cancelled their CA$25.00/month gift on their giving page.';
         const [mail] = await queuedMails();
-        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
-        expect(mail.html).toContain(`<p>${escaped} ${summary}</p>`);
+        expect(mail.html).toContain(`>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`>${escaped} ${summary}</p>`);
         for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
 
         expect(mail.text).toContain(`Hi ${typed},\n\n${typed} ${summary}\n`);
-        expect(mail.subject).toBe('A donor cancelled their monthly pledge');
+        expect(mail.subject).toBe('A donor cancelled their monthly gift');
         // The bell message is stored as plain text too, with the name as typed.
         const bells = await db
           .selectFrom('notifications')

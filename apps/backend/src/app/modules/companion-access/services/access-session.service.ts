@@ -1,3 +1,5 @@
+import { volunteerLinkLimitEmail, volunteerWaitingEmail } from '../../../lib/mail/messages/staff';
+import { volunteerCodeEmail } from '../../../lib/mail/messages/supporter';
 import { randomInt } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import { joinClaimCovers } from '../join-claim';
@@ -18,7 +20,6 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { JOIN_LINK_MAX_LIMIT, joinLinkWarnAt, raisedJoinLinkLimit } from '../../../../../../../libs/common/src';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { html } from '../../../lib/html-escape';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { smsSafeName } from '../../../lib/sms/sms-safe-name';
 import { bindRequestTenant } from '../../../lib/tenant-context';
@@ -26,7 +27,6 @@ import { generateToken, hashToken } from '../../../lib/token-hash';
 import { env } from '../../../../env';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedCompanionSession } from './companion-session.service';
-import { volunteerCodeMail } from '../volunteer-code-mail';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
 import type { CompanionAccessLookups } from './companion-access-lookups.service';
@@ -211,8 +211,9 @@ export class AccessSessionService extends CompanionAccessService {
         await this.mailService.enqueueMail(
           {
             to: destination,
-            ...volunteerCodeMail(code, orgName),
+            ...volunteerCodeEmail({ orgName, code }),
             tenant_id: link.tenant_id,
+            fromOrganization: true,
           },
           trx,
         );
@@ -513,15 +514,7 @@ export class AccessSessionService extends CompanionAccessService {
       await this.mailService.enqueueMail(
         {
           to: admin.email,
-          subject: `${volunteerName} is waiting for companion app approval`,
-          audience: 'staff',
-          text: `${volunteerName} verified their contact and is waiting for approval to use their volunteer link. Approve them at ${approveUrl}`,
-          // The name can be whatever an anonymous person typed on the QR join form, and this
-          // goes to every admin over the platform's signed domain: `html` escapes it. The
-          // subject and the text body are plain text, so they carry the name as typed.
-          html: html`<h2>Volunteer waiting for approval</h2>
-            <p>${volunteerName} verified their contact and is waiting for approval to use their volunteer link.</p>
-            <div class="btn-container"><a class="btn" href="${approveUrl}">Review in pplCRM</a></div>`,
+          ...volunteerWaitingEmail({ volunteerName, url: approveUrl }),
           tenant_id: link.tenant_id,
         },
         trx,
@@ -605,12 +598,7 @@ export class AccessSessionService extends CompanionAccessService {
       await this.mailService.enqueueMail(
         {
           to: admin.email,
-          subject: title,
-          audience: 'staff',
-          text: `${message} Open it at ${url}`,
-          html: html`<h2>${title}</h2>
-            <p>${message}</p>
-            <div class="btn-container"><a class="btn" href="${url}">Open the link in pplCRM</a></div>`,
+          ...volunteerLinkLimitEmail({ title, message, url }),
           tenant_id,
         },
         trx,

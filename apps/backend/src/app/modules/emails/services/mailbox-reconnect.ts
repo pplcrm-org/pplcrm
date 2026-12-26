@@ -1,10 +1,10 @@
+import { mailboxDisconnectedEmail } from '../../../lib/mail/messages/staff';
 import * as Sentry from '@sentry/node';
 import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { PreconditionFailedError } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { logger } from '../../../logger';
 
@@ -117,17 +117,10 @@ async function notifyAdmins(db: Kysely<Models>, { provider, tenantId, campaignId
 
   const mail = new TransactionalEmailService({ defaultAudience: 'staff' });
   for (const admin of admins) {
-    const greeting = `Hi ${admin.first_name || 'there'},`;
     await mail.enqueueMail(
       {
         to: admin.email,
-        subject: 'A mailbox needs to be reconnected to pplCRM',
-        text: `${greeting}\n\n${message}\n\nEmail already in your pplCRM inbox is kept. Reconnecting brings in the last 48 hours of email.\n\nReconnect it: ${url}`,
-        html: html`<h2>Reconnect a mailbox</h2>
-          <p>${greeting}</p>
-          <p>${message}</p>
-          <p>Email already in your pplCRM inbox is kept. Reconnecting brings in the last 48 hours of email.</p>
-          <div class="btn-container"><a class="btn" href="${url}">Open email settings</a></div>`,
+        ...mailboxDisconnectedEmail({ firstName: admin.first_name, message, url }),
         tenant_id: tenantId,
       },
       db,

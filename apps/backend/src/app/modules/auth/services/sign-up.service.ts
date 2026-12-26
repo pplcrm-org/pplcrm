@@ -1,3 +1,4 @@
+import { signupToReviewEmail, welcomeEmail } from '../../../lib/mail/messages/account';
 import { randomBytes } from 'crypto';
 import type { Transaction } from 'kysely';
 import {
@@ -35,7 +36,6 @@ import type {
 } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { AppError, BadRequestError, InternalError } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
 import { isDisposableEmail } from '../../../lib/mail/disposable-email-domains';
 import { hashPassword } from '../../../lib/password-hash';
 import { seedStarterForms, seedStarterTags } from '../onboarding-seed';
@@ -326,32 +326,11 @@ export class AuthSignUpService extends AuthServiceBase {
         const verificationCode = codeObj?.password_reset_code;
         // Verification is still worth doing while the workspace waits: by the time ops
         // approves, the address is already confirmed and the owner can sign straight in.
-        const waitlistNote = approvalPending
-          ? html`<p>
-              pplCRM is in beta, so new workspaces are reviewed before they open. Verify your address now and we will
-              email you as soon as yours is ready.
-            </p>`
-          : '';
         await this.mailService.enqueueMail(
           {
             to: email,
             tenant_id,
-            subject: 'Welcome to pplCRM! Verify your email address',
-            text: `Welcome to pplCRM! We need to verify your email address so you can use your pplCRM account. Verify it using this link: ${env.appUrl}/verify-email?code=${verificationCode}${
-              approvalPending
-                ? '\n\npplCRM is in beta, so new workspaces are reviewed before they open. We will email you as soon as yours is ready.'
-                : ''
-            }`,
-            html: html`<h2>Verify your email address</h2>
-              <p>
-                Welcome to pplCRM! We need to verify your email address so you can use your pplCRM account. Click the
-                button below to verify it:
-              </p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/verify-email?code=${verificationCode}" class="btn">Verify email address</a>
-              </div>
-              ${waitlistNote}
-              <p class="warning">For security, this link expires in 24 hours.</p>`,
+            ...welcomeEmail({ code: verificationCode, approvalPending }),
           },
           trx,
         );
@@ -530,22 +509,15 @@ export class AuthSignUpService extends AuthServiceBase {
       {
         to: env.opsAlertEmail ?? env.postmarkFromEmail,
         audience: 'account',
-        subject: `pplCRM beta signup: ${opts.organization}${subjectSuffix}`,
-        text: `A new workspace is waiting for beta approval.\n\nOrganization: ${opts.organization}\nName: ${opts.first_name}\nEmail: ${opts.email}\nData region: ${regionPlain}\nTenant: ${opts.tenant_id}\n\nApprove or decline: ${reviewUrl}`,
-        html: html`<h2>New beta signup</h2>
-          <p>A new workspace signed up and is waiting for approval. Nobody can sign into it until you decide.</p>
-          <p>
-            <strong>Organization:</strong> ${opts.organization}<br />
-            <strong>Name:</strong> ${opts.first_name}<br />
-            <strong>Email:</strong> ${opts.email}<br />
-            <strong>Data region:</strong>
-            ${stated ? html`<strong style="color:#b45309">${regionPlain}</strong>` : regionPlain}<br />
-            <strong>Tenant:</strong> ${opts.tenant_id}
-          </p>
-          <div class="btn-container">
-            <a href="${reviewUrl}" class="btn">Review this signup</a>
-          </div>
-          <p class="warning">This link works once. Approving emails the owner that their workspace is ready.</p>`,
+        ...signupToReviewEmail({
+          organization: opts.organization,
+          firstName: opts.first_name,
+          email: opts.email,
+          region: regionPlain,
+          subjectSuffix,
+          tenantId: opts.tenant_id,
+          reviewUrl,
+        }),
       },
       trx,
     );

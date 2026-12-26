@@ -1,3 +1,4 @@
+import { accountKeptEmail, signInCodeEmail } from '../../../lib/mail/messages/account';
 import { randomInt, timingSafeEqual } from 'crypto';
 import { createSigner } from 'fast-jwt';
 import type { Transaction } from 'kysely';
@@ -13,7 +14,6 @@ import {
   ServerMisconfigError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
-import { verificationCodeMail } from '../../../lib/mail/verification-code-mail';
 import { verifyPasswordConstantTime } from '../../../lib/password-hash';
 import { assertSignInAttemptsRemaining, clearSignInAttempts, recordFailedSignIn } from '../../../lib/signin-attempts';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -27,8 +27,6 @@ import {
   MAX_2FA_ATTEMPTS,
 } from '../auth-constants';
 import { AuthServiceBase } from './auth-service-base';
-
-const TWO_FACTOR_CODE_MINUTES = 5;
 
 /** Signing in, the two-factor step, token renewal and the user's own sessions. */
 export class AuthSessionService extends AuthServiceBase {
@@ -212,7 +210,7 @@ export class AuthSessionService extends AuthServiceBase {
         .set({
           // Store only the hash; the plaintext OTP is emailed to the user.
           two_factor_code: hashToken(otpCode),
-          two_factor_expires_at: new Date(Date.now() + TWO_FACTOR_CODE_MINUTES * 60 * 1000),
+          two_factor_expires_at: new Date(Date.now() + 5 * 60 * 1000),
           // Reset the failed-attempt counter for this fresh challenge.
           two_factor_attempts: 0,
         })
@@ -222,13 +220,7 @@ export class AuthSessionService extends AuthServiceBase {
       await this.mailService.sendMail({
         to: user.email,
         tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-        ...verificationCodeMail({
-          code: otpCode,
-          from: 'pplCRM sign-in',
-          where: 'on the sign-in page to finish signing in',
-          validMinutes: TWO_FACTOR_CODE_MINUTES,
-          notYou: 'If you did not try to sign in, change your password now: somebody else may know it.',
-        }),
+        ...signInCodeEmail({ code: otpCode }),
       });
 
       return { requires2FA: true, email: user.email };
@@ -327,10 +319,7 @@ export class AuthSessionService extends AuthServiceBase {
           {
             to: user.email,
             tenant_id: account.tenant_id,
-            subject: 'Your account has been restored',
-            text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
-            html: `<h2>Account restored</h2>
-<p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
+            ...accountKeptEmail({ firstName: user.first_name, signedIn: true }),
           },
           trx,
         );
