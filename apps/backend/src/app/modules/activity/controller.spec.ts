@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { ActivityController } from './controller';
 
@@ -163,5 +163,125 @@ describe('ActivityController', () => {
       await expect(run()).rejects.toThrow('no job');
       expect(await rowsOf('data_exports')).toEqual([]);
     });
+  });
+});
+
+/** The Activity page: what every user of the workspace did, newest first. */
+describe('the activity log of the workspace', () => {
+  const db = (BaseRepository as any)._db;
+  const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+  const [tenantId, otherTenantId, anaId, benId, strangerId] = [rand(), rand(), rand(), rand(), rand()];
+  const auth = { tenant_id: tenantId, user_id: anaId } as any;
+  /** Oldest first. */
+  const DONE = [
+    [anaId, 'create', 'persons'],
+    [benId, 'update', 'person'],
+    [benId, 'delete', 'tasks'],
+    [anaId, 'export', 'tasks_archived'],
+    [benId, 'update', 'households'],
+  ] as const;
+
+  const feed = async (options: Record<string, unknown> = {}) => {
+    const { rows, count } = await new ActivityController().getFeed(auth, options);
+    return { done: rows.map((row: any) => `${row.first_name} ${row.activity} ${row.entity}`), count };
+  };
+
+  beforeAll(async () => {
+    const addUser = async (tenant_id: string, id: string, first_name: string) =>
+      db
+        .insertInto('authusers')
+        .values({
+          id,
+          tenant_id,
+          email: `activity-${id}@example.com`,
+          password: 'x',
+          first_name,
+          last_name: 'User',
+          createdby_id: id,
+          updatedby_id: id,
+        })
+        .execute();
+    const log = async (tenant_id: string, user_id: string, activity: string, entity: string, hour: number) =>
+      db
+        .insertInto('user_activity')
+        .values({
+          tenant_id,
+          user_id,
+          activity,
+          entity,
+          createdby_id: user_id,
+          updatedby_id: user_id,
+          created_at: new Date(Date.UTC(2026, 0, 5, hour)),
+        })
+        .execute();
+    for (const id of [tenantId, otherTenantId]) await db.insertInto('tenants').values({ id, name: 'Log' }).execute();
+    await addUser(tenantId, anaId, 'Ana');
+    await addUser(tenantId, benId, 'Ben');
+    await addUser(otherTenantId, strangerId, 'Ana');
+    for (const [hour, [user, activity, entity]] of DONE.entries()) await log(tenantId, user, activity, entity, hour);
+    await log(otherTenantId, strangerId, 'create', 'persons', 9);
+  });
+
+  afterAll(async () => {
+    for (const table of ['user_activity', 'authusers']) {
+      await db.deleteFrom(table).where('tenant_id', 'in', [tenantId, otherTenantId]).execute();
+    }
+    await db.deleteFrom('tenants').where('id', 'in', [tenantId, otherTenantId]).execute();
+  });
+
+  it('shows everything that was done in this workspace only, newest first', async () => {
+    expect(await feed()).toEqual({
+      done: [
+        'Ben update households',
+        'Ana export tasks_archived',
+        'Ben delete tasks',
+        'Ben update person',
+        'Ana create persons',
+      ],
+      count: 5,
+    });
+  });
+
+  it.each([
+    [{ entity: 'persons' }, ['Ben update person', 'Ana create persons']],
+    [{ entity: 'task' }, ['Ana export tasks_archived', 'Ben delete tasks']],
+    [{ activity: 'update' }, ['Ben update households', 'Ben update person']],
+    [{ userId: benId, activity: 'update', entity: 'people' }, ['Ben update person']],
+    [{ searchStr: ' ana ' }, ['Ana export tasks_archived', 'Ana create persons']],
+    [{ searchStr: 'n_' }, []],
+  ])('with the filter %j shows and counts only what matches', async (options, done) => {
+    expect(await feed(options)).toEqual({ done, count: done.length });
+  });
+
+  it('gives a page of it with the number of all', async () => {
+    expect(await feed({ startRow: 1, endRow: 3 })).toEqual({
+      done: ['Ana export tasks_archived', 'Ben delete tasks'],
+      count: 5,
+    });
+  });
+
+  it('a call or visit that staff write down is in the history of that person, with its note and time', async () => {
+    const controller = new ActivityController();
+    const occurredAt = new Date(Date.UTC(2026, 0, 4, 18));
+    await controller.logInteraction(auth, {
+      entity: 'persons',
+      entityId: '42',
+      type: 'call',
+      note: '  left a voicemail  ',
+      occurredAt,
+    });
+    await controller.logInteraction(auth, { entity: 'persons', entityId: '42', type: 'door_knock', note: '  ' });
+    await controller.logInteraction(auth, { entity: 'persons', entityId: '43', type: 'note', note: 'Someone else' });
+
+    const { rows } = await controller.getActivities(tenantId, 'persons', '42');
+    expect(rows.map((row: any) => [row.activity, row.first_name, row.metadata])).toEqual([
+      ['door_knock', 'Ana', { note: null, occurred_at: expect.any(String) }],
+      ['call', 'Ana', { note: 'left a voicemail', occurred_at: occurredAt.toISOString() }],
+    ]);
+    await db
+      .deleteFrom('user_activity')
+      .where('tenant_id', '=', tenantId)
+      .where('entity_id', 'in', ['42', '43'])
+      .execute();
   });
 });
