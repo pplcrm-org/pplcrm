@@ -441,12 +441,12 @@ export async function handleSendWebformNotifications(
     if (admin) {
       messages.push({
         to: admin.email,
-        subject: `New submission on ${form.name}`,
-        text: `Hi ${admin.first_name || 'there'},\n\nYou have received a new submission on form "${form.name}" from ${payload.firstName || ''} ${payload.lastName || ''} (${payload.email}).\n\nNotes:\n${payload.notes || 'None'}`,
-        html: html`<h2>New form submission</h2>
+        subject: `New response to ${form.name}`,
+        text: `Hi ${admin.first_name || 'there'},\n\nYou have received a new response to the form "${form.name}" from ${payload.firstName || ''} ${payload.lastName || ''} (${payload.email}).\n\nNotes:\n${payload.notes || 'None'}`,
+        html: html`<h2>New form response</h2>
           <p>Hi ${admin.first_name || 'there'},</p>
           <p>
-            You have received a new submission on form <strong>"${form.name}"</strong> from
+            You have received a new response to the form <strong>"${form.name}"</strong> from
             <strong>${payload.firstName || ''} ${payload.lastName || ''}</strong> (${payload.email}).
           </p>
           <div class="panel">

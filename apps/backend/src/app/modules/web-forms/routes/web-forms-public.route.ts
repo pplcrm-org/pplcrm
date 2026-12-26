@@ -1056,7 +1056,7 @@ const renderFormHtml = (
 
   const fieldsHtml = `
       <div class="form-group">
-        <label for="amount">${isMonthly ? 'Monthly Amount' : 'Donation Amount'} (${currency}) *</label>
+        <label for="amount">${isMonthly ? 'Monthly amount' : 'Donation amount'} (${currency}) *</label>
         <input type="text" inputmode="decimal" autocomplete="off" id="amount" name="${isMonthly ? 'monthly_amount' : 'amount'}" placeholder="E.g. 50.00" required
           aria-describedby="amount-hint amount-error"
           data-pattern="${escapeHtml(donationAmountPattern(currency))}"
@@ -1070,7 +1070,7 @@ const renderFormHtml = (
         isFieldEnabled('first_name')
           ? `
       <div class="form-group">
-        <label for="first_name">First Name ${isFieldRequired('first_name') ? '*' : ''}</label>
+        <label for="first_name">First name ${isFieldRequired('first_name') ? '*' : ''}</label>
         <input ${contactAttributes('first_name')} id="first_name" name="first_name" placeholder="E.g. John" ${isFieldRequired('first_name') ? 'required' : ''} />
       </div>`
           : ''
@@ -1080,14 +1080,14 @@ const renderFormHtml = (
         isFieldEnabled('last_name')
           ? `
       <div class="form-group">
-        <label for="last_name">Last Name ${isFieldRequired('last_name') ? '*' : ''}</label>
+        <label for="last_name">Last name ${isFieldRequired('last_name') ? '*' : ''}</label>
         <input ${contactAttributes('last_name')} id="last_name" name="last_name" placeholder="E.g. Doe" ${isFieldRequired('last_name') ? 'required' : ''} />
       </div>`
           : ''
       }
 
       <div class="form-group">
-        <label for="email">Email Address *</label>
+        <label for="email">Email address *</label>
         <input ${contactAttributes('email')} id="email" name="email" placeholder="john@example.com" required />
       </div>
 
@@ -1095,7 +1095,7 @@ const renderFormHtml = (
         isFieldEnabled('street1')
           ? `
       <div class="form-group">
-        <label for="street1">Street Address ${isFieldRequired('street1') ? '*' : ''}</label>
+        <label for="street1">Street address ${isFieldRequired('street1') ? '*' : ''}</label>
         <input ${contactAttributes('street1')} id="street1" name="street1" placeholder="E.g. 123 Main St" ${isFieldRequired('street1') ? 'required' : ''} />
       </div>`
           : ''
@@ -1127,7 +1127,7 @@ ${countries.map((c) => `          <option value="${escapeHtml(c.code)}">${escape
         isFieldEnabled('state')
           ? `
       <div class="form-group">
-        <label for="state">State / Province ${isFieldRequired('state') ? '*' : ''}</label>
+        <label for="state">State / province ${isFieldRequired('state') ? '*' : ''}</label>
         <input ${contactAttributes('state')} id="state" name="state" placeholder="E.g. ON or NY" ${isFieldRequired('state') ? 'required' : ''} />
       </div>`
           : ''
@@ -1137,7 +1137,7 @@ ${countries.map((c) => `          <option value="${escapeHtml(c.code)}">${escape
         isFieldEnabled('zip')
           ? `
       <div class="form-group">
-        <label for="zip">Zip / Postal Code ${isFieldRequired('zip') ? '*' : ''}</label>
+        <label for="zip">Zip / postal code ${isFieldRequired('zip') ? '*' : ''}</label>
         <input ${contactAttributes('zip')} id="zip" name="zip" placeholder="E.g. M5V 2T6" ${isFieldRequired('zip') ? 'required' : ''} />
       </div>`
           : ''

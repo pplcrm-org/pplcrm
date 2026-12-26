@@ -147,7 +147,8 @@ entity key. Grep `injectRecordNavigation` for the current list of detail views u
 (a label, or a pre-built `PcBreadcrumb[]` for flat routes that conceptually nest, e.g.
 `/imports/new`). `BreadcrumbDefaultsService`
 (`apps/frontend/src/app/services/breadcrumb-defaults.service.ts`, started by the Dashboard
-shell) publishes that default trail to the navbar on every NavigationEnd — so the strip is
+shell) publishes that default trail to the navbar on every NavigationEnd with a new path (not when only
+the query string changes, as for `?tab=`, because the page's own trail must survive that) — so the strip is
 never empty and never stale (route-reuse pages are detached, not destroyed, so per-page
 clear-on-destroy could not be trusted). (2) Pages that know more override it after: detail
 views via `pc-detail-header`'s effect, tab pages (Import/export) or record pages without the
@@ -174,14 +175,12 @@ the list; do not add an in-body "Back to …" link or button — edit forms esca
 header's Cancel action, nothing else. The sanctioned exceptions, all cases where a crumb
 routerLink cannot do the job:
 
-- **Mode toggles** — a page whose "sub-page" is an internal mode signal, not a route
-  (the forms page's "All forms" button exits its live-edit mode; a crumb to `/forms`
-  would be a no-op on the same URL).
 - **Empty-state CTAs** — the icon + sentence + action idiom may route "back" as its
   action (deliveries-plan's "Back to requests").
 - **End-of-flow CTAs** — a wizard's done/error screen offering "Back to import history"
   is a forward action, not header nav.
-- **Responsive pane switches** — the email client's mobile back swaps master/detail panes.
+- **Responsive pane switches** — on a phone the top bar shows no trail, so a page whose list and record
+  become two screens has its own way back (the email client's back button, the Forms page's "All forms").
 - **Navbar-less public pages** — tokenized routes (`/r/:token`, public events/forms)
   have no crumb strip to lean on.
 

@@ -188,11 +188,11 @@ test.describe('Core journeys (real backend)', () => {
     const surname = `Giver${uniqueSuffix()}`;
 
     await page.goto(`${API}/api/forms/d/give?t=${ws.slug}`);
-    await page.getByLabel(/Donation Amount/).fill('42');
-    await page.getByLabel(/First Name/).fill('Dana');
-    await page.getByLabel(/Last Name/).fill(surname);
-    await page.getByLabel(/Email Address/).fill(`dana.${surname.toLowerCase()}@example.com`);
-    await page.getByLabel(/Street Address/).fill('10 Elgin Street');
+    await page.getByLabel(/Donation amount/).fill('42');
+    await page.getByLabel(/First name/).fill('Dana');
+    await page.getByLabel(/Last name/).fill(surname);
+    await page.getByLabel(/Email address/).fill(`dana.${surname.toLowerCase()}@example.com`);
+    await page.getByLabel(/Street address/).fill('10 Elgin Street');
     await page.getByLabel(/City/).fill('Ottawa');
     await page.getByLabel(/Country/).selectOption('CA');
     await page.getByLabel(/State|Province/).fill('ON');

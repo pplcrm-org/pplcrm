@@ -58,7 +58,8 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 - **Frontend** — `apps/frontend/src/app/experiences/forms/ui/`: `forms-page.ts/html` (the three-mode
   shell: browse, in-page New-form flow — a 2-step stepper of template cards then a name, no dialog —
   and live edit). **The URL, not a signal, decides which mode and which form** — see "The Forms URL
-  contract" below. `form-render.ts` (read-only preview card, reused in the pane),
+  contract" below. `form-render.ts` (the preview card of the pane and the editor; it must look like `public-form.ts`, so it
+  takes no clicks but nothing in it is `disabled`),
   `public-form.ts` (the unauthenticated `/f/:slug` page, registered in `app.routes.ts` — NOT the
   dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
@@ -109,13 +110,13 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   (fundraising) UI. `listForms` **now includes donation types** (the old `form_type not in (...)`
   filter was removed) so every form shows in one list. Selecting a donation form previews it
   **inline in the same pane** as every other form — a read-only card rendered by `pc-donation-render`
-  (`donation-render.ts`), which mirrors the fixed `/d/:slug` shape (amount + contact + address) rather
+  (`donation-render.ts`, also the preview of the fundraising editor), which mirrors the fixed `/d/:slug` shape (amount + contact + address) rather
   than the normalized standard-form `fields`. The pane's chrome is donation-aware: no Form/Responses
   tab (donations don't write `form_submissions`), the public-link row points at `/d/:slug`
   (`publicUrl()` branches on `isDonationForm`), the embed button is hidden, and an **Edit donation
   form** button (`openDonationEditor()`) hands off to the Stripe-backed fundraising editor at
   `/donation-pages/:id/edit`. `typeChip()`/`isDonationForm()` still render a **Donation** chip and the
-  list card shows "Donation form" instead of a `form_submissions` count. `form_submissions` is
+  list row shows its type without a response count. `form_submissions` is
   still **not** written for them, and their public page is still `/d/:slug`. `type` (the template
   chip) is NULL for donation forms. Don't merge the two field/type sets — the editor and public
   rendering stay separate.
@@ -154,15 +155,19 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 `apps/frontend/src/app/experiences/forms/forms-url-matcher.ts` maps four URLs onto **one** route
 config (registered as the single child of the `forms` route in `dashboard.routes.ts`):
 
-| URL               | route params                | page state                       |
-| ----------------- | --------------------------- | -------------------------------- |
-| `/forms`          | —                           | browse; first form auto-selected |
-| `/forms/new`      | `formMode='new'`            | the New-form stepper             |
-| `/forms/:id`      | `formId`                    | that form, read-only preview     |
-| `/forms/:id/edit` | `formId`, `formMode='edit'` | that form, live editing          |
+| URL               | route params                | page state                                            |
+| ----------------- | --------------------------- | ----------------------------------------------------- |
+| `/forms`          | —                           | wide: first form auto-selected; phone: the list alone |
+| `/forms/new`      | `formMode='new'`            | the New-form stepper                                  |
+| `/forms/:id`      | `formId`                    | that form, read-only preview                          |
+| `/forms/:id/edit` | `formId`, `formMode='edit'` | that form, live editing                               |
 
 Things that will bite you here:
 
+- **Below `lg` the list and a form are two screens** (`sideBySide`, `showsList`, `showsForm` in
+  `forms-page.ts`): `/forms` is the list, `/forms/:id` is that form alone with an "All forms" link, because
+  the top bar shows no trail on a phone. So `reconcileUrlWithLoadedForms()` opens the first form only when
+  they are side by side.
 - **One route config, not four siblings, on purpose.** `CustomRouteReuseStrategy.shouldReuseRoute`
   keeps a component only while `future.routeConfig === curr.routeConfig`. Split these into sibling
   routes and every click in the left column destroys and rebuilds the page, refetching the whole
@@ -201,7 +206,7 @@ reasons, so the next agent doesn't have to re-derive them:
   parallel render path forever — both are their own design/build effort.
 - **`form_submissions` isn't written for donations** — the donation ledger is
   `donations`/`donation_pledges`, not `form_submissions`. (Donation forms now appear in the Forms
-  _list_, but their card shows "Donation form" rather than a submission count, and their responses
+  _list_, but their row shows no response count, and their responses
   are not reconciled into the Responses tab.) Fully unifying the response view still means reconciling
   two different response models, not just two field shapes.
 - **The donation-collection UX changed underneath this decision.** The Donations work added the Fig. 15
@@ -219,8 +224,7 @@ today. The "Donation pages" button on Donations opens `/forms?show=donation-page
 narrowed to donation pages. No dead end, no new UI invented.
 
 **Partially shipped (light surfacing, 2026-07-15; inline preview added 2026-07-20):** donation forms
-_appear_ in the Forms list (`listForms` no longer filters them; **Donation** chip; card reads
-"Donation form") and now **preview inline** in the same pane as every other form via
+_appear_ in the Forms list (`listForms` no longer filters them; no response count) and now **preview inline** in the same pane as every other form via
 `pc-donation-render`. They remain **not** editable inline (the **Edit donation page** button opens the
 fundraising editor at `/donation-pages/:id/edit`) and still do **not** render on `/f/:slug` (their
 public page stays `/d/:slug`). This closes the "see and preview all my forms in one place" gap without
