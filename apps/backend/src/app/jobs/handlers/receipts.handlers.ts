@@ -167,7 +167,7 @@ function donorMailCopy(receipt: ReceiptRow, orgName: string): { subject: string;
     case 'statement':
       return {
         subject: `Your ${coveredYear(receipt)} giving statement from ${orgName}`,
-        intro: `Attached is your giving statement for ${coveredYear(receipt)} — a summary of your gifts to ${orgName}.`,
+        intro: `Attached is your giving statement for ${coveredYear(receipt)}. It lists your gifts to ${orgName}.`,
       };
     case 'acknowledgement':
       return {

@@ -66,6 +66,19 @@ export class EmailCacheStore {
       return cached?.header;
     });
 
+  /** True when the open email could not be read and nothing of it is known. */
+  public emailLoadFailed = (emailId: EmailId | null) =>
+    computed(
+      () =>
+        emailId !== null &&
+        String(emailId) === this.state.selectedMailId() &&
+        this.emailQuery.isError() &&
+        this.emailQuery.data() === undefined,
+    );
+
+  /** True while the open email is being read. */
+  public readonly emailLoading = computed(() => this.emailQuery.isFetching());
+
   public getEmailActivitiesById = (emailId: EmailId | null) =>
     computed(() => {
       const key = emailId ? String(emailId) : null;

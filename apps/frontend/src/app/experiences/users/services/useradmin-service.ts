@@ -38,8 +38,12 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
     return Promise.resolve(false);
   }
 
-  public getAll(options?: getAllOptionsType) {
-    return this.api.authusers.getAllWithCounts.query(options, { signal: this.ac.signal }) as Promise<{
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public getAll(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.api.authusers.getAllWithCounts.query(options, {
+      signal: this.ac.signal,
+      ...(context ? { context } : {}),
+    }) as Promise<{
       rows: Record<string, unknown>[];
       count: number;
     }>;
@@ -85,8 +89,14 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
     return this.api.authusers.resendInvite.mutate({ id }) as Promise<{ success: boolean }>;
   }
 
-  public getSeatUsage(): Promise<{ plan: string; seatLimit: number; seatsUsed: number }> {
-    return this.api.authusers.getSeatUsage.query() as Promise<{ plan: string; seatLimit: number; seatsUsed: number }>;
+  public getSeatUsage(context?: {
+    skipErrorHandler: boolean;
+  }): Promise<{ plan: string; seatLimit: number; seatsUsed: number }> {
+    return this.api.authusers.getSeatUsage.query(undefined, context ? { context } : {}) as Promise<{
+      plan: string;
+      seatLimit: number;
+      seatsUsed: number;
+    }>;
   }
 
   public exportCsv(_input: ExportCsvInputType): Promise<ExportCsvResponseType> {

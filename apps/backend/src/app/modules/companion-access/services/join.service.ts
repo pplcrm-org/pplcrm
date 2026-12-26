@@ -15,7 +15,6 @@ import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } fro
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { html } from '../../../lib/html-escape';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
@@ -23,6 +22,7 @@ import { inSavepoint } from '../../../lib/savepoint';
 import { logger } from '../../../logger';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
+import { volunteerCodeMail } from '../volunteer-code-mail';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
 import type { CompanionAccessLookups } from './companion-access-lookups.service';
@@ -172,12 +172,7 @@ export class JoinService extends CompanionAccessService {
         await this.mailService.enqueueMail(
           {
             to: destination,
-            subject: `Your ${orgName} verification code`,
-            text: `Your verification code is ${verifyCode}. It expires in 10 minutes. If you didn't request this, ignore this message.`,
-            html: html`<h2>Verify it's you</h2>
-              <p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p>
-              <div class="otp-container"><span class="otp-code">${verifyCode}</span></div>
-              <p class="warning">If you didn't request this code, you can ignore this message.</p>`,
+            ...volunteerCodeMail(verifyCode, orgName),
             tenant_id: joinCode.tenant_id,
           },
           trx,

@@ -851,3 +851,188 @@ describe('ComposeEmailComponent: drag-and-drop attachments', () => {
     expect(fixture.componentInstance.attachments()).toEqual([]);
   });
 });
+
+/** Closing, saving, deleting and opening a stored draft. */
+describe('ComposeEmailComponent: drafts', () => {
+  const stored = { id: 'd1', to_list: ['ada@example.org'], subject: 'Volunteer shift', body_html: '<p>Hi</p>' };
+  let actions: Record<'deleteDraft' | 'getDraft' | 'saveDraft' | 'sendEmail', ReturnType<typeof vi.fn>>;
+  let dialogs: { choose: ReturnType<typeof vi.fn>; confirm: ReturnType<typeof vi.fn> };
+  let alerts: Record<'showError' | 'showInfo' | 'showSuccess', ReturnType<typeof vi.fn>>;
+  let fixture: ComponentFixture<ComposeEmailComponent>;
+  let host: HTMLElement;
+  let finished: ReturnType<typeof vi.fn>;
+
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function open(draftId: string | null): Promise<void> {
+    fixture.componentRef.setInput('draftId', draftId);
+    fixture.detectChanges();
+    await settle();
+  }
+
+  function press(title: string): Promise<void> {
+    const el =
+      host.querySelector<HTMLButtonElement>(`button[title="${title}"]`) ??
+      Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === title);
+    if (!el) throw new Error(`No ${title} button`);
+    el.click();
+    return settle();
+  }
+
+  async function typeSubject(value: string): Promise<void> {
+    const el = fieldLabelled(host, 'Subject')!;
+    el.value = value;
+    el.dispatchEvent(new Event('input'));
+    await settle();
+  }
+
+  const tabWouldWarn = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    actions = {
+      deleteDraft: vi.fn().mockResolvedValue(undefined),
+      getDraft: vi.fn().mockResolvedValue(stored),
+      saveDraft: vi.fn().mockResolvedValue({ id: 'd1' }),
+      sendEmail: vi.fn(),
+    };
+    dialogs = { choose: vi.fn().mockResolvedValue(null), confirm: vi.fn().mockResolvedValue(true) };
+    alerts = { showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn() };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: EmailsService, useValue: { suggestRecipients: vi.fn().mockResolvedValue([]) } },
+        { provide: EmailActionsStore, useValue: actions },
+        { provide: ConfirmDialogService, useValue: dialogs },
+        { provide: AlertService, useValue: alerts },
+      ],
+    });
+    TestBed.overrideComponent(ComposeEmailComponent, {
+      remove: { imports: [RichTextEditor] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+    });
+    fixture = TestBed.createComponent(ComposeEmailComponent);
+    host = fixture.nativeElement as HTMLElement;
+    finished = vi.fn();
+    fixture.componentInstance.finished.subscribe(finished);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('X closes an unchanged draft without a question and keeps it', async () => {
+    await open('d1');
+    await press('Close');
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(dialogs.choose).not.toHaveBeenCalled();
+    expect(dialogs.confirm).not.toHaveBeenCalled();
+    expect(actions.deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['save', 1, 1],
+    ['discard', 0, 1],
+    [null, 0, 0],
+  ])('X with unsaved edits asks; the answer %s keeps the stored draft', async (answer, saves, closes) => {
+    await open('d1');
+    await typeSubject('Changed');
+    dialogs.choose.mockResolvedValue(answer);
+    await press('Close');
+    expect(actions.saveDraft).toHaveBeenCalledTimes(saves);
+    expect(finished).toHaveBeenCalledTimes(closes);
+    expect(actions.deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it('X stays open and says so when the save it was asked for fails', async () => {
+    await open('d1');
+    await typeSubject('Changed');
+    dialogs.choose.mockResolvedValue('save');
+    actions.saveDraft.mockRejectedValue(new TypeError('no'));
+    await press('Close');
+    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('We couldn’t save your draft. Try again.');
+    expect(finished).not.toHaveBeenCalled();
+  });
+
+  it('X with only a file attached offers no save, because a draft does not keep files', async () => {
+    await open('d1');
+    fixture.componentInstance.attachments.set([new File(['x'], 'plan.pdf')]);
+    await press('Close');
+    expect(dialogs.choose).not.toHaveBeenCalled();
+    expect(dialogs.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('do not keep attachments') }),
+    );
+    expect(finished).toHaveBeenCalledTimes(1);
+  });
+
+  it('only the bin deletes the stored draft, after a question that says so', async () => {
+    await open('d1');
+    await press('Delete draft');
+    expect(dialogs.confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Delete this draft?', confirmText: 'Delete draft' }),
+    );
+    expect(actions.deleteDraft).toHaveBeenCalledExactlyOnceWith('d1');
+    expect(finished).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a delete that failed and stays open', async () => {
+    actions.deleteDraft.mockRejectedValue(new TypeError('no'));
+    await open('d1');
+    await press('Delete draft');
+    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('We couldn’t delete this draft. Try again.');
+    expect(finished).not.toHaveBeenCalled();
+  });
+
+  it('has no bin for an email that is not stored', async () => {
+    await open(null);
+    expect(host.querySelector('button[title="Delete draft"]')).toBeNull();
+  });
+
+  it('says that the draft is saved, and closing the tab no longer warns', async () => {
+    await open('d1');
+    await typeSubject('Changed');
+    expect(tabWouldWarn()).toBe(true);
+    await press('Save draft');
+    expect(alerts.showSuccess).toHaveBeenCalledExactlyOnceWith('Draft saved.');
+    expect(tabWouldWarn()).toBe(false);
+  });
+
+  it('says so when leaving for another email saves the draft', async () => {
+    await open('d1');
+    await typeSubject('Changed');
+    await expect(fixture.componentInstance.confirmLeave()).resolves.toBe(true);
+    expect(alerts.showSuccess).toHaveBeenCalledExactlyOnceWith('Draft saved.');
+  });
+
+  it('still warns about what was typed while the draft was being saved', async () => {
+    let saved: (value: { id: string }) => void = () => undefined;
+    actions.saveDraft.mockReturnValue(new Promise((resolve) => (saved = resolve)));
+    await open('d1');
+    await typeSubject('Changed');
+    await press('Save draft');
+    await typeSubject('Changed again');
+    saved({ id: 'd1' });
+    await settle();
+    expect(tabWouldWarn()).toBe(true);
+  });
+
+  it('shows a draft that cannot be opened as failed, not as an empty email, and tries again', async () => {
+    actions.getDraft.mockRejectedValueOnce(new TypeError('no'));
+    await open('d1');
+    expect(host.textContent).toContain('We couldn’t open this draft.');
+    expect(fieldLabelled(host, 'Subject')).toBeNull();
+    expect(host.querySelector('button[title="Save draft"]')).toBeNull();
+
+    await press('Try again');
+    expect(fieldLabelled(host, 'Subject')?.value).toBe('Volunteer shift');
+  });
+
+  it('can be closed when the draft cannot be opened', async () => {
+    actions.getDraft.mockRejectedValue(new TypeError('no'));
+    await open('d1');
+    await press('Close');
+    expect(finished).toHaveBeenCalledTimes(1);
+  });
+});

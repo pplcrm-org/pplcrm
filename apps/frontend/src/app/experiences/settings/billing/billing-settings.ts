@@ -664,11 +664,20 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     );
   }
 
+  /**
+   * Choosing Free gives something up: a paid plan, or an unpaid subscription that a payment would bring
+   * back. A workspace that never had a paid plan (its first choice) or no longer has one loses nothing.
+   */
+  private leavesPaidPlan(): boolean {
+    const details = this.details();
+    return details === null || details.plan !== 'free' || details.status === 'unpaid';
+  }
+
   /** Commit to the Free plan. Not a checkout: Free isn't purchasable, so this records the choice
    * directly. Refused server-side while the demo data is still in place, like every billing
    * mutation — the demo is removed first, and the plan is chosen for the clean workspace. */
   protected async continueOnFree() {
-    const warning = await this.downgradeWarning();
+    const warning = this.leavesPaidPlan() ? await this.downgradeWarning() : null;
     if (warning) {
       const confirmed = await this.dialogs.confirm({
         title: 'Move to the Free plan?',

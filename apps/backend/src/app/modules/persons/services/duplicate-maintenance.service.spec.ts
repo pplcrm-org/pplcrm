@@ -184,9 +184,9 @@ describe('rebuilding the duplicate queue (DATA-7)', () => {
     await addPerson('Ann');
     await addPerson('ann');
     onceBefore('select lower(trim(name))', () =>
-      new DuplicatesRepo().dismissGroup({
+      new DuplicatesRepo().dismissGroups({
         tenant_id: tenantId,
-        group_key: `household:${householdId}:ann:dup`,
+        group_keys: [`household:${householdId}:ann:dup`],
         user_id: userId,
       }),
     );

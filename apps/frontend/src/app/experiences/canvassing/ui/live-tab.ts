@@ -1,3 +1,4 @@
+import { loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -5,16 +6,16 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { STALE_PING_MS, formatCrewDistance, formatWalkDistance } from '@common';
 import { PcMap } from '@uxcommon/components/map/map';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService } from '../services/canvassing-service';
 
 import type { CanvassLive, LiveCanvasser, LiveTurf, LiveWrappedShift, TurfDoor } from '../services/canvassing-service';
 import type { PcMapMarker, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
+import { pollWhileVisible } from './poll-while-visible';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
-
-/** 30 s: pings arrive every 60 s, so one poll cycle halves the worst-case lag. */
-const POLL_MS = 30_000;
 
 /** Door colours on the street panel — identical to the turf detail page's mapping. */
 const DOOR_VARIANT: Record<string, PcMapVariant> = {
@@ -81,7 +82,7 @@ function tapeRuns(tape: boolean[]): TapeRun[] {
  */
 @Component({
   selector: 'pc-canvass-live-tab',
-  imports: [LoadingBlock, PcMap, RouterLink],
+  imports: [LoadFailed, LoadingBlock, PcMap, RouterLink],
   templateUrl: './live-tab.html',
 })
 export class CanvassLiveTab {
@@ -90,12 +91,13 @@ export class CanvassLiveTab {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
+  /** A slow answer to an earlier poll must not replace a newer one. */
+  private readonly loadGuard = createRequestGuard(inject(DestroyRef));
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
 
   protected readonly live = signal<CanvassLive | null>(null);
-  protected readonly loadFailed = signal(false);
   /** person_id of the followed canvasser; mirrored in ?canvasser= so a link can be shared. */
   protected readonly selectedId = signal<string | null>(null);
 
@@ -112,18 +114,7 @@ export class CanvassLiveTab {
 
   constructor() {
     void this.load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void this.load();
-    }, POLL_MS);
-    // Stop polling while the tab is hidden; refetch immediately on return.
-    const onVisibility = (): void => {
-      if (!document.hidden) void this.load();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    });
+    pollWhileVisible(() => this.load(), inject(DestroyRef));
 
     // Fetch the selected canvasser's turf doors for the street panel when that turf is new here.
     effect(() => {
@@ -150,7 +141,10 @@ export class CanvassLiveTab {
   protected readonly walkingTurfs = computed(() => this.turfsWithStatus('walking'));
   protected readonly pausedTurfs = computed(() => this.turfsWithStatus('paused'));
   protected readonly finishedTurfs = computed(() => this.turfsWithStatus('finished'));
+  /** Nobody is assigned: the same turfs the table calls "Needs canvassers". */
   protected readonly waitingTurfs = computed(() => this.turfsWithStatus('waiting'));
+  /** Someone is assigned, but nobody has knocked there today. */
+  protected readonly notStartedTurfs = computed(() => this.turfsWithStatus('not_started'));
 
   private turfsWithStatus(status: LiveTurf['status']): LiveTurf[] {
     return (this.live()?.turfs ?? []).filter((t) => t.status === status);
@@ -294,6 +288,8 @@ export class CanvassLiveTab {
         return 'success';
       case 'waiting':
         return 'warning';
+      case 'not_started':
+        return 'info';
       case 'walking':
       case 'paused':
         return 'primary';
@@ -312,6 +308,8 @@ export class CanvassLiveTab {
         return `${turf.name} · being walked now`;
       case 'paused':
         return `${turf.name} · knocked today, nobody on it now`;
+      case 'not_started':
+        return `${turf.name} · not started today`;
       case 'waiting':
         return turf.nearest_crew
           ? `${turf.name} · nobody · nearest crew ${formatCrewDistance(turf.nearest_crew.distance_m)}`
@@ -344,22 +342,23 @@ export class CanvassLiveTab {
       .finally(() => this.fetchingDoors.delete(turfId));
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     const end = this._loading.begin();
     try {
       const data = await this.service.getLive();
+      if (!isCurrent()) return;
       // Freeze row order: new shifts append; existing rows keep their first-seen slot.
       for (const c of data.canvassers) {
         if (!this.rowOrder.has(c.shift_id)) this.rowOrder.set(c.shift_id, this.nextOrder++);
       }
       this.live.set(data);
-      this.loadFailed.set(false);
       this.applyDefaultSelection(data);
       // Doors are knocked while the board is open, so their colours have to follow.
       const turfId = this.selected()?.turf_id;
       if (turfId) this.fetchDoors(turfId);
-    } catch {
-      this.loadFailed.set(true);
+    } catch (err) {
+      if (isCurrent()) this._loading.fail(loadFailureReason(err));
     } finally {
       end();
     }

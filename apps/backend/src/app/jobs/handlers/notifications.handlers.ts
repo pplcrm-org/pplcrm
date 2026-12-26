@@ -17,6 +17,7 @@ import { findJobCreatedAt } from '../../lib/jobs/job-created-at';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { reminderSkipReason } from '../../lib/jobs/reminder-jobs';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
+import { publicOrgName } from '../../lib/public-tenant';
 import { findStaffAlertRecipient } from '../../lib/tenant-members';
 
 const mailService = new TransactionalEmailService();
@@ -40,6 +41,44 @@ const DEFAULT_MAIL_AUDIENCE = 'contact';
  * before for every workspace west of UTC.
  */
 const TASK_DUE_DATE_ZONE = 'UTC';
+
+/** What an email to a supporter says about an event or a shift. A line we know nothing for is left out. */
+interface VisitDetails {
+  when: string;
+  location_address: string | null;
+  /** Whom to ask. Leave both out of a message that has no contact lines. */
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  /** Adds a link to the address on Google Maps. */
+  directions?: boolean;
+}
+
+function visitDetails(visit: VisitDetails): { text: string; html: TrustedHtml } {
+  const { when, location_address: address, contact_email: email, contact_phone: phone } = visit;
+  const mapsUrl =
+    visit.directions && address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : null;
+  const contactText = [email ? `Email: ${email}` : '', phone ? `Phone: ${phone}` : ''].filter(Boolean).join('\n');
+  const contactHtml = joinHtml(
+    [email ? html`Email: <a href="mailto:${email}">${email}</a>` : '', phone ? html`Phone: ${phone}` : ''],
+    trustedHtml('<br>'),
+  );
+  return {
+    text: [
+      `Date & time: ${when}`,
+      address ? `\nLocation: ${address}` : '',
+      mapsUrl ? `\nDirections: ${mapsUrl}` : '',
+      contactText ? `\n\nContact:\n${contactText}` : '',
+    ].join(''),
+    html: html`<div class="panel">
+      <p><strong>Date &amp; time:</strong> ${when}</p>
+      ${address ? html`<p><strong>Location:</strong> ${address}</p>` : ''}
+      ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
+      ${contactText ? html`<p><strong>Contact:</strong><br />${contactHtml}</p>` : ''}
+    </div>`,
+  };
+}
 
 /**
  * When an event runs, as printed in an email: the start and end on the workspace's own wall clock
@@ -185,33 +224,16 @@ export async function handleSendFormNotifications(
 
   // 1. Confirmation Email to the Constituent (if enabled)
   if (event.send_signup_confirmation !== false && deadline > new Date()) {
-    const coordEmailLine = event.contact_email ? `Email: ${event.contact_email}` : '';
-    const coordPhoneLine = event.contact_phone ? `Phone: ${event.contact_phone}` : '';
-    const coordinatorDetails = [coordEmailLine, coordPhoneLine].filter(Boolean).join('\n');
-
-    const coordEmailHtml = event.contact_email
-      ? html`Email: <a href="mailto:${event.contact_email}">${event.contact_email}</a>`
-      : '';
-    const coordPhoneHtml = event.contact_phone ? html`Phone: ${event.contact_phone}` : '';
-    const coordinatorDetailsHtml = [coordEmailHtml, coordPhoneHtml].filter(Boolean);
-
+    const details = visitDetails({ ...event, when });
     messages.push({
       to: payload.email,
       subject: `You're signed up to volunteer: ${event.name}`,
-      text: `Hi ${payload.firstName || 'there'},\n\nThank you for signing up to volunteer for "${event.name}"!\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}\n\nEvent coordinator:\n${coordinatorDetails || 'N/A'}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${payload.firstName || 'there'},\n\nThank you for signing up to volunteer for "${event.name}"!\n\n${details.text}\n\nWe look forward to seeing you there!`,
       html: html`<h2>You're signed up to volunteer</h2>
         <p>Hi ${payload.firstName || 'there'},</p>
         <p>Thank you for signing up to volunteer for <strong>"${event.name}"</strong>!</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          <p>
-            <strong>Event coordinator:</strong><br />${
-              coordinatorDetailsHtml.length ? joinHtml(coordinatorDetailsHtml, trustedHtml('<br>')) : 'N/A'
-            }
-          </p>
-        </div>
-        <p>We look forward to seeing you there!</p>`.toString(),
+        ${details.html}
+        <p>We look forward to seeing you there!</p>`,
       tenant_id: payload.tenantId,
       audience: 'contact',
       retryCappedUntil: lastRetryAt(signedUpAt, deadline),
@@ -231,14 +253,14 @@ export async function handleSendFormNotifications(
       messages.push({
         to: alertRecipient,
         subject: `New volunteer signup: ${event.name}`,
-        text: `Hi,\n\nA new constituent has signed up to volunteer for "${event.name}".\n\nName: ${payload.firstName || ''} ${payload.lastName || ''}\nEmail: ${payload.email}\nPhone: ${payload.mobile || 'N/A'}\nNotes: ${payload.notes || 'None'}`,
+        text: `Hi,\n\nSomeone has signed up to volunteer for "${event.name}".\n\nName: ${payload.firstName || ''} ${payload.lastName || ''}\nEmail: ${payload.email}\nPhone: ${payload.mobile || 'Not given'}\nNotes: ${payload.notes || 'None'}`,
         html: html`<h2>New volunteer signup</h2>
           <p>Hi,</p>
-          <p>A new constituent has signed up to volunteer for <strong>"${event.name}"</strong>.</p>
+          <p>Someone has signed up to volunteer for <strong>"${event.name}"</strong>.</p>
           <div class="panel">
             <p><strong>Name:</strong> ${payload.firstName || ''} ${payload.lastName || ''}</p>
             <p><strong>Email:</strong> ${payload.email}</p>
-            <p><strong>Phone:</strong> ${payload.mobile || 'N/A'}</p>
+            <p><strong>Phone:</strong> ${payload.mobile || 'Not given'}</p>
             <p><strong>Notes:</strong> ${payload.notes || 'None'}</p>
           </div>`,
         tenant_id: payload.tenantId,
@@ -325,23 +347,14 @@ export async function handleSendShiftReminder(
 
   const when = await eventTimeText(db, shift.tenant_id, event);
 
-  const mapsUrl = event.location_address
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
-    : null;
-
-  const mapsLinkText = mapsUrl ? `\nDirections & Maps: View on Google Maps (${mapsUrl})` : '';
-
+  const details = visitDetails({ when, location_address: event.location_address, directions: true });
   const subject = `Volunteer shift reminder: ${event.name}`;
-  const text = `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you have an upcoming volunteer shift for "${event.name}".\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsLinkText}\n\nThank you for volunteering, and we look forward to seeing you there!`;
+  const text = `Hi ${person.first_name || 'there'},\n\nThis is a reminder of your volunteer shift "${event.name}".\n\n${details.text}\n\nThank you for volunteering, and we look forward to seeing you there!`;
 
   const body = html`<h2>Volunteer shift reminder</h2>
     <p>Hi ${person.first_name || 'there'},</p>
-    <p>This is a reminder that you have an upcoming volunteer shift for <strong>"${event.name}"</strong>.</p>
-    <div class="panel">
-      <p><strong>Date &amp; time:</strong> ${when}</p>
-      <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-      ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
-    </div>
+    <p>This is a reminder of your volunteer shift <strong>"${event.name}"</strong>.</p>
+    ${details.html}
     <p>Thank you for volunteering, and we look forward to seeing you there!</p>`;
 
   const sent = await sendOrPostpone(
@@ -522,33 +535,17 @@ export async function handleSendEventRegistrationConfirmation(
   }
 
   const when = await eventTimeText(db, registration.tenant_id, event);
-  const coordLine = [
-    event.contact_email ? `Email: ${event.contact_email}` : '',
-    event.contact_phone ? `Phone: ${event.contact_phone}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-  const coordHtml = joinHtml(
-    [
-      event.contact_email ? html`Email: <a href="mailto:${event.contact_email}">${event.contact_email}</a>` : '',
-      event.contact_phone ? html`Phone: ${event.contact_phone}` : '',
-    ],
-    trustedHtml('<br>'),
-  );
+  const details = visitDetails({ ...event, when });
 
   const sent = await sendOrPostpone(
     {
       to: person.email,
       subject: `Registration confirmed: ${event.name}`,
-      text: `Hi ${person.first_name || 'there'},\n\nYou're registered for "${event.name}"!\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${coordLine ? `\n\nContact:\n${coordLine}` : ''}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${person.first_name || 'there'},\n\nYou're registered for "${event.name}"!\n\n${details.text}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Registration confirmed</h2>
         <p>Hi ${person.first_name || 'there'},</p>
         <p>You're registered for <strong>"${event.name}"</strong>!</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          ${String(coordHtml) ? html`<p><strong>Contact:</strong><br />${coordHtml}</p>` : ''}
-        </div>
+        ${details.html}
         <p>We look forward to seeing you there!</p>`,
       tenant_id: registration.tenant_id,
       audience: 'contact',
@@ -622,23 +619,17 @@ export async function handleSendEventReminder(
   }
 
   const when = await eventTimeText(db, registration.tenant_id, event);
-  const mapsUrl = event.location_address
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
-    : null;
+  const details = visitDetails({ when, location_address: event.location_address, directions: true });
 
   const sent = await sendOrPostpone(
     {
       to: person.email,
       subject: `Reminder: ${event.name}`,
-      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}".\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}".\n\n${details.text}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Event reminder</h2>
         <p>Hi ${person.first_name || 'there'},</p>
         <p>This is a reminder that you're registered for <strong>"${event.name}"</strong>.</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
-        </div>
+        ${details.html}
         <p>We look forward to seeing you there!</p>`,
       tenant_id: registration.tenant_id,
       audience: 'contact',
@@ -715,18 +706,20 @@ export async function handleSendSubscriptionConfirmation(
   db: Kysely<Models>,
   jobId?: string,
 ): Promise<void> {
+  const orgName = payload.tenantId ? await publicOrgName(String(payload.tenantId), db) : null;
+  const sender = orgName ?? 'us';
   await sendOrPostpone(
     {
       to: payload.email,
-      subject: 'Please confirm your subscription',
-      text: `Hi ${payload.firstName || 'there'},\n\nPlease confirm your subscription by visiting the link below:\n\n${payload.confirmUrl}\n\nIf you did not request this, you can safely ignore this email.`,
+      subject: orgName ? `Confirm your subscription to ${orgName}` : 'Confirm your subscription',
+      text: `Hi ${payload.firstName || 'there'},\n\nYou asked to get emails from ${sender}. Open this link to confirm:\n\n${payload.confirmUrl}\n\nIf you did not ask for this, ignore this email. You will not be subscribed.`,
       html: html`<h2>Confirm your subscription</h2>
         <p>Hi ${payload.firstName || 'there'},</p>
-        <p>Please confirm your subscription by clicking the button below:</p>
+        <p>You asked to get emails from <strong>${sender}</strong>. Confirm that this is what you want.</p>
         <div class="btn-container">
           <a href="${payload.confirmUrl}" class="btn">Confirm subscription</a>
         </div>
-        <p class="warning">If you did not request this, you can safely ignore this email.</p>`,
+        <p class="warning">If you did not ask for this, ignore this email. You will not be subscribed.</p>`,
       tenant_id: payload.tenantId ?? null,
       audience: 'contact',
     },

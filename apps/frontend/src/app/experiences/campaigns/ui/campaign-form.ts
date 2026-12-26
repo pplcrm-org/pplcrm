@@ -112,6 +112,9 @@ const MULTI_MEMBER_JURISDICTIONS: readonly JurisdictionId[] = ['us_state', 'us_l
  */
 const AREA_SUGGESTION_LIMIT = 8;
 
+/** The box for an area name, as the template names it. */
+const AREA_BOX_ID = 'campaign-area-search';
+
 /** Saved together: these fields describe one seat, and the server checks them as one. */
 const OFFICE_GROUP = [
   [
@@ -236,7 +239,8 @@ export class CampaignFormComponent implements OnInit {
     computed(() => {
       // Until the stored areas are read, a save leaves them out, so there is nothing to save.
       if (!this.isNew() && !this.areasLoaded()) return [];
-      return areasKey(this.seatAreas()) === areasKey(this.savedAreas()) ? [] : ['represented areas'];
+      const changed = areasKey(this.seatAreas()) !== areasKey(this.savedAreas());
+      return changed || this.areaNotAdded() ? ['represented areas'] : [];
     }),
   );
 
@@ -377,6 +381,12 @@ export class CampaignFormComponent implements OnInit {
 
   protected readonly atAreaLimit = computed(() => this.seatAreas().length >= SEAT_AREAS_MAX);
 
+  /** The area name still in the box, typed and not added. Empty when the box is not on the page. */
+  private readonly areaNotAdded = computed<string>(() => {
+    const boxShown = this.isElectoral() && this.showSeatName() && !this.areasLoadFailed() && !this.atAreaLimit();
+    return boxShown && this.canAddTypedArea() ? this.areaDraft().name.trim() : '';
+  });
+
   /** The word for one area at this level of government, pluralised once several are chosen. */
   protected readonly areaSectionLabel = computed(() => {
     const word = seatLabelPluralFor(this.jurisdiction(), this.region(), this.payload().seat_label_override || null);
@@ -463,6 +473,13 @@ export class CampaignFormComponent implements OnInit {
     this.form().markAsTouched();
     if (this.form().invalid()) {
       focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
+    // The box also searches the map, so half a name may be in it. The person decides, not the save.
+    const notAdded = this.areaNotAdded();
+    if (notAdded) {
+      this.alerts.showError(`“${notAdded}” is typed but not added. Choose Add “${notAdded}”, or clear the box.`);
+      this.host.nativeElement.querySelector<HTMLInputElement>(`input#${AREA_BOX_ID}`)?.focus();
       return false;
     }
 

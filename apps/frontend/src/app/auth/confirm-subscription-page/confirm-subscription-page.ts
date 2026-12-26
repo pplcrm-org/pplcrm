@@ -1,15 +1,15 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
-import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
+import { PublicMessage } from '../../shared/components/public-page/public-message';
+import { PublicPage } from '../../shared/components/public-page/public-page';
 import { ConfirmSubscriptionService } from './confirm-subscription-service';
 
 @Component({
   selector: 'pc-confirm-subscription',
-  imports: [AuthLayoutComponent, Icon],
+  imports: [PublicMessage, PublicPage],
   templateUrl: './confirm-subscription-page.html',
 })
 export class ConfirmSubscriptionPage implements OnInit {
@@ -21,6 +21,8 @@ export class ConfirmSubscriptionPage implements OnInit {
 
   protected readonly status = signal<'idle' | 'success' | 'retry' | 'error'>('idle');
   protected readonly errorMessage = signal<string>('');
+  /** Who the reader subscribed to. Empty until the server has said so. */
+  protected readonly orgName = signal('');
 
   public ngOnInit(): void {
     void this.loadOnInit();
@@ -41,6 +43,7 @@ export class ConfirmSubscriptionPage implements OnInit {
     try {
       const result = await this.confirmSvc.confirmSubscription(token);
       if (result && result.success) {
+        this.orgName.set(result.orgName ?? '');
         this.status.set('success');
       } else {
         this.status.set('error');

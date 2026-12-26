@@ -1,7 +1,9 @@
+import { loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -34,14 +36,23 @@ const MAX_KEYS = 2;
  */
 @Component({
   selector: 'pc-api-keys-settings',
-  imports: [Icon, EmptyState, PcDatePipe, PcDateTimePipe],
+  imports: [Icon, EmptyState, LoadFailed, PcDatePipe, PcDateTimePipe],
   template: `
-    @if (!loaded()) {
+    @if (!loaded() && !failed()) {
       <div class="skeleton h-48 w-full max-w-2xl"></div>
     } @else {
       <div class="flex max-w-2xl flex-col gap-4">
         <!-- A new key is shown once, so it must appear even when reading the key list fails. -->
-        @if (keys().length || newKey()) {
+        @if (!loaded()) {
+          <pc-load-failed
+            message="We couldn’t load your API keys."
+            [compact]="true"
+            [reason]="_loading.failedReason()"
+            [busy]="reading()"
+            (retry)="refresh()"
+          />
+        }
+        @if (keys().length || newKeys().length) {
           @for (key of keys(); track key.slot) {
             <div class="pc-panel p-5">
               <div class="flex items-start justify-between gap-4">
@@ -83,21 +94,21 @@ const MAX_KEYS = 2;
             </div>
           }
 
-          @if (newKey(); as raw) {
+          @for (created of newKeys(); track created.slot) {
             <div role="alert" class="alert alert-warning items-start text-left">
               <pc-icon name="exclamation-triangle" [size]="5" />
               <div class="flex min-w-0 flex-col gap-2">
                 <div>
-                  <p class="text-xs font-semibold">Save your new API key</p>
+                  <p class="text-xs font-semibold">Save your new API key (key {{ created.slot }})</p>
                   <p class="mt-0.5 text-xs opacity-80">
-                    This is the only time it will be shown. Store it somewhere safe — it cannot be retrieved again.
+                    This is the only time it will be shown. Store it somewhere safe. It cannot be retrieved again.
                   </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <code class="bg-base-100 text-base-content rounded px-2.5 py-1.5 font-mono text-xs break-all">
-                    {{ raw }}
+                    {{ created.key }}
                   </code>
-                  <button type="button" class="btn btn-xs" (click)="onCopy()">
+                  <button type="button" class="btn btn-xs" (click)="onCopy(created.key)">
                     <pc-icon name="document-duplicate" [size]="4" />
                     Copy
                   </button>
@@ -106,7 +117,9 @@ const MAX_KEYS = 2;
             </div>
           }
 
-          @if (canCreate()) {
+          @if (!loaded()) {
+            <!-- How many keys there are is not known, so no second one is offered. -->
+          } @else if (canCreate()) {
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" class="btn btn-sm btn-outline btn-primary" [disabled]="busy()" (click)="onCreate()">
                 <pc-icon name="plus" [size]="4" />
@@ -125,7 +138,7 @@ const MAX_KEYS = 2;
           <p class="text-xs opacity-60">
             Treat these like passwords. They belong on your own server — never in a public web page.
           </p>
-        } @else {
+        } @else if (loaded()) {
           <pc-empty-state
             icon="lock-closed"
             title="No API keys yet"
@@ -146,14 +159,16 @@ export class ApiKeysSettingsComponent implements OnInit {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly settingsSvc = inject(SettingsService);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
 
   protected readonly creating = signal(false);
   protected readonly keys = signal<ApiKeyInfo[]>([]);
   protected readonly loaded = this._loading.loaded;
+  protected readonly failed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly maxKeys = MAX_KEYS;
-  /** The raw key, held only for as long as the page is open — see the banner above. */
-  protected readonly newKey = signal('');
+  /** Raw keys made here, held only for as long as the page is open. See the banner above. */
+  protected readonly newKeys = signal<{ key: string; slot: number }[]>([]);
   protected readonly revoking = signal(false);
 
   protected readonly canCreate = computed(() => this.keys().length < MAX_KEYS);
@@ -166,10 +181,7 @@ export class ApiKeysSettingsComponent implements OnInit {
     return this.creating() || this.revoking();
   }
 
-  protected async onCopy(): Promise<void> {
-    const key = this.newKey();
-    if (!key) return;
-
+  protected async onCopy(key: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(key);
       this.alerts.showSuccess('API key copied to clipboard');
@@ -183,7 +195,10 @@ export class ApiKeysSettingsComponent implements OnInit {
     this.creating.set(true);
     try {
       const result = await this.settingsSvc.createApiKey();
-      this.newKey.set(result.key);
+      this.newKeys.update((shown) => [
+        ...shown.filter((other) => other.slot !== result.slot),
+        { key: result.key, slot: result.slot },
+      ]);
       this.alerts.showSuccess('API key created');
       await this.refresh();
     } catch {
@@ -214,7 +229,8 @@ export class ApiKeysSettingsComponent implements OnInit {
     this.revoking.set(true);
     try {
       await this.settingsSvc.revokeApiKey(key.slot);
-      this.newKey.set('');
+      // Another new key stays on screen: it can never be shown again.
+      this.newKeys.update((shown) => shown.filter((created) => created.slot !== key.slot));
       this.alerts.showSuccess('API key revoked');
       await this.refresh();
     } catch {
@@ -224,13 +240,14 @@ export class ApiKeysSettingsComponent implements OnInit {
     }
   }
 
-  private async refresh(): Promise<void> {
+  protected async refresh(): Promise<void> {
     const end = this._loading.begin();
     try {
-      this.keys.set(await this.settingsSvc.listApiKeys());
-    } catch {
-      // See onCreate: the tRPC error link already toasted. The panel falls back to the empty
-      // state, which is honest — we genuinely do not know what keys exist.
+      this.keys.set(await this.settingsSvc.listApiKeys({ skipErrorHandler: true }));
+    } catch (err) {
+      this._loading.fail(loadFailureReason(err));
+      // Before the first answer the page says so itself, in place of the list.
+      if (this.loaded()) this.alerts.showError('We couldn’t load your API keys. Refresh the page to try again.');
     } finally {
       end();
     }

@@ -4,8 +4,10 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!formRecord()"
-  [showDelete]="true"
-  [deleteText]="'Delete form'"
+  loadFailedText="We couldn’t load this donation page."
+  (retry)="retry()"
+  [showDelete]="canDelete()"
+  deleteText="Delete donation page"
   [btn1Text]="'Edit form'"
   [btn1Icon]="'pencil-square'"
   [positionLabel]="recordNav.positionLabel()"
@@ -21,18 +23,28 @@
   <div pc-title-suffix class="shrink-0">
     @if (formRecord(); as record) {
     <pc-status-badge
-      [type]="record.status === 'active' ? 'success' : record.status === 'archived' ? 'warning' : 'neutral'"
+      [type]="record.status === 'published' ? 'success' : record.status === 'archived' ? 'warning' : 'neutral'"
     >
       {{ record.status | sentenceLabel }}
     </pc-status-badge>
     }
   </div>
 
-  @if (formRecord()) {
+  @if (canArchive()) {
+  <li *pcCanWrite pc-overflow-extra>
+    <button type="button" (click)="archiveForm()">
+      <pc-icon name="archive-box" [size]="4"></pc-icon>
+      Archive donation page
+    </button>
+  </li>
+  } @if (formRecord()) {
   <pc-record-columns>
     <div pc-record-aside>
       <pc-section title="Details">
-        <pc-detail-item label="Responses" [value]="'' + submissionsCount()"></pc-detail-item>
+        <pc-detail-item
+          label="Responses"
+          [value]="submissionsCount()?.toLocaleString() ?? 'Not known'"
+        ></pc-detail-item>
         <pc-detail-item label="Fields" [value]="'' + fieldsCount()"></pc-detail-item>
         <pc-detail-item
           label="Confirmation"
@@ -109,12 +121,6 @@
               } }
               <!-- Automatic system tag -->
               <span class="badge badge-ghost">Source: {{ formRecord().name }}</span>
-              @if (formRecord().form_type === 'donation' || formRecord().form_type === 'recurring_donation') {
-              <span class="badge badge-ghost gap-1">
-                <pc-icon name="tag" [size]="3"></pc-icon>
-                donor <span class="text-2xs opacity-60">(auto)</span>
-              </span>
-              }
             </div>
           </div>
         </div>

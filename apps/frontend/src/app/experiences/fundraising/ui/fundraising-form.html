@@ -12,14 +12,23 @@
       [buttonsToShow]="'two'"
       [btn1Text]="isNew() ? 'Create donation page' : 'Save donation page'"
     >
-      @if (!isNew() && pageState() === 'loaded') {
+      @if (canDelete() || canArchive()) {
       <pc-row-actions *pcCanWrite class="self-center" label="More actions for this donation page">
+        @if (canDelete()) {
         <li>
           <button type="button" class="text-error" [disabled]="saving()" (click)="deleteForm()">
             <pc-icon name="trash" [size]="4"></pc-icon>
             Delete donation page
           </button>
         </li>
+        } @else {
+        <li>
+          <button type="button" [disabled]="saving()" (click)="archivePage()">
+            <pc-icon name="archive-box" [size]="4"></pc-icon>
+            Archive donation page
+          </button>
+        </li>
+        }
       </pc-row-actions>
       }
     </pc-form-actions>
@@ -35,13 +44,7 @@
       <div class="skeleton h-24 w-full"></div>
     </div>
     } @else if (pageState() === 'failed') {
-    <div>
-      <div class="alert alert-error" role="alert">
-        <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-        <span>{{ pageError() }}</span>
-        <button type="button" class="btn btn-sm" (click)="loadPageDetails()">Try again</button>
-      </div>
-    </div>
+    <pc-load-failed [message]="pageError()" (retry)="loadPageDetails()" />
     } @else { @if (!stripeConnected()) {
     <div class="mb-6">
       <div class="alert alert-warning">

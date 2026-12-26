@@ -57,12 +57,6 @@
             Drop a CSV here, or click to browse
             <input type="file" accept=".csv,text/csv" class="hidden" (change)="onFileSelected($event)" />
           </label>
-          @if (parsing()) {
-          <p class="text-xs text-base-content/60 mt-4 flex items-center justify-center gap-2">
-            <pc-icon name="arrow-path" class="animate-spin" [size]="4"></pc-icon>
-            Reading and parsing the file…
-          </p>
-          }
         </div>
         <ul class="text-xs text-base-content/60 space-y-1 list-disc list-inside">
           <li>First row must have column headers. They drive the automatic mapping on the next step.</li>
@@ -73,18 +67,32 @@
           }
           <li>UTF-8 and Excel both work. Files up to {{ maxFileMb }} MB and {{ maxRows().toLocaleString() }} rows.</li>
         </ul>
+        } @else if (parsing()) {
+        <p
+          role="status"
+          class="flex items-center gap-2 rounded-lg border border-base-300 bg-base-200/40 p-4 text-xs text-base-content/70"
+        >
+          <pc-icon name="arrow-path" class="animate-spin" [size]="4"></pc-icon>
+          Reading {{ fileName() }}…
+        </p>
         } @else {
         <div class="flex items-center justify-between gap-4 rounded-lg border border-base-300 bg-base-200/40 p-4">
           <div class="flex items-center gap-3 min-w-0">
             <pc-icon name="document-text" class="text-primary shrink-0" [size]="6"></pc-icon>
             <span class="font-mono text-sm text-base-content truncate">
-              @if (previewMode()) { {{ fileName() }} · previewing the first {{ rowCount() }} rows · {{ columnCount() }}
-              columns } @else { {{ fileName() }} · {{ rowCount() }} rows · {{ columnCount() }} columns }
+              @if (previewMode()) { {{ fileName() }} · previewing the first {{ counted(rowCount(), 'row') }} · {{
+              counted(columnCount(), 'column') }} } @else { {{ fileName() }} · {{ counted(rowCount(), 'row') }} · {{
+              counted(columnCount(), 'column') }} }
             </span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" (click)="chooseAnotherFile()">Choose another file</button>
         </div>
-        <div class="flex justify-end">
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          @if (!rowCount()) {
+          <p class="text-xs text-base-content/70">
+            This file has no rows{{ columnCount() ? ' under its headings' : '' }}. Choose another file.
+          </p>
+          }
           <button type="button" class="btn btn-primary btn-sm gap-2" [disabled]="!rowCount()" (click)="goToStep('map')">
             Continue to column mapping
             <pc-icon name="chevron-right" [size]="4"></pc-icon>
@@ -137,10 +145,15 @@
         }
       </div>
 
-      @if (mappedColumnCount() > 0 && missingRequiredFields().length > 0) {
+      @if (missingRequiredFields().length > 0) {
       <div class="alert bg-warning/10 border border-warning/30 gap-2 text-sm text-base-content">
         <pc-icon name="exclamation-triangle" class="text-warning" [size]="5"></pc-icon>
         <span>Map a column to {{ missingRequiredFieldLabels() }} to continue. Rows without one can't be imported.</span>
+      </div>
+      } @else if (mappedColumnCount() === 0) {
+      <div class="alert bg-warning/10 border border-warning/30 gap-2 text-sm text-base-content">
+        <pc-icon name="exclamation-triangle" class="text-warning" [size]="5"></pc-icon>
+        <span>Choose a field for at least one column to continue.</span>
       </div>
       }
 
@@ -190,10 +203,7 @@
           config().noun }}
         </p>
         @if (missingRequiredRowCount() > 0) {
-        <p class="text-xs text-base-content/60">
-          {{ missingRequiredRowCount() }} rows are missing {{ missingRequiredFieldLabels() || 'a required field' }} and
-          will be skipped
-        </p>
+        <p class="text-xs text-base-content/60">{{ skippedRowsText() }}</p>
         } } @if (config().reviewNote) {
         <p class="text-xs text-base-content/60">{{ config().reviewNote }}</p>
         }
@@ -363,7 +373,7 @@
           @if (badEmailRows().length > 0) {
           <li>{{ badEmailRows().length }} rows with an invalid email are imported without one</li>
           } } @if (!previewMode() && missingRequiredRowCount() > 0) {
-          <li>{{ missingRequiredRowCount() }} rows missing {{ missingRequiredFieldLabels() }} will be skipped</li>
+          <li>{{ skippedRowsText() }}</li>
           } @if (parsedTags().length > 0 && config().supportsTags) {
           <li>Tags: {{ parsedTags().join(', ') }}</li>
           } @if (listName().trim() && config().supportsList) {

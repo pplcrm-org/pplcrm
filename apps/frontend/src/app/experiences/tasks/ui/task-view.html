@@ -8,6 +8,8 @@
   [showDelete]="!!task()"
   deleteText="Delete task"
   notFoundTitle="We couldn't open this task"
+  [loadFailedText]="loadFailedText()"
+  (retry)="load(id())"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -270,7 +272,17 @@
             </div>
             }
           </div>
-          } @else {
+          } @else if (subtasksPart.gate.failed()) {
+          <pc-load-failed
+            [message]="subtasksPart.failure()"
+            [compact]="true"
+            [reason]="subtasksPart.gate.failedReason()"
+            [busy]="subtasksPart.gate.active()"
+            (retry)="loadSubtasks()"
+          />
+          } @else if (subtasksPart.gate.visible()) {
+          <div class="skeleton h-10 w-full" aria-hidden="true"></div>
+          } @else if (subtasksPart.gate.loaded() && !subtasksPart.gate.active()) {
           <p class="text-xs text-base-content/70">
             No subtasks yet.@if (canWrite()) { Add one below to break this task down.}
           </p>
@@ -340,7 +352,17 @@
             </div>
             }
           </div>
-          } @else {
+          } @else if (commentsPart.gate.failed()) {
+          <pc-load-failed
+            [message]="commentsPart.failure()"
+            [compact]="true"
+            [reason]="commentsPart.gate.failedReason()"
+            [busy]="commentsPart.gate.active()"
+            (retry)="loadComments()"
+          />
+          } @else if (commentsPart.gate.visible()) {
+          <div class="skeleton h-10 w-full" aria-hidden="true"></div>
+          } @else if (commentsPart.gate.loaded() && !commentsPart.gate.active()) {
           <p class="text-xs text-base-content/70">
             No comments yet.@if (canWrite()) { Start the conversation below. Use @ to mention colleagues.}
           </p>
@@ -405,12 +427,12 @@
         }
       </pc-section>
 
-      <!-- Attachments Card -->
-      <pc-section [title]="'Attachments' + (attachments().length ? ' ' + attachments().length : '')">
+      <!-- Links Card -->
+      <pc-section [title]="'Links' + (attachments().length ? ' ' + attachments().length : '')">
         <button
           pc-section-actions
           type="button"
-          [attr.aria-label]="(showAttachments() ? 'Hide ' : 'Show ') + 'attachments'"
+          [attr.aria-label]="(showAttachments() ? 'Hide ' : 'Show ') + 'links'"
           class="btn btn-ghost btn-xs"
           (click)="showAttachments.set(!showAttachments())"
         >
@@ -420,55 +442,73 @@
         @if (showAttachments()) {
         <div class="flex flex-col gap-4">
           @if (attachments().length > 0) {
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            @for (a of attachments(); track a.id) {
-            <div
-              class="p-3 border border-line rounded-lg hover:bg-base-200/30 transition-colors flex items-center justify-between gap-3"
-            >
-              <div class="min-w-0 flex-1">
-                <div class="font-medium text-xs truncate text-base-content">{{ a.filename }}</div>
-                <div class="text-2xs text-base-content/50 mt-0.5 truncate">
-                  {{ a.content_type || 'Unknown type' }} • {{ a.size_bytes || 0 | number }} bytes
-                </div>
-              </div>
-              @if (a.url) {
-              <a
-                class="btn btn-ghost btn-sm btn-circle text-primary hover:bg-primary/10"
-                [href]="a.url"
-                target="_blank"
-                title="Open attachment"
-              >
-                <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            @for (a of attachments(); track a.id) { @let url = linkUrl(a);
+            <li class="flex min-w-0 items-center gap-3 rounded-lg border border-line p-3 text-xs">
+              <pc-icon name="arrow-top-right-on-square" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
+              @if (url) {
+              <a class="group min-w-0 flex-1" [href]="url" target="_blank" rel="noopener noreferrer">
+                <span class="block truncate font-medium text-primary group-hover:underline">{{ a.filename }}</span>
+                @if (siteName(url) !== a.filename) {
+                <span class="mt-0.5 block truncate text-base-content/60">{{ siteName(url) }}</span>
+                }
+                <span class="sr-only">(opens in a new tab)</span>
               </a>
+              } @else {
+              <span class="min-w-0 flex-1 truncate font-medium">{{ a.filename }}</span>
               }
-            </div>
+            </li>
             }
-          </div>
-          } @else {
+          </ul>
+          } @else if (linksPart.gate.failed()) {
+          <pc-load-failed
+            [message]="linksPart.failure()"
+            [compact]="true"
+            [reason]="linksPart.gate.failedReason()"
+            [busy]="linksPart.gate.active()"
+            (retry)="loadAttachments()"
+          />
+          } @else if (linksPart.gate.visible()) {
+          <div class="skeleton h-10 w-full" aria-hidden="true"></div>
+          } @else if (linksPart.gate.loaded() && !linksPart.gate.active()) {
           <p class="text-xs text-base-content/70">
-            No files attached to this task.@if (canWrite()) { Add one below with a name and, if you have one, a link.}
+            No links yet.@if (canWrite()) { Add the web address of a file or page that belongs to this task.}
           </p>
           }
 
-          <div *pcCanWrite class="flex flex-col sm:flex-row gap-2">
-            <input
-              aria-label="File name"
-              class="input input-bordered input-sm grow"
-              placeholder="File name (e.g. report.pdf)"
-              [value]="attName()"
-              (input)="attName.set($any($event.target).value)"
-            />
-            <input
-              aria-label="File link (optional)"
-              class="input input-bordered input-sm grow"
-              placeholder="Link, optional (e.g. https://...)"
-              [value]="attUrl()"
-              (input)="attUrl.set($any($event.target).value)"
-            />
-            <button class="btn btn-primary btn-sm" (click)="addAttachment()" [disabled]="!attName() || isLoading()">
-              Attach file
-            </button>
-          </div>
+          <form
+            *pcCanWrite
+            novalidate
+            class="flex flex-col gap-1.5"
+            (submit)="$event.preventDefault(); addAttachment()"
+          >
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                aria-label="Link name"
+                class="input input-bordered input-sm grow"
+                placeholder="Name, for example Flyer draft"
+                maxlength="255"
+                [value]="attName()"
+                (input)="attName.set($any($event.target).value)"
+              />
+              <input
+                type="url"
+                inputmode="url"
+                aria-label="Link address"
+                class="input input-bordered input-sm grow"
+                placeholder="Address, for example https://example.org/flyer"
+                [value]="attUrl()"
+                [attr.aria-invalid]="!!linkError()"
+                [attr.aria-describedby]="linkError() ? 'task-link-error' : null"
+                (input)="attUrl.set($any($event.target).value)"
+                (blur)="linkChecked.set(attUrl().trim() !== '')"
+              />
+              <button type="submit" class="btn btn-primary btn-sm" [disabled]="isLoading()">Add link</button>
+            </div>
+            @if (linkError(); as problem) {
+            <p id="task-link-error" role="alert" class="text-xs text-error">{{ problem }}</p>
+            }
+          </form>
         </div>
         }
       </pc-section>

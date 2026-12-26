@@ -101,14 +101,12 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
             <div class="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
               <div class="flex items-center gap-2">
                 <pc-icon name="shield-exclamation" [size]="5" class="text-warning"></pc-icon>
-                <p class="text-sm font-medium">Couldn't deliver — the reason was recorded.</p>
+                <p class="text-sm font-medium">Couldn’t deliver. The reason was recorded.</p>
               </div>
               <p class="text-xs text-base-content/70">
                 The door stays on this outing, so you (or a teammate) can try again.
               </p>
-              <button type="button" class="btn btn-primary btn-sm min-h-11" (click)="deliver(h)">
-                Managed it — mark delivered
-              </button>
+              <button type="button" class="btn btn-primary btn-sm min-h-11" (click)="deliver(h)">Mark delivered</button>
             </div>
           }
           @case ('pending') {
@@ -118,8 +116,8 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
 
             <!-- The honest failure path. A reason is required: "couldn't deliver" with no
                  why tells the office nothing about whether a retry is worth sending. -->
-            <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3">
-              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Couldn't deliver?</p>
+            <div class="flex flex-col gap-2 pc-panel p-3">
+              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Couldn’t deliver?</p>
               <div class="flex flex-wrap gap-2">
                 @for (preset of reasonPresets; track preset) {
                   <button
@@ -149,14 +147,14 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
                 [disabled]="!reason().trim()"
                 (click)="cantDeliver(h)"
               >
-                Record "couldn't deliver"
+                Record "couldn’t deliver"
               </button>
             </div>
           }
           @default {
-            <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-4 text-center">
+            <div class="flex flex-col items-center gap-2 pc-panel p-4 text-center">
               <p class="text-sm text-base-content/70">
-                This door isn't carrying a delivery anymore — the office may have pulled its request back.
+                There is no delivery for this door anymore. The office may have taken the request back.
               </p>
             </div>
           }
@@ -164,8 +162,8 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn't in your outing anymore.</p>
-        <button type="button" class="btn btn-primary" (click)="back()">Back to the list</button>
+        <p class="text-base-content/70">This door isn’t on your list anymore.</p>
+        <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
       </div>
     }
   `,
@@ -210,7 +208,7 @@ export class DeliveryHousehold implements OnDestroy {
   }
 
   protected undo(h: CompanionHousehold): void {
-    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The door is owed again');
+    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The door is back on your list');
   }
 
   protected cantDeliver(h: CompanionHousehold): void {

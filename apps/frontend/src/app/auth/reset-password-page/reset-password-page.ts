@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { form, submit, required, email, FormField } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -17,13 +17,10 @@ export class ResetPasswordPage {
   private _loading = createLoadingGate();
   private alertSvc = inject(AlertService);
   private authService = inject(AuthService);
-  private router = inject(Router);
 
   protected readonly isLoading = this._loading.visible;
 
   protected emailSent = signal(false);
-
-  protected success: string | undefined;
 
   protected readonly payload = signal({
     email: '',
@@ -56,11 +53,7 @@ export class ResetPasswordPage {
         const end = this._loading.begin();
         try {
           await this.authService.sendPasswordResetEmail({ email: emailVal });
-          this.alertSvc.showSuccess(
-            'If you have an account with this email address, you’ll get a reset link. Check your spam folder too.',
-          );
           this.emailSent.set(true);
-          void this.router.navigateByUrl('signin');
         } catch (err) {
           this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the reset email. Try again.'));
         } finally {

@@ -321,16 +321,18 @@ describe('TasksController SLA breach counting', () => {
     vi.useRealTimers();
   });
 
-  it('assembles the four count-sentence numbers via getSummaryCounts', async () => {
+  it('assembles the count-sentence numbers via getSummaryCounts', async () => {
     vi.spyOn(SettingsRepo.prototype, 'getAllForTenant').mockResolvedValue([] as any);
     vi.spyOn(TasksRepo.prototype, 'getOpenForSla').mockResolvedValue([]);
     vi.spyOn(TasksRepo.prototype, 'countOpen').mockResolvedValue(12);
     vi.spyOn(TasksRepo.prototype, 'countOpenUnassigned').mockResolvedValue(3);
     vi.spyOn(TasksRepo.prototype, 'countOpenAssignedTo').mockResolvedValue(4);
+    const dueBefore = vi.spyOn(TasksRepo.prototype, 'countOpenDueBefore').mockResolvedValue(5);
 
-    const result = await controller.getSummaryCounts(auth);
+    const result = await controller.getSummaryCounts(auth, '2026-07-08');
 
-    expect(result).toEqual({ openTotal: 12, unassigned: 3, assignedToMe: 4, slaBreaches: 0 });
+    expect(result).toEqual({ openTotal: 12, unassigned: 3, assignedToMe: 4, overdue: 5, slaBreaches: 0 });
+    expect(dueBefore).toHaveBeenCalledWith('tenant-1', new Date('2026-07-08T00:00:00.000Z'));
   });
 });
 

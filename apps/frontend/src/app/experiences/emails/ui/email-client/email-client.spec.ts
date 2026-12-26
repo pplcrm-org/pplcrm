@@ -27,6 +27,7 @@ describe('EmailClient', () => {
   let folderId: ReturnType<typeof signal<string | null>>;
   let getDraft: ReturnType<typeof vi.fn>;
   let toggleBodyExpanded: ReturnType<typeof vi.fn>;
+  let loadEmailWithHeaders: ReturnType<typeof vi.fn>;
   const user = signal({ role: 'user', tenant_plan: 'movement' });
   const canWrite = signal(true);
   const selection = { count: signal(0), toggle: vi.fn(), setStatus: vi.fn(), delete: vi.fn(), clear: vi.fn() };
@@ -48,6 +49,7 @@ describe('EmailClient', () => {
     folderId = signal<string | null>(ALL_FOLDERS.DRAFTS);
     getDraft = vi.fn((id: string) => Promise.resolve({ id, to_list: [`${id}@example.org`], subject: `Draft ${id}` }));
     toggleBodyExpanded = vi.fn();
+    loadEmailWithHeaders = vi.fn().mockResolvedValue({ body: '<p>Original</p>', header: null });
     const yes = { confirm: vi.fn().mockResolvedValue(true) };
     TestBed.configureTestingModule({
       providers: [
@@ -61,7 +63,7 @@ describe('EmailClient', () => {
             currentSelectedFolderId: folderId,
             selectEmail: vi.fn(),
             toggleBodyExpanded,
-            loadEmailWithHeaders: vi.fn().mockResolvedValue({ body: '<p>Original</p>', header: null }),
+            loadEmailWithHeaders,
           },
         },
         { provide: EmailStateStore, useValue: { mobilePanelView: signal('detail') } },
@@ -70,9 +72,9 @@ describe('EmailClient', () => {
         { provide: EmailActionsStore, useValue: { getDraft, saveDraft: vi.fn(), deleteDraft: vi.fn() } },
         { provide: ConfirmDialogService, useValue: yes },
         { provide: SharedDialogService, useValue: yes },
-        { provide: AlertService, useValue: { showError: vi.fn() } },
+        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
         { provide: CampaignContextService, useValue: { activeCampaignId: signal('c1') } },
-        { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: AuthService, useValue: { getUserSignal: () => user, getCurrentUser: () => Promise.resolve(null) } },
       ],
     });
     TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
@@ -119,6 +121,38 @@ describe('EmailClient', () => {
     expect(composer()['draftIdSignal']()).toBeNull();
     expect(composer().attachments()).toEqual([]);
     expect(composer().payload().to).toBe('ada@example.org');
+  });
+
+  describe('reply all', () => {
+    const email = { id: 'e1', subject: 'Hello', from_email: 'ada@example.org' } as any;
+    const isComposing = (): boolean => fixture.debugElement.query(By.directive(ComposeEmailComponent)) !== null;
+
+    beforeEach(() => folderId.set(ALL_FOLDERS.INBOX));
+
+    it.each([
+      ['the original cannot be read', new Error('offline')],
+      ['the answer holds no recipients', { body: '', header: null }],
+    ])('does not open a reply to the sender alone when %s, and can be tried again', async (_when, answer) => {
+      vi.spyOn(console, 'warn').mockImplementation((): void => undefined);
+      if (answer instanceof Error) loadEmailWithHeaders.mockRejectedValueOnce(answer);
+      else loadEmailWithHeaders.mockResolvedValueOnce(answer);
+      await fixture.componentInstance.onReplyAll(email);
+      await settle();
+      expect(isComposing()).toBe(false);
+      const [text, action] = vi.mocked(TestBed.inject(AlertService).showError).mock.calls[0]!;
+      expect(text).toBe('We couldn’t load the other recipients, so the reply to all was not opened.');
+
+      loadEmailWithHeaders.mockResolvedValue({
+        body: '',
+        header: { email: { from_email: 'ada@example.org', to_list: [{ email: 'grace@example.org' }] } },
+      });
+      action!.run();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(isComposing()).toBe(true);
+      });
+      expect(composer().payload().to).toBe('ada@example.org, grace@example.org');
+    });
   });
 
   // UX-33: only admins can open the Billing page.

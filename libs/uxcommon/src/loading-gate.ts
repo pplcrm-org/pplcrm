@@ -16,8 +16,19 @@ export type loadingGate = {
    * it begins), so the data it produced is already in place. Use this for
    * "has loaded at least once" state (first-load gating, skeleton-vs-empty)
    * instead of watching `visible`.
+   *
+   * A run that called `fail()` does not set it: a list that could not be read is not
+   * an empty list, so `loaded() && rows().length === 0` stays a true "nothing here".
    */
   loaded: Signal<boolean>;
+
+  /**
+   * True after a run that called `fail()`, until a later run ends without it. It stays true
+   * while the retry is in flight, so the "couldn't load" block does not blink away.
+   * Check it only where there is nothing to show: after a failed REFETCH the old rows
+   * are still on screen and a toast is enough.
+   */
+  failed: Signal<boolean>;
 
   /**
    * True while at least one operation is in flight — immediate and ungated,
@@ -29,6 +40,15 @@ export type loadingGate = {
   active: Signal<boolean>;
 
   begin(): () => void;
+
+  /** The server's own reason for the last failed run (a refusal), when it gave one. Null when not failed. */
+  failedReason: Signal<string | null>;
+
+  /**
+   * Call in the `catch` of a load, before its `end()` runs. Not for failed saves.
+   * Pass the server's reason when it refused the request, so the page can say why.
+   */
+  fail(reason?: string): void;
 };
 
 export function createLoadingGate(options?: { delay?: number; minDuration?: number }): loadingGate {
@@ -37,7 +57,11 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
 
   const visible = signal(false);
   const loaded = signal(false);
+  const failed = signal(false);
   const active = signal(false);
+  const failedReason = signal<string | null>(null);
+  let runFailed = false;
+  let runReason: string | null = null;
   let pendingCount = 0;
   let showTimer: ReturnType<typeof setTimeout> | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -90,9 +114,13 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
       if (done) return;
       done = true;
       pendingCount--;
-      loaded.set(true); // an operation has completed — its result is now in place
+      failed.set(runFailed);
+      failedReason.set(runReason);
+      if (!runFailed) loaded.set(true); // an operation has completed — its result is now in place
       if (pendingCount <= 0) {
         pendingCount = 0;
+        runFailed = false;
+        runReason = null;
         active.set(false);
         // If we never showed, cancel the show timer so _loading never appears
         clearShowTimer();
@@ -101,5 +129,10 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
     };
   }
 
-  return { begin, visible, loaded, active };
+  function fail(reason?: string) {
+    runFailed = true;
+    runReason ??= reason ?? null;
+  }
+
+  return { begin, fail, visible, loaded, failed, failedReason, active };
 }

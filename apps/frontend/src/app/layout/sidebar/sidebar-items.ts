@@ -139,6 +139,8 @@ export const SidebarItems: ISidebarItem[] = [
       {
         name: `People`,
         route: '/people',
+        // Households and Companies are tabs of the People page, with their own routes.
+        alsoActiveFor: ['/households', '/companies'],
         icon: 'identification',
         shortcut: 'p',
       },

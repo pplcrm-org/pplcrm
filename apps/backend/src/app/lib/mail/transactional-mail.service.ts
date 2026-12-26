@@ -8,6 +8,7 @@ import { BaseRepository } from '../base.repo';
 import { escapeHtml, type TrustedHtml } from '../html-escape';
 import { ACCOUNT_MAIL_PRIORITY } from '../jobs/job-claim';
 import { OutsideServiceError } from '../jobs/job-errors';
+import { publicOrgNameOrNull } from '../public-tenant';
 import { LOGO_CID, LOGO_PNG_BASE64 } from './logo-asset';
 import { assertTenantMaySendTransactional, type MailAudience } from './transactional-send-guard';
 
@@ -36,6 +37,9 @@ function mailOutage(detail: string, audience: MailAudience): Error {
   }
   return audience === 'account' ? new Error(detail) : new OutsideServiceError(detail);
 }
+
+/** Mail programs cut a longer sender name. */
+const SENDER_NAME_MAX_LENGTH = 60;
 
 const SEND_FAILED_MESSAGE = 'Failed to send transactional email';
 
@@ -81,6 +85,26 @@ export interface SendMailOptions {
   notificationSettingsLink?: boolean;
 }
 
+/**
+ * The From header of mail to a supporter: the organization, then who sends it. The address stays ours.
+ * "via pplCRM" is part of it on purpose: anybody can give a workspace any name, and the reader must see
+ * that the mail did not come from that organization's own address.
+ */
+function fromOnBehalfOf(sender: string): string {
+  // Characters that would end the quoted name or the header.
+  const name = Array.from(
+    sender
+      .replace(/[\p{Cc}"\\<>]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  )
+    .slice(0, SENDER_NAME_MAX_LENGTH)
+    .join('')
+    .trim();
+  const via = `via ${env.postmarkFromName}`;
+  return `"${name ? `${name} ${via}` : env.postmarkFromName}" <${env.postmarkFromEmail}>`;
+}
+
 export class TransactionalEmailService {
   private serverToken = env.postmarkServerToken;
   // Full RFC 5322 From with a display name — a bare address lets clients show the
@@ -97,7 +121,24 @@ export class TransactionalEmailService {
     this.defaultAudience = options?.defaultAudience ?? 'contact';
   }
 
-  private wrapInTemplate(title: string, contentHtml: string, notificationSettingsLink?: boolean): string {
+  /**
+   * The frame around every message. Mail to a supporter (`sender`) carries the name of the organization
+   * it comes from; everything else is pplCRM writing to somebody who uses pplCRM.
+   */
+  private wrapInTemplate(
+    title: string,
+    contentHtml: string,
+    options: { notificationSettingsLink?: boolean; sender: string | null },
+  ): string {
+    const { notificationSettingsLink, sender } = options;
+    const header = sender
+      ? `<span class="sender">${escapeHtml(sender)}</span>`
+      : `<img src="cid:${LOGO_CID}" alt="pplCRM" width="160" />`;
+    const footer = sender
+      ? `<p>This email is from ${escapeHtml(sender)}, about something you did with them, such as signing up, volunteering or giving. It is not marketing, so it has no unsubscribe link.</p>
+        <p>Sent with pplCRM</p>`
+      : `<p>This is a transactional message about your account or a request made through pplCRM. It is not marketing, so it has no unsubscribe link.</p>
+        <p>&copy; ${new Date().getFullYear()} pplCRM. All rights reserved.</p>`;
     const settingsLinkHtml = notificationSettingsLink
       ? `<p>Choose what you're notified about in your <a href="${env.appUrl}/settings/notifications">notification settings</a>.</p>
         `
@@ -147,6 +188,11 @@ export class TransactionalEmailService {
       outline: none;
       text-decoration: none;
     }
+    .header .sender {
+      font-size: 18px;
+      font-weight: 600;
+      color: #0f172a;
+    }
     .content {
       padding: 40px 32px;
       line-height: 1.6;
@@ -165,7 +211,7 @@ export class TransactionalEmailService {
       color: #475569;
     }
     .content a {
-      color: #0ea5e9;
+      color: #2175b0;
     }
     .panel {
       background-color: #f8fafc;
@@ -187,7 +233,7 @@ export class TransactionalEmailService {
     }
     .btn {
       display: inline-block;
-      background-color: #0ea5e9;
+      background-color: #2175b0;
       color: #ffffff !important;
       text-decoration: none;
       padding: 12px 28px;
@@ -205,7 +251,7 @@ export class TransactionalEmailService {
       font-size: 32px;
       font-weight: 700;
       letter-spacing: 6px;
-      color: #0ea5e9;
+      color: #2175b0;
       background-color: #f1f5f9;
       padding: 12px 24px;
       border-radius: 8px;
@@ -224,7 +270,7 @@ export class TransactionalEmailService {
       color: #64748b;
     }
     .footer a {
-      color: #0ea5e9;
+      color: #2175b0;
       text-decoration: none;
     }
     .warning {
@@ -242,14 +288,13 @@ export class TransactionalEmailService {
   <div class="wrapper">
     <div class="container">
       <div class="header">
-        <img src="cid:${LOGO_CID}" alt="pplCRM" width="160" />
+        ${header}
       </div>
       <div class="content">
         ${contentHtml}
       </div>
       <div class="footer">
-        ${settingsLinkHtml}<p>This is a transactional message about your account or a request made through pplCRM. It is not marketing, so it has no unsubscribe link.</p>
-        <p>&copy; ${new Date().getFullYear()} pplCRM. All rights reserved.</p>
+        ${settingsLinkHtml}${footer}
       </div>
     </div>
   </div>
@@ -264,7 +309,13 @@ export class TransactionalEmailService {
     await assertTenantMaySendTransactional(options.tenant_id, audience);
     this.logMissingAttribution(options, audience);
 
-    const wrappedHtml = this.wrapInTemplate(options.subject, String(options.html), options.notificationSettingsLink);
+    // Only the frame depends on the name, so a message without it is still sent.
+    const sender =
+      audience === 'contact' && options.tenant_id ? await publicOrgNameOrNull(String(options.tenant_id)) : null;
+    const wrappedHtml = this.wrapInTemplate(options.subject, String(options.html), {
+      notificationSettingsLink: options.notificationSettingsLink,
+      sender,
+    });
     const text = options.notificationSettingsLink
       ? `${options.text}\n\nChoose what you're notified about: ${env.appUrl}/settings/notifications`
       : options.text;
@@ -289,20 +340,25 @@ export class TransactionalEmailService {
           'X-Postmark-Server-Token': this.serverToken,
         },
         body: JSON.stringify({
-          From: this.from,
+          From: sender ? fromOnBehalfOf(sender) : this.from,
           To: options.to,
           Subject: options.subject,
           TextBody: text,
           HtmlBody: wrappedHtml,
           // Inline logo referenced by the header's `cid:` src. Embedded (not a remote
-          // URL) so it renders even when the client blocks remote images.
+          // URL) so it renders even when the client blocks remote images. Mail to a supporter has no
+          // logo in it, and an unused file would show as an attachment.
           Attachments: [
-            {
-              Name: 'logo.png',
-              Content: LOGO_PNG_BASE64,
-              ContentType: 'image/png',
-              ContentID: `cid:${LOGO_CID}`,
-            },
+            ...(sender
+              ? []
+              : [
+                  {
+                    Name: 'logo.png',
+                    Content: LOGO_PNG_BASE64,
+                    ContentType: 'image/png',
+                    ContentID: `cid:${LOGO_CID}`,
+                  },
+                ]),
             ...(options.attachments ?? []).map((a) => ({
               Name: a.name,
               Content: a.contentBase64,

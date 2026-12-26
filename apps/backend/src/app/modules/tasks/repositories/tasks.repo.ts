@@ -124,6 +124,16 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     return Number(res?.[0]?.['total'] ?? 0);
   }
 
+  public async countOpenDueBefore(tenant_id: string, moment: Date): Promise<number> {
+    const res = await this.getSelect()
+      .select(({ fn }) => [fn.count<number>('id').as('total')])
+      .where('tenant_id', '=', tenant_id)
+      .where('status', 'in', [...TASK_OPEN_STATUSES])
+      .where('due_at', '<', moment)
+      .execute();
+    return Number(res?.[0]?.['total'] ?? 0);
+  }
+
   private buildTasksQueryBuilder(
     tenant_id: string,
     isArchived: boolean,

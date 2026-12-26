@@ -41,7 +41,14 @@ describe('TeamsGridComponent', () => {
   it('should map getAll rows into typed team cards on init', async () => {
     teamsSvc.getAll.mockResolvedValueOnce({
       rows: [
-        { id: 7, name: 'Door knockers', description: 'Ward 3', team_captain_name: 'Jane Smith', volunteer_count: 12 },
+        {
+          id: 7,
+          name: 'Door knockers',
+          description: 'Ward 3',
+          team_lead_user_name: 'Jane Smith',
+          team_captain_name: 'Omar Diaz',
+          volunteer_count: 12,
+        },
       ],
       count: 1,
     });
@@ -56,20 +63,30 @@ describe('TeamsGridComponent', () => {
       name: 'Door knockers',
       description: 'Ward 3',
       leadName: 'Jane Smith',
+      captainName: 'Omar Diaz',
       volunteerCount: 12,
     });
   });
 
-  it('should surface a null lead when the team has no captain', async () => {
-    teamsSvc.getAll.mockResolvedValueOnce({
-      rows: [{ id: 1, name: 'Phone bank', description: null, team_captain_name: '', volunteer_count: 0 }],
-      count: 1,
-    });
-
+  const page = async (rows: Record<string, unknown>[]): Promise<string> => {
+    teamsSvc.getAll.mockResolvedValueOnce({ rows, count: rows.length });
     fixture.detectChanges();
     await fixture.whenStable();
+    fixture.detectChanges();
+    return String((fixture.nativeElement as HTMLElement).textContent).replace(/\s+/g, ' ');
+  };
 
-    expect(component['teams']()[0]?.leadName).toBeNull();
+  it('does not warn about a team that has a lead and no captain', async () => {
+    const text = await page([{ id: 1, name: 'Phone bank', team_lead_user_name: 'Jane Smith', team_captain_name: '' }]);
+    expect(text).toMatch(/Lead ?Jane Smith/);
+    expect(text).not.toContain('No lead');
+    expect(text).not.toContain('Captain');
+  });
+
+  it('warns about a team without a lead, and names its captain as captain', async () => {
+    const text = await page([{ id: 1, name: 'Phone bank', team_lead_user_name: null, team_captain_name: 'Omar Diaz' }]);
+    expect(text).toContain('No lead');
+    expect(text).toContain('Captain: Omar Diaz');
   });
 
   it('should compute initials from a lead name', () => {
@@ -78,13 +95,18 @@ describe('TeamsGridComponent', () => {
     expect(component['initialsOf']('')).toBe('?');
   });
 
-  it('should mark the feed loaded even when the request fails', async () => {
+  it('says that the teams could not be loaded, not that there are none, and tries again', async () => {
     teamsSvc.getAll.mockRejectedValueOnce(new Error('boom'));
-
     fixture.detectChanges();
     await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('We couldn’t load your teams.');
+    expect(element.textContent).not.toContain('No teams yet');
 
-    expect(component['loaded']()).toBe(true);
-    expect(component['teams']()).toEqual([]);
+    element.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('No teams yet');
   });
 });

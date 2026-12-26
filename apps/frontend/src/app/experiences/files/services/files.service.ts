@@ -34,9 +34,14 @@ export class FilesService extends AbstractAPIService<'files', any> {
     return Promise.resolve(true);
   }
 
-  public async getAll(options?: getAllOptionsType & { entityType?: string; entityId?: string }) {
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public async getAll(
+    options?: getAllOptionsType & { entityType?: string; entityId?: string },
+    context?: { skipErrorHandler: boolean },
+  ) {
     return this.api.files.getAll.query(options, {
       signal: this.ac.signal,
+      ...(context ? { context } : {}),
     });
   }
 
@@ -90,7 +95,8 @@ export class FilesService extends AbstractAPIService<'files', any> {
       : await this.api.files.registerFile.mutate(data);
   }
 
-  public async getUsageSummary(): Promise<{
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public async getUsageSummary(context?: { skipErrorHandler: boolean }): Promise<{
     usedBytes: number;
     quotaBytes: number;
     planLabel: string;
@@ -103,7 +109,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
       attachedToLabel: string | null;
     }[];
   }> {
-    return (await this.api.files.getUsageSummary.query()) as any;
+    return (await this.api.files.getUsageSummary.query(undefined, context ? { context } : {})) as any;
   }
 
   private async computeSha256(file: File): Promise<string> {

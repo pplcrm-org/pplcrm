@@ -12,6 +12,7 @@ describe('the dashboard list of the user’s own tasks', () => {
   const user = signal<{ id: string } | null>(null);
   const getAll = vi.fn();
   const getSummaryCounts = vi.fn();
+  const refreshCount = signal(0);
 
   const show = async (): Promise<HTMLElement> => {
     const fixture = TestBed.createComponent(YourTasksCard);
@@ -24,12 +25,12 @@ describe('the dashboard list of the user’s own tasks', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     user.set({ id: '7' });
-    getSummaryCounts.mockResolvedValue({ assignedToMe: 9, openTotal: 20, slaBreaches: 0, unassigned: 1 });
+    getSummaryCounts.mockResolvedValue({ assignedToMe: 9, openTotal: 20, overdue: 1, slaBreaches: 0, unassigned: 1 });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { getUserSignal: () => user } },
-        { provide: TasksService, useValue: { getAll, getSummaryCounts, refreshCount: signal(0) } },
+        { provide: TasksService, useValue: { getAll, getSummaryCounts, refreshCount } },
       ],
     });
   });
@@ -45,6 +46,7 @@ describe('the dashboard list of the user’s own tasks', () => {
     const page = await show();
     expect(getAll).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ filterModel: { assigned_to: { value: '7' } } }),
+      { skipErrorHandler: true },
     );
     expect(page.querySelector('a[href="/tasks/1"]')?.textContent).toContain('Due 3d ago');
     expect(page.querySelector('a[href="/tasks/1"] .text-error')).not.toBeNull();
@@ -60,6 +62,21 @@ describe('the dashboard list of the user’s own tasks', () => {
     expect(page.textContent).not.toContain('No open tasks');
     page.querySelector('button')?.click();
     await vi.waitFor(() => expect(getAll).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the tasks on screen when a later refresh fails', async () => {
+    getAll.mockResolvedValueOnce({ rows: [{ id: '1', name: 'Call the printer', status: 'todo' }], count: 1 });
+    const page = await show();
+    getAll.mockRejectedValueOnce(new Error('offline'));
+    refreshCount.set(1);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(getAll).toHaveBeenCalledTimes(2);
+    });
+    await new Promise((done) => setTimeout(done));
+    TestBed.tick();
+    expect(page.textContent).toContain('Call the printer');
+    expect(page.textContent).not.toContain('We couldn’t load your tasks');
   });
 
   it('waits for the user before it asks for tasks', async () => {

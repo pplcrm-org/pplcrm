@@ -1,3 +1,4 @@
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -38,7 +39,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
@@ -50,6 +51,7 @@ const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 
 @Component({
   selector: 'pc-household-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
     PcTextarea,
     AddressAutocomplete,
@@ -94,6 +96,8 @@ export class HouseholdForm {
   /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
   private stored: Partial<UpdateHouseholdsType> | null = null;
   protected readonly loadFailed = signal(false);
+  /** The server's reason, when it refused. */
+  protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
@@ -388,7 +392,8 @@ export class HouseholdForm {
     const end = this._loading.begin();
 
     try {
-      const household = (await this.householdsSvc.getById(id)) as Selectable<Households> | null | undefined;
+      const household = (await this.householdsSvc.getById(id, { skipErrorHandler: true })) as
+        Selectable<Households> | null | undefined;
       if (!isCurrent()) return;
       if (!household) throw new Error('The server sent no household');
       this.household.set(household);
@@ -406,10 +411,9 @@ export class HouseholdForm {
       if (isCurrent()) this.peopleCount.set(people);
     } catch (err) {
       if (!isCurrent()) return;
+      this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'We couldn’t load the household. Refresh the page to try again.'),
-      );
+      console.error('Failed to load the household', err);
     } finally {
       end();
     }

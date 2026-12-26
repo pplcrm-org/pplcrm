@@ -3,7 +3,7 @@
   <pc-grid-header
     title="Approvals"
     helpArticle="volunteer-access"
-    [totalSentence]="loaded() ? pendingSentence() : null"
+    [totalSentence]="loading.loaded() ? pendingSentence() : null"
   >
     <!-- Volunteers verify on their phones while the organizer watches this page, and
          nothing pushes that arrival here — so the way to see it is a plain Refresh. -->
@@ -35,7 +35,7 @@
   <pc-table-filter noun="volunteers" [view]="view" />
   }
 
-  <pc-table [loading]="loading.visible()" [columns]="7">
+  <pc-table [loading]="loading.visible() && !loading.failed()" [columns]="7">
     <ng-container pcTableHead>
       <th pcSortHeader="volunteer" [view]="view">Volunteer</th>
       <th pcSortHeader="contact" [view]="view">Contact</th>
@@ -46,7 +46,19 @@
       <th class="w-32"></th>
     </ng-container>
 
-    @if (loaded() && rows().length === 0) {
+    @if (loading.failed() && rows().length === 0) {
+    <tr>
+      <td colspan="7">
+        <pc-load-failed
+          message="We couldn’t load the volunteers."
+          [compact]="true"
+          [reason]="loading.failedReason()"
+          [busy]="loading.active()"
+          (retry)="refresh()"
+        />
+      </td>
+    </tr>
+    } @else if (loading.loaded() && rows().length === 0) {
     <tr>
       <td colspan="7" class="px-6 py-14 text-center">
         <div class="flex flex-col items-center gap-3">

@@ -13,6 +13,8 @@
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
+  [loadFailedText]="loadFailedText()"
+  (retry)="loadAllData(id())"
   (save)="editTeam()"
   (delete)="deleteTeam()"
   (prevRecord)="recordNav.goToPrev()"
@@ -24,7 +26,7 @@
       <pc-section title="Details">
         <pc-detail-item label="Team captain" [value]="captainName()"></pc-detail-item>
         <pc-detail-item label="Team lead" [value]="leadName()"></pc-detail-item>
-        <pc-detail-item label="Active tasks" [value]="'' + activeTasksCount()"></pc-detail-item>
+        <pc-detail-item label="Active tasks" [value]="'' + (activeTasksCount() ?? '—')"></pc-detail-item>
       </pc-section>
       @if (team().description) {
       <pc-section title="Description">
@@ -107,7 +109,17 @@
 
       <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
         <div class="flex flex-col gap-4">
-          @if (teamTasks().length === 0) {
+          @if (!teamTasks()) { @if (tasksGate.failed()) {
+          <pc-load-failed
+            [message]="tasksFailedText()"
+            [compact]="true"
+            [reason]="tasksGate.failedReason()"
+            [busy]="tasksGate.active()"
+            (retry)="loadTasks()"
+          />
+          } @else {
+          <div class="skeleton h-24 w-full" aria-hidden="true"></div>
+          } } @else if (!teamTasks()?.length) {
           <pc-empty-state
             icon="task"
             [bordered]="false"
@@ -141,7 +153,9 @@
                       {{ (task.status || 'todo') | sentenceLabel }}
                     </pc-status-badge>
                   </td>
-                  <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
+                  <td [class.text-error]="isOverdue(task)">
+                    {{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}
+                  </td>
                 </tr>
                 }
               </tbody>

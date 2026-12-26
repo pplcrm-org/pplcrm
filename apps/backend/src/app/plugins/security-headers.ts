@@ -3,9 +3,8 @@ import type { FastifyHelmetOptions } from '@fastify/helmet';
 /**
  * Security-header configuration for `@fastify/helmet` (SECURITY-REVIEW.md 2.2).
  *
- * Applies to every response. The only HTML this server emits is the bespoke
- * public form / event pages, which use inline `<style>` + `style=""` and load
- * Google Fonts — hence the style/font allowances. The only `<script>` is the
+ * Applies to every response. The HTML this server emits (lib/public-page-shell.ts)
+ * uses an inline `<style>` and loads nothing from another site. The only `<script>` is the
  * donation page's own file, served from this origin, so `script-src` stays
  * `'self'`. The donation routes add Cloudflare: {@link donationPageHelmetOptions}.
  *
@@ -18,8 +17,8 @@ import type { FastifyHelmetOptions } from '@fastify/helmet';
  */
 const cspDirectives = {
   defaultSrc: ["'self'"],
-  styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-  fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  fontSrc: ["'self'", 'data:'],
   imgSrc: ["'self'", 'data:'],
   scriptSrc: ["'self'"],
   objectSrc: ["'none'"],

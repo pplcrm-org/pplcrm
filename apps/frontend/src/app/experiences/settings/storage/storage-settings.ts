@@ -2,11 +2,12 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface LargestFile {
@@ -18,17 +19,19 @@ interface LargestFile {
 
 @Component({
   selector: 'pc-storage-settings',
-  imports: [LoadingBlock, ProgressBar, EmptyState, Icon],
+  imports: [LoadFailed, LoadingBlock, ProgressBar, EmptyState, Icon],
   templateUrl: './storage-settings.html',
 })
 export class StorageSettingsComponent implements OnInit {
   private readonly filesSvc = inject(FilesService);
   private readonly alerts = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
 
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
+  protected readonly failed = this._loading.failed;
+  protected readonly reading = this._loading.active;
   protected readonly usedBytes = signal(0);
   protected readonly quotaBytes = signal(0);
   protected readonly planLabel = signal('');
@@ -44,16 +47,18 @@ export class StorageSettingsComponent implements OnInit {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
     const end = this._loading.begin();
     try {
-      const summary = await this.filesSvc.getUsageSummary();
+      const summary = await this.filesSvc.getUsageSummary({ skipErrorHandler: true });
       this.usedBytes.set(summary.usedBytes);
       this.quotaBytes.set(summary.quotaBytes);
       this.planLabel.set(this.formatPlanLabel(summary.planLabel));
       this.largestFiles.set(summary.largestFiles);
-    } catch {
-      this.alerts.showError('We couldn’t load your storage usage. Refresh the page to try again.');
+    } catch (err) {
+      this._loading.fail(loadFailureReason(err));
+      // Before the first answer the page says so itself, in place of the numbers.
+      if (this.loaded()) this.alerts.showError('We couldn’t load your storage usage. Refresh the page to try again.');
     } finally {
       end();
     }

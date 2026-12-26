@@ -99,7 +99,7 @@ describe('CompanionGate', () => {
 
     expect(getAccess).toHaveBeenCalledWith('turf', 'tok-1');
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain("Hi Jordan. Let's confirm it's you");
+    expect(text).toContain('Hi Jordan. Let’s confirm it’s you');
     expect(text).toContain('Email a code to j•••@example.com');
     expect(text).toContain('Text a code to •••••1234');
   });
@@ -140,7 +140,7 @@ describe('CompanionGate', () => {
 
     expect(verifyConfirm).toHaveBeenCalledWith('turf', 'tok-1', '123456');
     expect(readySpy).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.textContent).not.toContain("confirm it's you");
+    expect(fixture.nativeElement.textContent).not.toContain('confirm it’s you');
   });
 
   it('confirming a code on a not-yet-approved volunteer parks on the waiting-for-approval screen', async () => {
@@ -167,7 +167,7 @@ describe('CompanionGate', () => {
     await component['confirm'](new Event('submit'));
     await settle(fixture);
 
-    expect(fixture.nativeElement.textContent).toContain("You're verified, waiting for approval");
+    expect(fixture.nativeElement.textContent).toContain('You’re verified, waiting for approval');
     expect(readySpy).not.toHaveBeenCalled();
   });
 
@@ -222,7 +222,7 @@ describe('CompanionGate', () => {
     await settle(fixture);
 
     expect(fixture.nativeElement.textContent).not.toContain('THE COMPANION APP CONTENT');
-    expect(fixture.nativeElement.textContent).toContain("Let's confirm it's you");
+    expect(fixture.nativeElement.textContent).toContain('Let’s confirm it’s you');
     expect(fixture.componentInstance.readyCount).toBe(0);
   });
 
@@ -232,7 +232,7 @@ describe('CompanionGate', () => {
     const fixture = await createGate('turf', 'tok-dead');
 
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain("This link isn't active");
+    expect(text).toContain('This link isn’t active');
     expect(text).toContain('Contact Sam Chen to get a new link');
   });
 
@@ -276,8 +276,8 @@ describe('CompanionGate', () => {
     await settle(fixture);
 
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain("You're signed out");
-    expect(text).not.toContain("This link isn't active");
+    expect(text).toContain('You’re signed out');
+    expect(text).not.toContain('This link isn’t active');
     expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('/');
     const banner: string = fixture.nativeElement.querySelector('[role="status"]')?.textContent ?? '';
     expect(banner).toContain('2 results are waiting on this phone');
@@ -289,7 +289,7 @@ describe('CompanionGate', () => {
 
     const fixture = await createGate('turf', 'tok-1');
 
-    expect(fixture.nativeElement.textContent).toContain("This link isn't ready yet");
+    expect(fixture.nativeElement.textContent).toContain('This link isn’t ready yet');
   });
 
   it('an unreachable server shows the retry screen, never the dead-link screen', async () => {
@@ -298,22 +298,22 @@ describe('CompanionGate', () => {
     const fixture = await createGate('turf', 'tok-1');
 
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain("Can't reach the server");
-    expect(text).not.toContain("This link isn't active");
+    expect(text).toContain('We couldn’t open this page');
+    expect(text).not.toContain('This link isn’t active');
   });
 
   it('an offline poll tick never demotes the waiting-for-approval screen', async () => {
     getAccess.mockResolvedValue({ state: 'pending_approval', organizerName: 'Sam Chen' });
 
     const fixture = await createGate('turf', 'tok-1');
-    expect(fixture.nativeElement.textContent).toContain("You're verified, waiting for approval");
+    expect(fixture.nativeElement.textContent).toContain('You’re verified, waiting for approval');
 
     getAccess.mockResolvedValue({ state: 'unreachable' });
     await fixture.componentInstance['checkNow']();
     await settle(fixture);
 
-    expect(fixture.nativeElement.textContent).toContain("You're verified, waiting for approval");
-    expect(fixture.nativeElement.textContent).not.toContain("Can't reach the server");
+    expect(fixture.nativeElement.textContent).toContain('You’re verified, waiting for approval');
+    expect(fixture.nativeElement.textContent).not.toContain('We couldn’t open this page');
   });
 
   it('the QR-join identity step hands back a claim that the code entry then verifies with', async () => {
@@ -328,7 +328,7 @@ describe('CompanionGate', () => {
     const fixture = await createGate('join', 'JOINCODE1');
     const component = fixture.componentInstance;
 
-    expect(fixture.nativeElement.textContent).toContain("You'll be helping with Maple Ward — turf 3");
+    expect(fixture.nativeElement.textContent).toContain('You’ll be helping with Maple Ward — turf 3');
 
     component['joinName'] = 'Dana Whitfield';
     component['joinContact'] = 'dana@example.com';
@@ -366,6 +366,17 @@ describe('CompanionGate', () => {
     const text = String(fixture.nativeElement.textContent).replace(/\s+/g, ' ');
     expect(text).toContain('This campaign is closed and takes no new volunteers. Ask Avery for a new link.');
     expect(fixture.nativeElement.querySelector('input[name="contact"]')).not.toBeNull();
+  });
+
+  it('does not ask the server for a code when the email address is incomplete', async () => {
+    getAccess.mockResolvedValue({ state: 'need_identity' });
+    const fixture = await createGate('join', 'JOINCODE1');
+    fixture.componentInstance['joinName'] = 'Dana';
+    fixture.componentInstance['joinContact'] = 'dana@example';
+    await fixture.componentInstance['submitIdentity'](new Event('submit'));
+    await settle(fixture);
+    expect(joinStart).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('complete email address');
   });
 
   it('shows the reason when the link filled up before the code was entered', async () => {

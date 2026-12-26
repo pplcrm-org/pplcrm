@@ -28,7 +28,14 @@
     </a>
   </div>
 
-  @if (!loaded()) {
+  @if (!loaded() && failed()) {
+  <pc-load-failed
+    message="We couldn’t load the campaigns."
+    [reason]="_loading.failedReason()"
+    [busy]="reading()"
+    (retry)="load()"
+  />
+  } @else if (!loaded()) {
   <div class="grid gap-4 sm:grid-cols-2">
     @for (i of [1, 2]; track i) {
     <div class="rounded-xl border border-line p-5">

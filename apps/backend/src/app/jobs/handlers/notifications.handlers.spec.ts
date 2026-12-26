@@ -25,6 +25,7 @@ import {
   handleSendEventReminder,
   handleSendFormNotifications,
   handleSendShiftReminder,
+  handleSendSubscriptionConfirmation,
   handleSendTransactionalEmail,
   handleSendWebformNotifications,
 } from './notifications.handlers';
@@ -405,6 +406,7 @@ describe('event times printed in emails', () => {
   let ownerId: string;
   let campaignId: string;
   let personId: string;
+  let address: string | null;
   let sendMail: MockInstance<TransactionalEmailService['sendMail']>;
 
   interface Rendered {
@@ -429,7 +431,7 @@ describe('event times printed in emails', () => {
         slug: `phone-bank-${rand()}`,
         start_time: new Date(start),
         end_time: new Date(end),
-        location_address: '100 Queen St W, Toronto',
+        location_address: address,
         createdby_id: ownerId,
         updatedby_id: ownerId,
       })
@@ -448,7 +450,7 @@ describe('event times printed in emails', () => {
         slug: `town-hall-${rand()}`,
         start_time: new Date(start),
         end_time: new Date(end),
-        location_address: '100 Queen St W, Toronto',
+        location_address: address,
         createdby_id: ownerId,
         updatedby_id: ownerId,
       })
@@ -546,6 +548,7 @@ describe('event times printed in emails', () => {
     tenantId = rand();
     ownerId = rand();
     campaignId = rand();
+    address = '100 Queen St W, Toronto';
 
     await ctx.trx.insertInto('tenants').values({ id: tenantId, name: 'Event Tenant' }).execute();
     await ctx.trx
@@ -631,6 +634,37 @@ describe('event times printed in emails', () => {
       expect(mail.text).toContain(`Date & time: ${expected}\n`);
       expect(mail.html).toContain(`<strong>Date &amp; time:</strong> ${expected}</p>`);
     });
+  });
+
+  it.each(emails)('the $email leaves out a place and a contact that are not known', async ({ render }) => {
+    address = null;
+    const { text, html } = await render('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+    for (const body of [text, html]) {
+      expect(body).not.toMatch(/Location|TBD|N\/A|Contact:|coordinator/i);
+    }
+  });
+
+  it.each(emails)('the $email says where to go', async ({ render }) => {
+    const { text, html } = await render('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+    expect(text).toContain('Location: 100 Queen St W, Toronto');
+    expect(html).toContain('100 Queen St W, Toronto');
+  });
+
+  it('the email that confirms a subscription says which organization asks', async () => {
+    await handleSendSubscriptionConfirmation(
+      {
+        type: 'send-subscription-confirmation',
+        tenantId,
+        email: 'pat@example.com',
+        firstName: 'Pat',
+        confirmUrl: 'https://app.example/confirm-subscription?token=x',
+      },
+      ctx.trx,
+    );
+    const mail = sentMail();
+    expect(mail.subject).toBe('Confirm your subscription to Event Tenant');
+    expect(mail.text).toContain('You asked to get emails from Event Tenant.');
+    expect(mail.html).toContain('Event Tenant');
   });
 
   it.each(emails)("the $email uses the workspace's own zone when one is saved", async ({ render }) => {

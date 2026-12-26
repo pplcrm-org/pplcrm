@@ -68,6 +68,8 @@ const DOORS: TurfDoor[] = [
     lat: 45.414,
     lng: -75.72,
     status: 'attempted',
+    attempts: 1,
+    last_outcome: 'no_answer',
   }),
   door({ household_id: 'b6', street: 'Birch Rd', street_num: '6', walk_order: 7, lat: 45.412, lng: -75.724 }),
 ];
@@ -242,12 +244,52 @@ describe('TurfDetailPage', () => {
   });
 
   describe('what the statuses are called', () => {
-    it('calls an unknocked door "To walk" and a knocked one "Knocked, no answer"', async () => {
+    it('calls an unknocked door "To walk" and an unanswered one "No answer"', async () => {
       await open();
       expect(text()).toContain('To walk');
-      expect(text()).toContain('Knocked, no answer');
+      expect(text()).toContain('No answer');
       expect(text()).toContain('Talked');
       expect(text()).not.toContain('Not yet knocked');
+    });
+
+    it('names the real result of a door that was refused or could not be reached, and filters by it', async () => {
+      const results: Record<string, string> = { a218: 'refused', a220: 'inaccessible', a219: 'not_home' };
+      const doors = DOORS.map((d) => {
+        const outcome = results[d.household_id];
+        return outcome ? { ...d, status: 'attempted' as const, attempts: 1, last_outcome: outcome } : d;
+      });
+      svc.getTurfDetail.mockResolvedValue(detail({ doors }));
+      await open();
+      const status = (id: string): string => {
+        const row = bodyRows()[EXPECTED_ORDER.indexOf(id)];
+        return row?.querySelectorAll('td')[3]?.textContent?.trim() ?? '';
+      };
+      expect(status('a218')).toBe('Refused');
+      expect(status('a220')).toBe('Couldn’t reach');
+      expect(status('a219')).toBe('No answer');
+      expect(component['markers']().find((m) => m.id === 'a218')?.tooltip).toContain('Refused');
+
+      const tabs = component['doorFilterTabs']().map((t) => [t.label, t.badge]);
+      expect(tabs).toEqual([
+        ['All doors', 7],
+        ['Talked', 1],
+        ['No answer', 2],
+        ['Refused', 1],
+        ['Couldn’t reach', 1],
+        ['To walk', 2],
+      ]);
+      component['selectDoorFilter']('refused');
+      fixture.detectChanges();
+      expect(bodyRows().map((r) => r.querySelectorAll('td')[1]?.textContent?.trim())).toEqual(['218 Alder St']);
+    });
+
+    it('goes back to all doors when the last door with the chosen result is gone', async () => {
+      await open();
+      component['selectDoorFilter']('no_answer');
+      svc.getTurfDetail.mockResolvedValue(detail({ doors: DOORS.filter((d) => d.status !== 'attempted') }));
+      await component['load']();
+      fixture.detectChanges();
+      expect(bodyRows()).toHaveLength(DOORS.length - 1);
     });
   });
 
@@ -265,6 +307,46 @@ describe('TurfDetailPage', () => {
       expect(text()).not.toContain('Refresh doors');
       expect(text()).not.toContain('Retire turf');
     }
+  });
+
+  describe('a retired turf', () => {
+    const buttons = (): string[] =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).map(
+        (b) => b.textContent?.trim() ?? '',
+      );
+
+    it('offers no canvassers, no join link and no QR', async () => {
+      await open();
+      expect(buttons()).toEqual(expect.arrayContaining(['Copy join link', 'Add canvassers', 'Show join QR']));
+
+      svc.getTurfDetail.mockResolvedValue(detail({ status: 'retired' }));
+      await open();
+      for (const label of ['Copy join link', 'Add canvassers', 'Add a canvasser', 'Show join QR']) {
+        expect(buttons()).not.toContain(label);
+      }
+    });
+
+    it('does not open the join link when the address asks for it', async () => {
+      svc.getTurfDetail.mockResolvedValue(detail({ status: 'retired' }));
+      fixture = TestBed.createComponent(TurfDetailPage);
+      fixture.componentRef.setInput('id', 'turf-1');
+      fixture.componentRef.setInput('join', '1');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Volunteer join link');
+      expect(TestBed.inject(JoinCodesService).create).not.toHaveBeenCalled();
+    });
+
+    it('is asked about as a step that cannot be undone', async () => {
+      await open();
+      const confirm = vi.mocked(TestBed.inject(ConfirmDialogService).confirm);
+      confirm.mockResolvedValue(false);
+      await component['retire']();
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: 'danger', message: expect.stringContaining('This cannot be undone.') }),
+      );
+    });
   });
 
   describe('a turf that does not load', () => {
@@ -470,12 +552,13 @@ describe('TurfDetailPage', () => {
   });
 
   // C1:FIELD-9: a sign left at a door read "Knocked, no answer", and lowered a contact rate.
-  it('calls a delivery door "Visited", and gives a delivery turf no contact rate', async () => {
-    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery' }));
+  it('says a sign was delivered, and gives a delivery turf no contact rate', async () => {
+    const doors = DOORS.map((d) => (d.household_id === 'b9' ? { ...d, last_outcome: 'delivered' } : d));
+    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', doors }));
     await open();
-    expect(text()).toContain('Visited');
-    expect(text()).not.toContain('Knocked, no answer');
+    expect(text()).toContain('Delivered');
+    expect(text()).not.toContain('No answer');
     expect(text()).not.toContain('contact rate');
-    expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Visited');
+    expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Delivered');
   });
 });

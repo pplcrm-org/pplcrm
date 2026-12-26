@@ -37,7 +37,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Four tabs sit at the top. **All** is the whole ledger, led by the total you have raised to date — every gift, including the monthly installments (they carry a **Monthly** chip). **One-time** narrows it to single gifts, so the month-over-month numbers are not moved by recurring money. **Monthly pledges** is the recurring commitments themselves, and **Receipts & statements** is where receipts and year-end documents live.',
+        text: 'Four tabs sit at the top. **All** is the whole ledger, led by the total you have raised to date — every gift, including the monthly installments (they carry a **Monthly** chip). **One-time** narrows it to single gifts, so the month-over-month numbers are not moved by recurring money. **Monthly pledges** is the recurring commitments themselves, and **Receipts & statements** is where receipts and year-end documents live. Among the numbers at the top, **Average gift this month** counts this month’s gifts only. Open a gift to see its receipts and its own history: when it was recorded, refunds, and what happened to its receipts.',
       },
       {
         kind: 'p',
@@ -45,7 +45,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If the donor is not in pplCRM yet, type their name or email address and click **Add … as a new person** under the search field. They are added to People when you record the gift. The mailing address stays with the gift and is not added to their record. To enter several gifts, click **Record and add another**: the form stays open and keeps the method and the date.',
+        text: 'If the donor is not in pplCRM yet, type their name or email address and click **Add … as a new person** under the search field. They are added to People when you record the gift. The mailing address stays with the gift and is not added to their record. To enter several gifts, click **Record and add another**: the form stays open and keeps the method and the date. If you close the form with something filled in, pplCRM asks first.',
       },
       {
         kind: 'p',
@@ -65,7 +65,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A gift made on a campaign’s donation page is recorded under that campaign, and so is every payment of a monthly gift started there. This stays true after the campaign is archived. A person with a monthly gift that is still being charged cannot be deleted: cancel the gift under [Monthly pledges](/donations/pledges) first.',
+        text: 'A gift made on a campaign’s donation page is recorded under that campaign, and so is every payment of a monthly gift started there. This stays true after the campaign is archived. A draft donation page without any gifts can be deleted. Every other page can be archived instead, from the menu beside its buttons: its public page then says that it is closed, and its gifts and history stay. A person with a monthly gift that is still being charged cannot be deleted: cancel the gift under [Monthly pledges](/donations/pledges) first.',
       },
       {
         kind: 'p',
@@ -164,7 +164,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect after payment**, or to a standard thank-you page if you left it blank.',
+        text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect after payment**, or to a thank-you page if you left it blank. That page names your organization, thanks the donor for the amount and has a button to ask for the link to their giving page. A donor who goes back without paying reads on the donation page that nothing was charged and can try again.',
       },
       { kind: 'h2', id: 'online-limits', text: 'Limits on online gifts' },
       {
@@ -256,7 +256,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed. **Record every gift from the year before you run it**, including cheques that arrived late: a rerun skips a donor who already has a document, even if you have added a gift for them since. When you merge two donors, a giving summary that does not list both donors’ gifts is cancelled. Rerun the year to write one summary for the merged donor. Official tax receipts are not cancelled by a merge. A donor who already has an official tax receipt for the year is still skipped.',
+        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. While a run is active, its progress on this tab updates by itself. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed. **Record every gift from the year before you run it**, including cheques that arrived late: a rerun skips a donor who already has a document, even if you have added a gift for them since. When you merge two donors, a giving summary that does not list both donors’ gifts is cancelled. Rerun the year to write one summary for the merged donor. Official tax receipts are not cancelled by a merge. A donor who already has an official tax receipt for the year is still skipped.',
       },
       {
         kind: 'p',
@@ -456,7 +456,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved. Choose **Edit the confirmation email** to write its subject and body; `[First name]` becomes the person’s first name.',
+        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved. Choose **Edit the confirmation email** to write its subject and body; `[First name]` becomes the person’s first name. In the inbox the sender is your organization’s name followed by “via pplCRM”.',
       },
       {
         kind: 'p',
@@ -584,7 +584,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried. It leaves out retired turfs.',
+        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows how many turfs you have, how many volunteers are in the field now, how many doors volunteers have tried and how many turfs wait for a canvasser. It leaves out retired turfs. The numbers and the table refresh every 30 seconds while the page is open.',
       },
       { kind: 'h2', id: 'cut', text: 'Cut new turfs' },
       {
@@ -642,11 +642,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Needs canvassers**: cut and ready to walk, but nobody is on it yet.',
-          '**Links sent**: its canvassers have their personal Companion links or joined with its code. No knocks logged yet.',
+          '**Needs canvassers**: not finished, and nobody is assigned to it. The summary and the **Live** tab count these same turfs as waiting for a canvasser.',
+          '**Links sent**: its canvassers have their personal Companion links or joined with its code. No knocks in the last few hours.',
           '**Knocking now**: a knock was logged on this turf in the last few hours.',
           '**Every door knocked**: every door in the turf has been tried at least once.',
-          '**Retired**: closed to new knocks. Everything it collected stays in the field report.',
+          '**Retired**: closed to new knocks and new canvassers, for good. Everything it collected stays in the field report.',
         ],
       },
       {
@@ -662,14 +662,14 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'open-turf', text: 'Open a turf' },
       {
         kind: 'p',
-        text: 'Open a turf by clicking its name or map pin. The dashed outline marks the boundary. Green pins show conversations, blue pins show visits with no answer and amber pins show doors still to walk. On a delivery outing, blue pins and the word **Visited** mean the volunteer was at the door without having a conversation.',
+        text: 'Open a turf by clicking its name or map pin. The dashed outline marks the boundary. Green pins show conversations, blue pins show visits without a conversation and amber pins show doors still to walk. Point at a pin to read the result of the last visit.',
       },
       {
         kind: 'list',
         items: [
-          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter by conversation, no answer or unvisited doors.',
+          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **No answer**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
           '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record. When a volunteer writes a note or ticks issues in a survey, they appear under the door here, and in the activity of the person and the household.',
-          '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf.',
+          '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf. Retiring cannot be undone: the links of its canvassers stop working, and the turf no longer offers canvassers, a join link or a QR code. To knock its doors again, cut new turfs.',
         ],
       },
       {
@@ -787,7 +787,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**. You can follow the suggested route or visit homes in another order.',
+        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**, or **Start delivering** on a delivery outing. You can follow the suggested route or visit homes in another order.',
       },
       {
         kind: 'list',
@@ -903,7 +903,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**Survey settings** (top of the Canvassing page) controls what canvassers see: the top-issues chips they can tag and the door script that opens every survey, both scoped to the campaign the turf was cut for. The dialog shows the settings of the campaign you are working in. The same dialog holds **Live location detail** — whether the Live tab shows street-level dots and paths, or only who is on which turf.',
+        text: '**Survey settings** (top of the Canvassing page) controls what canvassers see: the top-issues chips they can tag and the door script that opens every survey, both scoped to the campaign the turf was cut for. The dialog shows the settings of the campaign you are working in. The same dialog holds **Live location detail** — whether the Live tab shows street-level dots and paths, or only who is on which turf. Only admins and owners see **Survey settings**.',
       },
       { kind: 'h2', id: 'live', text: 'Track active shifts on the Live tab' },
       {
@@ -926,7 +926,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The **Live** tab is read-only. The amber panel lists unassigned turfs and the nearest canvassers. Use **Turfs & assignments** to assign someone. Open a volunteer’s record for **OUT NOW** and today’s route, or check **SOMEONE ON IT NOW** on a turf for the last update from each canvasser.',
+        text: 'The **Live** tab is read-only. The amber panel lists the turfs with nobody assigned and the nearest canvassers. **Not started today** lists turfs that have canvassers, but where nobody has knocked today. Use **Turfs & assignments** to assign someone. Open a volunteer’s record for **OUT NOW** and today’s route, or check **SOMEONE ON IT NOW** on a turf for the last update from each canvasser.',
       },
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
@@ -1013,7 +1013,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Volunteers deliver from their phone',
             detail:
-              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. After **Delivered**, open the door and press **Undo** to take it back. **Undo** is offered to the volunteer who made the delivery; what staff or another volunteer recorded stays delivered, and staff can change it on the **Requests** tab. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
+              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. On the map, yellow pins are still to deliver, green with a check are delivered and blue with an exclamation mark couldn’t be delivered. After **Delivered**, open the door and press **Undo** to take it back. **Undo** is offered to the volunteer who made the delivery; what staff or another volunteer recorded stays delivered, and staff can change it on the **Requests** tab. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
           },
         ],
       },

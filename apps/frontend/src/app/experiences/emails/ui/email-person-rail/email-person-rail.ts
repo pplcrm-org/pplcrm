@@ -2,6 +2,8 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
@@ -35,12 +37,12 @@ interface RailPerson {
  */
 @Component({
   selector: 'pc-email-person-rail',
-  imports: [CanWriteDirective, RouterLink, Icon, Swap, TagItem, TimeAgoPipe],
+  imports: [CanWriteDirective, RouterLink, Icon, LoadFailed, LoadingBlock, Swap, TagItem, TimeAgoPipe],
   templateUrl: 'email-person-rail.html',
 })
 export class EmailPersonRail {
   protected readonly stateStore = inject(EmailStateStore);
-  private readonly store = inject(EmailsStore);
+  protected readonly store = inject(EmailsStore);
   private readonly personsSvc = inject(PersonsService);
   private readonly alertSvc = inject(AlertService);
 
@@ -50,10 +52,19 @@ export class EmailPersonRail {
 
   protected readonly addingToContacts = signal(false);
 
-  protected readonly person = computed<RailPerson | null>(() => {
+  /** Undefined until the email has been read; only then is it known whether the sender is in the CRM. */
+  private readonly header = computed<unknown>(() => {
     const e = this.email();
-    if (!e) return null;
-    const header = this.store.getEmailHeaderById(e.id)();
+    return e ? this.store.getEmailHeaderById(e.id)() : null;
+  });
+  protected readonly known = computed(() => this.header() !== undefined);
+  protected readonly loadFailed = computed(() => {
+    const e = this.email();
+    return !this.known() && !!e && this.store.emailLoadFailed(e.id)();
+  });
+
+  protected readonly person = computed<RailPerson | null>(() => {
+    const header = this.header();
     const p = (header as { person?: RailPerson } | null | undefined)?.person;
     return p ?? null;
   });
@@ -86,6 +97,11 @@ export class EmailPersonRail {
 
   protected readonly tags = computed<RailTag[]>(() => this.person()?.tags ?? []);
   protected readonly issues = computed<RailTag[]>(() => this.person()?.issues ?? []);
+
+  protected retry(): void {
+    const e = this.email();
+    if (e) this.store.refreshEmailHeader(e.id);
+  }
 
   protected toggle(): void {
     this.stateStore.togglePersonRail();

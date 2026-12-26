@@ -26,8 +26,11 @@ import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { createLoadingGate } from '@uxcommon/loading-gate';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 import {
   RichTextEditor,
@@ -41,6 +44,9 @@ import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
 import { ComposeSender } from './compose-sender';
 import { RecipientField } from './recipient-field';
+
+/** Said wherever a save or a close would leave attached files behind. */
+const DRAFTS_KEEP_NO_FILES = 'Drafts do not keep attached files.';
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
 
@@ -81,6 +87,8 @@ function carriesFiles(e: DragEvent): boolean {
     FormField,
     RichTextEditor,
     Icon,
+    LoadFailed,
+    LoadingBlock,
     AttachmentIconComponent,
     DecimalPipe,
     FileSizePipe,
@@ -143,6 +151,11 @@ export class ComposeEmailComponent {
   private pendingSave: Promise<void> | null = null;
   /** True once the user went elsewhere during the send: this window is closed, or about to be. */
   private leftWhileSending = false;
+  /** The opening of a stored draft. Until it has worked there is no email to show or to save. */
+  protected readonly draftLoad = createLoadingGate();
+  protected readonly draftReady = computed(() => !this.draftId() || this.draftIdSignal() !== null);
+  /** True once the email is stored in Drafts; only then is there something for the bin to delete. */
+  protected readonly isStored = computed(() => this.draftIdSignal() !== null);
   /** Anything the user would lose by closing the window: an edit, or an attached file. */
   public readonly hasUnsavedWork = computed(() => this.form().dirty() || this.attachments().length > 0);
   /** Closed at first only on a phone, and only when the email has a recipient already. */
@@ -207,7 +220,7 @@ export class ComposeEmailComponent {
     effect(() => {
       const id = this.draftId();
       if (id) {
-        void this.loadDraft(id);
+        void this.openDraft(id);
       } else {
         this.draftIdSignal.set(null);
         this.answering.set(undefined);
@@ -235,35 +248,76 @@ export class ComposeEmailComponent {
     });
   }
 
+  /**
+   * The bin: deletes the stored draft for good, after a question. The only thing that does, apart from
+   * sending it.
+   */
   public async delete(): Promise<void> {
     const draftId = this.draftIdSignal();
-    if (!this.hasUnsavedWork() && !draftId) {
-      this.finished.emit();
-      return;
-    }
+    if (!draftId) return;
     const ok = await this.dialogs.confirm({
-      title: 'Discard draft?',
-      message: 'Your changes will be permanently removed.',
+      title: 'Delete this draft?',
+      message: 'The draft will be permanently removed.',
       variant: 'danger',
       icon: 'trash',
-      confirmText: 'Discard',
+      confirmText: 'Delete draft',
       cancelText: 'Cancel',
       allowBackdropClose: false,
     });
-    if (ok) {
-      if (draftId) {
-        try {
-          await this.actions.deleteDraft(draftId);
-        } catch (e) {
-          console.error('Failed to delete draft', e);
-        }
-      }
-      this.finished.emit();
+    if (!ok) return;
+    try {
+      await this.actions.deleteDraft(draftId);
+    } catch (e) {
+      console.error('Failed to delete draft', e);
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t delete this draft. Try again.'));
+      return;
     }
+    this.finished.emit();
   }
 
-  public async discard(): Promise<void> {
-    return this.delete();
+  /**
+   * The X: closes the window and keeps the stored draft as it was last saved. Edits that are not
+   * saved are the user's decision; discarding them never touches the stored draft.
+   */
+  public async close(): Promise<void> {
+    // A save on its way decides whether anything is unsaved. Its failure is reported by its own caller.
+    await this.pendingSave?.catch(() => undefined);
+    if (this.form().dirty() && !this.sending()) {
+      const choice = await this.dialogs.choose<'save' | 'discard'>({
+        title: 'Close without saving?',
+        message: this.unsavedMessage(),
+        variant: 'warning',
+        choices: [
+          { label: 'Save changes', value: 'save', variant: 'info' },
+          { label: 'Discard changes', value: 'discard', variant: 'warning' },
+        ],
+        cancelText: 'Keep editing',
+      });
+      if (choice === null || (choice === 'save' && !(await this.saveOrReport()))) return;
+    } else if (!(await this.confirmLeave())) {
+      return;
+    }
+    this.finished.emit();
+  }
+
+  private unsavedMessage(): string {
+    const lead = this.draftIdSignal()
+      ? 'Your changes to this draft are not saved yet.'
+      : 'This email is not saved yet.';
+    return this.attachments().length > 0 ? `${lead} ${DRAFTS_KEEP_NO_FILES}` : lead;
+  }
+
+  /** Opens the stored draft. A failure shows in the window, with Try again. */
+  protected async openDraft(id: string): Promise<void> {
+    const end = this.draftLoad.begin();
+    try {
+      await this.loadDraft(id);
+    } catch (e) {
+      console.error('Failed to open draft', e);
+      this.draftLoad.fail(loadFailureReason(e));
+    } finally {
+      end();
+    }
   }
 
   public async loadDraft(id: string): Promise<void> {
@@ -445,8 +499,12 @@ export class ComposeEmailComponent {
       });
       if (!ok) return false;
     }
-    if (dirty) await this.saveDraft();
-    else await this.pendingSave;
+    if (dirty) {
+      await this.saveDraft();
+      this.sayDraftSaved();
+    } else {
+      await this.pendingSave;
+    }
     return true;
   }
 
@@ -462,13 +520,25 @@ export class ComposeEmailComponent {
     }
   }
 
-  /** The Save button: saves, and says so when the save fails. */
+  /** The Save button: saves, and says whether that worked. */
   protected async onSaveDraftClick(): Promise<void> {
+    await this.saveOrReport();
+  }
+
+  private sayDraftSaved(): void {
+    this.alerts.showSuccess(this.attachments().length > 0 ? `Draft saved. ${DRAFTS_KEEP_NO_FILES}` : 'Draft saved.');
+  }
+
+  /** Saves the draft and says so. False when that failed; the user has been told why. */
+  private async saveOrReport(): Promise<boolean> {
     try {
       await this.saveDraft();
+      this.sayDraftSaved();
+      return true;
     } catch (e) {
       console.error('Failed to save draft', e);
       this.alerts.showError(getUserErrorMessage(e, 'We couldn’t save your draft. Try again.'));
+      return false;
     }
   }
 
@@ -486,6 +556,8 @@ export class ComposeEmailComponent {
     };
     const res = await this.actions.saveDraft(input);
     this.draftIdSignal.set(res.id);
+    // What was typed during the save is not in the draft yet, so it still counts as unsaved.
+    if (this.payload() === v) this.form().reset();
   }
 
   protected fieldId(key: AddressKey | 'subject'): string {

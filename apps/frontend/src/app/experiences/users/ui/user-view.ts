@@ -28,7 +28,7 @@ import { Input as PcInput } from '@uxcommon/components/input/input';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { changedValues } from '../../../shared/changed-values';
 import { markSaved, showStoredValues } from '../../../shared/saved-form';
 import {
@@ -36,6 +36,7 @@ import {
   userIsDeactivated,
   userIsInvited,
   userLastActiveLabel,
+  userPasswordResetLockReason,
   userRoleLockReason,
   userRoleOptions,
   userShortDate,
@@ -185,6 +186,17 @@ export class UserViewComponent {
       callerRole: this.currentUserRole(),
       targetRole: this.targetRole(),
       deactivated: this.isDeactivated(),
+    });
+  });
+
+  /** Why this user cannot be sent a password reset, or null when they can. */
+  protected readonly resetLock = computed(() => {
+    const user = this.detail();
+    if (!user) return null;
+    return userPasswordResetLockReason({
+      callerRole: this.currentUserRole(),
+      targetRole: this.targetRole(),
+      target: user,
     });
   });
 
@@ -606,13 +618,16 @@ export class UserViewComponent {
   }
 
   /** @param keepEdits leave unsaved text in the fields when the same user is read again, after a save. */
-  private async load(keepEdits = false) {
+  protected async load(keepEdits = false): Promise<void> {
     const id = this.id();
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     this.error.set(null);
     try {
-      const [user] = await Promise.all([this.users.getById(id, QUIET), this.campaignContext.ensureLoaded()]);
+      const [user] = await Promise.all([
+        this.users.getById(id, QUIET),
+        this.campaignContext.ensureLoaded({ silent: true }),
+      ]);
       if (!isCurrent()) return; // superseded — do not land stale data
       if (!keepEdits || this.recordId() !== id) this.form().reset();
       this.detail.set(user);
@@ -620,14 +635,21 @@ export class UserViewComponent {
       showStoredValues(this.form, this.payload, this.formValues(user));
     } catch (err) {
       if (!isCurrent()) return;
-      // The address already names this user, so the previous one must not stay on screen.
-      const message = getUserErrorMessage(err, 'We couldn’t load the user. Refresh the page to try again.');
       if (this.recordId() !== id) {
+        // The address already names this user, so the previous one must not stay on screen.
         this.detail.set(null);
         this.form().reset(); // nothing of the previous user is left to save
-        this.error.set(message); // takes the place of the form, so not while this user is on screen
+        const code = getServerErrorCode(err);
+        if (code === 'FORBIDDEN') {
+          this.error.set(getUserErrorMessage(err, 'We couldn’t load this user.'));
+        } else if (code !== 'NOT_FOUND') {
+          // With nothing on screen the page says it itself, and offers to try again.
+          this._loading.fail(loadFailureReason(err));
+        }
+        return;
       }
-      this.alerts.showError(message);
+      this._loading.fail(loadFailureReason(err));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the user. Refresh the page to try again.'));
     } finally {
       end();
     }

@@ -67,10 +67,12 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">Switch turf</button>
+        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">
+          Switch {{ store.words().area }}
+        </button>
       </header>
 
-      <div class="rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="pc-panel p-4">
         <p class="font-medium">{{ progressLine() }}</p>
         <pc-progress-bar
           class="mt-2"
@@ -96,7 +98,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
       <div class="flex flex-col gap-2">
         <button
           type="button"
-          class="flex w-full items-center gap-3 rounded-lg border border-base-300 bg-base-100 p-3 text-left"
+          class="flex w-full items-center gap-3 pc-panel p-3 text-left"
           [attr.aria-expanded]="pickerOpen()"
           (click)="pickerOpen.set(!pickerOpen())"
         >
@@ -325,7 +327,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           }
         } @empty {
           @if (!finished()) {
-            <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+            <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
               <p class="text-base-content/70">{{ emptyMessage() }}</p>
               @if (filter() !== 'all') {
                 <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">
@@ -337,7 +339,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         }
         <!-- Under the last door, whichever filter is on: that is where a finished street leaves off. -->
         @if (finished()) {
-          <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+          <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
             <p class="text-base-content/70">{{ finishedMessage() }}</p>
             @if (store.crossSide(); as other) {
               <button type="button" class="btn btn-primary" (click)="store.sideFilter.set(other)">
@@ -519,14 +521,14 @@ export class CanvassList {
   }
 
   private scopeDescription(): string {
-    return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide());
+    return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide(), this.store.words().area);
   }
 
   /** Says which scope is done: about one street, "every door" must not read as the whole turf. */
   protected finishedMessage(): string {
     const done = `Every door on ${this.scopeDescription()} is attempted.`;
     if (this.store.crossSide() || this.store.nextSegment() || this.store.activeSegment() == null) return done;
-    return `${done} No street in this turf has doors left.`;
+    return `${done} No street in this ${this.store.words().area} has doors left.`;
   }
 
   protected emptyMessage(): string {
@@ -575,9 +577,12 @@ export class CanvassList {
    */
   protected turfLine(): string {
     const stats = this.store.stats();
+    const area = this.store.words().area;
+    const across = `${stats.doors_attempted} of ${stats.doors_total} attempted across the ${area}`;
+    if (this.store.mode() === 'delivery') return across;
     const conversations = this.conversationCount();
     const talks = `${conversations} ${conversations === 1 ? 'conversation' : 'conversations'} here`;
-    return `${talks} · ${stats.doors_attempted} of ${stats.doors_total} attempted across the turf`;
+    return `${talks} · ${across}`;
   }
 
   protected progressLine(): string {
@@ -603,13 +608,13 @@ export class CanvassList {
   }
 
   protected scopeTitle(): string {
-    return this.store.activeSegment()?.street ?? 'Every door in this turf';
+    return this.store.activeSegment()?.street ?? `Every door in this ${this.store.words().area}`;
   }
 
   protected scopeSubtitle(): string {
     const streets = this.store.segments().length;
-    if (streets <= 1) return 'The only street in this turf · tap to confirm';
-    return `Tap to switch street · ${streets} streets in this turf`;
+    if (streets <= 1) return `The only street in this ${this.store.words().area} · tap to confirm`;
+    return `Tap to switch street · ${streets} streets in this ${this.store.words().area}`;
   }
 
   protected stance(h: CompanionHousehold): StanceStyle | null {

@@ -197,7 +197,7 @@ test.describe('Core journeys (real backend)', () => {
     await page.getByLabel(/Country/).selectOption('CA');
     await page.getByLabel(/State|Province/).fill('ON');
     await page.getByLabel(/Zip|Postal/).fill('K1P 5W1');
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
     await expect(page).toHaveURL(/\/api\/forms\/success/, { timeout: 30_000 });
 
     await signIn(page, ws.owner);

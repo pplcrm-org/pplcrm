@@ -12,6 +12,7 @@ import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
 import { hashToken } from '../../lib/token-hash';
 import { DonorPortalController } from '../../modules/donor-portal/controller';
+import { givingPageMail } from '../../modules/donor-portal/giving-page-mail';
 import { donorPortalUrl } from '../../modules/donor-portal/portal-url';
 import { findJobCreatedAt } from '../../lib/jobs/job-created-at';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
@@ -88,16 +89,7 @@ async function emailDonorPortalLink(
   const askedAt = await findJobCreatedAt(db, jobId);
   const message: SendMailOptions = {
     to,
-    subject: `Your giving page for ${orgName}`,
-    text: `Hi ${firstName || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}\n\nIf you didn't ask for this link, you can ignore this email.`,
-    // The first name and the organization name are typed by people (a donor on a public form, a
-    // workspace admin in settings): `html` escapes them. The subject and text body are plain text.
-    html: html`<p>Hi ${firstName || 'there'},</p>
-      <p>
-        Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
-      </p>
-      <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>
-      <p>If you didn't ask for this link, you can ignore this email.</p>`,
+    ...givingPageMail({ orgName, firstName, url, askedByDonor: true }),
     tenant_id: tenantId,
     audience: 'contact',
   };

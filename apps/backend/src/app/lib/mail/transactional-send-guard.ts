@@ -84,33 +84,22 @@ export class TransactionalSendBlockedError extends Error {
   }
 }
 
-/**
- * Throws when this tenant may not send audience-facing transactional mail right now.
- *
- * Callers in the job worker should catch and drop the message rather than retry — a
- * suspended tenant will still be suspended on the next attempt. The hourly limit is the exception:
- * it ends by itself, so `sendMailOrPostpone` (./send-or-drop.ts) sends that mail later.
- */
-export async function assertTenantMaySendTransactional(
-  tenantId: string | null | undefined,
-  audience: MailAudience,
-  db?: Db,
-): Promise<void> {
-  // Account/security mail is never gated, and platform mail (ops digests, which carry no
-  // tenant) has no tenant to gate on.
-  if (audience === 'account') return;
-  if (!tenantId) return;
+/** The columns that decide whether a workspace may send. */
+interface SendingState {
+  suspended_at: unknown;
+  sending_paused_at: unknown;
+  demo_mode_at: unknown;
+  subscription_plan: string | null;
+}
 
-  const client = db ?? BaseRepository.dbInstance;
-
-  const tenant = await client
-    .selectFrom('tenants')
-    .select(['suspended_at', 'sending_paused_at', 'demo_mode_at', 'subscription_plan'])
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
-
+/** Why this workspace may not send to this audience until something about it changes, or null. */
+function standingBlock(
+  tenantId: string,
+  tenant: SendingState | undefined,
+  audience: Exclude<MailAudience, 'account'>,
+): TransactionalSendBlockedError | null {
   if (tenant?.suspended_at) {
-    throw new TransactionalSendBlockedError(
+    return new TransactionalSendBlockedError(
       `Tenant ${tenantId} is suspended — transactional mail withheld.`,
       'suspended',
     );
@@ -118,7 +107,7 @@ export async function assertTenantMaySendTransactional(
   // A pause is the tripwire response to a bounce/complaint spike. Continuing to emit
   // audience-facing mail through a second pipe would defeat it.
   if (audience === 'contact' && tenant?.sending_paused_at) {
-    throw new TransactionalSendBlockedError(
+    return new TransactionalSendBlockedError(
       `Tenant ${tenantId} has sending paused — transactional mail withheld.`,
       'sending_paused',
     );
@@ -139,11 +128,51 @@ export async function assertTenantMaySendTransactional(
   // harmless.
   const storedPlanPaid = getPlanDef(tenant?.subscription_plan)?.purchasable === true;
   if (audience === 'contact' && tenant?.demo_mode_at && !storedPlanPaid) {
-    throw new TransactionalSendBlockedError(
+    return new TransactionalSendBlockedError(
       `Tenant ${tenantId} is in demo mode — audience-facing transactional mail withheld until the demo data is removed.`,
       'demo_mode',
     );
   }
+  return null;
+}
+
+function readSendingState(client: Db, tenantId: string): Promise<SendingState | undefined> {
+  return client
+    .selectFrom('tenants')
+    .select(['suspended_at', 'sending_paused_at', 'demo_mode_at', 'subscription_plan'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+}
+
+/** Whether mail to this workspace's supporters is being sent at all. For a page that promises an email. */
+export async function sendsContactMail(tenantId: string): Promise<boolean> {
+  const tenant = await readSendingState(BaseRepository.dbInstance, tenantId);
+  return tenant !== undefined && standingBlock(tenantId, tenant, 'contact') === null;
+}
+
+/**
+ * Throws when this tenant may not send audience-facing transactional mail right now.
+ *
+ * Callers in the job worker should catch and drop the message rather than retry — a
+ * suspended tenant will still be suspended on the next attempt. The hourly limit is the exception:
+ * it ends by itself, so `sendMailOrPostpone` (./send-or-drop.ts) sends that mail later.
+ */
+export async function assertTenantMaySendTransactional(
+  tenantId: string | null | undefined,
+  audience: MailAudience,
+  db?: Db,
+): Promise<void> {
+  // Account/security mail is never gated, and platform mail (ops digests, which carry no
+  // tenant) has no tenant to gate on.
+  if (audience === 'account') return;
+  if (!tenantId) return;
+
+  const client = db ?? BaseRepository.dbInstance;
+
+  const tenant = await readSendingState(client, tenantId);
+
+  const block = standingBlock(tenantId, tenant, audience);
+  if (block) throw block;
 
   const cap = HOURLY_CAPS[audience];
   if (!Number.isFinite(cap)) return;

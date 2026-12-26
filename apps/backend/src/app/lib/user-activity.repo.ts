@@ -1,4 +1,4 @@
-import type { SelectQueryBuilder, Transaction } from 'kysely';
+import { sql, type SelectQueryBuilder, type Transaction } from 'kysely';
 
 import { BaseRepository } from './base.repo';
 import { escapeLike } from './like-escape';
@@ -11,6 +11,13 @@ import type { Models, OperationDataType } from '../../../../../libs/common/src/l
  * ceiling for anything that does not.
  */
 const ACTIVITY_PAGE_SIZE = 100;
+
+/**
+ * What happens to a gift is written on the donor's record and copied to the gift's own history. This
+ * marks the copy, and `isNotGiftCopy` leaves the copies out where one event must appear once.
+ */
+export const GIFT_COPY_METADATA = { copy_of: 'persons' } as const;
+export const isNotGiftCopy = sql<boolean>`user_activity.metadata ->> 'copy_of' IS NULL`;
 
 export class UserActivityRepo extends BaseRepository<'user_activity'> {
   constructor() {
@@ -26,6 +33,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
         eb.fn.max('created_at').as('last_activity_at'),
       ])
       .where('tenant_id', '=', input.tenant_id)
+      .where(isNotGiftCopy)
       .where('user_id', '=', input.user_id)
       .groupBy('activity')
       .execute();
@@ -151,7 +159,8 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
         'authusers.last_name',
         'authusers.email',
       ])
-      .where('user_activity.tenant_id', '=', tenant_id);
+      .where('user_activity.tenant_id', '=', tenant_id)
+      .where(isNotGiftCopy);
 
     if (options.userId) {
       query = query.where('user_activity.user_id', '=', options.userId);
@@ -181,7 +190,8 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
 
     let countQuery = this.getSelect()
       .select(({ fn }) => [fn.count('user_activity.id').as('total')])
-      .where('user_activity.tenant_id', '=', tenant_id);
+      .where('user_activity.tenant_id', '=', tenant_id)
+      .where(isNotGiftCopy);
 
     if (options.userId) {
       countQuery = countQuery.where('user_activity.user_id', '=', options.userId);

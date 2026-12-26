@@ -174,7 +174,6 @@ describe('DonationsGridComponent', () => {
     await flushGrid(fixture);
     expect(text()).toContain(scope === 'all' ? 'CA$150.00 raised in total' : 'CA$50.00 raised this month');
     expect(text()).toContain('all time · 2 gifts');
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
   });
 
   // UX-38: the "Record donation" command of the search window.
@@ -277,8 +276,6 @@ describe('DonationsGridComponent', () => {
     expect(mockDonationsSvc.listScope).toBe('one-time');
     expect(mockDonationsSvc.getLedgerSummary).toHaveBeenCalledWith('one-time');
     expect(component['headerSentence']()).toContain('raised this month');
-
-    Object.assign(TestBed.inject(ActivatedRoute).snapshot.data, { scope: undefined });
   });
 
   it('reloads the summary and refreshes the grid when a gift is written anywhere', async () => {
@@ -336,15 +333,35 @@ describe('DonationsGridComponent', () => {
     expect(mockDonationsSvc.getAll.mock.calls.length).toBeGreaterThan(before);
   });
 
-  it('shows an error toast when the summary fails to load', async () => {
-    mockDonationsSvc.getLedgerSummary.mockRejectedValue(new Error('boom'));
+  it('says in place of the totals that they could not be loaded, and loads them on Try again', async () => {
+    mockDonationsSvc.getLedgerSummary.mockRejectedValueOnce(new Error('boom'));
+    const page = fixture.nativeElement as HTMLElement;
 
     await flushGrid(fixture);
+    expect(page.textContent).toContain('We couldn’t load the donation totals. The gifts below are not affected.');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'We couldn’t load the donation totals. Refresh the page to try again.',
-    );
-    expect(component['summary']()).toBeNull();
+    Array.from(page.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')
+      ?.click();
+    await flushGrid(fixture);
+    expect(page.textContent).toContain('CA$150.00');
+    expect(page.textContent).not.toContain('We couldn’t load the donation totals');
+  });
+
+  it('keeps the totals on screen when they cannot be read again', async () => {
+    await flushGrid(fixture);
+    mockDonationsSvc.getLedgerSummary.mockRejectedValueOnce(new Error('boom'));
+    component['retrySummary']();
+    await flushGrid(fixture);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('CA$150.00');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t refresh the donation totals. Try again.');
+  });
+
+  it('says that the average is of this month, and counts one gift as one', async () => {
+    await flushGrid(fixture);
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toMatch(/Average gift this month\s*CA\$50\.00\s*across 1 gift(?!s)/);
   });
 
   it('renders the donor cell from the joined name with the email as subtitle', () => {

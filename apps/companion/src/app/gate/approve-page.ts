@@ -43,10 +43,10 @@ import { LinkUnreachable } from './link-unreachable';
               <p class="text-base-content/70">{{ subtitle(p) }}</p>
             </header>
 
-            <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-4 text-sm">
+            <div class="flex flex-col gap-2 pc-panel p-4 text-sm">
               <div class="flex justify-between gap-3">
                 <span class="text-base-content/60">Verified</span>
-                <span class="font-medium">{{ p.volunteerContact || '—' }}</span>
+                <span class="font-medium">{{ p.volunteerContact || 'Not given' }}</span>
               </div>
               @if (p.joiningLabel) {
                 <div class="flex justify-between gap-3">
@@ -96,7 +96,7 @@ import { LinkUnreachable } from './link-unreachable';
           }
           @default {
             <div class="flex flex-col items-center gap-3 text-center">
-              <h1 class="text-lg font-semibold">This approval link isn't active</h1>
+              <h1 class="text-lg font-semibold">This approval link isn’t active</h1>
               <p class="text-base-content/70">
                 It may have expired or already been used. Open Volunteer access in pplCRM to approve anyone who is still
                 waiting.
@@ -153,19 +153,18 @@ export class ApprovePage implements OnInit {
     const who = p.decidedByName ? `${p.decidedByName} decided` : 'This was decided';
     const at = p.decidedAt ? ` ${this.when(p.decidedAt)}` : '';
     return p.decision === 'approved'
-      ? `${who}${at}. They can start walking straight away.`
-      : `${who}${at}. They can't see anything until someone approves them.`;
+      ? `${who}${at}. They can start straight away.`
+      : `${who}${at}. They can’t see anything until someone approves them.`;
   }
 
   protected decidedHeading(p: CompanionApprovalPayload): string {
     const who = p.volunteerName ?? 'This volunteer';
-    return p.decision === 'approved' ? `${who} is approved` : `${who} wasn't approved`;
+    return p.decision === 'approved' ? `${who} is approved` : `${who} wasn’t approved`;
   }
 
   protected subtitle(p: CompanionApprovalPayload): string {
-    return `They verified their contact and are waiting on you. Approving lets them see doors${
-      p.joiningLabel ? ` on ${p.joiningLabel}` : ''
-    } — nothing else.`;
+    const where = p.joiningLabel ? ` on ${p.joiningLabel}` : '';
+    return `They verified their contact and are waiting on you. Approving lets them see the doors${where}, and nothing else.`;
   }
 
   protected when(iso: string): string {

@@ -1,4 +1,4 @@
-import { DecimalPipe, SlicePipe } from '@angular/common';
+import { SlicePipe } from '@angular/common';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
@@ -13,10 +13,17 @@ import {
   viewChild,
 } from '@angular/core';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
-import { createLoadingGate } from '@uxcommon/loading-gate';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { createLoadingGate, type loadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Router, RouterModule } from '@angular/router';
-import { IAuthUser, TASK_BOARD_STATUSES, TASK_STATUS_LABELS, isTaskStatus } from '../../../../../../../libs/common/src';
+import {
+  IAuthUser,
+  TASK_BOARD_STATUSES,
+  TASK_STATUS_LABELS,
+  isSafeRedirectUrl,
+  isTaskStatus,
+} from '../../../../../../../libs/common/src';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { type DueDateValue, dueDateKey } from '@experiences/tasks/services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
@@ -39,7 +46,7 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { UserService } from '../../../services/user.service';
 
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { type ItemMove, createOrderSaver } from '@frontend/shared/components/move-buttons/item-move';
 import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
 import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective, WriteFieldsDirective } from '@uxcommon/write-access';
@@ -56,6 +63,24 @@ import { SystemMetadata } from '@uxcommon/components/system-metadata/system-meta
 /** This page shows every failure itself, so the shared request code must not show it as well. */
 const QUIET = { context: { skipErrorHandler: true } };
 
+const LOAD_FAILED_TEXT = 'We couldn’t load this task.';
+
+/** One of the lists below the task. It is read apart from the task and has its own Try again. */
+interface TaskPart {
+  gate: loadingGate;
+  /** What to say while the list could not be read and none of it is on screen. */
+  failure: WritableSignal<string>;
+}
+
+function createTaskPart(): TaskPart {
+  return { gate: createLoadingGate(), failure: signal('') };
+}
+
+/** "example.org" for a web address; '' when it is not one that can be opened. */
+function siteName(url: string): string {
+  return isSafeRedirectUrl(url) ? new URL(url).hostname.replace(/^www\./, '') : '';
+}
+
 @Component({
   selector: 'pc-task-view',
   imports: [
@@ -65,7 +90,6 @@ const QUIET = { context: { skipErrorHandler: true } };
     WriteFieldsDirective,
     ReadOnlyDirective,
     CanWriteDirective,
-    DecimalPipe,
     SlicePipe,
     DetailLayout,
     RouterModule,
@@ -81,6 +105,7 @@ const QUIET = { context: { skipErrorHandler: true } };
     CdkDragHandle,
     CdkDragPlaceholder,
     MoveButtons,
+    LoadFailed,
     TaskPriorityBadge,
     PcDatePipe,
     PcDateTimePipe,
@@ -121,6 +146,11 @@ export class TaskView {
   private readonly saveSubtaskOrder = createOrderSaver(this.subtasks);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
+  /** What to say when the task itself could not be read. */
+  protected readonly loadFailedText = signal(LOAD_FAILED_TEXT);
+  protected readonly subtasksPart = createTaskPart();
+  protected readonly commentsPart = createTaskPart();
+  protected readonly linksPart = createTaskPart();
   protected readonly isLoading = this._loading.visible;
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly assignedTo = signal<string>('');
@@ -163,6 +193,13 @@ export class TaskView {
   protected newComment = signal('');
   protected attName = signal('');
   protected attUrl = signal('');
+  /** The person has finished typing the address, or tried to add the link, so a mistake in it is shown. */
+  protected readonly linkChecked = signal(false);
+  protected readonly linkError = computed(() =>
+    this.linkChecked() && !isSafeRedirectUrl(this.attUrl().trim())
+      ? 'Enter an address that starts with http:// or https://.'
+      : '',
+  );
   protected subtaskName = signal('');
 
   // Expand / collapse sections
@@ -185,7 +222,7 @@ export class TaskView {
     if (this.isEditingDetails() && this.tempDetails() !== this.detailsHtml()) parts.push('description');
     if (this.newComment().trim()) parts.push('comment');
     if (this.subtaskName().trim()) parts.push('subtask');
-    if (this.attName().trim() || this.attUrl().trim()) parts.push('attachment');
+    if (this.attName().trim() || this.attUrl().trim()) parts.push('link');
     return parts;
   });
 
@@ -213,7 +250,7 @@ export class TaskView {
 
   /**
    * An editor left open on the previous task must not save its text onto the next one, nor may a
-   * comment, subtask or attachment typed for the previous task be added to the next one.
+   * comment, subtask or link typed for the previous task be added to the next one.
    */
   private discardTypedText(): void {
     this.isEditingDetails.set(false);
@@ -222,6 +259,7 @@ export class TaskView {
     this.subtaskName.set('');
     this.attName.set('');
     this.attUrl.set('');
+    this.linkChecked.set(false);
     this.mc.updateFromInput('', 0);
   }
 
@@ -236,7 +274,7 @@ export class TaskView {
   }
 
   // Load task and its children
-  private async load(id: string) {
+  protected async load(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     const end = this._loading.begin();
     try {
@@ -245,13 +283,12 @@ export class TaskView {
       // every task the user walks to. (A workspace with zero teams re-asks each time; harmless.)
       const [t, us, ts] = await Promise.all([
         this.tasks.getById(id),
-        this.users().length > 0 ? null : this.userService.getUsers(),
-        this.teamsList().length > 0 ? null : this.teams.getAll({ limit: 1000 }),
+        this.users().length > 0 ? null : this.userService.getUsers(QUIET.context),
+        this.teamsList().length > 0 ? null : this.teams.getAll({ limit: 1000 }, QUIET.context),
       ]);
       if (!isCurrent()) return; // superseded — do not land stale data
       if (!t) {
-        this.replaceTask(null);
-        this.alertSvc.showError('We couldn’t find this task. It may have been deleted.');
+        this.replaceTask(null); // the page then says that it may have been deleted
         return;
       }
       if (this.recordId() === id) this.task.set(t);
@@ -262,47 +299,68 @@ export class TaskView {
       this.assignedTo.set(assigned == null ? '' : String(assigned));
       const team = (t as any)?.team_id;
       this.teamId.set(team == null ? '' : String(team));
-
-      // Load subtasks, comments, attachments
-      const [comments, attachments, subtasks] = await Promise.all([
-        this.tasks.api.tasks.getComments.query(id, QUIET),
-        this.tasks.api.tasks.getAttachments.query(id, QUIET),
-        this.tasks.api.tasks.getSubtasks.query(id, QUIET),
-      ]);
-      if (!isCurrent()) return;
-      this.comments.set(comments);
-      this.attachments.set(attachments);
-      this.subtasks.set(subtasks);
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this task, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.replaceTask(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the task. Refresh the page to try again.'));
+      if (getServerErrorCode(err) !== 'NOT_FOUND') this._loading.fail(loadFailureReason(err));
+      this.loadFailedText.set(getUserErrorMessage(err, LOAD_FAILED_TEXT));
+      if (this.task()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the task. Refresh the page to try again.'));
+      }
+      return;
     } finally {
       end();
     }
+    await Promise.all([this.loadComments(), this.loadAttachments(), this.loadSubtasks()]);
   }
 
-  // Each reload below is dropped if another task is on screen before it answers.
-  private async loadComments() {
-    const id = this.recordId();
-    if (!id) return;
-    const list = await this.tasks.api.tasks.getComments.query(id, QUIET);
-    if (this.recordId() === id) this.comments.set(list);
+  protected loadComments(): Promise<void> {
+    return this.loadPart(this.commentsPart, this.comments, 'comments', (id) =>
+      this.tasks.api.tasks.getComments.query(id, QUIET),
+    );
   }
 
-  private async loadAttachments() {
-    const id = this.recordId();
-    if (!id) return;
-    const list = await this.tasks.api.tasks.getAttachments.query(id, QUIET);
-    if (this.recordId() === id) this.attachments.set(list);
+  protected loadAttachments(): Promise<void> {
+    return this.loadPart(this.linksPart, this.attachments, 'links', (id) =>
+      this.tasks.api.tasks.getAttachments.query(id, QUIET),
+    );
   }
 
-  private async loadSubtasks() {
+  protected loadSubtasks(): Promise<void> {
+    return this.loadPart(this.subtasksPart, this.subtasks, 'subtasks', (id) =>
+      this.tasks.api.tasks.getSubtasks.query(id, QUIET),
+    );
+  }
+
+  /**
+   * Read one list of the task on screen. Never rejects: a list that cannot be read says so in its own place,
+   * and neither the task nor a change that was just saved is reported as failed. An answer that arrives when
+   * another task is on screen is dropped.
+   */
+  private async loadPart(
+    part: TaskPart,
+    rows: WritableSignal<any[]>,
+    what: string,
+    query: (id: string) => Promise<any[]>,
+  ): Promise<void> {
     const id = this.recordId();
     if (!id) return;
-    const list = await this.tasks.api.tasks.getSubtasks.query(id, QUIET);
-    if (this.recordId() === id) this.subtasks.set(list);
+    const end = part.gate.begin();
+    try {
+      const list = await query(id);
+      if (this.recordId() === id) rows.set(list);
+    } catch (err) {
+      if (this.recordId() !== id) return;
+      part.gate.fail(loadFailureReason(err));
+      part.failure.set(getUserErrorMessage(err, `We couldn’t load the ${what}.`));
+      if (rows().length) {
+        // Not the reason: right after a save, "try again" would read as if the save had failed.
+        this.alertSvc.showError(`We couldn’t refresh the ${what}. Refresh the page to see the latest.`);
+      }
+    } finally {
+      end();
+    }
   }
 
   protected asDate(v: any) {
@@ -473,19 +531,15 @@ export class TaskView {
     } catch (err) {
       checkbox.checked = !isDone;
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the subtask. Try again.'));
-      end();
       return;
-    }
-    try {
-      await this.loadSubtasks();
-      this.refreshActivities();
-    } catch (err) {
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'We couldn’t reload the subtasks. Refresh the page to try again.'),
-      );
     } finally {
       end();
     }
+    // Shown at once, so that the change stays on screen also when the list cannot be read again.
+    const status = isDone ? 'done' : 'todo';
+    this.subtasks.update((list) => list.map((row) => (row.id === s.id ? { ...row, status } : row)));
+    this.refreshActivities();
+    await this.loadSubtasks();
   }
 
   // Comment Actions
@@ -500,7 +554,7 @@ export class TaskView {
       await this.tasks.api.tasks.addComment.mutate({ task_id: id, comment: plain }, QUIET);
       if (this.recordId() !== id) return;
       this.clearIfUnchanged(this.newComment, typed);
-      await Promise.all([this.loadComments(), this.loadAttachments(), this.loadSubtasks()]);
+      await this.loadComments();
       this.refreshActivities();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the comment. Try again.'));
@@ -510,30 +564,41 @@ export class TaskView {
     }
   }
 
-  // Attachment Actions
+  // Links. The server stores them as attachments that have an address and no file.
   protected async addAttachment() {
     const id = this.recordId();
     const typedName = this.attName();
     const typedUrl = this.attUrl();
-    const name = typedName.trim();
     const url = typedUrl.trim();
-    if (!id || !name || this.adding.has('attachment')) return;
+    if (!id || this.adding.has('attachment')) return;
+    this.linkChecked.set(true);
+    if (this.linkError()) return;
+    // Without a name the site's own name is used.
+    const name = typedName.trim() || siteName(url);
     this.adding.add('attachment');
     const end = this._loading.begin();
     try {
-      await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url: url || undefined }, QUIET);
+      await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url }, QUIET);
       if (this.recordId() !== id) return;
       this.clearIfUnchanged(this.attName, typedName);
       this.clearIfUnchanged(this.attUrl, typedUrl);
+      if (!this.attUrl()) this.linkChecked.set(false);
       await this.loadAttachments();
       this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the attachment. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the link. Try again.'));
     } finally {
       this.adding.delete('attachment');
       end();
     }
   }
+
+  /** The address of a stored link, when it is one that can be opened. Older entries can have none. */
+  protected linkUrl(row: { url?: string | null }): string | null {
+    return row.url && siteName(row.url) ? row.url : null;
+  }
+
+  protected readonly siteName = siteName;
 
   // Status and Priority Dropdown Handlers
   protected onStatusChange(event: any) {

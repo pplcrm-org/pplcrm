@@ -13,6 +13,8 @@
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
+  [loadFailedText]="loadFailedText()"
+  (retry)="loadAllData(id())"
   (save)="editEvent()"
   (delete)="deleteEvent()"
   (prevRecord)="recordNav.goToPrev()"
@@ -58,7 +60,7 @@
     </div>
 
     <div class="pc-stat-strip grid-cols-2">
-      <pc-stat-card title="Signed up" [value]="activeRoster().length" description="Volunteers scheduled"></pc-stat-card>
+      <pc-stat-card title="Signed up" [value]="signedUp() ?? '—'" description="Volunteers scheduled"></pc-stat-card>
       <pc-stat-card
         title="Places left"
         [value]="remainingCapacity()"
@@ -68,12 +70,24 @@
 
     <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="roster" [activeTab]="tabs.tab()">
+        @if (rosterRead()) {
         <pc-shift-roster
           [eventId]="event().id"
           [start]="event().start_time"
           [end]="event().end_time"
           [(roster)]="roster"
         />
+        } @else if (rosterGate.failed()) {
+        <pc-load-failed
+          [message]="rosterFailedText()"
+          [compact]="true"
+          [reason]="rosterGate.failedReason()"
+          [busy]="rosterGate.active()"
+          (retry)="loadRoster()"
+        />
+        } @else {
+        <div class="skeleton h-24 w-full" aria-hidden="true"></div>
+        }
       </pc-tab-panel>
 
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">

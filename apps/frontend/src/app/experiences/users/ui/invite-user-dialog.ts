@@ -23,6 +23,9 @@ export interface SeatUsage {
 /** Matches the role the backend falls back to when no default is configured. */
 const DEFAULT_ROLE: AuthRole = DEFAULT_AUTH_ROLE;
 
+/** `campaign_id` (Campaigns §15): '' = the office context; an id = an election campaign. */
+const EMPTY_INVITATION = { email: '', first_name: '', last_name: '', role: DEFAULT_ROLE, campaign_id: '' };
+
 /**
  * "Invite a user" dialog — the only way to add a staff login. Collects email, first and last
  * name, and a role, narrates seat usage honestly (an invitation holds a seat immediately), and
@@ -50,14 +53,10 @@ export class InviteUserDialog {
 
   protected readonly currentUserRole = computed(() => this.auth.getUser()?.role ?? null);
 
-  protected readonly payload = signal({
-    email: '',
-    first_name: '',
-    last_name: '',
-    role: DEFAULT_ROLE,
-    /** Campaigns §15 — '' = the office context; an id = an election campaign. */
-    campaign_id: '',
-  });
+  protected readonly payload = signal({ ...EMPTY_INVITATION });
+  /** What the window was opened with; the configured default role arrives a moment later. */
+  private readonly initial = signal({ ...EMPTY_INVITATION });
+  protected readonly changed = computed(() => JSON.stringify(this.payload()) !== JSON.stringify(this.initial()));
 
   /** Active contexts the invitee can be assigned to; the picker shows only when an election exists. */
   protected readonly assignableCampaigns = computed(() =>
@@ -89,7 +88,8 @@ export class InviteUserDialog {
   });
 
   public open(): void {
-    this.payload.set({ email: '', first_name: '', last_name: '', role: DEFAULT_ROLE, campaign_id: '' });
+    this.payload.set({ ...EMPTY_INVITATION });
+    this.initial.set({ ...EMPTY_INVITATION });
     this.form().reset();
     void this.prefillDefaultRole();
     void this.campaignContext.ensureLoaded();
@@ -135,7 +135,10 @@ export class InviteUserDialog {
       // Only honour a recognised role — mirrors the backend guard in AuthController.inviteUser.
       // An unknown value would select nothing in the picker and then be sent as the role.
       if (isAuthRole(defaultRole)) {
-        this.payload.update((p) => ({ ...p, role: defaultRole }));
+        // A role the user picked meanwhile stays.
+        const untouched = this.payload().role === this.initial().role;
+        this.initial.update((p) => ({ ...p, role: defaultRole }));
+        if (untouched) this.payload.update((p) => ({ ...p, role: defaultRole }));
       }
     } catch {
       // Ignore — keep the built-in default role.

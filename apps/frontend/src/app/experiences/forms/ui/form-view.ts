@@ -18,8 +18,9 @@ import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
 import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
@@ -35,6 +36,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-form-view',
   imports: [
+    CanWriteDirective,
     PublicLinkPanel,
     SystemMetadata,
     DetailItem,
@@ -73,7 +75,17 @@ export class FormViewComponent {
     return record?.id == null ? null : String(record.id);
   });
 
-  protected readonly submissionsCount = signal(0);
+  /** Null while it is not known. */
+  protected readonly submissionsCount = signal<number | null>(null);
+  /** The server deletes only a draft that nobody has answered. Every other page can be archived. */
+  protected readonly canDelete = computed(() => this.formRecord()?.status === 'draft' && this.submissionsCount() === 0);
+  protected readonly canArchive = computed(
+    () =>
+      this.formRecord() !== null &&
+      this.formRecord().status !== 'archived' &&
+      // Until the number of responses has arrived, it is not known which of the two a draft gets.
+      !(this.formRecord().status === 'draft' && (this._loading.active() || this.submissionsCount() === 0)),
+  );
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Forms', route: '/forms' },
@@ -247,9 +259,23 @@ ${
       // 1. Load Form details
       const record = await this.formsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
-      if (this.recordId() !== id) this.submissionsCount.set(0); // never the previous form's count
+      if (this.recordId() !== id) this.submissionsCount.set(null); // never the previous form's count
       this.formRecord.set(record);
+    } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.formRecord.set(null);
+      if (getServerErrorCode(err) === 'NOT_FOUND') this.formRecord.set(null);
+      else this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says it.
+      if (this.formRecord()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this donation page. Try again.'));
+      }
+      end();
+      return;
+    }
 
+    try {
       // 2. Load available Lists to resolve list names
       const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE }, QUIET);
       if (!isCurrent()) return;
@@ -267,12 +293,19 @@ ${
       this.submissionsCount.set(subCount);
     } catch (err) {
       if (!isCurrent()) return;
-      // The address already names this record, so the previous one must not stay on screen.
-      if (this.recordId() !== id) this.formRecord.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the form. Refresh the page to try again.'));
+      this.alertSvc.showError(
+        getUserErrorMessage(
+          err,
+          'We couldn’t load the lists and the number of responses. Refresh the page to try again.',
+        ),
+      );
     } finally {
       end();
     }
+  }
+
+  protected retry(): void {
+    void this.loadAllData(this.id());
   }
 
   protected editForm() {
@@ -285,11 +318,8 @@ ${
     if (!id) return;
     const backRoute: string = this.route.snapshot.data['backRoute'] ?? '/forms';
     const confirmed = await this.dialogs.confirm({
-      title: deleteTitle('form', this.formRecord()?.name),
-      message:
-        'Are you sure you want to delete this web form? This action cannot be undone. ' +
-        'Only a draft with no responses can be deleted this way — a published or already-used ' +
-        'form must be archived instead, which keeps its history and disables its public link.',
+      title: deleteTitle('donation page', this.formRecord()?.name),
+      message: 'This draft has not received any gifts. Deleting it cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -299,10 +329,27 @@ ${
       // Guarded verb: refuses anything but a zero-response draft (unlike the generic CRUD delete).
       await this.formsSvc.deleteDraft(id);
       this.formsSvc.triggerRefresh();
-      this.alertSvc.showSuccess('Web form deleted');
+      this.alertSvc.showSuccess('Donation page deleted');
       await this.router.navigate([backRoute]);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the form. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the donation page. Try again.'));
+    } finally {
+      end();
+    }
+  }
+
+  /** Archiving needs no question: it is undone by choosing another status on the edit page. */
+  protected async archiveForm(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    const end = this._loading.begin();
+    try {
+      const page = await this.formsSvc.archive(id);
+      this.formsSvc.triggerRefresh();
+      this.alertSvc.showSuccess(`Archived “${page.name}”. The public page now says that it is closed.`);
+      if (this.recordId() === id) await this.loadAllData(id);
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t archive the donation page. Try again.'));
     } finally {
       end();
     }

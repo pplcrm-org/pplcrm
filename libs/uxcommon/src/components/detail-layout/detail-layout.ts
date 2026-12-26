@@ -6,6 +6,7 @@ import type { loadingGate } from '../../loading-gate';
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { DetailHeader } from '../detail-header/detail-header';
 import { EmptyState } from '../empty-state/empty-state';
+import { LoadFailed } from '../load-failed/load-failed';
 
 /**
  * Outer frame for every record view. It owns the page chrome AND the whole
@@ -17,7 +18,8 @@ import { EmptyState } from '../empty-state/empty-state';
  * | Situation                                   | What the body shows            |
  * | ------------------------------------------- | ------------------------------ |
  * | first load, past the delay                  | skeleton, held to the gate min |
- * | the load failed                             | error alert                    |
+ * | the page set its own `error`                | error alert                    |
+ * | the load failed (`gate.fail()`)             | "couldn't load" + Try again    |
  * | first load, still under the gate's delay    | nothing (page chrome only)     |
  * | load finished and returned nothing          | "not found" + way back         |
  * | refetch/next record with a record on screen | that record, dimmed            |
@@ -40,7 +42,7 @@ import { EmptyState } from '../empty-state/empty-state';
  */
 @Component({
   selector: 'pc-detail-layout',
-  imports: [Icon, DetailHeader, EmptyState, RouterLink],
+  imports: [Icon, DetailHeader, EmptyState, LoadFailed, RouterLink],
   host: {
     '(document:keydown)': 'handleKeydown($event)',
   },
@@ -103,6 +105,13 @@ import { EmptyState } from '../empty-state/empty-state';
             <pc-icon name="exclamation-triangle" [size]="6"></pc-icon>
             <span>{{ error() }}</span>
           </div>
+        } @else if (gate().failed() && !hasRecord()) {
+          <pc-load-failed
+            [message]="loadFailedText()"
+            [reason]="gate().failedReason()"
+            [busy]="gate().active()"
+            (retry)="retry.emit()"
+          />
         } @else if (!settled()) {
           <!-- First load inside the gate's delay: show nothing rather than an indicator
                that would be replaced before it can be read. -->
@@ -147,6 +156,9 @@ export class DetailLayout {
   public notFoundTitle = input<string>("We couldn't open this record");
   public notFoundText = input<string>('It may have been deleted or merged, or the link may be wrong.');
 
+  /** Shown with Try again when the page called `gate.fail()`; the page handles `(retry)`. */
+  public loadFailedText = input<string>('We couldn’t load this page.');
+
   public showActions = input<boolean>(true);
   public showDelete = input<boolean>(false);
   /** A read/detail view has no edit to cancel — the header action is a navigation
@@ -169,6 +181,7 @@ export class DetailLayout {
 
   public readonly save = output<any>();
   public readonly delete = output<void>();
+  public readonly retry = output<void>();
   public readonly prevRecord = output<void>();
   public readonly nextRecord = output<void>();
 

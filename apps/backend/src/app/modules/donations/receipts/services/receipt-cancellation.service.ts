@@ -43,16 +43,20 @@ export class ReceiptCancellationService extends ReceiptsService {
     }
     if (receipt.status !== 'issued') throw new ConflictError('This receipt is already cancelled.');
 
+    const items = await this.getRepo().getItems(auth.tenant_id, receiptId);
     await this.getRepo()
       .transaction()
-      .execute((trx) => this.cancelAndRedraw(trx, auth.tenant_id, receipt, auth.user_id, reason));
-    await this.lookups.logActivity(
-      undefined,
-      auth.tenant_id,
-      auth.user_id,
-      receipt.person_id,
-      `Cancelled receipt ${receipt.receipt_number ?? receipt.id}: ${reason}`,
-    );
+      .execute(async (trx) => {
+        await this.cancelAndRedraw(trx, auth.tenant_id, receipt, auth.user_id, reason);
+        await this.lookups.logActivity(
+          trx,
+          auth.tenant_id,
+          auth.user_id,
+          receipt.person_id,
+          items.map((item) => String(item.donation_id)),
+          `Cancelled receipt ${receipt.receipt_number ?? receipt.id}: ${reason}`,
+        );
+      });
     const updated = await this.getRepo().getReceiptById(auth.tenant_id, receiptId);
     if (!updated) throw new NotFoundError('We couldn’t find that receipt.');
     return updated;
@@ -213,6 +217,7 @@ export class ReceiptCancellationService extends ReceiptsService {
           tenantId,
           auth.user_id,
           predecessor.person_id,
+          surviving.map((gift) => String(gift.id)),
           `Receipt ${receipt.receipt_number} cancels and replaces ${predecessor.receipt_number ?? predecessor.id}`,
         );
         return receipt;
@@ -242,6 +247,7 @@ export class ReceiptCancellationService extends ReceiptsService {
       auth.tenant_id,
       auth.user_id,
       predecessor.person_id,
+      [String(item.donation_id)],
       `Receipt ${receipt.receipt_number} replaces ${predecessor.receipt_number ?? predecessor.id}`,
     );
     return receipt;

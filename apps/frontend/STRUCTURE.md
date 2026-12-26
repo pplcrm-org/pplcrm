@@ -99,6 +99,7 @@ apps/
               cut-turfs-dialog.ts
               live-tab.html
               live-tab.ts
+              poll-while-visible.ts
               turf-detail-page.html
               turf-detail-page.ts
               turf-print-page.ts
@@ -171,6 +172,7 @@ apps/
               store/
                 email-actions.store.ts
                 email-cache.store.ts
+                email-comment-drafts.store.ts
                 email-folders.store.ts
                 email-images.store.ts
                 email-selection.store.ts
@@ -232,6 +234,7 @@ apps/
             services/
               events-frontend-service.ts
             ui/
+              delete-event-question.ts
               event-form.html
               event-form.ts
               event-view.html
@@ -321,10 +324,12 @@ apps/
               lists-grid.ts
           newsletters/
             services/
+              draft-deletion.ts
               newsletter-image-prep.ts
               newsletter-image-upload.service.ts
               newsletter-resume.ts
               newsletters-service.ts
+              sending-settings.ts
             ui/
               parts/
                 inline-block-text.css
@@ -464,6 +469,7 @@ apps/
               storage-settings.ts
             mailbox-campaign.ts
             mailbox-connect-error.ts
+            mailbox-disconnect-dialog.ts
             mailbox-return-address.ts
             personal-settings-redirect.ts
             settings-page.html
@@ -511,6 +517,7 @@ apps/
               tags.ts
           tasks/
             services/
+              task-count-sentence.ts
               task-details-line.ts
               task-due-date.ts
               task-filters.ts
@@ -608,6 +615,7 @@ apps/
           cached-page-loader.ts
           cached-page-shown.service.ts
           preload-when-signed-in.ts
+          public-domain-route.ts
           public-routes.ts
           replace-address.ts
           route-reuse-strategy.ts
@@ -725,8 +733,15 @@ apps/
             move-buttons/
               item-move.ts
               move-buttons.ts
+            person-picker/
+              person-picker.ts
             public-org-header/
               public-org-header.ts
+            public-page/
+              public-field.ts
+              public-message.ts
+              public-not-found-page.ts
+              public-page.ts
             query-builder/
               query-builder.html
               query-builder.ts

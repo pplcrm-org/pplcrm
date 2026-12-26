@@ -18,7 +18,7 @@ export type DonationsListScope = 'all' | 'one-time';
 export type DonationLedgerRow = RouterOutputs['donations']['getAll']['rows'][number];
 export type DonationLedgerSummary = RouterOutputs['donations']['getLedgerSummary'];
 
-/** For the donation periods: the settings card, their only user, shows a failure itself. */
+/** For reads whose only user shows a failure itself. */
 const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
 
 @Service()
@@ -104,7 +104,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
 
   /** Header-tile aggregates for the donations page, computed server-side. */
   public getLedgerSummary(scope: DonationsListScope): Promise<DonationLedgerSummary> {
-    return this.api.donations.getLedgerSummary.query({ scope }, { signal: this.ac.signal });
+    // The donations page says itself that the totals could not be loaded.
+    return this.api.donations.getLedgerSummary.query({ scope }, { signal: this.ac.signal, ...CALLER_SHOWS_FAILURE });
   }
 
   // ── One-time donations ──────────────────────────────────────────────────────
@@ -114,8 +115,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   }
 
   /** One gift + receipt state, for the /donations/:id detail page. */
-  public getDonation(donationId: string) {
-    return this.api.donations.getDonation.query(donationId);
+  public getDonation(donationId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.donations.getDonation.query(donationId, context ? { context } : undefined);
   }
 
   /** Given so far and still allowed, for the selected campaign: the one that a gift from this page is for. */
@@ -265,7 +266,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
 
   /** Link state for the giving-portal panel on the person record. */
   public getPortalLinkStatus(personId: string) {
-    return this.api.donorPortal.getLinkStatus.query({ personId });
+    return this.api.donorPortal.getLinkStatus.query({ personId }, CALLER_SHOWS_FAILURE);
   }
 
   /** Stops every live giving-portal link for this person immediately. */
@@ -283,8 +284,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
 
   // ── Stripe Connect (hosted onboarding; no tenant-held secrets) ────────────────
 
-  public getStripeConnectStatus() {
-    return this.api.donations.getStripeConnectStatus.query();
+  public getStripeConnectStatus(context?: { skipErrorHandler: boolean }) {
+    return this.api.donations.getStripeConnectStatus.query(undefined, { context });
   }
 
   /** Create the connected account (first call) and return the Stripe-hosted onboarding URL. */

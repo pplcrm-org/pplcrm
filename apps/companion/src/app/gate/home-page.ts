@@ -23,7 +23,7 @@ import { CompanionSessionService } from './companion-api';
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
       <header class="flex flex-col gap-1 text-center">
-        <h1 class="text-lg font-semibold">Join the canvass</h1>
+        <h1 class="text-lg font-semibold">Join as a volunteer</h1>
         <p class="text-base-content/70">Enter the {{ length }}-character code your organizer gave you.</p>
       </header>
 
@@ -62,9 +62,7 @@ import { CompanionSessionService } from './companion-api';
         <button type="button" class="btn btn-ghost btn-sm" (click)="resume()">Continue where you left off</button>
       }
 
-      <p class="text-center text-xs text-base-content/55">
-        No code? Ask your organizer — they hand these out at a launch.
-      </p>
+      <p class="text-center text-xs text-base-content/55">No code? Ask your organizer for one.</p>
     </div>
   `,
 })
@@ -108,7 +106,7 @@ export class HomePage {
         return;
       }
       if (access.state === 'dead') {
-        this.error.set("We don't recognize that code. Check it with your organizer.");
+        this.error.set('We couldn’t find that code. Check it with your organizer.');
         return;
       }
       await this.router.navigate(['/j', this.code()]);

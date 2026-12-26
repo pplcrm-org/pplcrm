@@ -26,6 +26,7 @@ import { generateToken, hashToken } from '../../../lib/token-hash';
 import { env } from '../../../../env';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedCompanionSession } from './companion-session.service';
+import { volunteerCodeMail } from '../volunteer-code-mail';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
 import type { CompanionAccessLookups } from './companion-access-lookups.service';
@@ -210,12 +211,7 @@ export class AccessSessionService extends CompanionAccessService {
         await this.mailService.enqueueMail(
           {
             to: destination,
-            subject: `Your ${orgName} verification code`,
-            text: `Your verification code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this message.`,
-            html: html`<h2>Verify it's you</h2>
-              <p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p>
-              <div class="otp-container"><span class="otp-code">${code}</span></div>
-              <p class="warning">If you didn't request this code, you can ignore this message.</p>`,
+            ...volunteerCodeMail(code, orgName),
             tenant_id: link.tenant_id,
           },
           trx,

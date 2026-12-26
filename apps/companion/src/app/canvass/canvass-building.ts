@@ -27,7 +27,12 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
   template: `
     <div class="flex flex-1 flex-col gap-4 p-4">
       <header class="flex items-start gap-2">
-        <button type="button" class="btn btn-ghost btn-circle" aria-label="Back to the walk list" (click)="back()">
+        <button
+          type="button"
+          class="btn btn-ghost btn-circle"
+          [attr.aria-label]="'Back to the ' + store.words().list"
+          (click)="back()"
+        >
           <pc-icon name="chevron-left" [size]="5" />
         </button>
         <div class="min-w-0 flex-1">
@@ -38,8 +43,8 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
 
       @if (units().length === 0) {
         <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <p class="text-base-content/70">This building isn't in your turf anymore.</p>
-          <button type="button" class="btn btn-primary" (click)="back()">Back to the walk list</button>
+          <p class="text-base-content/70">This building isn’t on your list anymore.</p>
+          <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
         </div>
       } @else {
         <pc-canvass-mark-key [households]="units()" />

@@ -569,17 +569,6 @@ body {
   color: color-mix(in srgb, var(--color-base-content) 68%, transparent); /* 5.2:1 on white */
 }
 
-/* The one panel/card shell — THE house container recipe (rounded-xl, hairline
-   panel-line border, base-100 surface, soft shadow). Pinned so the ~59 inlined
-   `rounded-* border border-base-* bg-base-100 shadow-*` copies collapse to one
-   class; pair with padding/spacing utilities only (`class="pc-panel p-5"`). */
-@utility pc-panel {
-  border-radius: 0.75rem; /* rounded-xl */
-  border: 1px solid var(--color-panel-line);
-  background-color: var(--color-base-100);
-  box-shadow: var(--panel-shadow);
-}
-
 /* Bottom sheet below sm (UX-GUIDELINES §4: touch pickers = bottom sheet, 44px
    rows). Wear it on any .dropdown-content or popover-mode dropdown
    ([popover].dropdown) to swap the anchored desktop card for a full-width

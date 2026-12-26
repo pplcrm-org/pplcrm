@@ -1,7 +1,9 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Icon } from '@icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 interface DuplicateCounts {
@@ -12,7 +14,7 @@ interface DuplicateCounts {
 
 @Component({
   selector: 'pc-duplicate-selection',
-  imports: [RouterLink, Icon],
+  imports: [DecimalPipe, RouterLink, Icon, LoadFailed],
   templateUrl: './duplicate-selection.html',
   styles: [
     `

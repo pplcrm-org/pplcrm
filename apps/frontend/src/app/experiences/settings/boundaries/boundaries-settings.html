@@ -1,5 +1,12 @@
 <div class="space-y-5">
-  @if (!loaded()) {
+  @if (!loaded() && setsFailed()) {
+  <pc-load-failed
+    message="We couldn’t load your boundary maps."
+    [reason]="setsFailedReason()"
+    [busy]="loadingSets()"
+    (retry)="reloadSets()"
+  />
+  } @else if (!loaded()) {
   <!-- First paint: skeletons, never the empty state (which would claim "no maps" before we know). -->
   <div class="space-y-3">
     <div class="skeleton h-4 w-2/3"></div>

@@ -173,7 +173,7 @@ describe('CanvassMap', () => {
     const { fixture } = create();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('4 of 4 doors left');
-    expect(text).toContain(`1 door isn't on the map yet`);
+    expect(text).toContain(`1 door isn’t on the map yet`);
   });
 
   it('says so when every door is done, and offers the next street only when one exists', () => {

@@ -366,7 +366,7 @@ describe('canvass-public.route results sync against the database', () => {
       const res = await post(`/turf/${s.otherTurfId}/results`, mixedBatch(), s.session);
 
       expect(res.statusCode).toBe(404);
-      expect(res.body).toBe(JSON.stringify({ error: 'You are not on this turf.' }));
+      expect(res.body).toBe(JSON.stringify({ error: 'You are not assigned to these doors.' }));
       expect(await knocks()).toEqual([]);
     });
 

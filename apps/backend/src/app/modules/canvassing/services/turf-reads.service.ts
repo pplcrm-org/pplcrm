@@ -229,8 +229,8 @@ export class TurfReadsService extends CanvassingService {
       doorsAttempted += t.attempted;
       doorsTotal += t.door_count;
       if (t.status === 'in_field') inFieldCount++;
-      // "Waiting for a canvasser": cut but not being worked and never touched.
-      if ((t.status === 'draft' || t.status === 'assigned') && t.attempted === 0) waitingCount++;
+      // The status is 'draft' exactly when `turfWaitsForCanvasser` holds.
+      if (t.status === 'draft') waitingCount++;
     }
     return {
       turfCount: turfs.length,

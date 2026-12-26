@@ -18,6 +18,7 @@ import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Table } from '@uxcommon/components/table/table';
 import { Icon } from '@icons/icon';
 
@@ -31,7 +32,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 type Tab = 'open' | 'new' | 'approved' | 'delivered' | 'declined';
 
@@ -59,6 +60,7 @@ const STATUS_TONE: Record<string, PcStatusType> = {
     SentenceLabelPipe,
     AddFromListDialog,
     EmptyState,
+    LoadFailed,
     RouterLink,
     GeocodeChip,
     GeocodeRetry,
@@ -92,8 +94,6 @@ export class DeliveriesRequests implements OnInit {
   protected readonly activeTab = this.tabInAddress.tab;
   protected readonly selected = signal<Set<string>>(new Set());
   protected readonly loaded = signal(false);
-  /** The active tab has no rows to show because loading it failed. */
-  protected readonly loadFailed = signal(false);
 
   /** A household can have two requests (a sign and a flyer), so update every row for that address. */
   protected onLookupQueued(householdId: string, result: GeocodeRetryResult): void {
@@ -210,7 +210,6 @@ export class DeliveriesRequests implements OnInit {
 
   protected async reload(): Promise<void> {
     const isCurrent = this.reloadGuard.begin();
-    this.loadFailed.set(false);
     const end = this.loading.begin();
     try {
       const [list, counts, ready] = await Promise.all([
@@ -226,8 +225,11 @@ export class DeliveriesRequests implements OnInit {
       this.loaded.set(true);
     } catch (err) {
       if (!isCurrent()) return;
-      this.loadFailed.set(!this.loaded());
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the requests. Refresh the page to try again.'));
+      this.loading.fail(loadFailureReason(err));
+      // Before this tab has been read once, the table says it.
+      if (this.loaded()) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the requests. Try again.'));
+      }
     } finally {
       end();
     }

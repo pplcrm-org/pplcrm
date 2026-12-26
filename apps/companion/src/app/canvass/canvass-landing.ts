@@ -4,7 +4,7 @@ import { CanvassStore } from './canvass-store';
 import { firstNameOf } from './canvass-ui';
 
 /**
- * Landing view (spec §3.3): who am I walking as, what am I assigned, and one
+ * Landing view (spec §3.3): who am I signed in as, what am I assigned, and one
  * primary action. The escape hatch below the fold covers the forwarded-link
  * case the access layer can't ("this is Sam's link, not mine").
  */
@@ -18,19 +18,21 @@ import { firstNameOf } from './canvass-ui';
           <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
             {{ payload.campaign_name }} · {{ payload.turf_name }}
           </p>
-          <h1 class="text-2xl font-bold">You're assigned {{ payload.turf_name }}</h1>
+          <h1 class="text-2xl font-bold">You’re assigned {{ payload.turf_name }}</h1>
           <p class="text-base-content/70">
-            {{ store.stats().doors_total }} {{ store.stats().doors_total === 1 ? 'door' : 'doors' }} ·
-            {{ peopleCount() }} {{ peopleCount() === 1 ? 'person' : 'people' }}
+            {{ store.stats().doors_total }} {{ store.stats().doors_total === 1 ? 'door' : 'doors' }}
+            @if (store.mode() !== 'delivery') {
+              · {{ peopleCount() }} {{ peopleCount() === 1 ? 'person' : 'people' }}
+            }
           </p>
         </header>
 
-        <div class="rounded-lg border border-base-300 bg-base-200/50 p-4 text-center">
-          <p class="font-medium">Walking as {{ payload.canvasser_name }}</p>
+        <div class="pc-panel p-4 text-center">
+          <p class="font-medium">Signed in as {{ payload.canvasser_name }}</p>
           <p class="mt-1 text-xs text-base-content/70">Results save under your name and sync to pplCRM.</p>
         </div>
 
-        <button type="button" class="btn btn-primary w-full" (click)="start()">Start walking</button>
+        <button type="button" class="btn btn-primary w-full" (click)="start()">{{ store.words().start }}</button>
 
         <p class="text-center text-xs text-base-content/60">
           Not {{ firstName() }}? Ask your organizer to send you your own link.

@@ -34,7 +34,9 @@ describe('TasksBoard', () => {
   beforeEach(async () => {
     mockTasksSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [baseRow], count: 1 }),
-      getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 1, slaBreaches: 0, assignedToMe: 0, unassigned: 1 }),
+      getSummaryCounts: vi
+        .fn()
+        .mockResolvedValue({ openTotal: 1, overdue: 1, slaBreaches: 2, assignedToMe: 0, unassigned: 1 }),
       update: vi.fn().mockResolvedValue({}),
       reorder: vi.fn().mockResolvedValue({ ok: true }),
       triggerRefresh: vi.fn(),
@@ -79,8 +81,9 @@ describe('TasksBoard', () => {
     expect(mockTasksSvc.getSummaryCounts).toHaveBeenCalled();
     expect(component['tasks']()).toHaveLength(1);
     expect(component['tasks']()[0]?.id).toBe('t1');
-    expect(component['countSentence']()).toContain('1 open task');
-    expect(component['countSentence']()).toContain('waiting for an owner');
+    expect(component['countSentence']()).toBe(
+      '1 open task · 1 overdue · 2 past the 24h target · 0 assigned to you · 1 waiting for an owner',
+    );
   });
 
   it('shows the waiting reason as text, without the HTML of the description', async () => {
@@ -312,8 +315,19 @@ describe('TasksBoard', () => {
     });
   });
 
-  it('shows a due date as a short month and day', () => {
-    const label = component['dateLabel']('2026-12-25');
-    expect(label).toBe('Dec 25');
+  it('says that the tasks could not be loaded, not that the columns are empty, and tries again', async () => {
+    mockTasksSvc.getAll.mockRejectedValueOnce(new Error('offline'));
+    await runInit();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('We couldn’t load the tasks.');
+    expect(page.textContent).not.toContain('No tasks here');
+    expect(mockAlerts.showError).not.toHaveBeenCalled();
+
+    page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Task 1');
+    expect(page.textContent).not.toContain('We couldn’t load the tasks.');
   });
 });

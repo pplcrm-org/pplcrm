@@ -193,8 +193,9 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.getAttachmentsByEmailId.query(id);
   }
 
+  /** The compose window shows a failure itself, with Try again. */
   public getDraft(id: string) {
-    return this.api.emails.getDraft.query(id);
+    return this.api.emails.getDraft.query(id, { context: { skipErrorHandler: true } });
   }
 
   public getEmailBody(id: string) {

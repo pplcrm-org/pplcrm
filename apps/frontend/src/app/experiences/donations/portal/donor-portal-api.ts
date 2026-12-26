@@ -138,7 +138,7 @@ export class DonorPortalApiService {
   }
 
   /** Always answers `{ok:true}` on 200 whether or not the email matched anyone; 429 throws. */
-  public requestLink(email: string): Promise<{ ok: true }> {
+  public requestLink(email: string): Promise<{ ok: true; org_name?: string | null }> {
     return this.post('/request-link', { email });
   }
 

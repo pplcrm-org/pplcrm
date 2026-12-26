@@ -5,6 +5,8 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!household()"
+  loadFailedText="We couldn’t load this household."
+  (retry)="retry()"
   [showActions]="!!(household() && !household()?.is_placeholder)"
   [showDelete]="true"
   [deleteText]="'Delete household'"

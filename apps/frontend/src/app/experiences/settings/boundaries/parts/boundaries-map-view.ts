@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { BoundaryFeatureRowType } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Input } from '@uxcommon/components/input/input';
 import { PC_MAP_DEFAULT_ZOOM, PcMap } from '@uxcommon/components/map/map';
 import type {
@@ -60,7 +61,7 @@ const EMPTY_MAP_VIEW_WORLD = { center: { lat: 30, lng: 0 }, zoom: 2 } as const;
  */
 @Component({
   selector: 'pc-boundaries-map-view',
-  imports: [BoundariesFitCardComponent, Icon, Input, PcMap, RouterLink],
+  imports: [BoundariesFitCardComponent, Icon, Input, LoadFailed, PcMap, RouterLink],
   templateUrl: './boundaries-map-view.html',
   host: { class: 'block space-y-5' },
 })
@@ -77,9 +78,11 @@ export class BoundariesMapViewComponent {
   protected readonly saving = this.state.saving;
   protected readonly features = this.state.features;
   protected readonly featuresLoaded = this.state.featuresLoaded;
+  protected readonly featuresFailed = this.state.featuresFailed;
   protected readonly featuresTotal = this.state.featuresTotal;
   protected readonly featuresTruncated = this.state.featuresTruncated;
   protected readonly pinsLoaded = this.state.pinsLoaded;
+  protected readonly pinsFailed = this.state.pinsFailed;
   protected readonly pinsRefreshing = this.state.pinsRefreshing;
   protected readonly drawing = this.state.drawing;
   protected readonly pendingPath = this.state.pendingPath;
@@ -235,6 +238,10 @@ export class BoundariesMapViewComponent {
 
   protected showList(): Promise<void> {
     return this.state.showList();
+  }
+
+  protected reloadFeatures(): Promise<void> {
+    return this.state.reloadFeatures();
   }
 
   protected onViewportChanged(viewport: PcMapViewport): void {

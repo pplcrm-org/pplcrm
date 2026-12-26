@@ -7,6 +7,8 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!person()"
+  loadFailedText="We couldn’t load this person."
+  (retry)="retry()"
   [showDelete]="true"
   [deleteText]="'Delete person'"
   [btn1Text]="'Edit person'"

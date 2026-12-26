@@ -16,6 +16,26 @@ import { CanvassingService } from './canvassing-service.base';
 // two definitions of "now" would eventually disagree.
 export const IN_FIELD_WINDOW_MS = 6 * 60 * 60 * 1000;
 
+/** Every door has been tried at least once. */
+export function turfIsFinished(turf: { door_count: number; attempted: number }): boolean {
+  return turf.door_count > 0 && turf.attempted >= turf.door_count;
+}
+
+/**
+ * The one definition of "waiting for a canvasser", which the turf table shows as "Needs canvassers":
+ * not retired, not finished, and nobody is assigned. The turf status, the header sentence and the Live
+ * tab all use it, so their counts agree. Knocks do not matter: a turf that was started and then lost its
+ * only volunteer needs someone as much as a new one.
+ */
+export function turfWaitsForCanvasser(turf: {
+  status: string;
+  door_count: number;
+  attempted: number;
+  hasCanvassers: boolean;
+}): boolean {
+  return turf.status !== 'retired' && !turfIsFinished(turf) && !turf.hasCanvassers;
+}
+
 /** Small lookups and formatters that more than one canvassing service needs. */
 export class TurfLookupsService extends CanvassingService {
   /**
@@ -80,7 +100,7 @@ export class TurfLookupsService extends CanvassingService {
       volunteer_person_id: session.person_id,
       usable_only: true,
     });
-    if (!mine) throw new NotFoundError('You are not on this turf.');
+    if (!mine) throw new NotFoundError('You are not assigned to these doors.');
     if (mine.expires_at && mine.expires_at < new Date()) {
       throw new NotFoundError('This canvassing link is invalid or has been retired.');
     }
@@ -206,26 +226,15 @@ export class TurfLookupsService extends CanvassingService {
     lastAt: Date | null,
     hasCanvassers: boolean,
   ): TurfDisplayStatus {
-    switch (row.status) {
-      case 'retired':
-        return 'retired';
-      case 'draft':
-        return 'draft';
-      case 'active': {
-        if (row.door_count > 0 && attempted >= row.door_count) return 'complete';
-        if (lastAt && Date.now() - lastAt.getTime() <= IN_FIELD_WINDOW_MS) return 'in_field';
-        // Volunteers can be removed from the roster one at a time, so an 'active'
-        // turf can end up with nobody on it. Reading that back as "assigned" would
-        // claim someone is walking it. Derive the truth from the roster instead of
-        // writing turfs.status on every removal.
-        return hasCanvassers ? 'assigned' : 'draft';
-      }
-      default: {
-        // Any unexpected stored status is treated as assigned rather than thrown,
-        // so a future lifecycle value never breaks the whole list.
-        return 'assigned';
-      }
+    if (row.status === 'retired') return 'retired';
+    // Volunteers can be removed from the roster one at a time, so a turf whose stored status is
+    // 'active' can end up with nobody on it. The roster decides, not the stored status.
+    if (turfWaitsForCanvasser({ status: row.status, door_count: row.door_count, attempted, hasCanvassers })) {
+      return 'draft';
     }
+    if (turfIsFinished({ door_count: row.door_count, attempted })) return 'complete';
+    if (lastAt && Date.now() - lastAt.getTime() <= IN_FIELD_WINDOW_MS) return 'in_field';
+    return 'assigned';
   }
 
   public formatAddress(d: {

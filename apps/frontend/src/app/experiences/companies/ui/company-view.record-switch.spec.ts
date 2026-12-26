@@ -4,6 +4,7 @@ import { Router, RouterOutlet, provideRouter, withComponentInputBinding } from '
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogHost } from '@uxcommon/components/confirm-dialog-host';
+import { TRPCClientError } from '@trpc/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecordNavigationService } from '../../../services/record-navigation.service';
 import { UserService } from '../../../services/user.service';
@@ -143,7 +144,8 @@ describe('CompanyView when the record changes', () => {
     companies.getById.mockRejectedValueOnce(new Error('network'));
     await press('j');
     expect(heading()).toBe('Company');
-    expect(root.textContent).toContain("We couldn't open this record");
+    expect(root.textContent).toContain('We couldn’t load this company.');
+    expect(alerts.showError).not.toHaveBeenCalled();
     expect(root.textContent).not.toContain('3 people');
     await click(root, 'Delete company');
     expect(dialog().open).toBe(false);
@@ -155,6 +157,21 @@ describe('CompanyView when the record changes', () => {
     next.click();
     await settle();
     expect(heading()).toBe('Company 3');
+  });
+
+  it('loads the company on Try again, and offers that only when trying again can help', async () => {
+    await openCompany1();
+    companies.getById.mockRejectedValueOnce(new Error('network'));
+    await press('j');
+    await click(root, 'Try again');
+    expect(heading()).toBe('Company 2');
+
+    companies.getById.mockRejectedValueOnce(
+      Object.assign(new TRPCClientError('gone'), { data: { code: 'NOT_FOUND' } }),
+    );
+    await press('j');
+    expect(root.textContent).toContain("We couldn't open this record");
+    expect(root.textContent).not.toContain('Try again');
   });
 
   it('looks up the company on screen while the next one loads', async () => {

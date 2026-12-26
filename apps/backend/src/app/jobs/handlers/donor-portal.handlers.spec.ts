@@ -248,11 +248,11 @@ describe('donor-portal job handlers', () => {
 
         const mail = sentMail();
         expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
-        expect(mail.html).toContain(`giving page for Friends of ${escaped} —`);
+        expect(mail.html).toContain(`giving page for Friends of ${escaped}.`);
         for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
 
         expect(mail.text).toContain(`Hi ${typed},\n`);
-        expect(mail.text).toContain(`giving page for Friends of ${typed} —`);
+        expect(mail.text).toContain(`giving page for Friends of ${typed}.`);
         expect(mail.subject).toBe(`Your giving page for Friends of ${typed}`);
       });
     });

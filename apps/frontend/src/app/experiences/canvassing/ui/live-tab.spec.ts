@@ -90,4 +90,60 @@ describe('CanvassLiveTab: the "last ping" time in the header', () => {
     expect(fixture.componentInstance['canvassers']()).toHaveLength(2);
     expect(fixture.componentInstance['newestPing']()).toBeNull();
   });
+
+  const text = (el: HTMLElement): string => (el.textContent ?? '').replace(/\s+/g, ' ');
+  const turf = (name: string, status: string) => ({
+    id: name,
+    name,
+    centroid_lat: null,
+    centroid_lng: null,
+    door_count: 10,
+    attempted: 0,
+    status,
+    nearest_crew: null,
+  });
+
+  it('counts only turfs with nobody assigned as waiting, and names the others "not started today"', async () => {
+    getLive.mockResolvedValue({
+      ...board(),
+      turfs: [turf('Elm', 'waiting'), turf('Oak', 'not_started'), turf('Fir', 'not_started')],
+    });
+    const fixture = TestBed.createComponent(CanvassLiveTab);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const shown = text(fixture.nativeElement);
+    expect(shown).toContain('1 turf waiting for a canvasser');
+    expect(shown).toContain('Not started today');
+    expect(shown).toContain('Oak, Fir');
+  });
+
+  it('says the board could not be loaded, and loads it on Try again', async () => {
+    getLive.mockRejectedValueOnce(new Error('offline'));
+    const fixture = TestBed.createComponent(CanvassLiveTab);
+    const el = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(el)).toContain('We couldn’t load the live board.');
+
+    getLive.mockResolvedValue(board(canvasser('Ana', AS_OF)));
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')
+      ?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(el)).toContain('Ana');
+    expect(text(el)).not.toContain('We couldn’t load the live board.');
+  });
+
+  it('keeps the board and says it is not up to date when a refresh fails', async () => {
+    getLive.mockResolvedValueOnce(board(canvasser('Ana', AS_OF)));
+    const fixture = TestBed.createComponent(CanvassLiveTab);
+    await fixture.whenStable();
+    getLive.mockRejectedValueOnce(new Error('offline'));
+    await fixture.componentInstance['load']();
+    fixture.detectChanges();
+    const shown = text(fixture.nativeElement);
+    expect(shown).toContain('Ana');
+    expect(shown).toContain('We couldn’t refresh');
+  });
 });

@@ -92,8 +92,8 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     return this.api.settings.requestEmailVerification.mutate({ email });
   }
 
-  public async getPhoneVerificationStatus() {
-    return this.api.settings.getPhoneVerificationStatus.query();
+  public async getPhoneVerificationStatus(context?: { skipErrorHandler: boolean }) {
+    return this.api.settings.getPhoneVerificationStatus.query(undefined, { context });
   }
 
   public async requestPhoneVerification(phone: string) {
@@ -170,8 +170,8 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     return this.api.settings.createApiKey.mutate();
   }
 
-  public async listApiKeys() {
-    return this.api.settings.listApiKeys.query();
+  public async listApiKeys(context?: { skipErrorHandler: boolean }) {
+    return this.api.settings.listApiKeys.query(undefined, { context });
   }
 
   public async revokeApiKey(slot: number) {

@@ -9,14 +9,7 @@
   @if (isLoading()) {
   <pc-loading-block shape="rows" label="Looking for duplicates" [count]="6" [gated]="true" />
   } @if (!isLoading() && loadFailed()) {
-  <pc-empty-state
-    class="mx-auto mt-10 block max-w-xl"
-    icon="exclamation-triangle"
-    title="We couldn’t load the duplicates"
-    hint="Check your connection, then try again."
-  >
-    <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="retry.emit()">Try again</button>
-  </pc-empty-state>
+  <pc-load-failed message="We couldn’t load the duplicates." (retry)="retry.emit()" />
   } @if (!isLoading() && !loadFailed() && isEmpty()) {
   <pc-empty-state
     class="mx-auto mt-10 block max-w-xl"
@@ -41,14 +34,14 @@
     <div class="join">
       <button
         class="join-item btn btn-outline btn-primary btn-sm gap-1"
-        [disabled]="currentPage() === 1"
+        [disabled]="currentPage() === 1 || pagingDisabled()"
         (click)="prev.emit()"
       >
         <pc-icon name="chevron-left" [size]="4"></pc-icon> Previous
       </button>
       <button
         class="join-item btn btn-outline btn-primary btn-sm gap-1"
-        [disabled]="currentPage() >= totalPages()"
+        [disabled]="currentPage() >= totalPages() || pagingDisabled()"
         (click)="next.emit()"
       >
         Next <pc-icon name="chevron-right" [size]="4"></pc-icon>

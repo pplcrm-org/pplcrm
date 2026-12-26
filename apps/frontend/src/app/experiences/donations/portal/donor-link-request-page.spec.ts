@@ -19,7 +19,7 @@ describe('DonorLinkRequestPage', () => {
   let apiMock: { requestLink: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    apiMock = { requestLink: vi.fn().mockResolvedValue({ ok: true }) };
+    apiMock = { requestLink: vi.fn().mockResolvedValue({ ok: true, org_name: 'Riverton for All' }) };
 
     await TestBed.configureTestingModule({
       imports: [DonorLinkRequestPage],
@@ -53,6 +53,7 @@ describe('DonorLinkRequestPage', () => {
     expect(apiMock.requestLink).toHaveBeenCalledWith('a-donor@example.com');
     expect(apiMock.requestLink).toHaveBeenCalledWith('nobody-we-know@example.com');
     expect(first).toContain('Check your email');
+    expect(first).toContain('Riverton for All');
     expect(first).toContain('If that address matches our records');
     // Byte-identical rendered copy — the page cannot leak who is in the records.
     expect(second).toBe(first);
@@ -72,5 +73,10 @@ describe('DonorLinkRequestPage', () => {
 
     expect(apiMock.requestLink).not.toHaveBeenCalled();
     expect(text).toContain('Enter the email address you used to donate.');
+  });
+
+  it.each(['dana@', 'dana@example', 'dana example.com'])('does not send the incomplete address %s', async (email) => {
+    expect(await submitWith(email)).toContain('Enter a complete email address');
+    expect(apiMock.requestLink).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,16 @@
-import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { email, form, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -6,6 +18,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { computeScore, lintNewsletterContent, preflightBand, preflightHashInput, type PreflightResult } from '@common';
 
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -13,7 +27,9 @@ import { isBrowserOffline, isServerUnreachable, getUserErrorMessage } from '../.
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { SettingsService } from '../../settings/services/settings-service';
+import { DELETE_DRAFT_FAILED, deleteDraftDialog } from '../services/draft-deletion';
 import { NewslettersService } from '../services/newsletters-service';
+import { injectSendingSettings } from '../services/sending-settings';
 import { IMAGE_UPLOADING_MESSAGE, confirmLeaveDuringUpload } from './image-upload-leave';
 import {
   ONLY_SUBSCRIBED_TEXT,
@@ -28,10 +44,6 @@ import {
 } from './newsletter-add.helpers';
 import {
   DEMO_SEND_TOOLTIP,
-  FROM_ADDRESS_COACH,
-  FROM_NAME_COACH,
-  SCHEDULE_COACH,
-  SUBJECT_COACH,
   type DetailField,
   type PreflightView,
   type SendQuota,
@@ -66,6 +78,9 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
     Stepper,
     LoadingBlock,
     EmptyState,
+    CanWriteDirective,
+    Menu,
+    MenuTrigger,
     RouterLink,
     Icon,
     NewsletterAddAudienceStepComponent,
@@ -87,6 +102,8 @@ export class NewsletterAddComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly settingsSvc = inject(SettingsService);
+  protected readonly sendingSettings = injectSendingSettings();
+  private readonly injector = inject(Injector);
   private readonly timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
   private readonly user = this.authSvc.getUserSignal();
@@ -99,10 +116,10 @@ export class NewsletterAddComponent implements OnInit {
    * while creating. Not readonly — a create that succeeds but whose send then fails records the id
    * here, so pressing Send again updates that newsletter instead of creating a second draft.
    */
-  private editId = this.route.snapshot.paramMap.get('id');
+  protected readonly editId = signal(this.route.snapshot.paramMap.get('id'));
   /** The stored newsletter's last change, as this page knows it. Sent with a save, see SaveCallOpts. */
   private loadedAt: Date | undefined;
-  protected readonly isEditing = this.editId !== null;
+  protected readonly isEditing = this.editId() !== null;
   /** Edit mode: true once the stored draft has been hydrated into the wizard. */
   protected readonly editLoaded = signal(false);
   /** Edit mode: the stored draft name, shown as the page title (§1 real record name). */
@@ -169,6 +186,10 @@ export class NewsletterAddComponent implements OnInit {
   private readonly sending = signal(false);
   /** True while a confirmed send is being written. The fields are locked then. */
   protected readonly sendWriting = signal(false);
+  /** True from the moment Delete draft is chosen (its question included) until that has ended. */
+  private readonly deleting = signal(false);
+  /** True once the draft is being deleted. The fields stay locked, unless the draft could not be deleted. */
+  protected readonly deleteWriting = signal(false);
   /** True once the user has left the wizard: an answer that arrives later must not open a page. */
   private destroyed = false;
   /** True while the leave prompt is open, so autosave does not save what the user may discard. */
@@ -181,6 +202,7 @@ export class NewsletterAddComponent implements OnInit {
     isDirty: () => this.dirty(),
     blockedReason: () => {
       if (this.sending()) return 'A send is in progress.';
+      if (this.deleting() || this.deleteWriting()) return 'The draft is being deleted.';
       if (this.leaving()) return 'The leave prompt is open.';
       if (this.isEditing && !this.editLoaded()) return 'The draft is still loading.';
       return null;
@@ -217,10 +239,6 @@ export class NewsletterAddComponent implements OnInit {
       lockedReason: LOCKED_STEP_TOOLTIP,
     })),
   );
-  protected readonly subjectCoach = SUBJECT_COACH;
-  protected readonly fromNameCoach = FROM_NAME_COACH;
-  protected readonly fromAddressCoach = FROM_ADDRESS_COACH;
-  protected readonly scheduleCoach = SCHEDULE_COACH;
 
   // --- Workspace prefill (the sender signals are declared above the form) ----
 
@@ -244,20 +262,13 @@ export class NewsletterAddComponent implements OnInit {
    * It stays a warning on the Review step; the server's own gate is the one that decides. */
   protected readonly sendBlockedTooltip = computed<string | null>(() => {
     if (this.isDemo()) return this.demoSendTooltip;
-    if (!this.orgAddressSet()) {
-      return 'Set your organization’s mailing address under Workspace → Organization — it appears in the footer of every newsletter';
-    }
+    const settingsBlocker = this.sendingSettings.blocker();
+    if (settingsBlocker) return settingsBlocker;
     const capBlock = this.subscriberCapBlock();
     if (capBlock && this.regularPayload().timingMode === 'now') {
       return `Your workspace has ${this.numberFormatter.format(capBlock.emailableCount)} emailable subscribers — over the ${this.numberFormatter.format(capBlock.cap)} the Free plan includes`;
     }
     return null;
-  });
-
-  /** The compliance footer needs the org's mailing address, so sending is gated on it being set. */
-  protected readonly orgAddressSet = computed(() => {
-    const value = this.settingsSvc.snapshotSignal()['organization.address'];
-    return typeof value === 'string' && value.trim().length > 0;
   });
 
   constructor() {
@@ -274,15 +285,16 @@ export class NewsletterAddComponent implements OnInit {
 
   public ngOnInit(): void {
     // A stored draft names its campaign, so loadDraft loads its lists.
-    if (!this.editId) void this.loadListsForNew();
+    const storedId = this.editId();
+    if (storedId === null) void this.loadListsForNew();
     void this.compose.loadTags();
     void this.loadCommsDefaults();
     // A failure is reported when the zone is needed: by a save, or by opening a stored draft.
     this.compose.waitForZone().catch(() => undefined);
     void this.loadSendQuota();
     void this.compose.loadSavedTemplates();
-    if (this.editId) {
-      void this.loadDraft(this.editId);
+    if (storedId !== null) {
+      void this.loadDraft(storedId);
     } else {
       // Land directly in the wizard with the default template applied; not a user edit.
       this.compose.applyTemplate('empty');
@@ -316,7 +328,7 @@ export class NewsletterAddComponent implements OnInit {
     if (!this.dirty()) return true;
     // Once the draft exists on the server (opened from Newsletters, or autosaved), leaving without
     // saving loses only the latest changes, not the draft; the prompt says which.
-    const draftExists = this.editId !== null;
+    const draftExists = this.editId() !== null;
     this.leaving.set(true);
     let choice: LeaveChoice | null;
     try {
@@ -484,11 +496,11 @@ export class NewsletterAddComponent implements OnInit {
    * navigating), and can keep the user here when the save fails. Never closes the wizard.
    */
   private async persistDraft(): Promise<boolean> {
-    if (this.saving()) return false;
+    if (this.saving() || this.deleteWriting()) return false;
     // Edit mode: never write an empty payload over the draft before hydration lands.
     if (this.isEditing && !this.editLoaded()) return false;
     const subject = this.regularPayload().subject || UNTITLED_NEWSLETTER;
-    const createdNow = this.editId === null;
+    const createdNow = this.editId() === null;
     this.saving.set(true);
     try {
       const outcome = await this.writeDraftSerial('manual');
@@ -555,15 +567,16 @@ export class NewsletterAddComponent implements OnInit {
     try {
       await this.waitForScheduleZone();
       const revision = this.compose.revision();
-      if (this.editId) {
+      const storedId = this.editId();
+      if (storedId !== null) {
         const { loadedAt } = this;
-        const saved = await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent, loadedAt });
+        const saved = await this.newslettersSvc.update(storedId, this.buildPayload('draft'), { silent, loadedAt });
         this.loadedAt = lastChangedAt(saved) ?? loadedAt;
         scheduleCancelled = cancelledSchedule(saved);
       } else {
         const created = await this.newslettersSvc.add(this.buildPayload('draft'), { silent });
         const id = extractId(created);
-        if (id) this.editId = id;
+        if (id) this.editId.set(id);
         this.loadedAt = lastChangedAt(created);
       }
       // A change made while the write was in flight is not in it, so it stays unsaved.
@@ -583,10 +596,42 @@ export class NewsletterAddComponent implements OnInit {
     return getUserErrorMessage(err, 'We couldn’t save your draft. Try again.');
   }
 
+  // --- Delete draft ---------------------------------------------------------
+
+  /** Deletes the stored draft and closes the editor. No save may follow: it would find no draft, or make a new one. */
+  protected async deleteDraft(): Promise<void> {
+    const id = this.editId();
+    if (id === null || this.saving() || this.sending() || this.deleting() || this.mustWaitForImage()) return;
+    // Autosave stays off from here, the question included.
+    this.deleting.set(true);
+    try {
+      const name = this.regularPayload().subject || this.editName() || UNTITLED_NEWSLETTER;
+      if (!(await this.confirmDlg.confirm(deleteDraftDialog(name)))) return;
+      this.saving.set(true);
+      this.deleteWriting.set(true);
+      try {
+        while (this.inFlight) await this.inFlight;
+        await this.newslettersSvc.deleteDraft(id);
+      } catch (err) {
+        this.deleteWriting.set(false);
+        this.alertSvc.showError(getUserErrorMessage(err, DELETE_DRAFT_FAILED));
+        return;
+      } finally {
+        this.saving.set(false);
+      }
+      this.autosave.dispose();
+      this.dirty.set(false);
+      this.alertSvc.showSuccess(`Draft "${name}" deleted`);
+      if (!this.destroyed) await this.router.navigate(['/newsletters']);
+    } finally {
+      this.deleting.set(false);
+    }
+  }
+
   // --- Send / schedule (with preflight) -------------------------------------
 
   protected async sendRegular(): Promise<void> {
-    if (this.saving() || this.sending()) return;
+    if (this.saving() || this.sending() || this.deleting() || this.deleteWriting()) return;
     // Autosave stays off from here (the confirm dialog included) until the send has ended.
     this.sending.set(true);
     try {
@@ -598,15 +643,12 @@ export class NewsletterAddComponent implements OnInit {
 
   private async sendRegularInner(): Promise<void> {
     if (this.isEditing && !this.editLoaded()) return;
-    if (!this.validateDetails()) {
-      this.goToStepId('audience');
-      return;
-    }
+    if (!this.validateDetails()) return;
     if (this.requiresScheduleDate()) {
       this.regularForm.scheduledDate().markAsTouched();
       this.regularForm.scheduledTime().markAsTouched();
+      // The step says next to the fields what they need.
       this.showFieldErrors.set(true);
-      this.alertSvc.showError(this.scheduleCoach);
       return;
     }
 
@@ -652,12 +694,13 @@ export class NewsletterAddComponent implements OnInit {
       // An autosave that started before Send was pressed finishes first, so its create (if it is
       // one) is not repeated below.
       while (this.inFlight) await this.inFlight;
-      let targetId: string | null = this.editId;
+      const storedId = this.editId();
+      let targetId = storedId;
       const revision = this.compose.revision();
       const payload = this.buildPayload(scheduled ? 'scheduled' : 'draft');
-      if (this.editId) {
+      if (storedId !== null) {
         const { loadedAt } = this;
-        const saved = await this.newslettersSvc.update(this.editId, payload, { loadedAt, beforeSend: !scheduled });
+        const saved = await this.newslettersSvc.update(storedId, payload, { loadedAt, beforeSend: !scheduled });
         this.loadedAt = lastChangedAt(saved) ?? loadedAt;
         scheduleCancelled = cancelledSchedule(saved);
       } else {
@@ -665,7 +708,7 @@ export class NewsletterAddComponent implements OnInit {
         targetId = extractId(created);
         // The newsletter now exists. Remember it, so a send that fails below (and any later Save
         // draft) updates this row instead of creating another draft on every retry.
-        if (targetId) this.editId = targetId;
+        if (targetId) this.editId.set(targetId);
         this.loadedAt = lastChangedAt(created);
       }
       if (!scheduled && targetId) {
@@ -681,7 +724,7 @@ export class NewsletterAddComponent implements OnInit {
       if (changedSince && !this.destroyed) {
         // The newsletter just sent or scheduled must not change any more, so the next save creates
         // a new draft.
-        this.editId = null;
+        this.editId.set(null);
         this.loadedAt = undefined;
         this.alertSvc.showInfo(
           'You changed the newsletter while it was being sent. That change is not in the email. It is still here, and will be saved as a new draft.',
@@ -748,7 +791,8 @@ export class NewsletterAddComponent implements OnInit {
     this.showFieldErrors.set(true);
     const invalidField = this.firstInvalidDetail();
     if (invalidField) {
-      this.focusAndCoach(invalidField);
+      this.goToStepId('audience');
+      this.focusField(invalidField);
       return false;
     }
     return true;
@@ -764,15 +808,12 @@ export class NewsletterAddComponent implements OnInit {
     return null;
   }
 
-  /** Focuses the invalid field (when the audience step is on screen) and says what it needs. */
-  private focusAndCoach(field: DetailField): void {
-    const coach = {
-      subject: this.subjectCoach,
-      fromName: this.fromNameCoach,
-      fromAddress: this.fromAddressCoach,
-    } as const;
-    this.audienceStep()?.focusField(field);
-    this.alertSvc.showError(coach[field]);
+  /** Moves the focus to a field of the audience step, which says next to the field what it needs. */
+  private focusField(field: DetailField): void {
+    const step = this.audienceStep();
+    if (step) step.focusField(field);
+    // The step has just been opened and is not drawn yet.
+    else afterNextRender(() => this.audienceStep()?.focusField(field), { injector: this.injector });
   }
 
   private preflightMessage(count: number): string {
@@ -844,13 +885,9 @@ export class NewsletterAddComponent implements OnInit {
     this.regularForm.fromAddress().markAsTouched();
   }
 
-  private async loadCommsDefaults(): Promise<void> {
-    try {
-      await this.settingsSvc.load();
-    } catch {
-      // Non-fatal: the sender fields simply won't prefill.
-      return;
-    }
+  protected async loadCommsDefaults(): Promise<void> {
+    // Not read: the sender fields are not prefilled, and the audience step offers to try again.
+    if (!(await this.sendingSettings.load())) return;
     this.verifiedSenders.set(this.settingsSvc.getValue<string[]>('communications.verified_emails', []) ?? []);
     this.verifiedDomains.set(
       this.settingsSvc.getValue<VerifiedDomainEntry[]>('communications.verified_domains', []) ?? [],

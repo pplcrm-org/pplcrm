@@ -194,6 +194,20 @@ describe('DonationsSettingsComponent card components', () => {
     expect(document.activeElement).toBe(target);
   });
 
+  it('does not call Stripe "not connected" when its status cannot be read, and can check again', async () => {
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    donations.getStripeConnectStatus.mockRejectedValueOnce(new Error('offline'));
+    fixture = TestBed.createComponent(DonationsSettingsComponent);
+    fixture.detectChanges();
+    await settle();
+    const card = find<HTMLElement>('pc-donations-stripe-card');
+    expect(card.textContent).toContain('We couldn’t check your Stripe connection.');
+    expect(card.textContent).not.toMatch(/Not connected|Connect with Stripe|Connect Stripe/);
+
+    await press('Try again');
+    expect(find<HTMLElement>('pc-donations-stripe-card').textContent).toContain('Not connected');
+  });
+
   it('shows in the Stripe card the country the first load picked, and writes a newly chosen one to the page', () => {
     // The first load read the workspace's country (Canada) and made it the default.
     expect(page['state'].stripeCountry()).toBe('CA');

@@ -770,6 +770,7 @@ async function returnToDraftWithNotice(
           <p>${message}</p>
           <p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
         tenant_id: tenantId,
+        audience: 'staff',
       },
       trx,
     );

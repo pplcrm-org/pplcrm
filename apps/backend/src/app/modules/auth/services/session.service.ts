@@ -13,7 +13,7 @@ import {
   ServerMisconfigError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
+import { verificationCodeMail } from '../../../lib/mail/verification-code-mail';
 import { verifyPasswordConstantTime } from '../../../lib/password-hash';
 import { assertSignInAttemptsRemaining, clearSignInAttempts, recordFailedSignIn } from '../../../lib/signin-attempts';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -27,6 +27,8 @@ import {
   MAX_2FA_ATTEMPTS,
 } from '../auth-constants';
 import { AuthServiceBase } from './auth-service-base';
+
+const TWO_FACTOR_CODE_MINUTES = 5;
 
 /** Signing in, the two-factor step, token renewal and the user's own sessions. */
 export class AuthSessionService extends AuthServiceBase {
@@ -210,7 +212,7 @@ export class AuthSessionService extends AuthServiceBase {
         .set({
           // Store only the hash; the plaintext OTP is emailed to the user.
           two_factor_code: hashToken(otpCode),
-          two_factor_expires_at: new Date(Date.now() + 5 * 60 * 1000),
+          two_factor_expires_at: new Date(Date.now() + TWO_FACTOR_CODE_MINUTES * 60 * 1000),
           // Reset the failed-attempt counter for this fresh challenge.
           two_factor_attempts: 0,
         })
@@ -220,14 +222,13 @@ export class AuthSessionService extends AuthServiceBase {
       await this.mailService.sendMail({
         to: user.email,
         tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-        subject: 'Your pplCRM sign-in code',
-        text: `Your sign-in verification code is ${otpCode}. It expires in 5 minutes.`,
-        html: html`<h2>Your sign-in code</h2>
-          <p>Use the 6-digit code below to finish signing in. It is valid for 5 minutes.</p>
-          <div class="otp-container">
-            <span class="otp-code">${otpCode}</span>
-          </div>
-          <p class="warning">If you did not try to sign in, please secure your account immediately.</p>`,
+        ...verificationCodeMail({
+          code: otpCode,
+          from: 'pplCRM sign-in',
+          where: 'on the sign-in page to finish signing in',
+          validMinutes: TWO_FACTOR_CODE_MINUTES,
+          notYou: 'If you did not try to sign in, change your password now: somebody else may know it.',
+        }),
       });
 
       return { requires2FA: true, email: user.email };

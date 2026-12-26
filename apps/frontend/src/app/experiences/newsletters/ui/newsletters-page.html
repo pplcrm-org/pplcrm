@@ -22,8 +22,14 @@
   <p class="mb-4 text-warning text-xs tabular-nums">
     Only the first {{ rows().length }} of {{ serverTotal() }} newsletters are listed below.
   </p>
-  }
-
+  } @if (!loaded() && loading.failed()) {
+  <pc-load-failed
+    message="We couldn’t load your newsletters."
+    [reason]="loading.failedReason()"
+    [busy]="loading.active()"
+    (retry)="reload()"
+  />
+  } @else {
   <!-- All-time engagement stat tiles -->
   <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
     <pc-stat-card
@@ -43,7 +49,7 @@
       [value]="formatPercent(stats().avgOpenRate)"
       description="Opens per delivery"
       [loading]="!loaded()"
-      [valueColorClass]="stats().avgOpenRate > 0 ? 'text-success' : 'text-base-content'"
+      [valueColorClass]="(stats().avgOpenRate ?? 0) > 0 ? 'text-success' : 'text-base-content'"
     />
     <pc-stat-card
       title="Avg click rate"
@@ -112,12 +118,12 @@
         }
       </td>
       <td class="tabular-nums text-base-content/70">
-        @if (row.status === 'sent') { {{ formatPercent(row.open_rate) }} } @else {
+        @if (hasRates(row)) { {{ formatPercent(row.open_rate) }} } @else {
         <span class="text-base-content/40">—</span>
         }
       </td>
       <td class="tabular-nums text-base-content/70">
-        @if (row.status === 'sent') { {{ formatPercent(row.click_rate) }} } @else {
+        @if (hasRates(row)) { {{ formatPercent(row.click_rate) }} } @else {
         <span class="text-base-content/40">—</span>
         }
       </td>
@@ -146,23 +152,42 @@
           >
             Edit draft
           </a>
-          <span
+          <button
             *pcCanWrite
-            class="tooltip-left"
-            [class.tooltip]="sendBlocker(row) !== null"
-            [attr.data-tip]="sendBlocker(row)"
+            type="button"
+            class="btn btn-primary btn-xs"
+            [disabled]="sendBlocker(row) !== null"
+            (click)="sendDraft(row)"
           >
-            <button
-              type="button"
-              class="btn btn-primary btn-xs"
-              [disabled]="sendBlocker(row) !== null"
-              (click)="sendDraft(row)"
-            >
-              Send…
-            </button>
-          </span>
+            Send…
+          </button>
+          <button
+            *pcCanWrite
+            type="button"
+            class="btn btn-ghost btn-xs btn-square"
+            [pcMenuTrigger]="rowMenu"
+            [attr.aria-label]="'More actions for ' + displayName(row)"
+          >
+            <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
+          </button>
+          <ul
+            pcMenu
+            #rowMenu="pcMenu"
+            class="dropdown dropdown-end pc-dropdown-sheet menu border border-line bg-base-100 p-2 text-left shadow-lg sm:w-48 sm:rounded-box"
+          >
+            <li *pcCanWrite>
+              <button type="button" class="text-error" (click)="deleteDraft(row)">
+                <pc-icon name="trash" [size]="4"></pc-icon>
+                Delete draft
+              </button>
+            </li>
+          </ul>
         </div>
-        } @else if (row.status === 'scheduled') {
+        @if (sendBlocker(row); as reason) {
+        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-base-content/60">
+          {{ reason }}
+        </p>
+        } } @else if (row.status === 'scheduled') {
         <div class="flex items-center justify-end gap-1">
           <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View</a>
           <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-xs" (click)="cancelSchedule(row)">
@@ -172,27 +197,26 @@
         } @else if (row.status === 'paused') {
         <div class="flex items-center justify-end gap-1">
           <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
-          <span
+          <button
             *pcCanWrite
-            class="tooltip-left"
-            [class.tooltip]="workspaceSendBlocker() !== null"
-            [attr.data-tip]="workspaceSendBlocker()"
+            type="button"
+            class="btn btn-primary btn-xs whitespace-nowrap"
+            [disabled]="workspaceSendBlocker() !== null"
+            (click)="resumeSending(row)"
           >
-            <button
-              type="button"
-              class="btn btn-primary btn-xs whitespace-nowrap"
-              [disabled]="workspaceSendBlocker() !== null"
-              (click)="resumeSending(row)"
-            >
-              Resume sending
-            </button>
-          </span>
+            Resume sending
+          </button>
         </div>
-        } @else {
+        @if (workspaceSendBlocker(); as reason) {
+        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-base-content/60">
+          {{ reason }}
+        </p>
+        } } @else {
         <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
         }
       </td>
     </tr>
     } }
   </pc-table>
+  }
 </div>

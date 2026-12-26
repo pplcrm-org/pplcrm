@@ -159,11 +159,14 @@ export class AlertService {
     this.startTimer(messageWithMeta, messageWithMeta.duration);
   }
 
-  /** When this reports a failed request, the general message for that request is left out ({@link HeldErrors}). */
-  public showError(text: string): void {
+  /**
+   * When this reports a failed request, the general message for that request is left out ({@link HeldErrors}).
+   * @param action a button in the toast, e.g. `{ label: 'Try again', run }`.
+   */
+  public showError(text: string, action?: AlertAction): void {
     // A sign-out in progress mutes the burst of "Failed to load …" toasts its 401s would raise.
     if (Date.now() < this.errorsMutedUntil) return;
-    this.show(new AlertMessage({ text: this.heldErrors.matchReport(text), type: 'error' }));
+    this.show(new AlertMessage({ text: this.heldErrors.matchReport(text), type: 'error', action }));
   }
 
   public showInfo(text: string): void {

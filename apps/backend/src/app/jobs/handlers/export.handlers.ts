@@ -20,7 +20,7 @@ import {
 import { StorageService } from '../../lib/storage.service';
 import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { UserActivityRepo } from '../../lib/user-activity.repo';
+import { UserActivityRepo, isNotGiftCopy } from '../../lib/user-activity.repo';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import {
@@ -370,7 +370,8 @@ async function buildExportQuery(
         'user_activity.quantity',
         'user_activity.metadata',
       ])
-      .where('user_activity.tenant_id', '=', tenantId);
+      .where('user_activity.tenant_id', '=', tenantId)
+      .where(isNotGiftCopy);
 
     if (opts.userId) {
       query = query.where('user_activity.user_id', '=', opts.userId);

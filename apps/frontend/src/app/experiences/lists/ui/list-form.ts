@@ -26,7 +26,6 @@ import {
   cloneQueryBuilderNode,
   hasUnfinishedRule,
 } from '../../../../../../../libs/common/src';
-import { NUMERIC_RULE_FIELDS } from '@experiences/lists/services/list-rule-fields';
 import { listRuleFields } from '@experiences/lists/services/list-rule-builder-fields';
 import { smartListDraft } from '@experiences/lists/services/smart-list-from-filters';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
@@ -95,9 +94,6 @@ export class HouseholdFilterGrid {
   public externalAdvancedFilterModel = input<any | null>(null);
   public readonly tags = input<string[]>([]);
 
-  public getCountRowSelected() {
-    return this.grid()?.getCountRowSelected() ?? 0;
-  }
   public triggerFilterChanged() {
     this.grid()?.triggerFilterChanged();
   }
@@ -157,9 +153,6 @@ export class PeopleFilterGrid {
   public externalAdvancedFilterModel = input<any | null>(null);
   public readonly tags = input<string[]>([]);
 
-  public getCountRowSelected() {
-    return this.grid()?.getCountRowSelected() ?? 0;
-  }
   public triggerFilterChanged() {
     this.grid()?.triggerFilterChanged();
   }
@@ -373,21 +366,6 @@ export class ListForm implements OnInit {
     }
   }
 
-  protected readonly countRowSelected = computed(() => {
-    const type = this.listType();
-    if (type === 'people') {
-      return this.peopleGrid()?.getCountRowSelected() ?? 0;
-    } else {
-      return this.householdGrid()?.getCountRowSelected() ?? 0;
-    }
-  });
-
-  protected readonly btnLabel = computed(() => {
-    const isDynamic = this.isDynamic();
-    const count = this.countRowSelected();
-    return !isDynamic && count > 0 ? `SAVE (${count} selected)` : 'SAVE';
-  });
-
   /** "1,284 people" / "1 household" — noun agrees with count and object (§8). */
   protected readonly matchNoun = computed<string>(() => {
     const n = this.matchCount() ?? 0;
@@ -434,10 +412,6 @@ export class ListForm implements OnInit {
 
   protected readonly listFields = computed(() => listRuleFields(this.listType(), this.seatLabel()));
 
-  protected externalRowFilter = (row: any) => {
-    const tags: string[] = Array.isArray(row?.tags) ? row.tags.filter(Boolean) : [];
-    return this.evalGroupWithRow(this.rulesRoot(), new Set(tags), row);
-  };
   protected isLoading = this._loading.visible;
 
   protected readonly rulesError = computed<string | null>(() =>
@@ -668,104 +642,6 @@ export class ListForm implements OnInit {
     } finally {
       end();
     }
-  }
-
-  private evalGroupWithRow(group: QueryBuilderGroupNode, tagSet: Set<string>, row: any): boolean {
-    const results = group.rules.map((it) =>
-      this.isRule(it)
-        ? this.evalRule(it, tagSet, row)
-        : this.evalGroupWithRow(it as QueryBuilderGroupNode, tagSet, row),
-    );
-    if (group.conjunction === 'AND') return results.every(Boolean);
-    return results.some(Boolean);
-  }
-
-  private evalRule(rule: { field: string; op: string; value?: any }, tagSet: Set<string>, row: any): boolean {
-    const field = rule.field;
-    const op = rule.op;
-    const val = rule.value;
-
-    if (field === 'tag' || field === 'tags' || field === 'issues') {
-      if (!val) return false;
-      const has = tagSet.has(val);
-      return op === 'eq' || op === 'equals' || op === 'contains' ? has : !has;
-    }
-
-    // The activity-history fields compare as numbers, mirroring the server's numeric branch in
-    // buildRuleExpression. NULL = never happened, which only the is set / is not set operators
-    // match.
-    if ((NUMERIC_RULE_FIELDS as readonly string[]).includes(field)) {
-      const raw = row?.[field];
-      const rowNum = raw == null || raw === '' ? null : Number(raw);
-      const hasValue = rowNum != null && !Number.isNaN(rowNum);
-      if (op === 'empty' || op === 'isEmpty') return !hasValue;
-      if (op === 'notempty' || op === 'isNotEmpty') return hasValue;
-      const cmp = Number(String(val ?? '').trim());
-      if (!hasValue || !Number.isFinite(cmp)) return false;
-      switch (op) {
-        case 'gt':
-          return rowNum > cmp;
-        case 'gte':
-          return rowNum >= cmp;
-        case 'lt':
-          return rowNum < cmp;
-        case 'lte':
-          return rowNum <= cmp;
-        case 'equals':
-        case 'eq':
-          return rowNum === cmp;
-        case 'notEquals':
-        case 'neq':
-          return rowNum !== cmp;
-        default:
-          return true;
-      }
-    }
-
-    // For other fields, retrieve the row value
-    const rowVal = String(row?.[field] ?? '')
-      .trim()
-      .toLowerCase();
-    const searchVal = String(val ?? '')
-      .trim()
-      .toLowerCase();
-
-    const isEmpty = rowVal.length === 0;
-
-    switch (op) {
-      case 'empty':
-      case 'isEmpty':
-        return isEmpty;
-      case 'notempty':
-      case 'isNotEmpty':
-        return !isEmpty;
-      case 'equals':
-      case 'eq':
-        return rowVal === searchVal;
-      case 'notEquals':
-      case 'neq':
-        return rowVal !== searchVal;
-      case 'contains':
-        return rowVal.includes(searchVal);
-      case 'notContains':
-        return !rowVal.includes(searchVal);
-      case 'startsWith':
-        return rowVal.startsWith(searchVal);
-      case 'endsWith':
-        return rowVal.endsWith(searchVal);
-      default:
-        return true;
-    }
-  }
-
-  private isRule(item: QueryBuilderNode): item is {
-    kind: 'rule';
-    id: string;
-    field: string;
-    op: string;
-    value?: any;
-  } {
-    return item.kind === 'rule';
   }
 
   private hasAnyRule(group: QueryBuilderGroupNode): boolean {

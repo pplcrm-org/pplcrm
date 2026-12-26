@@ -54,13 +54,16 @@ describe('ResetPasswordPage', () => {
     expect(mockAuthSvc.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
 
-  it('should submit valid email, show success, and navigate', async () => {
+  it('stays on the page and says to check the email', async () => {
     component.email.value.set('test@example.com');
     await component.submit();
+    fixture.detectChanges();
 
     expect(mockAuthSvc.sendPasswordResetEmail).toHaveBeenCalledWith({ email: 'test@example.com' });
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalled();
-    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('signin');
+    expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('h1')?.textContent).toBe('Check your email');
+    expect(page.querySelector('a[href="/signin"]')).not.toBeNull();
   });
 
   it('should handle service rejection gracefully', async () => {

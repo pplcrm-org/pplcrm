@@ -242,11 +242,25 @@ describe('PersonView when the record changes', () => {
     await moveTo('2');
 
     expect(heading()).toBe('Person');
-    expect(page().textContent).toContain("We couldn't open this record");
+    expect(page().textContent).toContain('We couldn’t load this person.');
     expect(fixture.componentInstance['statusChip']()).toBeNull();
-    expect(alerts.showError).toHaveBeenCalledTimes(1);
+    // The page says it, so there is no second message.
+    expect(alerts.showError).not.toHaveBeenCalled();
     await deleteAndConfirm();
     expect(persons.delete).not.toHaveBeenCalled();
+  });
+
+  it('loads the person on Try again', async () => {
+    await settle();
+    persons.getById.mockRejectedValueOnce(new Error('network'));
+    await moveTo('2');
+    const again = [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again');
+    again?.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(page().textContent).not.toContain('We couldn’t load this person.');
+    });
+    expect(persons.getById.mock.calls.at(-1)?.[0]).toBe('2');
   });
 
   it('keeps the person when the page comes back to them and that second load fails', async () => {

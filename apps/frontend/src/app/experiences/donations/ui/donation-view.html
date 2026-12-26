@@ -4,6 +4,8 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!donation()"
+  loadFailedText="We couldn’t load this gift."
+  (retry)="retry()"
   [showActions]="false"
   [showDelete]="false"
 >
@@ -283,7 +285,7 @@
 
       <!-- Activity log (mandatory on every mutating view) -->
       <pc-section title="Activity">
-        <pc-record-activities [entity]="'persons'" [entityId]="d.person_id ?? ''"></pc-record-activities>
+        <pc-record-activities entity="donations" [entityId]="d.id"></pc-record-activities>
       </pc-section>
     </div>
   </pc-record-columns>

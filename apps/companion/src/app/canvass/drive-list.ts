@@ -43,10 +43,12 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">Switch turf</button>
+        <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">
+          Switch {{ store.words().area }}
+        </button>
       </header>
 
-      <div class="rounded-lg border border-base-300 bg-base-100 p-4">
+      <div class="pc-panel p-4">
         <p class="font-medium">{{ progressLine() }}</p>
         <pc-progress-bar
           class="mt-2"
@@ -165,7 +167,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 </div>
                 @if (expandable(h)) {
                   <button type="button" class="btn btn-ghost btn-xs min-h-9 w-full" (click)="open(h)">
-                    Open this door
+                    Open this stop
                     <pc-icon name="chevron-right" [size]="4" />
                   </button>
                 }
@@ -173,7 +175,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
             }
           </div>
         } @empty {
-          <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+          <div class="flex flex-col items-center gap-2 pc-panel p-6 text-center">
             <p class="text-base-content/70">{{ emptyMessage() }}</p>
             @if (filter() !== 'all') {
               <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">

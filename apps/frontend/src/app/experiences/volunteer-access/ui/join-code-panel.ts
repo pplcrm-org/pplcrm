@@ -1,15 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { activeJoinLinks, isPrivilegedRole } from '../../../../../../../libs/common/src';
 import type { JoinCodeRow } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { JoinCodesService } from '../services/join-codes-service';
 import { JoinLinkCard } from './join-link-card';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /**
@@ -25,7 +38,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 @Component({
   selector: 'pc-join-code-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingBlock, JoinLinkCard],
+  imports: [LoadFailed, LoadingBlock, JoinLinkCard],
   template: `
     <section class="pc-panel flex flex-col gap-4 p-5">
       <header class="min-w-0">
@@ -34,9 +47,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
         <p class="mt-1 max-w-prose text-xs text-base-content/60">{{ subtitle() }}</p>
       </header>
 
-      @if (loading()) {
-        <pc-loading-block label="Loading the join links" [count]="3" />
-      } @else if (links().length > 0) {
+      @if (links().length > 0) {
         <div class="flex flex-col gap-6">
           @for (link of links(); track link.id; let first = $first) {
             <pc-join-link-card
@@ -57,6 +68,17 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
             <p class="text-xs text-base-content/60">Use a separate link for each event or table. All of them work.</p>
           </div>
         }
+      } @else if (gate.failed()) {
+        <!-- Never "No link yet" here: a second link would leave two in use. -->
+        <pc-load-failed
+          message="We couldn’t load the join links."
+          [compact]="true"
+          [reason]="gate.failedReason()"
+          [busy]="gate.active()"
+          (retry)="reload()"
+        />
+      } @else if (gate.active() || !gate.loaded()) {
+        <pc-loading-block label="Loading the join links" [count]="3" />
       } @else {
         <div class="flex flex-col items-start gap-3">
           <p class="max-w-prose text-sm text-base-content/70">
@@ -93,7 +115,9 @@ export class JoinCodePanel {
   private readonly svc = inject(JoinCodesService);
 
   protected readonly busy = signal(false);
-  protected readonly loading = signal(true);
+  protected readonly gate = createLoadingGate();
+  /** Only the newest answer may fill the panel: the campaign can change while one is on its way. */
+  private readonly reloadGuard = createRequestGuard(inject(DestroyRef));
   protected readonly rows = signal<JoinCodeRow[]>([]);
 
   /** Everyone but a Viewer may create a link. */
@@ -121,7 +145,11 @@ export class JoinCodePanel {
   constructor() {
     effect(() => {
       this.campaignId();
-      untracked(() => void this.reload());
+      untracked(() => {
+        // The links of another campaign must not stand here, also not when the new ones do not load.
+        this.rows.set([]);
+        void this.reload();
+      });
     });
   }
 
@@ -163,15 +191,20 @@ export class JoinCodePanel {
    * the table below is showing.
    */
   public async reload(): Promise<void> {
-    // The progress bar is for the first load, when there is nothing to look at yet.
     // A re-read keeps the QR on screen rather than blinking it out and back.
-    this.loading.set(this.rows().length === 0);
+    const isCurrent = this.reloadGuard.begin();
+    const end = this.gate.begin();
     try {
-      this.rows.set(await this.svc.getForCampaign(undefined, this.campaignId()));
-    } catch {
-      this.alerts.showError('We couldn’t load the join links. Refresh the page to try again.');
+      const rows = await this.svc.getForCampaign({ silent: true }, this.campaignId());
+      if (isCurrent()) this.rows.set(rows);
+    } catch (err) {
+      if (!isCurrent()) return;
+      this.gate.fail(loadFailureReason(err));
+      if (this.links().length > 0) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the join links. Try again.'));
+      }
     } finally {
-      this.loading.set(false);
+      end();
     }
   }
 }

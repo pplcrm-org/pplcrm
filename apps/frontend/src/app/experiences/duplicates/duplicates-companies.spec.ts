@@ -35,7 +35,8 @@ describe('CompanyDuplicatesComponent', () => {
     mockDuplicatesSvc = {
       getSweepInfo: vi.fn().mockResolvedValue({ lastSweepAt: null, queueCount: 1 }),
       countQueue: vi.fn().mockResolvedValue(1),
-      dismissGroup: vi.fn().mockResolvedValue(undefined),
+      dismissGroups: vi.fn().mockResolvedValue(undefined),
+      restoreGroups: vi.fn().mockResolvedValue(undefined),
     };
 
     await TestBed.configureTestingModule({
@@ -98,9 +99,8 @@ describe('CompanyDuplicatesComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'We couldn’t check for company duplicates. Refresh the page to try again.',
-    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('We couldn’t load the duplicates.');
     expect(component.isLoading()).toBe(false);
   });
 });

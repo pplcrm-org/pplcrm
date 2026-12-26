@@ -4,6 +4,7 @@ import { effectiveAuthRole, isAuthRole, planDisplayName } from '@common';
 
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { RowActions } from '@uxcommon/components/row-actions/row-actions';
@@ -22,6 +23,7 @@ import {
   userIsDeactivated,
   userIsInvited,
   userLastActiveLabel,
+  userPasswordResetLockReason,
   userRoleLockReason,
   userRoleOptions,
   userStatus,
@@ -29,7 +31,7 @@ import {
 import { InviteUserDialog, type SeatUsage } from './invite-user-dialog';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 export interface UserRow {
   id: string;
@@ -49,6 +51,9 @@ export interface UserRow {
   avatar_url: string | null;
 }
 
+/** The page and its loader say themselves that a read failed. */
+const QUIET = { skipErrorHandler: true };
+
 /**
  * Users admin page — staff logins for this workspace. A bespoke `pc-table` (not the datagrid):
  * inline role select with explained locks, honest status/MFA/last-active columns derived from
@@ -59,6 +64,7 @@ export interface UserRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmptyState,
+    LoadFailed,
     RouterLink,
     Icon,
     StatusBadge,
@@ -91,16 +97,20 @@ export class UsersPageComponent implements OnInit {
     changed: () => this.users.refreshCount(),
     fetch: () =>
       Promise.all([
-        this.users.getAll({ startRow: 0, endRow: 500 }),
-        this.users.getSeatUsage(),
-        this.campaignContext.ensureLoaded(),
+        this.users.getAll({ startRow: 0, endRow: 500 }, QUIET),
+        this.users.getSeatUsage(QUIET),
+        this.campaignContext.ensureLoaded({ silent: true }),
       ]),
     apply: ([list, seats]) => {
       this.rows.set(list.rows.map((raw) => this.toRow(raw)));
       this.seatUsage.set(seats);
       this.loaded.set(true);
     },
-    onError: () => this.alerts.showError('We couldn’t load the users. Refresh the page to try again.'),
+    onError: (err) => {
+      this.loading.fail(loadFailureReason(err));
+      // Before the first answer the page says so itself, in place of the table rows.
+      if (this.loaded()) this.alerts.showError('We couldn’t load the users. Refresh the page to try again.');
+    },
   });
 
   /** Row that just saved a role change — drives the one-shot saved flash. */
@@ -160,13 +170,13 @@ export class UsersPageComponent implements OnInit {
   private readonly userSignal = this.auth.getUserSignal();
   private readonly isDemo = computed(() => !!this.userSignal()?.tenant_demo_mode_at);
 
-  /** Why inviting is unavailable — null when it isn't. Doubles as the tooltip copy (§2 explained-disabled). */
+  /** Why inviting is unavailable — null when it isn't. Shown under the page header (§2 explained-disabled). */
   protected readonly inviteLockReason = computed<string | null>(() => {
     if (this.isDemo()) {
-      return 'Inviting teammates is locked during the demo. Remove the demo data first';
+      return 'Inviting teammates is locked during the demo. Remove the demo data first.';
     }
     if (this.seatsRemaining() === 0) {
-      return `All ${this.seatUsage()?.seatLimit} seats on the ${this.planLabel()} plan are in use. Upgrade under Workspace → Billing`;
+      return `All ${this.seatUsage()?.seatLimit} seats on the ${this.planLabel()} plan are in use. Upgrade under Billing in Workspace settings, or deactivate a user.`;
     }
     return null;
   });
@@ -236,6 +246,11 @@ export class UsersPageComponent implements OnInit {
       targetRole: row.role,
       deactivated: userIsDeactivated(row),
     });
+  }
+
+  /** Why this user cannot be sent a password reset, or null when they can. */
+  protected resetLockReason(row: UserRow): string | null {
+    return userPasswordResetLockReason({ callerRole: this.currentUserRole(), targetRole: row.role, target: row });
   }
 
   protected isDeactivated(row: UserRow): boolean {
@@ -328,7 +343,7 @@ export class UsersPageComponent implements OnInit {
     }
   }
 
-  private load(): Promise<void> {
+  protected load(): Promise<void> {
     return this.loader.load();
   }
 
