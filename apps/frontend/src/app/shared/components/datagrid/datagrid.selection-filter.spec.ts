@@ -12,6 +12,7 @@ import { SEARCH_TYPING_PAUSE_MS } from '../../../services/api/search-service';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import { TagOptionsService } from './services/tag-options.service';
 import type { ColumnDef } from './grid-defaults';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 type Page = { rows: Record<string, unknown>[]; count: number };
 type MatchingIds = { ids: string[]; count: number; capped: boolean };
@@ -133,7 +134,7 @@ describe('DataGrid selection when the search or a filter changes', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: svc },
         { provide: DATA_GRID_CONFIG, useValue: DEFAULT_DATA_GRID_CONFIG },
         // The delete confirmation is answered "yes" so that only the selection decides what is sent.

@@ -1,4 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import {
   ElementRef,
   Component,
@@ -50,8 +51,8 @@ interface TeamListOption {
   object: string | null;
 }
 
-import { DatePipe } from '@angular/common';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 
 /** How many volunteers one request returns: the first list, and each search. */
 const VOLUNTEER_PAGE_SIZE = 500;
@@ -72,12 +73,13 @@ const ADDABLE_VOLUNTEERS = {
     FormField,
     RouterModule,
     Icon,
-    DatePipe,
     PcDetailHeader,
     PcInput,
     PcTextarea,
     PcSelect,
     PcCard,
+    TaskPriorityBadge,
+    PcDayPipe,
   ],
   templateUrl: './team-form.html',
 })
@@ -549,20 +551,6 @@ export class TeamFormComponent implements OnInit {
       volunteer_ids: raw.volunteer_ids ?? [],
       list_ids: raw.list_ids ?? [],
     };
-  }
-
-  protected getPriorityClass(priority: string | null | undefined): string {
-    const p = String(priority || '').toLowerCase();
-    switch (p) {
-      case 'urgent':
-        return 'badge-error';
-      case 'high':
-        return 'badge-warning';
-      case 'medium':
-        return 'badge-info';
-      default:
-        return 'badge-ghost';
-    }
   }
 
   protected getStatusClass(status: string | null | undefined): string {

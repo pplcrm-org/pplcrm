@@ -239,11 +239,11 @@
         <pc-detail-item label="User ID" [value]="detail()?.id" [copyable]="true"></pc-detail-item>
         <pc-detail-item
           label="Member since"
-          [value]="detail()?.created_at ? (detail()?.created_at | date: 'mediumDate') : null"
+          [value]="detail()?.created_at ? (detail()?.created_at | pcDate: 'compact') : null"
         ></pc-detail-item>
         <pc-detail-item
           label="Last updated"
-          [value]="detail()?.updated_at ? (detail()?.updated_at | date: 'medium') : null"
+          [value]="detail()?.updated_at ? (detail()?.updated_at | pcDateTime: 'compact') : null"
         ></pc-detail-item>
       </pc-card>
     </div>

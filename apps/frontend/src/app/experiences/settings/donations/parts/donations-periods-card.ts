@@ -13,6 +13,7 @@ import { dollarsToCents } from '../../../../shared/dollars-to-cents';
 import { WorkspaceCurrencyService } from '../../../../shared/services/currency.service';
 import type { DonationPeriod } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 /**
  * The "Donation Limit Periods" card of the donations settings page: the list of periods with
@@ -40,6 +41,7 @@ import { DonationsSettingsState } from '../donations-settings.state';
   host: { class: 'contents' },
 })
 export class DonationsPeriodsCardComponent {
+  private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -177,18 +179,7 @@ export class DonationsPeriodsCardComponent {
 
   protected formatDate(dateStr: string | null): string {
     if (!dateStr) return 'No end date';
-    return this.parseDateOnly(dateStr).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
-  }
-
-  /**
-   * Parses a plain `YYYY-MM-DD` date (no time or zone, as `donation_periods.start_date`/
-   * `end_date` are) as a local calendar date. `new Date(dateStr)` parses that same string as
-   * UTC midnight, and formatting it back with `toLocaleDateString` re-renders it in the viewer's
-   * timezone — for anyone west of UTC that shows the previous day.
-   */
-  private parseDateOnly(dateStr: string): Date {
-    const [year, month, day] = dateStr.split('-').map(Number);
-    return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+    return this.dates.formatDay(dateStr, 'compact');
   }
 
   /** Today's calendar date as `YYYY-MM-DD` in the viewer's local timezone. `toISOString` (used

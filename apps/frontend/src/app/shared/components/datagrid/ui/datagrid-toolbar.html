@@ -65,7 +65,6 @@
     <!-- Bottom sheet on touch via pc-dropdown-sheet (grab handle included);
          reverts to an anchored dropdown card on sm+ (§4 touch pickers). -->
     <div
-      tabindex="0"
       class="dropdown-content pc-dropdown-sheet bg-base-100 border-base-200 z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto border p-3 text-left shadow-lg sm:static sm:w-72 sm:rounded-box sm:pb-3"
     >
       <h3 class="pc-eyebrow mb-2 px-1 sm:hidden">Filters</h3>
@@ -178,7 +177,6 @@
     [dropdownEnd]="true"
   >
     <ul
-      tabindex="0"
       (click)="moreBtn.closeDropdown()"
       class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box z-[50] sm:w-52 p-2 shadow"
     >
@@ -246,7 +244,7 @@
           <span class="flex flex-col">
             <span>Clone</span>
             @if (!grid.hasSingleSelection()) {
-            <span class="text-base-content/50 text-[11px]">Select exactly one row to clone</span>
+            <span class="text-base-content/50 text-2xs">Select exactly one row to clone</span>
             }
           </span>
         </button>
@@ -268,7 +266,7 @@
           <span class="flex flex-col">
             <span>Merge</span>
             @if (grid.getCountRowSelected() !== 2) {
-            <span class="text-base-content/50 text-[11px]"
+            <span class="text-base-content/50 text-2xs"
               >Select exactly 2 rows to merge. {{ grid.getCountRowSelected() }} selected</span
             >
             }
@@ -340,7 +338,7 @@
           <span class="flex flex-col">
             <span [class.text-error]="grid.hasSelectionState()">Delete selected</span>
             @if (!grid.hasSelectionState()) {
-            <span class="text-base-content/50 text-[11px]">Select rows to delete first</span>
+            <span class="text-base-content/50 text-2xs">Select rows to delete first</span>
             }
           </span>
         </button>
@@ -380,7 +378,6 @@
       [hidden]="!grid.canImport() && !grid.canExport()"
     >
       <ul
-        tabindex="0"
         class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box border-base-200 z-[50] sm:w-72 gap-1 border p-2 shadow-lg"
       >
         @if (grid.canImport()) {
@@ -399,7 +396,11 @@
             <pc-icon name="arrow-down-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
             <span class="flex flex-col">
               <span class="text-base-content font-medium">{{ exportLabel() }}</span>
+              @if (grid.config.exportOnServer) {
+              <span class="text-base-content/60 text-xs">The CSV file is prepared on the Exports page</span>
+              } @else {
               <span class="text-base-content/60 text-xs">Downloads as CSV. Large sets land on the Exports page</span>
+              }
             </span>
           </button>
         </li>

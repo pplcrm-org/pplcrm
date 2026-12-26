@@ -53,6 +53,24 @@ function attachTagToMany() {
     );
 }
 
+/** Bulk "Remove tag" from the grid. Answers how many of the people had the tag. */
+function detachTagFromMany() {
+  return authProcedure
+    .input(
+      z.object({
+        ids: z
+          .array(idSchema)
+          .min(1, 'At least one ID is required')
+          .max(MAX_BULK_IDS, 'Too many items selected for one action'),
+        tag_name: z.string().trim().min(1, 'Tag name cannot be empty').max(50, 'Tag name too long'),
+        type: z.enum(['tag', 'issue']).default('tag').optional(),
+      }),
+    )
+    .mutation(({ input, ctx }) =>
+      personsService.detachTagFromMany(input.ids, input.tag_name, input.type ?? 'tag', ctx.auth),
+    );
+}
+
 function count() {
   return authProcedure.query(({ ctx }) => persons.getCount(ctx.auth.tenant_id));
 }
@@ -317,6 +335,7 @@ export const PersonsRouter = router({
   attachTag: attachTag(),
   attachTagToMany: attachTagToMany(),
   detachTag: detachTag(),
+  detachTagFromMany: detachTagFromMany(),
   delete: deleteOne(),
   deleteMany: deleteMany(),
   getDistinctTags: getDistinctTags(),

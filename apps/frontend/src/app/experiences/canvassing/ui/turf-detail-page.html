@@ -29,7 +29,7 @@
             @if (d.mode !== 'canvass') {
             <pc-status-badge [type]="modeTone[d.mode]">{{ modeLabel[d.mode] }}</pc-status-badge>
             } @if (liveNow().length > 0) {
-            <span class="rounded-full bg-live px-2 py-0.5 text-[10px] font-bold tracking-wide text-live-content">
+            <span class="rounded-full bg-live px-2 py-0.5 text-2xs font-bold tracking-wide text-live-content">
               SOMEONE ON IT NOW
             </span>
             }
@@ -130,7 +130,7 @@
         <div>
           <p class="pc-eyebrow">Last knock</p>
           <p class="text-base-content/80">
-            {{ d.last_activity_at ? (d.last_activity_at | pcDate: 'MMM d, h:mm a') : 'No knocks yet' }}
+            {{ d.last_activity_at ? (d.last_activity_at | pcDateTime: 'short') : 'No knocks yet' }}
           </p>
         </div>
       </div>
@@ -272,7 +272,7 @@
                 }
               </div>
               @if (c.assigned_at) {
-              <div class="text-xs text-base-content/50">Added {{ c.assigned_at | pcDate: 'MMM d' }}</div>
+              <div class="text-xs text-base-content/50">Added {{ c.assigned_at | pcDate: 'short' }}</div>
               }
             </td>
             <td class="text-base-content/70">
@@ -283,7 +283,7 @@
             <td class="text-right tabular-nums">{{ c.doors }}</td>
             <td class="text-right tabular-nums">{{ c.conversations }}</td>
             <td class="whitespace-nowrap text-xs text-base-content/60">
-              {{ c.last_knock_at ? (c.last_knock_at | pcDate: 'MMM d, h:mm a') : 'Not started' }}
+              {{ c.last_knock_at ? (c.last_knock_at | pcDateTime: 'short') : 'Not started' }}
             </td>
           </tr>
           }
@@ -364,7 +364,7 @@
             </td>
             <td class="text-sm text-base-content/70">{{ door.last_canvasser || '—' }}</td>
             <td class="whitespace-nowrap text-xs text-base-content/60">
-              {{ door.last_knocked_at ? (door.last_knocked_at | pcDate: 'MMM d, h:mm a') : '—' }}
+              {{ door.last_knocked_at ? (door.last_knocked_at | pcDateTime: 'short') : '—' }}
             </td>
           </tr>
           @for (survey of door.survey_notes; track $index) {
@@ -373,7 +373,7 @@
             <td colspan="6" class="text-sm">
               <p class="text-xs text-base-content/60">
                 Survey of {{ survey.person_name || 'this household' }}@if (survey.canvasser_name) { by {{
-                survey.canvasser_name }}}, {{ survey.recorded_at | pcDate: 'MMM d, h:mm a' }}
+                survey.canvasser_name }}}, {{ survey.recorded_at | pcDateTime: 'short' }}
               </p>
               @if (survey.note) {
               <p class="whitespace-pre-line break-words">{{ survey.note }}</p>

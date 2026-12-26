@@ -10,28 +10,34 @@ export const appRoutes = [
   // Auth pages
   {
     path: 'signin',
+    title: 'Sign in',
     canActivate: [loginGuard],
     loadComponent: () => import('./auth/signin-page/signin-page').then((m) => m.SignInPage),
   },
   {
     path: 'signup',
+    title: 'Sign up',
     loadComponent: () => import('./auth/signup-page/signup-page').then((m) => m.SignUpPage),
   },
   {
     path: 'resetpassword',
+    title: 'Reset your password',
     loadComponent: () => import('./auth/reset-password-page/reset-password-page').then((m) => m.ResetPasswordPage),
   },
   {
     path: 'new-password',
+    title: 'Choose a new password',
     loadComponent: () => import('./auth/new-password-page/new-password-page').then((m) => m.NewPasswordPage),
   },
   {
     path: 'verify-sender-email',
+    title: 'Verify your sender email',
     loadComponent: () =>
       import('./auth/verify-sender-email-page/verify-sender-email-page').then((m) => m.VerifySenderEmailPage),
   },
   {
     path: 'confirm-subscription',
+    title: 'Confirm your subscription',
     loadComponent: () =>
       import('./auth/confirm-subscription-page/confirm-subscription-page').then((m) => m.ConfirmSubscriptionPage),
   },
@@ -75,14 +81,17 @@ export const appRoutes = [
   // the separate apps/companion build — served path-routed on the same domain.
   {
     path: 'verify-email',
+    title: 'Verify your email',
     loadComponent: () => import('./auth/verify-email-page/verify-email-page').then((m) => m.VerifyEmailPage),
   },
   {
     path: 'cancel-deletion',
+    title: 'Cancel account deletion',
     loadComponent: () => import('./auth/cancel-deletion-page/cancel-deletion-page').then((m) => m.CancelDeletionPage),
   },
   {
     path: 'resume-account',
+    title: 'Resume your account',
     loadComponent: () => import('./auth/resume-account-page/resume-account-page').then((m) => m.ResumeAccountPage),
   },
 
@@ -98,10 +107,12 @@ export const appRoutes = [
   // Fallback
   {
     path: 'unavailable',
+    title: 'Service unavailable',
     loadComponent: () => import('./auth/unavailable-page/unavailable-page').then((m) => m.UnavailablePage),
   },
   {
     path: '**',
+    title: 'Page not found',
     loadComponent: () => import('@uxcommon/components/not-found/not-found').then((m) => m.NotFound),
   },
 ] as const satisfies Routes;

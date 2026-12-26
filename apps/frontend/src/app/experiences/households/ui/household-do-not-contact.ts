@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, inject, input, output, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -7,6 +6,7 @@ import { CAN_WRITE } from '@uxcommon/write-access';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { HouseholdsService } from '../services/households-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /**
  * The household's own do-not-contact mark, which a canvasser sets at the door, and the way to remove
@@ -14,7 +14,7 @@ import { HouseholdsService } from '../services/households-service';
  */
 @Component({
   selector: 'pc-household-do-not-contact',
-  imports: [DatePipe, Icon],
+  imports: [Icon, PcDatePipe],
   template: `
     @if (marked()) {
       <section
@@ -27,7 +27,7 @@ import { HouseholdsService } from '../services/households-service';
           <p class="text-base-content/70">
             Recorded{{ markedBy() ? ' by ' + markedBy() : '' }}
             @if (markedAt(); as at) {
-              on {{ at | date: 'MMM d, y' }}
+              on {{ at | pcDate: 'compact' }}
             }
             during canvassing. New turfs and deliveries leave this address out.
           </p>

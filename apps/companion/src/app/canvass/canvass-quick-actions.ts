@@ -1,5 +1,4 @@
 import type { CompanionHousehold, KnockResponse, TurfMode } from '@common/companion';
-import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { isAttempted, livingResidents } from './canvass-derive';
 import type { CanvassStore } from './canvass-store';
@@ -47,7 +46,7 @@ export function quickActionsFor(mode: TurfMode): { id: QuickActionId; label: str
     { id: 'supporter', label: 'Supporter' },
     { id: 'undecided', label: 'Undecided' },
     { id: 'non_supporter', label: 'Non-supporter' },
-    { id: 'not_home', label: 'Not home' },
+    { id: 'not_home', label: 'Nobody home' },
   ];
 }
 
@@ -62,40 +61,35 @@ export function showQuickActionsFor(mode: TurfMode, h: CompanionHousehold): bool
 }
 
 /**
- * Perform a row's one-tap outcome, with the confirmation toast when it was recorded. Actions that need more
+ * Perform a row's one-tap outcome, with a confirmation (and its Undo) when it was recorded. Actions that need more
  * from the volunteer (whose ballot, why undeliverable) open the door screen instead of
  * guessing — the store's view signal is the navigation.
  */
-export function performQuickAction(
-  store: CanvassStore,
-  alerts: AlertService,
-  h: CompanionHousehold,
-  action: QuickActionId,
-): void {
+export function performQuickAction(store: CanvassStore, h: CompanionHousehold, action: QuickActionId): void {
   switch (action) {
     case 'delivered':
-      if (store.deliverDoor(h.id, true)) alerts.showSuccess('Marked delivered');
+      if (store.deliverDoor(h.id, true)) store.confirmResult('Marked delivered');
       return;
     case 'cant_deliver':
       // The door screen collects the reason.
       store.view.set({ kind: 'household', household_id: h.id });
       return;
     case 'not_home':
-      if (store.doorOutcome(h.id, 'no_answer')) alerts.showSuccess('Marked "Nobody home"');
+      if (store.doorOutcome(h.id, 'no_answer') === 'set') store.confirmResult('Marked "Nobody home"');
       return;
     case 'supporter':
-      quickStance(store, alerts, h, 'supporter', 'supporter');
+      quickStance(store, h, 'supporter', 'supporter');
       return;
     case 'undecided':
-      quickStance(store, alerts, h, 'undecided', 'undecided');
+      quickStance(store, h, 'undecided', 'undecided');
       return;
     case 'non_supporter':
-      quickStance(store, alerts, h, 'non_supporter', 'non-supporter');
+      quickStance(store, h, 'non_supporter', 'non-supporter');
       return;
     case 'reminded': {
       const target = quickTargetId(h);
       if (!store.quickSurvey(h.id, target, 'supporter')) return;
-      alerts.showSuccess(target ? `Reminded ${targetName(h, target)} to vote` : 'Reminded the household to vote');
+      store.confirmResult(target ? `Reminded ${targetName(h, target)} to vote` : 'Reminded the household to vote');
       return;
     }
     case 'already_voted': {
@@ -107,7 +101,7 @@ export function performQuickAction(
         store.view.set({ kind: 'household', household_id: h.id });
         return;
       }
-      if (store.quickSurvey(h.id, target, 'already_voted')) alerts.showSuccess('Marked "Already voted"');
+      if (store.quickSurvey(h.id, target, 'already_voted')) store.confirmResult('Marked "Already voted"');
       return;
     }
     default: {
@@ -124,19 +118,13 @@ export function performQuickAction(
  * per-person recording — otherwise a volunteer reasonably believes they just marked
  * every listed person a supporter.
  */
-function quickStance(
-  store: CanvassStore,
-  alerts: AlertService,
-  h: CompanionHousehold,
-  support: KnockResponse,
-  word: string,
-): void {
+function quickStance(store: CanvassStore, h: CompanionHousehold, support: KnockResponse, word: string): void {
   const target = quickTargetId(h);
   if (!store.quickSurvey(h.id, target, support)) return;
-  alerts.showSuccess(
+  store.confirmResult(
     target
       ? `Marked ${targetName(h, target)} ${word}`
-      : `Marked the household ${word} — open the door to record each person`,
+      : `Marked the household ${word}. Open the door to record each person`,
   );
 }
 

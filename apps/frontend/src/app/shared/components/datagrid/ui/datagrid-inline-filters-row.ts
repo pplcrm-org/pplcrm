@@ -1,5 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { Icon } from '@icons/icon';
 import type { Header } from '@tanstack/table-core';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 
 import { DataGrid } from '../datagrid';
 import type { ColumnDef as ColDef } from '../grid-defaults';
@@ -8,6 +10,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 
 @Component({
   selector: 'pc-dg-inline-filters-row',
+  imports: [Icon, Menu, MenuTrigger],
   templateUrl: 'datagrid-inline-filters-row.html',
 })
 export class DataGridInlineFiltersRowComponent {

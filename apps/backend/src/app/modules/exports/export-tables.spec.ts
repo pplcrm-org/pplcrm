@@ -71,10 +71,10 @@ describe('export column allow-list', () => {
 
   it('names only columns that exist in the database', async () => {
     for (const [table, columns] of Object.entries(EXPORT_TABLE_COLUMNS)) {
-      // `user_activity` is the one table with a bespoke joined select; its entries are that
+      // `donations` and `user_activity` have a joined select of their own; their entries are that
       // query's aliases ("user" is a concatenation, "email" comes from the joined authusers row),
       // not columns of the table.
-      if (table === 'user_activity') continue;
+      if (table === 'user_activity' || table === 'donations') continue;
 
       const live = await sql<{ column_name: string }>`
         SELECT column_name FROM information_schema.columns
@@ -146,5 +146,7 @@ describe('export column allow-list', () => {
     expect(PRIVILEGED_EXPORT_TABLES.has('authusers')).toBe(true);
     expect(PRIVILEGED_EXPORT_TABLES.has('user_activity')).toBe(true);
     expect(PRIVILEGED_EXPORT_TABLES.has('persons')).toBe(false);
+    // Owner decision: editors export donations too.
+    expect(PRIVILEGED_EXPORT_TABLES.has('donations')).toBe(false);
   });
 });

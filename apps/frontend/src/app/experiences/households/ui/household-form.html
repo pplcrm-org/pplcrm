@@ -60,8 +60,8 @@
                 placeholder="Add a tag (Enter)"
                 [readonly]="household()?.is_placeholder ?? false"
                 [canDelete]="!(household()?.is_placeholder ?? false)"
-                (tagAdded)="tagAdded($event)"
-                (tagRemoved)="tagRemoved($event)"
+                (tagAdded)="tagSaver.add('tag', $event)"
+                (tagRemoved)="tagSaver.remove('tag', $event)"
               ></pc-tags>
             </div>
 
@@ -74,8 +74,8 @@
                 placeholder="Add an issue (Enter)"
                 [readonly]="household()?.is_placeholder ?? false"
                 [canDelete]="!(household()?.is_placeholder ?? false)"
-                (tagAdded)="issueAdded($event)"
-                (tagRemoved)="issueRemoved($event)"
+                (tagAdded)="tagSaver.add('issue', $event)"
+                (tagRemoved)="tagSaver.remove('issue', $event)"
               ></pc-tags>
             </div>
           </pc-card>
@@ -157,7 +157,7 @@
             <div class="flex items-center justify-between gap-4">
               <dt class="text-base-content/60">First seen</dt>
               <dd class="text-right font-medium text-base-content">
-                {{ h.created_at | date: 'MMM y' }}@if (h.file_id) { · imported }
+                {{ h.created_at | pcDate: 'month' }}@if (h.file_id) { · imported }
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4">

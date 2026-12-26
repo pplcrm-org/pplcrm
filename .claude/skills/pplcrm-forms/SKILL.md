@@ -144,7 +144,9 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 - **`full_name` split.** New forms collect one `full_name`; `submitFormPublic` splits it on the last
   space into first/last so the person record still gets a name. The person model has no full_name.
 - **Live edit has no Save.** `forms-page` debounces `forms.updateLive`; every control mutates
-  immediately and the preview re-renders. The confirmation-email + embed dialogs are the exceptions
+  immediately and the preview re-renders. The form name and the redirect address are checked when the
+  person leaves the field, with the message under it; an invalid value is not sent, and the autosave
+  while typing shows no toast. The confirmation-email + embed dialogs are the exceptions
   (explicit Save / Copy).
 
 ## The Forms URL contract
@@ -211,14 +213,15 @@ reasons, so the next agent doesn't have to re-derive them:
   Donations page and on a person's Donations tab, which passes the donor to `open(donor)`. That tab's
   other button, "Take a card payment", is a separate flow that ends on Stripe Checkout.
 
-**What shipped instead:** the Donations page's "New donation form" button links to the existing
-`/donation-pages/add` (fundraising) creation flow — the one true "create a donation form" path
-today. No dead end, no new UI invented.
+**What shipped instead:** the "New donation page" action links to the existing
+`/donation-pages/add` (fundraising) creation flow — the one true "create a donation page" path
+today. The "Donation pages" button on Donations opens `/forms?show=donation-pages`, the Forms list
+narrowed to donation pages. No dead end, no new UI invented.
 
 **Partially shipped (light surfacing, 2026-07-15; inline preview added 2026-07-20):** donation forms
 _appear_ in the Forms list (`listForms` no longer filters them; **Donation** chip; card reads
 "Donation form") and now **preview inline** in the same pane as every other form via
-`pc-donation-render`. They remain **not** editable inline (the **Edit donation form** button opens the
+`pc-donation-render`. They remain **not** editable inline (the **Edit donation page** button opens the
 fundraising editor at `/donation-pages/:id/edit`) and still do **not** render on `/f/:slug` (their
 public page stays `/d/:slug`). This closes the "see and preview all my forms in one place" gap without
 touching the field model, Stripe, or the public render path.

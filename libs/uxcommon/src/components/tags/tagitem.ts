@@ -22,7 +22,7 @@ import { Icon } from '@icons/icon';
     >
     <button
       type="button"
-      class="tag-remove hover:text-error cursor-pointer pr-1 mr-0"
+      class="tag-remove hover:text-error cursor-pointer"
       [style.color]="textColor()"
       [class.hidden]="!canDelete()"
       [attr.aria-label]="'Remove ' + displayName()"

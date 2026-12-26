@@ -438,19 +438,21 @@ describe('PersonForm', () => {
   });
 
   // F5:REC-6: the People page shows the tags and issues, and these are stored without "Save".
-  it.each(['tagAdded', 'tagRemoved', 'issueAdded', 'issueRemoved'] as const)(
-    'reloads the People page after %s',
-    async (change) => {
-      mockPersonsSvc.detachTag = vi.fn().mockResolvedValue(undefined);
-      fixture.componentRef.setInput('mode', 'edit');
-      fixture.componentRef.setInput('id', 'p1');
-      await component['loadOnInit']();
+  it.each([
+    ['add', 'tag'],
+    ['remove', 'tag'],
+    ['add', 'issue'],
+    ['remove', 'issue'],
+  ] as const)('reloads the People page after %s %s', async (change, type) => {
+    mockPersonsSvc.detachTag = vi.fn().mockResolvedValue(undefined);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('id', 'p1');
+    await component['loadOnInit']();
 
-      await component[change]('Donor');
+    await component['tagSaver'][change](type, 'Donor');
 
-      expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+  });
 
   it('control: reloads no list when the move was refused', async () => {
     mockPersonsSvc.update.mockRejectedValue(new Error('refused'));
@@ -468,7 +470,7 @@ describe('PersonForm', () => {
     fixture.componentRef.setInput('id', 'p1');
     await component['loadOnInit']();
 
-    await component['tagRemoved']('volunteer');
+    await component['tagSaver'].remove('tag', 'volunteer');
 
     expect(mockPersonsSvc.detachTag).toHaveBeenCalledWith('p1', 'volunteer', 'tag');
   });
@@ -532,7 +534,7 @@ describe('PersonForm', () => {
       fixture.detectChanges();
 
       expect(await component.save()).toBe(false);
-      await component['tagAdded']('donor');
+      await component['tagSaver'].add('tag', 'donor');
 
       expect(mockPersonsSvc.update).not.toHaveBeenCalled();
       expect(mockPersonsSvc.attachTag).not.toHaveBeenCalled();
@@ -604,5 +606,143 @@ describe('PersonForm', () => {
     expect(Object.values(component['payload']()).every((value) => value === '')).toBe(true);
     expect(component['pendingHouseholdId']()).toBeNull();
     expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+  });
+
+  describe('a new address', () => {
+    const type = async (label: string, value: string): Promise<void> => {
+      const entry = (fixture.nativeElement as HTMLElement).querySelector('pc-new-household-address')!;
+      const text = [...entry.querySelectorAll('label')].find((l) => l.textContent?.trim().startsWith(label))!;
+      const field = entry.querySelector<HTMLInputElement>(`#${text.htmlFor}`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    const click = async (text: string): Promise<void> => {
+      button(text)!.click();
+      await settle();
+    };
+    const enterAddress = async (): Promise<void> => {
+      await click('New address');
+      await type('Street number', '312');
+      await type('Street name', 'Alder St');
+    };
+
+    beforeEach(() => {
+      mockHouseholdsSvc.add = vi.fn().mockResolvedValue({ id: 'h9' });
+      mockPersonsSvc.moveEntireHousehold = vi.fn().mockResolvedValue(undefined);
+    });
+
+    describe('for a new person', () => {
+      beforeEach(async () => {
+        await settle();
+        component['payload'].update((p) => ({ ...p, first_name: 'Jane' }));
+      });
+
+      it('makes the household when the person is saved, and not before', async () => {
+        await enterAddress();
+        await click('Use this address');
+        expect((fixture.nativeElement as HTMLElement).textContent).toContain('312 Alder St');
+        expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+        expect(mockHouseholdsSvc.add).not.toHaveBeenCalled();
+
+        await component.save();
+
+        expect(mockHouseholdsSvc.add).toHaveBeenCalledTimes(1);
+        expect(mockHouseholdsSvc.add.mock.calls[0]?.[0]).toMatchObject({ street_num: '312', street1: 'Alder St' });
+        expect(mockPersonsSvc.add.mock.calls[0]?.[0]).toMatchObject({ first_name: 'Jane', household_id: 'h9' });
+      });
+
+      it('keeps an address that was typed but not confirmed when Save is pressed', async () => {
+        await enterAddress();
+
+        await component.save();
+
+        expect(mockPersonsSvc.add.mock.calls[0]?.[0]).toMatchObject({ household_id: 'h9' });
+      });
+
+      it('uses the household it already made when the person has to be saved a second time', async () => {
+        mockPersonsSvc.add.mockRejectedValueOnce(new Error('refused'));
+        await enterAddress();
+
+        expect(await component.save()).toBe(false);
+        expect(await component.save()).toBe(true);
+
+        expect(mockHouseholdsSvc.add).toHaveBeenCalledTimes(1);
+        expect(mockPersonsSvc.add.mock.calls[1]?.[0]).toMatchObject({ household_id: 'h9' });
+      });
+
+      it('adds nobody when the household could not be made', async () => {
+        mockHouseholdsSvc.add.mockRejectedValue(new Error('refused'));
+        await enterAddress();
+
+        expect(await component.save()).toBe(false);
+
+        expect(mockPersonsSvc.add).not.toHaveBeenCalled();
+        expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('for a stored person', () => {
+      beforeEach(async () => {
+        mockPersonsSvc.getById.mockResolvedValue({ id: 'p1', first_name: 'John', household_id: null });
+        fixture.componentRef.setInput('id', 'p1');
+        await settle();
+        await enterAddress();
+      });
+
+      it('moves the person to it', async () => {
+        await click('Use this address');
+
+        await vi.waitFor(() => expect(mockPersonsSvc.update).toHaveBeenCalledOnce());
+        await settle();
+        expect(mockPersonsSvc.update).toHaveBeenCalledExactlyOnceWith('p1', { household_id: 'h9' });
+        expect(component['householdId']()).toBe('h9');
+        expect((fixture.nativeElement as HTMLElement).querySelector('pc-new-household-address')).toBeNull();
+      });
+
+      it('says when that address had a household already', async () => {
+        mockHouseholdsSvc.add.mockResolvedValue({ id: 'h4', already_existed: true, not_saved: [] });
+
+        await click('Use this address');
+
+        await vi.waitFor(() => expect(mockPersonsSvc.update).toHaveBeenCalledOnce());
+        expect(mockPersonsSvc.update).toHaveBeenCalledExactlyOnceWith('p1', { household_id: 'h4' });
+        expect(mockAlertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining('already had a household'));
+      });
+
+      it('makes no household when the move is cancelled', async () => {
+        mockConfirmDlg.confirm.mockResolvedValue(false);
+
+        await click('Use this address');
+        await vi.waitFor(() => expect(mockConfirmDlg.confirm).toHaveBeenCalledOnce());
+        await flushMicrotasks();
+
+        expect(mockHouseholdsSvc.add).not.toHaveBeenCalled();
+        expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+      });
+
+      it('does not save the person while an address is still being typed', async () => {
+        component['payload'].update((p) => ({ ...p, first_name: 'Johnny' }));
+
+        expect(await component.save()).toBe(false);
+        await settle();
+
+        expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+        const alert = (fixture.nativeElement as HTMLElement).querySelector('pc-new-household-address [role="alert"]');
+        expect(alert?.textContent).toContain('Use this address');
+      });
+    });
+
+    it('moves nobody when the address is the one the household has already', async () => {
+      mockPersonsSvc.getById.mockResolvedValue({ id: 'p1', first_name: 'John', household_id: 'h1' });
+      mockConfirmDlg.choose = vi.fn().mockResolvedValue('all');
+      fixture.componentRef.setInput('id', 'p1');
+      await settle();
+
+      await component['assignToHousehold']('h1');
+
+      expect(mockPersonsSvc.moveEntireHousehold).not.toHaveBeenCalled();
+      expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+    });
   });
 });

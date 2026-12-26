@@ -5,10 +5,13 @@ import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ShiftViewComponent } from './shift-view';
 import { ShiftsService } from '../services/shifts-service';
+import type { RosterRow } from './shift-roster';
+import { PersonsService } from '../../persons/services/persons-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const mockShiftData = {
   id: '1',
@@ -19,6 +22,17 @@ const mockShiftData = {
   end_time: '2026-08-01T12:00:00Z',
   capacity: 5,
 };
+
+const row = (id: string): RosterRow => ({
+  id,
+  person_id: `p-${id}`,
+  status: 'attended',
+  hours_worked: null,
+  notes: null,
+  first_name: 'Jane',
+  last_name: null,
+  email: null,
+});
 
 let component: ShiftViewComponent;
 let fixture: ComponentFixture<ShiftViewComponent>;
@@ -42,11 +56,13 @@ describe('ShiftViewComponent', () => {
       getShiftsForEvent: vi
         .fn()
         .mockResolvedValue([{ id: 's1', person_id: 'p1', first_name: 'Jane', status: 'signed_up' }]),
+      updateShift: vi.fn(),
     };
 
     mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
 
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         pathFromRoot: [],
         paramMap: { get: vi.fn((key: string) => (key === 'id' ? '1' : null)) },
@@ -64,6 +80,7 @@ describe('ShiftViewComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: ShiftsService, useValue: mockShiftsSvc },
         { provide: VolunteerService, useValue: mockVolunteerSvc },
+        { provide: PersonsService, useValue: { getAll: vi.fn() } },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: ActivityService, useValue: mockActivitySvc },
@@ -98,7 +115,7 @@ describe('ShiftViewComponent', () => {
     fixture.detectChanges();
 
     component['event'].set({ ...mockShiftData, capacity: 5 });
-    component['roster'].set([{ id: 's1' }, { id: 's2' }]);
+    component['roster'].set([row('s1'), row('s2')]);
 
     expect(component['remainingCapacity']()).toBe(3);
   });
@@ -135,17 +152,6 @@ describe('ShiftViewComponent', () => {
 
     component['event'].set({ ...mockShiftData, end_time: '2999-01-01T00:00:00Z' });
     expect(component['eventPassed']()).toBe(false);
-  });
-
-  it('should map statuses to badge variants', async () => {
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(component['getStatusType']('attended')).toBe('success');
-    expect(component['getStatusType']('signed_up')).toBe('warning');
-    expect(component['getStatusType']('no_show')).toBe('error');
-    expect(component['getStatusType']('cancelled')).toBe('neutral');
-    expect(component['getStatusType'](null)).toBe('ghost');
   });
 
   it('should copy the public signup link to the clipboard', async () => {
@@ -242,6 +248,55 @@ describe('ShiftViewComponent', () => {
       await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
       expect(component['event']()?.id).toBe('2');
       expect(component['roster']()).toEqual([]);
+    });
+  });
+
+  describe('leaving with typed notes', () => {
+    const typeNotes = async (text: string): Promise<void> => {
+      const notes = await vi.waitFor(() => {
+        fixture.detectChanges();
+        const page: HTMLElement = fixture.nativeElement;
+        const input = page.querySelector<HTMLInputElement>('input[aria-label="Notes on Jane"]');
+        if (!input) throw new Error('The roster is not shown yet');
+        return input;
+      });
+      notes.value = text;
+      notes.dispatchEvent(new Event('input'));
+    };
+
+    it('asks nothing when nothing was typed', () => {
+      expect(component.canDeactivate()).toBe(true);
+    });
+
+    it('saves them first and then leaves without a question', async () => {
+      mockVolunteerSvc.updateShift.mockResolvedValue({ id: 's1' });
+      await typeNotes('Has a van');
+      expect(await component.canDeactivate()).toBe(true);
+      expect(mockVolunteerSvc.updateShift.mock.calls.map((call: unknown[]) => call.slice(0, 2))).toEqual([
+        ['s1', { notes: 'Has a van' }],
+      ]);
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+    });
+
+    it('asks when they cannot be saved', async () => {
+      mockVolunteerSvc.updateShift.mockRejectedValue(new Error('Refused'));
+      mockDialogSvc.confirm.mockResolvedValue(false);
+      await typeNotes('Has a van');
+      expect(await component.canDeactivate()).toBe(false);
+      expect(mockDialogSvc.confirm.mock.calls[0][0].message).toContain('1 volunteer');
+    });
+
+    // F2:OPS-15, moved here with the roster
+    it('asks nothing after the shift is deleted', async () => {
+      await typeNotes('Has a van');
+      let leave: unknown;
+      mockRouter.navigate.mockImplementation(() => {
+        leave = component.canDeactivate();
+        return Promise.resolve(true);
+      });
+      await component['deleteEvent']();
+      expect(leave).toBe(true);
+      expect(mockVolunteerSvc.updateShift).not.toHaveBeenCalled();
     });
   });
 });

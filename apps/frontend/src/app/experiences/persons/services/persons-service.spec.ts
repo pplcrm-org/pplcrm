@@ -162,10 +162,10 @@ describe('PersonsService', () => {
 
       const result = await service.getPeopleInHousehold('h1', { columns: ['id'] });
 
-      expect(mockApi.persons.getByHouseholdId.query).toHaveBeenCalledWith({
-        id: 'h1',
-        options: { columns: ['id', 'first_name', 'middle_names', 'last_name'] },
-      });
+      expect(mockApi.persons.getByHouseholdId.query).toHaveBeenCalledWith(
+        { id: 'h1', options: { columns: ['id', 'first_name', 'middle_names', 'last_name'] } },
+        undefined,
+      );
       expect(result).toEqual([
         { id: '1', first_name: 'Jane', middle_names: '', last_name: 'Doe', full_name: 'Jane  Doe' },
       ]);
@@ -178,7 +178,7 @@ describe('PersonsService', () => {
 
       const result = await service.getTags('1', 'tag');
 
-      expect(mockApi.persons.getTags.query).toHaveBeenCalledWith({ id: '1', type: 'tag' });
+      expect(mockApi.persons.getTags.query).toHaveBeenCalledWith({ id: '1', type: 'tag' }, undefined);
       expect(result).toEqual(['donor', 'vip']);
     });
   });

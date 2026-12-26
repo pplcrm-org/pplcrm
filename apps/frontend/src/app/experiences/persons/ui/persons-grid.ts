@@ -1,6 +1,5 @@
-import { Component, effect, inject, input, OnInit, output, signal, untracked, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
@@ -31,7 +30,6 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { keepSetup } from '../../../layout/setup-return-bar';
-import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
@@ -64,7 +62,6 @@ export class PersonsGrid implements OnInit {
   private readonly utils = inject(DataGridUtilsService);
   private readonly tagOptionsSvc = inject(TagOptionsService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly alertSvc = inject(AlertService);
   public readonly _loading = createLoadingGate();
@@ -128,7 +125,7 @@ export class PersonsGrid implements OnInit {
       headerName: 'Address',
       editable: false,
       // Not a grow column — a narrow address just wraps to a second line, which reads fine.
-      width: 240,
+      width: 200,
       minWidth: 160,
       onCellClicked: this.onAddressCellClicked.bind(this),
       onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),
@@ -157,20 +154,62 @@ export class PersonsGrid implements OnInit {
       // Campaign-scoped facts for the ACTIVE context (§15); blank = Unknown.
       // Edited on the person page, not inline — they live in campaign_person_facts, not on persons.
       field: 'support_level',
-      headerName: 'Support (context)',
+      headerName: 'Support level',
       editable: false,
-      width: 150,
+      width: 130,
       valueFormatter: (params: CellParams) =>
         SUPPORT_LEVEL_LABELS[params.value as keyof typeof SUPPORT_LEVEL_LABELS] ?? '',
     },
     {
       field: 'voting_status',
-      headerName: 'Voting (context)',
+      headerName: 'Voting status',
       editable: false,
       hide: true,
       width: 150,
       valueFormatter: (params: CellParams) =>
         VOTING_STATUS_LABELS[params.value as keyof typeof VOTING_STATUS_LABELS] ?? '',
+    },
+    {
+      field: 'tags',
+      width: 140,
+      headerName: 'Tags',
+      editable: true,
+      tagColumn: true,
+      cellDataType: 'object',
+      cellRendererParams: {
+        type: 'persons',
+        obj: UpdatePersonsObj,
+        service: this.personsService,
+        tagType: 'tag',
+      },
+      cellEditorParams: () => ({ values: this.tagOptionValues, multiple: true }),
+      equals: (tagsA: unknown, tagsB: unknown) =>
+        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)) ===
+        0,
+      valueFormatter: (params: CellParams) => this.utils.tagsToString(this.utils.normalizeTagSelection(params.value)),
+      comparator: (tagsA: unknown, tagsB: unknown) =>
+        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)),
+    },
+    {
+      field: 'issues',
+      hide: true,
+      headerName: 'Issues',
+      editable: true,
+      tagColumn: true,
+      cellDataType: 'object',
+      cellRendererParams: {
+        type: 'persons',
+        obj: UpdatePersonsObj,
+        service: this.personsService,
+        tagType: 'issue',
+      },
+      cellEditorParams: () => ({ values: this.issueOptionValues, multiple: true }),
+      equals: (tagsA: unknown, tagsB: unknown) =>
+        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)) ===
+        0,
+      valueFormatter: (params: CellParams) => this.utils.tagsToString(this.utils.normalizeTagSelection(params.value)),
+      comparator: (tagsA: unknown, tagsB: unknown) =>
+        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)),
     },
     { field: 'company_name', headerName: 'Company', editable: false, hide: true },
     // Where this person lives on the campaign's OWN map, read off their household. Hidden by
@@ -216,48 +255,6 @@ export class PersonsGrid implements OnInit {
       hide: true,
     },
     {
-      field: 'tags',
-      hide: true,
-      headerName: 'Tags',
-      editable: true,
-      tagColumn: true,
-      cellDataType: 'object',
-      cellRendererParams: {
-        type: 'persons',
-        obj: UpdatePersonsObj,
-        service: this.personsService,
-        tagType: 'tag',
-      },
-      cellEditorParams: () => ({ values: this.tagOptionValues, multiple: true }),
-      equals: (tagsA: unknown, tagsB: unknown) =>
-        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)) ===
-        0,
-      valueFormatter: (params: CellParams) => this.utils.tagsToString(this.utils.normalizeTagSelection(params.value)),
-      comparator: (tagsA: unknown, tagsB: unknown) =>
-        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)),
-    },
-    {
-      field: 'issues',
-      hide: true,
-      headerName: 'Issues',
-      editable: true,
-      tagColumn: true,
-      cellDataType: 'object',
-      cellRendererParams: {
-        type: 'persons',
-        obj: UpdatePersonsObj,
-        service: this.personsService,
-        tagType: 'issue',
-      },
-      cellEditorParams: () => ({ values: this.issueOptionValues, multiple: true }),
-      equals: (tagsA: unknown, tagsB: unknown) =>
-        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)) ===
-        0,
-      valueFormatter: (params: CellParams) => this.utils.tagsToString(this.utils.normalizeTagSelection(params.value)),
-      comparator: (tagsA: unknown, tagsB: unknown) =>
-        this.utils.tagArrayEquals(this.utils.normalizeTagSelection(tagsA), this.utils.normalizeTagSelection(tagsB)),
-    },
-    {
       field: 'street_num',
       headerName: 'Street Number',
       editable: false,
@@ -301,7 +298,7 @@ export class PersonsGrid implements OnInit {
     },
     {
       field: 'zip',
-      headerName: 'Zip/Province',
+      headerName: 'Postal code',
       editable: false,
       hide: true,
       onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),
@@ -317,6 +314,7 @@ export class PersonsGrid implements OnInit {
       field: 'notes',
       headerName: 'Notes',
       editable: true,
+      hide: true,
       cellEditorParams: { textarea: true, rows: 5 },
     },
   ];
@@ -339,46 +337,6 @@ export class PersonsGrid implements OnInit {
   /** Grain total sentence for the header (spec §5): "{n} people total". */
   protected readonly totalSentence = signal<string | null>(null);
   private readonly totalGuard = createRequestGuard();
-
-  /** Pre-filter the grid from a door link — Tags admin's PEOPLE count (`?tag=`, spec §9.1) and
-   * Issues admin's PEOPLE INTERESTED count (`?issue=`, spec §9.2) both land here. Read once on
-   * arrival; the grid's own filter chips take over from there (§2 disclosure-over-suppression —
-   * the chip shows what's filtering, not a hidden query param). */
-  protected readonly initialTagFilter = signal<string[]>([]);
-  protected readonly initialIssueFilter = signal<string[]>([]);
-
-  private readonly pageShown = inject(CachedPageShownService);
-  private readonly addressParams = toSignal(this.route.queryParamMap, { requireSync: true });
-  /** The tag and issue last taken from the address. */
-  private appliedAddress: string | null = null;
-
-  constructor() {
-    // This page stays in memory while another page is open, so ngOnInit does not see the next link.
-    effect(() => {
-      this.pageShown.count();
-      this.addressParams();
-      untracked(() => this.applyAddressFilter());
-    });
-  }
-
-  /**
-   * Filter by the `?tag=` or `?issue=` of a link. The link shows the people of that one tag, so it
-   * replaces the tags and issues chosen before. Without either, the filters stay as they are. Going
-   * back to the link with the browser also keeps what was changed since.
-   */
-  private applyAddressFilter(): void {
-    const params = this.addressParams();
-    const tag = params.get('tag');
-    const issue = params.get('issue');
-    if (!tag && !issue) return;
-
-    const address = JSON.stringify([tag, issue]);
-    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
-    if (address === this.appliedAddress && navigation?.trigger === 'popstate') return;
-    this.appliedAddress = address;
-    this.initialTagFilter.set(tag ? [tag] : []);
-    this.initialIssueFilter.set(issue ? [issue] : []);
-  }
 
   public ngOnInit() {
     // Mute every column except the bold "Name" door, so the door reads as the way in.

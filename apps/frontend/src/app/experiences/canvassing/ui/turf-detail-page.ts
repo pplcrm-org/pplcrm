@@ -53,6 +53,7 @@ import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
@@ -130,6 +131,7 @@ const MAX_PIN_LABEL = 99;
     JoinCodePanel,
     ModalShell,
     TabBar,
+    PcDateTimePipe,
   ],
   templateUrl: './turf-detail-page.html',
 })
@@ -361,7 +363,7 @@ export class TurfDetailPage {
   }
 
   protected liveTime(iso: string): string {
-    return this.dates.format(iso, 'h:mm a');
+    return this.dates.format(iso, 'time');
   }
 
   protected liveDistance(meters: number): string {

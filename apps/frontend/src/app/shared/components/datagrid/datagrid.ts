@@ -65,7 +65,7 @@ import { PinningController } from './controllers/pinning.controller';
 import { RecordLinksController } from './controllers/record-links.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
-import type { GridBulkAction, GridRow } from './types';
+import type { GridBulkAction, GridFiltersInForce, GridRow } from './types';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
 import { GridAdvancedFilterService } from './services/grid-advanced-filter.service';
@@ -80,6 +80,11 @@ import { DataGridToolbarComponent } from './ui/datagrid-toolbar';
 import { DataGridFilterChipsComponent } from './ui/datagrid-filter-chips';
 import { DataGridBulkBarComponent } from './ui/datagrid-bulk-bar';
 import type { SingleSelectOption } from './ui/singleselect-filter';
+
+/** The most existing tags offered while typing in the bulk tag box. */
+const MAX_TAG_SUGGESTIONS = 8;
+/** On a phone the pinned name column is no wider than this, so that other columns fit beside it. */
+const PHONE_NAME_WIDTH_PX = 150;
 
 /** One removable chip in the active-filters row above the grid. */
 export interface GridFilterChip {
@@ -96,6 +101,7 @@ import { BulkActionsController } from './controllers/bulk-actions.controller';
 import { ColumnWidthController } from './controllers/column-width.controller';
 import { EditingController } from './controllers/editing.controller';
 import { FetchController } from './controllers/fetch.controller';
+import { FilterAddressController } from './controllers/filter-address.controller';
 import { FilterChipsController } from './controllers/filter-chips.controller';
 import { KeyboardController } from './controllers/keyboard.controller';
 import { ReorderController } from './controllers/reorder.controller';
@@ -139,6 +145,7 @@ import { UndoManager } from './undo-redo-mgr';
     RecordLinksController,
     BulkActionsController,
     TagCellController,
+    FilterAddressController,
     FilterChipsController,
   ],
 })
@@ -212,6 +219,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private readonly recordLinksCtrl = inject(RecordLinksController);
   private readonly bulkCtrl = inject(BulkActionsController);
   private readonly tagCellCtrl = inject(TagCellController);
+  private readonly filterAddressCtrl = inject(FilterAddressController);
   private readonly filterChipsCtrl = inject(FilterChipsController);
   private readonly reorder = inject(ReorderController);
   /** The top search box's text, or nothing in a grid that ignores it. */
@@ -231,11 +239,22 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly headerAutoSizeBufferPx = 8;
 
   protected fixedWidthPx(colId: string | null | undefined): number | null {
+    if (this.staysOnPhone(colId)) return Math.min(this.widthCtrl.columnWidthPx(colId), PHONE_NAME_WIDTH_PX);
     return this.widthCtrl.fixedWidthPx(colId);
   }
 
   protected columnMinWidthPx(colId: string | null | undefined): number {
-    return this.widthCtrl.columnMinWidthPx(colId);
+    const min = this.widthCtrl.columnMinWidthPx(colId);
+    return this.staysOnPhone(colId) ? Math.min(min, PHONE_NAME_WIDTH_PX) : min;
+  }
+
+  protected tableMinWidthPx(): number | null {
+    return this.widthCtrl.tableMinWidthPx();
+  }
+
+  /** On a phone, whether this is the name column, which stays in place when the grid scrolls sideways. */
+  private staysOnPhone(colId: string | null | undefined): boolean {
+    return this.pctrl.phone() && !!colId && this.getColDefById(colId)?.doorColumn === true;
   }
 
   // Computed derivations
@@ -319,7 +338,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     const listId = this.selectedListId();
     if (listId !== null) {
       const list = this.availableLists().find((l) => String(l['id'] ?? '') === String(listId));
-      chips.push({ kind: 'list', key: String(listId), label: `List: ${String(list?.['name'] ?? 'selected')}` });
+      // A saved filter or a link can name a list that was deleted since.
+      const name = list?.['name'] ?? (this.availableLists().length ? 'no longer available' : 'selected');
+      chips.push({ kind: 'list', key: String(listId), label: `List: ${String(name)}` });
     }
 
     for (const [field, value] of Object.entries(this.filterValues())) {
@@ -334,6 +355,14 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
     return chips;
   });
+
+  public readonly canSaveAsSmartList = computed(
+    () => this.canWrite() && this.saveAsSmartList() !== null && this.filterChips().length > 0,
+  );
+
+  public onSaveAsSmartList(): void {
+    this.saveAsSmartList()?.(this.filterChipsCtrl.filtersInForce());
+  }
 
   public removeFilterChip(chip: GridFilterChip): void {
     return this.filterChipsCtrl.removeFilterChip(chip);
@@ -508,11 +537,19 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     : 'We couldn’t load this list';
   public readonly addLabel = computed(() => (this.hasEntityNoun ? `New ${this.entityNoun}` : 'New'));
 
-  // Bulk "Add tag" — an inline field in the bulk action bar (§2).
-  public readonly bulkTagOpen = signal(false);
+  // Bulk "Add tag" and "Remove tag": one inline field in the bulk action bar (§2).
+  public readonly bulkTagMode = signal<'add' | 'remove' | null>(null);
   public readonly bulkTagValue = signal('');
-  public openBulkTag(): void {
-    return this.tagCellCtrl.openBulkTag();
+  /** Existing tags that contain the typed text, so that a typing mistake does not make a second tag. */
+  public readonly bulkTagSuggestions = computed(() => {
+    const typed = this.bulkTagValue().trim().toLowerCase();
+    if (!typed) return [];
+    return this.allAvailableTags()
+      .filter((tag) => tag.toLowerCase().includes(typed) && tag.toLowerCase() !== typed)
+      .slice(0, MAX_TAG_SUGGESTIONS);
+  });
+  public openBulkTag(mode: 'add' | 'remove' = 'add'): void {
+    return this.tagCellCtrl.openBulkTag(mode);
   }
   public cancelBulkTag(): void {
     return this.tagCellCtrl.cancelBulkTag();
@@ -708,6 +745,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
    * saved filter on any other is dropped. Null offers every column, whether or not the query reads it.
    */
   public filterFields = input<GridFilterFields | null>(null);
+  /** What "Save as smart list" beside the filters does. Null leaves the button out. */
+  public saveAsSmartList = input<((filters: GridFiltersInForce) => void) | null>(null);
   /** Actions of the page itself in the selection bar, e.g. "Add to list". */
   public bulkActions = input<readonly GridBulkAction[]>([]);
   public disableDelete = input<boolean>(true);
@@ -1038,6 +1077,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     // ignores a call made while it is still running, which dropped these changes. A change made
     // before the first load has ended is picked up by ngOnInit.
     // One effect for both inputs, so a host that changes them together causes one load.
+    // The values the grid starts with are set in ngOnInit, before the saved filters are restored.
     let seenTags: string[] | null = null;
     let seenIssues: string[] | null = null;
     effect(() => {
@@ -1045,8 +1085,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       const issues = this.limitToIssues();
 
       untracked(() => {
-        if (tags !== seenTags) this.tagFilter.selectedTags.set([...(tags ?? [])]);
-        if (issues !== seenIssues) this.tagFilter.selectedIssues.set([...(issues ?? [])]);
+        if (seenTags && tags !== seenTags) this.tagFilter.selectedTags.set([...tags]);
+        if (seenIssues && issues !== seenIssues) this.tagFilter.selectedIssues.set([...issues]);
         seenTags = tags;
         seenIssues = issues;
         if (this._initialized) {
@@ -1238,6 +1278,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       // Load persisted state and apply to table before first load
       if (this.config.pageSize && this.config.pageSize > 0) this.store.pageSize.set(this.config.pageSize);
       this.store.loadState();
+      this.filterAddressCtrl.start();
       // A door column replaces the open-icon, so the selection column only needs
       // to fit the checkbox (36px); without one it also holds the open-icon (72px).
       this.selectionStickyWidth.set(this.hasDoorColumn() ? 36 : this.selectionColumnWidthPx);
@@ -1883,6 +1924,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public leftOffsetPx(colId: string): number {
+    if (this.staysOnPhone(colId)) return this.canSelect() ? this.selectionStickyWidth() : 0;
     return this.pctrl?.leftOffsetPx(colId) ?? 0;
   }
 
@@ -1995,11 +2037,33 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Column reordering (drag-and-drop)
   public onHeaderDragStart(h: Header<GridRow, unknown>, ev: DragEvent) {
+    this.configureReorder();
+    this.reorder?.onDragStart(h, ev);
+  }
+
+  private configureReorder(): void {
     this.reorder?.configure({
       suppressHeaderDrag: () => this.suppressHeaderDrag,
       requestPersist: () => this.store?.requestPersist(),
     });
-    this.reorder?.onDragStart(h, ev);
+  }
+
+  protected canMoveColumn(h: Header<GridRow, unknown>, step: -1 | 1): boolean {
+    const ids = this.leafHeaders().map((header) => header.column.id);
+    return ids[ids.indexOf(h.column.id) + step] !== undefined;
+  }
+
+  /** The column menu's "Move left" and "Move right". The menu stays open, so the action can be repeated. */
+  protected moveColumn(h: Header<GridRow, unknown>, step: -1 | 1, ev: Event): void {
+    this.configureReorder();
+    this.reorder.move(h.column.id, step, this.tsTable);
+    // Moving the heading in the page takes the focus away, so give it back.
+    const pressed = ev.currentTarget;
+    if (!(pressed instanceof HTMLButtonElement)) return;
+    afterNextRender(
+      () => (pressed.disabled ? pressed.closest('[data-column-menu]')?.querySelector('button') : pressed)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   public onHeaderDrop(h: Header<GridRow, unknown>, ev: DragEvent) {
@@ -2147,6 +2211,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Column pinning helpers
   public pinState(h: Header<GridRow, unknown> | Cell<GridRow, unknown>): 'left' | 'right' | false {
+    if (this.staysOnPhone(h?.column?.id)) return 'left';
     const fn = h?.column?.getIsPinned;
     return typeof fn === 'function' ? fn.call(h.column) : false;
   }
@@ -2233,9 +2298,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return this.widthCtrl.resetAllWidths();
   }
 
-  // Resolve row background using DaisyUI tokens for zebra striping
+  // A pinned cell needs its own background, or the cells scrolling under it show through.
   protected rowBgForIndex(i: number): string {
-    return i % 2 === 1 ? 'var(--fallback-b2, oklch(var(--b2)))' : 'var(--fallback-b1, oklch(var(--b1)))';
+    return i % 2 === 1 ? 'var(--color-base-200)' : 'var(--color-base-100)';
   }
   public resetAllWidthsPublic() {
     this.resetAllWidths();

@@ -63,12 +63,19 @@ describe('shortcuts by role', () => {
 
   it('offers a Viewer nothing that creates or changes something', () => {
     as('viewer');
-    expect(labels()).not.toContain('Create newsletter');
+    expect(labels().filter((label) => /^(New|Record) /.test(label))).toEqual([]);
     expect(listed('Inbox')).not.toContain('Compose');
     expect(listed('Inbox')).toContain('Next email');
     as('user');
-    expect(labels()).toContain('Create newsletter');
+    expect(labels()).toEqual(expect.arrayContaining(['New person', 'New task', 'New newsletter']));
     expect(listed('Inbox')).toContain('Compose');
+  });
+
+  it('offers no "New" command for a part the plan does not include', () => {
+    user.set({ role: 'admin', tenant_plan: 'free' });
+    expect(labels()).toContain('New person');
+    expect(labels()).not.toEqual(expect.arrayContaining(['New list']));
+    expect(labels()).not.toEqual(expect.arrayContaining(['Record donation']));
   });
 
   it('opens the personal settings over the current page', () => {

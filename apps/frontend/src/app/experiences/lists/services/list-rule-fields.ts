@@ -118,6 +118,7 @@ export const RULE_FIELD_LABELS: Record<string, string> = {
   last_newsletter_open_days: 'Last newsletter open (days ago)',
   last_event_days: 'Last event registration (days ago)',
   last_shift_days: 'Last volunteer shift (days ago)',
+  name: 'Full name',
   first_name: 'First name',
   last_name: 'Last name',
   email: 'Email',
@@ -127,6 +128,8 @@ export const RULE_FIELD_LABELS: Record<string, string> = {
   // declared, `ruleFieldLabel` swaps in that campaign's own word (Ward, Riding, Precinct).
   [ELECTORAL_AREA_FIELD]: 'Electoral area',
   [ANY_ELECTORAL_AREA_FIELD]: 'Any electoral boundary',
+  address: 'Address',
+  household: 'Address',
   city: 'City',
   state: 'State/province',
   street1: 'Street 1',

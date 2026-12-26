@@ -73,6 +73,8 @@ export type DomainEvent =
       type: 'people.tag_added';
     }
   | (PersonEvent & { tagName: string; tagType: string; type: 'person.tag_removed' })
+  /** One tag removed from many people at once. `personIds` holds only those who had it. */
+  | { personIds: string[]; tagName: string; tagType: string; tenantId: string; type: 'people.tag_removed' }
   | (PersonEvent & { status: 'subscribed' | 'unsubscribed'; type: 'person.subscription_changed' })
   | (PersonEvent & { listId: string; type: 'person.joined_list' })
   | (PersonEvent & { eventId: string; type: 'volunteer.signed_up' })

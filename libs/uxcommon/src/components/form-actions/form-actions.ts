@@ -55,6 +55,9 @@ export class FormActions {
 
   public btn1Text = input<string>('Save');
 
+  /** False when the page puts a more important button of its own in this bar, after Save. */
+  public btn1Primary = input<boolean>(true);
+
   public btn2Text = input<string>('Save & add more');
 
   public buttonsToShow = input<'two' | 'three'>('three');

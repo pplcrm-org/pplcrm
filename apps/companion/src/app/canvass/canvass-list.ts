@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
-import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 
 import type { SideFilter, WalkEntry } from './canvass-derive';
@@ -16,12 +15,14 @@ import {
 } from './canvass-derive';
 import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
 import { CanvassSegmentPicker } from './canvass-segment-picker';
+import { CanvassMarkKey } from './canvass-mark-key';
 import { CanvassStore } from './canvass-store';
 import {
   doorChipClass,
   doorChipLabel,
   lastVisitLabel,
   navigateUrl,
+  nextSegmentLabel,
   scopeLabel,
   stanceStyle,
   type StanceStyle,
@@ -55,12 +56,12 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 @Component({
   selector: 'pc-canvass-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CanvassSegmentPicker],
+  imports: [Icon, CanvassSegmentPicker, CanvassMarkKey],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
             {{ store.payload()?.campaign_name }}
           </p>
           <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
@@ -146,6 +147,8 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         </div>
       }
 
+      <pc-canvass-mark-key [households]="shownHouseholds()" />
+
       <div class="flex flex-col gap-2">
         @for (entry of filtered(); track entry.key) {
           @if (entry.kind === 'building') {
@@ -170,7 +173,9 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/60"
                   [title]="peopleTitle(n)"
                 >
-                  <pc-icon name="user-group" [size]="4" />{{ n }}
+                  <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
+                    n
+                  }}</span>
                 </span>
               }
               <pc-icon name="chevron-right" [size]="5" class="shrink-0 text-base-content/40" />
@@ -227,20 +232,34 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                       class="flex items-center gap-1 text-xs tabular-nums text-base-content/60"
                       [title]="peopleTitle(n)"
                     >
-                      <pc-icon name="user-group" [size]="4" />{{ n }}
+                      <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
+                        n
+                      }}</span>
                     </span>
                   }
                   <!-- Only an OWED sign is a mark on the row. A door whose sign is already
                        delivered has nothing left for the walker to do about it, and a mark
                        there would send them looking for a job that is finished. -->
                   @if (entry.household.yard_sign?.status === 'requested') {
-                    <pc-icon name="yard-sign" [size]="4" class="text-info" title="Owed a yard sign" />
+                    <pc-icon
+                      name="yard-sign"
+                      [size]="4"
+                      class="text-info"
+                      title="Owed a yard sign"
+                      label="Owed a yard sign"
+                    />
                   }
                   @if (voted(entry.household)) {
-                    <pc-icon name="check-circle" [size]="4" class="text-success" title="Already voted" />
+                    <pc-icon
+                      name="check-circle"
+                      [size]="4"
+                      class="text-success"
+                      title="Already voted"
+                      label="Already voted"
+                    />
                   }
                   @if (stance(entry.household); as s) {
-                    <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" />
+                    <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" [label]="s.label" />
                   }
                   <span [class]="chipClass(entry.household)">{{ chipLabel(entry.household) }}</span>
                   @if (expandable(entry.household)) {
@@ -303,14 +322,32 @@ type ListFilter = 'all' | 'remaining' | 'visited';
             </div>
           }
         } @empty {
+          @if (!finished()) {
+            <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
+              <p class="text-base-content/70">{{ emptyMessage() }}</p>
+              @if (filter() !== 'all') {
+                <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">
+                  Show every door here
+                </button>
+              }
+            </div>
+          }
+        }
+        <!-- Under the last door, whichever filter is on: that is where a finished street leaves off. -->
+        @if (finished()) {
           <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
-            <p class="text-base-content/70">{{ emptyMessage() }}</p>
-            @if (filter() === 'remaining' && store.crossSide(); as other) {
+            <p class="text-base-content/70">{{ finishedMessage() }}</p>
+            @if (store.crossSide(); as other) {
               <button type="button" class="btn btn-primary" (click)="store.sideFilter.set(other)">
                 Switch to the {{ other }} side
               </button>
-            } @else if (filter() !== 'all') {
-              <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">
+            } @else if (store.nextSegment(); as next) {
+              <button type="button" class="btn btn-primary h-auto py-2" (click)="store.chooseSegment(next.key)">
+                {{ nextLabel(next) }}
+              </button>
+            }
+            @if (filter() === 'remaining') {
+              <button type="button" class="btn btn-outline btn-secondary" (click)="filter.set('all')">
                 Show every door here
               </button>
             }
@@ -322,7 +359,6 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 })
 export class CanvassList {
   protected readonly store = inject(CanvassStore);
-  private readonly alerts = inject(AlertService);
 
   protected readonly pickerOpen = signal(false);
   protected readonly filter = signal<ListFilter>('all');
@@ -361,6 +397,15 @@ export class CanvassList {
       }
     }
   });
+
+  /** The doors whose rows carry marks. A building's row shows none of its units' marks. */
+  protected readonly shownHouseholds = computed<CompanionHousehold[]>(() =>
+    this.filtered().flatMap((entry) => (entry.kind === 'door' ? [entry.household] : [])),
+  );
+
+  /** No door in view is still owed a visit. */
+  protected readonly finished = computed(() => this.scopeTotal() > 0 && this.scopeAttempted() === this.scopeTotal());
+  protected readonly nextLabel = nextSegmentLabel;
 
   constructor() {
     const timer = setInterval(() => void this.store.refresh(), REFRESH_MS);
@@ -405,7 +450,7 @@ export class CanvassList {
 
   protected quickAct(h: CompanionHousehold, action: QuickActionId): void {
     this.expandedKey.set(null);
-    performQuickAction(this.store, this.alerts, h, action);
+    performQuickAction(this.store, h, action);
   }
 
   protected navigate(h: CompanionHousehold): void {
@@ -475,18 +520,19 @@ export class CanvassList {
     return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide());
   }
 
+  /** Says which scope is done: about one street, "every door" must not read as the whole turf. */
+  protected finishedMessage(): string {
+    const done = `Every door on ${this.scopeDescription()} is attempted.`;
+    if (this.store.crossSide() || this.store.nextSegment() || this.store.activeSegment() == null) return done;
+    return `${done} No street in this turf has doors left.`;
+  }
+
   protected emptyMessage(): string {
     const filter = this.filter();
-    // Say which scope is empty. "Every door is attempted" about one street, read as if it
-    // were the whole turf, would send a volunteer home early.
     const where = this.scopeDescription();
     switch (filter) {
       case 'remaining':
-        // When the other side of this street still has doors, the button under this
-        // message says "switch side" — telling them to leave the street would be wrong.
-        return this.store.crossSide()
-          ? `Every door on ${where} is attempted.`
-          : `Every door on ${where} is attempted. Pick the next street.`;
+        return `There are no doors left on ${where}.`;
       case 'visited':
         return `No doors visited on ${where} yet. Start with the ringed door.`;
       case 'all':

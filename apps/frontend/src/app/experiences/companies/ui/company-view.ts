@@ -38,6 +38,8 @@ import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -45,6 +47,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    PcDatePipe,
     ReadOnlyDirective,
     CanWriteDirective,
     RouterModule,
@@ -94,7 +97,8 @@ export class CompanyView {
   protected readonly employeeCount = signal<number | null>(null);
 
   // Tabbed right column (matches person view): People is the default tab.
-  protected readonly activeTab = signal<string>('people');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['people', 'about', 'activity']);
   protected readonly companyTabs = computed<PcTabOption[]>(() => [
     { id: 'people', label: 'People', badge: this.employeeCount() || undefined },
     { id: 'about', label: 'About' },

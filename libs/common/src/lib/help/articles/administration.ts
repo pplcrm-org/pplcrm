@@ -198,7 +198,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
+          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In tight places, such as charts, the month is a short word and the year is left out. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
           '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
@@ -289,7 +289,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Three settings to nail on day one',
-        text: 'Organization details, the Communications sender identity, and SLA working hours. Everything else can wait, but these three shape every email you send and every number on the dashboard.',
+        text: 'Organization details, the Communications sender identity, and the working hours under Service levels. Everything else can wait, but these three shape every email you send and every number on the dashboard.',
       },
     ],
   },
@@ -326,7 +326,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Check the contact details and status. **Invited** means the volunteer hasn’t verified yet. The other statuses are **Awaiting approval**, **Approved** and **Revoked**.',
+        text: 'Check the contact details and status. **Invited** means the volunteer hasn’t verified yet. The other statuses are **Awaiting approval**, **Approved** and **Revoked**. To find a volunteer, type a name, contact detail or status in the filter box, or click a column heading to sort.',
       },
       {
         kind: 'p',

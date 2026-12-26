@@ -12,6 +12,7 @@ import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
 import { TagOptionsService } from './services/tag-options.service';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 type Options = { startRow?: number; endRow?: number; tags?: string[]; sortModel?: unknown[] };
 type Row = { id: string; name: string };
@@ -84,7 +85,7 @@ describe('DataGrid on a page that is kept in memory', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([{ path: '**', children: [] }]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         {
           provide: AbstractAPIService,
           useValue: { refreshCount, getAll, getAllArchived: vi.fn(), getMatchingIds, update, abort: vi.fn() },

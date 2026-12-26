@@ -1,6 +1,12 @@
 import { Service, inject } from '@angular/core';
 import type { DonationAddressType, StripeConnectCountry } from '@common';
-import type { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../libs/common/src';
+import type {
+  DataExportRecordType,
+  ExportCsvInputType,
+  ExportCsvResponseType,
+  QueueExportInputType,
+  getAllOptionsType,
+} from '../../../../../../libs/common/src';
 import { CampaignContextService, selectedCampaignId } from '../campaign-context.service';
 import { AbstractAPIService } from './abstract-api.service';
 import { DonationsChangedService } from './donations-changed.service';
@@ -37,11 +43,20 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   // ── The donations grid (AbstractAPIService contract) ────────────────────────
 
   public getAll(options?: getAllOptionsType): Promise<RouterOutputs['donations']['getAll']> {
-    const opts: getAllOptionsType = {
+    return this.api.donations.getAll.query(this.inScope(options), { signal: this.ac.signal });
+  }
+
+  /** The same options, limited to the gifts of this instance's tab. */
+  private inScope(options: getAllOptionsType): getAllOptionsType {
+    return {
       ...(options ?? {}),
       filterModel: { ...(options?.filterModel ?? {}), donation_scope: { value: this.listScope } },
     };
-    return this.api.donations.getAll.query(opts, { signal: this.ac.signal });
+  }
+
+  /** The gifts of this tab. The file has columns of its own, so the ones on the page are not sent. */
+  public override queueExport(input: QueueExportInputType): Promise<DataExportRecordType> {
+    return super.queueExport({ ...input, options: this.inScope(input.options), columns: undefined });
   }
 
   /** Donations have no archive concept — the grid never shows the archive toggle. */
@@ -84,7 +99,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   }
 
   public exportCsv(_input: ExportCsvInputType): Promise<ExportCsvResponseType> {
-    return Promise.reject(new Error('Donation export is not available yet'));
+    return Promise.reject(new Error('Donations are exported through the export queue'));
   }
 
   /** Header-tile aggregates for the donations page, computed server-side. */
@@ -198,8 +213,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     return this.api.donations.listPledges.query(undefined, { context: { skipErrorHandler: true } });
   }
 
-  public getPersonPledges(personId: string) {
-    return this.api.donations.getPersonPledges.query(personId);
+  public getPersonPledges(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.donations.getPersonPledges.query(personId, context ? { context } : undefined);
   }
 
   /** Cancelling a pledge changes the "Monthly Donors" tile on the ledger, so it ticks too. */

@@ -19,6 +19,7 @@ import { UserService } from '../../../../services/user.service';
 import { TeamsService } from '../../../teams/services/teams-service';
 import { TasksService } from '../../../tasks/services/tasks-service';
 import { dateKeyToUtcDate, formatDueDate } from '../../../tasks/services/task-due-date';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 @Component({
   selector: 'pc-email-create-task-dialog',
@@ -26,6 +27,7 @@ import { dateKeyToUtcDate, formatDueDate } from '../../../tasks/services/task-du
   templateUrl: './email-create-task-dialog.html',
 })
 export class EmailCreateTaskDialog {
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly tasksSvc = inject(TasksService);
   private readonly userService = inject(UserService);
@@ -81,14 +83,7 @@ export class EmailCreateTaskDialog {
     this.linkSender.set(true);
 
     const date = em.date_sent ? new Date(em.date_sent) : new Date(em.updated_at);
-    const datePart = date.toLocaleString(undefined, {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const datePart = `${this.dates.format(date, 'shortWeekday')}, ${this.dates.formatDateTime(date, 'compact')}`;
     // The sender controls the name, address and subject, and the task view renders details as
     // HTML (img, style and links survive its sanitizer), so every one of them is escaped here.
     const fromPart = em.from_name
@@ -188,7 +183,7 @@ export class EmailCreateTaskDialog {
 
   // "due May 3, 2026" / "no due date".
   private dueFact(dueAt: string): string {
-    const date = formatDueDate(dueAt);
+    const date = formatDueDate(dueAt, this.dates);
     return date ? `due ${date}` : 'no due date';
   }
 

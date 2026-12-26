@@ -455,7 +455,7 @@
             >
               <div class="flex justify-center pt-3">
                 <span
-                  class="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-300"
+                  class="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-slate-300"
                 >
                   <pc-icon name="lock-closed" [size]="3"></pc-icon>
                   Added to every send
@@ -574,13 +574,13 @@
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
               <span class="pc-eyebrow">Insert variable</span>
-              <span class="text-[9px] text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
+              <span class="text-2xs text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
               @for (variable of textVariables; track variable.name) {
               <button
                 type="button"
-                class="btn btn-xs btn-outline btn-primary py-0.5 px-1.5 h-auto min-h-0 text-[10px]"
+                class="btn btn-xs btn-outline btn-primary py-0.5 px-1.5 h-auto min-h-0 text-2xs"
                 (mousedown)="$event.preventDefault()"
                 (click)="insertVariable(block, variable.name)"
                 [title]="'Insert ' + variable.label + ' at the cursor'"
@@ -759,13 +759,13 @@
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
               <span class="pc-eyebrow">Insert variable</span>
-              <span class="text-[9px] text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
+              <span class="text-2xs text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
               @for (variable of buttonVariables; track variable.name) {
               <button
                 type="button"
-                class="btn btn-xs btn-outline btn-primary py-0.5 px-1.5 h-auto min-h-0 text-[10px]"
+                class="btn btn-xs btn-outline btn-primary py-0.5 px-1.5 h-auto min-h-0 text-2xs"
                 (mousedown)="$event.preventDefault()"
                 (click)="insertVariable(block, variable.name)"
                 [title]="'Insert ' + variable.label + ' at the cursor'"
@@ -909,7 +909,7 @@
           <label class="label text-xs font-semibold py-1">Social networks</label>
           @for (social of block.socials; track social.platform) {
           <div class="flex flex-col gap-1 border border-base-200 rounded p-2 bg-base-50">
-            <span class="text-[10px] font-bold uppercase text-base-content/60">{{ social.platform }} URL</span>
+            <span class="text-2xs font-bold uppercase text-base-content/60">{{ social.platform }} URL</span>
             <input
               [attr.aria-label]="social.platform + ' address'"
               type="text"
@@ -942,9 +942,7 @@
           <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="form-control">
-              <label for="block-padding-top-px" class="label text-[10px] uppercase font-bold py-0"
-                >Padding Top (px)</label
-              >
+              <label for="block-padding-top-px" class="label text-2xs uppercase font-bold py-0">Padding Top (px)</label>
               <input
                 id="block-padding-top-px"
                 type="number"
@@ -957,7 +955,7 @@
             </div>
 
             <div class="form-control">
-              <label for="block-padding-bottom-px" class="label text-[10px] uppercase font-bold py-0"
+              <label for="block-padding-bottom-px" class="label text-2xs uppercase font-bold py-0"
                 >Padding Bottom (px)</label
               >
               <input

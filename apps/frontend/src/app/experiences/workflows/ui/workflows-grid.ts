@@ -9,6 +9,7 @@ import type { QueryBuilderGroupNode } from '@common';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 interface ListStep {
   kind: 'wait' | 'send_email' | 'add_tag' | 'create_task' | 'notify_team';
@@ -40,6 +41,7 @@ interface ListRow {
   templateUrl: './workflows-grid.html',
 })
 export class WorkflowsGridComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   /** False for a Viewer, who sees the values but may not change them. */
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
@@ -92,7 +94,7 @@ export class WorkflowsGridComponent implements OnInit {
 
   protected lastRunLabel(row: ListRow): string {
     if (!row.last_run_at) return '—';
-    return relativeTime(new Date(row.last_run_at));
+    return relativeTime(new Date(row.last_run_at), this.dates);
   }
 
   protected openAutomation(row: ListRow): void {
@@ -130,6 +132,7 @@ export class WorkflowsGridComponent implements OnInit {
   }
 
   protected statusTooltip(row: ListRow): string {
+    if (row.status === 'draft') return 'Activate: start running';
     return row.status === 'active' ? 'Pause: stop new runs' : 'Resume: start running again';
   }
 
@@ -157,11 +160,11 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-function relativeTime(date: Date): string {
+function relativeTime(date: Date, dates: DateFormatService): string {
   const diff = Date.now() - date.getTime();
   if (diff < MINUTE) return 'Just now';
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)} min ago`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)}h ago`;
   if (diff < 2 * DAY) return 'Yesterday';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return dates.format(date, 'short');
 }

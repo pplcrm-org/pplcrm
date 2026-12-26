@@ -40,7 +40,7 @@ const DEPARTURES: Departure[] = [
   {
     what: 'menus that close when the keyboard focus moves (they close too early in Safari)',
     instead: 'pc-row-actions, or a menu with popovertarget and popover',
-    allowed: 17,
+    allowed: 0,
     find: (source) =>
       matches(source, /<\w[^>]*>/g).filter((tag) => /\bdropdown-content\b/.test(tag) && /\btabindex="/.test(tag)),
     counted: '<ul tabindex="0" class="dropdown-content menu">',

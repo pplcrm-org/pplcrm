@@ -4,10 +4,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import { CanWriteDirective } from '@uxcommon/write-access';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ListView } from './list-view';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 /**
  * F6:OUT-1. Lists stored before rules without a value were refused may hold more people than meant.
@@ -36,12 +38,12 @@ describe('the page of a list that has a rule without a value', () => {
         { provide: AlertService, useValue: { showError: vi.fn() } },
         { provide: BreadcrumbsService, useValue: { setCrumbs: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS } },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
     });
     // The grids and tabs need many services and have nothing to do with the notice.
-    TestBed.overrideComponent(ListView, { set: { imports: [], schemas: [NO_ERRORS_SCHEMA] } });
+    TestBed.overrideComponent(ListView, { set: { imports: [CanWriteDirective], schemas: [NO_ERRORS_SCHEMA] } });
     const fixture = TestBed.createComponent(ListView);
     fixture.componentRef.setInput('id', '7');
     fixture.detectChanges();
@@ -62,5 +64,11 @@ describe('the page of a list that has a rule without a value', () => {
     expect(await textFor(true, 'Ottawa')).not.toContain('has no value');
     TestBed.resetTestingModule();
     expect(await textFor(false, '')).not.toContain('has no value');
+  });
+
+  it('offers "Send newsletter" only for a list whose newsletter would be accepted', async () => {
+    expect(await textFor(true, 'Ottawa')).toContain('Send newsletter');
+    TestBed.resetTestingModule();
+    expect(await textFor(true, '')).not.toContain('Send newsletter');
   });
 });

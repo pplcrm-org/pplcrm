@@ -269,7 +269,7 @@ export class AssignTurfDialog implements OnInit {
 
   protected addedLabel(c: TurfCanvasser): string {
     if (!c.assigned_at) return 'recently';
-    return this.dates.format(c.assigned_at, 'MMM d');
+    return this.dates.format(c.assigned_at, 'short');
   }
 
   protected addLabel(): string {

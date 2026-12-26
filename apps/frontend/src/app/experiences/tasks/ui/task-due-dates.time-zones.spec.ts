@@ -22,6 +22,7 @@ import { TaskAddComponent } from './task-add';
 import { TaskView } from './task-view';
 import { TasksBoard } from './tasks-board';
 import { TasksList } from './tasks-list';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 /** Midnight UTC, as the date picker's value is stored. tRPC delivers it as a Date, not as text. */
 const stored = (dateKey: string): Date => new Date(`${dateKey}T00:00:00.000Z`);
@@ -71,6 +72,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
         {
           provide: SettingsService,
           useValue: {
+            snapshotSignal: signal({}),
             loadOptional: vi.fn().mockResolvedValue(undefined),
             getValue: vi.fn((_k: string, fallback: unknown) => fallback),
           },
@@ -89,6 +91,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
         {
           provide: ActivatedRoute,
           useValue: {
+            ...NO_ADDRESS_PARAMS,
             queryParamMap: of(convertToParamMap({})),
             snapshot: { data: { mode: 'edit' }, pathFromRoot: [], paramMap, queryParamMap: { get: () => null } },
           },
@@ -216,7 +219,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
   it('the team page shows the stored calendar date', async () => {
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
     const fixture = await render(TeamViewComponent, { id: 'x1' });
-    fixture.componentInstance['activeTab'].set('tasks');
+    fixture.componentInstance['tabs'].open('tasks');
     await expectText(fixture, 'Mar 9, 2025');
   });
 

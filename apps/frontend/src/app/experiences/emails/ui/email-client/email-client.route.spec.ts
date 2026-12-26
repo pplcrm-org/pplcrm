@@ -17,6 +17,7 @@ import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { ComposeEmailComponent } from '../email-compose/email-compose';
 import { EmailClient } from './email-client';
+import { noEmailSelection } from '../../../../testing/no-email-selection';
 
 @Component({ template: 'people' })
 class OtherPage {}
@@ -67,6 +68,7 @@ describe('EmailClient on the inbox route', () => {
           ],
           withComponentInputBinding(),
         ),
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -204,6 +206,26 @@ describe('EmailClient on the inbox route', () => {
     await settle();
     await vi.waitFor(() => expect(router.url).toBe('/inbox'));
     expect(selected().id).toBe('5');
+  });
+
+  it('opens the folder a link names, each time the link is followed', async () => {
+    const router = TestBed.inject(Router);
+    const { selectFolder } = TestBed.inject(EmailsStore) as unknown as { selectFolder: ReturnType<typeof vi.fn> };
+    for (const times of [1, 2]) {
+      await router.navigateByUrl('/inbox?folder=unassigned');
+      await settle();
+      await vi.waitFor(() => expect(router.url).toBe('/inbox'));
+      expect(selectFolder).toHaveBeenCalledTimes(times);
+    }
+    expect(selectFolder).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Unassigned' }));
+  });
+
+  it('keeps the open folder when a link names one that does not exist', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/inbox?folder=nothing');
+    await settle();
+    await vi.waitFor(() => expect(router.url).toBe('/inbox'));
+    expect(TestBed.inject(EmailsStore).selectFolder).not.toHaveBeenCalled();
   });
 
   it.each(['onReplyAll', 'onForward'] as const)('%s stops too when another email was chosen', async (action) => {

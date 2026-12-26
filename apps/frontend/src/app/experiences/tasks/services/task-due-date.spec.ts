@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { workspaceDates } from '../../../testing/date-format';
 import { pretendTimeZone } from '../../../testing/pretend-time-zone';
 import {
   addDaysToDateKey,
   dateKeyToUtcDate,
   daysBetweenDateKeys,
   dueDateKey,
+  dueLabel,
   formatDueDate,
   localDateKey,
 } from './task-due-date';
@@ -21,7 +23,7 @@ describe.each(['America/Vancouver', 'Asia/Tokyo'])('task due dates in %s', (time
   ])('reads %s as March 9', (_label, value) => {
     pretendTimeZone(timeZone);
     expect(dueDateKey(value)).toBe('2025-03-09');
-    expect(formatDueDate(value)).toBe('Mar 9, 2025');
+    expect(formatDueDate(value, workspaceDates())).toBe('Mar 9, 2025');
   });
 
   it('stores a picked date as midnight UTC and reads the same date back', () => {
@@ -54,5 +56,20 @@ describe('calendar arithmetic', () => {
 
 it.each([null, undefined, '', 'not a date'])('treats %j as no due date', (value) => {
   expect(dueDateKey(value)).toBe('');
-  expect(formatDueDate(value)).toBe('');
+  expect(formatDueDate(value, workspaceDates())).toBe('');
+});
+
+it.each([
+  ['MMMM d, yyyy', 'Mar 9, 2025', 'Due Mar 9'],
+  ['MM/dd/yyyy', '03/09/2025', 'Due Mar 9'],
+  ['dd/MM/yyyy', '09/03/2025', 'Due 9 Mar'],
+])('writes a due date in the order of %s', (pattern, date, label) => {
+  vi.useFakeTimers({ now: new Date('2025-01-15T12:00:00Z') });
+  try {
+    expect(formatDueDate('2025-03-09', workspaceDates(pattern))).toBe(date);
+    expect(dueLabel('2025-03-09', workspaceDates(pattern))).toBe(label);
+    expect(dueLabel('2025-01-16', workspaceDates(pattern))).toBe('Due tomorrow');
+  } finally {
+    vi.useRealTimers();
+  }
 });

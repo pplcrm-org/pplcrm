@@ -50,7 +50,7 @@
           @for (cCode of selectedCountries(); track cCode) {
           <span class="badge badge-sm badge-primary gap-1.5 py-2 px-2.5 font-medium">
             {{ getCountryName(cCode) }}
-            <button type="button" class="text-[10px] hover:text-base-content font-bold" (click)="removeCountry(cCode)">
+            <button type="button" class="text-2xs hover:text-base-content font-bold" (click)="removeCountry(cCode)">
               ×
             </button>
           </span>
@@ -99,7 +99,7 @@
 
         @if (isCanadaSelected()) {
         <div class="space-y-1.5">
-          <span class="text-[11px] font-bold text-primary/80">Canadian provinces</span>
+          <span class="text-2xs font-bold text-primary/80">Canadian provinces</span>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (p of canadaProvinces; track p.code) {
             <label class="flex items-center gap-2 cursor-pointer text-xs">
@@ -118,7 +118,7 @@
         <div class="divider my-1"></div>
         }
         <div class="space-y-1.5">
-          <span class="text-[11px] font-bold text-primary/80">US states</span>
+          <span class="text-2xs font-bold text-primary/80">US states</span>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (s of usStates; track s.code) {
             <label class="flex items-center gap-2 cursor-pointer text-xs">
@@ -137,7 +137,7 @@
         <div class="divider my-1"></div>
         }
         <div class="space-y-1.5">
-          <span class="text-[11px] font-bold text-primary/80">German states</span>
+          <span class="text-2xs font-bold text-primary/80">German states</span>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (s of germanyStates; track s.code) {
             <label class="flex items-center gap-2 cursor-pointer text-xs">
@@ -156,7 +156,7 @@
         <div class="divider my-1"></div>
         }
         <div class="space-y-1.5">
-          <span class="text-[11px] font-bold text-primary/80">French regions</span>
+          <span class="text-2xs font-bold text-primary/80">French regions</span>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (r of franceRegions; track r.code) {
             <label class="flex items-center gap-2 cursor-pointer text-xs">
@@ -176,7 +176,7 @@
         <div class="divider my-1"></div>
         }
         <div class="space-y-1.5">
-          <span class="text-[11px] font-bold text-primary/80">India States & UTs</span>
+          <span class="text-2xs font-bold text-primary/80">India States & UTs</span>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (s of indiaStates; track s.code) {
             <label class="flex items-center gap-2 cursor-pointer text-xs">

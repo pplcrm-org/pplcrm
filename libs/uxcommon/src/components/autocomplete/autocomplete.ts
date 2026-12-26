@@ -27,12 +27,12 @@ const HIDE_DELAY_MS = 200;
       />
     </div>
     @if (matches().length && !hideAutoComplete()) {
-      <ul class="w-full rounded-none bordered card shadow-lg text-base-content/60">
+      <ul class="mt-1.5 w-full rounded-box border border-base-300 bg-base-100 py-1 text-xs">
         @for (match of matches(); track match) {
           <li>
             <button
               type="button"
-              class="w-full cursor-pointer pl-4 text-left hover:bg-base-200 focus-visible:-outline-offset-2!"
+              class="w-full cursor-pointer px-4 py-1.5 text-left hover:bg-base-200 focus-visible:-outline-offset-2!"
               (click)="pick(match, $event)"
               (blur)="onFocusLeft($event)"
             >

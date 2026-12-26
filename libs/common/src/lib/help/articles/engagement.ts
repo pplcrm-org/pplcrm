@@ -4,8 +4,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
   {
     id: 'donations',
     category: 'engagement',
-    title: 'Donations, pledges, and fundraising pages',
-    summary: 'Record donations, track unpaid pledges and create a fundraising page.',
+    title: 'Donations, pledges, and donation pages',
+    summary: 'Record donations, track unpaid pledges and create a donation page.',
     keywords: [
       'donation',
       'gift',
@@ -41,7 +41,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. The donor’s page has the same button: open the person’s **Donations** tab and click **Record donation**, and the donor and their household’s address are already filled in. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+        text: 'Most gifts arrive on their own through a donation page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. The donor’s page has the same button: open the person’s **Donations** tab and click **Record donation**, and the donor and their household’s address are already filled in. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
@@ -65,11 +65,20 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A gift made on a campaign’s donation form is recorded under that campaign, and so is every payment of a monthly gift started there. This stays true after the campaign is archived. A person with a monthly gift that is still being charged cannot be deleted: cancel the gift under [Monthly pledges](/donations/pledges) first.',
+        text: 'A gift made on a campaign’s donation page is recorded under that campaign, and so is every payment of a monthly gift started there. This stays true after the campaign is archived. A person with a monthly gift that is still being charged cannot be deleted: cancel the gift under [Monthly pledges](/donations/pledges) first.',
       },
       {
         kind: 'p',
         text: 'If a donor wants most of a gift back, refund the entire gift and ask them to make a new, smaller donation. For a smaller refund, refund only that part: Stripe keeps its processing fee on the first gift and charges another on a new donation, so a full refund usually costs your organization more. If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
+      },
+      { kind: 'h2', id: 'export-gifts', text: 'Export gifts for bookkeeping' },
+      {
+        kind: 'p',
+        text: 'On the **All** or **One-time** tab, search or filter the list until it shows the gifts you need, then choose **Export** in the toolbar. The file holds the same gifts as the list, in the same order. To export only some of them, tick their rows and click **Export** in the bar that appears. The file is prepared in the background: download it from **Import / export → Exports** when it is ready.',
+      },
+      {
+        kind: 'p',
+        text: 'Each row has the date received, the donor’s name, email and address, the amount given, refunded and kept, the currency, the method, whether the gift is one-time or monthly, the campaign, and the receipt status and number. The columns are the same whatever the list shows. Amounts are plain numbers, such as 50.00. Gifts that were refunded in full or are disputed are not in the list, so they are not in the file. Viewers cannot export, and a person who works in one campaign gets only the gifts of that campaign.',
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
@@ -105,7 +114,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'pledges', text: 'Pledges: money promised' },
       {
         kind: 'p',
-        text: 'Open the pledges view beside donations to see which gifts have been promised but haven’t arrived. Donation totals include money you’ve received.',
+        text: 'Open the pledges view beside donations to see which gifts have been promised but haven’t arrived. Donation totals include money you’ve received. To find a pledge, type a donor’s name, email, status or region in the filter box, or click a column heading to sort.',
       },
       { kind: 'h2', id: 'donor-portal', text: 'The giving portal: donors help themselves' },
       {
@@ -134,13 +143,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         title: 'Addresses feed tax receipts',
         text: 'The year-end run can only issue an official tax receipt to a donor whose mailing address is on file or was given with a gift that year. The portal asks donors to keep their own address current, which quietly turns year-end summaries into real tax receipts without any data entry on your side.',
       },
-      { kind: 'h2', id: 'pages', text: 'Fundraising pages: money online' },
+      { kind: 'h2', id: 'pages', text: 'Donation pages: money online' },
       {
         kind: 'steps',
         items: [
           {
-            title: 'Open [Forms](/forms), click **New form**, then **Create a fundraising form**',
-            detail: 'Build the giving page: your appeal, your branding.',
+            title: 'Open [Forms](/forms), click **New form**, then **New donation page**',
+            detail: 'Write your appeal and set up the page.',
           },
           {
             title: 'Share the link',
@@ -174,7 +183,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'If you pasted a donation form’s HTML into your own website, it keeps working. After the donor presses the button, a page on our site runs the check and then continues to payment.',
+          'If you pasted a donation page’s HTML into your own website, it keeps working. After the donor presses the button, a page on our site runs the check and then continues to payment.',
           'If a donor says the check will not load, ask them to turn off any ad or script blocker for the page and reload it, or to use another browser. The check needs JavaScript.',
           'Donations your own server submits with a workspace API key skip the check. A script that submits without a key is refused while the check is on.',
         ],
@@ -214,7 +223,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'every-gift', text: 'Email confirmations for donations' },
       {
         kind: 'p',
-        text: 'When a donation is recorded — through a fundraising page, a monthly pledge charge, or the **Record donation** dialog — pplCRM emails the donor a **donation receipt** within moments, with a PDF attached. It shows your organization, the donor, the amount, the date and the payment method, and it carries a numbered reference beginning with **A-**. There is nothing to set up and nothing to turn on: it works in a brand-new workspace, and it works for organizations that issue no tax receipts at all.',
+        text: 'When a donation is recorded — through a donation page, a monthly pledge charge, or the **Record donation** dialog — pplCRM emails the donor a **donation receipt** within moments, with a PDF attached. It shows your organization, the donor, the amount, the date and the payment method, and it carries a numbered reference beginning with **A-**. There is nothing to set up and nothing to turn on: it works in a brand-new workspace, and it works for organizations that issue no tax receipts at all.',
       },
       {
         kind: 'p',
@@ -319,12 +328,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Add ticket tiers and set their order',
             detail:
-              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). A new ticket type goes to the end of the list. Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page. Type the price in your workspace’s currency, such as 25 or 25.50, and leave it blank for a free ticket. Click the pencil beside a ticket type to change its name, description, price or limit.',
+              'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). A new ticket type goes to the end of the list. Drag a ticket by its handle, or use its **Move up** and **Move down** buttons, to set the order; the order you set is the order attendees see on the public page. Type the price in your workspace’s currency, such as 25 or 25.50, and leave it blank for a free ticket. Click the pencil beside a ticket type to change its name, description, price or limit.',
           },
           {
             title: 'Set a capacity if seats are limited',
             detail:
-              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. At the door, type part of a name, email address or mobile number in **Find an attendee** and press **Check in** beside the person; **Undo** in the message takes it back. For somebody who did not register, search for them under **Add registration**, or add them there as a new person. From three hours before the start you can register and check in with one button. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
           },
           {
             title: 'Review turnout',
@@ -341,11 +350,20 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'shifts', text: 'Volunteer shifts' },
       {
         kind: 'p',
-        text: 'Open [Shifts](/shifts), click **New shift**, and give it a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
+        text: 'Open [Shifts](/shifts), click **New shift**, and give it a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer shifts** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
       },
       {
         kind: 'p',
-        text: 'Someone who signs up on the public page and has no volunteer status yet gets the status **Prospective**, so they appear in the **All Volunteers** list. To add a volunteer to a shift yourself, search by name on the shift’s edit page. The search finds people whose volunteer status is Prospective, Active or Inactive. If someone is missing, set their volunteer status on their profile first.',
+        text: 'Someone who signs up on the public page and has no volunteer status yet gets the status **Prospective**, so they appear in the **All Volunteers** list. To add a volunteer to a shift yourself, open the shift and search by name on its **Volunteer roster** tab. The search finds people whose volunteer status is Prospective, Active or Inactive. If someone is missing, set their volunteer status on their profile first.',
+      },
+      { kind: 'h2', id: 'shift-attendance', text: 'Record who came' },
+      {
+        kind: 'p',
+        text: 'Open the shift and use its **Volunteer roster** tab. Choose **Attended**, **No show** or **Cancelled** beside each person, and type their hours and any notes. Each change is saved by itself: a status when you choose it, hours and notes when you leave the field. When you choose **Attended** for someone without hours, the length of the shift is filled in, and you can change it. Hours count on a person’s profile only when their status is **Attended**.',
+      },
+      {
+        kind: 'p',
+        text: 'If nearly everyone came, click **Mark all attended**. It changes everyone who is still **Signed up** and fills in the length of the shift where no hours are recorded. **Undo** in the message that follows puts their status and hours back. An automation that starts when someone attended a shift starts for each person, and **Undo** does not take back what it already sent. People with view-only access see the roster but cannot change it.',
       },
       { kind: 'h2', id: 'sign-up-details', text: 'Sign-up details and times' },
       {
@@ -409,7 +427,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Turn fields on and set what’s required',
             detail:
-              'Check a field to add it; click its Optional/Required pill to toggle. Drag a field by its handle to reorder it; the order you set is the order people see on the public form. The preview updates as you type and changes save automatically. On a published form, saved changes show the next time someone opens it. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
+              'Check a field to add it; click its Optional/Required pill to toggle. To reorder a field, drag it by its handle or use its **Move up** and **Move down** buttons; the order you set is the order people see on the public form. The preview updates as you type and changes save automatically. The form name and the redirect address are checked when you leave the field. If one is not valid, a message appears under it and that value is not saved; your other changes are. On a published form, saved changes show the next time someone opens it. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
           },
           {
             title: 'Publish when it’s ready',
@@ -528,8 +546,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Donation forms show here too',
-        text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation form** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
+        title: 'Donation pages show here too',
+        text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation page** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
       },
     ],
   },
@@ -604,7 +622,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — so the common outcomes are recorded without opening the door screen. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
+        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Nobody home** — so the common outcomes are recorded without opening the door screen. The confirmation has an **Undo** button for a wrong tap: **Nobody home** can be taken back even after it was sent, and a support answer only until it is sent. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
       },
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
@@ -757,13 +775,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Find the address.** Each row shows the residents and a headcount. People who share a surname are grouped, for example “Heather & Ross Gagnon”.',
-          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Not home**. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
+          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Nobody home**. If you tapped the wrong one, press **Undo** in the confirmation. A support answer that was already sent has no **Undo**. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
           '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
         ],
       },
       {
         kind: 'p',
-        text: 'A conversation marks the door **Canvassed**. A result such as “not home”, “moved” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
+        text: 'A conversation marks the door **Canvassed**. A result such as “nobody home”, “moved” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
       },
       {
         kind: 'p',
@@ -788,14 +806,14 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Visit status**. Yellow means unvisited, green means completed, blue means nobody was home and red means do not contact.',
-          '**Results** changes the colours to show support. Green means supporter, red means opposed and amber means undecided.',
+          '**Visit status**. Yellow with a number means unvisited, green with a check means completed, blue with an N means nobody was home and red with a cross means do not contact.',
+          '**Results** changes the colours to show support. Green with a plus means supporter, red with a cross means opposed, refused or do not contact, and amber with a question mark means undecided. The key under the map shows every sign.',
           '**Find me on the map** asks for your location and shows it as a blue dot. Use **Center on me** to return to that position.',
         ],
       },
       {
         kind: 'p',
-        text: 'After the last stop in view, switch to the other side if doors remain or select **Pick the next street**.',
+        text: 'After the last stop in view, switch to the other side if doors remain, or press **Go to** with the name of the next street that has doors left.',
       },
       {
         kind: 'p',

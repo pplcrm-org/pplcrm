@@ -12,7 +12,7 @@ type Row = { id: string };
 describe('PersonConnections when the person changes', () => {
   let fixture: ComponentFixture<PersonConnections>;
   let answers: Map<string, (rows: Row[]) => void>;
-  let counts: number[];
+  let counts: (number | null)[];
   let getForPerson: ReturnType<typeof vi.fn>;
 
   const shown = () => fixture.componentInstance['connections']().map((c: Row) => c.id);
@@ -68,5 +68,23 @@ describe('PersonConnections when the person changes', () => {
 
     expect(shown()).toEqual(['c2']);
     expect(counts).toEqual([1]);
+  });
+
+  it('says that the connections did not load, gives no number, and loads them again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    getForPerson.mockRejectedValueOnce(new Error('down'));
+    show('p3');
+    await flush();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('pc-section-load-failed')).not.toBeNull();
+    expect(page.querySelector('pc-empty-state')).toBeNull();
+    expect(counts).toEqual([null]);
+
+    page.querySelector('pc-section-load-failed')?.dispatchEvent(new Event('retry'));
+    answers.get('p3')?.([{ id: 'c3' }]);
+    await flush();
+    expect(shown()).toEqual(['c3']);
+    expect(page.querySelector('pc-section-load-failed')).toBeNull();
+    expect(counts).toEqual([null, 1]);
   });
 });

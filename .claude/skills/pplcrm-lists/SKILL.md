@@ -57,8 +57,8 @@ numeric: true }` instead: the compiler then supports `gt/gte/lt/lte/equals/notEq
 3. **The selected columns + GROUP BY** in the same query — the list-builder's live preview
    filters the returned rows client-side (`list-form.ts` → `evalRule`, which reads
    `row[field]`), so a field that is filtered server-side but not _selected_ previews wrong.
-4. **Frontend field entry** — `listFields` in
-   `apps/frontend/src/app/experiences/lists/ui/list-form.ts`.
+4. **Frontend field entry** — `listRuleFields` in
+   `apps/frontend/src/app/experiences/lists/services/list-rule-builder-fields.ts`.
 5. **Label (and choices, if it is an enum)** — `experiences/lists/services/list-rule-fields.ts`.
 
 `list-rule-fields.ts` is the single source for field labels and enum choices. It feeds the
@@ -70,7 +70,7 @@ Status/enum fields use `inputType: 'select'` with `choices`, and the operator se
 `is / is not / is set / is not set` — "is empty" is wrong for a NULL status, which means
 "not a volunteer", not "an empty string".
 
-Numeric fields use `inputType: 'number'` with `NUMERIC_OPERATORS` (list-form.ts) and are
+Numeric fields use `inputType: 'number'` with `NUMERIC_OPERATORS` (list-rule-builder-fields.ts) and are
 listed in `NUMERIC_RULE_FIELDS` (list-rule-fields.ts), which the client-side preview
 evaluator (`evalRule`) reads to compare as numbers — add a numeric field to that list or
 the preview will string-compare it. NULL on these fields means "never happened", so they
@@ -78,11 +78,19 @@ use the is set / is not set wording too. Campaign scoping: donations, knocks and
 registrations filter on `options.campaignId` ('0' = match nothing); newsletter opens and
 volunteer shifts are deliberately tenant-wide (`volunteer_events` has no campaign column).
 
+## "Save as smart list" on People and Households
+
+`experiences/lists/services/smart-list-from-filters.ts` turns the filters of the page into rules and opens
+`/lists/add` with them in the history state; the form starts at step 3 as a smart list. A filter that has
+no rule field or operator (search text, a Lists filter, one boundary map) is named and nothing is opened:
+a list that left it out would hold more people than the page showed. So a column added to
+`PEOPLE_FILTER_FIELDS` / `HOUSEHOLD_FILTER_FIELDS` should get a rule field here as well.
+
 ## The two electoral geography fields (added 2026-08-02)
 
 A household is inside several boundaries **at the same time** — a federal riding AND a provincial
 riding AND a municipal ward AND a precinct — so one field cannot answer both questions people ask.
-The rule builder therefore offers two, always together (`list-form.ts` → `electoral()`), on both
+The rule builder therefore offers two, always together (`list-rule-builder-fields.ts` → `electoral()`), on both
 the people and the household field lists.
 
 | Field                | What it is                                                                             | Operators                                                                           |
@@ -94,7 +102,7 @@ the people and the household field lists.
 in a riding AND a ward AND a precinct would never equal any single area name — offering the
 operator would produce a list that silently matches nobody. That is the whole reason the two fields
 have separate operator lists (`ELECTORAL_AREA_OPERATORS` / `ANY_ELECTORAL_AREA_OPERATORS` in
-`list-form.ts`).
+`list-rule-builder-fields.ts`).
 
 Both use **"is set" / "is not set"**, not "is empty": an absent area means the address has not been
 placed on a map yet (`ruleOpUsesSetWording` in `list-rule-fields.ts`).

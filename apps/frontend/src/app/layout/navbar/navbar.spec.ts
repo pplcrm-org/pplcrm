@@ -367,8 +367,6 @@ describe('Navbar Component', () => {
     component.notifications.set([notif]);
     component.unreadCount.set(1);
 
-    vi.spyOn(component as any, 'closeDropdown').mockReturnValue(undefined);
-
     await component['clickNotification'](notif);
 
     expect(mockNotificationsSvc.markRead).toHaveBeenCalledWith('notif-1');
@@ -425,11 +423,15 @@ describe('Navbar Component', () => {
   });
 
   describe('opening the notifications panel', () => {
-    const focusEvent = (panel: HTMLElement, from: HTMLElement | null): FocusEvent => {
-      const event = new FocusEvent('focusin', { relatedTarget: from });
-      Object.defineProperty(event, 'currentTarget', { value: panel });
-      return event;
+    const panel = (): HTMLElement => {
+      const bell = (fixture.nativeElement as HTMLElement).querySelector('button[aria-label^="Notifications"]');
+      const target = document.getElementById(bell?.getAttribute('popovertarget') ?? '');
+      if (!target) throw new Error('The bell opens nothing');
+      return target;
     };
+    /** What the browser sends when the panel opens or closes; jsdom has no popovers. */
+    const toggle = (newState: 'open' | 'closed'): boolean =>
+      panel().dispatchEvent(Object.assign(new Event('toggle'), { newState }));
 
     // The poll reloads only when the count changes, so a notification that arrives in the same
     // minute another is read leaves the count unchanged. Opening the panel must still show it.
@@ -440,25 +442,35 @@ describe('Navbar Component', () => {
         { id: 'new', title: 'New' },
         { id: 'old', title: 'Old' },
       ]);
-      const panel = document.createElement('div');
 
-      component['onNotificationOpen'](focusEvent(panel, document.body));
+      toggle('open');
       await vi.waitFor(() => expect(component.notifications()).toHaveLength(2));
 
       expect(mockNotificationsSvc.getLatest).toHaveBeenCalledWith({ limit: 5, offset: 0 });
     });
 
-    // Focus moving between items inside the open panel is not an open: reloading there would
-    // throw away the pages loaded by scrolling.
-    it('does not reload when focus moves inside the open panel', () => {
+    it('does not reload when the panel closes', () => {
       mockNotificationsSvc.getLatest.mockClear();
-      const panel = document.createElement('div');
-      const item = document.createElement('button');
-      panel.appendChild(item);
-
-      component['onNotificationOpen'](focusEvent(panel, item));
-
+      toggle('closed');
       expect(mockNotificationsSvc.getLatest).not.toHaveBeenCalled();
+    });
+
+    it('closes for a chosen notification, but stays open for "Mark all read"', async () => {
+      component.notifications.set([{ id: '1', title: 'New task', read: false, link: null }]);
+      component.unreadCount.set(1);
+      await fixture.whenStable();
+      const hidePopover = vi.fn();
+      Object.assign(panel(), { hidePopover });
+      const press = (text: string): void =>
+        Array.from(panel().querySelectorAll('button'))
+          .find((b) => b.textContent?.includes(text))
+          ?.click();
+
+      press('Mark all read');
+      expect(mockNotificationsSvc.markAllRead).toHaveBeenCalledTimes(1);
+      expect(hidePopover).not.toHaveBeenCalled();
+      press('New task');
+      expect(hidePopover).toHaveBeenCalledTimes(1);
     });
   });
 

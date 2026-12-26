@@ -39,7 +39,7 @@ function agoLabel(iso: string | null): string {
         <div class="mb-3 flex flex-wrap items-center gap-3">
           <h3 class="pc-eyebrow">Canvassing today</h3>
           @if (d.open; as open) {
-            <span class="rounded-full bg-live px-2 py-0.5 text-[10px] font-bold tracking-wide text-live-content">
+            <span class="rounded-full bg-live px-2 py-0.5 text-2xs font-bold tracking-wide text-live-content">
               OUT NOW
             </span>
             <span class="text-xs text-base-content/70">
@@ -139,7 +139,7 @@ export class PersonCanvassLiveCard {
   }
 
   protected sinceLabel(iso: string): string {
-    return this.dates.format(iso, 'h:mm a');
+    return this.dates.format(iso, 'time');
   }
 
   protected lastPingLabel(iso: string | null): string {

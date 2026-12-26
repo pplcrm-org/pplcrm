@@ -1,5 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+
+import { HeldErrors } from './held-errors';
 
 /** How long a toast stays. Warnings say what to do next, so they stay long enough to read. */
 const DEFAULT_DURATION_MS = 3000;
@@ -73,6 +75,8 @@ export class AlertService {
    * Only errors are muted; info/success toasts (e.g. the "please sign in again" nudge) still show.
    */
   private errorsMutedUntil = 0;
+
+  private readonly heldErrors = inject(HeldErrors);
 
   public readonly alertList = this.alertsSignal.asReadonly();
   public readonly alerts$ = toObservable(this.alertsSignal);
@@ -155,10 +159,11 @@ export class AlertService {
     this.startTimer(messageWithMeta, messageWithMeta.duration);
   }
 
+  /** When this reports a failed request, the general message for that request is left out ({@link HeldErrors}). */
   public showError(text: string): void {
     // A sign-out in progress mutes the burst of "Failed to load …" toasts its 401s would raise.
     if (Date.now() < this.errorsMutedUntil) return;
-    this.show(new AlertMessage({ text, type: 'error' }));
+    this.show(new AlertMessage({ text: this.heldErrors.matchReport(text), type: 'error' }));
   }
 
   public showInfo(text: string): void {

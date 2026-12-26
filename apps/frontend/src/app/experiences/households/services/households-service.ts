@@ -45,6 +45,17 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     await this.sendInChunks(ids, (chunk) => this.api.households.attachTagToMany.mutate({ ids: chunk, tag_name, type }));
   }
 
+  public override async detachTagFromMany(
+    ids: string[],
+    tag_name: string,
+    type: 'tag' | 'issue' = 'tag',
+  ): Promise<number> {
+    const answers = await this.sendInChunks(ids, (chunk) =>
+      this.api.households.detachTagFromMany.mutate({ ids: chunk, tag_name, type }),
+    );
+    return answers.reduce((total, answer) => total + answer.removed, 0);
+  }
+
   /** CSV import wizard (spec §17) — queues a background households import. */
   public async import(input: RouterInputs['households']['import']): Promise<RouterOutputs['households']['import']> {
     const campaign_id = await selectedCampaignId(this.campaignContext);

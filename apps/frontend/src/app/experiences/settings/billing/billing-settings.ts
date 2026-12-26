@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -32,6 +31,8 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** The interval a first purchase starts on. */
 const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
@@ -79,13 +80,14 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
 
 @Component({
   selector: 'pc-billing-settings',
-  imports: [DatePipe, Icon, StatusBadge, TabBar],
+  imports: [Icon, StatusBadge, TabBar, PcDatePipe],
   templateUrl: './billing-settings.html',
   host: {
     '(window:pageshow)': 'onPageShow($event)',
   },
 })
 export class BillingSettingsComponent extends TRPCService<any> implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -227,7 +229,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     if (this.details()?.cancelAtPeriodEnd) {
       const endsAt = this.details()?.endsAt;
       return endsAt
-        ? `Already scheduled — this workspace moves to Free on ${endsAt.toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
+        ? `Already scheduled — this workspace moves to Free on ${this.dates.format(endsAt, 'compact')}.`
         : 'Already scheduled — this workspace moves to Free at the end of the paid period.';
     }
     return null;
@@ -700,7 +702,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     const warning = await this.downgradeWarning();
     const endsAt = this.details()?.endsAt;
     const endsClause = endsAt
-      ? `Your plan stays active until ${endsAt.toLocaleDateString('en-US', { dateStyle: 'medium' })}, then this workspace moves to the Free plan.`
+      ? `Your plan stays active until ${this.dates.format(endsAt, 'compact')}, then this workspace moves to the Free plan.`
       : 'At the end of the paid period this workspace moves to the Free plan.';
     const confirmed = await this.dialogs.confirm({
       title: 'Cancel your subscription?',
@@ -720,7 +722,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       } else {
         this.alerts.showSuccess(
           res.endsAt
-            ? `Your subscription is set to cancel. Your plan stays active until ${new Date(res.endsAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
+            ? `Your subscription is set to cancel. Your plan stays active until ${this.dates.format(res.endsAt, 'compact')}.`
             : 'Your subscription is set to cancel at the end of the paid period.',
         );
       }

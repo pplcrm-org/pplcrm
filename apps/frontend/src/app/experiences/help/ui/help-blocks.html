@@ -1,6 +1,6 @@
 <div class="space-y-5">
   @for (block of blocks(); track $index) { @switch (block.kind) { @case ('p') {
-  <p class="text-[15px] leading-7 text-base-content/80">
+  <p class="text-base leading-7 text-base-content/80">
     <pc-help-rich-text [text]="block.text" />
   </p>
   } @case ('h2') {
@@ -8,13 +8,13 @@
     <pc-help-rich-text [text]="block.text" />
   </h2>
   } @case ('list') { @if (block.ordered) {
-  <ol class="list-decimal space-y-2 pl-6 text-[15px] leading-7 text-base-content/80 marker:text-base-content/40">
+  <ol class="list-decimal space-y-2 pl-6 text-base leading-7 text-base-content/80 marker:text-base-content/40">
     @for (item of block.items; track $index) {
     <li><pc-help-rich-text [text]="item" /></li>
     }
   </ol>
   } @else {
-  <ul class="list-disc space-y-2 pl-6 text-[15px] leading-7 text-base-content/80 marker:text-primary/60">
+  <ul class="list-disc space-y-2 pl-6 text-base leading-7 text-base-content/80 marker:text-primary/60">
     @for (item of block.items; track $index) {
     <li><pc-help-rich-text [text]="item" /></li>
     }
@@ -29,7 +29,7 @@
         >{{ i + 1 }}</span
       >
       <span class="min-w-0">
-        <span class="block text-[15px] font-medium leading-6 text-base-content">
+        <span class="block text-base font-medium leading-6 text-base-content">
           <pc-help-rich-text [text]="step.title" />
         </span>
         @if (step.detail) {

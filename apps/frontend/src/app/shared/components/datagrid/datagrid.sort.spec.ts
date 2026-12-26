@@ -8,6 +8,7 @@ import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import { TagOptionsService } from './services/tag-options.service';
 import type { ColumnDef } from './grid-defaults';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 type SortEntry = { id: string; desc: boolean };
 type RequestOptions = {
@@ -84,7 +85,7 @@ describe.each(TIMINGS)('DataGrid sort: header clicks, restore and persistence ($
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: svc },
         { provide: DATA_GRID_CONFIG, useValue: DEFAULT_DATA_GRID_CONFIG },
         { provide: TagOptionsService, useValue: { getTagNames: vi.fn().mockResolvedValue([]) } },

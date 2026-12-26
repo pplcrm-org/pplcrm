@@ -4,6 +4,7 @@ import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import { hasVoted, householdStance, isAttempted, livingResidents, residentSummary } from './canvass-derive';
+import { CanvassMarkKey } from './canvass-mark-key';
 import { CanvassStore } from './canvass-store';
 import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './canvass-ui';
 
@@ -22,7 +23,7 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
 @Component({
   selector: 'pc-canvass-building',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, CanvassMarkKey],
   template: `
     <div class="flex flex-1 flex-col gap-4 p-4">
       <header class="flex items-start gap-2">
@@ -41,6 +42,7 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
           <button type="button" class="btn btn-primary" (click)="back()">Back to the walk list</button>
         </div>
       } @else {
+        <pc-canvass-mark-key [households]="units()" />
         <div class="flex flex-col gap-2">
           @for (u of units(); track u.id) {
             <button
@@ -75,17 +77,31 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
                     class="flex items-center gap-1 text-xs tabular-nums text-base-content/60"
                     [title]="peopleTitle(n)"
                   >
-                    <pc-icon name="user-group" [size]="4" />{{ n }}
+                    <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
+                      n
+                    }}</span>
                   </span>
                 }
                 @if (u.yard_sign?.status === 'requested') {
-                  <pc-icon name="yard-sign" [size]="4" class="text-info" title="Owed a yard sign" />
+                  <pc-icon
+                    name="yard-sign"
+                    [size]="4"
+                    class="text-info"
+                    title="Owed a yard sign"
+                    label="Owed a yard sign"
+                  />
                 }
                 @if (voted(u)) {
-                  <pc-icon name="check-circle" [size]="4" class="text-success" title="Already voted" />
+                  <pc-icon
+                    name="check-circle"
+                    [size]="4"
+                    class="text-success"
+                    title="Already voted"
+                    label="Already voted"
+                  />
                 }
                 @if (stance(u); as s) {
-                  <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" />
+                  <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" [label]="s.label" />
                 }
                 <span [class]="chipClass(u)">{{ chipLabel(u) }}</span>
               </span>

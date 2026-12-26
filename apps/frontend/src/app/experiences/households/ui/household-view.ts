@@ -1,4 +1,4 @@
-import { DatePipe, Location } from '@angular/common';
+import { Location } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import type { IAuthUser, InteractionType } from '@common';
@@ -40,6 +40,9 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
 
@@ -67,8 +70,8 @@ const QUIET = { skipErrorHandler: true };
     GeocodeChip,
     GeocodeRetry,
     HouseholdDoNotContact,
-    DatePipe,
     YardSignStanding,
+    PcDatePipe,
   ],
   templateUrl: './household-view.html',
 })
@@ -79,6 +82,7 @@ export class HouseholdView {
   protected readonly activityFeed = viewChild(RecordActivities);
   private readonly interactionWindow = viewChild(LogInteractionWindow);
 
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
   private readonly householdsSvc = inject(HouseholdsService);
@@ -128,7 +132,8 @@ export class HouseholdView {
   });
 
   // Tabbed right column (matches person view): Members is the default tab.
-  protected readonly activeTab = signal<string>('members');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['members', 'activity']);
   protected readonly householdTabs = computed<PcTabOption[]>(() => [
     { id: 'members', label: 'Members', badge: this.peopleCount() || undefined },
     { id: 'activity', label: 'Activity' },
@@ -416,9 +421,7 @@ export class HouseholdView {
 
   /** Compact "Canvassed May 2" style date for the header subtitle. */
   private formatCanvassDate(value: Date | string): string {
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return this.dates.format(value, 'short');
   }
 
   protected getUserName(id: string | null | undefined): string {

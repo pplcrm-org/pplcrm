@@ -52,6 +52,7 @@ import {
   eventArchiveCondition,
 } from '../../modules/volunteer-events/repositories/volunteer-events.repo';
 import { WebFormsRepo } from '../../modules/web-forms/repositories/web-forms.repo';
+import { DonationsRepo } from '../../modules/donations/repositories/donations.repo';
 import { WorkflowsRepo } from '../../modules/workflows/repositories/workflows.repo';
 import { html } from '../../lib/html-escape';
 
@@ -60,6 +61,7 @@ const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
 const userActivityRepo = new UserActivityRepo();
 const personsRepo = new PersonsRepo();
 const householdsRepo = new HouseholdRepo();
+const donationsRepo = new DonationsRepo();
 
 type ExportJobOptions = JobPayloadOf<'export_csv'>['options'];
 
@@ -121,6 +123,7 @@ const FILTERED_PAGE_FETCHERS: Record<
     new WebFormsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   workflows: (tenant_id, options, trx) =>
     new WorkflowsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  donations: (tenant_id, options, trx) => donationsRepo.getAllWithCounts({ tenant_id, options: options as never }, trx),
 };
 
 /**
@@ -339,6 +342,14 @@ async function buildExportQuery(
 ): Promise<AnyQB> {
   const tenantId = payload.tenant_id;
   const opts = payload.options;
+
+  // Always read by id (see `readsByIds`), so the page's own query orders the rows. The page shows an
+  // admin the gifts of every campaign, whichever one is open, and so does the file.
+  if (table === 'donations') {
+    const pinned = await resolveExportCampaignPin(db, tenantId, payload.user_id);
+    return donationsRepo.exportRows(db, tenantId, pinned).select(csvColumns);
+  }
+
   // The export query is assembled dynamically across heterogeneous tables and joins,
   // which Kysely cannot express statically — the builder is intentionally untyped here.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -526,7 +537,9 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     const selectedIds = payload.selected_ids;
     // The activity log has no rows to tick. Refused, because its export would hold the whole log.
     if (selectedIds && table === 'user_activity') throw new Error('The activity log has no selection to export');
-    const readsByIds = selectedIds != null || (table !== 'user_activity' && hasGridFilters(opts));
+    // Donations have one row source: the page's query leaves out reversed gifts, also with no filter set.
+    const readsByIds =
+      selectedIds != null || table === 'donations' || (table !== 'user_activity' && hasGridFilters(opts));
     const writeCsv = async (source: Kysely<Models>): Promise<number> => {
       let query = await buildExportQuery(source, payload, table, csvColumns);
       if (readsByIds && !csvColumns.includes('id')) {

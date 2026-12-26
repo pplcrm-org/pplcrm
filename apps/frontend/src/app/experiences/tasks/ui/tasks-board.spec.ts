@@ -44,6 +44,7 @@ describe('TasksBoard', () => {
     mockAuth = { getUser: vi.fn().mockReturnValue({ id: 'u1', first_name: 'Amira', last_name: 'Hassan' }) };
     mockUserService = { getUsers: vi.fn().mockResolvedValue([]) };
     mockSettingsSvc = {
+      snapshotSignal: signal({}),
       loadOptional: vi.fn().mockResolvedValue(undefined),
       getValue: vi.fn((_key: string, fallback: unknown) => fallback),
     };
@@ -313,7 +314,6 @@ describe('TasksBoard', () => {
 
   it('shows a due date as a short month and day', () => {
     const label = component['dateLabel']('2026-12-25');
-    expect(label).toContain('25');
-    expect(label).not.toContain('2026-12');
+    expect(label).toBe('Dec 25');
   });
 });

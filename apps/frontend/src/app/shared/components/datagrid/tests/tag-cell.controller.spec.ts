@@ -11,6 +11,7 @@ import { DataGrid } from '../datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from '../datagrid.tokens';
 import type { ColumnDef } from '../grid-defaults';
 import { TagOptionsService } from '../services/tag-options.service';
+import { NO_ADDRESS_PARAMS } from '../../../../testing/no-address-params';
 
 const TAGS: ColumnDef = { field: 'tags', headerName: 'Tags', editable: true, tagColumn: true };
 const ISSUES: ColumnDef = {
@@ -62,7 +63,7 @@ describe('tag cells in the grid', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         { provide: AbstractAPIService, useValue: svc },
         { provide: AlertService, useValue: alerts },
         { provide: DATA_GRID_CONFIG, useValue: DEFAULT_DATA_GRID_CONFIG },

@@ -50,8 +50,8 @@
     New task
   </button>
   } @if (person()) {
-  <!-- Two-column record layout on large screens. Left two thirds: Contact + Tags, the Giving band
-       for donors, then the tabs workspace. Right third: the tall Campaign-standing card, spanning
+  <!-- Two-column record layout on large screens. Left two thirds: Contact + Tags, the tabs
+       workspace, then Giving for donors. Right third: the tall Campaign-standing card, spanning
        both rows and pinned to the top. grid-rows-[auto_1fr] gives any extra height from the tall
        card to the tabs row, so no gap opens between the summary cards and the tabs. The tabs sit directly under the summary cards instead of
        below the tall card, so they are visible without scrolling. On narrow screens the DOM order
@@ -111,6 +111,14 @@
                 [link]="!!householdId() && !isPlaceholderHousehold()"
                 (linkClicked)="navigateToHousehold()"
               ></pc-detail-item>
+              @if (addressFailed()) {
+              <pc-section-load-failed
+                class="-mt-3 mb-4 ml-6"
+                what="the address"
+                [busy]="householdResource.isLoading()"
+                (retry)="householdResource.reload()"
+              />
+              }
               <!-- The household's area on the active campaign's boundary map (Ward 3, Ottawa Centre),
                    shown as its own chip under the address rather than inside the address link. -->
               @if (addressArea(); as area) {
@@ -142,23 +150,47 @@
             <div class="flex w-full flex-col gap-3">
               <div>
                 <span class="mb-1.5 block pc-eyebrow">Tags</span>
-                @if (tags().length > 0) {
+                @if (failedSections().has('tags')) {
+                <pc-section-load-failed
+                  what="tags"
+                  [busy]="retryingSections().has('tags')"
+                  (retry)="retrySection('tags')"
+                />
+                } @else if (canWrite()) {
+                <pc-tags
+                  [(tags)]="tags"
+                  type="tag"
+                  [readonly]="!tagsLoaded()"
+                  [canDelete]="tagsLoaded()"
+                  placeholder="Add a tag (Enter)"
+                  (tagAdded)="saveName('add', 'tag', $event)"
+                  (tagRemoved)="saveName('remove', 'tag', $event)"
+                ></pc-tags>
+                } @else if (tags().length > 0) {
                 <pc-tags [tags]="tags()" type="tag" [readonly]="true" [canDelete]="false" [compact]="true"></pc-tags>
-                } @else {
-                <button
-                  *pcCanWrite
-                  type="button"
-                  class="text-left text-xs text-primary hover:underline"
-                  (click)="editPerson()"
-                  i18n="PersonView|Tags empty-state guided link@@person.tags.emptyLink"
-                >
-                  No tags yet. Add one to group them
-                </button>
+                } @else if (tagsLoaded()) {
+                <span class="text-xs text-base-content/60">No tags yet</span>
                 }
               </div>
               <div>
                 <span class="mb-1.5 block pc-eyebrow">Issues of interest</span>
-                @if (issues().length > 0) {
+                @if (failedSections().has('issues')) {
+                <pc-section-load-failed
+                  what="issues of interest"
+                  [busy]="retryingSections().has('issues')"
+                  (retry)="retrySection('issues')"
+                />
+                } @else if (canWrite()) {
+                <pc-tags
+                  [(tags)]="issues"
+                  type="issue"
+                  [readonly]="!issuesLoaded()"
+                  [canDelete]="issuesLoaded()"
+                  placeholder="Add an issue (Enter)"
+                  (tagAdded)="saveName('add', 'issue', $event)"
+                  (tagRemoved)="saveName('remove', 'issue', $event)"
+                ></pc-tags>
+                } @else if (issues().length > 0) {
                 <pc-tags
                   [tags]="issues()"
                   type="issue"
@@ -166,16 +198,8 @@
                   [canDelete]="false"
                   [compact]="true"
                 ></pc-tags>
-                } @else {
-                <button
-                  *pcCanWrite
-                  type="button"
-                  class="text-left text-xs text-primary hover:underline"
-                  (click)="editPerson()"
-                  i18n="PersonView|Issues empty-state guided link@@person.issues.emptyLink"
-                >
-                  No issues yet. Add what they care about
-                </button>
+                } @else if (issuesLoaded()) {
+                <span class="text-xs text-base-content/60">No issues yet</span>
                 }
               </div>
             </div>
@@ -189,61 +213,13 @@
 
             <!-- System Metadata -->
             <pc-system-metadata
-              [createdAt]="person().created_at"
+              [createdAt]="person().created_at | pcDate: 'compact'"
               [createdBy]="getUserName(person().createdby_id)"
-              [updatedAt]="person().updated_at"
+              [updatedAt]="person().updated_at | pcDate: 'compact'"
               [updatedBy]="getUserName(person().updatedby_id)"
             ></pc-system-metadata>
           </pc-card>
         </div>
-
-        <!-- Giving band: the overview answer to "have they given?", shown only for donors so
-             the fact is visible without opening a tab. Reads the SAME section data the
-             Donations tab renders, so band and tab can never disagree. The giving-portal
-             link actions live here for donors; the tab keeps them only for people with no
-             giving yet. -->
-        @if (isDonor()) {
-        <pc-card>
-          <h3 class="mb-3 block pc-eyebrow">Giving</h3>
-          <div class="flex flex-wrap gap-x-10 gap-y-3">
-            <div>
-              <div class="text-[10px] uppercase tracking-wide text-base-content/50">Total given</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">{{ givingTotal() }}</div>
-              <div class="text-[10px] text-base-content/50">
-                {{ succeededDonations().length }} {{ succeededDonations().length === 1 ? 'gift' : 'gifts' }} · all time
-              </div>
-            </div>
-            @if (lastGift(); as gift) {
-            <div>
-              <div class="text-[10px] uppercase tracking-wide text-base-content/50">Last gift</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">
-                {{ money.format(gift.kept_amount, gift.currency) }}
-              </div>
-              <div class="text-[10px] text-base-content/50">{{ gift.created_at | date: 'mediumDate' }}</div>
-            </div>
-            } @if (activePledgeMonthly(); as monthly) {
-            <div>
-              <div class="text-[10px] uppercase tracking-wide text-base-content/50">Monthly pledge</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">
-                {{ monthly }}<span class="font-normal text-base-content/60"> / month</span>
-              </div>
-              <div class="text-[10px] text-base-content/50">Active</div>
-            </div>
-            }
-          </div>
-          <button
-            type="button"
-            class="mt-3 text-left text-xs text-primary hover:underline"
-            (click)="activeTab.set('donations')"
-            i18n="PersonView|Giving band history link@@person.giving.viewHistory"
-          >
-            View full giving history ({{ donationHistory().length }})
-          </button>
-          <div class="mt-4 border-t border-base-200 pt-4">
-            <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
-          </div>
-        </pc-card>
-        }
       </div>
 
       <!-- Campaign standing: support level + voting status + yard sign per context, DNC override (§15) -->
@@ -263,25 +239,37 @@
          while there is an open shift or walked work today. -->
       <div class="flex min-w-0 flex-col gap-6 lg:col-span-2">
         <pc-person-canvass-live class="empty:hidden" [personId]="person().id" />
-        <pc-tabs [tabs]="personTabs()" [(activeTab)]="activeTab">
-          <pc-tab-panel id="activity" [activeTab]="activeTab()">
+        <pc-tabs [tabs]="personTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
+          <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
             <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
               <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="person().id"></pc-record-activities>
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="tasks" [activeTab]="activeTab()">
+          <pc-tab-panel id="tasks" [activeTab]="tabs.tab()">
             @if (sectionsLoading()) {
             <div class="skeleton h-24 w-full"></div>
+            } @else if (failedSections().has('tasks')) {
+            <pc-section-load-failed
+              what="tasks"
+              [busy]="retryingSections().has('tasks')"
+              (retry)="retrySection('tasks')"
+            />
             } @else {
             <pc-person-tasks [tasks]="personTasks()" [users]="usersById()" (changed)="reloadTasks()"></pc-person-tasks>
             }
           </pc-tab-panel>
 
-          <pc-tab-panel id="emails" [activeTab]="activeTab()">
+          <pc-tab-panel id="emails" [activeTab]="tabs.tab()">
             <div class="flex flex-col gap-4">
               @if (sectionsLoading()) {
               <div class="skeleton h-24 w-full"></div>
+              } @else if (failedSections().has('activity')) {
+              <pc-section-load-failed
+                what="emails"
+                [busy]="retryingSections().has('activity')"
+                (retry)="retrySection('activity')"
+              />
               } @else if (activityData().emails.length === 0) {
               <pc-empty-state
                 [bordered]="false"
@@ -311,7 +299,7 @@
                       From: <strong class="text-base-content">{{ mail.from_email }}</strong> &rarr; To:
                       <strong>{{ mail.to_email }}</strong>
                     </span>
-                    <span class="text-base-content/40">{{ mail.created_at | date:'medium' }}</span>
+                    <span class="text-base-content/40">{{ mail.created_at | pcDateTime: 'compact' }}</span>
                   </div>
                   <div class="flex items-center justify-between gap-2">
                     <h4 class="font-semibold text-sm text-base-content group-hover:text-primary transition-colors">
@@ -376,7 +364,7 @@
                         >{{ ev.newsletter_subject || ev.newsletter_name }}</span
                       >
                       @if (ev.url) {
-                      <span class="text-[10px] text-primary truncate hover:underline cursor-pointer"
+                      <span class="text-2xs text-primary truncate hover:underline cursor-pointer"
                         >Clicked URL: {{ ev.url }}</span
                       >
                       }
@@ -387,7 +375,7 @@
                     <pc-status-badge [type]="getEmailEventType(ev.event_type)">
                       {{ ev.event_type | sentenceLabel }}
                     </pc-status-badge>
-                    <span class="text-base-content/40 text-[10px]">{{ ev.timestamp | date:'short' }}</span>
+                    <span class="text-base-content/40 text-2xs">{{ ev.timestamp | pcDateTime: 'compact' }}</span>
                   </div>
                 </div>
                 }
@@ -396,10 +384,16 @@
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="volunteer" [activeTab]="activeTab()">
+          <pc-tab-panel id="volunteer" [activeTab]="tabs.tab()">
             <div class="flex flex-col gap-4">
               @if (sectionsLoading()) {
               <div class="skeleton h-24 w-full"></div>
+              } @else if (failedSections().has('volunteer')) {
+              <pc-section-load-failed
+                what="shifts"
+                [busy]="retryingSections().has('volunteer')"
+                (retry)="retrySection('volunteer')"
+              />
               } @else if (volunteerHistory().length === 0) {
               <pc-empty-state
                 [bordered]="false"
@@ -453,7 +447,7 @@
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="donations" [activeTab]="activeTab()">
+          <pc-tab-panel id="donations" [activeTab]="tabs.tab()">
             <div class="flex flex-col gap-4">
               <div *pcCanWrite class="flex flex-wrap justify-end gap-2">
                 @if (donationStats(); as stats) {
@@ -471,7 +465,7 @@
                     Take a card payment
                   </button>
                 </span>
-                } @if (donationHistory().length > 0) {
+                } @if (donationHistory().length > 0 || failedSections().has('donations')) {
                 <button
                   type="button"
                   class="btn btn-primary btn-sm"
@@ -500,19 +494,37 @@
                     [max]="donationStats()!.limitAmount"
                   ></progress>
                   @if (donationStats()!.scheduledAmount > 0) {
-                  <p class="text-[10px] text-base-content/50">
+                  <p class="text-xs text-base-content/50">
                     Still to come on monthly gifts:
                     <strong>{{ money.formatUnits(donationStats()!.scheduledAmount) }}</strong>
                   </p>
                   }
-                  <p class="text-[10px] text-base-content/50">
+                  <p class="text-xs text-base-content/50">
                     Remaining allowable donation this calendar year:
                     <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
                   </p>
                 </div>
               </div>
+              } @if (failedSections().has('donationStats')) {
+              <pc-section-load-failed
+                what="the yearly giving limit"
+                [busy]="retryingSections().has('donationStats')"
+                (retry)="retrySection('donationStats')"
+              />
+              } @if (failedSections().has('pledges')) {
+              <pc-section-load-failed
+                what="monthly gifts"
+                [busy]="retryingSections().has('pledges')"
+                (retry)="retrySection('pledges')"
+              />
               } @if (sectionsLoading()) {
               <div class="skeleton h-24 w-full"></div>
+              } @else if (failedSections().has('donations')) {
+              <pc-section-load-failed
+                what="donations"
+                [busy]="retryingSections().has('donations')"
+                (retry)="retrySection('donations')"
+              />
               } @else if (donationHistory().length === 0) {
               <pc-empty-state
                 icon="banknotes"
@@ -548,7 +560,7 @@
                     <tr class="hover:bg-base-200/20 border-b border-base-200">
                       <td class="font-medium text-base-content/75 tabular-nums">
                         <a class="hover:text-primary" [routerLink]="['/donations', donation.id]" title="Open this gift">
-                          {{ donation.created_at | date:'mediumDate' }}
+                          {{ donation.created_at | pcDate: 'compact' }}
                         </a>
                       </td>
                       <td class="font-bold text-base-content tabular-nums">
@@ -595,10 +607,16 @@
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="events" [activeTab]="activeTab()">
+          <pc-tab-panel id="events" [activeTab]="tabs.tab()">
             <div class="flex flex-col gap-4">
               @if (sectionsLoading()) {
               <div class="skeleton h-24 w-full"></div>
+              } @else if (failedSections().has('events')) {
+              <pc-section-load-failed
+                what="events"
+                [busy]="retryingSections().has('events')"
+                (retry)="retrySection('events')"
+              />
               } @else if (eventHistory().length === 0) {
               <pc-empty-state
                 [bordered]="false"
@@ -635,7 +653,7 @@
                           >{{ reg.status | sentenceLabel }}</pc-status-badge
                         >
                       </td>
-                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'h:mm a') : '—' }}</td>
+                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'time') : '—' }}</td>
                     </tr>
                     }
                   </tbody>
@@ -645,7 +663,7 @@
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="household" [activeTab]="activeTab()">
+          <pc-tab-panel id="household" [activeTab]="tabs.tab()">
             <!-- Household members -->
             <div class="flex flex-col gap-4">
               @if (householdId() && householdResource.isLoading()) {
@@ -685,13 +703,67 @@
             </div>
           </pc-tab-panel>
 
-          <pc-tab-panel id="connections" [activeTab]="activeTab()">
+          <pc-tab-panel id="connections" [activeTab]="tabs.tab()">
             <pc-person-connections
               [personId]="person().id"
-              (countChange)="connectionCount.set($event)"
+              (countChange)="onConnectionCount($event)"
             ></pc-person-connections>
           </pc-tab-panel>
         </pc-tabs>
+
+        <!-- Giving: shown only for donors, from the same section data as the Donations tab, so the two
+             can never disagree. It sits below the tabs because it arrives after them: above them it
+             would push them down under the pointer. The giving-portal link actions live here for
+             donors; the tab keeps them only for people with no giving yet. -->
+        @if (isDonor()) {
+        <pc-card>
+          <h3 class="mb-3 block pc-eyebrow">Giving</h3>
+          <div class="flex flex-wrap gap-x-10 gap-y-3">
+            @if (failedSections().has('donations')) {
+            <pc-section-load-failed
+              what="donations"
+              [busy]="retryingSections().has('donations')"
+              (retry)="retrySection('donations')"
+            />
+            } @else {
+            <div>
+              <div class="text-2xs uppercase tracking-wide text-base-content/50">Total given</div>
+              <div class="text-sm font-bold text-base-content tabular-nums">{{ givingTotal() }}</div>
+              <div class="text-2xs text-base-content/50">
+                {{ succeededDonations().length }} {{ succeededDonations().length === 1 ? 'gift' : 'gifts' }} · all time
+              </div>
+            </div>
+            } @if (lastGift(); as gift) {
+            <div>
+              <div class="text-2xs uppercase tracking-wide text-base-content/50">Last gift</div>
+              <div class="text-sm font-bold text-base-content tabular-nums">
+                {{ money.format(gift.kept_amount, gift.currency) }}
+              </div>
+              <div class="text-2xs text-base-content/50">{{ gift.created_at | pcDate: 'compact' }}</div>
+            </div>
+            } @if (activePledgeMonthly(); as monthly) {
+            <div>
+              <div class="text-2xs uppercase tracking-wide text-base-content/50">Monthly pledge</div>
+              <div class="text-sm font-bold text-base-content tabular-nums">
+                {{ monthly }}<span class="font-normal text-base-content/60"> / month</span>
+              </div>
+              <div class="text-2xs text-base-content/50">Active</div>
+            </div>
+            }
+          </div>
+          <button
+            type="button"
+            class="mt-3 text-left text-xs text-primary hover:underline"
+            (click)="tabs.open('donations')"
+            i18n="PersonView|Giving band history link@@person.giving.viewHistory"
+          >
+            View full giving history @if (!failedSections().has('donations')) { ({{ donationHistory().length }}) }
+          </button>
+          <div class="mt-4 border-t border-base-200 pt-4">
+            <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
+          </div>
+        </pc-card>
+        }
       </div>
     </div>
   </div>
@@ -712,7 +784,7 @@
 
       <!-- Donor Residency Profile -->
       <div class="bg-base-50 p-3 rounded-lg border border-base-200 text-xs space-y-1">
-        <span class="font-bold text-base-content/70 block uppercase tracking-wider text-[9px]"
+        <span class="font-bold text-base-content/70 block uppercase tracking-wider text-2xs"
           >Donor residency profile</span
         >
         <div class="flex items-center gap-1.5 text-base-content/75 font-semibold mt-1">

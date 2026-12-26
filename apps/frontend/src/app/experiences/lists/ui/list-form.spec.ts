@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchService } from '../../../services/api/search-service';
 import { TagOptionsService } from '../../../shared/components/datagrid/services/tag-options.service';
 import type { QueryBuilderGroupNode, QueryBuilderNode } from '../../../../../../../libs/common/src';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
+import { smartListState } from '../services/smart-list-from-filters';
 import { ListForm } from './list-form';
 
 const LIST_ID = '7';
@@ -77,7 +79,10 @@ describe('ListForm', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => (mode === 'edit' ? LIST_ID : null) }, data: { mode } } },
+          useValue: {
+            ...NO_ADDRESS_PARAMS,
+            snapshot: { paramMap: { get: () => (mode === 'edit' ? LIST_ID : null) }, data: { mode } },
+          },
         },
       ],
     }).compileComponents();
@@ -151,6 +156,28 @@ describe('ListForm', () => {
       expect(TestBed.inject(SearchService).hasGridConsumer()).toBe(false);
     });
   }
+
+  it('starts a smart list from the filters of the People page, with only the name left to give', async () => {
+    const rules = group('root', rule('city', 'equals', 'Ottawa'));
+    window.history.replaceState(smartListState({ object: 'people', rules }), '');
+    try {
+      await open('new');
+    } finally {
+      window.history.replaceState(null, '');
+    }
+    expect((fixture.nativeElement as HTMLElement).querySelector('pc-query-builder')?.textContent).toContain('Ottawa');
+    form.goto(4);
+    await settle();
+    await typeName('Ottawa');
+    await form.save(() => undefined);
+    expect(lists.add).toHaveBeenCalledExactlyOnceWith({
+      name: 'Ottawa',
+      description: null,
+      object: 'people',
+      is_dynamic: true,
+      definition: { filterModel: { tags_expression: rules }, advancedFilterModel: rules },
+    });
+  });
 
   describe('leaving after a save', () => {
     let dirtyWhenLeaving: number[];

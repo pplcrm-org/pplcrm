@@ -24,9 +24,9 @@
   }
   <div class="flex flex-col gap-3 h-full overflow-y-auto pr-3">
     <!-- Header -->
-    <div class="flex justify-between gap-2">
+    <div class="flex flex-wrap justify-between gap-2">
       <pc-compose-sender class="min-w-0 self-center" [campaignId]="campaignId()"></pc-compose-sender>
-      <div class="flex items-center gap-2">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <button
           *pcCanWrite
           type="button"
@@ -54,6 +54,18 @@
           [class.tooltip]="sendBlock() !== null"
           [attr.data-tip]="sendBlock()?.message ?? null"
         >
+          @if (repliesTo()) {
+          <button
+            *pcCanWrite
+            type="button"
+            class="btn btn-outline btn-primary btn-md mr-2"
+            [disabled]="sending() || !canSend()"
+            [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
+            (click)="onSend({ markDone: true })"
+          >
+            Send and mark done
+          </button>
+          }
           <button
             *pcCanWrite
             type="button"
@@ -71,7 +83,7 @@
     <!-- Why Send is unavailable. Always on screen, so it is readable on touch and with the fields collapsed. -->
     @if (sendBlock(); as block) {
     <p
-      class="text-[11px] text-right"
+      class="text-xs text-right"
       [id]="sendBlockId"
       [class]="block.kind === 'invalid-address' ? 'text-error' : 'text-base-content/70'"
     >
@@ -88,7 +100,12 @@
         [attr.aria-expanded]="showHeader()"
         (click)="toggleHeader()"
       >
-        <span class="font-medium">Recipients & Subject</span>
+        <span class="min-w-0 truncate text-left text-xs">
+          <span class="font-medium">Recipients and subject</span>
+          @if (!showHeader()) {
+          <span class="ml-2 text-base-content/70">{{ headerSummary() }}</span>
+          }
+        </span>
         <pc-swap
           swapOnIcon="expand-content"
           swapOffIcon="collapse-content"
@@ -102,31 +119,32 @@
       <!-- Collapsible body -->
       @if (showHeader()) {
       <div class="p-3 space-y-2">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input
-            aria-label="To"
-            class="input-pplcrm w-full"
-            placeholder="To (comma or semicolon separated)"
-            [attr.aria-invalid]="form.to().invalid() ? 'true' : null"
-            [formField]="form.to"
-          />
-          <input
-            aria-label="Cc"
-            class="input-pplcrm w-full"
-            placeholder="Cc"
-            [attr.aria-invalid]="form.cc().invalid() ? 'true' : null"
-            [formField]="form.cc"
-          />
-          <input
-            aria-label="Bcc"
-            class="input-pplcrm w-full"
-            placeholder="Bcc"
-            [attr.aria-invalid]="form.bcc().invalid() ? 'true' : null"
-            [formField]="form.bcc"
-          />
+        @for (field of addressFields(); track field.key) {
+        <div class="flex items-center gap-2">
+          <label class="w-14 shrink-0 text-xs text-base-content/70" [for]="fieldId(field.key)">{{ field.label }}</label>
+          <pc-recipient-field
+            class="flex-1"
+            [inputId]="fieldId(field.key)"
+            [value]="payload()[field.key]"
+            [invalid]="form[field.key]().invalid()"
+            (valueChange)="onAddressChanged(field.key, $event)"
+          ></pc-recipient-field>
+          @if (field.key === 'to') { @for (hidden of hiddenAddressFields(); track hidden.key) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs"
+            [attr.aria-label]="'Add ' + hidden.label"
+            (click)="showAddressField(hidden.key)"
+          >
+            {{ hidden.label }}
+          </button>
+          } }
         </div>
-
-        <input aria-label="Subject" class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
+        }
+        <div class="flex items-center gap-2">
+          <label class="w-14 shrink-0 text-xs text-base-content/70" [for]="fieldId('subject')">Subject</label>
+          <input type="text" class="input-pplcrm w-full" [id]="fieldId('subject')" [formField]="form.subject" />
+        </div>
       </div>
       }
     </div>

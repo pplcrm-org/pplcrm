@@ -4,6 +4,7 @@ import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.servic
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordListsService, type RecordKind } from '../../services/record-lists.service';
 import { DuplicatesService } from './services/duplicates-service';
+import { DateFormatService } from '../../shared/services/date-format.service';
 
 export interface DuplicateGroup<T> {
   reason: string;
@@ -33,6 +34,7 @@ export function whyFlaggedFor(reason: string): string {
 
 @Directive() // Needed for abstract classes using dependency injection in Angular
 export abstract class BaseDuplicateManager<T extends { id: string; created_at: string | Date }> {
+  private readonly dates = inject(DateFormatService);
   protected readonly alertSvc = inject(AlertService);
   protected readonly dialogs = inject(ConfirmDialogService);
   protected readonly duplicatesSvc = inject(DuplicatesService);
@@ -63,9 +65,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     const lead = `${n.toLocaleString()} possible ${noun} waiting`;
     const method = 'found by the nightly sweep: email match, or shared name at the same household or address';
     const sweptAt = this.lastSweepAt();
-    const time = sweptAt
-      ? new Date(sweptAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-      : null;
+    const time = this.dates.formatTime(sweptAt);
     return time ? `${lead} · ${method} · last sweep ${time}` : `${lead} · ${method}`;
   });
 

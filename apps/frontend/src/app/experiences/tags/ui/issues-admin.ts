@@ -125,7 +125,6 @@ export class IssuesAdmin implements OnInit {
   }
 
   protected async rename(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const updated = await this.actions.rename(row, 'issue');
@@ -136,7 +135,6 @@ export class IssuesAdmin implements OnInit {
   }
 
   protected async merge(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const others = this.rows().filter((r) => r.id !== row.id);
@@ -148,19 +146,12 @@ export class IssuesAdmin implements OnInit {
   }
 
   protected async delete(row: TagAdminRow): Promise<void> {
-    this.blurActiveElement();
     const release = this.loader.hold();
     try {
       const deleted = await this.actions.delete(row, 'issue');
       if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
     } finally {
       release();
-    }
-  }
-
-  private blurActiveElement(): void {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
     }
   }
 

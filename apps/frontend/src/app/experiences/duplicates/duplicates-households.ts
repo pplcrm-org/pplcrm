@@ -1,14 +1,14 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { Icon } from '@icons/icon';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { HouseholdsService } from '@experiences/households/services/households-service';
 import { BaseDuplicateManager } from './base-duplicates-manager';
 import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
+import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
 
 @Component({
   selector: 'pc-household-duplicates',
-  imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, DatePipe],
+  imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, PcDateTimePipe],
   templateUrl: './duplicates-households.html',
 })
 export class HouseholdDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {

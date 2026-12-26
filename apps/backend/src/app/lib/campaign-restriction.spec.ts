@@ -899,6 +899,10 @@ describe('campaign restriction', () => {
       const c = who();
       const mail = EmailsRouter.createCaller(ctx(c));
       await expect(mail.setStatus({ id: rec.y.email, status: 'closed' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(mail.setStatusMany({ ids: [rec.y.email], status: 'closed' })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+      await expect(mail.assignMany({ ids: [rec.y.email], user_id: null })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect((await readRow('emails', rec.y.email))?.['status']).toBe('open');
     });
 

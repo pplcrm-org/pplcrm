@@ -42,7 +42,7 @@ create button derives its label from it as **"New {noun}"** ("New person", "New 
 without it the button says just "New" (a UX-guidelines violation, §4b). The same nouns feed
 the export menu label and bulk-action messages.
 
-**The bulk bar offers "Add tag" only when the entity service sets `supportsTags = true`**
+**The bulk bar offers "Add tag" and "Remove tag" only when the entity service sets `supportsTags = true`** (it then needs `attachTagToMany` and `detachTagFromMany`)
 (`AbstractAPIService`, false by default; People and Households set it).
 
 **The toolbar search text belongs to one list.** `SearchService.showList()` clears it when another
@@ -108,6 +108,10 @@ The All/Donors/Volunteers segmented control (`narrowTypeOptions`/`showNarrowType
 a shared capability but is **no longer wired on the People grid** — donor/volunteer are tag
 filters. To re-enable a segmented control on some grid, pass `[narrowTypeOptions]`.
 
+Below 640px the whole row stands behind one "Filters" button that shows the number of active filters,
+and the `doorColumn` stays pinned while scrolling sideways (`PinningController.phone`). Columns move by
+dragging and with "Move left" / "Move right" in the column menu.
+
 ## Columns: `ColumnDef` in `grid-defaults.ts`
 
 `{ field, headerName, editable }` is the common case. Also supported: `valueFormatter`
@@ -129,6 +133,26 @@ gate. `totalCountAll` comes from the response `count`; paging math derives from 
   missing/wrong, not a template bug. Fetch failures toast `config.messages.loadFailed`.
 - New filter behavior belongs in the options the backend understands (see `getAllOptionsType`
   in `libs/common`) — not in client-side row filtering.
+
+### Filters live in the page's address
+
+`controllers/filter-address.controller.ts` keeps tags, issues, list, column filters and builder rules in
+the address (`?tag=Donor&tag=Host&issue=…&list=12&filter=<json>&rules=<json>`) and in the grid's saved
+state (`localStorage`, `moreFilters` beside the column filters). One rule for every kind: an address
+with any filter decides them all; an address without one restores what was saved, or keeps what a kept
+page still shows, and is then completed. So a link such as `/people?tag=Donor` needs no code on the page.
+
+- Writes wait 250 ms and go through `AddressParams` (`shared/address-params.service.ts`), the only
+  writer of query parameters. Never call `router.navigate` for them yourself: two writers lose changes.
+- What is read back is checked against the page's columns and `filterFields`; the rest is dropped.
+- A grid that is part of another page (`showToolbar` off, `ignoreGlobalSearch`, or a `listId`) leaves the
+  address alone. Test for a missing input with `== null`: the app's router (`withComponentInputBinding`)
+  gives a page's unused inputs `undefined`. Specs that go through the router should turn that on too.
+- A new kind of filter must be added to `current()`, `show()`, `toParams()`, `fromParams()` and `checked()`.
+
+**"Save as smart list"** shows beside the chips when a page passes `[saveAsSmartList]`. The page gets a
+`GridFiltersInForce`; People and Households turn it into rules in
+`experiences/lists/services/smart-list-from-filters.ts`.
 
 ### Reloading a grid after something writes a row
 
@@ -186,7 +210,8 @@ e.g. its checkbox ("Select Priya Sharma") and the delete question.
 Selection state is a `selectedIdSet` in `GridStoreService`; `selectAllMatching()` asks the
 backend for **all ids matching the current filters** (not just the page), enabling the
 "all N matching" selection sentence and bulk actions. Delete/export run through
-`ConfirmDialogService` with copy from the config token. A CSV holds the visible columns; a column whose
+`ConfirmDialogService` with copy from the config token. A grid with `exportOnServer` in its config (Donations) always prepares
+its file in the background with a fixed set of columns written by the server. For the others, a CSV holds the visible columns; a column whose
 text is put together from other fields (People's Name and Address) names them in `exportParts`, and
 the CSV gets those too, so the file can be imported again.
 

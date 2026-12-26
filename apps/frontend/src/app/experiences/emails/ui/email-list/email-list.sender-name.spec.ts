@@ -7,6 +7,7 @@ import { UserService } from '../../../../services/user.service';
 import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailList } from './email-list';
+import { noEmailSelection } from '../../../../testing/no-email-selection';
 
 /** The sender's name in the inbox list. A person can be stored with a last name only (G4-9). */
 describe('EmailList: sender name', () => {
@@ -26,6 +27,7 @@ describe('EmailList: sender name', () => {
         { provide: EmailPrinter, useValue: {} },
         { provide: AuthService, useValue: { getUser: () => ({ id: 'me' }) } },
         { provide: UserService, useValue: { getUsers: () => Promise.resolve([]) } },
+        noEmailSelection(),
         {
           provide: EmailsStore,
           useValue: {
@@ -35,6 +37,7 @@ describe('EmailList: sender name', () => {
             currentSelectedEmailId: signal(null),
             sortOrder: signal('newest'),
             isLoadingMore: signal(false),
+            isSyncing: signal(false),
             emailsFetching: signal(false),
             selectEmail: vi.fn(),
           },

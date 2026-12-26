@@ -5,6 +5,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { Table } from '@uxcommon/components/table/table';
+import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
+import { createTableView } from '@uxcommon/components/table/table-view';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Icon } from '@icons/icon';
 
@@ -14,9 +16,16 @@ import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { SettingsService } from '../../settings/services/settings-service';
-import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
+import {
+  SENDING_RELOAD_MS,
+  aboutPeople,
+  isBeingSent,
+  peopleLeftToMail,
+  resumeSendingDialog,
+} from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
@@ -77,7 +86,18 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
 @Component({
   selector: 'pc-newsletters-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CanWriteDirective, EmptyState, RouterLink, Icon, GridHeaderComponent, StatusBadge, Table],
+  imports: [
+    CanWriteDirective,
+    EmptyState,
+    RouterLink,
+    Icon,
+    GridHeaderComponent,
+    StatusBadge,
+    Table,
+    SortHeader,
+    TableFilter,
+    TableNoMatch,
+  ],
   templateUrl: './newsletters-page.html',
 })
 export class NewslettersPage {
@@ -95,22 +115,33 @@ export class NewslettersPage {
 
   protected readonly loading = createLoadingGate();
   protected readonly rows = signal<NewsletterRow[]>([]);
-  /** The server's total newsletter count — when it exceeds the loaded rows, the template says so. */
+  /** The server's total newsletter count. If it exceeds the loaded rows, the template says so. */
   protected readonly serverTotal = signal(0);
   protected readonly loaded = signal(false);
+
+  /** `rows` holds every newsletter of the campaign, so the filter and the headings work on the whole list. */
+  protected readonly view = createTableView({
+    rows: this.rows,
+    search: (row) => [this.displayName(row), this.statusLabel(row.status)],
+    sort: {
+      campaign: (row) => this.displayName(row),
+      status: (row) => this.statusLabel(row.status),
+      audience: (row) => row.total_recipients || null,
+      open: (row) => (row.status === 'sent' ? row.open_rate : null),
+      click: (row) => (row.status === 'sent' ? row.click_rate : null),
+      date: (row) => row.send_date,
+    },
+  });
 
   private readonly loader = createCachedPageLoader({
     gate: this.loading,
     noun: 'newsletters',
     fetch: async () => {
       await this.context.ensureLoaded({ silent: true });
-      // An explicit page window, not a bare getAll(): the bare call leaned on the backend's
-      // default limit, which is a contract this page never chose. Same shape as the Lists page.
-      return this.svc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
+      return this.fetchAll();
     },
-    apply: ({ rows, count }) => {
-      this.rows.set((rows as Record<string, unknown>[]).map((r) => this.toRow(r)));
-      this.serverTotal.set(Number(count ?? rows.length));
+    apply: (data) => {
+      this.showRows(data);
       this.loaded.set(true);
     },
     onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load newsletters')),
@@ -158,7 +189,7 @@ export class NewslettersPage {
     if (!this.loaded()) return null;
     const sent = this.stats().sentCount;
     const inProgress = this.rows().filter((r) => IN_PROGRESS_STATUSES.has(r.status)).length;
-    const parts = [`${this.numberFormatter.format(sent)} campaign${sent === 1 ? '' : 's'} sent`];
+    const parts = [`${this.numberFormatter.format(sent)} newsletter${sent === 1 ? '' : 's'} sent`];
     if (inProgress > 0) parts.push(`${this.numberFormatter.format(inProgress)} in progress`);
     return parts.join(' · ');
   });
@@ -171,6 +202,15 @@ export class NewslettersPage {
       this.loadedForCampaign = campaignId;
       void untracked(() => this.reload());
     });
+    reloadWhile(
+      () => this.rows().some((row) => isBeingSent(row.status)),
+      SENDING_RELOAD_MS,
+      () => this.refreshRows(),
+    );
+  }
+
+  protected displayName(row: NewsletterRow): string {
+    return row.name || 'Untitled newsletter';
   }
 
   protected statusLabel(status: string): string {
@@ -298,6 +338,31 @@ export class NewslettersPage {
     } finally {
       end();
     }
+  }
+
+  /** Every newsletter of the campaign, one full page at a time: the filter must not miss any. */
+  private async fetchAll(): Promise<{ rows: unknown[]; count: number }> {
+    const rows: unknown[] = [];
+    for (;;) {
+      const page = await this.svc.getAll({ startRow: rows.length, endRow: rows.length + MAX_PAGE_SIZE });
+      rows.push(...page.rows);
+      if (page.rows.length === 0 || rows.length >= page.count) return { rows, count: page.count };
+    }
+  }
+
+  private showRows({ rows, count }: { rows: unknown[]; count: number }): void {
+    this.rows.set((rows as Record<string, unknown>[]).map((r) => this.toRow(r)));
+    this.serverTotal.set(count);
+  }
+
+  /** Reads the rows again while a newsletter is being sent. The filter and the sorting stay. */
+  private async refreshRows(): Promise<void> {
+    const before = this.rows();
+    if (this.loading.active()) return;
+    const data = await this.fetchAll();
+    // A load that the person asked for has begun or finished since: its answer is the newer one.
+    if (this.loading.active() || this.rows() !== before) return;
+    this.showRows(data);
   }
 
   private async reload(): Promise<void> {

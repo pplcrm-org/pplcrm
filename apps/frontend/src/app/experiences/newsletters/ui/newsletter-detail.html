@@ -110,7 +110,7 @@
           <div class="stat-value mt-1 text-xl font-extrabold tabular-nums sm:text-2xl" [class]="tile.valueClass">
             {{ tile.value }}
           </div>
-          <div class="stat-desc mt-1 text-[10px] tabular-nums text-base-content/40">{{ tile.sub }}</div>
+          <div class="stat-desc mt-1 text-2xs tabular-nums text-base-content/40">{{ tile.sub }}</div>
         </div>
       </div>
       }
@@ -174,7 +174,7 @@
             <li class="flex items-center justify-between gap-3 py-2.5">
               <div class="min-w-0">
                 <p class="truncate font-mono text-xs text-base-content">{{ bounce.email }}</p>
-                <p class="mt-0.5 text-[10px] text-base-content/50">
+                <p class="mt-0.5 text-xs text-base-content/50">
                   {{ bounce.reason || 'No reason recorded by the provider' }}
                 </p>
               </div>
@@ -196,7 +196,7 @@
             </li>
             }
           </ul>
-          <p class="mt-3 border-t border-base-200 pt-3 text-[10px] text-base-content/50">
+          <p class="mt-3 border-t border-base-200 pt-3 text-xs text-base-content/50">
             Showing {{ bounceRowsShown().length }} of {{ formatNumber(rep.bounces.total) }} · hard bounces are
             suppressed from future sends; soft bounces are retried by the provider.
           </p>
@@ -215,7 +215,7 @@
         <section class="pc-panel p-5">
           <div class="flex items-center justify-between gap-3">
             <h2 class="pc-eyebrow">Engagement · first 48 hours</h2>
-            <div class="flex items-center gap-3 text-[10px] font-semibold text-base-content/70">
+            <div class="flex items-center gap-3 text-2xs font-semibold text-base-content/70">
               <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Opens</span>
               <span class="flex items-center gap-1"
                 ><span class="h-2 w-2 rounded-full bg-secondary"></span> Clicks</span
@@ -239,11 +239,11 @@
             </div>
             }
           </div>
-          <div class="mt-1 flex justify-between border-t border-base-200 pt-1 text-[10px] text-base-content/40">
+          <div class="mt-1 flex justify-between border-t border-base-200 pt-1 text-2xs text-base-content/40">
             <span>Send</span><span>12h</span><span>24h</span><span>36h</span><span>48h</span>
           </div>
           @if (opensIn24hSentence(); as sentence) {
-          <p class="mt-3 text-[10px] text-base-content/50">{{ sentence }}</p>
+          <p class="mt-3 text-xs text-base-content/50">{{ sentence }}</p>
           } } @else {
           <div class="mt-4 flex flex-col items-center gap-2 py-8 text-center">
             <pc-icon name="presentation-chart-line" [size]="6" class="text-base-content/30"></pc-icon>
@@ -259,7 +259,7 @@
           <div class="flex items-center justify-between gap-3">
             <h2 class="pc-eyebrow">Top links clicked</h2>
             @if (topLinks().length > 0) {
-            <span class="text-[10px] tabular-nums text-base-content/50">{{ linksSentence() }}</span>
+            <span class="text-2xs tabular-nums text-base-content/50">{{ linksSentence() }}</span>
             }
           </div>
           @if (topLinks().length > 0) {
@@ -308,13 +308,13 @@
               <div class="flex-1 text-right">
                 <div class="text-sm font-bold tabular-nums text-base-content">{{ row.current }}</div>
                 @if (row.delta) {
-                <div class="text-[10px] tabular-nums" [class]="row.deltaClass">{{ row.delta }}</div>
+                <div class="text-2xs tabular-nums" [class]="row.deltaClass">{{ row.delta }}</div>
                 }
               </div>
             </div>
             }
           </div>
-          <p class="mt-4 border-t border-base-200 pt-3 text-[10px] text-base-content/50">
+          <p class="mt-4 border-t border-base-200 pt-3 text-xs text-base-content/50">
             The last {{ previousSendCount() + 1 }} sends in this campaign, oldest to newest. This send is the solid bar.
             Deltas compare against the send before it.
           </p>
@@ -345,16 +345,14 @@
               } Create list of {{ formatNumber(rep.unique_clickers) }} clickers
             </button>
           </span>
-          <p *pcCanWrite class="mt-2 text-[10px] text-base-content/50">
+          <p *pcCanWrite class="mt-2 text-xs text-base-content/50">
             A static snapshot. Target the next send at the people who acted on this one.
           </p>
 
           <div class="mt-4 flex items-center justify-between gap-3 border-t border-base-200 pt-4">
             <div>
               <p class="text-xs font-semibold text-base-content">Read the replies</p>
-              <p class="mt-0.5 text-[10px] text-base-content/50">
-                They are in the Inbox when your mailbox is connected
-              </p>
+              <p class="mt-0.5 text-xs text-base-content/50">They are in the Inbox when your mailbox is connected</p>
             </div>
             <a routerLink="/inbox" class="btn btn-outline btn-primary btn-xs shrink-0">Open inbox</a>
           </div>
@@ -366,7 +364,7 @@
               @for (person of mostEngaged(); track person.email) {
               <li class="flex items-center gap-3">
                 <span
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary"
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xs font-bold text-primary"
                 >
                   {{ person.initials }}
                 </span>
@@ -383,7 +381,7 @@
                     {{ person.displayName }}
                   </span>
                   }
-                  <p class="truncate text-[10px] text-base-content/50">{{ person.summary }}</p>
+                  <p class="truncate text-xs text-base-content/50">{{ person.summary }}</p>
                 </div>
               </li>
               }
@@ -431,7 +429,7 @@
               {{ formatNumber(em.total_recipients) }} {{ isUnsent() ? 'people' : 'recipients' }}
             </span>
           </div>
-          <p class="mt-3 text-[10px] text-base-content/50">
+          <p class="mt-3 text-xs text-base-content/50">
             @if (isUnsent()) { {{ onlySubscribedText }}. } @if (nothingSent()) { List counts reflect membership now. The
             audience is worked out again when the newsletter is sent. } @else { @if (audienceSinceSend(); as since) { {{
             since }} } List counts reflect membership now. Lists may have changed since the send. }
@@ -451,7 +449,7 @@
               Unsubscribe reasons @if (rep.unsubscribes.total > 0) { · {{ formatNumber(rep.unsubscribes.total) }} }
             </h2>
             @if (unsubscribeRate(); as rate) {
-            <span class="text-[10px] tabular-nums text-base-content/50">{{ rate }} of delivered</span>
+            <span class="text-2xs tabular-nums text-base-content/50">{{ rate }} of delivered</span>
             }
           </div>
           @if (unsubscribeReasons().length > 0) {
@@ -468,7 +466,7 @@
             </li>
             }
           </ul>
-          <p class="mt-3 text-[10px] text-base-content/50">
+          <p class="mt-3 text-xs text-base-content/50">
             The unsubscribe page doesn't ask why yet, so reasons aren't broken down.
           </p>
           } @else {
@@ -483,7 +481,7 @@
               Spam reports @if (rep.spam_reports.total > 0) { · {{ formatNumber(rep.spam_reports.total) }} }
             </h2>
             @if (spamRate() != null) {
-            <span class="text-[10px] tabular-nums text-base-content/50"
+            <span class="text-2xs tabular-nums text-base-content/50"
               >{{ formatSpamRate(spamRate()) }} of delivered</span
             >
             }
@@ -493,13 +491,13 @@
             <div class="min-w-0">
               <p class="truncate font-mono text-xs text-base-content">{{ row.email }}</p>
               @if (row.timing) {
-              <p class="mt-0.5 text-[10px] text-base-content/50">Provider feedback loop · {{ row.timing }}</p>
+              <p class="mt-0.5 text-xs text-base-content/50">Provider feedback loop · {{ row.timing }}</p>
               }
             </div>
             <pc-status-badge type="neutral">Suppressed</pc-status-badge>
           </div>
           }
-          <p class="mt-3 border-t border-base-200 pt-3 text-[10px] text-base-content/50">
+          <p class="mt-3 border-t border-base-200 pt-3 text-xs text-base-content/50">
             Reporters are suppressed from every future send automatically. Providers throttle senders above 0.1%. @if
             (spamRateIsSafe()) { This send is well clear. } @else { This send is over that line. Review the audience
             before the next send. }
@@ -590,7 +588,7 @@
               <div class="min-w-0">
                 <p class="truncate text-xs font-medium" [title]="attachment.filename">{{ attachment.filename }}</p>
                 @if (attachment.size_bytes) {
-                <p class="text-[10px] text-base-content/50">{{ formatBytes(attachment.size_bytes) }}</p>
+                <p class="text-xs text-base-content/50">{{ formatBytes(attachment.size_bytes) }}</p>
                 }
               </div>
               @if (canManageAttachments()) {
@@ -614,7 +612,7 @@
             <li class="min-w-0 py-2">
               <p class="truncate text-xs font-medium" [title]="attachment.filename">{{ attachment.filename }}</p>
               @if (attachment.size_bytes) {
-              <p class="text-[10px] text-base-content/50">{{ formatBytes(attachment.size_bytes) }}</p>
+              <p class="text-xs text-base-content/50">{{ formatBytes(attachment.size_bytes) }}</p>
               }
             </li>
             }

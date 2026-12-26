@@ -25,6 +25,7 @@ import superjson from 'superjson';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TokenService } from './api/token-service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const REFUSAL = 'The server says exactly why.';
 /** Longer than the answers above take to reach the page. */
@@ -107,7 +108,10 @@ describe('an action the server refuses once', () => {
         { provide: Router, useValue: { navigate: vi.fn(), url: '/', events: EMPTY } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => null }, queryParamMap: { get: () => null }, data: {} } },
+          useValue: {
+            ...NO_ADDRESS_PARAMS,
+            snapshot: { paramMap: { get: () => null }, queryParamMap: { get: () => null }, data: {} },
+          },
         },
       ],
     });

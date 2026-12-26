@@ -43,7 +43,14 @@ describe('EmailsController.checkRecipients (integration)', () => {
     tenant: string,
     household: string,
     uid: string,
-    values: { email?: string; email2?: string; do_not_contact: boolean; do_not_contact_channels?: string[] | null },
+    values: {
+      email?: string;
+      email2?: string;
+      first_name?: string;
+      last_name?: string;
+      do_not_contact: boolean;
+      do_not_contact_channels?: string[] | null;
+    },
   ): Promise<void> {
     await db
       .insertInto('persons')
@@ -74,6 +81,32 @@ describe('EmailsController.checkRecipients (integration)', () => {
       await db.deleteFrom('authusers').where('tenant_id', '=', t).execute();
       await db.deleteFrom('tenants').where('id', '=', t).execute();
     }
+  });
+
+  it('suggests people of this workspace whose name or address begins with the text', async () => {
+    const add = (first_name: string, last_name: string, email?: string) =>
+      addPerson(tenantId, householdId, userId, { first_name, last_name, email, do_not_contact: false });
+    await add('Ada', 'Lovelace', 'countess@example.com');
+    await add('Mary', 'Adams', 'mary@example.com');
+    await add('Zoe', 'Quill', 'adele@example.com');
+    await add('Adam', 'Noaddress');
+    await add('Brad', 'Shadow', 'brad@example.com');
+    const otherUser = rand();
+    const otherHousehold = await seedTenant(otherTenantId, otherUser);
+    await addPerson(otherTenantId, otherHousehold, otherUser, {
+      first_name: 'Ada',
+      email: 'theirs@example.com',
+      do_not_contact: false,
+    });
+
+    expect(await controller.suggestRecipients(tenantId, 'AD')).toEqual([
+      { name: 'Ada Lovelace', email: 'countess@example.com' },
+      { name: 'Mary Adams', email: 'mary@example.com' },
+      { name: 'Zoe Quill', email: 'adele@example.com' },
+    ]);
+    expect(await controller.suggestRecipients(tenantId, 'ada lo')).toHaveLength(1);
+    // A typed % is a character, not "anything".
+    expect(await controller.suggestRecipients(tenantId, '%%')).toEqual([]);
   });
 
   it('reports people marked do-not-contact for all channels or for email, by primary or secondary address', async () => {

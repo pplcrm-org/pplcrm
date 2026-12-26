@@ -7,7 +7,7 @@ import { TourService } from './tour.service';
  * The tour overlay: a scrim plus one anchored bubble.
  *
  * The scrim is `pointer-events: none`, and the spotlit element is raised above it, so the target
- * stays clickable. When a stop says "try double-clicking a cell", the user can actually do it —
+ * stays clickable. When a stop says "click a cell", the user can actually do it —
  * a tour that traps you is a modal wearing a costume.
  *
  * Mounted once in the shell alongside the command palette, so it survives route changes and can
@@ -38,7 +38,7 @@ import { TourService } from './tour.service';
         <p class="mt-1.5 text-xs leading-relaxed text-base-content/70">{{ tour.body() }}</p>
 
         @if (stop.planChip) {
-          <p class="mt-1.5 text-[10.5px] text-base-content/50">Included on {{ stop.planChip }} and higher plans.</p>
+          <p class="mt-1.5 text-xs text-base-content/50">Included on {{ stop.planChip }} and higher plans.</p>
         }
 
         <div class="mt-3.5 flex items-center justify-between gap-3 border-t border-base-200 pt-3">

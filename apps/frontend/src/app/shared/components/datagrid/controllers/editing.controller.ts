@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { DataGrid } from '../datagrid';
 import type { ColumnDef as ColDef } from '../grid-defaults';
@@ -44,7 +45,7 @@ export class EditingController {
     const key = col.field;
     const prev = row[key];
     // If a valueSetter is provided on the col, let it handle assignment/normalization
-    let changed = false;
+    let changed: boolean;
     const before: Record<string, unknown> = { ...row };
     if (typeof col.valueSetter === 'function') {
       try {
@@ -74,13 +75,11 @@ export class EditingController {
         return false;
       }
       const payload = this.utilsSvc.createPayload(row, key);
-      const edited = await this.gridSvc
-        .update(id, payload)
-        .then(() => true)
-        .catch(() => false);
-      if (!edited) {
+      try {
+        await this.gridSvc.update(id, payload);
+      } catch (err) {
         Object.assign(row, { [key]: before[key] });
-        this.alertSvc.showError('Update failed');
+        this.alertSvc.showError(getUserErrorMessage(err, 'Update failed'));
         return false;
       }
       this.grid.updateEditedRowInCaches(id, col.field, currentValue, before[key]);

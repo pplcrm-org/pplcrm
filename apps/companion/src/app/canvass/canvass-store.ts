@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import type {
   CompanionDoorOutcome,
@@ -46,6 +46,7 @@ import {
   matchesSide,
   meStats,
   nextDoor,
+  nextOpenSegment,
   opPersonId,
   orderEntriesForWalk,
   recordedAfter,
@@ -322,6 +323,10 @@ export class CanvassStore {
     const key = this.segmentKey();
     return key == null ? null : (this.segments().find((s) => s.key === key) ?? null);
   });
+  /** Where to go once the scoped street is done. Null when no other street has doors left. */
+  public readonly nextSegment = computed<CanvassSegment | null>(() =>
+    nextOpenSegment(this.segments(), this.activeSegment()?.key ?? null),
+  );
   /**
    * Who else is on which street, keyed by street.
    *
@@ -391,10 +396,15 @@ export class CanvassStore {
    * queued AND not in the in-flight batch — mid-flight the server may already
    * have applied it, so it only becomes final again once the batch acks.
    */
-  public readonly canUndo = computed<boolean>(() => {
+  public readonly canUndo = computed<boolean>(() => this.undoableOpId() != null);
+  /** The result that `undo()` would take back now. */
+  private readonly undoableOpId = computed<string | null>(() => {
     const action = this.lastAction();
-    return action != null && (this.isRemovable(action.op_id) || this.isStandingOutcome(action));
+    if (action == null) return null;
+    return this.isRemovable(action.op_id) || this.isStandingOutcome(action) ? action.op_id : null;
   });
+  /** The message on screen that offers Undo, and the one result it is for. */
+  private readonly undoOffer = signal<{ alert_id: string; op_id: string; text: string } | null>(null);
 
   private readonly othersQueue = signal<QueuedOp[]>([]);
   private readonly othersBlocked = signal<BlockedOp[]>([]);
@@ -462,6 +472,7 @@ export class CanvassStore {
     // Arrival ping: the first usable fix (or a denial verdict) after a turf opens is sent
     // straight away, so the organizer sees the volunteer within one board poll rather
     // than a minute later.
+    effect(() => this.checkUndoOffer());
     effect(() => {
       const turfId = this.payload()?.turf_id ?? null;
       const state = this.geo.state();
@@ -475,6 +486,7 @@ export class CanvassStore {
     });
 
     inject(DestroyRef).onDestroy(() => {
+      this.withdrawUndoOffer();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('storage', onStorage);
@@ -1017,6 +1029,58 @@ export class CanvassStore {
       payload: { household_id: action.household_id },
     };
     return this.record(op, `Cleared outcome · ${this.addressOf(action.household_id)}`);
+  }
+
+  /**
+   * Confirm the result recorded last, with an Undo button when `canUndo` allows it.
+   *
+   * The button takes back that one result and never a later one, so only the newest offer stays on
+   * screen, and it is withdrawn when its result can no longer be undone.
+   */
+  public confirmResult(text: string): void {
+    this.withdrawUndoOffer();
+    const op_id = this.undoableOpId();
+    if (op_id == null) {
+      this.alerts.showSuccess(text);
+      return;
+    }
+    const alert_id = crypto.randomUUID();
+    this.undoOffer.set({ alert_id, op_id, text });
+    this.alerts.show({
+      id: alert_id,
+      text,
+      type: 'success',
+      action: { label: 'Undo', run: () => this.undoResult(op_id) },
+    });
+  }
+
+  private undoResult(opId: string): void {
+    this.undoOffer.set(null);
+    if (this.undoableOpId() === opId && this.undo()) {
+      this.alerts.showSuccess('Undone. The door is back on your list');
+    } else {
+      this.alerts.showInfo('This result can no longer be undone. Open the door to change it.');
+    }
+  }
+
+  private withdrawUndoOffer(): void {
+    const offer = this.undoOffer();
+    if (offer == null) return;
+    this.undoOffer.set(null);
+    this.alerts.dismiss(offer.alert_id);
+  }
+
+  /** The result was sent, or something else was recorded since: its Undo button has to go. */
+  private checkUndoOffer(): void {
+    const offer = this.undoOffer();
+    if (offer == null || this.undoableOpId() === offer.op_id) return;
+    const stillLast = this.lastAction()?.op_id === offer.op_id;
+    untracked(() => {
+      const onScreen = this.alerts.getAlerts().some((a) => a.id === offer.alert_id && a.visible());
+      this.withdrawUndoOffer();
+      // The confirmation itself is still true, so it stays without the button.
+      if (onScreen && stillLast) this.alerts.showSuccess(offer.text);
+    });
   }
 
   /** Queued and not being sent, so it can be taken back without telling the server. */

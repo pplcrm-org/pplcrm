@@ -20,7 +20,7 @@ import { FormField } from '@angular/forms/signals';
 
       @if (formField()().invalid() && (formField()().dirty() || formField()().touched())) {
         @for (err of formField()().errors(); track err) {
-          <p class="text-[11px] text-error pl-1">{{ err.message }}</p>
+          <p class="text-xs text-error pl-1">{{ err.message }}</p>
         }
       }
     </div>

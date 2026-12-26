@@ -26,6 +26,21 @@ export class MapHouseholdsTagsRepo extends BaseRepository<'map_households_tags'>
     return Number(res?.numDeletedRows ?? 0) > 0;
   }
 
+  /** Take one tag from these households. Returns how many of them had it. */
+  public async deleteTagFromHouseholds(input: {
+    tenant_id: string;
+    household_ids: string[];
+    tag_id: string;
+  }): Promise<number> {
+    if (!input.household_ids.length) return 0;
+    const res = await this.getDelete()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('household_id', 'in', input.household_ids)
+      .where('tag_id', '=', input.tag_id)
+      .executeTakeFirst();
+    return Number(res?.numDeletedRows ?? 0);
+  }
+
   public async deleteByHouseholdIds(input: { tenant_id: string; household_ids: string[] }, trx?: Transaction<Models>) {
     if (!input.household_ids.length) return 0;
     const res = await this.getDelete(trx)

@@ -8,12 +8,15 @@ import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-heade
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { Table } from '@uxcommon/components/table/table';
+import { SortHeader, TableFilter, TableNoMatch } from '@uxcommon/components/table/table-controls';
+import { createTableView } from '@uxcommon/components/table/table-view';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import type { CompanionVolunteerRow, CompanionVolunteerStatus } from '../../../../../../../libs/common/src';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { JoinCodePanel } from './join-code-panel';
 import { VolunteerAccessService } from '../services/volunteer-access-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 const STATUS_LABELS: Record<CompanionVolunteerStatus, string> = {
   invited: 'Invited',
@@ -38,7 +41,17 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
 @Component({
   selector: 'pc-volunteer-access-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, StatusBadge, Table, GridHeaderComponent, JoinCodePanel, RouterLink],
+  imports: [
+    Icon,
+    StatusBadge,
+    Table,
+    SortHeader,
+    TableFilter,
+    TableNoMatch,
+    GridHeaderComponent,
+    JoinCodePanel,
+    RouterLink,
+  ],
   templateUrl: './volunteer-access-page.html',
 })
 export class VolunteerAccessPage implements OnInit {
@@ -49,6 +62,7 @@ export class VolunteerAccessPage implements OnInit {
   public readonly campaign = input<string>();
   protected readonly campaignId = computed(() => (this.campaign() === 'none' ? null : this.campaign()));
 
+  private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly svc = inject(VolunteerAccessService);
@@ -61,6 +75,20 @@ export class VolunteerAccessPage implements OnInit {
   protected readonly loading = createLoadingGate();
   protected readonly refreshing = signal(false);
   protected readonly rows = signal<CompanionVolunteerRow[]>([]);
+
+  /** The server sends every volunteer at once, so the filter and the headings work on the whole list. */
+  protected readonly view = createTableView({
+    rows: this.rows,
+    search: (row) => [this.displayName(row), row.email, row.mobile, this.statusLabel(row.status), row.approved_by_name],
+    sort: {
+      volunteer: (row) => this.displayName(row),
+      contact: (row) => row.email || row.mobile,
+      status: (row) => this.statusLabel(row.status),
+      verified: (row) => (row.verified_at ? new Date(row.verified_at) : null),
+      approved: (row) => (row.approved_at ? row.approved_by_name : null),
+      turfAccess: (row) => (row.status === 'approved' ? this.roamLabel(row) : null),
+    },
+  });
 
   public ngOnInit(): void {
     void this.refresh();
@@ -135,6 +163,10 @@ export class VolunteerAccessPage implements OnInit {
     return row.can_roam ? 'roam' : 'assigned';
   }
 
+  private roamLabel(row: CompanionVolunteerRow): string | undefined {
+    return this.roamOptions.find((option) => option.value === this.roamValue(row))?.label;
+  }
+
   protected async onRoamChange(row: CompanionVolunteerRow, event: Event): Promise<void> {
     const target = event.target;
     if (!(target instanceof HTMLSelectElement)) return;
@@ -202,7 +234,7 @@ export class VolunteerAccessPage implements OnInit {
   protected verifiedLine(row: CompanionVolunteerRow): string {
     if (!row.verified_at) return '—';
     const channel = row.verify_channel === 'sms' ? 'text' : row.verify_channel === 'email' ? 'email' : '';
-    const date = new Date(row.verified_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const date = this.dates.format(row.verified_at, 'short');
     return channel ? `via ${channel} · ${date}` : date;
   }
 

@@ -3,8 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CompaniesService } from '../../experiences/companies/services/companies-service';
 import { HouseholdsService } from '../../experiences/households/services/households-service';
+import { ListsService } from '../../experiences/lists/services/lists-service';
 import { PersonsService } from '../../experiences/persons/services/persons-service';
+import { TasksService } from '../../experiences/tasks/services/tasks-service';
 import { SearchService } from '../../services/api/search-service';
 import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { CommandPaletteService } from '../../services/command-palette.service';
@@ -25,6 +28,9 @@ describe('CommandPalette help results', () => {
         provideRouter([]),
         { provide: PersonsService, useValue: noRows },
         { provide: HouseholdsService, useValue: noRows },
+        { provide: CompaniesService, useValue: noRows },
+        { provide: TasksService, useValue: noRows },
+        { provide: ListsService, useValue: noRows },
         { provide: SearchService, useValue: { doSearchImmediate: vi.fn() } },
       ],
     }).compileComponents();
@@ -59,8 +65,11 @@ describe('CommandPalette results that arrive late', () => {
   let input: HTMLInputElement;
   let answers: Array<(rows: unknown[]) => Promise<void>>;
   let opened: string[];
+  let companies: unknown[];
+  const other = { getAll: () => Promise.resolve({ rows: [], count: 0 }) };
 
   beforeEach(() => {
+    companies = [];
     vi.useFakeTimers();
     answers = [];
     opened = [];
@@ -76,7 +85,10 @@ describe('CommandPalette results that arrive late', () => {
       providers: [
         provideRouter([]),
         { provide: PersonsService, useValue: { getAll } },
-        { provide: HouseholdsService, useValue: { getAll: () => Promise.resolve({ rows: [], count: 0 }) } },
+        { provide: HouseholdsService, useValue: other },
+        { provide: CompaniesService, useValue: { getAll: () => Promise.resolve({ rows: companies, count: 0 }) } },
+        { provide: TasksService, useValue: other },
+        { provide: ListsService, useValue: other },
         { provide: SearchService, useValue: { doSearchImmediate: vi.fn() } },
       ],
     });
@@ -139,7 +151,7 @@ describe('CommandPalette results that arrive late', () => {
 
   it('keeps the row under the mouse when people appear above it', async () => {
     await type('zzzz');
-    rowWith('Filter People')?.dispatchEvent(new MouseEvent('mouseenter'));
+    rowWith('Filter People')?.dispatchEvent(new MouseEvent('mousemove'));
     await answers[0]?.(SMITH);
     expect(highlighted()).toEqual(['Filter People by "zzzz"']);
   });
@@ -150,6 +162,28 @@ describe('CommandPalette results that arrive late', () => {
     expect(highlighted()).toEqual(['Ann Smith']);
     press('Enter');
     expect(opened).toEqual(['/people/9']);
+  });
+
+  // UX-38
+  it('opens a company by its name, the exact name before longer ones', async () => {
+    companies = [
+      { id: '1', name: 'Acme Roofing' },
+      { id: '2', name: 'Acme' },
+    ];
+    await type('acme');
+    expect(highlighted()).toEqual(['Acme']);
+    press('Enter');
+    expect(opened).toEqual(['/companies/2']);
+  });
+
+  it('tells two people with the same name apart by phone and address', async () => {
+    await type('smith');
+    await answers[0]?.([
+      { id: '1', first_name: 'Ann', last_name: 'Smith', mobile: '555-0101' },
+      { id: '2', first_name: 'Ann', last_name: 'Smith', street_num: '214', street1: 'Alder St', city: 'Guelph' },
+    ]);
+    expect(rowWith('555-0101')).toBeDefined();
+    expect(rowWith('214 Alder St, Guelph')).toBeDefined();
   });
 
   it('starts at the first result again after the query changes', async () => {

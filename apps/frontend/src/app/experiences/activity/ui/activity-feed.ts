@@ -1,5 +1,4 @@
 import { Component, inject, signal, OnInit, linkedSignal, resource, computed, effect } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ActivityService } from '../services/activity.service';
 import { connectionText } from '../connection-text';
@@ -13,6 +12,8 @@ import { saveCsvText } from '../../../shared/csv-download';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { localDateKey } from '@experiences/tasks/services/task-due-date';
 
 /** On these rows `metadata.name` is the tag, not the person. */
 const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
@@ -28,7 +29,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', 
 
 @Component({
   selector: 'pc-activity-feed',
-  imports: [EmptyState, DatePipe, RouterLink, Icon, GridHeaderComponent],
+  imports: [EmptyState, RouterLink, Icon, GridHeaderComponent, PcDateTimePipe],
   templateUrl: './activity-feed.html',
   styles: [
     `
@@ -225,7 +226,9 @@ export class ActivityFeed implements OnInit {
     yesterday.setDate(today.getDate() - 1);
     if (this.dayKey(date) === this.dayKey(today)) return 'Today';
     if (this.dayKey(date) === this.dayKey(yesterday)) return 'Yesterday';
-    return date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+    // The same calendar day the entries are grouped by.
+    const day = localDateKey(date);
+    return `${this.dates.formatDay(day, 'weekday')}, ${this.dates.formatDay(day, 'compact')}`;
   }
 
   // Honest attribution (§19): backend stores a full sentence in metadata.message for
@@ -350,7 +353,7 @@ export class ActivityFeed implements OnInit {
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
     if (ISO_MOMENT.test(str) && !Number.isNaN(Date.parse(str))) {
-      return new Date(str).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      return this.dates.formatDateTime(str, 'compact');
     }
     if (str.length > 40) {
       return `"${str.substring(0, 40)}..."`;
@@ -403,19 +406,7 @@ export class ActivityFeed implements OnInit {
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {
-            const parts = String(meta['due_at']).split('-');
-            let formattedDate = String(meta['due_at']);
-            if (parts.length === 3) {
-              const year = parseInt(parts[0]!, 10);
-              const month = parseInt(parts[1]!, 10) - 1;
-              const day = parseInt(parts[2]!, 10);
-              const dateVal = new Date(year, month, day);
-              formattedDate = dateVal.toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              });
-            }
+            const formattedDate = this.dates.formatDay(String(meta['due_at']), 'compact');
             return ` changed the due date to ${formattedDate} on `;
           }
           return ' removed the due date on ';
@@ -423,7 +414,7 @@ export class ActivityFeed implements OnInit {
         if (/^(bulk_)?attach_(tag|issue)$/.test(meta['action'] ?? '')) {
           return ` attached tag "${meta['name']}" to `;
         }
-        if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
+        if (/^(bulk_)?detach_(tag|issue)$/.test(meta['action'] ?? '')) {
           return ` detached tag "${meta['name']}" from `;
         }
         if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
@@ -475,8 +466,8 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'tags' || entLower === 'tag') typePrefix = 'tag ';
     else if (entLower === 'web_forms' || entLower === 'web_form' || entLower === 'forms' || entLower === 'form')
       typePrefix = 'form ';
-    else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') typePrefix = 'volunteer event ';
-    else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'volunteer shift ';
+    else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') typePrefix = 'shift ';
+    else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'shift sign-up ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
 
     const storedId = act.entity_id || meta.id;
@@ -494,7 +485,7 @@ export class ActivityFeed implements OnInit {
     } else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') {
       label = meta.task_name || meta.name || (id && 'task #' + id);
     } else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') {
-      label = meta.event_name || meta.name || (id && 'event #' + id);
+      label = meta.event_name || meta.name || (id && 'shift #' + id);
     } else if (entLower === 'teams' || entLower === 'team') {
       label = meta.team_name || meta.name || (id && 'team #' + id);
     } else if (entLower === 'tags' || entLower === 'tag') {
@@ -514,9 +505,6 @@ export class ActivityFeed implements OnInit {
 
     if (normPrefix && normLabel.startsWith(normPrefix)) {
       return label;
-    }
-    if (normPrefix === 'volunteer event' && normLabel.startsWith('event')) {
-      return 'volunteer ' + label;
     }
     return `${typePrefix}${label}`;
   }

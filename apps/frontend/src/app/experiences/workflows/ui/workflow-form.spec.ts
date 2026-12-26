@@ -12,6 +12,7 @@ import { WorkflowsService } from '../services/workflows-service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 // These tests drive component logic through its signals/methods (no template render) so they stay
 // fast and don't need the deep DI of the query-builder / rich-email editor.
@@ -64,7 +65,7 @@ describe('WorkflowFormComponent', () => {
     mockActivitySvc = { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
     mockRouter = { navigate: vi.fn().mockResolvedValue(true) };
-    mockActivatedRoute = { snapshot: { paramMap: { get: vi.fn().mockReturnValue(null) } } };
+    mockActivatedRoute = { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: vi.fn().mockReturnValue(null) } } };
   });
 
   async function createComponent(): Promise<void> {

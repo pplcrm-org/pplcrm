@@ -6,7 +6,9 @@
   [class.pt-6]="displayTitle() || grainLayout()"
   [class.pb-2]="displayTitle() || grainLayout()"
 >
-  @if (grainLayout()) {
+  @if (grainLayout()) { @if (displayTitle(); as heading) {
+  <h1 class="sr-only">{{ heading }}</h1>
+  }
   <!-- Grain layout (People/Households/Companies, owner screenshot): grain tabs (left) + toolbar
        (right) share one band. No in-grid title/ⓘ — redundant with the sidebar + breadcrumb. -->
   <!-- flex-wrap: on narrow screens the toolbar drops below the tabs instead of
@@ -119,12 +121,12 @@
     [class.pointer-events-none]="isLoading() && hasLoaded()"
     (scroll)="onScroll($event)"
   >
-    <table #gridTable class="table pc-table w-full">
+    <table #gridTable class="table pc-table w-full" [style.minWidth.px]="tableMinWidthPx()">
       <thead>
         <tr class="bg-base-100 text-xs">
           @if (canSelect()) {
           <th
-            class="pl-2 selection-col"
+            class="pl-2 selection-col left-0 z-31!"
             [style.width.px]="selectionStickyWidth()"
             [style.minWidth.px]="selectionStickyWidth()"
             [style.maxWidth.px]="selectionStickyWidth()"
@@ -150,6 +152,8 @@
             (dragstart)="onHeaderDragStart(h, $event)"
             (dragover)="onHeaderDragOver(h, $event)"
             (drop)="onHeaderDrop(h, $event)"
+            [style.left.px]="pinState(h) === 'left' ? leftOffsetPx(h.column.id) : null"
+            [style.zIndex]="pinState(h) === 'left' ? 31 : null"
             [style.width.px]="fixedWidthPx(h.column.id)"
             [style.minWidth.px]="columnMinWidthPx(h.column.id)"
           >
@@ -171,7 +175,8 @@
               @if (showColumnMenus()) {
               <!-- Opens only when chosen. A menu that opens on focus would put all its items in the Tab order. -->
               <div
-                class="dropdown dropdown-end"
+                class="dropdown"
+                [class.dropdown-end]="pinState(h) !== 'left'"
                 data-column-menu
                 [class.dropdown-open]="openColumnMenu() === h.column.id"
                 (click)="$event.stopPropagation()"
@@ -180,7 +185,7 @@
               >
                 <button
                   type="button"
-                  class="btn btn-xs opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                  class="btn btn-xs min-h-6 min-w-6 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-60"
                   [class.!opacity-100]="isColFiltered(h.column.id) || openColumnMenu() === h.column.id"
                   [class.btn-ghost]="!isColFiltered(h.column.id)"
                   [class.btn-primary]="isColFiltered(h.column.id)"
@@ -193,168 +198,197 @@
                   <pc-icon [name]="isColFiltered(h.column.id) ? 'funnel' : 'ellipsis-vertical'"></pc-icon>
                 </button>
                 @if (openColumnMenu() === h.column.id) {
-                <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 shadow">
+                <!-- normal-case: the header around the menu is in capitals -->
+                <ul
+                  class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 font-normal normal-case tracking-normal shadow"
+                >
                   @let col = getColDefById(h.column.id); @if (offersFilter(h.column.id, 'columns')) {
-                  <li class="dropdown dropdown-right">
-                    <label tabindex="0" class="flex w-full items-center justify-between"
-                      ><span i18n="Datagrid|Label for column filter option@@datagrid.columns.filterLabel">Filter</span
-                      ><span>▸</span></label
-                    >
-                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
-                      @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
-                      <li class="px-2 py-1">
-                        <select
-                          class="select select-bordered select-xs w-full"
-                          aria-label="Filter value"
-                          i18n-aria-label="@@datagrid.columns.filterValuePlaceholder"
-                          (change)="onHeaderFilterChoice(h.column.id, $any($event.target).value)"
-                        >
-                          <option
-                            value=""
-                            [selected]="!getFilterValue(h.column.id)"
-                            i18n="Datagrid|No filter on this column@@datagrid.columns.filterAny"
+                  <li>
+                    <details name="pc-dg-column-submenu">
+                      <summary>
+                        <span i18n="Datagrid|Label for column filter option@@datagrid.columns.filterLabel">Filter</span>
+                      </summary>
+                      <ul>
+                        @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
+                        <li class="px-2 py-1">
+                          <select
+                            class="select select-bordered select-xs w-full"
+                            aria-label="Filter value"
+                            i18n-aria-label="@@datagrid.columns.filterValuePlaceholder"
+                            (change)="onHeaderFilterChoice(h.column.id, $any($event.target).value)"
                           >
-                            Any
-                          </option>
-                          @for (opt of filterChoicesFor(h.column.id); track opt.value) {
-                          <option [value]="opt.value" [selected]="opt.value === getFilterValue(h.column.id)">
-                            {{ opt.label }}
-                          </option>
-                          }
-                        </select>
-                      </li>
-                      } @else if (col && getFilterOptionsForCol(col)?.length) { @for (opt of
-                      getFilterOptionsForCol(col)!; track opt) {
-                      <li>
-                        <label class="label cursor-pointer justify-start gap-2 px-2 py-1">
+                            <option
+                              value=""
+                              [selected]="!getFilterValue(h.column.id)"
+                              i18n="Datagrid|No filter on this column@@datagrid.columns.filterAny"
+                            >
+                              Any
+                            </option>
+                            @for (opt of filterChoicesFor(h.column.id); track opt.value) {
+                            <option [value]="opt.value" [selected]="opt.value === getFilterValue(h.column.id)">
+                              {{ opt.label }}
+                            </option>
+                            }
+                          </select>
+                        </li>
+                        } @else if (col && getFilterOptionsForCol(col)?.length) { @for (opt of
+                        getFilterOptionsForCol(col)!; track opt) {
+                        <li>
+                          <label class="label cursor-pointer justify-start gap-2 px-2 py-1">
+                            <input
+                              type="checkbox"
+                              class="checkbox checkbox-xs"
+                              [checked]="isOptionChecked(h.column.id, opt)"
+                              (change)="onToggleFilterOption(h.column.id, opt, $any($event.target).checked)"
+                            />
+                            <span class="label-text">{{ opt }}</span>
+                          </label>
+                        </li>
+                        }
+                        <li class="px-2 pt-1">
+                          <button
+                            type="button"
+                            (click)="clearHeaderFilter(h.column.id)"
+                            i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
+                          >
+                            Clear
+                          </button>
+                        </li>
+                        } @else {
+                        <li class="px-2 py-1">
                           <input
-                            type="checkbox"
-                            class="checkbox checkbox-xs"
-                            [checked]="isOptionChecked(h.column.id, opt)"
-                            (change)="onToggleFilterOption(h.column.id, opt, $any($event.target).checked)"
+                            class="input input-bordered input-xs w-full"
+                            [type]="filterInputTypeFor(h.column.id)"
+                            min="0"
+                            step="1"
+                            placeholder="Filter value"
+                            [attr.aria-label]="'Filter by ' + columnLabelFor(h.column.id)"
+                            i18n-placeholder="@@datagrid.columns.filterValuePlaceholder"
+                            [value]="getFilterValue(h.column.id)"
+                            (input)="onHeaderFilterInput(h.column.id, $any($event.target).value)"
                           />
-                          <span class="label-text">{{ opt }}</span>
-                        </label>
-                      </li>
-                      }
-                      <li class="px-2 pt-1">
-                        <button
-                          type="button"
-                          (click)="clearHeaderFilter(h.column.id)"
-                          i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
-                        >
-                          Clear
-                        </button>
-                      </li>
-                      } @else {
-                      <li class="px-2 py-1">
-                        <input
-                          class="input input-bordered input-xs w-full"
-                          [type]="filterInputTypeFor(h.column.id)"
-                          min="0"
-                          step="1"
-                          placeholder="Filter value"
-                          [attr.aria-label]="'Filter by ' + columnLabelFor(h.column.id)"
-                          i18n-placeholder="@@datagrid.columns.filterValuePlaceholder"
-                          [value]="getFilterValue(h.column.id)"
-                          (input)="onHeaderFilterInput(h.column.id, $any($event.target).value)"
-                        />
-                      </li>
-                      <li class="px-2 pt-1">
-                        <button
-                          type="button"
-                          (click)="clearHeaderFilter(h.column.id)"
-                          i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
-                        >
-                          Clear
-                        </button>
-                      </li>
-                      }
-                    </ul>
+                        </li>
+                        <li class="px-2 pt-1">
+                          <button
+                            type="button"
+                            (click)="clearHeaderFilter(h.column.id)"
+                            i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
+                          >
+                            Clear
+                          </button>
+                        </li>
+                        }
+                      </ul>
+                    </details>
                   </li>
                   } @if (isSortable(col)) {
-                  <li class="dropdown dropdown-right">
-                    <label tabindex="0" class="flex w-full items-center justify-between"
-                      ><span i18n="Datagrid|Label for column sort option@@datagrid.columns.sortLabel">Sort</span
-                      ><span>▸</span></label
-                    >
-                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-48 p-2 shadow">
-                      <li>
-                        <button
-                          type="button"
-                          (click)="sortAsc(h)"
-                          i18n="Datagrid|Sort ascending action@@datagrid.columns.sortAsc"
-                        >
-                          Sort asc
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          type="button"
-                          (click)="sortDesc(h)"
-                          i18n="Datagrid|Sort descending action@@datagrid.columns.sortDesc"
-                        >
-                          Sort desc
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          type="button"
-                          (click)="clearSort(h)"
-                          i18n="Datagrid|Clear column sorting action@@datagrid.columns.clearSort"
-                        >
-                          Clear sort
-                        </button>
-                      </li>
-                    </ul>
+                  <li>
+                    <details name="pc-dg-column-submenu">
+                      <summary>
+                        <span i18n="Datagrid|Label for column sort option@@datagrid.columns.sortLabel">Sort</span>
+                      </summary>
+                      <ul>
+                        <li>
+                          <button
+                            type="button"
+                            (click)="sortAsc(h)"
+                            i18n="Datagrid|Sort ascending action@@datagrid.columns.sortAsc"
+                          >
+                            Sort asc
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            (click)="sortDesc(h)"
+                            i18n="Datagrid|Sort descending action@@datagrid.columns.sortDesc"
+                          >
+                            Sort desc
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            (click)="clearSort(h)"
+                            i18n="Datagrid|Clear column sorting action@@datagrid.columns.clearSort"
+                          >
+                            Clear sort
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
                   </li>
                   }
-                  <li class="dropdown dropdown-right">
-                    <label tabindex="0" class="flex w-full items-center justify-between"
-                      ><span i18n="Datagrid|Label for column visibility sub-menu@@datagrid.columns.columnMenuLabel"
-                        >Column</span
-                      ><span>▸</span></label
+                  <li [class.menu-disabled]="!canMoveColumn(h, -1)">
+                    <button
+                      type="button"
+                      [disabled]="!canMoveColumn(h, -1)"
+                      (click)="moveColumn(h, -1, $event)"
+                      i18n="Datagrid|Move this column one place to the left@@datagrid.columns.moveLeft"
                     >
-                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
-                      @if (!col?.noHide) {
-                      <li>
-                        <button
-                          type="button"
-                          (click)="hideColumn(h)"
-                          i18n="Datagrid|Hide current column action@@datagrid.columns.hide"
+                      Move left
+                    </button>
+                  </li>
+                  <li [class.menu-disabled]="!canMoveColumn(h, 1)">
+                    <button
+                      type="button"
+                      [disabled]="!canMoveColumn(h, 1)"
+                      (click)="moveColumn(h, 1, $event)"
+                      i18n="Datagrid|Move this column one place to the right@@datagrid.columns.moveRight"
+                    >
+                      Move right
+                    </button>
+                  </li>
+                  <li>
+                    <details name="pc-dg-column-submenu">
+                      <summary>
+                        <span i18n="Datagrid|Label for column visibility sub-menu@@datagrid.columns.columnMenuLabel"
+                          >Column</span
                         >
-                          Hide
-                        </button>
-                      </li>
-                      }
-                      <li class="dropdown dropdown-right">
-                        <label tabindex="0" class="flex w-full items-center justify-between"
-                          ><span i18n="Datagrid|Label for columns list sub-menu@@datagrid.columns.columnsListLabel"
-                            >Columns</span
-                          ><span>▸</span></label
-                        >
-                        <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
-                          @for (cid of hiddenColumns(); track cid) {
-                          <li>
-                            <button type="button" (click)="showColumnById(cid)">
-                              <ng-container
-                                i18n="Datagrid|Action prefix to show hidden column@@datagrid.columns.showPrefix"
-                                >Show</ng-container
-                              >
-                              {{ columnLabelFor(cid) }}
-                            </button>
-                          </li>
-                          } @if (!hiddenColumns().length) {
-                          <li
-                            class="opacity-60 px-2 py-1"
-                            i18n="Datagrid|Message when no columns are hidden@@datagrid.columns.noneHidden"
+                      </summary>
+                      <ul>
+                        @if (!col?.noHide) {
+                        <li>
+                          <button
+                            type="button"
+                            (click)="hideColumn(h)"
+                            i18n="Datagrid|Hide current column action@@datagrid.columns.hide"
                           >
-                            None hidden
-                          </li>
-                          }
-                        </ul>
-                      </li>
-                    </ul>
+                            Hide
+                          </button>
+                        </li>
+                        }
+                        <li>
+                          <details>
+                            <summary>
+                              <span i18n="Datagrid|Label for columns list sub-menu@@datagrid.columns.columnsListLabel"
+                                >Columns</span
+                              >
+                            </summary>
+                            <ul>
+                              @for (cid of hiddenColumns(); track cid) {
+                              <li>
+                                <button type="button" (click)="showColumnById(cid)">
+                                  <ng-container
+                                    i18n="Datagrid|Action prefix to show hidden column@@datagrid.columns.showPrefix"
+                                    >Show</ng-container
+                                  >
+                                  {{ columnLabelFor(cid) }}
+                                </button>
+                              </li>
+                              } @if (!hiddenColumns().length) {
+                              <li
+                                class="opacity-60 px-2 py-1"
+                                i18n="Datagrid|Message when no columns are hidden@@datagrid.columns.noneHidden"
+                              >
+                                None hidden
+                              </li>
+                              }
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
                   </li>
                 </ul>
                 }
@@ -392,7 +426,7 @@
           @if (canSelect()) {
           <td
             class="sticky left-0 z-20 pl-2"
-            [style.background]="rowBgForIndex(i)"
+            [style.backgroundColor]="rowBgForIndex(i)"
             [style.width.px]="selectionStickyWidth()"
             [style.minWidth.px]="selectionStickyWidth()"
             [style.maxWidth.px]="selectionStickyWidth()"
@@ -438,7 +472,7 @@
             [class.sticky]="pinState(cell) !== false"
             [style.left.px]="pinState(cell) === 'left' ? leftOffsetPx(cell.column.id) : null"
             [style.right.px]="pinState(cell) === 'right' ? rightOffsetPx(cell.column.id) : null"
-            [style.background]="pinState(cell) !== false ? rowBgForIndex(i) : null"
+            [style.backgroundColor]="pinState(cell) !== false ? rowBgForIndex(i) : null"
             [style.zIndex]="pinState(cell) !== false ? 10 : null"
             [class.overflow-hidden]="!(isTagColumn(col) && isEditing)"
             [class.overflow-visible]="isTagColumn(col) && isEditing"
@@ -690,7 +724,7 @@
     <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
          would otherwise read as data that failed to load. -->
     <div class="sticky left-0 bg-base-100 px-2 py-2">
-      <div class="flex items-center gap-3 py-2 text-[11px] text-base-content/40">
+      <div class="flex items-center gap-3 py-2 text-2xs text-base-content/40">
         <span class="h-px flex-1 bg-base-300"></span>
         <span
           class="whitespace-nowrap tabular-nums"
@@ -702,10 +736,11 @@
     </div>
     }
   </div>
-  <div class="flex items-center justify-between mt-2 gap-3 text-xs flex-nowrap text-neutral-500">
+  <div class="flex flex-wrap items-center justify-between mt-2 gap-x-3 gap-y-1 text-xs text-neutral-500">
     <div class="min-w-0"><ng-content select="[pcGridFooterStart]"></ng-content></div>
-    <div class="flex items-center gap-3 flex-nowrap">
-      <div class="flex items-center gap-2 whitespace-nowrap">
+    <!-- Below sm the page size and the first/last buttons are left out, so that "next page" fits. -->
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div class="flex items-center gap-2 whitespace-nowrap max-sm:hidden">
         <span class="whitespace-nowrap" i18n="Datagrid|Page size selector label@@datagrid.pagination.pageSize"
           >Page size:</span
         >
@@ -736,7 +771,7 @@
       }
       <div class="join whitespace-nowrap">
         <button
-          class="btn btn-sm join-item btn-ghost"
+          class="btn btn-sm join-item btn-ghost max-sm:hidden"
           [title]="canPrev() ? firstPageTitle : onFirstPageTitle"
           [disabled]="!canPrev()"
           (click)="firstPage()"
@@ -760,7 +795,7 @@
           <pc-icon name="chevron-right" [size]="4"></pc-icon>
         </button>
         <button
-          class="btn btn-sm join-item btn-ghost"
+          class="btn btn-sm join-item btn-ghost max-sm:hidden"
           [title]="canNext() ? lastPageTitle : onLastPageTitle"
           [disabled]="!canNext()"
           (click)="lastPage()"

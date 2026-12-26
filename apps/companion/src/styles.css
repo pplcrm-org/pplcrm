@@ -30,7 +30,21 @@ body {
   min-height: 2.75rem;
 }
 
+/* Undo in a message is pressed on a doorstep, so it is as wide as it is high. */
+pc-alerts .btn {
+  min-width: 2.75rem;
+}
+
 /* The section tabs at the bottom of the canvass page. Messages (pc-alerts) appear above them. */
 :root:has(.pc-bottom-bar) {
   --pc-bottom-bar: 3.5rem;
+}
+
+/* Space under a page with the tabs, so that its last control can be scrolled clear of them, and of a
+   message above them. */
+.pc-tab-page {
+  padding-bottom: 5rem;
+}
+:root:has(pc-alerts [role='alert']) .pc-tab-page {
+  padding-bottom: 10rem;
 }

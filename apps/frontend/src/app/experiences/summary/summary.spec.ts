@@ -230,18 +230,10 @@ describe('summary', () => {
 
   // mail-jobs-9: a draft without an audience has no recipient count yet.
   it.each([
-    [0, 'Draft newsletter "June update" Review & send', '“June update” is a draft.'],
-    [
-      1,
-      'Draft newsletter "June update" · 1 person chosen Review & send',
-      '“June update” is a draft with 1 person chosen.',
-    ],
-    [
-      12,
-      'Draft newsletter "June update" · 12 people chosen Review & send',
-      '“June update” is a draft with 12 people chosen.',
-    ],
-  ])('describes a draft newsletter with %i recipients', async (total_recipients, card, sentence) => {
+    [0, 'Draft newsletter "June update" Review and send'],
+    [1, 'Draft newsletter "June update" · 1 person chosen Review and send'],
+    [12, 'Draft newsletter "June update" · 12 people chosen Review and send'],
+  ])('describes a draft newsletter with %i recipients', async (total_recipients, card) => {
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({ draftNewsletter: { id: '5', name: 'June update', total_recipients } }),
     );
@@ -252,7 +244,6 @@ describe('summary', () => {
 
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain(card);
-    expect(text).toContain(sentence);
   });
 
   it('offers a Viewer the lists behind the cards, and no work a Viewer cannot do', async () => {
@@ -266,11 +257,39 @@ describe('summary', () => {
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Open newsletters');
-    expect(text).not.toMatch(/Review & send|Triage the inbox|Start a newsletter|Plan an event/);
+    expect(text).toContain('Open the newsletter');
+    expect(text).not.toMatch(/Review and send|Triage the inbox|Start a newsletter|Plan an event/);
     // The server refuses a Viewer the recalculation of the statistics.
     expect(text).toMatch(/Statistics (as of|haven’t)/);
     expect(text).not.toMatch(/Refresh/);
+  });
+
+  it('opens the Unassigned folder, and calls a first response late instead of "due in 0m" (UX-52)', async () => {
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({
+        unassignedCount: 3,
+        totalOpenCount: 5,
+        oldestUnassignedAgeHours: 216,
+        firstResponseDueHours: 0,
+        unassignedEmailSlaBreaches: 2,
+      }),
+    );
+    fixture = TestBed.createComponent(Summary);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('first response overdue');
+    });
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('a[href="/inbox?folder=unassigned"]')?.textContent).toContain('Waiting for an owner');
+    expect(page.querySelector('a[href="/inbox?folder=open"]')?.textContent).toContain('Open emails');
+    expect(page.textContent).not.toContain('SLA');
+
+    const late = Array.from(page.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('2 conversations have'),
+    );
+    late?.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(mockDashboardSvc.getBreachedEmails).toHaveBeenCalled());
   });
 
   it('switches the displayed window without refetching (all windows already in the payload)', async () => {

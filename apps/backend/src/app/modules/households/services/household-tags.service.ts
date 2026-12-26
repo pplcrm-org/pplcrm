@@ -85,6 +85,27 @@ export class HouseholdTagsService extends HouseholdsServiceBase {
 
     return { tagged: inserted.length };
   }
+
+  /**
+   * Take one tag from many households in one statement: the grid's bulk "Remove tag" action.
+   * Logs nothing, like the bulk attach. The id array is capped by the router input.
+   */
+  public async detachTagFromMany(
+    household_ids: string[],
+    name: string,
+    type: 'tag' | 'issue' = 'tag',
+    auth: IAuthKeyPayload,
+  ): Promise<{ removed: number }> {
+    const tag = await this.tagsRepo.getIdByName({ tenant_id: auth.tenant_id, name, type });
+    if (!tag?.id) return { removed: 0 };
+    const removed = await this.mapHouseholdsTagRepo.deleteTagFromHouseholds({
+      tenant_id: auth.tenant_id,
+      household_ids,
+      tag_id: String(tag.id),
+    });
+    return { removed };
+  }
+
   public async detachTag(
     tenant_id: string,
     household_id: string,

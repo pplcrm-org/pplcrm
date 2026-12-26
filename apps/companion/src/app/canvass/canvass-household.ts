@@ -157,7 +157,7 @@ const CLOCK_TICK_MS = 30_000;
                 <span class="flex items-center gap-1.5">
                   <span class="min-w-0 truncate font-medium" [class.line-through]="p.deceased">{{ p.name }}</span>
                   @if (stance(p); as s) {
-                    <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label"></pc-icon>
+                    <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" [label]="s.label"></pc-icon>
                   }
                 </span>
                 <span class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -225,7 +225,7 @@ const CLOCK_TICK_MS = 30_000;
 
           <!-- Door-level outcomes. -->
           <div class="mt-auto flex flex-col gap-2 pt-2">
-            <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
               No conversation at this door?
             </p>
             <div class="grid grid-cols-2 gap-2">
@@ -364,7 +364,7 @@ export class CanvassHousehold implements OnDestroy {
     if (result == null) return;
     if (result === 'set') {
       const option = this.outcomeOptions.find((o) => o.outcome === outcome);
-      this.alerts.showSuccess(option?.toast ?? 'Marked');
+      this.store.confirmResult(option?.toast ?? 'Marked');
       this.back();
     } else {
       this.alerts.showSuccess('Cleared. Door is back on your list');

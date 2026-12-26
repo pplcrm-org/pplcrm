@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -7,6 +6,7 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
 import { DonationsService } from '../../../services/api/donations-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /** What `donorPortal.getLinkStatus` reports for one person. Dates arrive as Date or ISO string. */
 interface PortalLinkStatus {
@@ -25,7 +25,7 @@ interface PortalLinkStatus {
 @Component({
   selector: 'pc-donor-portal-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CanWriteDirective, DatePipe],
+  imports: [CanWriteDirective, PcDatePipe],
   template: `
     <div class="pc-panel flex flex-col gap-3 p-4">
       <h3 class="text-sm font-semibold text-base-content">Giving portal</h3>
@@ -57,10 +57,10 @@ interface PortalLinkStatus {
             </div>
           } @else {
             <p class="text-xs text-base-content">
-              Portal link sent {{ s.last_created_at | date: 'mediumDate' }} · expires
-              {{ s.expires_at | date: 'mediumDate' }}
+              Portal link sent {{ s.last_created_at | pcDate: 'compact' }} · expires
+              {{ s.expires_at | pcDate: 'compact' }}
               @if (s.last_used_at) {
-                · last opened {{ s.last_used_at | date: 'mediumDate' }}
+                · last opened {{ s.last_used_at | pcDate: 'compact' }}
               }
             </p>
             <p class="text-xs text-base-content/60">
@@ -94,7 +94,7 @@ interface PortalLinkStatus {
           @if (lastUrl(); as url) {
             <div class="flex items-center gap-2">
               <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="copy(url)">Copy link</button>
-              <span class="truncate font-mono text-[11px] text-base-content/50">{{ url }}</span>
+              <span class="truncate font-mono text-2xs text-base-content/50">{{ url }}</span>
             </div>
           }
         } @else {

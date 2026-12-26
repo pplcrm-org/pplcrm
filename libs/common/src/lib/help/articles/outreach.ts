@@ -45,7 +45,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           },
           {
             title: 'Name it clearly',
-            detail: 'The name is how you will find it on the Newsletters page and in its performance stats later.',
+            detail:
+              'The name is how you will find it on the Newsletters page and in its performance stats later. That page has a filter box for names and statuses, and you can click a column heading to sort.',
           },
         ],
       },
@@ -424,14 +425,16 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'Answer oldest first. Each open conversation in the Inbox that nobody has replied to shows an **SLA pill** with the time left to reply (it turns amber as the deadline nears, red once it’s overdue), and the [Dashboard](/dashboard) rolls breaches up into a status.',
+          'Answer oldest first. Each open conversation in the Inbox that nobody has replied to shows a **response target** label with the time left to reply (it turns amber as the deadline nears, red once it’s overdue), and the [Dashboard](/dashboard) rolls breaches up into a status.',
           'Scan the list by status. Each row carries a chip: **Unassigned** (needs an owner), the assignee’s first name (**You** when it is yours; hover for the full name), or **Closed**. The **Mine** and **Unassigned** folders leave the chip off, since the folder already says who owns every row. Assigning a conversation to a teammate notifies them in-app and by email (each tunable in their personal notification settings); assigning to yourself stays silent. You can assign a conversation only to people who can open its campaign. A conversation you are reading stays open after you assign it, also when the open folder no longer lists it.',
           'Watch your own queue. The **Inbox** entry in the sidebar carries a badge with the open conversations assigned to you — the same count as the **Mine** triage folder.',
-          'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Favourites** folder too. Unstarring it removes it for everyone.',
+          'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Starred** folder too. Unstarring it removes it for everyone.',
           'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first. The copy in your connected mailbox is not affected, and a later sync does not bring the email back. Mail you deleted in Gmail or Outlook is listed in Trash too. **Restore** puts it back in the inbox here (or in Sent, if you sent it), but it stays deleted in your mailbox.',
           'Marking a conversation done or moving it to **Trash** shows a message with an **Undo** button for a few seconds. **Undo** puts the conversation back where it was. The message stays while your pointer is on it.',
           'Drafts are private. Your **Drafts** folder holds only the messages you started, and nobody else can open, change or delete them. Comments are shared with everyone who can open the conversation; a comment can be deleted by the person who wrote it, or by an administrator or owner.',
-          'The **Triage** rail on the left starts collapsed to an icon strip so the conversation list gets the room; hover it to read the folder names, or click the **»** button in its header to pin it open. Your choice is remembered on this browser.',
+          'Handle several conversations together. Tick the circle beside each one, or the circle at the top of the list to tick all that are loaded. The bar above the list then offers **Assign**, **Done** and **Delete** for all of them. In **Trash** it offers **Restore** and **Delete forever**. Assigning a group sends your teammate one notification, not one for each email. Viewers do not have these circles.',
+          'The folder list on the left is open on wide screens. The **«** button in its header closes it to a strip of icons, and your choice is remembered on this browser. On smaller screens it is always a strip; hold the pointer over it to read the folder names.',
+          'The panel with the person’s details starts as a narrow strip on smaller screens. Open or close it with the arrows at its top. Your choice is remembered on this browser.',
           '**Sync now** pulls new mail. It says when the sync is finished, or which mailbox could not be synced; the line beneath it shows when you last synced the active campaign’s inbox.',
           'While replies are sending, the top bar shows a sending indicator with a count; you can open other pages meanwhile, but keep the browser tab open. If a send fails after you left the inbox, the text is saved in **Drafts**.',
           'Notifications alert you to activity that needs you. Tune them under **Settings** in the avatar menu.',
@@ -441,9 +444,13 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Inbox keyboard shortcuts',
-        text: 'Press `c` to compose, `r` to reply, `e` to mark done, `s` to star or `#` to delete. Use `j` and `k` to move between messages. Press `?` in the inbox or see [Keyboard shortcuts](/help/shortcuts) for the full list.',
+        text: 'Press `c` to compose, `r` to reply, `e` to mark done, `s` to star or `#` to delete. Use `j` and `k` to move between messages and `x` to select the open one. While emails are selected, `e` and `#` act on all of them. Press `?` in the inbox or see [Keyboard shortcuts](/help/shortcuts) for the full list.',
       },
       { kind: 'h2', id: 'write', text: 'Write a message' },
+      {
+        kind: 'p',
+        text: 'Type a name or an email address in **To** and pplCRM suggests people from your records. Choose one with the arrow keys and `Enter`, or click it. **Cc** and **Bcc** appear when you press their buttons. When you reply, **Send and mark done** sends the answer and closes the conversation in one step.',
+      },
       {
         kind: 'p',
         text: 'The composer has a formatting toolbar: undo and redo, font and size, bold, italic, underline, strikethrough, quote, text color, alignment, numbered and bulleted lists, attachments, links and images. Press `Ctrl+K` (`⌘K` on a Mac) to add a link to the selected text. Paste a PNG, JPEG or GIF image, or drop one on the message text, to put it in the message itself. To attach files, use the attachment button or drag the files onto the compose window: a dashed outline shows where they will go. Any file dropped outside the message text, and any file that is not an image, is attached. One email can carry up to 10 files, 25 MB together. Alignment, font, size and color are written into the message as inline styles, which most email programs show. On a phone the toolbar is hidden and you write plain text.',
@@ -462,7 +469,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Where the response target comes from',
-        text: 'Administrators set the email SLA in working hours (plus the working days and business hours that count) under **Workspace → Service levels**. See [The dashboard and SLA health](/help/dashboard).',
+        text: 'Administrators set the response target for emails in working hours (plus the working days and business hours that count) under **Workspace → Service levels**. See [The dashboard and response targets](/help/dashboard).',
       },
       { kind: 'h2', id: 'remote-images', text: 'Remote images are blocked until you ask for them' },
       {
@@ -539,7 +546,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'recipes', text: 'Start from a recipe' },
       {
         kind: 'p',
-        text: 'Select **New automation** and start with a trigger or choose a template. Templates open as drafts. Review the emails and timing before you activate one.',
+        text: 'Select **New automation** and start with a trigger or choose a template. Templates open as drafts. Review the emails and timing, then select **Save and activate**.',
       },
       {
         kind: 'list',
@@ -554,13 +561,13 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Billing / payment event** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a missed task deadline (SLA), the linked person can enter at most once a week. Tasks created by automations don’t count.',
+          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Billing / payment event** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a task that passes its resolution target, the linked person can enter at most once a week. Tasks created by automations don’t count.',
           '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it reads the campaign’s end date again every hour, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day, from 8:00 AM in your workspace’s time zone. If the automation could not run that day, or you activated it a day or two late, it still enrolls them up to two days later. It never enrolls anyone after the campaign’s end date has passed.',
           '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner (the person who created it). If that person’s account is deactivated, the step fails and **Recent runs** says so. A contact an automation adds to a static list also fires any **List joined** automations watching that list. A tag an automation adds also starts the **Tag added** automations for that tag, but only if the contact did not have the tag yet. An automation never starts itself again with a tag it adds.',
           '**Email conditions**: from the second email on, a Send email step can be gated on what the person did with the previous email in the sequence, for example **Only if they didn’t open the previous email**. Put a Wait before a conditioned email so people have time to engage; a skipped step shows as a neutral **Skipped** with the reason.',
           '**End early when** sets sequence goals on the right rail: end the sequence the moment they donate, open any email in it, or click any email in it. Someone who converts stops getting the rest of the asks. A gift counts from the moment it is entered in pplCRM, so a cheque dated last week and entered today also ends the sequence.',
           '**Only enroll if** sets optional conditions on the right rail. With none, everyone who hits the trigger enrolls.',
-          '**Active / Paused**: Active runs every time the trigger fires. Pausing stops new runs immediately; nothing queues while paused.',
+          '**Status** is shown beside the name. **Draft, not running yet** means the automation has never been switched on. **Running** means it runs every time the trigger fires. **Paused** means it was switched off: no new runs start, and nothing queues. To pause a running automation, turn off its switch in the settings on the right and save, or use the switch in the list.',
         ],
       },
       {
@@ -580,12 +587,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Build the sequence',
             detail:
-              'Use the + between steps to add a wait, an email, a tag, a task, or a team notification. Drag a step by its handle to reorder it; steps run top to bottom.',
+              'Use the + between steps to add a wait, an email, a tag, a task, or a team notification. To reorder a step, drag it by its handle or use its **Move up** and **Move down** buttons. Steps run top to bottom.',
           },
           {
-            title: 'Name it and set it Active',
+            title: 'Name it, then select Save and activate',
             detail:
-              'The name is how the list and the Activity log refer to it. Once it’s active it starts watching for the trigger.',
+              'The name is how the list and the Activity log refer to it. Once it is running, it watches for the trigger. To finish later, select **Save draft**: a draft does nothing until you open it and select **Save and activate**. If something is missing, such as a part of a campaign date trigger, a message says what, and nothing is saved.',
           },
         ],
       },

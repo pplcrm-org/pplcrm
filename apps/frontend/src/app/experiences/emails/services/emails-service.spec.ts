@@ -419,7 +419,7 @@ describe('EmailsService: the plan refusal of the sidebar Inbox count is not repo
     TestBed.configureTestingModule({
       providers: [
         EmailsService,
-        { provide: ErrorService, useValue: { handle, redirectToSignIn: vi.fn() } },
+        { provide: ErrorService, useValue: { handle, leaveToCaller: vi.fn(), redirectToSignIn: vi.fn() } },
         { provide: TokenService, useValue: { getAuthToken: () => null } },
         { provide: Router, useValue: { navigate: vi.fn(), url: '/dashboard' } },
         {

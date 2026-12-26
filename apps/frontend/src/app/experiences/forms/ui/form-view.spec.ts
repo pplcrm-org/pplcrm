@@ -10,6 +10,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { FormsService } from '../services/forms-service';
 import { FormViewComponent } from './form-view';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 describe('FormViewComponent when the record changes', () => {
   let fixture: ComponentFixture<FormViewComponent>;
@@ -43,7 +44,7 @@ describe('FormViewComponent when the record changes', () => {
         { provide: UserService, useValue: users },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
-        { provide: ActivatedRoute, useValue: { snapshot: { data: {} } } },
+        { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { data: {} } } },
         { provide: ActivityService, useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [] }) } },
       ],
     });

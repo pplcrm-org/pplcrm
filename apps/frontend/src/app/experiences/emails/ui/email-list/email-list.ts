@@ -5,17 +5,23 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { EmailPrinter } from '../../services/email-printer';
+import { EmailSelectionStore } from '../../services/store/email-selection.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import { AuthService } from '../../../../auth/auth-service';
 import { type AnswerMarker, answerMarkers } from '../../services/answer-marker';
 import type { EmailSortOrder } from '../../services/store/email-folders.store';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
-import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { PcIconNameType } from '@icons/icons.index';
-import { CAN_WRITE } from '@uxcommon/write-access';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import type { IAuthUser } from '@common';
 
 import { UserService } from '../../../../services/user.service';
+import { EmailSelectionBar } from './email-selection-bar';
+import { emptyFolderOf } from './empty-folder';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 type RowStatusTone = 'info' | 'neutral' | 'primary' | 'warning';
 
@@ -54,7 +60,7 @@ function neighbourOf(
 
 @Component({
   selector: 'pc-email-list',
-  imports: [Icon, TimeAgoPipe],
+  imports: [CanWriteDirective, EmailSelectionBar, EmptyState, Icon, Menu, MenuTrigger, TimeAgoPipe],
   templateUrl: 'email-list.html',
   host: {
     '(document:click)': 'closeContextMenu()',
@@ -62,6 +68,9 @@ function neighbourOf(
   },
 })
 export class EmailList {
+  private readonly dates = inject(DateFormatService);
+  /** For `timeAgo`, which writes a date once a week has passed. */
+  protected readonly writeDate = (date: Date): string => this.dates.format(date, 'compact');
   private readonly store = inject(EmailsStore);
   private readonly alertSvc = inject(AlertService);
   private readonly printer = inject(EmailPrinter);
@@ -69,7 +78,8 @@ export class EmailList {
   private readonly canWrite = inject(CAN_WRITE);
   private readonly userService = inject(UserService);
 
-  private readonly users = signal<IAuthUser[]>([]);
+  protected readonly selection = inject(EmailSelectionStore);
+  protected readonly users = signal<IAuthUser[]>([]);
 
   /**
    * Short assignee label per user id: first name, plus last initial when two users share a first name.
@@ -104,6 +114,10 @@ export class EmailList {
   /** A row of the Drafts folder to delete. Its id is a DRAFT id, so it must never reach an email endpoint. */
   public readonly deleteDraft = output<EmailType>();
 
+  /** From an empty folder: another folder to open, or a new email to write. */
+  public readonly folderWanted = output<EmailFolderType>();
+  public readonly newEmail = output<void>();
+
   public readonly showContextMenu = signal<boolean>(false);
   public readonly contextMenuPosition = signal<{ x: number; y: number }>({ x: 0, y: 0 });
   public readonly contextMenuEmail = signal<EmailType | null>(null);
@@ -111,11 +125,17 @@ export class EmailList {
   public readonly emails = this.store.emailsInSelectedFolder;
 
   public readonly currentFolderId = computed(() => this.store.currentSelectedFolderId());
+  private readonly currentFolder = computed(() => this.folderById(this.currentFolderId()));
   /** The folder list can be collapsed to icons, so the open folder is named here as well. */
-  protected readonly folderName = computed(() => {
-    const id = this.currentFolderId();
-    return this.store.allFolders().find((folder) => String(folder.id) === String(id))?.name ?? 'Messages';
+  protected readonly folderName = computed(() => this.currentFolder()?.name ?? 'Messages');
+  protected readonly folderIcon = computed(() => (this.currentFolder()?.icon ?? 'inbox') as PcIconNameType);
+
+  protected readonly emptyFolder = computed(() => emptyFolderOf(this.currentFolderId()));
+  protected readonly emptyFolderLink = computed(() => {
+    const { action } = this.emptyFolder();
+    return action.kind === 'folder' ? action.label : '';
   });
+  protected readonly isSyncing = this.store.isSyncing;
 
   protected readonly isLoadingMore = this.store.isLoadingMore;
   protected readonly isFetching = this.store.emailsFetching;
@@ -123,6 +143,32 @@ export class EmailList {
 
   /** Placeholder rows for the fetching skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
+
+  /** The one button of an empty folder; see {@link emptyFolderOf}. */
+  protected runEmptyAction(): void {
+    const { action } = this.emptyFolder();
+    switch (action.kind) {
+      case 'sync':
+        void this.store.syncEmails();
+        return;
+      case 'new':
+        this.newEmail.emit();
+        return;
+      case 'folder': {
+        const folder = this.folderById(action.folderId);
+        if (folder) this.folderWanted.emit(folder);
+        return;
+      }
+      default: {
+        const _exhaustive: never = action;
+        return _exhaustive;
+      }
+    }
+  }
+
+  private folderById(id: string | null): EmailFolderType | undefined {
+    return this.store.allFolders().find((folder) => String(folder.id) === String(id));
+  }
 
   protected onScroll(event: Event): void {
     this.closeContextMenu();
@@ -202,7 +248,7 @@ export class EmailList {
 
   /** The row's replied / forwarded marker (a reply wins over a forward); null when it has none. */
   protected answerMarker(email: EmailType): AnswerMarker | null {
-    return answerMarkers(email, this.auth.getUser()?.id)[0] ?? null;
+    return answerMarkers(email, this.auth.getUser()?.id, this.dates)[0] ?? null;
   }
 
   public isSelected(id: string): boolean {

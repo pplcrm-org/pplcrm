@@ -4,6 +4,7 @@ import { Icon } from '@uxcommon/components/icons/icon';
 
 import { EmailsService } from '../../services/emails-service';
 import { EmailsStore } from '../../services/store/emailstore';
+import { EmailSelectionStore } from '../../services/store/email-selection.store';
 import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailBody } from '../email-body/email-body';
 import { ComposeEmailComponent, ComposeInitial, ComposeReplyLink } from '../email-compose/email-compose';
@@ -12,7 +13,7 @@ import { EmailFolderList } from '../email-folder-list/email-folder-list';
 import { EmailList } from '../email-list/email-list';
 import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
-import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
+import { ALL_FOLDERS, EMAIL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { effectivePlanKey, planAllowsFeature, isPrivilegedRole } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
@@ -30,9 +31,20 @@ import {
 import { answerFieldsOf } from '../../services/answer-marker';
 import { Router, RouterLink } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
+import { DateFormatService } from '../../../../shared/services/date-format.service';
 
 /** The single keys that write, reply to or change an email. */
-const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', '#']);
+const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', 'x', '#']);
+
+/** The folders a link can open, as they are named in the address: `/inbox?folder=unassigned`. */
+const LINK_FOLDERS: ReadonlyMap<string, string> = new Map([
+  ['unassigned', ALL_FOLDERS.UNASSIGNED],
+  ['mine', ALL_FOLDERS.ASSIGNED_TO_ME],
+  ['open', ALL_FOLDERS.ALL_OPEN],
+]);
+
+/** Width of the email list beside the open email. It gives way, down to 12rem, before the email does. */
+const LIST_WIDTH = 'md:w-64 md:min-w-48 lg:w-80 xl:w-96';
 
 @Component({
   selector: 'pc-email-client',
@@ -56,11 +68,13 @@ const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', '
 export class EmailClient {
   private readonly composer = viewChild<ComposeEmailComponent>('composer');
 
+  private readonly dates = inject(DateFormatService);
   private authService = inject(AuthService);
   private readonly canWrite = inject(CAN_WRITE);
   private readonly alertSvc = inject(AlertService);
 
   protected readonly store = inject(EmailsStore);
+  private readonly selection = inject(EmailSelectionStore);
   private readonly stateStore = inject(EmailStateStore);
   private readonly emailSvc = inject(EmailsService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -106,8 +120,8 @@ export class EmailClient {
 
   protected listPanelClass = computed(() =>
     this.mobileView() === 'list'
-      ? 'flex flex-col h-full flex-1 min-w-0 md:flex-none'
-      : 'hidden md:flex md:flex-col md:h-full',
+      ? `flex flex-col h-full flex-1 min-w-0 md:flex-initial ${LIST_WIDTH}`
+      : `hidden md:flex md:flex-col md:h-full ${LIST_WIDTH}`,
   );
 
   protected detailPanelClass = computed(() =>
@@ -127,6 +141,11 @@ export class EmailClient {
       }
     });
 
+    effect(() => {
+      const name = this.folder();
+      if (name) untracked(() => this.openLinkedFolder(name));
+    });
+
     // Switching campaign while the inbox is open: the stores outlive the page and hold the
     // previous campaign's mail, so clear it and reload. The first run is the page opening, which
     // the folder list already handles.
@@ -136,6 +155,7 @@ export class EmailClient {
       if (seenCampaign !== undefined && campaignId !== seenCampaign) {
         untracked(() => {
           this.closeCompose();
+          this.selection.clear();
           this.store.enterInbox().catch((e: unknown) => console.error('Failed to reload the inbox', e));
         });
       }
@@ -145,6 +165,9 @@ export class EmailClient {
 
   /** Router query-param input (`?email=<id>`); name matches the binding, no alias. */
   readonly email = input<string | undefined>(undefined);
+
+  /** Router query-param input (`?folder=unassigned`), for links to one folder. */
+  readonly folder = input<string | undefined>(undefined);
 
   /** Route-level leave check (unsavedChangesGuard): the same as when another email is opened. */
   public canDeactivate(): Promise<boolean> {
@@ -204,6 +227,17 @@ export class EmailClient {
     this.clearEmailLink(emailId);
   }
 
+  /** Opens the folder a link names, then takes it out of the address, so the same link works again. */
+  private openLinkedFolder(name: string): void {
+    const id = LINK_FOLDERS.get(name);
+    const folder = EMAIL_FOLDERS.find((f) => f.id === id);
+    if (folder) {
+      if (this.store.currentSelectedFolderId() !== folder.id) this.selection.clear();
+      this.onFolder(folder);
+    }
+    this.clearLinkParam('folder');
+  }
+
   /** False once another link was followed, or the inbox was left, while the email was loading. */
   private isLinkCurrent(emailId: string): boolean {
     return !this.destroyRef.destroyed && this.email() === emailId;
@@ -217,9 +251,13 @@ export class EmailClient {
   private clearEmailLink(emailId: string): void {
     // A page change already under way would be cancelled by this one.
     if (!this.isLinkCurrent(emailId) || this.router.currentNavigation()) return;
+    this.clearLinkParam('email');
+  }
+
+  private clearLinkParam(name: 'email' | 'folder'): void {
     this.router
-      .navigate([], { queryParams: { email: null }, queryParamsHandling: 'merge', replaceUrl: true })
-      .catch((e: unknown) => console.error('Failed to clear the email link', e));
+      .navigate([], { queryParams: { [name]: null }, queryParamsHandling: 'merge', replaceUrl: true })
+      .catch((e: unknown) => console.error('Failed to clear the inbox link', e));
   }
 
   public readonly emails = this.store.emailsInSelectedFolder;
@@ -319,7 +357,7 @@ export class EmailClient {
     await this.openCompose({
       campaignId: original?.campaignId ?? email.campaign_id,
       subject: prefixedSubject('Fwd:', email.subject),
-      html: original ? buildForwardBody(original) : '',
+      html: original ? buildForwardBody(original, this.dates) : '',
       forwardOf,
     });
   }
@@ -334,7 +372,7 @@ export class EmailClient {
       campaignId: original?.campaignId ?? email.campaign_id,
       to: to.join(', '),
       subject: prefixedSubject('Re:', email.subject),
-      html: original ? buildReplyBody(original) : '',
+      html: original ? buildReplyBody(original, this.dates) : '',
       inReplyTo,
     });
   }
@@ -352,7 +390,7 @@ export class EmailClient {
       to: to.join(', '),
       cc: cc.join(', '),
       subject: prefixedSubject('Re:', email.subject),
-      html: original.html ? buildReplyBody(original) : '',
+      html: original.html ? buildReplyBody(original, this.dates) : '',
       inReplyTo,
     });
   }
@@ -497,6 +535,9 @@ export class EmailClient {
         return;
     }
 
+    // With emails ticked, the bar above the list says what is acted on, and the keys follow it.
+    if (this.selection.count() > 0 && this.handleSelectionKey(ev)) return;
+
     // Everything below acts on the currently selected email.
     const email = this.selectedEmail();
     if (!email) return;
@@ -517,6 +558,10 @@ export class EmailClient {
       case 'e':
         ev.preventDefault();
         void this.store.updateEmailStatus(email.id, 'closed');
+        return;
+      case 'x':
+        ev.preventDefault();
+        this.selection.toggle(email.id);
         return;
       case 's':
         ev.preventDefault();
@@ -548,6 +593,23 @@ export class EmailClient {
     }
   }
 
+  /** The keys that act on every ticked email. Returns false for any other key. */
+  private handleSelectionKey(ev: KeyboardEvent): boolean {
+    switch (ev.key) {
+      case 'e':
+        ev.preventDefault();
+        // Asks nothing and can be undone. In Trash there is nothing to mark as done.
+        if (this.store.currentSelectedFolderId() !== ALL_FOLDERS.TRASH) void this.selection.setStatus('closed');
+        return true;
+      case '#':
+        ev.preventDefault();
+        void this.selection.delete();
+        return true;
+      default:
+        return false;
+    }
+  }
+
   /** Move the selection to the next (`delta > 0`) or previous email in the folder. */
   private selectRelative(delta: number): void {
     const list = this.emails();
@@ -564,6 +626,8 @@ export class EmailClient {
   private isTypingTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
     const tag = target.tagName;
+    // A ticked checkbox keeps the focus; the keys go on working after it.
+    if (target instanceof HTMLInputElement && target.type === 'checkbox') return false;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
     if (target.isContentEditable) return true;
     return target.getAttribute('role') === 'textbox';

@@ -59,10 +59,10 @@ export function computeTaskSla(inputs: TaskSlaInputs, now: Date = new Date()): S
 
   if (remaining <= 0) {
     const overdueBy = Math.max(1, Math.ceil(-remaining));
-    return { text: `Overdue by ${overdueBy}h · ${targetLabel}h SLA`, tone: 'error' };
+    return { text: `Overdue by ${overdueBy}h · target ${targetLabel}h`, tone: 'error' };
   }
 
   const dueIn = Math.max(1, Math.ceil(remaining));
   const tone: SlaTone = remaining <= target * WARNING_REMAINING_FRACTION ? 'warning' : 'neutral';
-  return { text: `Due in ${dueIn}h · ${targetLabel}h SLA`, tone };
+  return { text: `Due in ${dueIn}h · target ${targetLabel}h`, tone };
 }

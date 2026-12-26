@@ -168,7 +168,7 @@ const CLOCK_TICK_MS = 30_000;
                found the supporter gone — "inaccessible" and "refused" belong to the
                persuasion walk's fuller grid, one tap away behind "Full survey". -->
           <div class="mt-auto flex flex-col gap-2 pt-2">
-            <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
               No conversation at this door?
             </p>
             <div class="grid grid-cols-2 gap-2">
@@ -266,7 +266,7 @@ export class GotvHousehold implements OnDestroy {
     if (result == null) return;
     if (result === 'set') {
       const option = this.outcomeOptions.find((o) => o.outcome === outcome);
-      this.alerts.showSuccess(option?.toast ?? 'Marked');
+      this.store.confirmResult(option?.toast ?? 'Marked');
       this.back();
     } else {
       this.alerts.showSuccess('Cleared. Door is back on your list');

@@ -44,12 +44,12 @@
       @if (person(); as p) {
       <a
         [routerLink]="['/people', p.id]"
-        class="truncate text-[13px] font-semibold text-base-content underline decoration-primary/20 decoration-1 underline-offset-[3px] transition-colors hover:text-primary"
+        class="truncate text-sm font-semibold text-base-content underline decoration-primary/20 decoration-1 underline-offset-[3px] transition-colors hover:text-primary"
       >
         {{ displayName() }}
       </a>
       } @else {
-      <span class="truncate text-[13px] font-semibold text-base-content">{{ displayName() }}</span>
+      <span class="truncate text-sm font-semibold text-base-content">{{ displayName() }}</span>
       }
     </div>
     @if (subline()) {

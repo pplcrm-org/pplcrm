@@ -10,6 +10,7 @@ import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { SlaDetails, type SlaListState } from './sla-details';
 import { GettingStartedCard } from './getting-started-card';
 import { DemoModeCard } from './demo-mode-card';
+import { YourTasksCard } from './your-tasks-card';
 import { AuthService } from '../../auth/auth-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
@@ -28,6 +29,7 @@ import {
   planAllowsFeature,
   type GatedFeature,
 } from '@common';
+import { localDateKey } from '../tasks/services/task-due-date';
 
 interface UpcomingEvent {
   id: string;
@@ -94,6 +96,7 @@ function isDashboardStatsWindowKey(value: string): value is DashboardStatsWindow
     SlaDetails,
     GettingStartedCard,
     DemoModeCard,
+    YourTasksCard,
     RouterLink,
   ],
   selector: 'pc-summary',
@@ -238,9 +241,10 @@ export class Summary implements OnInit {
 
   // Greeting + date line (§1 "where am I": name the person and the day)
   private readonly currentUser = this.auth.getUserSignal();
-  protected readonly todayLabel = computed(() =>
-    new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-  );
+  protected readonly todayLabel = computed(() => {
+    const today = localDateKey();
+    return `${this.dates.formatDay(today, 'weekday')}, ${this.dates.formatDay(today, 'short')}`;
+  });
   protected readonly greeting = computed(() => {
     const hour = new Date().getHours();
     const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
@@ -304,16 +308,12 @@ export class Summary implements OnInit {
     return 'healthy';
   });
 
-  /** One-word email-health phrase for the briefing paragraph. */
-  protected readonly emailHealthWord = computed(() => {
-    switch (this.emailSlaStatus()) {
-      case 'critical':
-        return 'breaching SLA';
-      case 'warning':
-        return 'under pressure';
-      default:
-        return 'healthy';
-    }
+  /** When the oldest conversation without an owner should be answered. The server sends 0 once that time has passed. */
+  protected readonly firstResponseText = computed(() => {
+    const hours = this.firstResponseDueHours();
+    return hours != null && hours > 0
+      ? `first response due in ${this.roundedHours(hours)} of working time`
+      : 'first response overdue';
   });
 
   // SVG line chart data (contacts growth) — LIVE, fixed 30-day window, unrelated to the snapshot selector.
@@ -323,7 +323,7 @@ export class Summary implements OnInit {
   /** True only on the very first load (no data yet) — drives stat-tile skeletons over a spinner. */
   protected readonly isInitialLoading = computed(() => this.statsState() === 'loading');
   protected readonly yAxisLabels = signal<{ y: number; value: number }[]>([]);
-  protected readonly xAxisLabels = signal<{ x: number; label: string }[]>([]);
+  protected readonly xAxisLabels = signal<{ x: number; date: string }[]>([]);
   protected readonly hoveredPoint = signal<{ x: number; y: number; date: string; count: number } | null>(null);
 
   // Retrospective statistics — a per-tenant snapshot computed by a background job (REVIEW6 T1-3).
@@ -560,7 +560,7 @@ export class Summary implements OnInit {
     ];
     this.yAxisLabels.set(yLabels);
 
-    const xLabels: { x: number; label: string }[] = [];
+    const xLabels: { x: number; date: string }[] = [];
     if (points.length > 0) {
       const indices = [
         0,
@@ -573,14 +573,7 @@ export class Summary implements OnInit {
       for (const idx of uniqueIndices) {
         const pt = points[idx];
         if (!pt) continue;
-        let dateStr = pt.date;
-        try {
-          const dateObj = new Date(pt.date);
-          dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-        } catch {
-          /* keep raw date string on parse failure */
-        }
-        xLabels.push({ x: pt.x, label: dateStr });
+        xLabels.push({ x: pt.x, date: pt.date });
       }
     }
     this.xAxisLabels.set(xLabels);
@@ -600,16 +593,16 @@ export class Summary implements OnInit {
     return hours == null ? '—' : this.formatHours(hours);
   }
 
-  /** "2:45 PM" today, "yesterday 2:45 PM", or "Jul 12 2:45 PM" further back. */
+  /** "2:45 PM EST" today, "yesterday 2:45 PM EST", or "Jul 12, 2:45 PM EST" further back. */
   private formatAsOf(iso: string): string {
     const date = new Date(iso);
     const now = new Date();
-    const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const time = this.dates.formatTime(date);
     if (date.toDateString() === now.toDateString()) return time;
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     if (date.toDateString() === yesterday.toDateString()) return `yesterday ${time}`;
-    return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${time}`;
+    return this.dates.formatDateTime(date, 'short');
   }
 
   private startPolling(): void {
@@ -654,22 +647,22 @@ export class Summary implements OnInit {
   /** Short "2h" / "3d" relative label for the next-action cards. */
   protected roundedHours(hours: number | null): string {
     if (hours == null) return '—';
-    if (hours < 1) return `${Math.round(hours * 60)}m`;
+    if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
     if (hours >= 24) return `${Math.round(hours / 24)}d`;
     return `${Math.round(hours)}h`;
   }
 
   protected formatEventTime(dateStr: string): string {
-    return this.dates.formatDateTime(dateStr, 'EEE');
+    return this.dates.formatDateTime(dateStr, 'shortWeekday');
+  }
+
+  /** A day of the chart, such as "Jan 5". */
+  protected formatChartDay(date: string): string {
+    return this.dates.formatDay(date, 'short');
   }
 
   protected formatDate(dateStr: string): string {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-    } catch {
-      return dateStr;
-    }
+    return this.dates.formatDay(dateStr, 'compact');
   }
 
   protected toggleSlaDetails(tab: 'emails' | 'tasks') {

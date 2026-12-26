@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -20,6 +19,7 @@ import { environment } from '../../../../environments/environment';
 import { CanvassingService, type TurfDetail, type TurfDoor } from '../services/canvassing-service';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { OrgModeService } from '../../../services/org-mode.service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 type DoorStatus = TurfDoor['status'];
 
@@ -145,7 +145,7 @@ function isDoNotContact(door: TurfDoor): boolean {
 @Component({
   selector: 'pc-turf-print-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, Qr, RouterLink],
+  imports: [Qr, RouterLink, PcDatePipe],
   templateUrl: './turf-print-page.html',
   styles: [
     `

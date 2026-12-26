@@ -1,4 +1,4 @@
-import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Router } from '@angular/router';
@@ -24,7 +24,9 @@ import { type DueDateValue, formatDueDate } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
 import { injectTaskFilters } from '../services/task-filters';
 import { computeTaskSla } from '../services/task-sla';
+import { TaskPriorityBadge } from './task-priority-badge';
 import { TaskFilterBar } from './task-filter-bar';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 interface BoardTask {
   id: string;
@@ -52,7 +54,8 @@ const BOARD_COL_PREFIX = 'board-col-';
   imports: [
     ReadOnlyDirective,
     CanWriteDirective,
-    SentenceLabelPipe,
+    TaskPriorityBadge,
+    UserAvatarComponent,
     Icon,
     CdkDropList,
     CdkDrag,
@@ -62,6 +65,7 @@ const BOARD_COL_PREFIX = 'board-col-';
   templateUrl: './tasks-board.html',
 })
 export class TasksBoard implements OnInit {
+  private readonly dates = inject(DateFormatService);
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   private readonly router = inject(Router);
@@ -189,7 +193,7 @@ export class TasksBoard implements OnInit {
     const c = this.counts();
     if (!c) return '';
     return (
-      `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} breaching SLA · ` +
+      `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} past ${c.slaBreaches === 1 ? 'its' : 'their'} target · ` +
       `${c.assignedToMe} assigned to you · ${c.unassigned} waiting for an owner`
     );
   });
@@ -244,11 +248,6 @@ export class TasksBoard implements OnInit {
     return this.usersById().get(id) ?? null;
   }
 
-  protected assigneeInitial(id: string | null): string {
-    const name = this.assigneeName(id);
-    return name ? name.slice(0, 1).toUpperCase() : '?';
-  }
-
   protected isFlashed(id: string): boolean {
     return this.flashedIds().has(id);
   }
@@ -270,18 +269,7 @@ export class TasksBoard implements OnInit {
   }
 
   protected dateLabel(v: DueDateValue): string {
-    return formatDueDate(v, { month: 'short', day: 'numeric' });
-  }
-
-  protected priorityBadgeClass(p?: string | null): string {
-    const v = (p || '').toLowerCase();
-    return v === 'urgent'
-      ? 'badge-error'
-      : v === 'high'
-        ? 'badge-warning'
-        : v === 'medium'
-          ? 'badge-info'
-          : 'badge-neutral';
+    return formatDueDate(v, this.dates, 'short');
   }
 
   /** ‹ › move: one column at a time. Disabled (dimmed) at either end — see `moveDisabledReason`. */

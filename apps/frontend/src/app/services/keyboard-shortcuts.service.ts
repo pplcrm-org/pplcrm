@@ -100,9 +100,10 @@ export class KeyboardShortcutsService {
               { keys: ['r'], label: 'Reply' },
               { keys: ['a'], label: 'Reply all' },
               { keys: ['f'], label: 'Forward' },
-              { keys: ['e'], label: 'Mark done' },
+              { keys: ['x'], label: 'Select / clear the open email' },
+              { keys: ['e'], label: 'Mark done (all selected emails, if any)' },
               { keys: ['s'], label: 'Star / unstar' },
-              { keys: ['#'], label: 'Delete' },
+              { keys: ['#'], label: 'Delete (all selected emails, if any)' },
             ]
           : []),
         { keys: ['Shift', 'i'], label: 'Mark as read' },

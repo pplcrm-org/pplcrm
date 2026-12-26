@@ -1,5 +1,4 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -17,11 +16,15 @@ import type { IAuthUser } from '../../../../../../../libs/common/src';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../../tasks/services/tasks-service';
+import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import { TeamsService } from '../services/teams-service';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -31,7 +34,6 @@ const QUIET = { skipErrorHandler: true };
   imports: [
     SentenceLabelPipe,
     EmptyState,
-    DatePipe,
     RouterModule,
     RecordActivities,
     DetailLayout,
@@ -41,6 +43,9 @@ const QUIET = { skipErrorHandler: true };
     StatusBadge,
     ProfileCard,
     DetailRow,
+    TaskPriorityBadge,
+    PcDatePipe,
+    PcDayPipe,
   ],
   templateUrl: './team-view.html',
 })
@@ -77,7 +82,8 @@ export class TeamViewComponent {
   ]);
 
   // Active tab state
-  protected activeTab = signal<string>('volunteers');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['volunteers', 'lists', 'tasks', 'activity']);
 
   /** Linked lists of campaigns this person may not open. The server counts them without naming them. */
   protected readonly otherCampaignListCount = computed<number>(() => this.team()?.other_campaign_list_count ?? 0);
@@ -200,20 +206,6 @@ export class TeamViewComponent {
   protected getUserName(id: string | null | undefined): string {
     if (!id) return '?';
     return this.usersById().get(String(id))?.first_name ?? '?';
-  }
-
-  protected getPriorityType(priority: string | null | undefined): any {
-    const p = String(priority || '').toLowerCase();
-    switch (p) {
-      case 'urgent':
-        return 'error';
-      case 'high':
-        return 'warning';
-      case 'medium':
-        return 'info';
-      default:
-        return 'ghost';
-    }
   }
 
   protected getStatusType(status: string | null | undefined): any {

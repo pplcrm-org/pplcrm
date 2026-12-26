@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
@@ -91,8 +92,8 @@ export class StorageSettingsComponent implements OnInit {
       await this.filesSvc.delete(file.id);
       this.alerts.showSuccess(`"${file.filename}" deleted`);
       await this.load();
-    } catch {
-      this.alerts.showError('Failed to delete file');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete file'));
     }
   }
 }

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { GENERAL_ERROR_HOLD_MS } from '@uxcommon/components/alerts/held-errors';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { JSendServerError } from '../../../../../libs/common/src';
 import { TokenService } from './api/token-service';
@@ -53,8 +54,14 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
     vi.restoreAllMocks();
   });
 
+  /** Nobody else reports the failure, so the general message is shown once the wait is over. */
+  function report(error: unknown): void {
+    service.handle(error);
+    vi.advanceTimersByTime(GENERAL_ERROR_HOLD_MS);
+  }
+
   it('a tRPC FORBIDDEN keeps the session: no token clear, no user discard, no redirect, shows a toast', () => {
-    service.handle(trpcError('FORBIDDEN', 403, 'You do not have permission to do that'));
+    report(trpcError('FORBIDDEN', 403, 'You do not have permission to do that'));
 
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     expect(discardHook).not.toHaveBeenCalled();
@@ -64,7 +71,7 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
   });
 
   it('a JSend 403 keeps the session and shows the server message', () => {
-    service.handle(new JSendServerError('Forbidden by role', undefined, 403));
+    report(new JSendServerError('Forbidden by role', undefined, 403));
 
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     expect(discardHook).not.toHaveBeenCalled();
@@ -73,15 +80,15 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
   });
 
   it('a FORBIDDEN right after an UNAUTHORIZED sign-out still shows its own toast (not swallowed as a duplicate)', () => {
-    service.handle(trpcError('UNAUTHORIZED', 401, 'UNAUTHORIZED'));
-    service.handle(trpcError('FORBIDDEN', 403, 'Not allowed'));
+    report(trpcError('UNAUTHORIZED', 401, 'UNAUTHORIZED'));
+    report(trpcError('FORBIDDEN', 403, 'Not allowed'));
 
     expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
     expect(mockAlerts.showError).toHaveBeenCalledWith('Not allowed');
   });
 
   it('control: a tRPC UNAUTHORIZED signs the user out (tokens cleared, user discarded, redirect, no toast)', () => {
-    service.handle(trpcError('UNAUTHORIZED', 401, 'UNAUTHORIZED'));
+    report(trpcError('UNAUTHORIZED', 401, 'UNAUTHORIZED'));
 
     expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
     expect(discardHook).toHaveBeenCalledTimes(1);

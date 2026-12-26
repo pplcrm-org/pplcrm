@@ -3,7 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
@@ -173,7 +173,7 @@ describe('NewslettersPage', () => {
       count: 3,
     });
     await create();
-    expect(component['headerSentence']()).toBe('1 campaign sent · 2 in progress');
+    expect(component['headerSentence']()).toBe('1 newsletter sent · 2 in progress');
   });
 
   it('maps statuses to the shared badge tones and labels', async () => {
@@ -359,5 +359,123 @@ describe('NewslettersPage', () => {
     fixture.detectChanges();
     expect(page.textContent).toContain('Spring gala follow-up');
     expect(writeControls(page)).toEqual([]);
+  });
+
+  // UX-39
+  it('loads every newsletter before it filters and sorts them', async () => {
+    const all = [
+      sentRow({ id: '1', name: 'Gala', open_rate: 9 }),
+      sentRow({ id: '2', name: 'gala follow-up', open_rate: 44 }),
+      sentRow({ id: '3', name: 'Canvass', open_rate: 100 }),
+    ];
+    // A server that sends two rows at a time.
+    svc.getAll.mockImplementation(({ startRow }: { startRow: number }) =>
+      Promise.resolve({ rows: all.slice(startRow, startRow + 2), count: all.length }),
+    );
+    await create();
+    const page = fixture.nativeElement as HTMLElement;
+    const names = () => [...page.querySelectorAll('tbody td:first-child a')].map((link) => link.textContent?.trim());
+    expect(names()).toEqual(['Gala', 'gala follow-up', 'Canvass']);
+
+    const open = [...page.querySelectorAll('th button')].find((button) => button.textContent?.trim() === 'Open');
+    open?.dispatchEvent(new Event('click'));
+    open?.dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    expect(names()).toEqual(['Canvass', 'gala follow-up', 'Gala']);
+
+    const box = page.querySelector<HTMLInputElement>('input[aria-label="Filter newsletters"]')!;
+    box.value = 'GALA';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(names()).toEqual(['gala follow-up', 'Gala']);
+    expect(page.querySelector('[role="status"]')?.textContent).toContain('2 of 3 shown');
+  });
+
+  describe('while a newsletter is being sent', () => {
+    const TURN_MS = 7000;
+    const names = (): string[] => component['view'].rows().map((row) => row.name);
+    const sending = (delivered_count: number, status = 'sending') => ({
+      rows: [
+        sentRow({ id: '1', name: 'Beta', status, delivered_count }),
+        sentRow({ id: '2', name: 'Alpha' }),
+        sentRow({ id: '3', name: 'Other' }),
+      ],
+      count: 3,
+    });
+
+    beforeEach(async () => {
+      svc.getAll.mockResolvedValue(sending(10));
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(NewslettersPage);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      fixture.detectChanges();
+      svc.getAll.mockClear();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const turn = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(TURN_MS);
+      fixture.detectChanges();
+    };
+
+    it('reads the numbers again without a spinner, keeps the filter and the sorting, and stops at the end', async () => {
+      component['view'].setTyped('a');
+      component['view'].toggleSort('campaign');
+      expect(names()).toEqual(['Alpha', 'Beta']);
+
+      svc.getAll.mockResolvedValue(sending(500));
+      const spinner = vi.spyOn(component['loading'], 'begin');
+      await turn();
+      expect(component['rows']()[0]?.delivered_count).toBe(500);
+      expect(names()).toEqual(['Alpha', 'Beta']);
+      expect(spinner).not.toHaveBeenCalled();
+
+      svc.getAll.mockResolvedValue(sending(2000, 'sent'));
+      await turn();
+      expect(component['rows']()[0]?.status).toBe('sent');
+      svc.getAll.mockClear();
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(svc.getAll).not.toHaveBeenCalled();
+    });
+
+    it('stops when the page is left', async () => {
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(svc.getAll).not.toHaveBeenCalled();
+    });
+
+    it('waits while the page is kept but is not on screen', async () => {
+      (fixture.nativeElement as HTMLElement).remove();
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(svc.getAll).not.toHaveBeenCalled();
+    });
+
+    it('waits while the browser tab is hidden, and reads once when it is shown again', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(5 * TURN_MS);
+      expect(svc.getAll).not.toHaveBeenCalled();
+
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(svc.getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('tries again after a failed turn, and says nothing about it', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      svc.getAll.mockRejectedValueOnce(new Error('down'));
+      await turn();
+      expect(component['rows']()).toHaveLength(3);
+      await turn();
+      expect(svc.getAll).toHaveBeenCalledTimes(2);
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
   });
 });

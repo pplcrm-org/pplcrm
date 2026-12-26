@@ -24,6 +24,7 @@ import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /**
  * Import/export History page (spec §17). Folds the old standalone Exports
@@ -48,6 +49,7 @@ const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
   templateUrl: './imports-page.html',
 })
 export class ImportsPage {
+  private readonly dates = inject(DateFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
   private readonly imports = inject(ImportsService);
@@ -303,14 +305,7 @@ export class ImportsPage {
   }
 
   protected formatDate(value: Date | string) {
-    try {
-      return new Intl.DateTimeFormat(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(value instanceof Date ? value : new Date(value));
-    } catch {
-      return value ? String(value) : '—';
-    }
+    return this.dates.formatDateTime(value, 'compact') || '—';
   }
 
   protected formatFileSize(bytes: number | null): string | null {

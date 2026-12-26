@@ -103,6 +103,9 @@ const result = await caller.update({ id: '1', data: { assigned_to: '3' } });
 
 **Frontend components** — Angular `TestBed.configureTestingModule` with `providers: [{ provide: Service, useValue: mockObj }]`, mocks built from `vi.fn()`. See `apps/frontend/src/app/experiences/users/ui/user-view.spec.ts`. Standalone components go in `imports:`, not `declarations:`.
 
+A stand-in `ActivatedRoute` for a page with tabs or a grid needs `queryParamMap`: spread
+`NO_ADDRESS_PARAMS` from `apps/frontend/src/app/testing/no-address-params.ts` into it.
+
 `as any` casts are intentionally allowed in specs — the root ESLint config turns off `no-explicit-any` for `**/*.spec.ts`. That exemption is spec-only; the promise rules below are **not** exempted.
 
 **Never write `// eslint-disable-next-line @typescript-eslint/no-explicit-any` in a frontend spec.** It is redundant (the rule is already off there) and it is a hard **error** under `nx lint frontend`: that project's config doesn't register the rule at all, so the directive fails with `Definition for rule '…' was not found`. The plain `eslint` the pre-commit hook runs accepts it, so this passes the hook and breaks `nx lint` — the mirror image of the gap described below, and a reason to run both. Just write the `any`.
@@ -125,6 +128,16 @@ The base class also injects `Router`, `ErrorService` and `TokenService`; providi
 Both `window.location` and `Location.prototype.href` are non-configurable in the jsdom we run, so `Object.defineProperty`, `vi.spyOn(window, 'location', 'get')` and `vi.stubGlobal('location', …)` all throw `Cannot redefine property`. Assigning `location.href` doesn't throw, but it never changes the value and prints a `Not implemented: navigation` stack per test.
 
 So code that redirects the browser needs a one-line seam to be testable — see `redirectTo()` in `billing-settings.ts`, which both the Stripe Checkout and portal handoffs go through, and which the spec replaces with `vi.spyOn(component as any, 'redirectTo')`.
+
+A spec that replaces a component's `imports` must include `Menu` and `MenuTrigger`
+(`@uxcommon/directives/menu.directive`) when its template has a menu.
+
+### General failure messages appear after a hold
+
+`ErrorService` holds a general failure message for `GENERAL_ERROR_HOLD_MS`
+(`libs/uxcommon/src/components/alerts/held-errors.ts`) so that the page can report the failure
+itself. A spec that expects the general message must use fake timers and advance by that constant;
+asserting right after the rejected call finds nothing.
 
 ### The async-callback gotcha (this is where specs break the commit)
 

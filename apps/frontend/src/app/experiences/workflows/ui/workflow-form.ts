@@ -1,10 +1,9 @@
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
-import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import type { CdkDragDrop } from '@angular/cdk/drag-drop';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   AddWorkflowObj,
@@ -28,9 +27,11 @@ import type {
   WorkflowTriggerType,
 } from '@common';
 import { Icon } from '@icons/icon';
+import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { PcTabOption, TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
+import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -58,6 +59,7 @@ import {
   StepKindMeta,
   TRIGGER_CARDS,
   newUid,
+  runStateLabel,
   sendConditionLabel,
   stepKindMeta,
   triggerCardMeta,
@@ -65,6 +67,10 @@ import {
 import { AUTOMATION_RECIPES, type AutomationRecipe } from '../models/automation-recipes';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges, warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
+import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 interface OptionRow {
   id: string;
@@ -147,11 +153,14 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
     TabPanel,
     QueryBuilderComponent,
     NgTemplateOutlet,
-    DatePipe,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
+    MoveButtons,
+    Menu,
+    MenuTrigger,
+    PcDatePipe,
   ],
   templateUrl: './workflow-form.html',
   providers: [ShiftsService, TagsService, FormsService, ListsService, EventsFrontendService],
@@ -162,6 +171,7 @@ export class WorkflowFormComponent implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
+  private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
   private readonly alertSvc = inject(AlertService);
@@ -190,7 +200,8 @@ export class WorkflowFormComponent implements OnInit {
 
   protected readonly isNew = signal(true);
   protected readonly workflowId = signal<string | null>(null);
-  protected readonly activeTab = signal<string>('sequence');
+  private readonly tabInAddress = injectTabInAddress(['sequence', 'enrolled']);
+  protected readonly activeTab = this.tabInAddress.tab;
   protected readonly triggerSelected = signal(false);
 
   // Which insertion point's ADD A STEP menu is open (index into insertion points), or null.
@@ -345,6 +356,13 @@ export class WorkflowFormComponent implements OnInit {
     return OUTLINE_PARTS.filter((part) => saved[part] !== undefined && saved[part] !== current[part]);
   });
 
+  /** The status the server holds. The one in `payload` can be a choice that is not saved yet. */
+  protected readonly storedStatus = computed<'active' | 'draft' | 'paused'>(() => {
+    const status = this.savedOutline().status;
+    return status === 'active' || status === 'paused' ? status : 'draft';
+  });
+  protected readonly runState = computed(() => runStateLabel(this.storedStatus()));
+
   protected readonly tabs = computed<PcTabOption[]>(() => [
     { id: 'sequence', label: 'Sequence designer' },
     {
@@ -414,7 +432,16 @@ export class WorkflowFormComponent implements OnInit {
     }
   });
 
+  protected readonly pageTitle = computed(() =>
+    this.isNew() && !this.triggerSelected() ? 'New automation' : this.payload().name || 'Untitled automation',
+  );
+
   constructor() {
+    effect(() => {
+      // Until the automation is read, its name is not known.
+      const label = this.workflowState() === 'loaded' ? this.pageTitle() : 'Automation';
+      this.breadcrumbs.setCrumbs([{ label: 'Automations', route: '/automations' }, { label }]);
+    });
     warnBeforeTabCloses(() => this.emailEditor()?.imageUploading() ?? false);
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
@@ -618,16 +645,19 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   /**
-   * Reorder steps by drag. step_number is derived from array index on save (saveSteps assigns
+   * Reorder steps, by drag or by the Move up and Move down buttons. step_number is derived from array index on save (saveSteps assigns
    * idx + 1), so moving an item in this signal is all that's needed — the new order is persisted
    * the next time the automation is saved. The sequence stays editable in every status, so no
    * status guard is needed here (add/remove aren't guarded either).
    */
-  protected reorderStep(event: CdkDragDrop<SequenceStep[]>): void {
-    if (event.previousIndex === event.currentIndex) return;
-    const steps = [...this.steps()];
-    moveItemInArray(steps, event.previousIndex, event.currentIndex);
-    this.steps.set(steps);
+  protected reorderStep(move: ItemMove): void {
+    const steps = moveItem(this.steps(), move);
+    if (steps) this.steps.set(steps);
+  }
+
+  /** What a screen reader calls a step. Two steps can be of the same kind, so the number is part of it. */
+  protected stepName(step: SequenceStep, index: number): string {
+    return `step ${index + 1}, ${stepKindMeta(step.kind).label}`;
   }
 
   protected setStepDelay(index: number, value: string): void {
@@ -766,13 +796,15 @@ export class WorkflowFormComponent implements OnInit {
 
   // ── Save / delete ──────────────────────────────────────────────────────────
   /**
+   * Saves the page as it is. A new automation is stored as a draft, and a stored one keeps its status
+   * unless the page changed it. The page stays open, so that it can say whether the automation runs.
+   *
    * @param done called instead of navigating, so the leave guard can save without fighting the
    * router (it is already mid-navigation).
    * @returns whether the write landed — the guard needs it to decide whether to let the
    * navigation through or keep the user on the form with their edits.
    */
-  protected async save(done?: (() => void) | Event): Promise<boolean> {
-    if (done instanceof Event) done.preventDefault();
+  protected async save(done?: () => void): Promise<boolean> {
     if (this.saving()) return false;
     if (this.workflowState() !== 'loaded') {
       this.alertSvc.showError('This automation has not loaded, so nothing was saved. Load it again first.');
@@ -825,7 +857,7 @@ export class WorkflowFormComponent implements OnInit {
               this.workflowsSvc.triggerRefresh();
               markSaved();
               this.savedOutline.set({ ...settings, steps });
-              this.alertSvc.showSuccess('Automation created');
+              this.alertSvc.showSuccess(savedMessage(status, statusChanged));
               saved = true;
               if (typeof done === 'function') done();
               else if (!this.destroyed) void this.router.navigate(['/automations', newId]);
@@ -851,7 +883,7 @@ export class WorkflowFormComponent implements OnInit {
               this.alertSvc.showSuccess(
                 stepsState.status === 'error'
                   ? 'Automation settings saved. The steps were left unchanged because they could not be loaded.'
-                  : 'Automation saved',
+                  : savedMessage(status, statusChanged),
               );
               saved = true;
               if (typeof done === 'function') {
@@ -877,6 +909,29 @@ export class WorkflowFormComponent implements OnInit {
       });
     } finally {
       this.saving.set(false);
+    }
+    return saved;
+  }
+
+  /**
+   * Saves the page and switches the automation on in one request. The server checks what only a running
+   * automation needs: the parts of a date trigger, and emails that can be sent. When it refuses, nothing is
+   * saved and the page goes back to the earlier status, so that a later save does not switch it on.
+   */
+  protected async saveAndActivate(): Promise<boolean> {
+    if (this.saving()) return false;
+    if (this.stepsState().status !== 'loaded') {
+      this.alertSvc.showError('The steps have not loaded, so the automation was not activated. Load them again first.');
+      return false;
+    }
+    const before = this.payload().status;
+    this.setStatus('active');
+    const saved = await this.save();
+    if (!saved) {
+      this.payload.update((p) => ({ ...p, status: before }));
+      // Somebody may have switched it on elsewhere, and this page must not then say that it is off.
+      const id = this.workflowId();
+      if (id) void this.showStoredStatus(id);
     }
     return saved;
   }
@@ -942,7 +997,7 @@ export class WorkflowFormComponent implements OnInit {
 
   // ── Enrolled tab ───────────────────────────────────────────────────────────
   protected selectTab(tab: string): void {
-    this.activeTab.set(tab);
+    this.tabInAddress.open(tab);
     if (tab === 'enrolled') void this.loadEnrollments();
   }
 
@@ -1257,6 +1312,12 @@ function toOption(record: Record<string, unknown>): OptionRow {
 function toCampaignOption(record: Record<string, unknown>): CampaignOptionRow {
   const campaignId = record['campaign_id'];
   return { ...toOption(record), campaign_id: campaignId == null ? null : String(campaignId) };
+}
+
+function savedMessage(status: 'active' | 'draft' | 'paused', statusChanged: boolean): string {
+  if (status === 'active') return statusChanged ? 'Automation saved. It is running now.' : 'Automation saved';
+  if (status === 'draft') return 'Draft saved. It is not running yet.';
+  return statusChanged ? 'Automation saved and paused' : 'Automation saved. It is still paused.';
 }
 
 function emptyConditions(): QueryBuilderGroupNode {

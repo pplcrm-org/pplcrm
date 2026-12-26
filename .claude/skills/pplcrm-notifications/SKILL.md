@@ -47,6 +47,8 @@ See `modules/tasks/controller.ts` (`task_assigned`) or `modules/emails/controlle
    over several recipients (digests, mentions), catch **per recipient**, so one failure does not
    skip everyone after them.
 7. Give the bell entry a `link` (app-relative path) whenever there is a page to open.
+8. **One action, one notice.** When one click changes many records, send one notice with the count,
+   not one per record (`noticeOfMany` in `modules/emails/controller.ts`).
 
 `checkDueTasks` (daily due/overdue digest, `jobs/handlers/notifications.handlers.ts`) repeats
 every day while a task stays overdue, and nothing deletes `notifications` rows. Both are known

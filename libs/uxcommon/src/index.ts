@@ -22,6 +22,8 @@ export * from './components/address-form-group/address-form-group';
 export * from './components/card/card';
 export * from './components/stat-card/stat-card';
 export * from './components/table/table';
+export * from './components/table/table-controls';
+export * from './components/table/table-view';
 export * from './components/row-actions/row-actions';
 export * from './components/side-drawer/side-drawer';
 export * from './components/tabs/tabs';
@@ -38,6 +40,7 @@ export * from './components/geocode-chip/geocode-chip';
 
 // Directives
 export * from './directives/animate-if.directive';
+export * from './directives/menu.directive';
 export * from './directives/spin-on-click.directive';
 
 // Pipes

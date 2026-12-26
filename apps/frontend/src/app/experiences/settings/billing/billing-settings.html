@@ -72,20 +72,20 @@
       details()?.endsAt) {
       <p class="text-xs font-medium text-warning">
         Set to cancel: this workspace moves to the Free plan on
-        <strong>{{ details()?.endsAt | date:'mediumDate' }}</strong>.
+        <strong>{{ details()?.endsAt | pcDate: 'compact' }}</strong>.
       </p>
       } } @else if (details()?.hasActiveSubscription && details()?.endsAt) { @if (details()?.cancelAtPeriodEnd) {
       <p class="text-xs font-medium text-warning">
-        Set to cancel: your plan stays active until <strong>{{ details()?.endsAt | date:'mediumDate' }}</strong>, then
+        Set to cancel: your plan stays active until <strong>{{ details()?.endsAt | pcDate: 'compact' }}</strong>, then
         this workspace moves to the Free plan.
       </p>
       } @else {
       <p class="text-xs text-base-content/60">
-        Renews automatically on <strong>{{ details()?.endsAt | date:'mediumDate' }}</strong>.
+        Renews automatically on <strong>{{ details()?.endsAt | pcDate: 'compact' }}</strong>.
       </p>
       } } @else if (details()?.endsAt) {
       <p class="text-xs font-medium text-error/80">
-        Your plan has expired or was canceled. Access ends on {{ details()?.endsAt | date:'mediumDate' }}.
+        Your plan has expired or was canceled. Access ends on {{ details()?.endsAt | pcDate: 'compact' }}.
       </p>
       } @else if (onFreePlan()) {
       <p class="text-xs text-base-content/60">The Free plan does not expire.</p>
@@ -179,7 +179,7 @@
         (input)="onSliderInput($event)"
         class="range range-primary range-sm"
       />
-      <div class="flex justify-between text-[10px] text-base-content/50 px-1">
+      <div class="flex justify-between text-2xs text-base-content/50 px-1">
         <span>{{ formatCount(sliderStops[0]) }}</span>
         <span>{{ formatCount(maxSliderStop()) }}+</span>
       </div>
@@ -194,13 +194,13 @@
       >
         @if (isCurrentPlan(plan)) {
         <div
-          class="absolute top-0 right-0 bg-primary text-primary-content text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
+          class="absolute top-0 right-0 bg-primary text-primary-content text-2xs uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
         >
           Current plan
         </div>
         } @else if (plan.featured) {
         <div
-          class="absolute top-0 right-0 bg-base-content/70 text-base-100 text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
+          class="absolute top-0 right-0 bg-base-content/70 text-base-100 text-2xs uppercase font-bold tracking-widest px-3 py-1 rounded-bl-xl"
         >
           Popular
         </div>
@@ -248,7 +248,7 @@
           </button>
           <!-- Guide, don't just grey out: a disabled button with no reason is a dead end. -->
           @if (blockedReason(plan); as reason) {
-          <p class="text-center text-[11px] leading-relaxed text-base-content/55">{{ reason }}</p>
+          <p class="text-center text-xs leading-relaxed text-base-content/55">{{ reason }}</p>
           }
         </div>
       </div>

@@ -70,8 +70,8 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
   {
     type: 'task_sla_breach',
     icon: 'exclamation-triangle',
-    title: 'Task breaches SLA',
-    description: 'Runs when a task passes its response deadline without being handled.',
+    title: 'Task passes its resolution target',
+    description: 'Runs when a task is still open after the number of working hours set under Service levels.',
   },
   {
     type: 'new_subscriber',
@@ -293,4 +293,10 @@ function summarizeConditions(conditions?: QueryBuilderGroupNode | null): string 
   if (rules.length === 0) return null;
   const joiner = conditions.conjunction === 'OR' ? ' or ' : ' and ';
   return `If ${rules.join(joiner)}`;
+}
+
+/** Whether an automation runs, in words. `draft` is one that was never switched on; `paused` was switched off. */
+export function runStateLabel(status: string): string {
+  if (status === 'active') return 'Running';
+  return status === 'draft' ? 'Draft, not running yet' : 'Paused';
 }

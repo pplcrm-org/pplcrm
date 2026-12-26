@@ -6,6 +6,9 @@
     helpArticle="donations"
     [totalSentence]="headerSentence()"
   >
+    <a routerLink="/forms" [queryParams]="{ show: 'donation-pages' }" class="btn btn-outline btn-primary btn-sm">
+      Donation pages
+    </a>
     <button
       *pcCanWrite
       id="record-donation-btn"
@@ -19,10 +22,10 @@
       *pcCanWrite
       routerLink="/donation-pages/add"
       class="btn btn-primary btn-sm gap-2"
-      title="Create a public form that charges cards through Stripe and records every gift here"
+      title="Create a public page that charges cards through Stripe and records every gift here"
     >
       <pc-icon name="document-currency-dollar" [size]="4"></pc-icon>
-      New donation form
+      New donation page
     </button>
   </pc-grid-header>
 
@@ -58,7 +61,7 @@
         <div class="stat-value text-xl font-extrabold text-primary sm:text-2xl mt-1 tabular-nums">
           {{ totalRaised() }}
         </div>
-        <div class="stat-desc text-[10px] text-base-content/40 mt-1">
+        <div class="stat-desc text-2xs text-base-content/40 mt-1">
           all time · {{ totalGiftCount() }} {{ totalGiftCount() === 1 ? 'gift' : 'gifts' }}
         </div>
       </div>
@@ -70,7 +73,7 @@
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
           {{ thisMonthTotal() }}
         </div>
-        <div class="stat-desc text-[10px] mt-1">
+        <div class="stat-desc text-2xs mt-1">
           @if (monthOverMonthDelta() !== null) {
           <span [class.text-success]="monthOverMonthDelta()! >= 0" [class.text-error]="monthOverMonthDelta()! < 0">
             {{ monthOverMonthDelta()! >= 0 ? '+' : '' }}{{ monthOverMonthDelta() }}% vs last month
@@ -90,7 +93,7 @@
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
           {{ averageGift() }}
         </div>
-        <div class="stat-desc text-[10px] text-base-content/40 mt-1">across {{ thisMonthCount() }} gifts</div>
+        <div class="stat-desc text-2xs text-base-content/40 mt-1">across {{ thisMonthCount() }} gifts</div>
       </div>
     </div>
 
@@ -100,7 +103,7 @@
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
           {{ monthlyDonorCount() }}
         </div>
-        <div class="stat-desc text-[10px] text-base-content/40 mt-1">active pledges</div>
+        <div class="stat-desc text-2xs text-base-content/40 mt-1">active pledges</div>
       </div>
     </div>
 
@@ -110,7 +113,7 @@
         <div class="stat-value text-xl font-extrabold text-base-content sm:text-2xl mt-1 tabular-nums">
           {{ acknowledgedThisMonth() }}/{{ thisMonthCount() }}
         </div>
-        <div class="stat-desc text-[10px] text-base-content/40 mt-1">gifts thanked this month</div>
+        <div class="stat-desc text-2xs text-base-content/40 mt-1">gifts thanked this month</div>
       </div>
     </div>
   </div>
@@ -124,9 +127,7 @@
     [filterFields]="filterFields"
     viewRoute="/donations"
     [disableView]="false"
-    [enableSelection]="false"
     [disableImport]="true"
-    [disableExport]="true"
     [showColumnsButton]="false"
     [showQueryBuilder]="false"
     (reloading)="retrySummary()"

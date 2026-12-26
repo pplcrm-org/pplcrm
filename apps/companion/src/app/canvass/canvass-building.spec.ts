@@ -28,8 +28,7 @@ function unit(apt: string, overrides: Partial<CompanionHousehold>): CompanionHou
 }
 
 describe('CanvassBuilding', () => {
-  /** The status chip on each unit row, in order. */
-  async function chips(mode: TurfMode, units: CompanionHousehold[]): Promise<string[]> {
+  async function render(mode: TurfMode, units: CompanionHousehold[]): Promise<HTMLElement> {
     const store = {
       mode: signal(mode),
       view: signal({ kind: 'building', building_key: 'b' }),
@@ -40,7 +39,12 @@ describe('CanvassBuilding', () => {
     TestBed.configureTestingModule({ providers: [{ provide: CanvassStore, useValue: store }] });
     const fixture = TestBed.createComponent(CanvassBuilding);
     await fixture.whenStable();
-    const root: HTMLElement = fixture.nativeElement;
+    return fixture.nativeElement;
+  }
+
+  /** The status chip on each unit row, in order. */
+  async function chips(mode: TurfMode, units: CompanionHousehold[]): Promise<string[]> {
+    const root = await render(mode, units);
     return Array.from(root.querySelectorAll('.badge')).map((el) => (el.textContent ?? '').trim());
   }
 
@@ -66,5 +70,13 @@ describe('CanvassBuilding', () => {
   it('shows the knock status of each unit when canvassing', async () => {
     const units = [unit('101', { door_outcome: 'no_answer' }), unit('102', {})];
     expect(await chips('canvass', units)).toEqual(['No answer', 'Not visited']);
+  });
+
+  // UX-61: the mark's meaning appeared only on mouse hover, which a phone does not have.
+  it('names an owed yard sign for a screen reader and explains it in words above the units', async () => {
+    const root = await render('canvass', [unit('101', { yard_sign: { status: 'requested' } as any }), unit('102', {})]);
+    expect(root.querySelector('button [role="img"][aria-label="Owed a yard sign"]')).not.toBeNull();
+    expect(root.querySelector('pc-canvass-mark-key')?.textContent).toContain('Owed a yard sign');
+    expect(root.querySelector('pc-canvass-mark-key')?.textContent).not.toContain('Already voted');
   });
 });

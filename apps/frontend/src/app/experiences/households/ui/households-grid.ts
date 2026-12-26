@@ -49,6 +49,7 @@ import { HouseholdsService } from '../services/households-service';
           [colDefs]="col"
           [filterFields]="filterFields"
           [bulkActions]="listMembers.bulkActions()"
+          [saveAsSmartList]="listMembers.saveAsSmartList()"
           [disableDelete]="inline()"
           [disableMerge]="inline()"
           [disableView]="false"

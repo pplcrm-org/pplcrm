@@ -1,5 +1,4 @@
 import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -7,12 +6,13 @@ import { AuthLayoutComponent } from '../auth-layout';
 import { TRPCService } from '../../services/api/trpc-service';
 import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
 import { AuthService } from '../auth-service';
+import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
 
 const MAX_SESSION_POLLS = 120;
 
 @Component({
   selector: 'pc-cancel-deletion-page',
-  imports: [RouterLink, AuthLayoutComponent, Icon, DatePipe],
+  imports: [RouterLink, AuthLayoutComponent, Icon, PcDateTimePipe],
   templateUrl: './cancel-deletion-page.html',
 })
 export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDestroy {

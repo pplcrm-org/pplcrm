@@ -28,7 +28,7 @@ import { Icon } from '@icons/icon';
           @if (active() && clearable()) {
             <button
               i18n
-              class="btn btn-ghost btn-xs text-primary p-0 h-auto min-h-0 hover:underline text-[11px]"
+              class="btn btn-ghost btn-xs text-primary p-0 h-auto min-h-0 hover:underline text-2xs"
               (click)="clear.emit(); $event.stopPropagation()"
             >
               Clear

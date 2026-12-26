@@ -62,7 +62,7 @@ export class DuplicatePageShellComponent {
             </div>
           } @else {
             <div class="space-y-3">
-              <div class="alert alert-info py-2 text-[11px] leading-relaxed">
+              <div class="alert alert-info py-2 text-2xs leading-relaxed">
                 <span>{{ mergeDescription() }}</span>
               </div>
               <div class="text-xs space-y-1.5 bg-base-100 p-2.5 rounded-lg border border-base-300">

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { GENERAL_ERROR_HOLD_MS } from '@uxcommon/components/alerts/held-errors';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { JSendServerError } from '../../../../../libs/common/src';
 import { ApiError } from './api/api-error';
@@ -62,9 +63,15 @@ describe('ErrorService', () => {
     vi.restoreAllMocks();
   });
 
+  /** Nobody else reports the failure, so the general message is shown once the wait is over. */
+  function report(error: unknown): void {
+    service.handle(error);
+    vi.advanceTimersByTime(GENERAL_ERROR_HOLD_MS);
+  }
+
   describe('JSendServerError', () => {
     it('shows the server message for a non-401 error and stays put', () => {
-      service.handle(new JSendServerError('Upstream unavailable', undefined, 502));
+      report(new JSendServerError('Upstream unavailable', undefined, 502));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Upstream unavailable');
       expect(leaveForSignIn).not.toHaveBeenCalled();
@@ -72,7 +79,7 @@ describe('ErrorService', () => {
     });
 
     it('signs the user out on a 401: clears tokens, leaves for /signin, no toast', () => {
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(leaveForSignIn).toHaveBeenCalledWith('expired');
@@ -84,7 +91,7 @@ describe('ErrorService', () => {
 
   describe('TRPCClientError', () => {
     it('redirects to sign-in on UNAUTHORIZED without a toast', () => {
-      service.handle(unauthorizedClientError());
+      report(unauthorizedClientError());
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(leaveForSignIn).toHaveBeenCalledWith('expired');
@@ -92,7 +99,7 @@ describe('ErrorService', () => {
     });
 
     it('shows the error message for any non-auth code', () => {
-      service.handle(badRequestClientError('Name is required'));
+      report(badRequestClientError('Name is required'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Name is required');
       expect(leaveForSignIn).not.toHaveBeenCalled();
@@ -101,18 +108,16 @@ describe('ErrorService', () => {
 
     it('adds the reference to an unexpected server error, and only to that', () => {
       const data = { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, requestId: '3F2A9C1B7D4E' };
-      service.handle(TRPCClientError.from({ error: { message: FALLBACK, code: -32603, data } } as any));
+      report(TRPCClientError.from({ error: { message: FALLBACK, code: -32603, data } } as any));
       expect(mockAlerts.showError).toHaveBeenCalledWith(`${FALLBACK}. Reference: 3F2A9C1B7D4E`);
 
       const refused = { code: 'BAD_REQUEST', httpStatus: 400, requestId: '3F2A9C1B7D4E' };
-      service.handle(
-        TRPCClientError.from({ error: { message: 'Name is required', code: -32600, data: refused } } as any),
-      );
+      report(TRPCClientError.from({ error: { message: 'Name is required', code: -32600, data: refused } } as any));
       expect(mockAlerts.showError).toHaveBeenLastCalledWith('Name is required');
     });
 
     it('translates a data-less TRPCClientError (backend unreachable) into the outage message — no sign-out', () => {
-      service.handle(new TRPCClientError('Failed to fetch'));
+      report(new TRPCClientError('Failed to fetch'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(SERVER_UNREACHABLE_MESSAGE);
       expect(leaveForSignIn).not.toHaveBeenCalled();
@@ -122,7 +127,7 @@ describe('ErrorService', () => {
 
   describe('ApiError', () => {
     it('redirects when the wrapped original error is UNAUTHORIZED', () => {
-      service.handle(new ApiError('Failed to load persons', unauthorizedClientError()));
+      report(new ApiError('Failed to load persons', unauthorizedClientError()));
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(leaveForSignIn).toHaveBeenCalledWith('expired');
@@ -130,20 +135,20 @@ describe('ErrorService', () => {
     });
 
     it("shows the wrapper's message (not the inner one) for a wrapped non-auth error", () => {
-      service.handle(new ApiError('Could not save your changes', badRequestClientError('inner detail')));
+      report(new ApiError('Could not save your changes', badRequestClientError('inner detail')));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Could not save your changes');
       expect(leaveForSignIn).not.toHaveBeenCalled();
     });
 
     it('shows the message of a plain ApiError with no original error', () => {
-      service.handle(new ApiError('Export failed'));
+      report(new ApiError('Export failed'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Export failed');
     });
 
     it('shows the outage message when the wrapped original error is a network-level failure', () => {
-      service.handle(new ApiError('Failed to load persons', new TRPCClientError('Failed to fetch')));
+      report(new ApiError('Failed to load persons', new TRPCClientError('Failed to fetch')));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(SERVER_UNREACHABLE_MESSAGE);
       expect(leaveForSignIn).not.toHaveBeenCalled();
@@ -153,19 +158,19 @@ describe('ErrorService', () => {
 
   describe('unknown errors', () => {
     it('never leaks internals: a TypeError shows the generic fallback', () => {
-      service.handle(new TypeError("Cannot read properties of undefined (reading 'id')"));
+      report(new TypeError("Cannot read properties of undefined (reading 'id')"));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(FALLBACK);
     });
 
     it('shows app-authored copy from a plain Error', () => {
-      service.handle(new Error('Pick a campaign first'));
+      report(new Error('Pick a campaign first'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Pick a campaign first');
     });
 
     it('names the real problem for a chunk that would not import — "try again" would never work', () => {
-      service.handle(new TypeError('Failed to fetch dynamically imported module: /chunk-BJHSTgRT.js'));
+      report(new TypeError('Failed to fetch dynamically imported module: /chunk-BJHSTgRT.js'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(STALE_BUNDLE_MESSAGE);
     });
@@ -173,9 +178,9 @@ describe('ErrorService', () => {
 
   describe('401 redirect de-dupe', () => {
     it('suppresses a second redirect within 3s and stays silent — no duplicate toast', () => {
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
       vi.advanceTimersByTime(1000);
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(leaveForSignIn).toHaveBeenCalledTimes(1);
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
@@ -183,9 +188,9 @@ describe('ErrorService', () => {
     });
 
     it('redirects again once the 3s window has passed', () => {
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
       vi.advanceTimersByTime(3001);
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(leaveForSignIn).toHaveBeenCalledTimes(2);
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(2);
@@ -205,14 +210,14 @@ describe('ErrorService', () => {
     });
 
     it('clears the stale signed-in user alongside the tokens on a 401', () => {
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(discardSpy).toHaveBeenCalledTimes(1);
     });
 
     it('does NOT clear the signed-in user for a non-401 error', () => {
-      service.handle(badRequestClientError('Name is required'));
+      report(badRequestClientError('Name is required'));
 
       expect(discardSpy).not.toHaveBeenCalled();
     });
@@ -227,7 +232,7 @@ describe('ErrorService', () => {
   describe('public routes', () => {
     it('does not evict a guest from /signin on a 401 — surfaces the error instead', () => {
       mockRouter.url = '/signin';
-      service.handle(new JSendServerError('Unauthorized', undefined, 401));
+      report(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
@@ -236,7 +241,7 @@ describe('ErrorService', () => {
 
     it('treats prefix-family routes with query params as public (/f/:slug)', () => {
       mockRouter.url = '/f/abc?x=1';
-      service.handle(unauthorizedClientError());
+      report(unauthorizedClientError());
 
       expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
@@ -256,6 +261,40 @@ describe('ErrorService', () => {
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(leaveForSignIn).toHaveBeenCalledWith('expired');
+    });
+  });
+
+  describe('when the page reports the same failure in its own words', () => {
+    /** The real messages: what the person reads after the page has said "Failed to delete file". */
+    function shownFor(code: string, httpStatus: number, message: string): string[] {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: Router, useValue: mockRouter },
+          { provide: TokenService, useValue: mockTokenSvc },
+        ],
+      });
+      const alerts = TestBed.inject(AlertService);
+      const data = { code, httpStatus };
+      TestBed.inject(ErrorService).handle(
+        new ApiError(message, TRPCClientError.from({ error: { message, code: -32000, data } } as any)),
+      );
+      alerts.showError('Failed to delete file');
+      vi.advanceTimersByTime(GENERAL_ERROR_HOLD_MS);
+      return alerts.getAlerts().map((a) => a.text);
+    }
+
+    it.each([
+      ['FORBIDDEN', 403],
+      ['BAD_REQUEST', 400],
+      ['CONFLICT', 409],
+    ])('gives one message with the server’s reason for %s', (code, status) => {
+      const reason = 'Only admins can delete files.';
+      expect(shownFor(code, status, reason)).toEqual([`Failed to delete file. ${reason}`]);
+    });
+
+    it('leaves out the general text of an unexpected server error', () => {
+      expect(shownFor('INTERNAL_SERVER_ERROR', 500, FALLBACK)).toEqual(['Failed to delete file']);
     });
   });
 });

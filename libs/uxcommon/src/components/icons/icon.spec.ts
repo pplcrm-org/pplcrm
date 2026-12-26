@@ -94,4 +94,18 @@ describe('Icon Component', () => {
     const result = component['injectClassOnSvg'](rawSvg, 'w-6 h-6');
     expect(result).toBe(rawSvg);
   });
+
+  it('is an image with a name when it has a label, and hidden from screen readers when it has none', () => {
+    const host: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('name', 'home');
+    fixture.detectChanges();
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(host.hasAttribute('role')).toBe(false);
+
+    fixture.componentRef.setInput('label', 'Owed a yard sign');
+    fixture.detectChanges();
+    expect(host.getAttribute('role')).toBe('img');
+    expect(host.getAttribute('aria-label')).toBe('Owed a yard sign');
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+  });
 });

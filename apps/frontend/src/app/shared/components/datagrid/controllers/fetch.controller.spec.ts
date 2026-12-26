@@ -124,12 +124,22 @@ describe('FetchController', () => {
     expect(rows()).toEqual([{ id: 'new' }]);
   });
 
-  it('still toasts when the current (non-superseded) request fails', async () => {
-    mockApi.getAll.mockRejectedValue(new Error('boom'));
+  it('adds no message when the table is empty and itself offers "Try again"', async () => {
+    mockApi.getAll.mockRejectedValue(new TypeError('boom'));
 
     await controller.loadPage(0);
 
-    expect(mockAlerts.showError).toHaveBeenCalledWith('Load failed');
+    expect(controller.loadFailed()).toBe(true);
+    expect(mockAlerts.showError).not.toHaveBeenCalled();
+  });
+
+  it('gives a message when older rows stay on screen, because nothing else says that the load failed', async () => {
+    rows.set([{ id: 'old' }]);
+    mockApi.getAll.mockRejectedValue(new TypeError('boom'));
+
+    await controller.loadPage(0);
+
+    expect(mockAlerts.showError).toHaveBeenCalledExactlyOnceWith('Load failed');
   });
 
   describe('selectAllMatching', () => {

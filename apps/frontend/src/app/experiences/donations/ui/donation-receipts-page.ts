@@ -18,6 +18,7 @@ import { downloadWithAuthHeader } from '../../../services/api/http-download';
 import { TokenService } from '../../../services/api/token-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DONATION_TABS } from './donation-tabs';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
 type StatementRun = Awaited<ReturnType<DonationReceiptsService['listStatementRuns']>>[number];
@@ -43,6 +44,7 @@ const RECEIPT_ROW_CAP = 200;
   templateUrl: './donation-receipts-page.html',
 })
 export class DonationReceiptsPageComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly receiptsSvc = inject(DonationReceiptsService);
   private readonly alertSvc = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -148,12 +150,7 @@ export class DonationReceiptsPageComponent implements OnInit {
   }
 
   protected formatDate(date: Date | string | null | undefined): string {
-    if (!date) return '';
-    try {
-      return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch {
-      return '';
-    }
+    return this.dates.format(date, 'compact');
   }
 
   /**

@@ -12,16 +12,10 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { MAX_PAGE_SIZE, UpdateListType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-function formatDateTime(value: unknown): string {
-  if (value == null) return '—';
-  const date = new Date(value as string | number | Date);
-  if (isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 function escapeHtml(value: string): string {
@@ -86,6 +80,7 @@ function escapeHtml(value: string): string {
   ],
 })
 export class ListsGridComponent implements OnInit {
+  private readonly dates = inject(DateFormatService);
   private readonly refreshSvc = inject(ListsRefreshService);
   private readonly listsSvc = inject(ListsService);
   private readonly campaignCtx = inject(CampaignContextService);
@@ -210,7 +205,7 @@ export class ListsGridComponent implements OnInit {
     {
       field: 'updated_at',
       headerName: 'Updated',
-      valueFormatter: (p: CellParams) => formatDateTime(p?.value),
+      valueFormatter: (p: CellParams) => this.dates.formatDateTime(p?.value as Date | string | null, 'compact') || '—',
     },
   ];
 }

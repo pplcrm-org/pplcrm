@@ -137,7 +137,7 @@ type GateView =
         <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
           <header class="flex flex-col gap-1 text-center">
             @if (access()?.organizationName) {
-              <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
                 {{ access()?.organizationName }}
               </p>
             }
@@ -188,7 +188,7 @@ type GateView =
                 placeholder="dana@example.com"
                 [(ngModel)]="joinContact"
               />
-              <span class="text-[11px] text-base-content/55">
+              <span class="text-2xs text-base-content/55">
                 We send a one-time code here. {{ access()?.organizerName || 'Your organizer' }} approves you before you
                 see anything.
               </span>
@@ -214,7 +214,7 @@ type GateView =
         <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
           <header class="flex flex-col gap-1 text-center">
             @if (access()?.organizationName) {
-              <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
                 {{ access()?.organizationName }}
               </p>
             }

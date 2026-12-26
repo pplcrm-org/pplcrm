@@ -5,7 +5,7 @@
       <header class="mb-7">
         <p class="pc-eyebrow text-primary">{{ category()?.label }}</p>
         <h1 class="mt-1 text-2xl font-bold tracking-tight text-base-content">{{ article.title }}</h1>
-        <p class="mt-2 text-[15px] leading-7 text-base-content/60">{{ article.summary }}</p>
+        <p class="mt-2 text-base leading-7 text-base-content/60">{{ article.summary }}</p>
         <p class="mt-3 text-xs tabular-nums text-base-content/50">{{ minutes() }} min read</p>
       </header>
 
@@ -17,7 +17,7 @@
         @if (neighbors().prev; as prev) {
         <a [routerLink]="['/help', prev.id]" class="card pc-panel transition-all duration-150 hover:border-primary/40">
           <div class="card-body gap-0.5 p-4">
-            <span class="flex items-center gap-1 text-[11px] uppercase tracking-wide text-base-content/50">
+            <span class="flex items-center gap-1 text-2xs uppercase tracking-wide text-base-content/50">
               <pc-icon name="chevron-left" [size]="4"></pc-icon>
               Previous
             </span>
@@ -32,7 +32,7 @@
           class="card pc-panel text-right transition-all duration-150 hover:border-primary/40"
         >
           <div class="card-body items-end gap-0.5 p-4">
-            <span class="flex items-center gap-1 text-[11px] uppercase tracking-wide text-base-content/50">
+            <span class="flex items-center gap-1 text-2xs uppercase tracking-wide text-base-content/50">
               Next
               <pc-icon name="chevron-right" [size]="4"></pc-icon>
             </span>

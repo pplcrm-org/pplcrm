@@ -17,7 +17,7 @@
       @if (startAddress(); as start) {
       <p><span class="font-semibold">Start at:</span> {{ start }}</p>
       }
-      <p><span class="font-semibold">Printed:</span> {{ printedAt | date: 'MMM d, y' }}</p>
+      <p><span class="font-semibold">Printed:</span> {{ printedAt | pcDate: 'compact' }}</p>
     </div>
   </section>
 

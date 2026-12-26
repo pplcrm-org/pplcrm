@@ -109,6 +109,7 @@ describe('ImportsPage', () => {
     mockRouter = {
       url: '/imports',
       parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
+      currentNavigation: () => null,
       // Opening a tab changes the address, and the page follows the address.
       navigate: vi.fn((_commands: unknown, extras?: { queryParams?: Record<string, string | null> }) => {
         if (extras?.queryParams) address.next(convertToParamMap(extras.queryParams));

@@ -1,9 +1,10 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 
-import { DateFormatService } from '../services/date-format.service';
+import { DateFormatService, type DateStyle, type DateValue } from '../services/date-format.service';
 
 /**
- * Formats a date using the tenant's configured Appearance → Date Format setting.
+ * Formats a moment with the workspace's date format, on the workspace's clock:
+ * `{{ row.created_at | pcDate: 'compact' }}`. The styles are described at `DateStyle`.
  * Impure so it reflects setting changes (via the settings snapshot signal) without a reload.
  */
 @Pipe({
@@ -14,7 +15,7 @@ import { DateFormatService } from '../services/date-format.service';
 export class PcDatePipe implements PipeTransform {
   private readonly dates = inject(DateFormatService);
 
-  public transform(value: string | number | Date | null | undefined, pattern?: string): string {
-    return this.dates.format(value, pattern);
+  public transform(value: DateValue, style?: DateStyle): string {
+    return this.dates.format(value, style);
   }
 }

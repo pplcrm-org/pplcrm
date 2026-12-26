@@ -1,7 +1,10 @@
-import { Injectable, inject, signal, effect } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal, effect } from '@angular/core';
 import type { Table } from '@tanstack/table-core';
 import { DataGridColumnsService } from '../services/columns.service';
 import type { GridRow } from '../types';
+
+/** Tailwind's `max-sm`: narrower than this is a phone. */
+const PHONE_QUERY = '(max-width: 639.98px)';
 
 @Injectable()
 export class PinningController {
@@ -18,7 +21,18 @@ export class PinningController {
   private getSelectionWidth: (() => number) | null = null;
   private getPinState: (() => { left: string[]; right: string[] }) | null = null;
 
+  /** On a phone the column that names the record stays in place while the others scroll sideways. */
+  readonly phone = signal(false);
+
   constructor() {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const query = window.matchMedia(PHONE_QUERY);
+      this.phone.set(query.matches);
+      const follow = (ev: MediaQueryListEvent) => this.phone.set(ev.matches);
+      query.addEventListener('change', follow);
+      inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
+    }
+
     // Create effect within injection context
     effect(() => {
       // Touch versions/signals to create dependencies

@@ -878,7 +878,12 @@ export class ImportWizard {
   }
 
   protected viewImported(): void {
-    void this.router.navigate([this.config().viewRoute], { queryParams: keepSetup(this.router) });
+    const run = this.run();
+    // Every people import gets a tag of its own, so the grid can show exactly those people.
+    const tag = this.entity() === 'people' && run.status === 'done' ? run.tag : null;
+    void this.router.navigate([this.config().viewRoute], {
+      queryParams: { ...keepSetup(this.router), ...(tag ? { tag } : {}) },
+    });
   }
 
   /** False when the page did not open. The import runs all the same, so that is not a failed import. */

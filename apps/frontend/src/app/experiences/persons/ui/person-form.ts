@@ -11,13 +11,14 @@ import {
   resource,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
 import type { SupportLevel, VotingStatus, VolunteerStatus, StaffStatus } from '../../../../../../../libs/common/src';
 import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
+import { injectRecordTagSaver } from '../../tags/services/record-tag-saver';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -35,6 +36,7 @@ import { Card as PcCard } from '@uxcommon/components/card/card';
 import { UserService } from '../../../services/user.service';
 import { changedValues } from '../../../shared/changed-values';
 import { HouseholdsService } from '../../households/services/households-service';
+import { NewHouseholdAddress, type NewAddress } from '../../households/ui/new-household-address';
 import { electoralAreaSuffix } from '../../households/services/household-areas';
 import { PersonsService } from '../services/persons-service';
 import { CompaniesService } from '../../companies/services/companies-service';
@@ -50,6 +52,7 @@ import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignsService } from '../../campaigns/services/campaigns-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /** The household is null here after "Remove address", until the record is loaded again. */
 type LoadedPerson = Omit<Selectable<Persons>, 'household_id'> & { household_id: string | null };
@@ -84,9 +87,10 @@ const EMPTY_FORM = {
     PcDetailHeader,
     SideDrawer,
     PcCard,
-    DatePipe,
     PersonCampaignFacts,
     PersonStandingDraft,
+    NewHouseholdAddress,
+    PcDatePipe,
   ],
   templateUrl: './person-form.html',
 })
@@ -187,6 +191,12 @@ export class PersonForm implements OnInit {
   private householdFetchToken = 0;
 
   protected readonly pendingHouseholdId = signal<string | null>(null);
+  /** A new person's address that has no household yet. The household is made when the person is saved. */
+  protected readonly pendingAddress = signal<NewAddress | null>(null);
+  protected readonly addressEntryOpen = signal(false);
+  private readonly addressEntry = viewChild(NewHouseholdAddress);
+  /** True while a person is being moved to a household. */
+  protected readonly moving = signal(false);
   protected readonly isLoading = this._loading.visible;
 
   /** Disables Save immediately on click — the loading gate stays false for its first
@@ -220,7 +230,11 @@ export class PersonForm implements OnInit {
     validateStandardSchema(p, UpdatePersonsObj);
   });
 
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  private readonly unsavedAddress = computed(() => {
+    const typing = this.addressEntry()?.isEmpty() === false;
+    return typing || this.pendingAddress() ? ['address'] : [];
+  });
+  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload, this.unsavedAddress);
 
   /** A person with none of these cannot be recognised in a list or contacted. */
   private readonly hasIdentity = computed(() => {
@@ -234,6 +248,12 @@ export class PersonForm implements OnInit {
   protected id = input<string>();
   protected tags = signal<string[]>([]);
   protected issues = signal<string[]>([]);
+  protected readonly tagSaver = injectRecordTagSaver({
+    service: this.personsSvc,
+    recordId: this.recordId,
+    tags: this.tags,
+    issues: this.issues,
+  });
 
   // Campaign standing captured on the NEW-person form (§15). Support/voting/subscribe
   // are campaign-scoped and can only be written once the person has an id, so they are
@@ -263,13 +283,13 @@ export class PersonForm implements OnInit {
   protected addTagSuggestion(name: string): void {
     if (this.tags().some((t) => t.toLowerCase().trim() === name.toLowerCase().trim())) return;
     this.tags.update((list) => [...list, name]);
-    void this.tagAdded(name);
+    void this.tagSaver.add('tag', name);
   }
 
   protected addIssueSuggestion(name: string): void {
     if (this.issues().some((t) => t.toLowerCase().trim() === name.toLowerCase().trim())) return;
     this.issues.update((list) => [...list, name]);
-    void this.issueAdded(name);
+    void this.tagSaver.add('issue', name);
   }
 
   public readonly householdId = computed(() => (this.person()?.household_id ?? null) || this.pendingHouseholdId());
@@ -370,6 +390,8 @@ export class PersonForm implements OnInit {
   private emptyForm(): void {
     this.payload.set({ ...EMPTY_FORM });
     this.pendingHouseholdId.set(null);
+    this.pendingAddress.set(null);
+    this.closeAddressEntry();
     this.tags.set([]);
     this.issues.set([]);
     this.draftSupport.set('');
@@ -460,6 +482,7 @@ export class PersonForm implements OnInit {
       return false;
     }
     this.identityRequested.set(false);
+    if (!this.addressSettled()) return false;
     const data = this.values();
     if (!this.id()) return this.add(data, done, stayPut);
     const changes = changedValues(this.stored, data);
@@ -493,25 +516,79 @@ export class PersonForm implements OnInit {
   protected async assignToHousehold(household_id: string) {
     // NEW PERSON: just store the pending selection; it will be sent on save
     if (!this.id()) {
+      this.pendingAddress.set(null);
+      this.closeAddressEntry();
       this.pendingHouseholdId.set(household_id);
       this.alertSvc.showSuccess('Household selected. It will be saved when you add the person');
       this.closeAssignDrawer();
       return;
     }
+    await this.moveTo(() => Promise.resolve(household_id));
+  }
 
+  /** The address may have a household already. Then the server answers with that one, and no second one is made. */
+  protected async useNewAddress(address: NewAddress): Promise<void> {
+    if (!this.id()) {
+      this.pendingHouseholdId.set(null);
+      this.pendingAddress.set(address);
+      this.closeAddressEntry();
+      return;
+    }
+    await this.moveTo(() => this.addHousehold(address));
+  }
+
+  private async addHousehold(address: NewAddress): Promise<string> {
+    const household = await this.householdsSvc.add(address.household);
+    if (household.already_existed) {
+      this.alertSvc.showInfo('This address already had a household. No second one was added.');
+    }
+    return String(household.id);
+  }
+
+  /** Ask who moves, then move them. The household is only made once the user has answered. */
+  private async moveTo(findHousehold: () => Promise<string>): Promise<void> {
     const id = this.recordId();
-    if (!id) return;
+    if (!id || this.moving()) return;
     const currentHousehold = this.householdId();
+    const who = await this.askWhoMoves(currentHousehold);
+    if (who === null || this.recordId() !== id) return;
 
+    this.moving.set(true);
+    const end = this._loading.begin();
+    try {
+      const household_id = await findHousehold();
+      if (household_id !== currentHousehold) {
+        if (who === 'all' && currentHousehold) {
+          // Single atomic tRPC call to the backend
+          await this.personsSvc.moveEntireHousehold(currentHousehold, household_id);
+        } else {
+          // Only move this person
+          await this.personsSvc.update(id, { household_id } as UpdatePersonsType);
+        }
+        this.recordLists.reload('persons');
+      }
+      this.alertSvc.showSuccess('Assigned to selected household');
+
+      // update local state for current person and UI
+      if (this.recordId() !== id) return;
+      this.person.update((p) => (p ? { ...p, household_id } : p));
+      this.closeAssignDrawer();
+      this.closeAddressEntry();
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not assign the household. Please try again.'));
+    } finally {
+      end();
+      this.moving.set(false);
+    }
+  }
+
+  /** Null when the user cancels: then nobody moves. */
+  private async askWhoMoves(currentHousehold: string | null): Promise<'all' | 'one' | null> {
     // Everyone-in-the-household is only meaningful for a real household. The placeholder
     // household is the shared bucket every address-less person sits in, so "everyone" there
     // would move unrelated contacts across the whole workspace (REVIEW5 T1-10).
-    const canMoveEveryone = !!currentHousehold && !this.isPlaceholderHousehold();
-
-    // Three-way choice so dismissing the dialog moves nobody.
-    let applyToAll = false;
-    if (canMoveEveryone) {
-      const scope = await this.confirmDlg.choose<'all' | 'one'>({
+    if (currentHousehold && !this.isPlaceholderHousehold()) {
+      return this.confirmDlg.choose<'all' | 'one'>({
         title: 'Change household',
         message: 'Apply to everyone in the current household, or just this person?',
         variant: 'info',
@@ -521,41 +598,33 @@ export class PersonForm implements OnInit {
         ],
         cancelText: 'Cancel',
       });
-      if (scope === null) return;
-      applyToAll = scope === 'all';
-    } else {
-      const confirmed = await this.confirmDlg.confirm({
-        title: 'Change household',
-        message: 'Move this person to the selected household?',
-        variant: 'info',
-        confirmText: 'Move this person',
-        cancelText: 'Cancel',
-      });
-      if (!confirmed) return;
     }
+    const confirmed = await this.confirmDlg.confirm({
+      title: 'Change household',
+      message: 'Move this person to this address?',
+      variant: 'info',
+      confirmText: 'Move this person',
+      cancelText: 'Cancel',
+    });
+    return confirmed ? 'one' : null;
+  }
 
-    const end = this._loading.begin();
-    try {
-      if (applyToAll && currentHousehold) {
-        // Single atomic tRPC call to the backend
-        await this.personsSvc.moveEntireHousehold(currentHousehold, household_id);
-      } else {
-        // Only move this person
-        await this.personsSvc.update(id, { household_id } as UpdatePersonsType);
-      }
+  protected openAddressEntry(): void {
+    this.closeAssignDrawer();
+    this.addressEntryOpen.set(true);
+  }
 
-      this.recordLists.reload('persons');
-      this.alertSvc.showSuccess('Assigned to selected household');
+  protected closeAddressEntry(): void {
+    this.addressEntryOpen.set(false);
+  }
 
-      // update local state for current person and UI
-      if (this.recordId() !== id) return;
-      this.person.update((p) => (p ? { ...p, household_id } : p));
-      this.closeAssignDrawer();
-    } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not assign the household. Please try again.'));
-    } finally {
-      end();
-    }
+  /** An address that is still being typed must not be lost by Save. False when the user has to act first. */
+  private addressSettled(): boolean {
+    const entry = this.addressEntry();
+    if (!entry || !this.addressEntryOpen() || entry.isEmpty()) return true;
+    if (this.isNewMode()) return entry.useAddress();
+    entry.remindToFinish();
+    return false;
   }
 
   protected closeAssignDrawer() {
@@ -613,6 +682,7 @@ export class PersonForm implements OnInit {
     // New person: just clear the pending household — no API call needed yet
     if (!this.id()) {
       this.pendingHouseholdId.set(null);
+      this.pendingAddress.set(null);
       return;
     }
 
@@ -643,85 +713,7 @@ export class PersonForm implements OnInit {
     }
   }
 
-  protected async tagAdded(tag: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.personsSvc.attachTag(id, tag, 'tag');
-      this.personsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('tag');
-    } catch (err) {
-      console.error('Failed to attach tag:', err);
-      // The chip is rendered optimistically, so a failed save left a tag on screen that was
-      // never stored. Take it back off and say why, as the remove path already does.
-      if (this.recordId() === id) this.tags.update((curr) => curr.filter((t) => t !== tag));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not add the tag "${tag}". Please try again.`));
-    }
-  }
-
-  protected async tagRemoved(tag: string) {
-    const id = this.recordId();
-    if (!id) return;
-
-    const restoreTag = () => {
-      if (this.recordId() === id) this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
-    };
-
-    try {
-      // Volunteer/staff are first-class person status now (§15), no longer tags —
-      // tag removal is the plain path with no team cascade.
-      await this.personsSvc.detachTag(id, tag, 'tag');
-      this.personsSvc.triggerRefresh();
-      await this.updateTags();
-      await this.tagOptionsSvc.invalidate('tag');
-    } catch (err) {
-      console.error('Failed to detach tag:', err);
-      restoreTag();
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the tag "${tag}". Please try again.`));
-    }
-  }
-
-  protected async issueAdded(issue: string) {
-    const id = this.recordId();
-    if (!id) return;
-    try {
-      await this.personsSvc.attachTag(id, issue, 'issue');
-      this.personsSvc.triggerRefresh();
-      await this.tagOptionsSvc.invalidate('issue');
-    } catch (err) {
-      console.error('Failed to attach issue:', err);
-      if (this.recordId() === id) this.issues.update((curr) => curr.filter((i) => i !== issue));
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not add the issue "${issue}". Please try again.`));
-    }
-  }
-
-  protected async issueRemoved(issue: string) {
-    const id = this.recordId();
-    if (!id) return;
-
-    const restoreIssue = () => {
-      if (this.recordId() === id) this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
-    };
-
-    try {
-      await this.personsSvc.detachTag(id, issue, 'issue');
-      this.personsSvc.triggerRefresh();
-      await this.updateTags();
-      await this.tagOptionsSvc.invalidate('issue');
-    } catch (err) {
-      console.error('Failed to detach issue:', err);
-      restoreIssue();
-      this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the issue "${issue}". Please try again.`));
-    }
-  }
-
   private async add(data: UpdatePersonsType, done?: () => unknown, stayPut = false): Promise<boolean> {
-    // Include any household selected via the drawer before saving
-    const pendingHousehold = this.pendingHouseholdId();
-    if (pendingHousehold) {
-      data = { ...data, household_id: pendingHousehold } as UpdatePersonsType;
-    }
-
     // do_not_contact is a plain person field — save it with the person.
     if (this.draftDnc()) {
       data = { ...data, do_not_contact: true } as UpdatePersonsType;
@@ -750,6 +742,14 @@ export class PersonForm implements OnInit {
     this.saving.set(true);
     const end = this._loading.begin();
     try {
+      const newAddress = this.pendingAddress();
+      if (newAddress) {
+        // Kept as the chosen household: if adding the person fails now, the next try uses it.
+        this.pendingHouseholdId.set(await this.addHousehold(newAddress));
+        this.pendingAddress.set(null);
+      }
+      const household_id = this.pendingHouseholdId();
+      if (household_id) data = { ...data, household_id } as UpdatePersonsType;
       const created: unknown = await this.personsSvc.add(data, { context: { skipErrorHandler: true } });
       this.alertSvc.showSuccess(`Added ${this.formName() || 'person'}.`);
       this.recordLists.reload('persons');

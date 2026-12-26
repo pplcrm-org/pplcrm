@@ -57,14 +57,14 @@
               >
                 {{ getItemDisplayName(left) }}
               </a>
-              <div class="text-[10px] font-normal normal-case text-base-content/40">
-                Added {{ left.created_at | date: 'short' }}
+              <div class="text-2xs font-normal normal-case text-base-content/40">
+                Added {{ left.created_at | pcDateTime: 'compact' }}
               </div>
             </th>
             <th class="font-semibold normal-case text-sm text-base-content">
               {{ getItemDisplayName(right) }}
-              <div class="text-[10px] font-normal normal-case text-base-content/40">
-                Added {{ right.created_at | date: 'short' }}
+              <div class="text-2xs font-normal normal-case text-base-content/40">
+                Added {{ right.created_at | pcDateTime: 'compact' }}
               </div>
             </th>
             <th class="w-20"></th>
@@ -232,8 +232,8 @@
                   <pc-icon name="identification" [size]="4" class="opacity-50"></pc-icon>
                   <span>{{ person.mobile || '—' }}</span>
                 </div>
-                <div class="text-[11px] text-base-content/40 mt-2">
-                  Created: {{ person.created_at | date: 'short' }}
+                <div class="text-2xs text-base-content/40 mt-2">
+                  Created: {{ person.created_at | pcDateTime: 'compact' }}
                 </div>
               </div>
             </div>

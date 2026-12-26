@@ -5,6 +5,18 @@ import type { EmailType } from '../../../../../../../../libs/common/src/lib/mode
 import { answerFieldsOf } from '../answer-marker';
 import { type EmailPatch, type LocalChange, LocalEmailChanges } from './local-email-changes';
 
+const PERSON_RAIL_COLLAPSED_KEY = 'pc-email-person-rail-collapsed';
+
+/** From this width on, the email, its list and the open person panel fit side by side. */
+const PERSON_RAIL_FITS = '(min-width: 1536px)';
+
+/** The user's last choice; before there is one, open only where the email keeps enough room. */
+function personRailStartsCollapsed(): boolean {
+  const stored = localStorage.getItem(PERSON_RAIL_COLLAPSED_KEY);
+  if (stored !== null) return stored === 'true';
+  return typeof window.matchMedia === 'function' && !window.matchMedia(PERSON_RAIL_FITS).matches;
+}
+
 @Service()
 export class EmailStateStore {
   public readonly activeFolderId = signal<string | null>(null);
@@ -48,7 +60,7 @@ export class EmailStateStore {
   public readonly isBodyExpanded = signal<boolean>(false);
 
   /** Person context rail (§5): collapsed = 48px identity strip, expanded = 236px card. */
-  public readonly personRailCollapsed = signal<boolean>(false);
+  public readonly personRailCollapsed = signal<boolean>(personRailStartsCollapsed());
 
   public readonly mobilePanelView = signal<'folders' | 'list' | 'detail'>('folders');
 
@@ -60,6 +72,7 @@ export class EmailStateStore {
 
   public togglePersonRail(): void {
     this.personRailCollapsed.update((v) => !v);
+    localStorage.setItem(PERSON_RAIL_COLLAPSED_KEY, String(this.personRailCollapsed()));
   }
 
   public clearHasAttachment(emailId: string) {

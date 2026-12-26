@@ -27,14 +27,17 @@ export class VolunteerService extends TRPCService<'volunteer_events'> {
     return this.api.volunteer.getShiftsForEvent.query(eventId);
   }
 
-  public signupVolunteer(payload: {
-    event_id: string;
-    person_id: string;
-    status?: 'signed_up' | 'attended' | 'no_show' | 'cancelled';
-    hours_worked?: number | null;
-    notes?: string | null;
-  }) {
-    return this.api.volunteer.signupVolunteer.mutate(payload);
+  public signupVolunteer(
+    payload: {
+      event_id: string;
+      person_id: string;
+      status?: 'signed_up' | 'attended' | 'no_show' | 'cancelled';
+      hours_worked?: number | null;
+      notes?: string | null;
+    },
+    context?: { skipErrorHandler: boolean },
+  ) {
+    return this.api.volunteer.signupVolunteer.mutate(payload, { context });
   }
 
   public updateShift(
@@ -44,16 +47,17 @@ export class VolunteerService extends TRPCService<'volunteer_events'> {
       hours_worked?: number | null;
       notes?: string | null;
     },
+    context?: { skipErrorHandler: boolean },
   ) {
-    return this.api.volunteer.updateShift.mutate({ id, data });
+    return this.api.volunteer.updateShift.mutate({ id, data }, { context });
   }
 
-  public deleteShift(id: string) {
-    return this.api.volunteer.deleteShift.mutate(id);
+  public deleteShift(id: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.volunteer.deleteShift.mutate(id, { context });
   }
 
-  public getHistoryForPerson(personId: string) {
-    return this.api.volunteer.getHistoryForPerson.query(personId);
+  public getHistoryForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.volunteer.getHistoryForPerson.query(personId, context ? { context } : undefined);
   }
 
   public getVolunteerStats(personId: string) {

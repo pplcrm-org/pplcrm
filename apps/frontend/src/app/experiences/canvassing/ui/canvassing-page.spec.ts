@@ -122,6 +122,7 @@ describe('CanvassingPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     component['selectTab']('report');
+    fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -315,6 +316,7 @@ describe('CanvassingPage', () => {
         fixture.detectChanges();
         await vi.runAllTimersAsync();
         component['selectTab']('report');
+        fixture.detectChanges();
         await vi.runAllTimersAsync();
         svc.getCoverage.mockClear();
         svc.getCoverage.mockRejectedValue(new Error('coverage is unavailable'));
@@ -340,6 +342,7 @@ describe('CanvassingPage', () => {
         fixture.detectChanges();
         await vi.runAllTimersAsync();
         component['selectTab']('report');
+        fixture.detectChanges();
         await vi.runAllTimersAsync();
 
         const pan = deferred<Coverage>();
@@ -366,6 +369,7 @@ describe('CanvassingPage', () => {
         fixture.detectChanges();
         await vi.runAllTimersAsync();
         component['selectTab']('report');
+        fixture.detectChanges();
         await vi.runAllTimersAsync();
 
         svc.getCoverage.mockResolvedValue(doorsOnly([{ lat: 45.41, lng: -75.69, status: 'attempted' }]));
@@ -441,6 +445,7 @@ describe('CanvassingPage', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       component['selectTab']('turfs');
+      fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).textContent ?? '';
@@ -453,13 +458,13 @@ describe('CanvassingPage', () => {
 
   it('labels each day with the date the server sent', async () => {
     await openReport();
-    const labels = (fixture.nativeElement as HTMLElement).querySelectorAll('.text-\\[10px\\]');
-    expect([...labels].map((el) => el.textContent?.trim())).toContain('8/1');
+    const texts = [...(fixture.nativeElement as HTMLElement).querySelectorAll('span, div')];
+    expect(texts.map((el) => el.textContent?.trim())).toContain('Aug 1');
   });
 
   it('shows when a turf was last knocked on the clock of the workspace', () => {
     // 1:30 AM UTC on 11 June is 9:30 PM the evening before in Toronto, the zone used when none is set.
     const dates = TestBed.inject(DateFormatService);
-    expect(dates.format('2025-06-11T01:30:00Z', 'MMM d, h:mm a')).toBe('Jun 10, 9:30 PM');
+    expect(dates.formatDateTime('2025-06-11T01:30:00Z', 'short')).toBe('Jun 10, 9:30 PM EDT');
   });
 });

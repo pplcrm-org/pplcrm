@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -23,12 +23,12 @@ import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { changedValues } from '../../shared/changed-values';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
 
 @Component({
   selector: 'pc-profile-page',
   imports: [
     CanWriteDirective,
-    DatePipe,
     PcInput,
     FormField,
     Icon,
@@ -36,6 +36,7 @@ import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
     DecimalPipe,
     RouterLink,
     ModalShell,
+    PcDatePipe,
   ],
   templateUrl: './profile-page.html',
 })

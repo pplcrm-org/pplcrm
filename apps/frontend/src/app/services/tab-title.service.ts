@@ -1,7 +1,8 @@
 import type { RouterStateSnapshot } from '@angular/router';
-import { Injectable, Injector, effect, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { TitleStrategy } from '@angular/router';
+import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 
 import type { ISidebarItem } from '../layout/sidebar/sidebar-items';
 import { SidebarItems, sidebarLabel } from '../layout/sidebar/sidebar-items';
@@ -47,15 +48,26 @@ function toTitleCase(segment: string): string {
 /**
  * Owns `document.title`. The base screen name is set by {@link AppTitleStrategy} on every
  * navigation; screens with a live count (Inbox, etc.) call {@link setCount} so the tab reads
- * `Inbox (12) — pplCRM`. Composing both in one place keeps the format in a single spot.
+ * `Inbox (12) · pplCRM`. A page below the screen puts its last breadcrumb first, so an open
+ * record reads `Amira Hassan · People · pplCRM`. Composing both in one place keeps the format in a single spot.
  */
 @Injectable({ providedIn: 'root' })
 export class TabTitleService {
   private readonly title = inject(Title);
+  private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly screen = signal<string>('');
   /** Live counts keyed by screen name. A plain map plus a bump signal drives recomputation. */
   private readonly counts = new Map<string, number>();
   private readonly countsVersion = signal(0);
+
+  /** The last breadcrumb, when the page sits below the screen; empty on the screen itself. */
+  private readonly subpage = computed(() => {
+    const crumbs = this.breadcrumbs.trail()?.crumbs ?? [];
+    const last = crumbs.length > 1 ? (crumbs.at(-1)?.label.trim() ?? '') : '';
+    return last === this.screen() ? '' : last;
+  });
+  /** The page in words, for a screen reader: `Amira Hassan, People`. */
+  public readonly pageName = computed(() => [this.subpage(), this.screen()].filter(Boolean).join(', '));
 
   constructor() {
     effect(() => {
@@ -67,11 +79,11 @@ export class TabTitleService {
       }
       const count = this.counts.get(screen);
       const label = count == null ? screen : `${screen} (${count})`;
-      this.title.setTitle(`${label} — ${APP_NAME}`);
+      this.title.setTitle([this.subpage(), label, APP_NAME].filter(Boolean).join(' · '));
     });
   }
 
-  /** Set the current screen name (the part before ` — pplCRM`). */
+  /** Set the current screen name (the part before ` · pplCRM`). */
   public setScreen(screen: string): void {
     this.screen.set(screen);
   }

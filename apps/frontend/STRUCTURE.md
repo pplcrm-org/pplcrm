@@ -133,6 +133,7 @@ apps/
               donor-portal-page.ts
               donor-preferences.ts
             ui/
+              donation-badges.ts
               donation-receipts-page.html
               donation-receipts-page.ts
               donation-tabs.ts
@@ -166,10 +167,13 @@ apps/
                 email-cache.store.ts
                 email-folders.store.ts
                 email-images.store.ts
+                email-selection.store.ts
                 email-state.store.ts
                 emailstore.ts
                 local-email-changes.ts
+              address-list.ts
               answer-marker.ts
+              assignable-people.ts
               email-printer.ts
               email-sla.ts
               emails-service.ts
@@ -194,6 +198,7 @@ apps/
                 compose-sender.ts
                 email-compose.html
                 email-compose.ts
+                recipient-field.ts
               email-create-task-dialog/
                 email-create-task-dialog.html
                 email-create-task-dialog.ts
@@ -209,6 +214,8 @@ apps/
               email-list/
                 email-list.html
                 email-list.ts
+                email-selection-bar.ts
+                empty-folder.ts
               email-person-rail/
                 email-person-rail.html
                 email-person-rail.ts
@@ -267,6 +274,7 @@ apps/
               help-rich-text.ts
           households/
             services/
+              household-address-fields.ts
               household-areas.ts
               households-service.ts
             ui/
@@ -277,6 +285,7 @@ apps/
               household-view.html
               household-view.ts
               households-grid.ts
+              new-household-address.ts
           imports/
             services/
               import-watch.service.ts
@@ -292,9 +301,11 @@ apps/
               list-consumers.ts
               list-definition.ts
               list-member-actions.ts
+              list-rule-builder-fields.ts
               list-rule-fields.ts
               lists-refresh.service.ts
               lists-service.ts
+              smart-list-from-filters.ts
             ui/
               add-to-list-dialog.ts
               list-form.html
@@ -347,6 +358,7 @@ apps/
             ui/
               add-connection-drawer.ts
               connection-card.ts
+              new-person-inline.ts
               people-in-household.ts
               person-campaign-facts.html
               person-campaign-facts.ts
@@ -360,6 +372,7 @@ apps/
               person-view.ts
               persons-grid.html
               persons-grid.ts
+              section-load-failed.ts
           profile/
             profile-page.html
             profile-page.ts
@@ -456,6 +469,8 @@ apps/
               public-volunteer-list.ts
               shift-form.html
               shift-form.ts
+              shift-roster.html
+              shift-roster.ts
               shift-view.html
               shift-view.ts
               shifts-grid.ts
@@ -469,9 +484,11 @@ apps/
             sla-details.ts
             summary.html
             summary.ts
+            your-tasks-card.ts
           tags/
             services/
               attach-to-new-record.ts
+              record-tag-saver.ts
               tags-service.ts
             ui/
               add-issue.ts
@@ -500,6 +517,7 @@ apps/
               task-add.ts
               task-bulk-bar.ts
               task-filter-bar.ts
+              task-priority-badge.ts
               task-view.html
               task-view.ts
               tasks-board.html
@@ -638,6 +656,7 @@ apps/
                 column-width.controller.ts
                 editing.controller.ts
                 fetch.controller.ts
+                filter-address.controller.ts
                 filter-chips.controller.ts
                 keyboard.controller.ts
                 pinning.controller.ts
@@ -696,6 +715,9 @@ apps/
               undo-redo-mgr.ts
             grain-tabs/
               grain-tabs.ts
+            move-buttons/
+              item-move.ts
+              move-buttons.ts
             public-org-header/
               public-org-header.ts
             query-builder/
@@ -704,11 +726,13 @@ apps/
           pipes/
             pc-date-time.pipe.ts
             pc-date.pipe.ts
+            pc-day.pipe.ts
             resolve-avatar.pipe.ts
             time-zone-label.pipe.ts
           services/
             currency.service.ts
             date-format.service.ts
+          address-params.service.ts
           changed-values.ts
           csv-download.ts
           delete-title.ts
@@ -720,11 +744,15 @@ apps/
           public-answers.ts
           public-page-meta.ts
           public-pages.ts
+          reload-while.ts
           saved-form.ts
           tab-in-address.ts
           workspace-zone.ts
         testing/
+          date-format.ts
           many-lists.ts
+          no-address-params.ts
+          no-email-selection.ts
           pretend-time-zone.ts
           write-controls.ts
         app-version.ts

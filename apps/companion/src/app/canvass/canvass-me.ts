@@ -21,7 +21,7 @@ const CLOCK_TICK_MS = 30_000;
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
-        <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
           {{ store.payload()?.campaign_name }}
         </p>
         <h1 class="text-xl font-bold">{{ store.payload()?.canvasser_name }}</h1>
@@ -45,7 +45,7 @@ const CLOCK_TICK_MS = 30_000;
         <p class="mt-1 text-xs text-base-content/60">{{ shiftFootnote() }}</p>
       </div>
 
-      <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+      <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
         This turf, everyone together
       </p>
 
@@ -59,7 +59,7 @@ const CLOCK_TICK_MS = 30_000;
       </div>
 
       <div class="rounded-lg border border-base-300 bg-base-100 p-4">
-        <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
           Top issues heard on this turf
         </p>
         @if (stats().top_issues.length > 0) {
@@ -78,7 +78,7 @@ const CLOCK_TICK_MS = 30_000;
 
       <div class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-100 p-4">
         <div class="flex items-center justify-between">
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">Sync</p>
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Sync</p>
           <span [class]="syncChip().cls">{{ syncChip().label }}</span>
         </div>
         <p class="text-xs text-base-content/70">{{ lastSyncedLabel() }}</p>

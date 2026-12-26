@@ -9,6 +9,7 @@ import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, deleteConfirmTitleFor } fro
 import { TagOptionsService } from '../services/tag-options.service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import type { ColumnDef } from '../grid-defaults';
+import { NO_ADDRESS_PARAMS } from '../../../../testing/no-address-params';
 
 class MockGridSvc {
   refreshCount = signal(0);
@@ -59,7 +60,7 @@ describe('DataGrid', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         // useValue (not useClass) so the component AND its FetchController —
         // which injects AbstractAPIService independently — share this exact
         // instance, letting tests assert on its spies.

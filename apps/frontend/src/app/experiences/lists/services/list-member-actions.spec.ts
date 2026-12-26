@@ -1,14 +1,19 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import type { GridFiltersInForce } from '@frontend/shared/components/datagrid/types';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { injectListMemberActions } from './list-member-actions';
 import { ListsService } from './lists-service';
+import { smartListDraft } from './smart-list-from-filters';
 
 describe('list actions for selected records', () => {
-  const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
+  const alerts = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
+  const router = { navigate: vi.fn() };
   const dialogs = { confirm: vi.fn() };
   const lists = { removeMembers: vi.fn(), triggerRefresh: vi.fn() };
   const grid = { clearAllSelection: vi.fn(), reloadAfterChange: vi.fn() };
@@ -23,6 +28,8 @@ describe('list actions for selected records', () => {
         { provide: AlertService, useValue: alerts },
         { provide: ConfirmDialogService, useValue: dialogs },
         { provide: ListsService, useValue: lists },
+        { provide: Router, useValue: router },
+        { provide: CampaignContextService, useValue: { seatLabel: () => 'Ward' } },
       ],
     });
   });
@@ -86,5 +93,37 @@ describe('list actions for selected records', () => {
     await flush();
     expect(alerts.showError).toHaveBeenCalledTimes(1);
     expect(grid.clearAllSelection).not.toHaveBeenCalled();
+  });
+
+  describe('Save as smart list', () => {
+    const filters = (withoutRule: string[] = []): GridFiltersInForce => ({
+      tags: ['Donor'],
+      issues: [],
+      columns: [],
+      rules: null,
+      withoutRule,
+    });
+    const save = (given: GridFiltersInForce) =>
+      actionsOn({ inline: false, staticListName: null }).saveAsSmartList()?.(given);
+
+    it('opens the New list page with the filters as rules', () => {
+      save(filters());
+      const [address, extras] = router.navigate.mock.calls[0] ?? [];
+      expect(address).toEqual(['/lists', 'add']);
+      expect(smartListDraft(extras.state)).toMatchObject({
+        object: 'people',
+        rules: { rules: [{ field: 'tags', op: 'equals', value: 'Donor' }] },
+      });
+    });
+
+    it('stays on the page and names the filter that a list cannot store', () => {
+      save(filters(['Search: "ann"']));
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(alerts.showInfo).toHaveBeenCalledWith(expect.stringContaining('Search: "ann"'));
+    });
+
+    it('is not offered on the page of a list', () => {
+      expect(actionsOn({ inline: true, staticListName: null }).saveAsSmartList()).toBeNull();
+    });
   });
 });

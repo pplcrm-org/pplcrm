@@ -17,6 +17,7 @@ import {
 import type { JoinCodePhoneSendResult, JoinCodeQr, JoinCodeRow } from '../../../../../../../libs/common/src';
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
 import { JoinCodesService } from '../services/join-codes-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 /** One volunteer link: its code and QR, how many people it has let in, and what an admin can do with it. */
 @Component({
@@ -165,6 +166,7 @@ export class JoinLinkCard {
   public readonly stale = output<void>();
   public readonly createAnother = output<void>();
 
+  private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly svc = inject(JoinCodesService);
@@ -226,7 +228,7 @@ export class JoinLinkCard {
   protected readonly expiryLine = computed(() => {
     const expires = this.link().expires_at;
     if (!expires) return null;
-    const day = new Date(expires).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    const day = this.dates.format(expires, 'compact');
     return `This link stops working on ${day}.`;
   });
 

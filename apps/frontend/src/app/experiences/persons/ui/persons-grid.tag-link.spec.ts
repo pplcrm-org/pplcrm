@@ -3,7 +3,7 @@ import { Component, signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { Router, RouterOutlet, RouteReuseStrategy, provideRouter } from '@angular/router';
+import { Router, RouterOutlet, RouteReuseStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -29,9 +29,10 @@ type Options = { tags?: string[]; issues?: string[]; startRow?: number; endRow?:
 
 /**
  * F4:GRID-1. The counts on the Tags and Issues pages open People with `?tag=` or `?issue=`. People
- * stays in memory while another page is open, so the address must be read each time it is shown.
+ * stays in memory while another page is open, so the address must be read each time it is shown. The
+ * filters are also written to the address, so a reload, Back and a copied address show the same rows.
  */
-describe('a link to the people with one tag', () => {
+describe('the filters of People and its address', () => {
   const getAll = vi.fn();
   let fixture: ComponentFixture<Host>;
 
@@ -47,10 +48,15 @@ describe('a link to the people with one tag', () => {
       imports: [Host],
       providers: [
         // The same key and flag as in dashboard.routes.ts.
-        provideRouter([
-          { path: 'people', component: PersonsGrid, data: { shouldReuse: true, key: 'persongridroot' } },
-          { path: 'tags', component: Other },
-        ]),
+        // Input binding, as in the app, gives the page's own inputs the value undefined.
+        provideRouter(
+          [
+            { path: 'people', component: PersonsGrid, data: { shouldReuse: true, key: 'persongridroot' } },
+            { path: 'tags', component: Other },
+            { path: 'signin', component: Other },
+          ],
+          withComponentInputBinding(),
+        ),
         { provide: RouteReuseStrategy, useClass: CustomRouteReuseStrategy },
         {
           provide: PersonsService,
@@ -99,6 +105,17 @@ describe('a link to the people with one tag', () => {
   const lastRequest = (): Options => getAll.mock.calls.at(-1)?.[0] as Options;
   const grid = (): DataGrid<'persons', unknown> =>
     fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<'persons', unknown>;
+
+  /** The sign-in page empties the memory of kept pages, as a reload does. What the browser saved stays. */
+  const forgetPeople = (): Promise<void> => go('/signin');
+  const address = (): string => decodeURIComponent(TestBed.inject(Router).url);
+  /** The address follows a change after a short pause. Waits until it starts with this. */
+  const addressIs = (start: string): Promise<void> =>
+    vi.waitFor(async () => {
+      await settle();
+      if (start.endsWith('=')) expect(address().startsWith(start)).toBe(true);
+      else expect(address()).toBe(start);
+    });
 
   it('filters People when People was not opened before', async () => {
     await go('/tags');
@@ -158,7 +175,90 @@ describe('a link to the people with one tag', () => {
     await settle();
     await go('/tags');
     await back();
-    expect(TestBed.inject(Router).url).toBe('/people?tag=Donor');
     expect(text()).toContain('Tags: any of Volunteer');
+    await addressIs('/people?tag=Volunteer');
+  });
+
+  it('writes every kind of filter to the address, and a copy of it shows the same rows', async () => {
+    await go('/people?tag=Donor&tag=Host');
+    grid().toggleIssueFilter('Transit', true);
+    grid().selectListFilter('12');
+    grid().filterValues.set({ last_name: { op: 'startsWith', value: 'A' } });
+    grid().advFilterRoot.set({
+      kind: 'group',
+      id: 'root',
+      conjunction: 'OR',
+      rules: [{ kind: 'rule', id: 'r', field: 'city', op: 'equals', value: 'Ottawa' }],
+    });
+    await grid().loadPage(0);
+    const shown = lastRequest();
+    expect(shown).toMatchObject({ tags: ['Donor', 'Host'], issues: ['Transit'], listId: '12' });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(address()).toContain('rules=');
+    });
+
+    const copied = address();
+    grid().clearAllFilters();
+    await addressIs('/people');
+    // Another browser has nothing saved.
+    localStorage.clear();
+    await go('/tags');
+    await go(copied);
+    const { advancedFilterModel, ...rest } = lastRequest() as Record<string, unknown>;
+    const { advancedFilterModel: wanted, ...others } = shown as Record<string, unknown>;
+    expect(rest).toEqual(others);
+    expect(advancedFilterModel).toMatchObject({
+      conjunction: 'OR',
+      rules: [{ field: 'city', op: 'equals', value: 'Ottawa' }],
+    });
+    expect(wanted).toBeDefined();
+  });
+
+  it('restores every kind of filter together when People opens anew without any in its address', async () => {
+    await go('/people');
+    grid().toggleTagFilter('Donor', true);
+    grid().filterValues.set({ last_name: { op: 'startsWith', value: 'A' } });
+    await addressIs('/people?tag=Donor&filter=');
+
+    await forgetPeople();
+    await go('/people');
+    expect(lastRequest()).toMatchObject({ tags: ['Donor'], filterModel: { last_name: { value: 'A' } } });
+    await addressIs('/people?tag=Donor&filter=');
+  });
+
+  it('lets a link replace the saved filters of every kind', async () => {
+    await go('/people');
+    grid().toggleTagFilter('Donor', true);
+    grid().filterValues.set({ last_name: { op: 'startsWith', value: 'A' } });
+    await addressIs('/people?tag=Donor&filter=');
+
+    await forgetPeople();
+    await go('/people?issue=Transit');
+    expect(lastRequest()).toMatchObject({ tags: [], issues: ['Transit'], filterModel: {} });
+  });
+
+  it('drops what the page does not offer, and corrects the address', async () => {
+    const filter = JSON.stringify({ gone: { op: 'contains', value: 'x' }, city: { op: 'equals', value: 'Ottawa' } });
+    const rules = JSON.stringify({ conjunction: 'AND', rules: [{ field: 'gone', op: 'contains', value: 'x' }] });
+    await go(`/people?list=abc&rules=${encodeURIComponent(rules)}&filter=${encodeURIComponent(filter)}`);
+    expect(Object.keys((lastRequest() as { filterModel: object }).filterModel)).toEqual(['city']);
+    expect(lastRequest()).toMatchObject({ advancedFilterModel: undefined, listId: undefined });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(address()).not.toMatch(/gone|abc|rules/);
+      expect(address()).toContain('Ottawa');
+    });
+  });
+
+  it('does not bring the user back to People when they leave right after a change', async () => {
+    await go('/people');
+    grid().toggleTagFilter('Donor', true);
+    await go('/tags');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(TestBed.inject(Router).url).toBe('/tags');
+    await go('/people');
+    expect(text()).toContain('Tags: any of Donor');
+    await addressIs('/people?tag=Donor');
   });
 });

@@ -106,24 +106,26 @@
     }
 
     <!-- notifications drop down -->
-    <div class="dropdown dropdown-end" (focusin)="onNotificationOpen($event)">
-      <div
-        tabindex="0"
-        role="button"
+    <div>
+      <button
+        type="button"
         class="btn btn-ghost btn-circle relative"
-        aria-label="Notifications"
-        i18n-aria-label="@@navbar.notifications.ariaLabel"
+        [pcMenuTrigger]="notificationsMenu"
+        [attr.aria-label]="bellLabel()"
       >
         <pc-icon class="hover:text-primary text-base-content/60 cursor-pointer" name="bell" />
         @if (unreadCount() > 0) {
         <span class="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full ring-2 ring-base-100"></span>
         }
-      </div>
+      </button>
 
       <!-- Notifications list (full-screen sheet below the sm breakpoint) -->
       <div
-        tabindex="0"
-        class="dropdown-content mt-3 z-[50] card card-compact w-80 bg-base-100/90 backdrop-blur-md border border-base-200/50 shadow-2xl rounded-xl max-sm:fixed max-sm:inset-0 max-sm:mt-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
+        pcMenu
+        #notificationsMenu="pcMenu"
+        [closeOnChoice]="false"
+        (toggle)="onNotificationsToggle($event)"
+        class="dropdown dropdown-end sm:mt-3 card card-compact w-80 text-base-content bg-base-100/90 backdrop-blur-md border border-base-200/50 shadow-2xl rounded-xl max-sm:[position-area:none] max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
       >
         <div class="card-body p-0 max-sm:min-h-0">
           <div class="flex items-center justify-between px-4 py-3 border-b border-base-200/50">
@@ -146,7 +148,7 @@
               <button
                 type="button"
                 class="btn btn-ghost btn-sm btn-circle sm:hidden"
-                (click)="closeDropdown()"
+                (click)="notificationsMenu.close()"
                 aria-label="Close notifications"
                 i18n-aria-label="@@navbar.notifications.closeAriaLabel"
               >
@@ -171,7 +173,7 @@
               type="button"
               class="flex w-full gap-3 p-4 text-left focus-visible:-outline-offset-2! hover:bg-base-200/30 cursor-pointer transition-colors duration-150 relative group"
               [class.bg-primary/5]="!notif.read"
-              (click)="clickNotification(notif)"
+              (click)="notificationsMenu.close(); clickNotification(notif)"
             >
               <!-- Icon Based on Type -->
               <span class="block flex-shrink-0">
@@ -200,7 +202,7 @@
                   <span class="block text-xs font-semibold truncate" [class.text-primary]="!notif.read"
                     >{{ notif.title }}</span
                   >
-                  <span class="text-[10px] text-base-content/60 whitespace-nowrap">
+                  <span class="text-2xs text-base-content/60 whitespace-nowrap">
                     {{ formatTime(notif.created_at) }}
                   </span>
                 </span>
@@ -227,8 +229,7 @@
       <button
         type="button"
         class="btn btn-ghost btn-circle avatar ml-2"
-        [attr.popovertarget]="profileMenuId"
-        [style.anchor-name]="profileMenuAnchor"
+        [pcMenuTrigger]="profileMenu"
         aria-label="Account menu"
         i18n-aria-label="Navbar|Account menu button@@navbar.profile.menuButton"
       >
@@ -252,15 +253,10 @@
         </div>
       </button>
 
-      <!-- Menu — popover-mode dropdown (same idiom as pc-row-actions); bottom
-           sheet below sm via pc-dropdown-sheet. Every item is terminal, so any
-           click inside dismisses the menu. -->
       <ul
-        popover
-        [id]="profileMenuId"
-        [style.position-anchor]="profileMenuAnchor"
+        pcMenu
+        #profileMenu="pcMenu"
         class="dropdown dropdown-end pc-dropdown-sheet menu menu-md bg-base-100 sm:rounded-box sm:mt-3 sm:w-56 cursor-pointer shadow px-0 mx-0"
-        (click)="closeSheet($event)"
       >
         <!-- Which kind of organization this workspace is set up as. Admins get the link to
              the switch; everyone else gets the fact as a `menu-title` row, because

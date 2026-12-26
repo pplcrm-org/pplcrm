@@ -7,10 +7,10 @@
     <!-- Donation forms don't write form_submissions, so there's no Responses tab; donors land in
          the Donations ledger. Editing keeps its Stripe-backed fundraising editor. -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 px-5 py-4">
-      <span class="pc-eyebrow">Donation form</span>
+      <span class="pc-eyebrow">Donation page</span>
       <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openDonationEditor()" type="button">
         <pc-icon name="pencil-square" [size]="4"></pc-icon>
-        Edit donation form
+        Edit donation page
       </button>
     </div>
     } @else {
@@ -105,7 +105,7 @@
       <pc-tab-bar
         [tabs]="previewTabs()"
         [activeTab]="tab()"
-        (activeTabChange)="setTabById($event)"
+        (activeTabChange)="setTab($event)"
         variant="underline"
         label="Form and responses"
       />
@@ -151,7 +151,7 @@
               {{ row.person_name || 'View person' }}
             </a>
           </td>
-          <td class="whitespace-nowrap text-base-content/60">{{ row.created_at | date: 'MMM d, y' }}</td>
+          <td class="whitespace-nowrap text-base-content/60">{{ row.created_at | pcDate: 'compact' }}</td>
           <td class="text-base-content/70">{{ answerSummary(row) }}</td>
         </tr>
         }
@@ -228,6 +228,14 @@
       New form
     </button>
   </pc-empty-state>
+  } @else { @if (donationPagesOnly()) {
+  <p class="text-xs text-base-content/70">
+    Only donation pages are shown. <a routerLink="/forms" class="link link-primary">Show all forms</a>
+  </p>
+  } @if (loaded() && listedForms().length === 0) {
+  <pc-empty-state icon="document-currency-dollar" title="No donation pages yet">
+    <a *pcCanWrite routerLink="/donation-pages/add" class="btn btn-primary btn-sm">New donation page</a>
+  </pc-empty-state>
   } @else {
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
     <!-- Left rail -->
@@ -250,8 +258,8 @@
           </pc-status-badge>
         </div>
         <span class="text-base-content/60 text-xs tabular-nums">
-          @if (isDonationForm(form)) { Donation form } @else { {{ form.submission_count }} {{ form.submission_count ===
-          1 ? 'submission' : 'submissions' }} } · Updated {{ form.updated_at | date: 'MMM d' }}
+          @if (isDonationForm(form)) { Donation page } @else { {{ form.submission_count }} {{ form.submission_count ===
+          1 ? 'submission' : 'submissions' }} } · Updated {{ form.updated_at | pcDate: 'short' }}
         </span>
       </button>
       }
@@ -277,7 +285,7 @@
           <pc-status-badge type="ghost" class="shrink-0">Archived</pc-status-badge>
         </div>
         <span class="text-base-content/60 text-xs tabular-nums">
-          @if (isDonationForm(form)) { Donation form } @else { {{ form.submission_count }} {{ form.submission_count ===
+          @if (isDonationForm(form)) { Donation page } @else { {{ form.submission_count }} {{ form.submission_count ===
           1 ? 'submission' : 'submissions' }} }
         </span>
       </button>
@@ -293,7 +301,7 @@
     <!-- Preview -->
     <ng-container [ngTemplateOutlet]="previewPanel" [ngTemplateOutletContext]="{ showEdit: true }"></ng-container>
   </div>
-  }
+  } }
 </div>
 } @else if (mode() === 'create') {
 <!-- ── Create mode — pick a template card, then name it (stepper) ───────── -->
@@ -474,36 +482,61 @@
       <!-- FORM -->
       <section class="flex flex-col gap-3">
         <h2 class="pc-eyebrow">Form</h2>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm font-medium text-base-content">Form name</span>
+        <div class="flex flex-col gap-1">
+          <label for="form-edit-name" class="text-sm font-medium text-base-content">Form name</label>
           <input
+            id="form-edit-name"
             class="input input-bordered input-sm w-full"
+            maxlength="100"
+            [class.input-error]="nameError()"
+            [attr.aria-invalid]="nameError() ? true : null"
+            [attr.aria-describedby]="nameError() ? 'form-edit-name-error' : null"
             [value]="form.name"
             (input)="editName($any($event.target).value)"
+            (blur)="leaveField('name')"
           />
-        </label>
+          @if (nameError(); as problem) {
+          <span id="form-edit-name-error" class="text-xs text-error" role="alert">{{ problem }}</span>
+          }
+        </div>
         <label class="flex flex-col gap-1">
           <span class="text-sm font-medium text-base-content">Public description</span>
           <textarea
             class="textarea textarea-bordered textarea-sm min-h-[64px] w-full"
+            maxlength="2000"
             (input)="editDescription($any($event.target).value)"
           >
 {{ form.description }}</textarea>
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm font-medium text-base-content">Redirect after submit (optional)</span>
+        <div class="flex flex-col gap-1">
+          <label for="form-edit-redirect" class="text-sm font-medium text-base-content"
+            >Redirect after submit (optional)</label
+          >
           <input
+            id="form-edit-redirect"
             class="input input-bordered input-sm w-full"
+            [class.input-error]="redirectError()"
+            [attr.aria-invalid]="redirectError() ? true : null"
+            [attr.aria-describedby]="
+              redirectError() ? 'form-edit-redirect-error form-edit-redirect-hint' : 'form-edit-redirect-hint'
+            "
             [value]="form.redirect_url ?? ''"
             (input)="editRedirect($any($event.target).value)"
+            (blur)="leaveField('redirect_url')"
             placeholder="https://…"
           />
-          <span class="text-xs text-base-content/50">Blank shows the thank-you card on the right.</span>
-        </label>
+          @if (redirectError(); as problem) {
+          <span id="form-edit-redirect-error" class="text-xs text-error" role="alert">{{ problem }}</span>
+          }
+          <span id="form-edit-redirect-hint" class="text-xs text-base-content/50"
+            >Blank shows the thank-you card on the right.</span
+          >
+        </div>
         <label class="flex flex-col gap-1">
           <span class="text-sm font-medium text-base-content">Submit button label</span>
           <input
             class="input input-bordered input-sm w-full"
+            maxlength="60"
             [value]="form.submit_label ?? ''"
             (input)="editSubmitLabel($any($event.target).value)"
           />
@@ -554,7 +587,7 @@
       <section class="flex flex-col gap-2">
         <h2 class="pc-eyebrow">Fields</h2>
         <div class="flex flex-col gap-2" cdkDropList (cdkDropListDropped)="reorderField($event)">
-          @for (field of form.fields; track field.key) {
+          @for (field of form.fields; track field.key; let i = $index) {
           <div class="flex items-center gap-2" cdkDrag>
             <div class="pc-drop-indicator" *cdkDragPlaceholder></div>
             <button
@@ -590,6 +623,12 @@
             >
               {{ field.required ? 'Required' : 'Optional' }}
             </button>
+            <pc-move-buttons
+              [index]="i"
+              [count]="form.fields.length"
+              [name]="field.label"
+              (moved)="reorderField($event)"
+            />
           </div>
           @if (field.key === 'yard_sign' && field.on) {
           <p class="ml-14 text-xs text-base-content/50">
@@ -600,8 +639,8 @@
           } }
         </div>
         <p class="mt-1 text-xs text-base-content/50">
-          Drag the handle to reorder fields; the order matches the public form. Every response creates or updates a
-          person either way.
+          Drag the handle, or use the up and down buttons, to reorder fields. The order matches the public form. Every
+          response creates or updates a person either way.
         </p>
       </section>
 
@@ -656,7 +695,7 @@
         </div>
         }
         <p class="text-xs text-base-content/50">
-          A system tag <span class="rounded bg-base-200 px-1 font-mono text-[11px]">Source: {{ form.name }}</span> is
+          A system tag <span class="rounded bg-base-200 px-1 font-mono text-2xs">Source: {{ form.name }}</span> is
           applied automatically.
         </p>
       </section>
@@ -755,6 +794,7 @@
       <span class="text-sm font-medium text-base-content">Subject</span>
       <input
         class="input input-bordered w-full"
+        maxlength="200"
         [value]="confirmSubjectDraft()"
         (input)="confirmSubjectDraft.set($any($event.target).value)"
       />
@@ -763,12 +803,13 @@
       <span class="text-sm font-medium text-base-content">Body</span>
       <textarea
         class="textarea textarea-bordered min-h-[140px] w-full"
+        maxlength="5000"
         [value]="confirmBodyDraft()"
         (input)="confirmBodyDraft.set($any($event.target).value)"
       ></textarea>
     </label>
     <p class="text-xs text-base-content/50">
-      Use <span class="rounded bg-base-200 px-1 font-mono text-[11px]">[First name]</span> to personalize the greeting.
+      Use <span class="rounded bg-base-200 px-1 font-mono text-2xs">[First name]</span> to personalize the greeting.
     </p>
   </form>
   <div pc-modal-footer class="flex gap-2">

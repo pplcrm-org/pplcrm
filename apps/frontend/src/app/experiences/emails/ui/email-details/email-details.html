@@ -6,7 +6,7 @@
     (replyAll)="emitReplyAll()"
     (forward)="emitForward()"
   ></pc-email-header>
-  <main class="flex-1 h-full overflow-hidden px-4 flex flex-col gap-3">
+  <div class="flex-1 h-full overflow-hidden px-4 flex flex-col gap-3">
     <!-- SLA pill (§5): honest, computed from received time + workspace SLA config -->
     @if (slaPill(); as sla) {
     <div>
@@ -30,7 +30,7 @@
 
     @if (!store.isBodyExpanded()) {
     <!-- Quiet tab row: Comments · Activity (not stacked bars) -->
-    <div class="flex items-center gap-4 border-b border-base-200 text-[12.5px]">
+    <div class="flex items-center gap-4 border-b border-base-200 text-xs">
       <button
         type="button"
         class="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 pb-1.5 text-base-content/60 transition-colors hover:text-base-content"
@@ -42,7 +42,7 @@
         <pc-icon name="chat-bubble-bottom-center-text" [size]="4"></pc-icon>
         <ng-container i18n="EmailDetails|Comments tab@@emailDetails.tab.comments">Comments</ng-container>
         @if (commentCount() > 0) {
-        <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary tabular-nums"
+        <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-2xs font-semibold text-primary tabular-nums"
           >{{ commentCount() }}</span
         >
         }
@@ -58,7 +58,7 @@
         <pc-icon name="clock" [size]="4"></pc-icon>
         <ng-container i18n="EmailDetails|Activity tab@@emailDetails.tab.activity">Activity</ng-container>
         @if (activityCount() > 0) {
-        <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary tabular-nums"
+        <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-2xs font-semibold text-primary tabular-nums"
           >{{ activityCount() }}</span
         >
         }
@@ -89,7 +89,7 @@
       <pc-email-activities [email]="email()" [headerless]="true"></pc-email-activities>
     </div>
     } }
-  </main>
+  </div>
 
   } @else if (isLoading()) {
   <div class="min-h-screen flex items-center justify-center">

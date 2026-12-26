@@ -22,8 +22,10 @@ import { AuthService } from '../../../auth/auth-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { signal } from '@angular/core';
 import { writeControls } from '../../../testing/write-controls';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const canWrite = signal(true);
+const QUIET = { skipErrorHandler: true };
 
 describe('PersonView', () => {
   let component: PersonView;
@@ -128,6 +130,7 @@ describe('PersonView', () => {
     };
 
     mockRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         paramMap: {
           get: vi.fn((key: string) => (key === 'id' ? 'p1' : null)),
@@ -183,6 +186,91 @@ describe('PersonView', () => {
     await vi.waitFor(() => expect(component['sectionsLoading']()).toBe(false));
   }
 
+  describe('a section that did not load', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const failed = (): string[] =>
+      [...page().querySelectorAll('pc-section-load-failed span')].map((s) => s.textContent?.trim() ?? '');
+    const tab = (id: string) => component['personTabs']().find((t) => t.id === id);
+
+    beforeEach(async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await personLoaded();
+    });
+
+    async function openNext(): Promise<void> {
+      mockPersonsSvc.getById.mockResolvedValue({ id: 'p2', first_name: 'Ann', last_name: 'Lee' });
+      fixture.componentRef.setInput('id', 'p2');
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(component['recordId']()).toBe('p2'));
+      await personLoaded();
+      fixture.detectChanges();
+    }
+
+    it('says so instead of "No donations yet", keeps the donor label, and loads only that section again', async () => {
+      mockDonationsSvc.getHistory.mockRejectedValueOnce(new Error('down'));
+      await openNext();
+      component['tabs'].open('donations');
+      fixture.detectChanges();
+
+      expect(failed()).toContain('We couldn’t load donations.');
+      expect(page().textContent).not.toContain('No donations yet');
+      expect(page().textContent).not.toContain('Total given');
+      expect(tab('donations')?.badge).toBeUndefined();
+      // The yearly total, which did load, shows that this person has given.
+      expect(component['statusChip']()).toBe('Donor');
+
+      const readsOfTags = mockPersonsSvc.getTags.mock.calls.length;
+      const readsOfGifts = mockDonationsSvc.getHistory.mock.calls.length;
+      page().querySelector<HTMLButtonElement>('pc-tab-panel#donations pc-section-load-failed button')?.click();
+      await vi.waitFor(() => expect(tab('donations')?.badge).toBe(1));
+      fixture.detectChanges();
+      expect(failed()).toEqual([]);
+      expect(mockDonationsSvc.getHistory).toHaveBeenCalledTimes(readsOfGifts + 1);
+      expect(mockPersonsSvc.getTags).toHaveBeenCalledTimes(readsOfTags);
+    });
+
+    it('does not guess whether the person is a donor when nothing about gifts loaded', async () => {
+      mockDonationsSvc.getHistory.mockRejectedValueOnce(new Error('down'));
+      mockDonationsSvc.getStats.mockRejectedValueOnce(new Error('down'));
+      await openNext();
+      expect(component['statusChip']()).toBe('Donor status unknown');
+    });
+
+    it('says it for every other section, and none of them claims to be empty', async () => {
+      const down = new Error('down');
+      mockPersonsSvc.getTags.mockRejectedValue(down);
+      mockPersonsSvc.getActivity.mockRejectedValue(down);
+      mockVolunteerSvc.getHistoryForPerson.mockRejectedValue(down);
+      tasks.getForPerson.mockRejectedValue(down);
+      await openNext();
+      const said = new Set<string>();
+      for (const id of ['tasks', 'emails', 'volunteer']) {
+        component['tabs'].open(id);
+        fixture.detectChanges();
+        expect(tab(id)?.badge).toBeUndefined();
+        expect(page().textContent).not.toMatch(/No shifts yet|No email with this person yet|No tags yet/);
+        failed().forEach((text) => said.add(text));
+      }
+      expect([...said]).toEqual(
+        expect.arrayContaining(
+          ['tags', 'issues of interest', 'tasks', 'emails', 'shifts'].map((what) => `We couldn’t load ${what}.`),
+        ),
+      );
+    });
+
+    it('does not say that the person has no address when the household did not load', async () => {
+      mockPersonsSvc.getById.mockResolvedValue({ id: 'p2', first_name: 'Ann', household_id: 'h1' });
+      mockHouseholdsSvc.getById.mockRejectedValue(new Error('down'));
+      fixture.componentRef.setInput('id', 'p2');
+      fixture.detectChanges();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(failed()).toContain('We couldn’t load the address.');
+      });
+      expect(page().textContent).not.toContain('No Address Assigned');
+    });
+  });
+
   describe('tasks', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
     const button = (text: string): HTMLButtonElement =>
@@ -208,7 +296,7 @@ describe('PersonView', () => {
       expect(added).toMatchObject({ name: 'Follow up with John A Doe', person_id: 'p1', assigned_to: '7' });
       expect(dueDateKey(added.due_at)).toBe(dateKeyInDays(1));
       await vi.waitFor(() => expect(taskTab()?.badge).toBe(1));
-      expect(component['activeTab']()).toBe('tasks');
+      expect(component['tabs'].tab()).toBe('tasks');
       await fixture.whenStable();
       expect(page().querySelector('a[href="/tasks/t1"]')?.textContent).toContain('Task t1');
     });
@@ -217,7 +305,7 @@ describe('PersonView', () => {
       tasks.getForPerson.mockResolvedValue({ rows: [row('1'), row('2', 'done')], count: 2 });
       await component['reloadTasks']();
       expect(tasks.getForPerson).toHaveBeenLastCalledWith('p1');
-      component['activeTab'].set('tasks');
+      component['tabs'].open('tasks');
       await fixture.whenStable();
       expect(taskTab()?.badge).toBe(1);
 
@@ -236,10 +324,10 @@ describe('PersonView', () => {
     expect(component['id']()).toBe('p1');
     // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
     expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1', { skipErrorHandler: true });
-    expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'tag');
-    expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'issue');
-    expect(mockPersonsSvc.getActivity).toHaveBeenCalledWith('p1');
-    expect(mockVolunteerSvc.getHistoryForPerson).toHaveBeenCalledWith('p1');
+    expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'tag', QUIET);
+    expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'issue', QUIET);
+    expect(mockPersonsSvc.getActivity).toHaveBeenCalledWith('p1', QUIET);
+    expect(mockVolunteerSvc.getHistoryForPerson).toHaveBeenCalledWith('p1', QUIET);
 
     expect(component['fullName']()).toBe('John A Doe');
     expect(component['initials']()).toBe('JD');
@@ -249,10 +337,58 @@ describe('PersonView', () => {
     expect(component['activityData']().newsletters).toHaveLength(1);
   });
 
+  describe('tags and issues', () => {
+    const field = (name: string): HTMLInputElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector(`input[aria-label="${name}"]`);
+    const add = async (name: string, value: string): Promise<void> => {
+      const input = field(name)!;
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+      await fixture.whenStable();
+    };
+
+    beforeEach(async () => {
+      mockPersonsSvc.attachTag = vi.fn().mockResolvedValue({});
+      mockPersonsSvc.detachTag = vi.fn().mockResolvedValue({});
+      mockPersonsSvc.triggerRefresh = vi.fn();
+      await personLoaded();
+      await fixture.whenStable();
+    });
+
+    it('stores a tag and an issue typed on the page', async () => {
+      await add('Add a tag', 'Board');
+      await add('Add an issue', 'Housing');
+
+      expect(mockPersonsSvc.attachTag.mock.calls).toEqual([
+        ['p1', 'board', 'tag'],
+        ['p1', 'housing', 'issue'],
+      ]);
+      expect(component['tags']()).toContain('board');
+      expect(component['issues']()).toContain('housing');
+    });
+
+    it('takes a tag back off when it could not be stored, and says so', async () => {
+      mockPersonsSvc.attachTag.mockRejectedValue(new Error('refused'));
+
+      await add('Add a tag', 'Board');
+
+      await vi.waitFor(() => expect(component['tags']()).toEqual(['volunteer', 'donor']));
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('refused');
+    });
+
+    it('shows a Viewer the names without a field', async () => {
+      canWrite.set(false);
+      await fixture.whenStable();
+
+      expect(field('Add a tag')).toBeNull();
+      expect((fixture.nativeElement as HTMLElement).textContent?.toLowerCase()).toContain('environment');
+    });
+  });
+
   describe('links on the Volunteer tab', () => {
     async function volunteerTabLinks(): Promise<(string | null)[]> {
       await personLoaded();
-      component['activeTab'].set('volunteer');
+      component['tabs'].open('volunteer');
       fixture.detectChanges();
       const links = (fixture.nativeElement as HTMLElement).querySelectorAll('pc-tab-panel#volunteer a');
       return [...links].map((link) => link.getAttribute('href'));
@@ -299,8 +435,8 @@ describe('PersonView', () => {
 
     // A succeeded gift is NOT "Receipted" until a receipt actually covers it.
     expect(component['donationReceipt']({ status: 'succeeded', receipt_status: 'none' })).toEqual({
-      label: 'No receipt',
-      type: 'neutral',
+      label: 'Not sent',
+      type: 'ghost',
     });
     expect(
       component['donationReceipt']({
@@ -313,7 +449,7 @@ describe('PersonView', () => {
       label: 'Receipt cancelled',
       type: 'warning',
     });
-    expect(component['donationReceipt']({ status: 'succeeded', receipt_status: 'reissue_required' })).toEqual({
+    expect(component['donationReceipt']({ status: 'succeeded', receipt_status: 'reissue_required' })).toMatchObject({
       label: 'Reissue required',
       type: 'error',
     });
@@ -352,9 +488,9 @@ describe('PersonView', () => {
     expect(component['statusChip']()).toBe('Staff');
   });
 
-  it('shows the Giving band with the portal panel on the overview for a donor', async () => {
-    // Default fixture has one donation, so the person IS a donor: the band renders on the
-    // overview (no tab click needed) and the portal panel lives there — exactly once.
+  it('shows Giving with the portal panel under the tabs for a donor', async () => {
+    // Default fixture has one donation, so the person IS a donor: the card renders without a tab
+    // click and the portal panel lives there — exactly once.
     await fixture.whenStable();
     await personLoaded();
     fixture.detectChanges();
@@ -365,6 +501,9 @@ describe('PersonView', () => {
     const panels = host.querySelectorAll('pc-donor-portal-panel');
     expect(panels.length, 'expected the donor-portal panel exactly once (in the band)').toBe(1);
     expect(mockDonationsSvc.getPortalLinkStatus).toHaveBeenCalledWith('p1');
+    // Above the tabs it pushed them down when the gifts arrived.
+    const tabs = host.querySelector('pc-tabs');
+    expect(tabs && panels[0]?.compareDocumentPosition(tabs)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 
   // S2:MONEY-5: the room left is less than the limit minus the gifts, so the page says what else counts.
@@ -382,7 +521,7 @@ describe('PersonView', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(component['donationStats']()?.scheduledAmount).toBe(scheduled));
     await personLoaded();
-    component['activeTab'].set('donations');
+    component['tabs'].open('donations');
     fixture.detectChanges();
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text.includes('Still to come on monthly gifts: CA$150.00')).toBe(shown);
@@ -410,7 +549,7 @@ describe('PersonView', () => {
     expect(text()).toContain('CA$40.00 + €7.00');
     expect(text()).toContain('CA$25.00 / month');
 
-    component['activeTab'].set('donations');
+    component['tabs'].open('donations');
     fixture.detectChanges();
     expect(text()).toContain('£100.00 / £500.00');
     expect(text()).toContain('£400.00');
@@ -431,12 +570,14 @@ describe('PersonView', () => {
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
     await personLoaded();
     const start_time = '2027-08-01T04:00:00.000Z';
+    // There is no server in this test, so the sections it reads count as failed.
+    component['failedSections'].set(new Set());
     component['volunteerHistory'].set([{ id: 's1', event_name: 'Cleanup', status: 'attended', start_time }]);
     component['eventHistory'].set([
       { id: 'r1', event_name: 'Rally', status: 'attended', start_time, checked_in_at: '2027-08-01T04:05:00.000Z' },
     ]);
     const shown = (tab: string): string => {
-      component['activeTab'].set(tab);
+      component['tabs'].open(tab);
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).textContent ?? '';
     };
@@ -456,7 +597,7 @@ describe('PersonView', () => {
     await personLoaded();
 
     expect(component['isDonor']()).toBe(false);
-    component['activeTab'].set('donations');
+    component['tabs'].open('donations');
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).querySelectorAll('pc-donor-portal-panel').length).toBe(1);
@@ -478,7 +619,7 @@ describe('PersonView', () => {
   it('names an acknowledged gift the way the Donations page does', () => {
     const receipt = (row: Record<string, unknown>) =>
       component['donationReceipt']({ status: 'succeeded', receipt_status: 'acknowledged', ...row });
-    expect(receipt({})).toEqual({ label: DONATION_RECEIPT_STATE_LABELS.acknowledged, type: 'neutral' });
+    expect(receipt({})).toMatchObject({ label: DONATION_RECEIPT_STATE_LABELS.acknowledged, type: 'ghost' });
     expect(receipt({ receipt_number: 'A-0012' }).label).toBe('A-0012');
     // The money went back, which matters more than the thank-you.
     expect(receipt({ status: 'refunded' }).label).toBe('Refunded');

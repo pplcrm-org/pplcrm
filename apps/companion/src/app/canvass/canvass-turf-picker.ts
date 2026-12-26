@@ -29,7 +29,7 @@ import { GeoPosition } from './geo-position';
           </button>
         }
         <div class="flex flex-col gap-0.5">
-          <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
             {{ store.payload()?.campaign_name ?? 'Canvassing' }}
           </p>
           <h1 class="text-xl font-bold">Choose a turf</h1>
@@ -41,7 +41,7 @@ import { GeoPosition } from './geo-position';
       } @else if (choices(); as c) {
         @if (c.mine.length > 0) {
           <section class="flex flex-col gap-2">
-            <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">Your turfs</p>
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Your turfs</p>
             @for (t of sorted(c.mine); track t.turf_id) {
               <button
                 type="button"
@@ -65,9 +65,7 @@ import { GeoPosition } from './geo-position';
 
         @if (c.may_roam) {
           <section class="flex flex-col gap-2">
-            <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
-              Available near you
-            </p>
+            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Available near you</p>
             @for (t of sorted(c.available); track t.turf_id) {
               <button
                 type="button"

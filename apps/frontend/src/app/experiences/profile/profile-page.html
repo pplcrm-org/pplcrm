@@ -52,7 +52,7 @@
           @if (avatarUrl() && !uploadingAvatar()) {
           <button
             type="button"
-            class="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-base-content/50 hover:text-error transition-colors duration-150 leading-none"
+            class="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xs text-base-content/50 hover:text-error transition-colors duration-150 leading-none"
             (click)="removeAvatar()"
           >
             Remove photo
@@ -72,8 +72,8 @@
             }
           </div>
           <p class="mt-0.5 truncate text-sm text-base-content/60">
-            {{ detail()?.email }} @if (detail()?.created_at) { · Member since {{ detail()?.created_at | date:
-            'mediumDate' }} }
+            {{ detail()?.email }} @if (detail()?.created_at) { · Member since {{ detail()?.created_at | pcDate:
+            'compact' }} }
           </p>
         </div>
       </div>
@@ -206,15 +206,15 @@
             </div>
             <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 border-b border-base-200 py-2.5 text-xs">
               <span class="text-base-content/60">Member since</span>
-              <span class="text-sm font-medium">{{ detail()?.created_at | date: 'mediumDate' }}</span>
+              <span class="text-sm font-medium">{{ detail()?.created_at | pcDate: 'compact' }}</span>
             </div>
             <div class="grid grid-cols-[110px_1fr] items-baseline gap-3 py-2.5 text-xs">
               <span class="text-base-content/60">Last update</span>
-              <span class="text-sm font-medium">{{ detail()?.updated_at | date: 'mediumDate' }}</span>
+              <span class="text-sm font-medium">{{ detail()?.updated_at | pcDate: 'compact' }}</span>
             </div>
           </div>
           <!-- Role/campaign are not self-editable here: point to where they're actually managed (§3 guide) -->
-          <p class="mt-3 border-t border-base-200 pt-3 text-[11px] leading-relaxed text-base-content/50">
+          <p class="mt-3 border-t border-base-200 pt-3 text-xs leading-relaxed text-base-content/50">
             You can't demote yourself. Roles @if (isCampaignScoped()) { and campaign assignments } are managed by an
             admin@if (!isCampaignScoped()) { in <a routerLink="/users" class="link link-hover text-primary">Users</a>}.
           </p>

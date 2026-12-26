@@ -10,6 +10,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { DUE_QUICK_PICKS, dateKeyInDays, dateKeyToUtcDate, dueLabel } from '../services/task-due-date';
 import { TASK_PRIORITIES } from '../services/task-filters';
 import { TasksService } from '../services/tasks-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 interface PersonTaskForm {
   name: string;
@@ -29,6 +30,8 @@ const EMPTY_FORM: PersonTaskForm = { name: '', details: '', due_at: '', priority
  */
 @Component({
   selector: 'pc-add-person-task',
+  // Only a dialog: out of the flow, so that a page's spacing does not count it as a block.
+  host: { class: 'absolute' },
   imports: [FormField, ModalShell, SentenceLabelPipe],
   templateUrl: './add-person-task.html',
 })
@@ -41,6 +44,7 @@ export class AddPersonTask {
   /** A task was created for this person. */
   public readonly added = output<string>();
 
+  private readonly dates = inject(DateFormatService);
   private readonly auth = inject(AuthService);
   private readonly tasks = inject(TasksService);
   private readonly alerts = inject(AlertService);
@@ -106,7 +110,7 @@ export class AddPersonTask {
         person_id: target.id,
       });
       this.tasks.triggerRefresh();
-      const due = due_at ? `, ${dueLabel(due_at).replace(/^Due/, 'due')}` : '';
+      const due = due_at ? `, ${dueLabel(due_at, this.dates).replace(/^Due/, 'due')}` : '';
       this.alerts.showSuccess(`Task created: "${name.trim()}"${due}.`);
       this.close();
       this.added.emit(target.id);

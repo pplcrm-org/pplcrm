@@ -1,5 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { DatePipe, Location } from '@angular/common';
+import { Location } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { DONATION_RECEIPT_STATE_LABELS, type InteractionType } from '@common';
+import type { InteractionType } from '@common';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -31,6 +31,7 @@ import { CampaignContextService, selectedCampaignId } from '../../../services/ca
 import { PersonsService } from '../services/persons-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { DonationsService } from '../../../services/api/donations-service';
+import { type DonationBadge, giftStatusBadge, receiptStateBadge } from '../../donations/ui/donation-badges';
 import { DonorPortalPanel } from '../../donations/ui/donor-portal-panel';
 import { RecordDonationDialog } from '../../donations/ui/record-donation-dialog';
 import { EventsService } from '../../../services/api/events-service';
@@ -38,6 +39,7 @@ import { ConnectionsService } from '../../../services/api/connections-service';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonCanvassLiveCard } from './person-canvass-live';
 import { PersonConnections } from './person-connections';
+import { SectionLoadFailed } from './section-load-failed';
 import { replaceAddress } from '../../../routing/replace-address';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -52,6 +54,7 @@ import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Tags } from '@experiences/tags/ui/tags';
+import { injectRecordTagSaver } from '../../tags/services/record-tag-saver';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
@@ -60,17 +63,32 @@ import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '@frontend/shared/pipes/pc-date-time.pipe';
 import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
+
+/** The parts of the page that load by themselves after the person's record. */
+const PERSON_SECTIONS = [
+  'tags',
+  'issues',
+  'volunteer',
+  'donationStats',
+  'donations',
+  'pledges',
+  'events',
+  'connectionCount',
+  'tasks',
+  'activity',
+] as const;
+type PersonSection = (typeof PERSON_SECTIONS)[number];
 
 @Component({
   selector: 'pc-person-view',
   imports: [
     CanWriteDirective,
     SentenceLabelPipe,
-    DatePipe,
     PcDatePipe,
     PcDateTimePipe,
     RouterModule,
@@ -92,6 +110,7 @@ const QUIET = { skipErrorHandler: true };
     PersonCampaignFacts,
     PersonCanvassLiveCard,
     PersonConnections,
+    SectionLoadFailed,
     ModalShell,
     EmptyState,
     DonorPortalPanel,
@@ -138,6 +157,11 @@ export class PersonView {
    */
   protected readonly sectionsLoading = signal(false);
 
+  /** The sections whose last load failed. An empty list there says nothing about the person. */
+  protected readonly failedSections = signal<ReadonlySet<PersonSection>>(new Set());
+  /** The sections being loaded again after "Try again". */
+  protected readonly retryingSections = signal<ReadonlySet<PersonSection>>(new Set());
+
   protected readonly person = signal<any | null>(null);
 
   /** The person on screen. While the next one loads, `id()` already names that next one. */
@@ -171,6 +195,68 @@ export class PersonView {
   protected readonly activityData = signal<{ emails: any[]; newsletters: any[] }>({ emails: [], newsletters: [] });
   protected readonly tags = signal<string[]>([]);
   protected readonly issues = signal<string[]>([]);
+  protected readonly canWrite = inject(CAN_WRITE);
+  /** Until the stored names are here, a name added now would be overwritten by them on screen. */
+  protected readonly tagsLoaded = signal(false);
+  protected readonly issuesLoaded = signal(false);
+  private readonly tagSaver = injectRecordTagSaver({
+    service: this.personsSvc,
+    recordId: this.recordId,
+    tags: this.tags,
+    issues: this.issues,
+  });
+
+  /** Reads each section. The answer is a function that puts what was read on the page. */
+  private readonly sectionLoads: Record<PersonSection, (id: string) => Promise<() => void>> = {
+    tags: async (id) => {
+      const tags = await this.personsSvc.getTags(id, 'tag', QUIET);
+      return () => {
+        this.tags.set(tags);
+        this.tagsLoaded.set(true);
+      };
+    },
+    issues: async (id) => {
+      const issues = await this.personsSvc.getTags(id, 'issue', QUIET);
+      return () => {
+        this.issues.set(issues);
+        this.issuesLoaded.set(true);
+      };
+    },
+    volunteer: async (id) => {
+      const shifts = await this.volunteerSvc.getHistoryForPerson(id, QUIET);
+      return () => this.volunteerHistory.set(shifts || []);
+    },
+    donationStats: async (id) => {
+      const stats = await this.donationsSvc.getStats(id, QUIET);
+      return () => this.donationStats.set(stats);
+    },
+    donations: async (id) => {
+      const gifts = await this.donationsSvc.getHistory(id, QUIET);
+      return () => this.donationHistory.set(gifts || []);
+    },
+    // Powers the "Monthly donor" chip and the Giving band.
+    pledges: async (id) => {
+      const pledges = await this.donationsSvc.getPersonPledges(id, QUIET);
+      return () => this.personPledges.set(pledges || []);
+    },
+    events: async (id) => {
+      const events = await this.eventsSvc.getHistoryForPerson(id, QUIET);
+      return () => this.eventHistory.set(events || []);
+    },
+    // Only the number on the tab. The list loads inside the tab, and reports its own failure.
+    connectionCount: async (id) => {
+      const count = await this.connectionsSvc.countForPerson(id, QUIET);
+      return () => this.connectionCount.set(count);
+    },
+    tasks: async (id) => {
+      const { rows } = await this.tasksSvc.getForPerson(id, QUIET);
+      return () => this.personTasks.set(rows.map(toPersonTask));
+    },
+    activity: async (id) => {
+      const activity = await this.personsSvc.getActivity(id, QUIET);
+      return () => this.activityData.set(activity || { emails: [], newsletters: [] });
+    },
+  };
 
   // The person's pledges, as loaded — the "Monthly donor" chip and the Giving band both read them.
   protected readonly personPledges = signal<any[]>([]);
@@ -178,14 +264,24 @@ export class PersonView {
     this.personPledges().some((p) => String(p.status).toLowerCase() === 'active'),
   );
 
-  // Giving band on the overview (renders only for donors). Derived from the SAME section data the
+  // The Giving card below the tabs (renders only for donors). Derived from the SAME section data the
   // Donations tab renders, so the band and the tab can never disagree. Money = succeeded gifts
   // only, matching the ledger's "money actually received" rule.
   protected readonly succeededDonations = computed(() =>
     this.donationHistory().filter((d) => String(d.status) === 'succeeded'),
   );
   protected readonly isDonor = computed(
-    () => !this.sectionsLoading() && (this.donationHistory().length > 0 || this.personPledges().length > 0),
+    () =>
+      !this.sectionsLoading() &&
+      (this.donationHistory().length > 0 || this.personPledges().length > 0 || this.hasGivenThisYear()),
+  );
+  /** When the list of donations did not load, the yearly total can still show that there is a gift. */
+  private readonly hasGivenThisYear = computed(
+    () => this.failedSections().has('donations') && (this.donationStats()?.cumulativeAmount ?? 0) > 0,
+  );
+  /** True when "not a donor" would be a guess, because what would show it did not load. */
+  private readonly donorUnknown = computed(
+    () => !this.isDonor() && (this.failedSections().has('donations') || this.failedSections().has('pledges')),
   );
   /** Each gift keeps the currency it was charged in, so each currency is added up by itself. */
   protected readonly givingTotal = computed(() =>
@@ -216,13 +312,18 @@ export class PersonView {
 
   // Address
   protected readonly householdId = computed(() => this.person()?.household_id ?? null);
+  /** True when the household did not load. The person can still have an address. */
+  protected readonly addressFailed = signal(false);
   protected readonly householdResource = resource({
     params: () => this.householdId(),
     loader: async ({ params: householdId }) => {
       if (!householdId) return null;
+      this.addressFailed.set(false);
       try {
-        return await this.householdsSvc.getById(householdId);
-      } catch {
+        return await this.householdsSvc.getById(householdId, QUIET);
+      } catch (err) {
+        console.error('Failed to load the address', err);
+        if (this.householdId() === householdId) this.addressFailed.set(true);
         return null;
       }
     },
@@ -232,6 +333,7 @@ export class PersonView {
     const hh = this.householdResource.value() as Households | null | undefined;
     // Undefined while the household record is in flight — show blank, not a wrong claim.
     if (hh === undefined && this.householdResource.isLoading()) return '';
+    if (!hh && this.addressFailed()) return '';
     if (!hh || hh.is_placeholder) return 'No Address Assigned';
     return this.getFormattedAddress(hh);
   });
@@ -311,7 +413,8 @@ export class PersonView {
     // as a glitch.
     if (this.sectionsLoading()) return null;
     if (this.hasActivePledge()) return 'Monthly donor';
-    if (this.donationHistory().length > 0) return 'Donor';
+    if (this.donationHistory().length > 0 || this.hasGivenThisYear()) return 'Donor';
+    if (this.donorUnknown()) return 'Donor status unknown';
     // Volunteer/staff standing is first-class person status now (§15), not a tag.
     const volunteer = this.person()?.volunteer_status as string | null | undefined;
     if (volunteer) return volunteer === 'former' ? 'Former volunteer' : 'Volunteer';
@@ -340,20 +443,45 @@ export class PersonView {
   });
 
   // Active tab state
-  protected activeTab = signal<string>('household');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress([
+    'household',
+    'connections',
+    'tasks',
+    'emails',
+    'donations',
+    'volunteer',
+    'events',
+    'activity',
+  ]);
 
   // Eight tabs (§3): Newsletters fold into Emails; Household and Connections are distinct concepts, own tabs each.
   protected readonly personTabs = computed<PcTabOption[]>(() => [
     { id: 'household', label: 'Household' },
-    { id: 'connections', label: 'Connections', badge: this.connectionCount() || undefined },
-    { id: 'tasks', label: 'Tasks', badge: this.openTaskCount() || undefined },
-    { id: 'emails', label: 'Emails', badge: this.activityData()?.emails?.length || undefined },
-    { id: 'donations', label: 'Donations', badge: this.donationHistory()?.length || undefined },
-    { id: 'volunteer', label: 'Volunteer', badge: this.volunteerHistory()?.length || undefined },
-    { id: 'events', label: 'Events', badge: this.eventHistory()?.length || undefined },
+    { id: 'connections', label: 'Connections', badge: this.tabCount('connectionCount', this.connectionCount()) },
+    { id: 'tasks', label: 'Tasks', badge: this.tabCount('tasks', this.openTaskCount()) },
+    { id: 'emails', label: 'Emails', badge: this.tabCount('activity', this.activityData().emails.length) },
+    { id: 'donations', label: 'Donations', badge: this.tabCount('donations', this.donationHistory().length) },
+    { id: 'volunteer', label: 'Volunteer', badge: this.tabCount('volunteer', this.volunteerHistory().length) },
+    { id: 'events', label: 'Events', badge: this.tabCount('events', this.eventHistory().length) },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },
   ]);
+
+  /** No number for a section that did not load, and none for zero. */
+  private tabCount(name: PersonSection, count: number): number | undefined {
+    return this.failedSections().has(name) ? undefined : count || undefined;
+  }
+
+  /** The connections tab loads its own list; null when it could not. */
+  protected onConnectionCount(count: number | null): void {
+    if (count === null) {
+      this.failedSections.update((failed) => new Set(failed).add('connectionCount'));
+      return;
+    }
+    this.connectionCount.set(count);
+    this.failedSections.update((failed) => without(failed, 'connectionCount'));
+  }
 
   /** Payment method label for a donation row (§3): Card / Manual, with a `· monthly` suffix for pledge-linked rows. */
   protected donationMethod(donation: any): string {
@@ -370,21 +498,16 @@ export class PersonView {
   }
 
   /** Receipt status for a donation row — REAL receipt coverage from donation_receipts, not a
-   * guess from the payment status (a succeeded gift with no issued receipt reads "No receipt"). */
-  protected donationReceipt(donation: any): { label: string; type: 'success' | 'warning' | 'error' | 'neutral' } {
+   * guess from the payment status (a succeeded gift with no issued receipt reads "Not sent"). */
+  protected donationReceipt(donation: any): DonationBadge {
     const receiptStatus = String(donation?.receipt_status || '');
-    if (receiptStatus === 'receipted') return { label: donation?.receipt_number || 'Receipted', type: 'success' };
-    if (receiptStatus === 'reissue_required' && donation?.status === 'succeeded') {
-      return { label: 'Reissue required', type: 'error' };
-    }
-    if (receiptStatus === 'cancelled') return { label: 'Receipt cancelled', type: 'warning' };
-    const s = String(donation?.status || '').toLowerCase();
-    if (s === 'refunded') return { label: 'Refunded', type: 'error' };
-    if (s === 'disputed') return { label: 'Disputed', type: 'warning' };
-    if (receiptStatus === 'acknowledged') {
-      return { label: donation?.receipt_number || DONATION_RECEIPT_STATE_LABELS.acknowledged, type: 'neutral' };
-    }
-    return { label: 'No receipt', type: 'neutral' };
+    const status = String(donation?.status || '').toLowerCase();
+    const taxReceiptState =
+      receiptStatus === 'receipted' ||
+      receiptStatus === 'cancelled' ||
+      (receiptStatus === 'reissue_required' && status === 'succeeded');
+    if (!taxReceiptState && (status === 'refunded' || status === 'disputed')) return giftStatusBadge(status);
+    return receiptStateBadge(receiptStatus, donation?.receipt_number);
   }
 
   protected getMailStatusType(status: string | null | undefined): any {
@@ -458,70 +581,7 @@ export class PersonView {
       //    serial round trips inside the same loading gate, which on a real
       //    network outlasted the gate's 300ms delay — so the page painted the
       //    new record and then blanked itself to a progress bar mid-navigation.
-      await Promise.all([
-        this.section(
-          'tags',
-          () => this.personsSvc.getTags(id, 'tag'),
-          (v) => this.tags.set(v),
-          isCurrent,
-        ),
-        this.section(
-          'issues',
-          () => this.personsSvc.getTags(id, 'issue'),
-          (v) => this.issues.set(v),
-          isCurrent,
-        ),
-        this.section(
-          'volunteer details',
-          () => this.volunteerSvc.getHistoryForPerson(id),
-          (v) => this.volunteerHistory.set(v || []),
-          isCurrent,
-        ),
-        this.section(
-          'donation stats',
-          () => this.donationsSvc.getStats(id),
-          (v) => this.donationStats.set(v),
-          isCurrent,
-        ),
-        this.section(
-          'donation history',
-          () => this.donationsSvc.getHistory(id),
-          (v) => this.donationHistory.set(v || []),
-          isCurrent,
-        ),
-        // Powers the "Monthly donor" chip and the Giving band.
-        this.section(
-          'pledges',
-          () => this.donationsSvc.getPersonPledges(id),
-          (v) => this.personPledges.set(v || []),
-          isCurrent,
-        ),
-        this.section(
-          'event history',
-          () => this.eventsSvc.getHistoryForPerson(id),
-          (v) => this.eventHistory.set(v || []),
-          isCurrent,
-        ),
-        // Connections: count only for the tab badge — the list loads inside the tab.
-        this.section(
-          'connection count',
-          () => this.connectionsSvc.countForPerson(id),
-          (v) => this.connectionCount.set(v),
-          isCurrent,
-        ),
-        this.section(
-          'tasks',
-          () => this.tasksSvc.getForPerson(id),
-          (v) => this.personTasks.set(v.rows.map(toPersonTask)),
-          isCurrent,
-        ),
-        this.section(
-          'activity log',
-          () => this.personsSvc.getActivity(id),
-          (v) => this.activityData.set(v || { emails: [], newsletters: [] }),
-          isCurrent,
-        ),
-      ]);
+      await Promise.all(PERSON_SECTIONS.map((name) => this.loadSection(name, id, isCurrent)));
       if (!isCurrent()) return;
       this.sectionsLoading.set(false);
 
@@ -590,24 +650,30 @@ export class PersonView {
     if (!isCurrent()) return;
     this.donationStats.set(stats);
     this.donationHistory.set(history || []);
+    this.failedSections.update((failed) => without(without(failed, 'donations'), 'donationStats'));
   }
 
-  /**
-   * One secondary fetch: applies its result only if this load is still the
-   * current one, and never lets its own failure cancel a sibling's.
-   */
-  private async section<T>(
-    label: string,
-    fetch: () => Promise<T>,
-    apply: (value: T) => void,
-    isCurrent: () => boolean,
-  ): Promise<void> {
+  /** Loads one section. Its failure is shown in its own place and never cancels another section. */
+  private async loadSection(name: PersonSection, id: string, isCurrent: () => boolean): Promise<void> {
     try {
-      const value = await fetch();
+      const show = await this.sectionLoads[name](id);
       if (!isCurrent()) return;
-      apply(value);
+      show();
+      this.failedSections.update((failed) => without(failed, name));
     } catch (err) {
-      console.error(`Failed to load ${label}`, err);
+      console.error(`Failed to load ${name}`, err);
+      if (isCurrent()) this.failedSections.update((failed) => new Set(failed).add(name));
+    }
+  }
+
+  protected async retrySection(name: PersonSection): Promise<void> {
+    const id = this.recordId();
+    if (!id || this.retryingSections().has(name)) return;
+    this.retryingSections.update((busy) => new Set(busy).add(name));
+    try {
+      await this.loadSection(name, id, () => this.recordId() === id);
+    } finally {
+      this.retryingSections.update((busy) => without(busy, name));
     }
   }
 
@@ -617,8 +683,12 @@ export class PersonView {
    */
   private resetSections(): void {
     this.sectionsLoading.set(true);
+    this.failedSections.set(new Set());
+    this.retryingSections.set(new Set());
     this.tags.set([]);
     this.issues.set([]);
+    this.tagsLoaded.set(false);
+    this.issuesLoaded.set(false);
     this.volunteerHistory.set([]);
     this.donationStats.set(null);
     this.donationHistory.set([]);
@@ -639,6 +709,10 @@ export class PersonView {
     this.sectionsLoading.set(false);
   }
 
+  protected async saveName(change: 'add' | 'remove', type: 'tag' | 'issue', name: string): Promise<void> {
+    if (await this.tagSaver[change](type, name)) this.activityFeed()?.loadActivities();
+  }
+
   protected newTask(): void {
     this.taskForm()?.open();
   }
@@ -646,7 +720,7 @@ export class PersonView {
   /** A task was created for a person: list it, and open the list so it is seen. */
   protected onTaskAdded(personId: string): void {
     if (this.recordId() !== personId) return;
-    this.activeTab.set('tasks');
+    this.tabs.open('tasks');
     void this.reloadTasks();
   }
 
@@ -656,7 +730,9 @@ export class PersonView {
     try {
       const { rows } = await this.tasksSvc.getForPerson(id);
       // The person may have moved to another record while this was loading.
-      if (this.recordId() === id) this.personTasks.set(rows.map(toPersonTask));
+      if (this.recordId() !== id) return;
+      this.personTasks.set(rows.map(toPersonTask));
+      this.failedSections.update((failed) => without(failed, 'tasks'));
     } catch {
       // The shared request code has shown the failure. The tasks listed so far stay.
     }
@@ -906,6 +982,10 @@ export class PersonView {
     const formatted = parts.join(', ').trim();
     return formatted || 'No Address Assigned';
   }
+}
+
+function without(names: ReadonlySet<PersonSection>, name: PersonSection): ReadonlySet<PersonSection> {
+  return new Set([...names].filter((other) => other !== name));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

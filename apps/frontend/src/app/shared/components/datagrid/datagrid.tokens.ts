@@ -46,6 +46,11 @@ export interface DataGridConfig {
     archiveEmpty?: { title: string; hint: string };
   };
   pageSize: number;
+  /**
+   * The server writes every export of this grid, also a small one, because the file holds columns the
+   * page does not have. It is then downloaded from Exports.
+   */
+  exportOnServer?: boolean;
 }
 
 export function provideDataGridConfig(

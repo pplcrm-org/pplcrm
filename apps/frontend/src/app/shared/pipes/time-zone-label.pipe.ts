@@ -4,7 +4,7 @@ import { timeZoneShortName } from '@common';
 /**
  * The short name of a time zone on the day of `value`, such as "EDT", to stand beside a shown time.
  * Zones without a short name in English give their difference from GMT, such as "GMT+2".
- * Without `timeZone` it is the zone of this device, the one Angular's `date` pipe uses.
+ * Without `timeZone` it is the zone of this device, not the workspace's.
  * '' when there is no valid date.
  */
 export function timeZoneLabel(value: string | number | Date | null | undefined, timeZone?: string): string {
@@ -14,7 +14,7 @@ export function timeZoneLabel(value: string | number | Date | null | undefined, 
   return timeZoneShortName(date, timeZone);
 }
 
-/** `timeZoneLabel` for templates: `{{ start | date: 'shortTime' }} {{ start | timeZoneLabel }}`. */
+/** `timeZoneLabel` for templates: `{{ start | timeZoneLabel: zone }}`. */
 @Pipe({ name: 'timeZoneLabel' })
 export class TimeZoneLabelPipe implements PipeTransform {
   public transform(value: string | number | Date | null | undefined, timeZone?: string): string {

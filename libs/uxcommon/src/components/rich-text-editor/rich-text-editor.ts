@@ -26,6 +26,7 @@ import type { EditorView } from '@tiptap/pm/view';
 
 import { Icon } from '@icons/icon';
 
+import { Menu, MenuTrigger } from '../../directives/menu.directive';
 import { upgradeQuillHtml } from './legacy-quill-html';
 import {
   BlockFormat,
@@ -178,7 +179,7 @@ function readAsDataUrl(file: File): Promise<string> {
  */
 @Component({
   selector: 'pc-rich-text-editor',
-  imports: [Icon, NgTemplateOutlet, RteGlyph],
+  imports: [Icon, Menu, MenuTrigger, NgTemplateOutlet, RteGlyph],
   templateUrl: './rich-text-editor.html',
   styleUrl: './rich-text-editor.css',
   // ProseMirror builds the editing area's DOM itself, outside Angular's templates, so the
@@ -241,14 +242,13 @@ export class RichTextEditor {
   /**
    * A toolbar button pressed with the mouse would take focus from the editor, and Tiptap gives
    * it back a frame later, so keys typed in between were lost. Cancelling the mouse-down keeps
-   * focus (and the selection) in the editor. Selects, and the buttons that open a color menu
-   * (the menu opens while its button has focus), still take focus.
+   * focus (and the selection) in the editor, also for the buttons that open a color menu. Selects
+   * still take focus.
    */
   protected keepEditorFocus(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const button = target.closest('button');
-    if (button && !button.hasAttribute('data-rte-menu')) event.preventDefault();
+    if (target.closest('button')) event.preventDefault();
   }
 
   protected colorLabel(kind: 'color' | 'background'): string {

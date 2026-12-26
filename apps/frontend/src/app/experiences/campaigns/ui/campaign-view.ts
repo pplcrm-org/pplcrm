@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -26,6 +25,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 
 /** How many scheduled newsletters the archive confirmation names before it only counts the rest. */
 const MAX_NAMED_NEWSLETTERS = 5;
@@ -60,7 +60,7 @@ function archiveMessage(scheduled: readonly string[]): string {
  */
 @Component({
   selector: 'pc-campaign-view',
-  imports: [DatePipe, RouterModule, RecordActivities, DetailLayout, ProfileCard, DetailRow, Icon],
+  imports: [RouterModule, RecordActivities, DetailLayout, ProfileCard, DetailRow, Icon, PcDayPipe],
   templateUrl: './campaign-view.html',
 })
 export class CampaignViewComponent {

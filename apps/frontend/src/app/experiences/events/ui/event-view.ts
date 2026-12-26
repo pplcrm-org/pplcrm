@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
@@ -24,15 +24,20 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { NewPersonInline, type AddedPerson } from '../../persons/ui/new-person-inline';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
+
+/** From this long before the start, adding somebody usually means that they stand at the door. */
+const DOORS_OPEN_MS = 3 * 60 * 60 * 1000;
 
 /** First and last name, without the part that is not on file; '' when neither is. */
 function personName(person: { first_name?: string | null; last_name?: string | null }): string {
@@ -43,6 +48,7 @@ function personName(person: { first_name?: string | null; last_name?: string | n
   selector: 'pc-event-view',
   imports: [
     CanWriteDirective,
+    NewPersonInline,
     StatusBadge,
     EmptyState,
     PcDateTimePipe,
@@ -75,6 +81,7 @@ export class EventViewComponent {
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly dates = inject(DateFormatService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
 
@@ -107,9 +114,32 @@ export class EventViewComponent {
   protected readonly selectedPersonId = signal<string | null>(null);
   protected readonly selectedTicketTypeId = signal<string | null>(null);
   protected readonly addingRegistration = signal(false);
-  protected readonly searchTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** The text whose search has finished: only then is it known whether anybody matches. */
+  private readonly searchedFor = signal<string | null>(null);
+  protected readonly canAddPerson = computed(() => {
+    const typed = this.personSearch().trim();
+    return typed !== '' && typed === this.searchedFor() && !this.selectedPersonId() && !this.addingPerson();
+  });
+  /** True while the form for somebody who is not in the workspace yet is open. */
+  protected readonly addingPerson = signal(false);
+  protected readonly publishing = signal(false);
 
-  protected activeTab = signal<string>('attendees');
+  // Finding one guest in the list, by part of the name, email address or mobile number
+  protected readonly attendeeFilter = signal('');
+  protected readonly shownRegistrations = computed(() => {
+    const text = this.attendeeFilter().trim().toLowerCase();
+    if (!text) return this.registrations();
+    return this.registrations().filter((reg) =>
+      [personName(reg), reg.email, reg.mobile].some((value) =>
+        String(value ?? '')
+          .toLowerCase()
+          .includes(text),
+      ),
+    );
+  });
+
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['attendees', 'activity']);
 
   protected readonly eventTabs = computed<PcTabOption[]>(() => [
     {
@@ -124,6 +154,12 @@ export class EventViewComponent {
     const end = this.event()?.end_time;
     if (!end) return false;
     return new Date(end) < new Date();
+  });
+
+  /** True from a few hours before the start: then the page also offers to check in who is being added. */
+  protected readonly doorsOpen = computed(() => {
+    const start = this.event()?.start_time;
+    return start ? Date.now() >= new Date(start).getTime() - DOORS_OPEN_MS : false;
   });
 
   protected readonly activeCount = computed(() => this.registrations().filter((r) => r.status !== 'cancelled').length);
@@ -162,7 +198,10 @@ export class EventViewComponent {
       if (!isCurrent()) return;
       const isOtherEvent = this.recordId() !== id;
       // A person or ticket type chosen for the previous event must not be registered for this one.
-      if (isOtherEvent) this.clearRegistrationForm();
+      if (isOtherEvent) {
+        this.clearRegistrationForm();
+        this.attendeeFilter.set('');
+      }
       this.event.set(eventData);
       this.ticketTypes.set(ticketData || []);
       // A newer read of the previous event's guests does not make this event's guests old.
@@ -184,6 +223,23 @@ export class EventViewComponent {
       () => this.alertSvc.showSuccess('Public RSVP link copied to clipboard!'),
       () => this.alertSvc.showError('Failed to copy to clipboard.'),
     );
+  }
+
+  /** Puts the RSVP page online from the notice that says it is not. */
+  protected async publish(): Promise<void> {
+    const id = this.recordId();
+    if (!id) return;
+    this.publishing.set(true);
+    try {
+      await this.eventsFrontendSvc.update(id, { is_published: true });
+      this.eventsFrontendSvc.triggerRefresh();
+      if (this.recordId() === id) this.event.update((event) => ({ ...event, is_published: true }));
+      this.alertSvc.showSuccess('Published. People can register on the RSVP page now.');
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not publish the event. Please try again.'));
+    } finally {
+      this.publishing.set(false);
+    }
   }
 
   protected editEvent() {
@@ -221,6 +277,20 @@ export class EventViewComponent {
     void this.onPersonSearch(input?.value ?? '');
   }
 
+  protected onAttendeeFilter(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    this.attendeeFilter.set(input?.value ?? '');
+  }
+
+  /** The guest who is not on the list may be a person in the workspace. */
+  protected lookUpInPeople(): void {
+    const typed = this.attendeeFilter().trim();
+    this.attendeeFilter.set('');
+    this.addingPerson.set(false);
+    void this.onPersonSearch(typed);
+    this.host.nativeElement.querySelector<HTMLInputElement>('#event-view-search-people')?.focus();
+  }
+
   protected onTicketTypeChange(event: Event): void {
     const select = event.target as HTMLSelectElement | null;
     this.selectedTicketTypeId.set(select?.value ? select.value : null);
@@ -239,13 +309,16 @@ export class EventViewComponent {
     const isCurrent = this.personSearchGuard.begin();
     this.personSearch.set(query);
     this.selectedPersonId.set(null);
+    this.searchedFor.set(null);
     if (!query.trim()) {
       this.personSearchResults.set([]);
       return;
     }
     try {
       const res = await this.personsSvc.getAll({ searchStr: query.toLowerCase().trim(), startRow: 0, endRow: 10 });
-      if (isCurrent()) this.personSearchResults.set(res?.rows || []);
+      if (!isCurrent()) return;
+      this.personSearchResults.set(res?.rows || []);
+      this.searchedFor.set(query.trim());
     } catch {
       if (isCurrent()) this.personSearchResults.set([]);
     }
@@ -258,7 +331,15 @@ export class EventViewComponent {
     this.personSearchResults.set([]);
   }
 
-  protected async addRegistration() {
+  /** Registers the person who was just stored, and checks them in when they are at the door. */
+  protected async registerNewPerson(person: AddedPerson): Promise<void> {
+    this.addingPerson.set(false);
+    // Chosen from here on, so that trying again after a refusal does not store them a second time.
+    this.selectPerson(person);
+    await this.addRegistration({ checkIn: this.doorsOpen() });
+  }
+
+  protected async addRegistration(options: { checkIn?: boolean } = {}) {
     const eventId = this.recordId();
     if (!eventId) return;
     const personId = this.selectedPersonId();
@@ -268,12 +349,17 @@ export class EventViewComponent {
     }
     this.addingRegistration.set(true);
     try {
-      await this.eventsSvc.addRegistration({
+      const added = await this.eventsSvc.addRegistration({
         event_id: eventId,
         person_id: personId,
         ticket_type_id: this.selectedTicketTypeId() || null,
       });
-      this.alertSvc.showSuccess('Registration added');
+      if (options.checkIn) {
+        // Registered already, whatever happens next, so a failure here is about the check-in only.
+        await this.checkIn({ id: added.id, first_name: this.personSearch(), status: 'registered' });
+      } else {
+        this.alertSvc.showSuccess('Registration added');
+      }
       // Another event may be on screen by now; leave its form and its list alone.
       if (this.recordId() !== eventId) return;
       this.clearRegistrationForm();
@@ -288,6 +374,8 @@ export class EventViewComponent {
   private clearRegistrationForm(): void {
     this.personSearchGuard.begin(); // A search still running must not open the list again.
     this.personSearch.set('');
+    this.searchedFor.set(null);
+    this.addingPerson.set(false);
     this.selectedPersonId.set(null);
     this.selectedTicketTypeId.set(null);
     this.personSearchResults.set([]);
@@ -313,7 +401,10 @@ export class EventViewComponent {
         if (!(await this.confirmOverCapacity(reg, err))) return false;
         await this.eventsSvc.checkInOverCapacity(String(reg.id));
       }
-      this.alertSvc.showSuccess(`${reg.first_name || personName(reg) || 'Guest'} checked in`);
+      this.alertSvc.showSuccess(`${reg.first_name || personName(reg) || 'Guest'} checked in`, {
+        label: 'Undo',
+        run: () => void this.updateStatus({ ...reg, status: 'attended' }, reg.status),
+      });
       await this.reloadRegistrations();
       return true;
     } catch (err) {

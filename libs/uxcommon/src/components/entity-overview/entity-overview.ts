@@ -1,9 +1,7 @@
 import { Component, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 @Component({
   selector: 'pc-entity-overview',
-  imports: [DatePipe],
   template: `
     <div class="card pc-panel">
       <div class="card-body p-5 space-y-3">
@@ -14,13 +12,13 @@ import { DatePipe } from '@angular/common';
           @if (createdAt()) {
             <div class="flex justify-between">
               <span>Created</span>
-              <span class="font-semibold">{{ createdAt() | date: 'medium' }}</span>
+              <span class="font-semibold">{{ createdAt() }}</span>
             </div>
           }
           @if (updatedAt()) {
             <div class="flex justify-between">
               <span>Updated</span>
-              <span class="font-semibold">{{ updatedAt() | date: 'medium' }}</span>
+              <span class="font-semibold">{{ updatedAt() }}</span>
             </div>
           }
           @if (createdBy()) {
@@ -38,7 +36,8 @@ import { DatePipe } from '@angular/common';
 })
 export class EntityOverview {
   public title = input<string>('Overview');
-  public createdAt = input<any>();
-  public updatedAt = input<any>();
+  /** The dates as text, already written in the workspace's date format. */
+  public createdAt = input<string | null | undefined>();
+  public updatedAt = input<string | null | undefined>();
   public createdBy = input<string | null | undefined>();
 }

@@ -162,7 +162,7 @@ describe('Sidebar Component', () => {
           { provide: AuthService, useValue: { getUser: () => user(), getUserSignal: () => user } },
           { provide: TasksService, useValue: mockTasksSvc },
           { provide: SettingsService, useValue: { snapshotSignal: signal({}), upsert: vi.fn() } },
-          { provide: AlertService, useValue: { showInfo: vi.fn() } },
+          { provide: AlertService, useValue: { showInfo: vi.fn(), showError: vi.fn() } },
           provideRouter([]),
         ],
       });

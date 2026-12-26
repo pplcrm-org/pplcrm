@@ -772,6 +772,25 @@ describe('ImportWizard', () => {
     expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/imports'], { queryParams: { setup: '1' } });
   });
 
+  it('shows only the imported people, by the tag their import gave them', async () => {
+    await createComponent();
+    component['run'].set({
+      status: 'done',
+      inserted: 2,
+      merged: 0,
+      skipped: 0,
+      errors: 0,
+      tag: 'Imported-20261225-0900',
+      importId: '5',
+    });
+
+    component['viewImported']();
+
+    expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/people'], {
+      queryParams: { tag: 'Imported-20261225-0900' },
+    });
+  });
+
   it('navigates to the imported records and to the import history page from the done actions', async () => {
     await createComponent();
     component['viewImported']();

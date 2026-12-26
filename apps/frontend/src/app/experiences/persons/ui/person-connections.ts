@@ -8,10 +8,11 @@ import { ConnectionsService } from '../../../services/api/connections-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AddConnectionDrawer } from './add-connection-drawer';
 import { ConnectionCard } from './connection-card';
+import { SectionLoadFailed } from './section-load-failed';
 
 @Component({
   selector: 'pc-person-connections',
-  imports: [CanWriteDirective, EmptyState, ConnectionCard, AddConnectionDrawer, Icon],
+  imports: [CanWriteDirective, EmptyState, ConnectionCard, AddConnectionDrawer, Icon, SectionLoadFailed],
   template: `
     <div class="flex flex-col gap-4">
       <!-- Header — the section title lives on the host page; this row only offers the add action -->
@@ -28,6 +29,8 @@ import { ConnectionCard } from './connection-card';
           <div class="skeleton h-16 w-full rounded-xl"></div>
           <div class="skeleton h-16 w-full rounded-xl"></div>
         </div>
+      } @else if (loadFailed()) {
+        <pc-section-load-failed what="connections" [busy]="refetching()" (retry)="load()" />
       } @else if (loaded() && !(refetching() && connections().length === 0)) {
         <!-- Only decide empty-vs-list once a fetch has finished, so a sub-300ms
              load (which never trips the skeleton) can't flash the empty state. -->
@@ -62,7 +65,8 @@ import { ConnectionCard } from './connection-card';
 })
 export class PersonConnections {
   readonly personId = input.required<string>();
-  readonly countChange = output<number>();
+  /** Null when the connections could not be loaded, so that no number is shown for them. */
+  readonly countChange = output<number | null>();
 
   private readonly connectionsSvc = inject(ConnectionsService);
   private readonly alertSvc = inject(AlertService);
@@ -73,6 +77,7 @@ export class PersonConnections {
   protected readonly loaded = this._loading.loaded;
   protected readonly refetching = this._loading.active;
   protected readonly connections = signal<any[]>([]);
+  protected readonly loadFailed = signal(false);
   protected readonly showAddDrawer = signal(false);
 
   constructor() {
@@ -83,23 +88,28 @@ export class PersonConnections {
       this.personId();
       untracked(() => {
         this.connections.set([]);
+        this.loadFailed.set(false);
         this.showAddDrawer.set(false);
         void this.load();
       });
     });
   }
 
-  private async load() {
+  protected async load() {
     const personId = this.personId();
     const end = this._loading.begin();
     try {
-      const result = await this.connectionsSvc.getForPerson(personId);
+      const result = await this.connectionsSvc.getForPerson(personId, { skipErrorHandler: true });
       // A slow answer for a person who is no longer the one shown.
       if (this.personId() !== personId) return;
+      this.loadFailed.set(false);
       this.connections.set(result as any[]);
       this.countChange.emit(result.length);
-    } catch {
-      // silently fail — tab stays empty
+    } catch (err) {
+      console.error('Failed to load connections', err);
+      if (this.personId() !== personId) return;
+      this.loadFailed.set(true);
+      this.countChange.emit(null);
     } finally {
       end();
     }

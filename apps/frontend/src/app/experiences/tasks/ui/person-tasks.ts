@@ -5,11 +5,12 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
+import { TaskPriorityBadge } from './task-priority-badge';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 
-import { dueDateKey, dueLabel, localDateKey } from '../services/task-due-date';
+import { type DueDateValue, dueDateKey, dueLabel, localDateKey } from '../services/task-due-date';
 import { TasksService } from '../services/tasks-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 export interface PersonTask {
   id: string;
@@ -36,7 +37,7 @@ export function toPersonTask(row: Record<string, unknown>): PersonTask {
 /** The tasks about one person, with a button on each to finish or reopen it. */
 @Component({
   selector: 'pc-person-tasks',
-  imports: [Icon, RouterLink, EmptyState, SentenceLabelPipe, CanWriteDirective, ReadOnlyDirective],
+  imports: [Icon, RouterLink, EmptyState, TaskPriorityBadge, CanWriteDirective, ReadOnlyDirective],
   template: `
     @if (tasks().length === 0) {
       <pc-empty-state
@@ -90,9 +91,7 @@ export function toPersonTask(row: Record<string, unknown>): PersonTask {
               </p>
             </div>
             @if (task.priority) {
-              <span class="badge badge-xs shrink-0" [class]="priorityClass(task.priority)">{{
-                task.priority | sentenceLabel
-              }}</span>
+              <pc-task-priority-badge [priority]="task.priority" />
             }
           </li>
         }
@@ -112,7 +111,8 @@ export class PersonTasks {
   private readonly alerts = inject(AlertService);
 
   protected readonly savingId = signal<string | null>(null);
-  protected readonly dueLabel = dueLabel;
+  private readonly dates = inject(DateFormatService);
+  protected readonly dueLabel = (due: DueDateValue): string => dueLabel(due, this.dates);
 
   protected assignee(task: PersonTask): string {
     if (!task.assigned_to) return 'Unassigned';
@@ -123,19 +123,6 @@ export class PersonTasks {
   protected isOverdue(task: PersonTask): boolean {
     const due = dueDateKey(task.due_at);
     return task.status !== 'done' && due !== '' && due < localDateKey();
-  }
-
-  protected priorityClass(priority: string): string {
-    switch (priority) {
-      case 'urgent':
-        return 'badge-error';
-      case 'high':
-        return 'badge-warning';
-      case 'medium':
-        return 'badge-info';
-      default:
-        return 'badge-neutral';
-    }
   }
 
   protected async toggleDone(task: PersonTask): Promise<void> {

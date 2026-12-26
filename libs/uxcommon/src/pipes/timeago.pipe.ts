@@ -5,11 +5,14 @@ export interface TimeAgoOptions {
   style?: 'long' | 'short' | 'compact' | string;
   compact?: boolean;
   hideSuffix?: boolean;
+  /** Writes the date once `thresholdDays` have passed. Without it, the browser's own format is used. */
+  formatDate?: (date: Date) => string;
   // Index signature ensures any other existing options in your codebase are accepted
   [key: string]: any;
 }
 
 const DAYS_PER_YEAR = 365;
+const MS_PER_DAY = 86_400_000;
 
 @Pipe({
   name: 'timeAgo', // Matched to your template casing
@@ -24,6 +27,13 @@ export class TimeAgoPipe implements PipeTransform, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
 
   public transform(value: string | number | Date | null | undefined, opts?: TimeAgoOptions): string {
+    const oldDate = this.dateBeyondThreshold(value, opts);
+    if (oldDate && opts?.formatDate) {
+      // An old date needs no timer, and is written again each time because the format can change.
+      this.clearTimer();
+      return opts.formatDate(oldDate);
+    }
+
     // Stringify options to avoid pure:false memory reference loops
     const optsJson = opts ? JSON.stringify(opts) : '';
 
@@ -54,6 +64,13 @@ export class TimeAgoPipe implements PipeTransform, OnDestroy {
     this.setupTimer(diffMs);
 
     return this.lastResult;
+  }
+
+  private dateBeyondThreshold(value: string | number | Date | null | undefined, opts?: TimeAgoOptions): Date | null {
+    if (!value || opts?.thresholdDays === undefined) return null;
+    const date = new Date(value);
+    const ageDays = Math.floor(Math.abs(Date.now() - date.getTime()) / MS_PER_DAY);
+    return ageDays >= opts.thresholdDays ? date : null;
   }
 
   private formatTimeAgo(date: Date, diffMs: number, opts?: TimeAgoOptions): string {

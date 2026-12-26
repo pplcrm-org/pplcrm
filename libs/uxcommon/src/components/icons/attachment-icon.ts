@@ -7,7 +7,9 @@ import { Icon } from './icon';
 @Component({
   selector: 'pc-attachment-icon',
   imports: [Icon],
-  template: ` <pc-icon [name]="icon()" [size]="size()" [class]="className()" [attr.title]="title()"></pc-icon> `,
+  template: `
+    <pc-icon [name]="icon()" [size]="size()" [class]="className()" [attr.title]="title()" [label]="title()"></pc-icon>
+  `,
 })
 export class AttachmentIconComponent {
   public className = input<string>('');

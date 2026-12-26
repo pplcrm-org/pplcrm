@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -7,6 +6,8 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../services/settings-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 
 /** What the workspace can safely be told about one of its keys: never the key itself. */
 interface ApiKeyInfo {
@@ -33,7 +34,7 @@ const MAX_KEYS = 2;
  */
 @Component({
   selector: 'pc-api-keys-settings',
-  imports: [Icon, DatePipe, EmptyState],
+  imports: [Icon, EmptyState, PcDatePipe, PcDateTimePipe],
   template: `
     @if (!loaded()) {
       <div class="skeleton h-48 w-full max-w-2xl"></div>
@@ -65,13 +66,13 @@ const MAX_KEYS = 2;
               <dl class="border-base-300 mt-4 flex flex-col gap-2 border-t pt-4 text-xs">
                 <div class="flex justify-between gap-4">
                   <dt class="opacity-60">Created</dt>
-                  <dd class="font-medium">{{ key.createdAt | date: 'MMM d, y' }}</dd>
+                  <dd class="font-medium">{{ key.createdAt | pcDate: 'compact' }}</dd>
                 </div>
                 <div class="flex justify-between gap-4">
                   <dt class="opacity-60">Last used</dt>
                   <dd class="font-medium">
                     @if (key.lastUsedAt) {
-                      {{ key.lastUsedAt | date: 'MMM d, y · h:mm a' }}
+                      {{ key.lastUsedAt | pcDateTime: 'compact' }}
                     } @else {
                       <!-- The single most useful fact when deciding which half of a rotation is safe to revoke. -->
                       <span class="opacity-60">Never</span>

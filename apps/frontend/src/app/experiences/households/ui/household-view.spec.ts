@@ -13,6 +13,7 @@ import { PersonsService } from '@experiences/persons/services/persons-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 const mockHouseholdData = {
   id: '123',
@@ -92,6 +93,7 @@ describe('HouseholdView', () => {
     };
 
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         paramMap: {
           get: vi.fn((key: string) => (key === 'id' ? '123' : null)),

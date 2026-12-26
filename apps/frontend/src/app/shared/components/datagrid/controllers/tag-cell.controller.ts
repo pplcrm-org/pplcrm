@@ -26,13 +26,13 @@ export class TagCellController {
     return this.store.grid as unknown as DataGrid<keyof Models, unknown>;
   }
 
-  public openBulkTag(): void {
+  public openBulkTag(mode: 'add' | 'remove'): void {
     this.grid.bulkTagValue.set('');
-    this.grid.bulkTagOpen.set(true);
+    this.grid.bulkTagMode.set(mode);
   }
 
   public cancelBulkTag(): void {
-    this.grid.bulkTagOpen.set(false);
+    this.grid.bulkTagMode.set(null);
     this.grid.bulkTagValue.set('');
   }
 
@@ -44,6 +44,10 @@ export class TagCellController {
       .map((r) => String((r as { id?: unknown }).id ?? ''))
       .filter(Boolean);
     if (!ids.length) return;
+    if (this.grid.bulkTagMode() === 'remove') {
+      await this.removeBulkTag(ids, tag);
+      return;
+    }
     try {
       // One bulk call (chunked in the service) — this used to await one attachTag mutation per
       // selected row, so tagging a "select all matching" selection was thousands of sequential
@@ -57,6 +61,22 @@ export class TagCellController {
     } catch (err) {
       console.error('Bulk tag failed', err);
       this.alertSvc.showError(`Could not add "${tag}" to all selected ${this.grid.entityNounPlural}.`);
+    }
+  }
+
+  private async removeBulkTag(ids: string[], tag: string): Promise<void> {
+    try {
+      const removed = await this.grid.gridSvc.detachTagFromMany(ids, tag, 'tag');
+      if (removed === 0) {
+        this.alertSvc.showInfo(`No selected ${this.grid.entityNoun} has the tag "${tag}".`);
+        return;
+      }
+      this.alertSvc.showSuccess(`Removed ${tag} from ${removed} ${this.grid.nounFor(removed)}.`);
+      this.cancelBulkTag();
+      await this.grid.reloadAfterChange();
+    } catch (err) {
+      console.error('Bulk tag removal failed', err);
+      this.alertSvc.showError(`Could not remove "${tag}" from all selected ${this.grid.entityNounPlural}.`);
     }
   }
 

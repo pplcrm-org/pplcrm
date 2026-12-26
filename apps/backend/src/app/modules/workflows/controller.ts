@@ -189,7 +189,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       const problem = await automationEmailProblemQuick(this.getRepo().db, tenantId, step);
       if (problem !== null) {
         throw new PreconditionFailedError(
-          `Step ${index + 1} cannot be used while this automation is on. ${problem} To save it unfinished, pause the automation first.`,
+          `Step ${index + 1} cannot be used while this automation is on. ${problem} You can save it unfinished while the automation is a draft or paused.`,
         );
       }
     }

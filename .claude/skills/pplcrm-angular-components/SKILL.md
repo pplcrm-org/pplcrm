@@ -225,6 +225,9 @@ every size in use must be in the `@source inline("{w,h}-{2,3,4,...}")` safelist 
 `apps/frontend/src/styles.css`. Using a size outside that list silently renders an unsized
 icon; add the new value to the safelist in the same change. Sizes in use: 2–8, 10, 12, 16.
 
+**An icon that carries meaning alone needs a name:** set `label` (`<pc-icon name="…" label="Opened" />`),
+which gives it `role="img"`. Without `label` the icon is hidden from screen readers.
+
 ## A `<select>`'s current value goes on the `<option>`, never on the select
 
 This project has no `ngModel`, so a plain `<select>` is bound by hand — and the obvious
@@ -323,6 +326,13 @@ constructor() {
 teardown-needing setup belong in the constructor — they don't depend on an input, so the reason
 to defer to `ngOnInit()` doesn't apply. If you genuinely need both an input and a `DestroyRef`,
 inject the `DestroyRef` as a class field and use it from the hook.
+
+## Dates
+
+Show dates with the `pcDate`, `pcDateTime` or `pcDay` (date-only values) pipe, or with
+`DateFormatService`, and a named style (`full`, `compact`, `short`, `month`, `weekday`,
+`shortWeekday`, `time`). They follow the workspace's date format and time zone. Never use Angular's
+`date` pipe or `toLocaleDateString` on a staff screen.
 
 ## Non-goals
 

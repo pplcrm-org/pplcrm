@@ -240,6 +240,71 @@ describe('EmailsController Integration', () => {
     sendSpy.mockRestore();
   });
 
+  it('assigns several emails at once and tells the assignee once', async () => {
+    const assigneeId = await seedAssignee();
+    const already = await seedEmail('11');
+    const other = await seedEmail('11');
+    await db.updateTable('emails').set({ assigned_to: assigneeId }).where('id', '=', already).execute();
+    const sendSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined);
+
+    const changed = await controller.assignMany(tenantId, [emailId, already, other], assigneeId, userId, 'owner');
+
+    // The one that was already theirs is not announced again.
+    expect([...changed].sort()).toEqual([emailId, other].sort());
+    const rows = await db.selectFrom('emails').select('assigned_to').where('tenant_id', '=', tenantId).execute();
+    expect(rows.map((r: { assigned_to: string }) => String(r.assigned_to))).toEqual(Array(3).fill(assigneeId));
+    const bell = await db.selectFrom('notifications').selectAll().where('user_id', '=', assigneeId).execute();
+    expect(bell).toHaveLength(1);
+    expect(bell[0]).toMatchObject({ message: 'You have been assigned 2 emails', link: '/inbox' });
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(async () => {
+      expect(await activitiesFor(other)).toEqual([
+        { activity: 'assign', metadata: { assigned_to_id: assigneeId, assigned_to_name: 'Vol Unteer' } },
+      ]);
+    });
+    expect(await activitiesFor(already)).toEqual([]);
+  });
+
+  it('names the email when only one of the group changed owner, and stays silent when none did', async () => {
+    const assigneeId = await seedAssignee();
+    vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined);
+    const bells = () => db.selectFrom('notifications').selectAll().where('user_id', '=', assigneeId).execute();
+
+    await controller.assignMany(tenantId, [emailId], assigneeId, userId, 'owner');
+    expect((await bells())[0]?.link).toBe(`/inbox?email=${emailId}`);
+
+    expect(await controller.assignMany(tenantId, [emailId], assigneeId, userId, 'owner')).toEqual([]);
+    expect(await bells()).toHaveLength(1);
+  });
+
+  it('refuses to assign several emails to a Viewer, and changes none of them', async () => {
+    const assigneeId = await seedAssignee();
+    await db.updateTable('authusers').set({ role: 'viewer' }).where('id', '=', assigneeId).execute();
+    const other = await seedEmail('11');
+    await expect(controller.assignMany(tenantId, [emailId, other], assigneeId, userId, 'owner')).rejects.toThrow(
+      /Viewers/,
+    );
+    const rows = await db.selectFrom('emails').select('assigned_to').where('tenant_id', '=', tenantId).execute();
+    expect(rows.every((r: { assigned_to: string | null }) => r.assigned_to === null)).toBe(true);
+  });
+
+  it('closes several emails at once and answers with those that were open', async () => {
+    const closed = await seedEmail('11');
+    const noStatus = await seedEmail('11');
+    await db.updateTable('emails').set({ status: 'closed' }).where('id', '=', closed).execute();
+    await db.updateTable('emails').set({ status: null }).where('id', '=', noStatus).execute();
+
+    const changed = await controller.setStatusMany(tenantId, [emailId, closed, noStatus], 'closed', userId, 'owner');
+
+    expect([...changed].sort()).toEqual([emailId, noStatus].sort());
+    const rows = await db.selectFrom('emails').select('status').where('tenant_id', '=', tenantId).execute();
+    expect(rows.map((r: { status: string }) => r.status)).toEqual(['closed', 'closed', 'closed']);
+    await vi.waitFor(async () => {
+      expect(await activitiesFor(emailId)).toEqual([{ activity: 'close', metadata: { status: 'closed' } }]);
+    });
+    expect(await activitiesFor(closed)).toEqual([]);
+  });
+
   it('stays silent on self-assignment and honors turned-off preferences', async () => {
     const sendSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined);
 

@@ -265,7 +265,7 @@ export class NewsletterAddComponent implements OnInit {
 
   public ngOnInit(): void {
     // A stored draft names its campaign, so loadDraft loads its lists.
-    if (!this.editId) void this.compose.loadLists();
+    if (!this.editId) void this.loadListsForNew();
     void this.compose.loadTags();
     void this.loadCommsDefaults();
     // A failure is reported when the zone is needed: by a save, or by opening a stored draft.
@@ -280,6 +280,22 @@ export class NewsletterAddComponent implements OnInit {
       this.dirty.set(false);
     }
   }
+
+  /** Loads the lists on offer and chooses the one the user came from, as "Send newsletter" on a list asks. */
+  private async loadListsForNew(): Promise<void> {
+    const listId = this.route.snapshot.queryParamMap.get('list');
+    const loaded = await this.compose.loadLists();
+    if (listId === null || !loaded || this.destroyed) return;
+    if (!this.compose.startWithList(listId)) {
+      this.alertSvc.showInfo('That list is not in this campaign. Choose who gets this newsletter in step 3.');
+    }
+  }
+
+  /** The list a new newsletter started from, while it is still chosen. The audience step is two steps away. */
+  protected readonly startedFrom = computed(() => {
+    const id = this.compose.startedFromList();
+    return id !== null && this.includeListIds().includes(id) ? this.compose.listName(id) : null;
+  });
 
   /**
    * Route-level leave guard (wired via unsavedChangesGuard in dashboard.routes.ts).

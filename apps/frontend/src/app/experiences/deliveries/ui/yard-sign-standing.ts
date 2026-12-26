@@ -12,6 +12,7 @@ import { requestSourceLabel } from './request-source-label';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { RouterOutputs } from '../../../services/api/trpc-types';
 import { DeliveriesRequestsService } from '../services/deliveries-requests-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 
 export type YardSignRequest = NonNullable<RouterOutputs['deliveries']['getSignStatus']['request']>;
 export type YardSignOpenElsewhere = NonNullable<RouterOutputs['deliveries']['getSignStatus']['open_in_other_campaign']>;
@@ -30,6 +31,7 @@ export type YardSignOpenElsewhere = NonNullable<RouterOutputs['deliveries']['get
   host: { class: 'block min-w-0' },
 })
 export class YardSignStanding {
+  private readonly dates = inject(DateFormatService);
   /** False for a Viewer, who sees the values but may not change them. */
   protected readonly canWrite = inject(CAN_WRITE);
   /** The household the sign belongs to; null = person without an address (muted guidance state). */
@@ -154,9 +156,6 @@ export class YardSignStanding {
   }
 
   private formatDate(value: Date | string | null): string {
-    if (!value) return '';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return this.dates.format(value, 'short');
   }
 }

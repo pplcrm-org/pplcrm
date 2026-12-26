@@ -177,7 +177,7 @@
         }
       </td>
       <td class="whitespace-nowrap tabular-nums text-base-content/60">
-        {{ row.created_at ? (row.created_at | date: 'mediumDate') : '' }}
+        {{ row.created_at ? (row.created_at | pcDate: 'compact') : '' }}
       </td>
     </tr>
     } }

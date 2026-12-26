@@ -49,7 +49,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     route: '/people',
     anchor: 'nav-people',
     title: 'Find a contact',
-    body: 'Try a filter to see how many people match. Double-click an editable cell to make a change.',
+    body: 'Try a filter to see how many people match. Click an editable cell to make a change.',
     viewerBody: 'Search for a name or use a filter to narrow the list.',
     planChip: null,
   },

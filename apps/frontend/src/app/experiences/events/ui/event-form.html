@@ -228,13 +228,15 @@
           @if (ticketTypes().length === 0 && !addingTicket()) {
           <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
           } @else { @if (ticketTypes().length > 1) {
-          <p class="text-[11px] text-base-content/50 mb-2">Drag the handle to set the order attendees see.</p>
+          <p class="text-xs text-base-content/50 mb-2">
+            Drag the handle, or use the up and down buttons, to set the order attendees see.
+          </p>
           }
           <div class="overflow-x-auto border border-base-300 rounded-lg">
             <table class="table pc-table w-full">
               <thead>
                 <tr class="bg-base-200 text-base-content/70">
-                  <th class="w-8"></th>
+                  <th class="w-24"><span class="sr-only">Order</span></th>
                   <th>Name</th>
                   <th>Price</th>
                   <th>Capacity</th>
@@ -247,14 +249,15 @@
                 [cdkDropListDisabled]="ticketDraft() !== null"
                 (cdkDropListDropped)="onTicketDrop($event)"
               >
-                @for (ticket of ticketTypes(); track ticket.id) { @if (ticketDraft()?.id === ticket.id) {
+                @for (ticket of ticketTypes(); track ticket.id; let i = $index) { @if (ticketDraft()?.id === ticket.id)
+                {
                 <ng-container [ngTemplateOutlet]="ticketRow" />
                 } @else {
                 <tr class="hover:bg-base-200/40" cdkDrag>
                   <td [attr.colspan]="5" *cdkDragPlaceholder class="p-0">
                     <div class="pc-drop-indicator"></div>
                   </td>
-                  <td class="text-center">
+                  <td class="whitespace-nowrap">
                     <button
                       type="button"
                       cdkDragHandle
@@ -263,11 +266,18 @@
                     >
                       <pc-icon name="bars-3" [size]="4"></pc-icon>
                     </button>
+                    <pc-move-buttons
+                      [index]="i"
+                      [count]="ticketTypes().length"
+                      [name]="ticket.name"
+                      [disabled]="ticketDraft() !== null"
+                      (moved)="onTicketDrop($event)"
+                    />
                   </td>
                   <td>
                     <div class="font-semibold">{{ ticket.name }}</div>
                     @if (ticket.description) {
-                    <div class="text-[10px] text-base-content/50 mt-0.5">{{ ticket.description }}</div>
+                    <div class="text-2xs text-base-content/50 mt-0.5">{{ ticket.description }}</div>
                     }
                   </td>
                   <td class="font-mono">{{ formatPrice(ticket.price_cents) }}</td>
@@ -350,7 +360,7 @@
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
                 <span class="label-text font-bold text-sm whitespace-normal">Published</span>
-                <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
+                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   When enabled, this event page is visible to the public.
                 </p>
               </div>
@@ -364,7 +374,7 @@
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
                 <span class="label-text font-bold text-sm whitespace-normal">Send registration confirmation</span>
-                <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
+                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send a confirmation email when someone RSVPs for this event.
                 </p>
               </div>
@@ -382,7 +392,7 @@
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
                 <span class="label-text font-bold text-sm whitespace-normal">Send 24h Reminder</span>
-                <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
+                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send automated reminder emails to registered attendees 24 hours before the event.
                 </p>
               </div>
@@ -394,7 +404,7 @@
         @if (!isNew()) {
         <pc-entity-overview
           title="Event overview"
-          [createdAt]="detail()?.created_at"
+          [createdAt]="detail()?.created_at | pcDateTime: 'compact'"
           createdBy="Representative"
         ></pc-entity-overview>
         }

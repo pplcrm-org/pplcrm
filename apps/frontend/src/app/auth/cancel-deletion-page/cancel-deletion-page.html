@@ -54,7 +54,8 @@
       <div>
         <h2 class="text-lg font-bold tracking-tight">Account scheduled for deletion</h2>
         <p class="text-xs">
-          @if (deletionDate) { Deletion date: {{ deletionDate | date : 'medium' }} } @else { Deletion is pending. }
+          @if (deletionDate) { Deletion date: {{ deletionDate | pcDateTime: 'compact' }} } @else { Deletion is pending.
+          }
         </p>
       </div>
     </div>

@@ -15,6 +15,7 @@ import { DataGrid } from './datagrid';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import type { ColumnDef } from './grid-defaults';
 import { writeControls } from '../../../testing/write-controls';
+import { NO_ADDRESS_PARAMS } from '../../../testing/no-address-params';
 
 type Request = { startRow?: number; endRow?: number; searchStr?: string; advancedFilterModel?: unknown };
 
@@ -87,7 +88,7 @@ describe('DataGrid: filters and bulk actions', () => {
       imports: [DataGrid],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {} },
+        { provide: ActivatedRoute, useValue: NO_ADDRESS_PARAMS },
         {
           provide: AbstractAPIService,
           useValue: {

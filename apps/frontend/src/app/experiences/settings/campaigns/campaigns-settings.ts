@@ -1,5 +1,4 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -10,6 +9,7 @@ import { JURISDICTIONS, isJurisdictionId, regionsForCountry, seatLabelFor } from
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignListItem, CampaignsService } from '../../campaigns/services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 
 /**
  * Campaigns §15 — the Workspace settings home for campaign management (admin/owner
@@ -20,7 +20,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
  */
 @Component({
   selector: 'pc-campaigns-settings',
-  imports: [RouterLink, Icon, DatePipe],
+  imports: [RouterLink, Icon, PcDayPipe],
   templateUrl: './campaigns-settings.html',
 })
 export class CampaignsSettingsComponent implements OnInit {

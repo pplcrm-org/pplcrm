@@ -35,7 +35,7 @@ import { LinkUnreachable } from './link-unreachable';
           @case ('pending') {
             <header class="flex flex-col gap-1 text-center">
               @if (p.organizationName) {
-                <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-base-content/50">
+                <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
                   {{ p.organizationName }}
                 </p>
               }

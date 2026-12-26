@@ -1,7 +1,20 @@
 <!-- Filter chip row (spec §5): muted funnel marker · active chips · Clear all · dashed entry pills.
        No surrounding box — sits directly on the page. -->
-<div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
-  <pc-icon name="funnel" [size]="4" class="shrink-0 text-base-content/40"></pc-icon>
+<!-- On a phone the row stands behind one button that says how many filters are active. -->
+<button
+  type="button"
+  class="btn btn-sm btn-outline mb-2 gap-1.5 font-normal sm:hidden"
+  [attr.aria-expanded]="openOnPhone()"
+  (click)="openOnPhone.set(!openOnPhone())"
+>
+  <pc-icon name="funnel" [size]="4"></pc-icon>
+  <span i18n="Datagrid|Button that shows the filters on a phone@@datagrid.chips.phoneToggle">Filters</span>
+  @if (grid.filterChips().length; as active) {
+  <span class="badge badge-primary badge-sm tabular-nums">{{ active }}</span>
+  }
+</button>
+<div class="mb-2 flex flex-wrap items-center gap-2 text-xs" [class.max-sm:hidden]="!openOnPhone()">
+  <pc-icon name="funnel" [size]="4" class="shrink-0 text-base-content/40 max-sm:hidden"></pc-icon>
 
   @for (chip of grid.filterChips(); track chip.kind + ':' + chip.key) {
   <span class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-primary">
@@ -28,6 +41,15 @@
   >
     Clear all
   </button>
+  } @if (grid.canSaveAsSmartList()) {
+  <button
+    type="button"
+    class="link text-primary hover:no-underline"
+    (click)="grid.onSaveAsSmartList()"
+    i18n="Datagrid|Button making a smart list from the filters@@datagrid.chips.saveAsSmartList"
+  >
+    Save as smart list
+  </button>
   }
 
   <!-- + Add filter: quick single field → operator → value chip entry -->
@@ -40,7 +62,6 @@
       <span i18n="Datagrid|Add-filter pill label@@datagrid.pills.addFilter">Add filter</span>
     </summary>
     <div
-      tabindex="0"
       class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box border border-base-200 bg-base-100 p-3 shadow-lg"
     >
       <select
@@ -159,7 +180,7 @@
         (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-[11px] leading-snug text-base-content/50"
+        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-xs leading-snug text-base-content/50"
         i18n="Datagrid|Explainer that checked tags combine with OR@@datagrid.tags.orFooter"
       >
         Checked tags combine with OR and land as one chip.
@@ -199,7 +220,7 @@
         (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-[11px] leading-snug text-base-content/50"
+        class="mt-1 border-t border-base-200 px-1 pt-1.5 text-xs leading-snug text-base-content/50"
         i18n="Datagrid|Explainer that checked issues combine with OR@@datagrid.issues.orFooter"
       >
         Checked issues combine with OR and land as one chip.

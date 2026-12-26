@@ -460,6 +460,7 @@ export {
   MapViewportObj,
   PERSON_NAME_MAX_LENGTH,
   PHONE_MAX_LENGTH,
+  queryBuilderNodeSchema,
 } from './lib/schemas/core.schema';
 
 export type {

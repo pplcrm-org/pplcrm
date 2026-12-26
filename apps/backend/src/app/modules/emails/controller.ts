@@ -36,6 +36,8 @@ import {
 } from './inbox-campaign-scope';
 import { html } from '../../lib/html-escape';
 
+const MAX_SUGGESTED_RECIPIENTS = 20;
+
 export class EmailsController extends BaseController<'emails', EmailRepo> {
   private attachmentsRepo = new EmailAttachmentsRepo();
   private bodiesRepo = new EmailBodiesRepo();
@@ -195,7 +197,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
    * Mail is assigned only to a current member who can open its campaign (Campaigns §15).
    * Returns the assignee's display name, read from their user row, for the activity log.
    */
-  private async assertCanBeAssigned(tenant_id: string, user_id: string, email_id: string): Promise<string> {
+  private async assertCanBeAssigned(tenant_id: string, user_id: string, email_ids: string[]): Promise<string> {
     const { db } = this.getRepo();
     const assignee = await this.getRepo().findActiveAssignee(tenant_id, user_id);
     if (!assignee) throw new BadRequestError('This person is no longer an active member of the workspace.');
@@ -211,10 +213,14 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
 
     const pin = await resolveCampaignPin(db, { tenant_id, role: assignee.role, campaign_id: assignee.campaign_id });
     if (pin === null) return name;
-    const email = await this.getRepo().findCampaignId(tenant_id, email_id);
     // A missing email is reported by the assignment itself.
-    if (email && String(email.campaign_id) !== pin) {
-      throw new BadRequestError("This person can't open the campaign this email belongs to. Choose someone else.");
+    const campaignIds = await this.getRepo().findCampaignIds(tenant_id, email_ids);
+    if (campaignIds.some((campaign_id) => campaign_id !== pin)) {
+      throw new BadRequestError(
+        email_ids.length === 1
+          ? "This person can't open the campaign this email belongs to. Choose someone else."
+          : "This person can't open the campaign some of these emails belong to. Choose someone else.",
+      );
     }
     return name;
   }
@@ -234,7 +240,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     if (actor_id) {
       await this.assertInboxCampaignScope(tenant_id, actor_id, actor_role, id);
     }
-    const assigned_to_name = user_id ? await this.assertCanBeAssigned(tenant_id, user_id, id) : '';
+    const assigned_to_name = user_id ? await this.assertCanBeAssigned(tenant_id, user_id, [id]) : '';
     try {
       const updated = await this.getRepo().assignEmail(tenant_id, id, user_id);
 
@@ -259,56 +265,110 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
           .catch((e) => logger.error({ err: e }, 'Failed to log email assign activity'));
       }
 
-      // Notify the assignee (in-app + email, each behind its own preference).
-      // Self-assignment ("I'll take it") stays silent — you already know.
-      if (user_id && user_id !== actor_id) {
-        try {
-          const email = (await this.getRepo().getOneBy('id', { tenant_id, value: id })) as
-            Selectable<Models['emails']> | undefined;
-          if (email) {
-            const subject = email.subject || '(No Subject)';
-            const assignee = await this.getRepo().findUserContactAndPreferences(tenant_id, user_id);
-            if (assignee && notificationEnabled(assignee.profile_preferences, 'email_assigned_in_app')) {
-              const notificationsRepo = new NotificationsRepo();
-              await notificationsRepo.pushNotification({
-                tenant_id,
-                user_id,
-                title: 'Email Assigned',
-                message: `You have been assigned the email: "${subject}"`,
-                type: 'email',
-                link: `/inbox?email=${id}`,
-              });
-            }
-            if (assignee?.email && notificationEnabled(assignee.profile_preferences, 'email_assigned')) {
-              await this.mailService.sendMail({
-                to: assignee.email,
-                // The assignee is one of this workspace's own users — staff mail by definition,
-                // overriding the service's contact default. Classified explicitly so it is not
-                // withheld in demo mode and does not draw down the contact hourly cap.
-                audience: 'staff',
-                subject: `New email assigned: ${subject}`,
-                notificationSettingsLink: true,
-                text: `Hi ${assignee.first_name},\n\nAn inbox conversation has been assigned to you: "${subject}".\n\nView it: ${env.appUrl}/inbox?email=${id}`,
-                html: html`<h2>Email assigned to you</h2>
-                  <p>Hi ${assignee.first_name},</p>
-                  <p>An inbox conversation has been assigned to you: <strong>"${subject}"</strong>.</p>
-                  <div class="btn-container">
-                    <a href="${env.appUrl}/inbox?email=${id}" class="btn">Open in Inbox</a>
-                  </div>`,
-                tenant_id,
-              });
-            }
-          }
-        } catch (nErr) {
-          logger.error({ err: nErr }, 'Failed to notify assignee of email assignment');
-        }
-      }
+      if (user_id) await this.notifyAssignee(tenant_id, user_id, [id], actor_id);
 
       return updated;
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new InternalError('Failed to assign email', undefined, { cause: err });
     }
+  }
+
+  /**
+   * Gives several emails to one person, or to nobody. Returns the ids that changed: an email that
+   * already had this owner is left as it is and not announced again. The new owner gets one notice
+   * for the whole group.
+   */
+  public async assignMany(
+    tenant_id: string,
+    ids: string[],
+    user_id: string | null,
+    actor_id: string,
+    actor_role?: string | null,
+  ): Promise<string[]> {
+    await this.assertInboxCampaignScopeMany(tenant_id, actor_id, actor_role, ids);
+    const assigned_to_name = user_id ? await this.assertCanBeAssigned(tenant_id, user_id, ids) : '';
+    try {
+      const changed = await this.getRepo().assignMany(tenant_id, ids, user_id);
+      this.logEmailActivity(
+        tenant_id,
+        actor_id,
+        user_id ? 'assign' : 'unassign',
+        changed,
+        user_id ? { assigned_to_id: user_id, ...(assigned_to_name ? { assigned_to_name } : {}) } : {},
+      );
+      if (user_id) await this.notifyAssignee(tenant_id, user_id, changed, actor_id);
+      return changed;
+    } catch (err) {
+      throw new InternalError('Failed to assign emails', undefined, { cause: err });
+    }
+  }
+
+  /**
+   * Tells the new owner of one or more emails, in the app and by email, each behind its own
+   * preference. Assigning to yourself ("I'll take it") stays silent. Best-effort: the assignment
+   * is already saved, so a failure here is logged and never reaches the user.
+   */
+  private async notifyAssignee(
+    tenant_id: string,
+    user_id: string,
+    email_ids: string[],
+    actor_id: string | undefined,
+  ): Promise<void> {
+    const [first, ...others] = email_ids;
+    if (first === undefined || user_id === actor_id) return;
+    try {
+      const assignee = await this.getRepo().findUserContactAndPreferences(tenant_id, user_id);
+      if (!assignee) return;
+      const notice = others.length > 0 ? noticeOfMany(email_ids.length) : await this.noticeOfOne(tenant_id, first);
+      if (!notice) return;
+
+      if (notificationEnabled(assignee.profile_preferences, 'email_assigned_in_app')) {
+        await new NotificationsRepo().pushNotification({
+          tenant_id,
+          user_id,
+          title: notice.title,
+          message: notice.message,
+          type: 'email',
+          link: notice.link,
+        });
+      }
+      if (assignee.email && notificationEnabled(assignee.profile_preferences, 'email_assigned')) {
+        await this.mailService.sendMail({
+          to: assignee.email,
+          // The assignee is one of this workspace's own users — staff mail by definition,
+          // overriding the service's contact default. Classified explicitly so it is not
+          // withheld in demo mode and does not draw down the contact hourly cap.
+          audience: 'staff',
+          subject: notice.mailSubject,
+          notificationSettingsLink: true,
+          text: `Hi ${assignee.first_name},\n\n${notice.mailText}\n\nView: ${env.appUrl}${notice.link}`,
+          html: html`<h2>${notice.title}</h2>
+            <p>Hi ${assignee.first_name},</p>
+            <p>${notice.mailText}</p>
+            <div class="btn-container">
+              <a href="${env.appUrl}${notice.link}" class="btn">Open in Inbox</a>
+            </div>`,
+          tenant_id,
+        });
+      }
+    } catch (err) {
+      logger.error({ err }, 'Failed to notify assignee of email assignment');
+    }
+  }
+
+  private async noticeOfOne(tenant_id: string, id: string): Promise<AssignmentNotice | null> {
+    const email = (await this.getRepo().getOneBy('id', { tenant_id, value: id })) as
+      Selectable<Models['emails']> | undefined;
+    if (!email) return null;
+    const subject = email.subject || '(No Subject)';
+    return {
+      title: 'Email Assigned',
+      message: `You have been assigned the email: "${subject}"`,
+      link: `/inbox?email=${id}`,
+      mailSubject: `New email assigned: ${subject}`,
+      mailText: `An inbox conversation has been assigned to you: "${subject}".`,
+    };
   }
 
   /**
@@ -323,6 +383,15 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       return { doNotContact: await this.recipientsRepo.findDoNotContactAddresses(tenant_id, unique) };
     } catch (err) {
       throw new InternalError('Failed to check recipients', undefined, { cause: err });
+    }
+  }
+
+  /** People to offer while an address is typed in the compose window. */
+  public async suggestRecipients(tenant_id: string, text: string): Promise<{ email: string; name: string }[]> {
+    try {
+      return await this.recipientsRepo.findPeopleStartingWith(tenant_id, text, MAX_SUGGESTED_RECIPIENTS);
+    } catch (err) {
+      throw new InternalError('Failed to suggest recipients', undefined, { cause: err });
     }
   }
 
@@ -880,6 +949,24 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
+  /** Closes or reopens several emails. Returns the ids that changed, so an undo touches only those. */
+  public async setStatusMany(
+    tenant_id: string,
+    ids: string[],
+    status: EmailStatus,
+    actor_id: string,
+    actor_role?: string | null,
+  ): Promise<string[]> {
+    await this.assertInboxCampaignScopeMany(tenant_id, actor_id, actor_role, ids);
+    try {
+      const changed = await this.getRepo().setStatusMany(tenant_id, ids, status);
+      this.logEmailActivity(tenant_id, actor_id, status === 'closed' ? 'close' : 'reopen', changed, { status });
+      return changed;
+    } catch (err) {
+      throw new InternalError('Failed to set status', undefined, { cause: err });
+    }
+  }
+
   public async setEmailReadStatus(tenant_id: string, user_id: string, email_id: string, is_read: boolean) {
     await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: email_id });
     try {
@@ -894,6 +981,26 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       throw new InternalError('Failed to set email read status', undefined, { cause: err });
     }
   }
+}
+
+/** What an assignee is told, in the app and by email. `link` is a path of the app. */
+interface AssignmentNotice {
+  link: string;
+  mailSubject: string;
+  mailText: string;
+  message: string;
+  title: string;
+}
+
+/** One notice for a group of emails. The inbox opens on the reader's own emails. */
+function noticeOfMany(count: number): AssignmentNotice {
+  return {
+    title: 'Emails Assigned',
+    message: `You have been assigned ${count} emails`,
+    link: '/inbox',
+    mailSubject: `${count} emails assigned to you`,
+    mailText: `${count} inbox conversations have been assigned to you.`,
+  };
 }
 
 /** The recipient lists are jsonb columns; keep only the string entries the draft contract promises. */

@@ -1,7 +1,5 @@
-import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterModule } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
@@ -23,7 +21,10 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { confirmDiscard } from '@frontend/services/unsaved-changes-guard';
 import { deleteTitle } from '@frontend/shared/delete-title';
+import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { type RosterRow, ShiftRoster, toRosterRow } from './shift-roster';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -31,10 +32,8 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-shift-view',
   imports: [
-    EmptyState,
-    SentenceLabelPipe,
     PcDateTimePipe,
-    RouterModule,
+    ShiftRoster,
     Icon,
     RecordActivities,
     DetailLayout,
@@ -70,7 +69,8 @@ export class ShiftViewComponent {
     return record?.id == null ? null : String(record.id);
   });
 
-  protected readonly roster = signal<any[]>([]);
+  protected readonly roster = signal<RosterRow[]>([]);
+  private readonly rosterTab = viewChild(ShiftRoster);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Shifts', route: '/shifts' },
@@ -78,7 +78,8 @@ export class ShiftViewComponent {
   ]);
 
   // Active tab state
-  protected activeTab = signal<string>('roster');
+  /** The open tab, kept in the address. */
+  protected readonly tabs = injectTabInAddress(['roster', 'activity']);
 
   /**
    * A cancelled shift has given its spot back, so it is not one of the people coming.
@@ -134,7 +135,7 @@ export class ShiftViewComponent {
       // 2. Load associated shifts/roster
       const rosterData = await this.volunteerSvc.getShiftsForEvent(id);
       if (!isCurrent()) return;
-      this.roster.set(rosterData || []);
+      this.roster.set((rosterData || []).map(toRosterRow));
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
@@ -143,6 +144,19 @@ export class ShiftViewComponent {
     } finally {
       end();
     }
+  }
+
+  /** Asks before leaving only when hours or notes could not be saved. */
+  public canDeactivate(): boolean | Promise<boolean> {
+    const roster = this.rosterTab();
+    return !roster || roster.unsavedCount() === 0 || this.saveRosterThenLeave(roster);
+  }
+
+  private async saveRosterThenLeave(roster: ShiftRoster): Promise<boolean> {
+    const unsaved = await roster.saveTyped();
+    if (unsaved === 0) return true;
+    const people = `${unsaved} volunteer${unsaved === 1 ? '' : 's'}`;
+    return confirmDiscard(this.dialogs, `The hours or notes you typed for ${people} are not saved.`);
   }
 
   protected editEvent() {
@@ -165,6 +179,8 @@ export class ShiftViewComponent {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Shift deleted');
+      // The sign-ups are gone too, so leaving must not ask about them.
+      this.rosterTab()?.discardTyped();
       await this.router.navigate(['/shifts']);
     } catch (err) {
       const message =
@@ -189,22 +205,6 @@ export class ShiftViewComponent {
       () => this.alertSvc.showSuccess('Public signup link copied to clipboard!'),
       () => this.alertSvc.showError('Failed to copy to clipboard.'),
     );
-  }
-
-  protected getStatusType(status: string | null | undefined): any {
-    const s = String(status || '').toLowerCase();
-    switch (s) {
-      case 'attended':
-        return 'success';
-      case 'signed_up':
-        return 'warning';
-      case 'no_show':
-        return 'error';
-      case 'cancelled':
-        return 'neutral';
-      default:
-        return 'ghost';
-    }
   }
 }
 

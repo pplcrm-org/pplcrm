@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { escapeLike } from '../../../lib/like-escape';
 
 /** Suppression reasons that mean "do not email this address" (consent), as opposed to
  * deliverability failures (hard_bounce, invalid). */
@@ -29,6 +30,39 @@ export class EmailRecipientsRepo extends BaseRepository<'email_recipients'> {
       .where('kind', '=', kind)
       .orderBy('pos')
       .execute();
+  }
+
+  /**
+   * People with an email address whose first name, last name, full name or address begins with
+   * `text`. Unlike the People search it does not look at streets, tags or companies, because the
+   * person writing is looking for whom, not where.
+   */
+  public async findPeopleStartingWith(
+    tenant_id: string,
+    text: string,
+    limit: number,
+  ): Promise<{ email: string; name: string }[]> {
+    const start = `${escapeLike(text)}%`;
+    const name = sql<string>`concat_ws(' ', nullif(btrim(first_name), ''), nullif(btrim(last_name), ''))`;
+    const rows = await this.db
+      .selectFrom('persons')
+      .select(['email', name.as('name')])
+      .where('tenant_id', '=', tenant_id)
+      .where('email', 'is not', null)
+      .where('email', '<>', '')
+      .where((eb) =>
+        eb.or([
+          eb('first_name', 'ilike', start),
+          eb('last_name', 'ilike', start),
+          eb('email', 'ilike', start),
+          sql<boolean>`${name} ilike ${start}`,
+        ]),
+      )
+      .orderBy(name)
+      .orderBy('id')
+      .limit(limit)
+      .execute();
+    return rows.map((row) => ({ email: row.email ?? '', name: row.name }));
   }
 
   /**

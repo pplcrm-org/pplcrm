@@ -14,6 +14,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { signal } from '@angular/core';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { downloadCsv } from '../../../shared/csv-download';
+import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
 vi.mock('../../../shared/csv-download', () => ({ downloadCsv: vi.fn() }));
 
@@ -67,6 +68,7 @@ describe('EventViewComponent', () => {
     mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
 
     mockActivatedRoute = {
+      ...NO_ADDRESS_PARAMS,
       snapshot: {
         pathFromRoot: [],
         paramMap: { get: vi.fn((key: string) => (key === 'id' ? '1' : null)) },
@@ -75,7 +77,7 @@ describe('EventViewComponent', () => {
 
     mockActivitySvc = { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
-    mockRouter = { navigate: vi.fn(), url: '/events/pages/1' };
+    mockRouter = { navigate: vi.fn(), currentNavigation: () => null, url: '/events/pages/1' };
 
     await TestBed.configureTestingModule({
       imports: [EventViewComponent],
@@ -182,7 +184,7 @@ describe('EventViewComponent', () => {
         expect.objectContaining({ message: expect.stringContaining('Jane Doe') }),
       );
       expect(mockEventsSvc.checkInOverCapacity).toHaveBeenCalledWith('r1');
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Jane checked in');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Jane checked in', expect.anything());
     });
 
     it('changes nothing when staff say no', async () => {
@@ -390,7 +392,7 @@ describe('EventViewComponent', () => {
     await component['checkIn']({ id: 'r1', first_name: 'Jane' });
 
     expect(mockEventsSvc.checkIn).toHaveBeenCalledWith('r1');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Jane checked in');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Jane checked in', expect.anything());
   });
 
   it('should remove a registration after confirmation', async () => {
@@ -414,7 +416,7 @@ describe('EventViewComponent', () => {
     mockEventsSvc.checkIn.mockResolvedValue({});
     mockEventsSvc.getRegistrations.mockResolvedValue([]);
     await component['checkIn'](person);
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Smith checked in');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Smith checked in', expect.anything());
 
     mockDialogSvc.confirm.mockResolvedValue(false);
     await component['deleteRegistration'](person);
@@ -564,11 +566,121 @@ describe('EventViewComponent', () => {
 
     it('shows the history of the event on screen while the next one loads', async () => {
       await fixture.whenStable();
-      component['activeTab'].set('activity');
+      component['tabs'].open('activity');
       fixture.detectChanges();
       mockActivitySvc.getActivities.mockClear();
       await loadNext(new Promise(() => undefined));
       expect(mockActivitySvc.getActivities).not.toHaveBeenCalled();
     });
+  });
+
+  describe('at the door', () => {
+    const guests = [
+      { id: 'r1', person_id: 'p1', first_name: 'Jane', last_name: 'Doe', email: 'jd@x.org', status: 'registered' },
+      {
+        id: 'r2',
+        person_id: 'p2',
+        first_name: 'Omar',
+        last_name: 'Haddad',
+        mobile: '6135550142',
+        status: 'registered',
+      },
+    ];
+    const el = () => fixture.nativeElement as HTMLElement;
+    const buttons = (text: string) =>
+      [...el().querySelectorAll('button')].filter((b) => b.textContent?.trim().startsWith(text));
+
+    async function open(startsInHours: number): Promise<void> {
+      mockEventsFrontendSvc.getById.mockResolvedValue({
+        ...mockEventData,
+        start_time: new Date(Date.now() + startsInHours * 3_600_000).toISOString(),
+      });
+      mockEventsSvc.getRegistrations.mockResolvedValue(guests);
+      await component['loadAllData']('1');
+      fixture.detectChanges();
+    }
+
+    function find(text: string): void {
+      const field = el().querySelector<HTMLInputElement>('input[aria-label="Find an attendee"]')!;
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('finds a guest by three letters, and by mobile number', async () => {
+      await open(1);
+      find('had');
+      expect(component['shownRegistrations']().map((r) => r.id)).toEqual(['r2']);
+      find('0142');
+      expect(component['shownRegistrations']().map((r) => r.id)).toEqual(['r2']);
+      expect(el().textContent).toContain('1 of 2 shown');
+    });
+
+    it('checks the found guest in with one button, and can take that back', async () => {
+      await open(1);
+      find('had');
+      mockEventsSvc.checkIn.mockResolvedValue({});
+      buttons('Check in')[0]!.click();
+      await vi.waitFor(() => expect(mockEventsSvc.checkIn).toHaveBeenCalledWith('r2'));
+      await vi.waitFor(() => expect(mockAlertSvc.showSuccess).toHaveBeenCalled());
+
+      mockAlertSvc.showSuccess.mock.calls[0][1].run();
+      await vi.waitFor(() =>
+        expect(mockEventsSvc.updateRegistration).toHaveBeenCalledWith('r2', { status: 'registered' }),
+      );
+    });
+
+    it('looks up somebody who is not on the list among the people of the workspace', async () => {
+      await open(1);
+      find('Priya');
+      buttons('Look in People')[0]!.click();
+      await vi.waitFor(() =>
+        expect(mockPersonsSvc.getAll).toHaveBeenCalledWith(expect.objectContaining({ searchStr: 'priya' })),
+      );
+      expect(component['attendeeFilter']()).toBe('');
+    });
+
+    it('stores a walk-in who is not in the workspace, registers them and checks them in', async () => {
+      await open(1);
+      mockPersonsSvc.add = vi.fn().mockResolvedValue({ id: '77' });
+      mockPersonsSvc.triggerRefresh = vi.fn();
+      mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r3' });
+      mockEventsSvc.checkIn.mockResolvedValue({});
+      await component['onPersonSearch']('Priya Sharma');
+      fixture.detectChanges();
+      buttons('Add Priya Sharma as a new person')[0]!.click();
+      fixture.detectChanges();
+      buttons('Add and check in')[0]!.click();
+
+      await vi.waitFor(() => expect(mockEventsSvc.checkIn).toHaveBeenCalledWith('r3'));
+      expect(mockPersonsSvc.add).toHaveBeenCalledWith(
+        { first_name: 'Priya', last_name: 'Sharma', email: null, mobile: null },
+        expect.anything(),
+      );
+      expect(mockEventsSvc.addRegistration).toHaveBeenCalledWith(expect.objectContaining({ person_id: '77' }));
+    });
+
+    it('does not offer to check in while adding somebody days before the event', async () => {
+      await open(72);
+      expect(buttons('Register and check in')).toHaveLength(0);
+      await open(1);
+      expect(buttons('Register and check in')).toHaveLength(1);
+    });
+  });
+
+  it('publishes a draft from the notice that says it is not published', async () => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({ ...mockEventData, is_published: false });
+    mockEventsFrontendSvc.update = vi.fn().mockResolvedValue({});
+    await component['loadAllData']('1');
+    fixture.detectChanges();
+    const publish = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Publish',
+    )!;
+    publish.click();
+    await vi.waitFor(() => expect(mockAlertSvc.showSuccess).toHaveBeenCalled());
+    fixture.detectChanges();
+
+    expect(mockEventsFrontendSvc.update).toHaveBeenCalledWith('1', { is_published: true });
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('not published yet');
   });
 });

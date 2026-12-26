@@ -1,11 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { Icon } from '@icons/icon';
 import { AuthService } from '../../../auth/auth-service';
 import { ReauthService } from '../../../auth/reauth/reauth.service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 interface PasskeyRow {
   id: string;
@@ -19,7 +19,7 @@ interface PasskeyRow {
 
 @Component({
   selector: 'pc-passkey-settings',
-  imports: [DatePipe, Icon],
+  imports: [Icon, PcDatePipe],
   templateUrl: './passkey-settings.html',
 })
 export class PasskeySettingsComponent implements OnInit {

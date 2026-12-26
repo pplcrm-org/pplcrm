@@ -66,8 +66,13 @@ A procedure throws → the client shows a toast. Every hop:
 5. **Client receives** — `TRPCClientError` in the frontend link (`apps/frontend/src/app/services/api/trpc-service.ts`)
    is wrapped into `ApiError(msg, err)`, then `errorSvc.handle(finalErr)`. For an
    `INTERNAL_SERVER_ERROR`, `msg` is the server's message followed by `Reference: <requestId>`.
-6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) calls
-   `this.alerts.showError(error.message)`; sibling branches handle bare
+6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) passes the
+   message to `HeldErrors` (`libs/uxcommon/src/components/alerts/held-errors.ts`), which holds it for
+   `GENERAL_ERROR_HOLD_MS` (250 ms). If the page reports the same failure with its own text in that
+   time, ONE toast appears: the page's text followed by the server's reason ("Failed to delete file.
+   Only admins can delete files."). A reason is a message with any code except
+   `INTERNAL_SERVER_ERROR`, or a REST 4xx answer; for an internal error only the reference is added.
+   If the page reports nothing, the general message appears after the 250 ms. Sibling branches handle bare
    `TRPCClientError`s and non-tRPC originals. `UNAUTHORIZED` short-circuits into a redirect
    to `/signin` instead of a toast. So the toast text == the server's
    `shape.message` from step 3/4, plus the reference for an unexpected error.
@@ -114,7 +119,8 @@ line has no `reqId` only when the procedure was called without an HTTP request (
    `if (!meta?.skipErrorHandler && !isAbortError(err))` — an aborted in-flight request produces **no
    toast and no error surfaced**. `TRPCService.abort()` fires on component
    teardown and superseded loads. If a load "silently does nothing," confirm it wasn't aborted before
-   hunting for a thrown error. Callers can also opt out entirely via `context.skipErrorHandler`.
+   hunting for a thrown error. Callers can also opt out entirely via `context.skipErrorHandler`; those calls go to
+   `ErrorService.leaveToCaller`, so a spec that replaces `ErrorService` must provide that method too.
 
 2. **A discarded loading-gate disposer = permanently stuck gate.** `createLoadingGate().begin()`
    (`libs/uxcommon/src/loading-gate.ts`) returns a disposer; the gate's `pendingCount` only

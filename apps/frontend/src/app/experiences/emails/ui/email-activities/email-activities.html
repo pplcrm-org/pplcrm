@@ -90,8 +90,8 @@
             <span class="font-semibold">{{ act.first_name }} {{ act.last_name }}</span>
             {{ getActivityLabel(act) }}
           </p>
-          <time class="text-[10px] text-base-content/40 mt-0.5 block" [title]="act.created_at | date: 'medium'"
-            >{{ act.created_at | date: 'short' }}</time
+          <time class="text-2xs text-base-content/40 mt-0.5 block" [title]="act.created_at | pcDateTime: 'compact'"
+            >{{ act.created_at | pcDateTime: 'compact' }}</time
           >
         </div>
       </li>

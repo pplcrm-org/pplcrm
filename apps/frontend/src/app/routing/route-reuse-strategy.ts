@@ -1,4 +1,4 @@
-import { Injectable, inject, Injector } from '@angular/core';
+import { DOCUMENT, Injectable, Injector, afterNextRender, inject } from '@angular/core';
 import { CachedPageShownService } from './cached-page-shown.service';
 import {
   ActivatedRouteSnapshot,
@@ -9,11 +9,25 @@ import {
   RouteReuseStrategy,
 } from '@angular/router';
 
+/** Marks an element whose scroll position returns with a kept page: `<div data-keep-scroll>`. */
+const KEEP_SCROLL = '[data-keep-scroll]';
+
+interface ScrollPosition {
+  element: Element;
+  top: number;
+  left: number;
+}
+
 @Injectable()
 export class CustomRouteReuseStrategy implements RouteReuseStrategy {
   private handlers = new Map<string, DetachedRouteHandle>();
 
+  /** Where the marked elements were scrolled to when each kept page left the screen. */
+  private readonly scrolled = new Map<string, ScrollPosition[]>();
+
   private readonly maxCacheSize = 5;
+
+  private readonly document = inject(DOCUMENT);
 
   private injector = inject(Injector);
   private readonly shown = inject(CachedPageShownService);
@@ -70,7 +84,10 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
 
   public shouldDetach(route: ActivatedRouteSnapshot): boolean {
     this.ensureRouterSubscription();
-    return !!route.data['shouldReuse'];
+    if (!route.data['shouldReuse']) return false;
+    // The router asks this just before it takes the page off the screen, which clears its scroll position.
+    this.rememberScroll(this.getKey(route));
+    return true;
   }
 
   public shouldReuseRoute(future: ActivatedRouteSnapshot, curr: ActivatedRouteSnapshot): boolean {
@@ -91,7 +108,10 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
     if (!handle) {
       // store(route, null) is the router saying the handle was just re-attached
       // and is live in an outlet again — forget it WITHOUT destroying it.
-      if (this.handlers.delete(key)) this.shown.notify();
+      if (this.handlers.delete(key)) {
+        this.shown.notify();
+        this.restoreScroll(key);
+      }
       return;
     }
 
@@ -110,6 +130,7 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
           destroyDetachedRouteHandle(oldestHandle);
         }
         this.handlers.delete(oldestKey);
+        this.scrolled.delete(oldestKey);
       }
     }
 
@@ -121,5 +142,32 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
       destroyDetachedRouteHandle(handle);
     });
     this.handlers.clear();
+    this.scrolled.clear();
+  }
+
+  private rememberScroll(key: string): void {
+    this.scrolled.set(
+      key,
+      Array.from(this.document.querySelectorAll(KEEP_SCROLL), (element) => ({
+        element,
+        top: element.scrollTop,
+        left: element.scrollLeft,
+      })),
+    );
+  }
+
+  /** The page is put on screen after this call, so its elements can be scrolled only once it is drawn. */
+  private restoreScroll(key: string): void {
+    const positions = this.scrolled.get(key) ?? [];
+    this.scrolled.delete(key);
+    afterNextRender(
+      () => {
+        for (const { element, top, left } of positions) {
+          element.scrollTop = top;
+          element.scrollLeft = left;
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }

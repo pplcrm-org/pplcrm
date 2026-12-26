@@ -20,11 +20,18 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { ONLY_SUBSCRIBED_TEXT } from './newsletter-add.helpers';
-import { peopleLeftToMail, remainingAudienceSentence, resumeSendingDialog } from '../services/newsletter-resume';
+import {
+  SENDING_RELOAD_MS,
+  isBeingSent,
+  peopleLeftToMail,
+  remainingAudienceSentence,
+  resumeSendingDialog,
+} from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { downloadCsv } from '../../../shared/csv-download';
+import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 
 const STATUS_TONE: Record<string, PcStatusType> = {
@@ -62,7 +69,7 @@ const SPAM_RATE_DANGER_PCT = 0.1;
 /** Bounce rows shown inline; the full set goes through the CSV export. */
 const BOUNCE_ROWS_SHOWN = 6;
 
-/** For the file calls: this page shows their failures itself. */
+/** For calls whose failure this page shows itself, or that are made again in a moment. */
 const QUIET = { skipErrorHandler: true };
 
 interface NewsletterAttachment {
@@ -498,6 +505,11 @@ export class NewsletterDetailComponent {
       void untracked(() => this.load(currentId));
     });
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    reloadWhile(
+      () => isBeingSent(this.email()?.status),
+      SENDING_RELOAD_MS,
+      () => this.refreshCounts(),
+    );
   }
 
   protected statusLabel(status: string | undefined): string {
@@ -842,6 +854,19 @@ export class NewsletterDetailComponent {
     } finally {
       end();
     }
+  }
+
+  /** Reads the status and the numbers again while the newsletter is being sent, without a spinner. */
+  private async refreshCounts(): Promise<void> {
+    const before = this.email();
+    const id = this.id();
+    // During a load, the newsletter on screen can still be the previous one.
+    if (!before || this.loading.active()) return;
+    const [record, report] = await Promise.all([this.service.getById(id, QUIET), this.service.getReport(id, QUIET)]);
+    // Another newsletter was opened, or an action has read this one again since.
+    if (this.destroyed || this.id() !== id || this.email() !== before || !record) return;
+    this.email.set(record as MarketingEmailType);
+    this.report.set(report);
   }
 
   private async loadAttachments(id: string, isCurrent: () => boolean = () => true): Promise<void> {

@@ -20,9 +20,9 @@ describe('PcDatePipe', () => {
     expect(formatMock).toHaveBeenCalledWith('2026-01-15', undefined);
   });
 
-  it('forwards an explicit pattern', () => {
-    pipe.transform('2026-01-15', 'yyyy-MM-dd');
+  it('forwards the style', () => {
+    pipe.transform('2026-01-15', 'compact');
 
-    expect(formatMock).toHaveBeenCalledWith('2026-01-15', 'yyyy-MM-dd');
+    expect(formatMock).toHaveBeenCalledWith('2026-01-15', 'compact');
   });
 });
