@@ -81,7 +81,8 @@ describe('Turnstile', () => {
   it.each([
     ['a network error', (): void => void fetchMock.mockRejectedValue(new TypeError('fetch failed'))],
     ['a timeout', (): void => void fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'))],
-    ['a 5xx answer', (): void => answer({}, 503)],
+    ['a 500 answer', (): void => answer({}, 500)],
+    ['a 503 answer', (): void => answer({}, 503)],
     ['an internal error', (): void => answer({ success: false, 'error-codes': ['internal-error'] })],
   ])('accepts with a warning that leaves out the token on %s', async (_name, arrange) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation((): void => undefined);

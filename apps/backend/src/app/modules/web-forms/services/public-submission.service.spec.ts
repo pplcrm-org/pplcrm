@@ -16,6 +16,8 @@ import {
   type FormWorkspace,
 } from '../test-utils/public-form-workspace';
 import { EmailOptOutsRepo } from '../../../lib/email-opt-outs.repo';
+import { onDomainEvent } from '../../../lib/domain-events';
+import { runWithTenant } from '../../../lib/tenant-context';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { PersonsService } from '../../persons/services/persons.service';
 import { WebFormsController } from '../controller';
@@ -165,6 +167,251 @@ describe('public form submissions', () => {
     );
   });
 
+  /** What the automations are told from now on, in order. */
+  const hearAnnouncements = (): string[] => {
+    const heard: string[] = [];
+    const { tenantId } = w;
+    // They stay registered until this file ends, and hear only this workspace.
+    onDomainEvent('web_form.submitted', (e) => {
+      if (e.tenantId === tenantId) heard.push(`${e.personId} sent form ${e.formId}`);
+      return Promise.resolve();
+    });
+    onDomainEvent('person.subscription_changed', (e) => {
+      if (e.tenantId === tenantId) heard.push(`${e.personId} ${e.status}`);
+      return Promise.resolve();
+    });
+    onDomainEvent('person.joined_list', (e) => {
+      if (e.tenantId === tenantId) heard.push(`${e.personId} joined list ${e.listId}`);
+      return Promise.resolve();
+    });
+    return heard;
+  };
+
+  describe('what one submission changes', () => {
+    const addList = async (name: string): Promise<string> => {
+      const row = await db
+        .insertInto('lists')
+        .values({ ...by, campaign_id: w.officeId, name, object: 'people', is_dynamic: false })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const setTarget = (web_form_id: string, list_id: string) =>
+      db
+        .insertInto('map_web_forms_lists')
+        .values({ ...by, web_form_id, list_id })
+        .execute();
+    const addSetting = (key: string, value: unknown) =>
+      db
+        .insertInto('settings')
+        .values({ ...by, key, value: JSON.stringify(value) })
+        .execute();
+    const statusOf = async (email: string): Promise<string[]> => {
+      const { id } = await person(email);
+      const rows = await db
+        .selectFrom('campaign_subscriptions')
+        .select('status')
+        .where('tenant_id', '=', w.tenantId)
+        .where('person_id', '=', id)
+        .execute();
+      return rows.map((row: { status: string }) => row.status);
+    };
+
+    it('puts the visitor in the lists of that form, and in none of another form', async () => {
+      const [volunteers, donors] = [await addList('Volunteers'), await addList('Donors')];
+      await setTarget(await addForm(w, 'volunteer'), volunteers);
+      await setTarget(await addForm(w, 'pledge'), donors);
+      await submitForm(w, 'volunteer', { email: 'new@example.com' });
+      const members = await db
+        .selectFrom('map_lists_persons')
+        .select(['list_id', 'person_id'])
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      expect(members).toEqual([{ list_id: volunteers, person_id: (await person('new@example.com')).id }]);
+    });
+
+    it('announces the submission, the subscription and the joined list to the automations', async () => {
+      const heard = hearAnnouncements();
+      const volunteers = await addList('Volunteers');
+      const formId = await addForm(w, 'volunteer');
+      await setTarget(formId, volunteers);
+      await submitForm(w, 'volunteer', { email: 'new@example.com' });
+      const { id } = await person('new@example.com');
+      expect([...heard].sort()).toEqual([
+        `${id} joined list ${volunteers}`,
+        `${id} sent form ${formId}`,
+        `${id} subscribed`,
+      ]);
+      // The second time only the submission is new.
+      heard.length = 0;
+      await submitForm(w, 'volunteer', { email: 'new@example.com' });
+      expect(heard).toEqual([`${id} sent form ${formId}`]);
+    });
+
+    it.each([
+      ['off', 'subscribed'],
+      ['on', 'pending'],
+    ])('with double opt-in %s the visitor is %s, whatever the other settings are', async (optIn, status) => {
+      const other = optIn === 'off';
+      await addSetting('communications.another_switch', other);
+      await addSetting('communications.double_opt_in', !other);
+      await addSetting('zz.another_switch', other);
+      await addForm(w, 'join');
+      await submitForm(w, 'join', { email: 'new@example.com' });
+      expect(await statusOf('new@example.com')).toEqual([status]);
+    });
+
+    it('gives the visitor the tag, not the issue that has the same name', async () => {
+      const [issue] = await db
+        .insertInto('tags')
+        .values({ ...by, name: 'housing', type: 'issue' })
+        .returning('id')
+        .execute();
+      await addForm(w, 'join', { target_tags: JSON.stringify(['Housing']) });
+      await submitForm(w, 'join', { email: 'new@example.com' });
+      const given = await db
+        .selectFrom('map_peoples_tags')
+        .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+        .select(['tags.id', 'tags.name', 'tags.type'])
+        .where('map_peoples_tags.tenant_id', '=', w.tenantId)
+        .orderBy('tags.name')
+        .execute();
+      expect(given.map((tag: { name: string; type: string }) => [tag.name, tag.type])).toEqual([
+        ['housing', 'tag'],
+        ['source: join', 'tag'],
+      ]);
+      expect(given.map((tag: { id: string }) => tag.id)).not.toContain(issue.id);
+    });
+
+    it('uses the tag, the settings, the contact and the household of its own workspace only', async () => {
+      const older = await seedFormWorkspace();
+      try {
+        const olderRow = { tenant_id: older.tenantId, createdby_id: older.userId, updatedby_id: older.userId };
+        await db
+          .insertInto('settings')
+          .values({ ...olderRow, key: 'communications.double_opt_in', value: JSON.stringify(true) })
+          .execute();
+        await addForm(older, 'join', { target_tags: JSON.stringify(['housing']) });
+        await submitForm(older, 'join', { email: 'both@example.com', first_name: 'Elsewhere' });
+
+        await addForm(w, 'join', { target_tags: JSON.stringify(['housing']) });
+        await submitForm(w, 'join', { email: 'both@example.com' });
+        expect(await person('both@example.com')).toMatchObject({ first_name: null, household_id: w.placeholderId });
+        expect(await statusOf('both@example.com')).toEqual(['subscribed']);
+        const tags = await db
+          .selectFrom('map_peoples_tags')
+          .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+          .select(['tags.name', 'tags.tenant_id'])
+          .where('map_peoples_tags.tenant_id', '=', w.tenantId)
+          .orderBy('tags.name')
+          .execute();
+        expect(tags).toEqual([
+          { name: 'housing', tenant_id: w.tenantId },
+          { name: 'source: join', tenant_id: w.tenantId },
+        ]);
+      } finally {
+        await removeFormWorkspace(older);
+      }
+    });
+  });
+
+  it('refuses the 31st submission in an hour from one internet address, also after a restart', async () => {
+    // Half past the hour, so that the hour does not end during the test.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setMinutes(30) });
+    try {
+      await addForm(w, 'join');
+      const from = (address: string, email: string) =>
+        outcomeOf(
+          new WebFormsController().submitFormPublic({ id: w.tenantId, slug: w.slug }, 'join', { email }, address),
+        );
+      const busy = `busy-${w.tenantId}`;
+      expect(await from(busy, 'first@example.com')).toBe('saved');
+      // The count is a row in the database. 30 is the most that are accepted in an hour.
+      const setCount = (hits: number) =>
+        db
+          .updateTable('rate_limits')
+          .set({ count: hits })
+          .where('key', 'like', `%${w.tenantId}:${busy}`)
+          .executeTakeFirstOrThrow();
+      expect(Number((await setCount(29)).numUpdatedRows)).toBe(1);
+      expect(await from(busy, 'thirtieth@example.com')).toBe('saved');
+      expect(await from(busy, 'late@example.com')).toBe('Rate limit exceeded. Please try again later.');
+      expect(await person('late@example.com')).toBeUndefined();
+      expect(await from(`calm-${w.tenantId}`, 'other@example.com')).toBe('saved');
+    } finally {
+      vi.useRealTimers();
+      await db.deleteFrom('rate_limits').where('key', 'like', `%${w.tenantId}:%`).execute();
+    }
+  });
+
+  describe('the responses that staff see', () => {
+    const PAGE = 25;
+    /** Stores this many responses to a form, the first one the newest. */
+    const addResponses = async (formId: string, amount: number): Promise<void> => {
+      const visitorRow = await db
+        .insertInto('persons')
+        .values({ ...by, campaign_id: w.officeId, household_id: w.placeholderId, email: `${formId}@example.com` })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('form_submissions')
+        .values(
+          Array.from({ length: amount }, (_unused, i) => ({
+            tenant_id: w.tenantId,
+            form_id: formId,
+            person_id: visitorRow.id,
+            answers: JSON.stringify({ nr: i }),
+            created_at: new Date(Date.UTC(2026, 0, 31) - i * 60_000),
+          })),
+        )
+        .execute();
+    };
+    const numbers = (page: { items: { answers: Record<string, unknown> }[] }) =>
+      page.items.map((item) => item.answers['nr']);
+
+    it('are counted per form', async () => {
+      await addResponses(await addForm(w, 'busy'), 3);
+      await addResponses(await addForm(w, 'quiet'), 1);
+      await addForm(w, 'silent');
+      const forms = await new WebFormsController().listForms(w.tenantId);
+      const counts = forms.map((form) => [form['slug'], Number(form['submission_count'])]);
+      expect(Object.fromEntries(counts)).toEqual({ busy: 3, quiet: 1, silent: 0 });
+    });
+
+    it('come one page at a time, each response once', async () => {
+      const formId = await addForm(w, 'busy');
+      await addResponses(formId, PAGE + 2);
+      await addResponses(await addForm(w, 'quiet'), 1);
+      const first = await new WebFormsController().getFormSubmissions(formId, w.tenantId);
+      expect({ total: first.total, nextCursor: first.nextCursor }).toEqual({ total: PAGE + 2, nextCursor: PAGE });
+      const second = await new WebFormsController().getFormSubmissions(formId, w.tenantId, PAGE);
+      expect(second.nextCursor).toBeNull();
+      expect([...numbers(first), ...numbers(second)]).toEqual(Array.from({ length: PAGE + 2 }, (_unused, i) => i));
+    });
+
+    it('are shown to staff of the campaign of the form, and to no staff limited to another campaign', async () => {
+      const formId = await addForm(w, 'election', { campaign_id: w.electionId });
+      await addResponses(formId, 2);
+      const forms = new WebFormsController();
+      const asStaffOf = <T>(campaignId: string, read: () => Promise<T>) => runWithTenant(w.tenantId, read, campaignId);
+      const page = () => forms.getFormSubmissions(formId, w.tenantId);
+      const total = () => forms.getSubmissionsCount(formId, w.tenantId);
+
+      expect(numbers(await asStaffOf(w.electionId, page))).toEqual([0, 1]);
+      expect(Number(await asStaffOf(w.electionId, total))).toBe(2);
+      await expect(asStaffOf(w.officeId, page)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(asStaffOf(w.officeId, total)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+
+    it('fill exactly one page without announcing a second, empty one', async () => {
+      const formId = await addForm(w, 'busy');
+      await addResponses(formId, PAGE);
+      const page = await new WebFormsController().getFormSubmissions(formId, w.tenantId);
+      expect(page.items).toHaveLength(PAGE);
+      expect(page.nextCursor).toBeNull();
+    });
+  });
+
   describe('two submissions at the same moment', () => {
     // S8:OPS-6, X1:H1
     it('are both saved when each is the first to need the tag of the form', async () => {
@@ -277,22 +524,28 @@ describe('public form submissions', () => {
         { target_id, source_id },
         { tenant_id: w.tenantId, user_id: w.userId, session_id: 'spec', name: 'Sam Staff' },
       );
-    const signupsAnnounced = async (): Promise<number> => {
-      const rows: { payload: { type?: string; person_id?: string } }[] = await db
-        .selectFrom('background_jobs')
-        .select('payload')
-        .where('tenant_id', '=', w.tenantId)
-        .execute();
-      return rows.filter((row) => String(row.payload.type).includes('subscri')).length;
-    };
-
-    it('subscribes the person, and says so again when it is opened twice', async () => {
+    it('subscribes the person and announces them once, and says so again when it is opened twice', async () => {
+      const heard = hearAnnouncements();
       const id = await pendingPerson('pat@example.com');
+      expect(heard).toEqual([expect.stringMatching(`^${id} sent form `)]);
+      heard.length = 0;
       expect(await open(linkFor(id, 'pat@example.com'))).toBe('confirmed');
       expect(await status(id)).toEqual(['subscribed']);
-      const announced = await signupsAnnounced();
       expect(await open(linkFor(id, 'pat@example.com'))).toBe('confirmed');
-      expect(await signupsAnnounced()).toBe(announced);
+      expect(heard).toEqual([`${id} subscribed`]);
+    });
+
+    it('finds the contact of its own workspace when another one has the same address', async () => {
+      const other = await seedFormWorkspace();
+      try {
+        await addForm(other, 'join');
+        await submitForm(other, 'join', { email: 'pat@example.com' });
+        const id = await pendingPerson('pat@example.com');
+        expect(await open(linkFor(id, 'pat@example.com'))).toBe('confirmed');
+        expect(await status(id)).toEqual(['subscribed']);
+      } finally {
+        await removeFormWorkspace(other);
+      }
     });
 
     // S8:OPS-5, X1:FE-08
