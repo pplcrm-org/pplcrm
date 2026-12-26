@@ -54,6 +54,8 @@ import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignsService } from '../../campaigns/services/campaigns-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { countOf } from '@uxcommon/number-text';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** The household is null here after "Remove address", until the record is loaded again. */
@@ -80,6 +82,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    EmptyState,
     LoadFailed,
     LoadingBlock,
     PcInput,
@@ -318,6 +321,11 @@ export class PersonForm implements OnInit {
     }
     return [people, { label: this.isNewMode() ? 'New person' : 'Edit person' }];
   });
+
+  /** "1 person", "3 people": how many live in a household that was found. */
+  protected peopleCount(count: number | string | null | undefined): string {
+    return countOf(Number(count ?? 0), 'person', 'people');
+  }
 
   protected readonly formInitials = computed(() => {
     const name = this.formName() || '?';

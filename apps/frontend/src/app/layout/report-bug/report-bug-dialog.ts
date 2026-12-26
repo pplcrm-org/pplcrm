@@ -1,9 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { FormField, form, maxLength, required } from '@angular/forms/signals';
+import { form, maxLength, required } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { FilePicker } from '@uxcommon/components/file-picker/file-picker';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CAN_WRITE } from '@uxcommon/write-access';
 
@@ -27,7 +29,7 @@ function hasId(value: unknown): value is { id: string | number } {
  */
 @Component({
   selector: 'pc-report-bug-dialog',
-  imports: [Icon, FormField, ModalShell],
+  imports: [FilePicker, Icon, ModalShell, Textarea],
   templateUrl: './report-bug-dialog.html',
 })
 export class ReportBugDialog {
@@ -45,14 +47,12 @@ export class ReportBugDialog {
 
   protected readonly description = signal('');
   protected readonly descriptionForm = form(this.description, (d) => {
-    required(d);
-    maxLength(d, 5000);
+    required(d, { message: 'Describe what went wrong so we can chase it down.' });
+    maxLength(d, 5000, { message: 'Use up to 5,000 characters.' });
   });
 
   protected readonly screenshot = signal<File | null>(null);
   protected readonly submitting = signal(false);
-
-  protected readonly descriptionInvalid = () => this.descriptionForm().invalid() && this.descriptionForm().touched();
 
   protected onClosed(): void {
     this.dialogSvc.close();
@@ -60,13 +60,7 @@ export class ReportBugDialog {
     if (!this.submitting()) this.resetForm();
   }
 
-  protected onScreenshotChange(files: FileList | null): void {
-    const file = files?.item(0) ?? null;
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      this.alertSvc.showError('The screenshot must be an image.');
-      return;
-    }
+  protected onScreenshotPicked(file: File): void {
     if (file.size > MAX_SCREENSHOT_BYTES) {
       this.alertSvc.showError('That image is over 5 MB. Crop it or take a smaller screenshot.');
       return;

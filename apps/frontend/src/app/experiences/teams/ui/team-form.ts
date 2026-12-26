@@ -20,6 +20,11 @@ import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-head
 import { EntityPicker, PcPickerOption } from '@uxcommon/components/entity-picker/entity-picker';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
@@ -36,6 +41,7 @@ import { ListsService } from '../../lists/services/lists-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { TasksService } from '../../tasks/services/tasks-service';
 import { TeamDetail, TeamsService } from '../services/teams-service';
+import { taskStatusType } from './task-status-type';
 
 interface PersonOption {
   email: string | null;
@@ -70,7 +76,11 @@ const ADDABLE_VOLUNTEERS = {
 @Component({
   selector: 'pc-team-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
+    Notice,
+    PcNumberPipe,
+    StatusBadge,
     SentenceLabelPipe,
     EmptyState,
     EntityPicker,
@@ -134,6 +144,8 @@ export class TeamFormComponent implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected signalPeople = signal<PersonOption[]>([]);
+  protected readonly countOf = countOf;
+  protected readonly taskStatusType = taskStatusType;
   protected readonly volunteerPageSize = VOLUNTEER_PAGE_SIZE;
   /** How many volunteers can be added to a team; null until the first list has arrived. */
   protected readonly volunteerTotal = signal<number | null>(null);
@@ -243,6 +255,12 @@ export class TeamFormComponent implements OnInit {
   public ngOnInit(): void {
     void this.initialize();
   }
+
+  protected retryLoad(): void {
+    this.error.set(null);
+    void this.initialize();
+  }
+
   private async initialize(): Promise<void> {
     using _ = this._loading.begin();
 
@@ -499,7 +517,7 @@ export class TeamFormComponent implements OnInit {
       } as any);
       this.teamTasks.set(res?.rows ?? []);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.');
+      const message = getUserErrorMessage(err, 'We couldn’t load the team.');
       this.error.set(message);
       this.alerts.showError(message);
     }
@@ -528,22 +546,6 @@ export class TeamFormComponent implements OnInit {
       volunteer_ids: raw.volunteer_ids ?? [],
       list_ids: raw.list_ids ?? [],
     };
-  }
-
-  protected getStatusClass(status: string | null | undefined): string {
-    const s = String(status || '').toLowerCase();
-    switch (s) {
-      case 'done':
-        return 'badge-success';
-      case 'in_progress':
-        return 'badge-info';
-      case 'waiting':
-        return 'badge-error';
-      case 'archived':
-        return 'badge-neutral';
-      default:
-        return 'badge-ghost';
-    }
   }
 }
 

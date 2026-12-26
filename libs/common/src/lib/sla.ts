@@ -7,6 +7,8 @@
  */
 export const DEFAULT_TIMEZONE = 'America/Toronto';
 
+const MS_PER_SECOND = 1000;
+
 /** Fields of a wall clock, read in a specific zone. */
 interface ZonedParts {
   year: number;
@@ -59,7 +61,9 @@ export function zoneOffsetMs(instantMs: number, timeZone: string): number {
     read('minute'),
     read('second'),
   );
-  return asIfUtc - instantMs;
+  // The parts carry no milliseconds, so the instant must lose its own before the two are compared.
+  const instantSeconds = Math.floor(instantMs / MS_PER_SECOND) * MS_PER_SECOND;
+  return asIfUtc - instantSeconds;
 }
 
 /**

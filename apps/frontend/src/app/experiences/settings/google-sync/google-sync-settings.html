@@ -16,21 +16,17 @@
   />
   } @else if (status()?.connected && status()?.needsReconnect) {
   <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
-  <div class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 flex items-start gap-4">
-    <pc-icon name="exclamation-triangle" class="text-warning mt-0.5 shrink-0" [size]="5"></pc-icon>
-    <div class="flex-1 min-w-0">
-      <p class="font-semibold text-warning">Reconnect this mailbox</p>
-      <p class="text-xs text-base-content/70 mt-0.5 truncate">{{ status()?.googleEmail }}</p>
-      <p class="text-xs text-base-content/70 mt-1">
-        Google no longer gives pplCRM access to this mailbox, so syncing has stopped. This can happen after a password
-        change or when access is removed. Email already in your inbox here is kept. Reconnecting brings in the last 48
-        hours of mail and starts syncing again.
-      </p>
-      @if (status()?.syncedAt) {
-      <p class="text-xs text-base-content/50 mt-1">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
-      }
-    </div>
-  </div>
+  <pc-notice tone="warning" heading="Reconnect this mailbox">
+    <p class="truncate">{{ status()?.googleEmail }}</p>
+    <p class="mt-1">
+      Google no longer gives pplCRM access to this mailbox, so syncing has stopped. This can happen after a password
+      change or when access is removed. Email already in your inbox here is kept. When you connect again, the last 48
+      hours of mail come in and syncing starts again.
+    </p>
+    @if (status()?.syncedAt) {
+    <p class="mt-1 text-base-content/60">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
+    }
+  </pc-notice>
 
   <div class="flex flex-wrap gap-3">
     <button
@@ -45,7 +41,7 @@
       } Reconnect
     </button>
 
-    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnectDialog.open()">
+    <button type="button" class="btn btn-outline btn-error" (click)="disconnectDialog.open()">
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
     </button>
@@ -58,29 +54,21 @@
   </p>
   } } @else if (status()?.connected) {
   <!-- Connected state -->
-  <div class="rounded-xl border border-success/30 bg-success/10 px-5 py-4 flex items-start gap-4">
-    <pc-icon name="check-circle" class="text-success mt-0.5 shrink-0" [size]="5"></pc-icon>
-    <div class="flex-1 min-w-0">
-      <p class="font-semibold text-success">Connected</p>
-      <p class="text-xs text-base-content/70 mt-0.5 truncate">{{ status()?.googleEmail }}</p>
-      @if (status()?.syncedAt) {
-      <p class="text-xs text-base-content/50 mt-1">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
-      }
-    </div>
+  <div class="space-y-1">
+    <pc-status-badge type="success">Connected</pc-status-badge>
+    <p class="truncate text-xs">{{ status()?.googleEmail }}</p>
+    @if (status()?.syncedAt) {
+    <p class="text-xs text-base-content/60">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
+    }
   </div>
 
   @if (status()?.lastSyncError) {
-  <div class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 flex items-start gap-4">
-    <pc-icon name="exclamation-triangle" class="text-warning mt-0.5 shrink-0" [size]="5"></pc-icon>
-    <div class="flex-1 min-w-0">
-      <p class="font-semibold text-warning">Last sync failed</p>
-      <p class="text-xs text-base-content/70 mt-1">
-        Your emails may be out of date. Try syncing again or reconnecting. If the problem persists, contact support with
-        this code:
-      </p>
-      <p class="font-mono text-xs font-semibold mt-1 tracking-wider">{{ status()!.lastSyncError }}</p>
-    </div>
-  </div>
+  <pc-notice tone="warning" heading="Last sync failed">
+    <p>
+      Your emails may be out of date. Sync again or reconnect. If it keeps failing, contact support with this code:
+      <span class="font-mono font-semibold">{{ status()!.lastSyncError }}</span>
+    </p>
+  </pc-notice>
   }
 
   <div class="flex flex-wrap gap-3">
@@ -92,7 +80,7 @@
       Sync now }
     </button>
 
-    <button type="button" class="btn btn-ghost" [disabled]="isSyncing()" (click)="forceFullResync()">
+    <button type="button" class="btn btn-outline btn-primary" [disabled]="isSyncing()" (click)="forceFullResync()">
       <pc-icon name="arrow-path" [size]="4" class="mr-2"></pc-icon>
       Re-sync recent mail
     </button>
@@ -100,7 +88,7 @@
     <button
       id="google-disconnect-btn"
       type="button"
-      class="btn btn-ghost text-error hover:bg-error/10"
+      class="btn btn-outline btn-error"
       [disabled]="isSyncing()"
       (click)="disconnectDialog.open()"
     >
@@ -110,21 +98,18 @@
   </div>
 
   @if (lastSyncResult()) {
-  <p class="text-xs text-base-content/60">✓ Sync complete. {{ lastSyncResult()!.inserted }} new email(s) imported.</p>
+  <p class="text-xs text-base-content/60">Sync complete: {{ countOf(lastSyncResult()!.inserted, 'new email') }}.</p>
   } } @else if (status()?.configured === false) {
   <!-- Server has no Google OAuth credentials: a Connect button would mislead (§2), so explain instead -->
-  <div class="rounded-xl border border-line bg-base-50 px-5 py-4 flex items-start gap-3">
-    <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
-    <p class="text-xs text-base-content/70">
-      Google email sync isn't set up on this server, so Gmail mailboxes can't be connected. Ask whoever runs your pplCRM
-      deployment to add the Google OAuth credentials.
-    </p>
-  </div>
+  <p class="text-xs text-base-content/70">
+    Google email sync isn't set up on this server, so Gmail mailboxes can't be connected. Ask whoever runs your pplCRM
+    deployment to set it up.
+  </p>
   } @else {
   <!-- Disconnected state -->
-  <div class="rounded-xl border border-line bg-base-50 px-5 py-4">
+  <div>
     <p class="text-xs text-base-content/70">
-      Connect your Google account to automatically sync incoming and outgoing emails into your pplcrm inbox.
+      Connect your Google account to automatically sync incoming and outgoing emails into your pplCRM inbox.
     </p>
     <p class="text-xs text-base-content/60 mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail

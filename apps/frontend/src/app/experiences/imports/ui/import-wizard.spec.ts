@@ -128,9 +128,7 @@ describe('ImportWizard', () => {
   async function uploadFile(text: string, sizeBytes?: number): Promise<void> {
     (component as any).parseCsv = vi.fn().mockResolvedValue(splitCsv(text));
     const file = makeCsvFile(text, 'canvass-signups.csv', sizeBytes);
-    const input = document.createElement('input');
-    Object.defineProperty(input, 'files', { value: [file] });
-    component['onFileSelected']({ target: input } as unknown as Event);
+    component['onFilePicked'](file);
     await flushAsync();
   }
 
@@ -192,7 +190,7 @@ describe('ImportWizard', () => {
 
       answer(splitCsv('Email\na@example.com\n'));
       await flushAsync();
-      expect(text()).toContain('signups.csv · 1 row · 1 column');
+      expect(text()).toMatch(/signups\.csv\s*1 row · 1 column/);
       expect(text()).not.toContain('Reading signups.csv');
     });
 
@@ -370,9 +368,7 @@ describe('ImportWizard', () => {
       (component as any).parseCsv = parseCsv;
       const file = new File([bytes], 'people.csv', { type: 'text/csv' });
       if (sizeBytes !== undefined) Object.defineProperty(file, 'size', { value: sizeBytes });
-      const input = document.createElement('input');
-      Object.defineProperty(input, 'files', { value: [file] });
-      component['onFileSelected']({ target: input } as unknown as Event);
+      component['onFilePicked'](file);
       await vi.waitFor(() => expect(parseCsv).toHaveBeenCalled());
       return String(parseCsv.mock.calls[0]?.[0]);
     }
@@ -396,9 +392,7 @@ describe('ImportWizard', () => {
   async function uploadParsedRows(rowCount: number): Promise<void> {
     const rows = Array.from({ length: rowCount }, (_, i) => [`P${i}`, '']);
     (component as any).parseCsv = vi.fn().mockResolvedValue({ headers: ['First Name', 'Email'], rows });
-    const input = document.createElement('input');
-    Object.defineProperty(input, 'files', { value: [makeCsvFile('First Name,Email\n')] });
-    component['onFileSelected']({ target: input } as unknown as Event);
+    component['onFilePicked'](makeCsvFile('First Name,Email\n'));
     await flushAsync();
   }
 
@@ -924,7 +918,7 @@ describe('ImportWizard', () => {
       await openMapStep();
       await openReview();
       expect(pageText()).not.toContain(NO_DUPLICATES);
-      expect(pageText()).toContain('1 rows match people you already have');
+      expect(pageText()).toContain('1 row matches people you already have');
     });
 
     // F1:ADM-3
@@ -968,7 +962,7 @@ describe('ImportWizard', () => {
       expect(pageText()).toContain('Imported 2 people');
 
       await clickCircle('Upload');
-      await clickButton('Choose another file');
+      await clickButton('Remove');
       await uploadFile('First Name,Email\nZed,zed@example.com\n');
       fixture.detectChanges();
       await clickButton('Continue to column mapping');
@@ -1001,7 +995,7 @@ describe('ImportWizard', () => {
       fixture.detectChanges();
 
       expect(findButton('Try again')).toBeUndefined();
-      expect(page().querySelector('.alert-error')).toBeNull();
+      expect(page().querySelector('[role=alert]')).toBeNull();
       expect(pageText()).toContain('This import has not finished yet');
       expect(findButton('Go to import history')).toBeDefined();
       // No way back to the steps where the same file can be sent once more.

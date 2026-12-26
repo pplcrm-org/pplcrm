@@ -1,7 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormField, form, max, min } from '@angular/forms/signals';
+import { form, max, min } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
 import { Table } from '@uxcommon/components/table/table';
 
 import { WorkspaceCurrencyService } from '../../../../shared/services/currency.service';
@@ -16,15 +18,11 @@ import { DonationsSettingsState } from '../donations-settings.state';
  *
  * The host element is a block with no styling of its own, so it takes the place of the card as a
  * child of the page's `space-y-8` container and receives the same spacing the card had.
- *
- * `donations-settings.css` hides the native spinner arrows on this card's two number fields. The
- * stylesheet is loaded here because a component's styles do not reach markup in another component.
  */
 @Component({
   selector: 'pc-donations-tiers-card',
-  imports: [FormField, Icon, Table],
+  imports: [EmptyState, Icon, Input, Table],
   templateUrl: './donations-tiers-card.html',
-  styleUrl: '../donations-settings.css',
   host: { class: 'block' },
 })
 export class DonationsTiersCardComponent {

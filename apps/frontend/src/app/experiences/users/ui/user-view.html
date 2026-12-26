@@ -51,33 +51,29 @@
         <div class="flex flex-col gap-4">
           <!-- Lifecycle context strip: names the limbo state, offers its one exit (§3) -->
           @if (lifecycleStrip(); as strip) {
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs"
-            [class]="strip.tone === 'warning' ? 'bg-warning/15' : 'bg-base-200 text-base-content/70'"
-          >
-            <span>{{ strip.text }}</span>
-            @if (strip.action === 'resend') {
+          <pc-notice [tone]="strip.tone === 'warning' ? 'warning' : 'info'">
+            {{ strip.text }} @if (strip.action === 'resend') {
             <button
+              pcNoticeAction
               type="button"
-              class="btn btn-outline btn-primary btn-xs gap-1"
+              class="btn btn-outline btn-primary btn-sm"
               (click)="resendInvite()"
               [disabled]="lifecycleBusy()"
             >
-              <pc-icon name="paper-airplane" [size]="3"></pc-icon>
               {{ strip.actionLabel }}
             </button>
-            } @else if (strip.action === 'reactivate') {
+            } @if (strip.action === 'reactivate') {
             <button
+              pcNoticeAction
               type="button"
-              class="btn btn-outline btn-warning btn-xs gap-1"
+              class="btn btn-outline btn-primary btn-sm"
               (click)="reactivateUser()"
               [disabled]="lifecycleBusy()"
             >
-              <pc-icon name="arrow-path" [size]="3"></pc-icon>
               {{ strip.actionLabel }}
             </button>
             }
-          </div>
+          </pc-notice>
           } @if (resetLock(); as reason) {
           <div id="reset-lock-reason" class="text-xs text-base-content/70">
             <span class="font-medium">Password reset:</span> {{ reason }}
@@ -205,8 +201,7 @@
               @if (unsavedChanges.dirtyCount() > 0) {
               <span class="inline-flex items-center gap-1.5 font-medium text-warning">
                 <span class="inline-block h-2 w-2 rounded-full bg-warning"></span>
-                Unsaved changes · {{ unsavedChanges.dirtyCount() }} {{ unsavedChanges.dirtyCount() === 1 ? 'field' :
-                'fields' }}
+                Unsaved changes · {{ countOf(unsavedChanges.dirtyCount(), 'field') }}
               </span>
               } @else {
               <span>All changes saved.</span>
@@ -219,7 +214,7 @@
                 (click)="resetForm()"
                 [disabled]="saving() || !form().dirty()"
               >
-                Reset
+                Cancel
               </button>
               <button class="btn btn-primary btn-sm" type="submit" [disabled]="saving()">
                 @if (saving()) {

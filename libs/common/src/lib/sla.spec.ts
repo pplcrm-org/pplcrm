@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone } from './sla';
+import { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone, zoneOffsetMs } from './sla';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -162,5 +162,12 @@ describe('isValidTimeZone', () => {
     expect(isValidTimeZone('')).toBe(false);
     expect(isValidTimeZone(null)).toBe(false);
     expect(isValidTimeZone(42)).toBe(false);
+  });
+});
+
+describe('zoneOffsetMs', () => {
+  it('gives whole hours for a moment that has milliseconds', () => {
+    expect(zoneOffsetMs(Date.parse('2026-12-26T18:00:00.437Z'), 'America/Toronto')).toBe(-5 * HOUR);
+    expect(zoneOffsetMs(Date.parse('2026-07-01T18:00:00.437Z'), 'America/Toronto')).toBe(-4 * HOUR);
   });
 });

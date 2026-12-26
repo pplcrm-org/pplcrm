@@ -137,7 +137,7 @@ describe('EmailPersonRail: before it is known who the sender is', () => {
   it('does not say that the sender is not in the CRM while the email is loading', () => {
     header.set(undefined);
     failed.set(false);
-    expect(show().textContent).not.toMatch(/isn.t matched|Add to Contacts/);
+    expect(show().textContent).not.toMatch(/isn.t one of your people|Add to contacts/);
   });
 
   it('says so and offers Try again when the email could not be read', () => {
@@ -145,13 +145,13 @@ describe('EmailPersonRail: before it is known who the sender is', () => {
     failed.set(true);
     const page = show();
     expect(page.textContent).toContain('We couldn’t check who this sender is.');
-    expect(page.textContent).not.toContain('Add to Contacts');
+    expect(page.textContent).not.toContain('Add to contacts');
     page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
     expect(refreshEmailHeader).toHaveBeenCalledExactlyOnceWith('1');
   });
 
   it('control: says it once the email has been read without a person', () => {
     header.set({ email: {} });
-    expect(show().textContent).toContain('Add to Contacts');
+    expect(show().textContent).toContain('Add to contacts');
   });
 });

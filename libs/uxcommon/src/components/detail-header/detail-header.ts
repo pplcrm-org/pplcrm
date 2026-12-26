@@ -114,6 +114,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                   [buttonsToShow]="formActionsButtons()"
                   [btn1Text]="btn1Text()"
                   [btn1Icon]="btn1Icon()"
+                  [btn1Primary]="btn1Primary()"
                   [showDelete]="false"
                   [showCancel]="showCancel()"
                   (btn1Clicked)="save.emit($event)"
@@ -135,6 +136,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 [buttonsToShow]="formActionsButtons()"
                 [btn1Text]="btn1Text()"
                 [btn1Icon]="btn1Icon()"
+                [btn1Primary]="btn1Primary()"
                 [showDelete]="false"
                 [showCancel]="showCancel()"
                 (btn1Clicked)="save.emit($event)"
@@ -212,6 +214,8 @@ export class DetailHeader {
 
   public btn1Icon = input<PcIconNameType>('save');
   public btn1Text = input<string>('Save');
+  /** False when the page puts a more important button of its own in `[pc-actions-suffix]`. */
+  public btn1Primary = input<boolean>(true);
   public buttonsToShow = input<'two' | 'three'>('three');
   public crumbs = input<PcBreadcrumb[]>([]);
   public deleteText = input<string>('Delete');

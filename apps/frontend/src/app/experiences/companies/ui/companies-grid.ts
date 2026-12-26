@@ -77,7 +77,7 @@ export class CompaniesGrid {
   }
 
   constructor() {
-    // Mute every column except the bold "Company Name" door, so the door reads as the way in.
+    // Mute every column except the bold "Company name" door, so the door reads as the way in.
     for (const c of this.col) if (!c.doorColumn) c.cellClass = SECONDARY_CELL_CLASS;
 
     void this.loadGrainSentence();
@@ -108,7 +108,7 @@ export class CompaniesGrid {
     {
       // The door that opens the company record. Non-editable and non-hidable identity column.
       field: 'name',
-      headerName: 'Company Name',
+      headerName: 'Company name',
       editable: false,
       doorColumn: true,
       noHide: true,
@@ -117,7 +117,7 @@ export class CompaniesGrid {
     },
     {
       // Employee count from persons.company_id (§7). Plain, non-interactive text — only
-      // the Company Name column is the door.
+      // the Company name column is the door.
       field: 'persons_count',
       headerName: 'People',
       editable: false,

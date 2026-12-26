@@ -161,7 +161,7 @@ describe('TeamViewComponent', () => {
 
     expect(pageText()).toContain('Outreach Team');
     expect(pageText()).toContain('We couldn’t load the tasks of this team.');
-    expect(pageText()).not.toContain('No tasks assigned to this team yet');
+    expect(pageText()).not.toContain('No tasks for this team yet');
     expect(component['teamTabs']().find((t) => t.id === 'tasks')?.badge).toBeUndefined();
   });
 
@@ -197,7 +197,7 @@ describe('TeamViewComponent', () => {
 
     expect(component['teamTabs']().find((t) => t.id === 'lists')?.badge).toBe(2);
     expect(fixture.nativeElement.textContent).toMatch(/2 lists from other campaigns\. You can’t open\s+them\./);
-    expect(fixture.nativeElement.textContent).not.toContain('No target constituent lists assigned yet');
+    expect(fixture.nativeElement.textContent).not.toContain('No target lists yet');
   });
 
   it('should resolve the team captain name from the volunteers list', async () => {

@@ -10,6 +10,9 @@ import { AssignTurfDialog } from './assign-turf-dialog';
 
 const ANN = { id: 'p1', name: 'Ann', contact: 'ann@example.org' };
 const BO = { id: 'p2', name: 'Bo', contact: '' };
+/** The same people as the search hands them over. */
+const FOUND_ANN = { id: 'p1', name: 'Ann', first_name: 'Ann', last_name: null, email: 'ann@example.org', mobile: '' };
+const FOUND_BO = { id: 'p2', name: 'Bo', first_name: 'Bo', last_name: null, email: '', mobile: '' };
 
 describe('AssignTurfDialog — what it says about personal links', () => {
   let fixture: ComponentFixture<AssignTurfDialog>;
@@ -91,7 +94,7 @@ describe('AssignTurfDialog — what it says about personal links', () => {
     const closed = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
     openDialog();
-    (fixture.componentInstance as any).stage(ANN);
+    (fixture.componentInstance as any).stage(FOUND_ANN);
     fixture.detectChanges();
 
     press('Done');
@@ -181,54 +184,46 @@ describe('AssignTurfDialog — what it says about personal links', () => {
   });
 
   // F2:OPS-14: everyone waiting to be added was cleared, also the people chosen during the request.
-  it('keeps a person, and a search, entered while the earlier people are being added', async () => {
+  it('keeps a person picked while the earlier people are being added', async () => {
     let finish: (value: unknown) => void = () => undefined;
     assign.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     const c = fixture.componentInstance as any;
-    c.query.set('Ann');
-    c.stage(ANN);
+    c.stage(FOUND_ANN);
     const running = c.save();
-    c.stage(BO);
-    c.query.set('Cy');
+    c.stage(FOUND_BO);
     finish({ token: 'tok-p1', sent: { email: true, sms: false } });
     await running;
     fixture.detectChanges();
     expect(c.staged()).toEqual([BO]);
-    expect(c.query()).toBe('Cy');
     expect(text()).toContain('Add 1 canvasser');
   });
 
-  it('clears the search once the people it found are added', async () => {
+  it('does not offer people who are on the turf or already picked', async () => {
+    const getAll = vi.fn().mockResolvedValue({
+      rows: [
+        { id: 'p1', first_name: 'Ann' },
+        { id: 'p2', first_name: 'Bo' },
+        { id: 'p3', first_name: 'Cy' },
+      ],
+    });
+    Object.assign(TestBed.inject(PersonsService), { getAll });
+    const el = fixture.nativeElement as HTMLElement;
     const c = fixture.componentInstance as any;
-    c.query.set('Ann');
-    await add(ANN);
-    expect(c.staged()).toEqual([]);
-    expect(c.query()).toBe('');
-  });
-
-  // P1:FE-6
-  it('ignores the answer to an earlier search that arrives last', async () => {
-    const SEARCH_PAUSE_MS = 300;
-    let answerFirst: (result: { rows: unknown[] }) => void = () => undefined;
-    const getAllWithAddress = vi
-      .fn()
-      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
-      .mockResolvedValue({ rows: [{ id: 'p2', first_name: 'Bo' }] });
-    Object.assign(TestBed.inject(PersonsService), { getAllWithAddress });
-    const c = fixture.componentInstance as any;
-    const names = (): string[] => c.options().map((o: { name: string }) => o.name);
-    vi.useFakeTimers();
-    try {
-      c.onQuery('an');
-      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
-      c.onQuery('bo');
-      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
-      expect(names()).toEqual(['Bo']);
-      answerFirst({ rows: [{ id: 'p1', first_name: 'Ann' }] });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(names()).toEqual(['Bo']);
-    } finally {
-      vi.useRealTimers();
-    }
+    c.roster.set([{ person_id: 'p1', name: 'Ann', team_name: null, assigned_at: null }]);
+    c.stage(FOUND_BO);
+    fixture.detectChanges();
+    const box = el.querySelector<HTMLInputElement>('#assign-turf-search');
+    if (!box) throw new Error('no search box');
+    box.value = 'a';
+    box.dispatchEvent(new Event('input'));
+    const offered = (): (string | undefined)[] =>
+      [...el.querySelectorAll('pc-person-picker li button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(offered()).toEqual([expect.stringContaining('Cy')]);
+    });
+    el.querySelector<HTMLButtonElement>('pc-person-picker li button')?.click();
+    fixture.detectChanges();
+    expect(c.staged().map((p: { id: string }) => p.id)).toEqual(['p2', 'p3']);
   });
 });

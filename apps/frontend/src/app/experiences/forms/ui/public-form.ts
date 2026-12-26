@@ -2,7 +2,6 @@ import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signa
 import { ActivatedRoute } from '@angular/router';
 import { FormField, safeRedirectUrl } from '@common';
 
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { PublicField } from '../../../shared/components/public-page/public-field';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
@@ -30,17 +29,15 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
  */
 @Component({
   selector: 'pc-public-form',
-  imports: [PublicField, PublicMessage, PublicOrgHeader, PublicPage],
+  imports: [PublicField, PublicMessage, PublicPage],
   host: { '(window:pageshow)': 'onPageShow($event)' },
   template: `
-    <pc-public-page [loading]="state() === 'loading'">
+    <pc-public-page [orgName]="orgName()" [loading]="state() === 'loading'">
       @let currentState = state();
       @switch (currentState) {
         @case ('loading') {}
         @case ('open') {
-          <div class="pc-panel p-8">
-            <pc-public-org-header class="mb-4 block" [name]="orgName()" />
-
+          <div class="pc-panel p-6">
             <h1 class="text-xl font-bold">{{ form()!.name }}</h1>
             @if (form()!.description) {
               <p class="mt-1 text-sm leading-relaxed text-base-content/75">{{ form()!.description }}</p>
@@ -69,7 +66,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
           </div>
         }
         @case ('thanks') {
-          <pc-public-message outcome="done" [heading]="form()?.thanks_title || 'Thank you!'" [orgName]="orgName()">
+          <pc-public-message outcome="done" [heading]="form()?.thanks_title || 'Thank you!'">
             <p>{{ form()?.thanks_body || 'Your response has been recorded.' }}</p>
           </pc-public-message>
         }
@@ -82,7 +79,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
           </pc-public-message>
         }
         @case ('closed') {
-          <pc-public-message heading="This form is closed" [orgName]="orgName()">
+          <pc-public-message heading="This form is closed">
             <p>{{ orgName() || 'The organization' }} isn’t taking new responses here right now.</p>
           </pc-public-message>
         }

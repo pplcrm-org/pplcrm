@@ -21,6 +21,7 @@ import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-f
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = {
@@ -35,7 +36,18 @@ const EMPTY_FORM = {
 
 @Component({
   selector: 'pc-company-form',
-  imports: [LoadFailed, LoadingBlock, PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
+  imports: [
+    PcNumberPipe,
+    LoadFailed,
+    LoadingBlock,
+    PcInput,
+    PcTextarea,
+    PcIcon,
+    RouterModule,
+    PcDetailHeader,
+    PcStatusBadge,
+    PcCard,
+  ],
   templateUrl: './company-form.html',
 })
 export class CompanyForm {

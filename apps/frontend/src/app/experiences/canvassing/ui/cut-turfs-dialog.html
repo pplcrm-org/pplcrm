@@ -34,11 +34,11 @@
   }
 
   <!-- Step 2 (delivery) — what the volunteers carry. The doors are the approved request
-       pool, so there is no universe to pick; the purpose decides which requests count. -->
+       pool, so there is no list to pick; the purpose decides which requests count. -->
   @if (step() === 2 && mode() === 'delivery') {
   <p class="-mt-3 text-sm text-base-content/60">
-    What are the volunteers carrying? The doors come from the approved request pool — every household with a matching
-    approved request that no outing is already serving.
+    What are the volunteers carrying? The doors come from the approved requests: every household with a matching one
+    that no outing is already serving.
   </p>
 
   <div class="mt-4 grid gap-2">
@@ -61,8 +61,8 @@
   <!-- Step 2 — whose doors. Named presets first, an existing list as the escape hatch. -->
   @if (step() === 2 && mode() !== 'delivery') {
   <p class="-mt-3 text-sm text-base-content/60">
-    Whose doors do we knock? Each choice is a smart list the turfs stay in step with — "Refresh doors from list" pulls
-    new matches in later without touching any knock already logged.
+    Whose doors do we knock? “Refresh doors” on a turf adds new matches later, without touching any knock already
+    logged.
   </p>
 
   <div class="mt-4 grid gap-2">
@@ -102,7 +102,7 @@
     >
       <button type="button" class="w-full text-left" (click)="chooseList()">
         <span class="font-medium">An existing list</span>
-        <span class="block text-sm text-base-content/60">Any list you have already built — smart or static.</span>
+        <span class="block text-sm text-base-content/60">Any list you have already built, smart or static.</span>
       </button>
       @if (universeChoice() === 'list') {
       <select
@@ -113,7 +113,7 @@
         <option value="" disabled [selected]="!selectedListId()">Select a list…</option>
         @for (u of universes(); track u.id) {
         <option [value]="u.id" [selected]="u.id === selectedListId()">
-          {{ u.name }} — {{ u.count.toLocaleString() }} {{ u.is_dynamic ? '(smart)' : '(static)' }}
+          {{ u.name }} ({{ u.count | pcNumber }}, {{ u.is_dynamic ? 'smart' : 'static' }})
         </option>
         }
       </select>
@@ -130,15 +130,14 @@
   <!-- No boundary map is a normal starting condition, not a fault: say what happens instead and
        where to get a map, before the cut rather than after it (design §3, guide don't error). -->
   @if (hasBoundaryMap() === false) {
-  <div class="mt-3 flex gap-2 rounded-lg border border-base-300 bg-base-200/40 p-3 text-xs text-base-content/70">
-    <pc-icon name="information-circle" [size]="4" class="mt-px shrink-0 text-primary" />
-    <span>
-      This workspace has no boundary map yet, so these turfs are grouped purely by how close the doors are to each
-      other. They still walk fine. A map only adds the lines a turf must never cross, and the turfs cut without one are
-      labelled unbounded so the grouping is never mistaken for a real line.
-      <a class="link link-primary" [routerLink]="['/help', 'district-boundaries']">How to get a boundary map</a>
-    </span>
-  </div>
+  <pc-notice class="mt-3">
+    This workspace has no boundary map yet, so these turfs are grouped purely by how close the doors are to each other.
+    They still walk fine. A map only adds the lines a turf must never cross, and the turfs cut without one are labelled
+    unbounded so the grouping is never mistaken for a real line.
+    <a pcNoticeAction class="link link-primary" [routerLink]="['/help', 'district-boundaries']"
+      >How to get a boundary map</a
+    >
+  </pc-notice>
   }
 
   <!-- Doors per turf -->
@@ -148,10 +147,9 @@
       @for (p of presets; track p) {
       <button
         type="button"
-        class="btn btn-sm"
-        [class.btn-primary]="doorsPerTurf() === p"
+        class="btn btn-primary btn-sm"
         [class.btn-outline]="doorsPerTurf() !== p"
-        [class.btn-accent]="doorsPerTurf() !== p"
+        [attr.aria-pressed]="doorsPerTurf() === p"
         [disabled]="saving()"
         (click)="setDoors(p)"
       >
@@ -169,10 +167,9 @@
       @for (t of travelModes; track t) {
       <button
         type="button"
-        class="btn btn-sm"
-        [class.btn-primary]="travel() === t"
+        class="btn btn-primary btn-sm"
         [class.btn-outline]="travel() !== t"
-        [class.btn-accent]="travel() !== t"
+        [attr.aria-pressed]="travel() === t"
         [disabled]="saving()"
         (click)="setTravel(t)"
       >
@@ -191,10 +188,10 @@
   <div class="mt-4 rounded-lg border border-base-300 bg-base-200/40 p-4 text-sm">
     @if (p.doors > 0) {
     <p>
-      ~{{ p.doors.toLocaleString() }} doors →
+      ~{{ countOf(p.doors, 'door') }} →
       <span class="font-medium"
-        >{{ p.turfCount }} {{ p.turfCount === 1 ? 'turf' : 'turfs' }} of ~{{ p.avgDoorsPerTurf }} doors{{ p.turfCount
-        === 1 ? '' : ' each' }}</span
+        >{{ countOf(p.turfCount, 'turf') }} of ~{{ countOf(p.avgDoorsPerTurf, 'door') }}{{ p.turfCount === 1 ? '' : '
+        each' }}</span
       >
     </p>
     <!-- The boundary promise comes from THIS preview's own `bounded` flag, resolved by the server
@@ -211,28 +208,28 @@
     </p>
     @if (p.unplaced > 0) {
     <p class="mt-1 text-warning">
-      {{ p.unplaced }} household{{ p.unplaced === 1 ? ' has' : 's have' }} no map position yet, so they cannot be put in
-      a turf. Once their address is located, refresh a nearby turf or cut again to include them.
+      {{ countOf(p.unplaced, 'household has', 'households have') }} no map position yet, so they cannot be put in a
+      turf. Once their address is located, refresh a nearby turf or cut again to include them.
     </p>
     } @if (p.already_in_turf > 0) {
     <p class="mt-1 text-base-content/60">
-      {{ p.already_in_turf.toLocaleString() }} more door{{ p.already_in_turf === 1 ? ' is' : 's are' }} left out,
-      because {{ p.already_in_turf === 1 ? 'it is' : 'they are' }} already in a turf for this campaign and outing type.
+      {{ countOf(p.already_in_turf, 'more door is', 'more doors are') }} left out, because {{ p.already_in_turf === 1 ?
+      'it is' : 'they are' }} already in a turf for this campaign and outing type.
     </p>
     } } @else if (p.already_in_turf > 0) {
     <p class="text-base-content/60">
-      @if (p.already_in_turf === 1) { The only located door here is } @else { All {{ p.already_in_turf.toLocaleString()
-      }} located doors here are } already in a turf for this campaign and outing type, so there is nothing new to cut.
-      To cut them again, retire the turfs they are in first.
+      @if (p.already_in_turf === 1) { The only located door here is } @else { All {{ p.already_in_turf | pcNumber }}
+      located doors here are } already in a turf for this campaign and outing type, so there is nothing new to cut. To
+      cut them again, retire the turfs they are in first.
     </p>
     } @else if (mode() === 'delivery') {
     <p class="text-base-content/60">
-      No approved requests with a located address are waiting, so there is nothing to cut. Approve some requests first —
-      doors already out with another outing don't count.
+      No approved requests with a located address are waiting, so there is nothing to cut. Approve some requests first.
+      Doors already out with another outing don’t count.
     </p>
     } @else {
     <p class="text-base-content/60">
-      Nobody in this universe has an address we could place on the map yet, so there is nothing to cut. Addresses are
+      None of these people has an address we could place on the map yet, so there is nothing to cut. Addresses are
       located automatically shortly after they are added.
     </p>
     }
@@ -268,7 +265,7 @@
     >
       @if (saving()) {
       <span class="loading loading-spinner loading-sm"></span>
-      } Cut {{ preview()?.turfCount ?? 0 }} {{ preview()?.turfCount === 1 ? 'turf' : 'turfs' }}
+      } Cut {{ countOf(preview()?.turfCount ?? 0, 'turf') }}
     </button>
     }
   </div>

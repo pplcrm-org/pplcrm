@@ -1,7 +1,5 @@
 @if (error() && !detail() && !isNew()) {
-<div class="p-6 alert alert-error m-4">
-  <span>{{ error() }}</span>
-</div>
+<pc-load-failed [message]="error()!" (retry)="retryLoad()" />
 } @else if (!isNew() && !detail()) {
 <div class="max-w-4xl p-6"><pc-loading-block shape="form" label="Loading the team" [count]="6" /></div>
 } @else {
@@ -22,13 +20,11 @@
     (delete)="deleteTeam()"
   ></pc-detail-header>
 
-  @if (error()) {
-  <div class="alert alert-error">
-    <span>{{ error() }}</span>
-  </div>
+  @if (error(); as text) {
+  <pc-notice tone="error">{{ text }}</pc-notice>
   }
 
-  <form class="grid gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
+  <form class="grid grid-cols-1 gap-6" [attr.inert]="saving() ? '' : null" (submit)="save($event)" novalidate>
     <pc-card>
       <div class="grid gap-4 sm:grid-cols-3">
         <pc-input
@@ -36,7 +32,7 @@
           label="Team name"
           [required]="true"
           [formField]="form.name"
-          placeholder="Community Outreach"
+          placeholder="e.g. Community outreach"
         ></pc-input>
 
         <pc-select id="team-captain" label="Team captain (volunteer)" [formField]="form.team_captain_id">
@@ -59,7 +55,7 @@
         label="Description"
         [rows]="3"
         [formField]="form.description"
-        placeholder="Describe this team's focus"
+        placeholder="What this team does"
       ></pc-textarea>
     </pc-card>
 
@@ -85,23 +81,22 @@
 
       @if (volunteerTotal(); as total) { @if (total > volunteerPageSize) {
       <p class="text-xs text-base-content/60">
-        This list starts with the first {{ volunteerPageSize }} of {{ total }} volunteers. Search to find the others.
-        Anyone you find can also be chosen as captain.
+        This list starts with the first {{ volunteerPageSize | pcNumber }} of {{ total | pcNumber }} volunteers. Search
+        to find the others. Anyone you find can also be chosen as captain.
       </p>
       } } @if (captainMissingFromTeam(); as captain) {
-      <div class="alert alert-warning alert-soft py-2 text-xs">
-        <pc-icon name="information-circle" [size]="4"></pc-icon>
-        <span>{{ captain.label }} is this team's captain but is not on the roster.</span>
-        <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="addCaptainToTeam()">
+      <pc-notice tone="warning">
+        {{ captain.label }} is this team’s captain but is not one of its volunteers.
+        <button pcNoticeAction type="button" class="btn btn-outline btn-primary btn-xs" (click)="addCaptainToTeam()">
           Add {{ captain.label }}
         </button>
-      </div>
+      </pc-notice>
       }
     </pc-card>
 
     <!-- Assigned target constituent lists section -->
     <pc-card
-      title="Target constituent lists"
+      title="Target lists"
       subtitle="Pick the lists of people or households this team is responsible for contacting."
     >
       <pc-entity-picker
@@ -117,16 +112,17 @@
         <a pc-picker-empty-action class="btn btn-outline btn-primary btn-xs" [routerLink]="['/lists']"> Go to lists </a>
       </pc-entity-picker>
       @if (otherCampaignListCount(); as count) {
-      <p class="mt-3 text-sm text-base-content/60">
-        This team also has {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}.
-        Saving keeps {{ count === 1 ? 'it' : 'them' }} on the team.
+      <p class="mt-3 text-xs text-base-content/65">
+        This team also has {{ countOf(count, 'list from another campaign', 'lists from other campaigns') }}. Saving
+        keeps {{ count === 1 ? 'it' : 'them' }} on the team.
       </p>
       }
     </pc-card>
 
     <!-- Team Tasks Section -->
     @if (!isNew()) {
-    <pc-card title="Team tasks" subtitle="Track the tasks and campaign progress assigned to this team.">
+    <pc-card title="Team tasks" subtitle="The tasks this team is working on.">
+      @if (teamTasks().length > 0) {
       <a
         pc-card-actions
         class="btn btn-xs btn-primary gap-1"
@@ -135,47 +131,46 @@
       >
         <pc-icon name="plus" [size]="3"></pc-icon> Add task
       </a>
+      }
 
-      <div class="overflow-x-auto rounded border border-line">
+      <div>
         @if (teamTasks().length === 0) {
-        <pc-empty-state icon="task" [bordered]="false" title="No tasks assigned to this team yet">
+        <pc-empty-state icon="task" [compact]="true" title="No tasks for this team yet">
           <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id() }">
             <pc-icon name="plus" [size]="3"></pc-icon> Add task
           </a>
         </pc-empty-state>
         } @else {
-        <table class="table pc-table w-full">
-          <thead>
-            <tr>
-              <th>Task</th>
-              <th>Priority</th>
-              <th>Status</th>
-              <th>Due date</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (task of teamTasks(); track task.id) {
-            <tr>
-              <td class="font-medium">
-                <a [routerLink]="['/tasks', task.id]" class="hover:underline text-primary"> {{ task.name }} </a>
-              </td>
-              <td>
-                <pc-task-priority-badge [priority]="task.priority" size="sm" />
-              </td>
-              <td>
-                <span class="badge badge-sm font-semibold" [class]="getStatusClass(task.status)">
-                  {{ (task.status || 'todo') | sentenceLabel }}
-                </span>
-              </td>
-              <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
-              <td>
-                <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-ghost text-primary"> View details </a>
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
+        <div class="pc-table-shell overflow-x-auto">
+          <table class="table pc-table w-full">
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Due date</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (task of teamTasks(); track task.id) {
+              <tr>
+                <td class="font-medium">
+                  <a [routerLink]="['/tasks', task.id]" class="hover:underline text-primary"> {{ task.name }} </a>
+                </td>
+                <td>
+                  <pc-task-priority-badge [priority]="task.priority" size="sm" />
+                </td>
+                <td>
+                  <pc-status-badge [type]="taskStatusType(task.status)">
+                    {{ (task.status || 'todo') | sentenceLabel }}
+                  </pc-status-badge>
+                </td>
+                <td>{{ task.due_at ? (task.due_at | pcDay: 'compact') : '—' }}</td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         }
       </div>
     </pc-card>

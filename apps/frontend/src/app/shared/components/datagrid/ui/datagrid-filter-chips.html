@@ -1,4 +1,4 @@
-<!-- Filter row (spec §5): active chips · Clear all · one button per filter · the count sentence.
+<!-- Filter row (spec §5): active chips · Clear all · one button per filter.
        No surrounding box: it sits directly on the page. -->
 <!-- On a phone the row stands behind one button that says how many filters are active. -->
 <button
@@ -143,7 +143,7 @@
   </details>
   }
 
-  <!-- Tags button — opens the OR checkbox picker -->
+  <!-- Tags button — opens the checkbox picker -->
   @if (grid.showTagFilter()) {
   <details class="dropdown" name="pc-dg-dropdown">
     <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedTags().length > 0">
@@ -171,9 +171,9 @@
       />
       <p
         class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
-        i18n="Datagrid|Explainer that checked tags combine with OR@@datagrid.tags.orFooter"
+        i18n="Datagrid|Explainer that a row with any of the checked tags is shown@@datagrid.tags.orFooter"
       >
-        Checked tags combine with OR and land as one chip.
+        Shows everything that has at least one of the checked tags.
       </p>
     </pc-dg-filter-dropdown>
   </details>
@@ -207,9 +207,9 @@
       />
       <p
         class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
-        i18n="Datagrid|Explainer that checked issues combine with OR@@datagrid.issues.orFooter"
+        i18n="Datagrid|Explainer that a row with any of the checked issues is shown@@datagrid.issues.orFooter"
       >
-        Checked issues combine with OR and land as one chip.
+        Shows everything that has at least one of the checked issues.
       </p>
     </pc-dg-filter-dropdown>
   </details>
@@ -223,7 +223,7 @@
       <span i18n="Datagrid|Lists filter pill label@@datagrid.pills.lists">Lists</span>
     </summary>
     <pc-dg-filter-dropdown
-      [title]="'Filter by List'"
+      [title]="'Filter by list'"
       [active]="grid.selectedListId() !== null"
       (clear)="grid.clearListFilter()"
     >
@@ -237,7 +237,5 @@
       />
     </pc-dg-filter-dropdown>
   </details>
-  } @if (grid.grainLayout() && grid.countSentence(); as sentence) {
-  <p class="ml-1 tabular-nums text-base-content/60 max-sm:hidden" aria-live="polite">{{ sentence }}</p>
   }
 </div>

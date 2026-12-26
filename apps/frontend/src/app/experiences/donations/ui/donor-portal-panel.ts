@@ -21,7 +21,7 @@ interface PortalLinkStatus {
  * The giving-portal panel on the person record's Donations tab. Narrates the link state honestly:
  * Send ADDS a link without turning off older ones, Revoke stops ALL live links immediately. In a
  * demo workspace emailing donors is locked (the reason is under the buttons), but minting is not mail —
- * Create + copy link stays live so staff can still hand the donor their page.
+ * Create and copy link stays live so staff can still hand the donor their page.
  */
 @Component({
   selector: 'pc-donor-portal-panel',
@@ -52,7 +52,7 @@ interface PortalLinkStatus {
                   [disabled]="busy()"
                   (click)="createAndCopy()"
                 >
-                  Create + copy link
+                  Create and copy link
                 </button>
               } @else {
                 <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="send()">
@@ -89,7 +89,7 @@ interface PortalLinkStatus {
                   [disabled]="busy()"
                   (click)="createAndCopy()"
                 >
-                  Create + copy link
+                  Create and copy link
                 </button>
               } @else {
                 <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="send()">

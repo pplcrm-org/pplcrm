@@ -1,13 +1,15 @@
 import { ElementRef, Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
+import { Toggle as PcToggle } from '@uxcommon/components/toggle/toggle';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-selector';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
@@ -42,13 +44,15 @@ function isZeroCapacity(capacity: number | null): boolean {
 @Component({
   selector: 'pc-shift-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
+    Notice,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
     PcTextarea,
+    PcToggle,
     RouterModule,
-    Icon,
     PcDetailHeader,
     PcCard,
     FieldsSelector,
@@ -194,13 +198,6 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
-  protected copyToClipboard(url: string) {
-    navigator.clipboard
-      .writeText(url)
-      .then(() => this.alerts.showSuccess('Link copied to clipboard'))
-      .catch((err) => console.error('Failed to copy', err));
-  }
-
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
@@ -237,6 +234,11 @@ export class ShiftFormComponent implements OnInit {
       this.alerts.showError(this.error()!);
       return false;
     }
+  }
+
+  protected retryLoad(): void {
+    this.error.set(null);
+    void this.loadEvent();
   }
 
   protected async loadEvent() {
@@ -291,7 +293,7 @@ export class ShiftFormComponent implements OnInit {
       const [start, end] = [this.times.start(), this.times.end()];
       this.stored = start && end ? this.values(start, end) : null;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the shift.'));
       this.alerts.showError(this.error()!);
     }
   }

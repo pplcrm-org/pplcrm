@@ -65,7 +65,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Your workspace starts in demo mode',
-        text: 'New workspaces include sample contacts. See [Demo mode and sample data](/help/demo-mode) to check which records you’ll remove when you go live.',
+        text: 'New workspaces include sample contacts. See [Demo mode and sample data](/help/demo-mode) to check which records you’ll remove when you set up your workspace.',
       },
     ],
   },
@@ -196,7 +196,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose Set up my workspace',
             detail:
-              'Open [Go live](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard.',
+              'Open [Set up my workspace](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard.',
           },
           {
             title: 'Remove the demo data',

@@ -98,7 +98,7 @@ describe('RecordActivities', () => {
 
   it('says in words what was done to the record', () => {
     const label = component['getActivityLabel'](activityRow('a1', 'create'));
-    expect(label).toBe('created this person record');
+    expect(label).toBe('created this person');
   });
 
   // Item 306: read "updated this household record".
@@ -130,8 +130,8 @@ describe('RecordActivities', () => {
     });
 
     const label = component['getActivityLabel'](act);
-    expect(label).toContain('updated this person record');
-    expect(label).toContain('first name from "Jane" to "Janet"');
+    expect(label).toContain('updated this person');
+    expect(label).toContain('first name from “Jane” to “Janet”');
   });
 
   // F5:REC-14
@@ -232,6 +232,6 @@ describe('RecordActivities', () => {
     await flush();
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain('start time from July 31, 2027, 9:00 PM PDT to July 31, 2027, 10:00 PM PDT');
-    expect(text).toContain('end time from none to August 1, 2027, 12:00 AM PDT');
+    expect(text).toContain('set end time to August 1, 2027, 12:00 AM PDT');
   });
 });

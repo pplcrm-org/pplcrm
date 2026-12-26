@@ -1,5 +1,7 @@
 import { Component, computed, input, model } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { type IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
+
+import { formatNumber } from '../../number-text';
 
 export interface PcTabOption {
   id: string;
@@ -70,13 +72,13 @@ const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-base-content/60'
             [routerLink]="tab.route"
             [routerLinkActive]="activeLinkClass()"
             ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="{ exact: tab.exact ?? false }"
+            [routerLinkActiveOptions]="tab.exact ? samePage : { exact: false }"
             [class]="linkClass()"
             [attr.title]="tab.tooltip || null"
           >
             <span>{{ tab.label }}</span>
             @if (tab.badge !== undefined && tab.badge !== null) {
-              <span [class]="badgeClass(false)">{{ tab.badge }}</span>
+              <span [class]="badgeClass(false)">{{ badgeText(tab.badge) }}</span>
             }
           </a>
         } @else {
@@ -96,7 +98,7 @@ const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-base-content/60'
             }
             <span>{{ tab.label }}</span>
             @if (tab.badge !== undefined && tab.badge !== null) {
-              <span [class]="badgeClass(activeTab() === tab.id, tab.live === true)">{{ tab.badge }}</span>
+              <span [class]="badgeClass(activeTab() === tab.id, tab.live === true)">{{ badgeText(tab.badge) }}</span>
             }
           </button>
         }
@@ -110,6 +112,14 @@ export class TabBar {
   public variant = input<PcTabVariant>('pill');
   /** Accessible name for the row (what this row switches between). */
   public label = input<string>('');
+
+  /** The same page, whatever filters its address carries: a filtered list is still the list. */
+  protected readonly samePage: IsActiveMatchOptions = {
+    paths: 'exact',
+    queryParams: 'ignored',
+    fragment: 'ignored',
+    matrixParams: 'ignored',
+  };
 
   protected readonly hasLinks = computed(() => this.tabs().some((tab) => !!tab.route));
 
@@ -127,6 +137,10 @@ export class TabBar {
       ? `${UNDERLINE_BASE} ${UNDERLINE_INACTIVE} cursor-pointer`
       : `${PILL_BASE} ${PILL_INACTIVE} cursor-pointer hover:bg-base-content/5`,
   );
+
+  protected badgeText(badge: string | number): string {
+    return typeof badge === 'number' ? formatNumber(badge) : badge;
+  }
 
   protected badgeClass(active: boolean, live = false): string {
     if (live) return 'rounded-full bg-live/15 px-1.5 text-xs font-semibold tabular-nums text-live';

@@ -48,7 +48,12 @@ describe('DonationsSettings: disconnecting Stripe', () => {
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
         {
           provide: CampaignContextService,
-          useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaign: () => null },
+          useValue: {
+            ensureLoaded: vi.fn().mockResolvedValue(undefined),
+            activeCampaign: () => null,
+            activeCampaignId: () => null,
+            campaigns: () => [],
+          },
         },
       ],
     }).compileComponents();

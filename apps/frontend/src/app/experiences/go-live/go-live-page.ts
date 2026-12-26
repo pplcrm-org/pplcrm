@@ -1,9 +1,17 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { form, FormField } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Stepper, type StepperStep } from '@uxcommon/components/stepper/stepper';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { ORG_MODE_LABELS, type SettingsEntryType } from '@common';
 
@@ -53,7 +61,19 @@ const STEP_LABELS: Record<GoLiveStepId, string> = {
  */
 @Component({
   selector: 'pc-go-live-page',
-  imports: [Icon, RouterLink, Stepper, PhoneVerification],
+  imports: [
+    FormField,
+    Icon,
+    Input,
+    LoadFailed,
+    LoadingBlock,
+    Notice,
+    PcNumberPipe,
+    PhoneVerification,
+    RouterLink,
+    Stepper,
+    Textarea,
+  ],
   templateUrl: './go-live-page.html',
 })
 export class GoLivePage implements OnInit {
@@ -107,6 +127,10 @@ export class GoLivePage implements OnInit {
   protected readonly orgName = signal('');
   protected readonly orgEmail = signal('');
   protected readonly orgAddress = signal('');
+  protected readonly orgNameField = form(this.orgName);
+  protected readonly orgEmailField = form(this.orgEmail);
+  protected readonly orgAddressField = form(this.orgAddress);
+  protected readonly countOf = countOf;
   /** The email and address as they were read, to tell which of them the user changed. */
   private storedOrg = { email: '', address: '' };
 
@@ -285,7 +309,7 @@ export class GoLivePage implements OnInit {
   protected async removeDemoData(): Promise<void> {
     const items = this.demoSummary();
     const detail = items.length
-      ? items.map((i) => `${i.count.toLocaleString()} ${i.label}`).join(' · ')
+      ? items.map((i) => `${formatNumber(i.count)} ${i.label}`).join(' · ')
       : 'Everything the demo created';
 
     const confirmed = await this.dialogs.confirm({
@@ -330,7 +354,7 @@ export class GoLivePage implements OnInit {
     switch (id) {
       case 'people': {
         const count = this.contactCount();
-        return count ? `${count.toLocaleString()} in your workspace` : undefined;
+        return count ? `${formatNumber(count)} in your workspace` : undefined;
       }
       case 'sending':
         if (this.goLive.sendingSetUp()) return this.fromAddress();

@@ -36,11 +36,11 @@ describe('DuplicateSelectionComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('4 found');
     expect(text).toContain('2 found');
-    expect(text).toContain('Clean');
+    expect(text).toContain('None waiting');
   });
 
-  // Sweep frontend2-12: a failed count used to show the green "Clean" badge.
-  it('should not say "Clean" when the count fetch fails, and should offer to try again', async () => {
+  // Sweep frontend2-12: a failed count used to show the green badge for no duplicates.
+  it('should not say that none are waiting when the count fetch fails, and should offer to try again', async () => {
     mockPersonsSvc.getDuplicateCounts.mockRejectedValueOnce(new Error('boom'));
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -52,16 +52,16 @@ describe('DuplicateSelectionComponent', () => {
     expect(component.isLoading()).toBe(false);
     expect(consoleErrorSpy).toHaveBeenCalled();
 
-    expect(fixture.nativeElement.textContent).not.toContain('Clean');
+    expect(fixture.nativeElement.textContent).not.toContain('None waiting');
 
-    const retry: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    const retry: HTMLButtonElement = fixture.nativeElement.querySelector('pc-load-failed button');
     expect(retry.textContent).toContain('Try again');
     retry.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('4 found');
-    expect(fixture.nativeElement.textContent).toContain('Clean');
+    expect(fixture.nativeElement.textContent).toContain('None waiting');
     expect(fixture.nativeElement.textContent).not.toContain('Try again');
 
     consoleErrorSpy.mockRestore();

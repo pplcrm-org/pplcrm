@@ -6,6 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
@@ -48,7 +49,17 @@ const OFFICIAL_KINDS: readonly string[] = OFFICIAL_RECEIPT_KINDS;
  */
 @Component({
   selector: 'pc-donation-view',
-  imports: [DetailItem, Section, RecordColumns, RouterModule, Icon, RecordActivities, DetailLayout, StatusBadge],
+  imports: [
+    DetailItem,
+    Section,
+    RecordColumns,
+    RouterModule,
+    Icon,
+    Notice,
+    RecordActivities,
+    DetailLayout,
+    StatusBadge,
+  ],
   templateUrl: './donation-view.html',
 })
 export class DonationViewComponent {
@@ -169,7 +180,7 @@ export class DonationViewComponent {
       message:
         `A numbered receipt for ${this.formatCurrency(d.kept_amount)} will be issued to ` +
         `${this.donorName() || 'this donor'}, saved as a PDF, and emailed to them if they have an ` +
-        `email on file. Issued receipts cannot be edited — only cancelled and replaced.`,
+        `email on file. You cannot change an issued receipt. You can only cancel and replace it.`,
       confirmText: 'Issue receipt',
       cancelText: 'Not yet',
     });
@@ -221,8 +232,8 @@ export class DonationViewComponent {
         message:
           'A new numbered receipt replaces this cancelled one, is saved as a PDF, and is emailed to ' +
           "the donor if they have an email address on file. It uses the name on the donor's record and the " +
-          'address on their household as they are now. Issued receipts cannot be edited — only ' +
-          'cancelled and replaced.',
+          'address on their household as they are now. You cannot change an issued receipt. ' +
+          'You can only cancel and replace it.',
         confirmText: 'Reissue receipt',
         cancelText: 'Not now',
       });
@@ -241,7 +252,7 @@ export class DonationViewComponent {
   protected async retryPdf(receipt: ReceiptRowT): Promise<void> {
     await this.runAction(async () => {
       await this.receiptsSvc.retryReceiptPdf({ receiptId: receipt.id });
-      this.alertSvc.showSuccess('Generating the PDF again — refresh in a moment to download it.');
+      this.alertSvc.showSuccess('The PDF is being made again. Refresh in a moment to download it.');
     });
   }
 
@@ -249,8 +260,8 @@ export class DonationViewComponent {
     if (!receipt.file_id) {
       this.alertSvc.showInfo(
         receipt.pdf_failed_at
-          ? 'This PDF could not be generated. Use Retry PDF to try again.'
-          : 'The PDF is still being generated — try again in a moment.',
+          ? 'We couldn’t make this PDF. Press Retry PDF to try again.'
+          : 'The PDF is still being made. Try again in a moment.',
       );
       return;
     }

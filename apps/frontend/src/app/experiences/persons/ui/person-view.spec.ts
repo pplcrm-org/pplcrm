@@ -226,7 +226,7 @@ describe('PersonView', () => {
   describe('a section that did not load', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
     const failed = (): string[] =>
-      [...page().querySelectorAll('pc-section-load-failed span')].map((s) => s.textContent?.trim() ?? '');
+      [...page().querySelectorAll('pc-load-failed span')].map((s) => s.textContent?.trim() ?? '');
     const tab = (id: string) => component['personTabs']().find((t) => t.id === id);
 
     beforeEach(async () => {
@@ -258,7 +258,7 @@ describe('PersonView', () => {
 
       const readsOfTags = mockPersonsSvc.getTags.mock.calls.length;
       const readsOfGifts = mockDonationsSvc.getHistory.mock.calls.length;
-      page().querySelector<HTMLButtonElement>('pc-tab-panel#donations pc-section-load-failed button')?.click();
+      page().querySelector<HTMLButtonElement>('pc-tab-panel#donations pc-load-failed button')?.click();
       await vi.waitFor(() => expect(tab('donations')?.badge).toBe(1));
       fixture.detectChanges();
       expect(failed()).toEqual([]);
@@ -525,22 +525,19 @@ describe('PersonView', () => {
     expect(component['statusChip']()).toBe('Staff');
   });
 
-  it('shows Giving with the portal panel under the tabs for a donor', async () => {
-    // Default fixture has one donation, so the person IS a donor: the card renders without a tab
-    // click and the portal panel lives there — exactly once.
-    await fixture.whenStable();
+  // Finding 72: the totals and the giving portal stood under every tab.
+  it('shows the giving totals and the portal on the Donations tab, and on no other tab', async () => {
     await personLoaded();
-    fixture.detectChanges();
-
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent, 'expected the Giving band heading on the overview').toContain('Giving');
-    expect(host.textContent, 'expected the total-given stat').toContain('Total given');
-    const panels = host.querySelectorAll('pc-donor-portal-panel');
-    expect(panels.length, 'expected the donor-portal panel exactly once (in the band)').toBe(1);
+    const panels = (): number => host.querySelectorAll('pc-donor-portal-panel').length;
+    for (const tab of component['personTabs']()) {
+      component['tabs'].open(tab.id);
+      await fixture.whenStable();
+      const isDonations = tab.id === 'donations';
+      expect(host.textContent?.includes('Total given'), tab.id).toBe(isDonations);
+      expect(panels(), tab.id).toBe(isDonations ? 1 : 0);
+    }
     expect(mockDonationsSvc.getPortalLinkStatus).toHaveBeenCalledWith('p1');
-    // Above the tabs it pushed them down when the gifts arrived.
-    const tabs = host.querySelector('pc-tabs');
-    expect(tabs && panels[0]?.compareDocumentPosition(tabs)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 
   // S2:MONEY-5: the room left is less than the limit minus the gifts, so the page says what else counts.
@@ -582,12 +579,11 @@ describe('PersonView', () => {
     await vi.waitFor(() => expect(component['donationHistory']()).toHaveLength(2));
     await personLoaded();
     fixture.detectChanges();
+    component['tabs'].open('donations');
+    fixture.detectChanges();
     const text = () => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text()).toContain('CA$40.00 + €7.00');
     expect(text()).toContain('CA$25.00 / month');
-
-    component['tabs'].open('donations');
-    fixture.detectChanges();
     expect(text()).toContain('£100.00 of £500.00');
     expect(text()).toContain('£400.00');
     expect(text()).toContain('CA$10.00 refunded');
@@ -642,7 +638,7 @@ describe('PersonView', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const panels = host.querySelectorAll('pc-donor-portal-panel');
-    expect(panels.length, 'expected the panel exactly once (in the tab, no band)').toBe(1);
+    expect(panels.length, 'expected the panel exactly once (in the tab)').toBe(1);
   });
 
   it('maps the preferred contact channel to a human label', () => {

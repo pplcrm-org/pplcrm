@@ -8,6 +8,8 @@ import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-head
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Icon } from '@icons/icon';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -154,7 +156,19 @@ function areasKey(areas: readonly SeatArea[]): string {
  */
 @Component({
   selector: 'pc-campaign-form',
-  imports: [LoadingBlock, FormField, RouterModule, Icon, PcDetailHeader, PcInput, PcSelect, PcTextarea, PcCard],
+  imports: [
+    FormField,
+    Icon,
+    LoadFailed,
+    LoadingBlock,
+    Notice,
+    PcCard,
+    PcDetailHeader,
+    PcInput,
+    PcSelect,
+    PcTextarea,
+    RouterModule,
+  ],
   templateUrl: './campaign-form.html',
 })
 export class CampaignFormComponent implements OnInit {
@@ -186,7 +200,7 @@ export class CampaignFormComponent implements OnInit {
     () => (this.detail() as Record<string, unknown> | null)?.['kind'] === 'office',
   );
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
@@ -706,8 +720,9 @@ export class CampaignFormComponent implements OnInit {
     });
   }
 
-  private async loadCampaign(): Promise<void> {
+  protected async loadCampaign(): Promise<void> {
     if (this.isNew()) return;
+    this.error.set(null);
     using _ = this._loading.begin();
     try {
       const campaign = await this.campaignsSvc.getById(this.id()!);

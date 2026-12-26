@@ -5,6 +5,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AttachmentIconComponent } from '@uxcommon/components/icons/attachment-icon';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -35,18 +36,17 @@ function cidsShownIn(html: string): Set<string> {
 
 @Component({
   selector: 'pc-email-body',
-  imports: [FileSizePipe, AttachmentIconComponent, Icon],
+  imports: [AttachmentIconComponent, FileSizePipe, Icon, Notice],
   template: `<div
     class="flex h-full flex-col gap-2 overflow-y-auto p-2 email-scrollbar border border-1 border-base-300 rounded-xl"
   >
     @if (isSpam()) {
-      <div class="alert alert-warning alert-soft shrink-0 text-sm" role="status">
-        <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
+      <pc-notice tone="warning" class="shrink-0" role="status">
         <span i18n>
           This message is in spam, so its images and attachments stay unopened. If it is genuine, move it out of spam in
-          your mailbox — it will come back here on the next sync with everything available.
+          your mailbox. It comes back here with the next sync, with everything available.
         </span>
-      </div>
+      </pc-notice>
     }
     @if (imageState(); as state) {
       <div

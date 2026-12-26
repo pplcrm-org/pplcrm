@@ -25,22 +25,13 @@
   @if (household() && !household()?.is_placeholder) {
   <pc-log-interaction *pcCanWrite pc-actions-prefix (chosen)="logInteraction($event)"></pc-log-interaction>
   } @if (household(); as h) { @if (h.is_placeholder) {
-  <div class="card pc-panel p-8 text-center max-w-lg mx-auto mt-10">
-    <div class="avatar placeholder mb-4">
-      <div class="bg-warning/10 text-warning rounded-full w-20 h-20 flex items-center justify-center">
-        <pc-icon name="exclamation-triangle" [size]="8"></pc-icon>
-      </div>
-    </div>
-    <h2 class="text-xl font-bold text-base-content mb-2">No household assigned</h2>
-    <p class="text-sm text-base-content/60 mb-6">
-      This is a system placeholder representing individuals who do not currently have a household or address assigned.
-      It is not a real household record and cannot be edited.
-    </p>
-    <a routerLink="/people" class="btn btn-primary btn-sm gap-2">
-      <pc-icon name="arrow-left" [size]="4"></pc-icon>
-      Return to people
-    </a>
-  </div>
+  <pc-empty-state
+    icon="home"
+    title="These people have no address"
+    hint="This page stands for everyone without an address. It is not a real household and cannot be edited."
+  >
+    <a routerLink="/people" class="btn btn-outline btn-primary btn-sm mt-1">Back to people</a>
+  </pc-empty-state>
   } @else {
   <pc-log-interaction-window
     entity="households"
@@ -100,7 +91,7 @@
             <pc-icon name="map-pin" [size]="8" class="mb-1 text-base-content/20"></pc-icon>
             <h4 class="text-sm font-semibold text-base-content/60">No pin yet</h4>
             <p class="max-w-[220px] text-xs leading-snug">
-              The map pin appears once the address verifies. It geocodes in the background.
+              The pin appears once the address has been found on the map.
             </p>
           </div>
           }
@@ -119,7 +110,7 @@
         </div>
         @if (waitingForDailyLimit()) {
         <p class="mt-2 text-xs text-base-content/60">
-          Today's address lookups are used up. This address is looked up automatically on a later day.
+          Today’s address lookups are used up. This address is looked up automatically on a later day.
         </p>
         }
         <pc-detail-item label="City" [value]="cityLine()"></pc-detail-item>
@@ -134,7 +125,7 @@
         @if (campaignContext.activeCampaign(); as campaign) {
         <p class="mb-1 text-xs text-base-content/70">
           <ng-container i18n>In</ng-container>&nbsp;{{ campaign.name }} @if (campaignContext.isArchivedContext()) {
-          <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
+          <pc-status-badge class="ml-1" i18n>Archived · read-only</pc-status-badge>
           }
         </p>
         }

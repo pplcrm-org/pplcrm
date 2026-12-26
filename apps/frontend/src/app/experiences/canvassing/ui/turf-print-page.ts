@@ -15,8 +15,11 @@ import { TurfWalkSheet } from './turf-walk-sheet';
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <!-- Screen only: everything here is navigation or an action, and neither belongs on paper. -->
       <div class="pc-no-print flex flex-wrap items-center justify-between gap-2">
-        <a class="btn btn-ghost btn-sm" [routerLink]="['/canvassing', id()]">Back to turf</a>
-        <button type="button" class="btn btn-primary" [disabled]="!ready()" (click)="print()">Print</button>
+        <h1 class="text-xl font-semibold tracking-tight">Print walk map</h1>
+        <div class="flex items-center gap-2">
+          <a class="btn btn-outline btn-accent btn-sm" [routerLink]="['/canvassing', id()]">Back to turf</a>
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="!ready()" (click)="print()">Print</button>
+        </div>
       </div>
       <pc-turf-walk-sheet [id]="id()" (turfLoaded)="turf.set($event)" (settled)="ready.set(true)" />
     </div>

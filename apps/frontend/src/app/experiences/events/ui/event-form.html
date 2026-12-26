@@ -1,8 +1,6 @@
 <div class="pc-page max-w-7xl space-y-6">
   @if (error() && !detail() && !isNew()) {
-  <div class="alert alert-error m-4">
-    <span>{{ error() }}</span>
-  </div>
+  <pc-load-failed [message]="error()!" (retry)="retryLoad()" />
   } @else if (!isNew() && !detail()) {
   <pc-loading-block shape="form" label="Loading the event" [count]="6" />
   } @else {
@@ -11,7 +9,7 @@
       [title]="isNew() ? 'New event' : detail()?.name || 'Event'"
       [eyebrow]="isNew() ? '' : 'Edit event'"
       [crumbs]="crumbs()"
-      [subtitle]="isNew() ? 'Create a public event page for RSVPs and ticketing.' : 'Manage event settings and ticket types.'"
+      [subtitle]="isNew() ? 'A public page where people RSVP or get tickets.' : 'Update the event and its ticket types.'"
       [form]="form"
       [isLoading]="saving()"
       [disabled]="slugChecking()"
@@ -24,11 +22,8 @@
       (delete)="deleteEvent()"
     ></pc-detail-header>
 
-    @if (error()) {
-    <div class="alert alert-error shadow-sm py-3 text-sm">
-      <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-      <span>{{ error() }}</span>
-    </div>
+    @if (error(); as text) {
+    <pc-notice tone="error">{{ text }}</pc-notice>
     }
 
     <form
@@ -45,7 +40,7 @@
             label="Event name"
             [required]="true"
             [formField]="form.name"
-            placeholder="E.g., Annual Fundraising Dinner"
+            placeholder="e.g. Annual Fundraising Dinner"
           ></pc-input>
 
           <div>
@@ -73,7 +68,7 @@
             id="event-desc"
             label="Description"
             [formField]="form.description"
-            placeholder="Describe the event, agenda, and what attendees can expect..."
+            placeholder="What happens at the event, and what to bring"
             [rows]="4"
           ></pc-textarea>
 
@@ -81,13 +76,13 @@
             id="event-location"
             label="Location address"
             [formField]="form.location_address"
-            placeholder="E.g., 123 Main St, City Hall Ballroom"
+            placeholder="e.g. 123 Main St, City Hall Ballroom"
           ></pc-input>
 
           <div class="divider mt-4"></div>
           <div>
-            <h4 class="font-bold text-md">Collected fields</h4>
-            <h5>Choose which fields appear on the public RSVP form.</h5>
+            <h3 class="text-sm font-semibold text-base-content">Collected fields</h3>
+            <p class="mb-3 text-xs text-base-content/70">Choose which fields appear on the public RSVP form.</p>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
               (fieldsChange)="selectedFields.set($event)"
@@ -96,11 +91,8 @@
 
           <div class="divider"></div>
 
-          <h4 class="font-bold text-sm text-base-content flex items-center gap-2">
-            <pc-icon name="user-circle" class="text-primary" [size]="5"></pc-icon>
-            Organizer contact
-          </h4>
-          <p class="text-xs text-base-content/60">Contact info for attendees who have questions about this event.</p>
+          <h3 class="text-sm font-semibold text-base-content">Organizer contact</h3>
+          <p class="text-xs text-base-content/60">For people who have questions about this event.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
@@ -114,17 +106,14 @@
               id="contact-phone"
               label="Contact phone"
               [formField]="form.contact_phone"
-              placeholder="E.g., 555-0199"
+              placeholder="e.g. 555-0199"
             ></pc-input>
           </div>
         </pc-card>
 
         <!-- Ticket Types (only for existing events) -->
         @if (!isNew()) {
-        <pc-card
-          title="Ticket types"
-          subtitle="Define ticket tiers for this event. Leave empty for a free, unticketed RSVP."
-        >
+        <pc-card title="Ticket types" subtitle="Leave this empty for a free RSVP without tickets.">
           <button
             pc-card-actions
             type="button"
@@ -232,7 +221,7 @@
           } @else if (!ticketsGate.loaded()) {
           <div class="skeleton h-10 w-full" aria-hidden="true"></div>
           } @else if (ticketTypes().length === 0 && !addingTicket()) {
-          <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
+          <p class="text-sm text-base-content/65">No ticket types yet. People RSVP for free.</p>
           } @else { @if (ticketTypes().length > 1) {
           <p class="text-xs text-base-content/50 mb-2">
             Drag the handle, or use the up and down buttons, to set the order attendees see.
@@ -287,7 +276,7 @@
                     }
                   </td>
                   <td class="font-mono">{{ formatPrice(ticket.price_cents) }}</td>
-                  <td>{{ ticket.capacity ?? 'Unlimited' }}</td>
+                  <td>{{ ticket.capacity == null ? 'No limit' : (ticket.capacity | pcNumber) }}</td>
                   <td>
                     <div class="flex items-center gap-1">
                       <button
@@ -325,6 +314,13 @@
 
       <!-- Right col: Scheduling, toggles -->
       <div class="space-y-6">
+        @if (!isNew() && publicUrl()) {
+        <pc-public-link-panel
+          [url]="publicUrl()"
+          label="Public RSVP link"
+          subtitle="Share this link so people can RSVP for the event."
+        ></pc-public-link-panel>
+        }
         <pc-card title="Scheduling">
           @if (times.zone(); as zone) {
           <pc-input
@@ -361,62 +357,26 @@
           ></pc-input>
         </pc-card>
 
-        <pc-card title="Publishing & Notifications">
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Published</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  When enabled, this event page is visible to the public.
-                </p>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary mt-1 shrink-0" [formField]="form.is_published" />
-            </label>
-          </div>
+        <pc-card title="Publishing and emails">
+          <pc-toggle
+            label="Published"
+            hint="Everyone with the link can see the page and RSVP."
+            [formField]="form.is_published"
+          ></pc-toggle>
 
-          <div class="divider"></div>
+          <pc-toggle
+            label="Send registration confirmation"
+            hint="Email people when they RSVP for this event."
+            [formField]="form.send_registration_confirmation"
+          ></pc-toggle>
 
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send registration confirmation</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  Send a confirmation email when someone RSVPs for this event.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                class="toggle toggle-primary mt-1 shrink-0"
-                [formField]="form.send_registration_confirmation"
-              />
-            </label>
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="form-control">
-            <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
-              <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send 24h Reminder</span>
-                <p class="text-xs text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
-                  Send automated reminder emails to registered attendees 24 hours before the event.
-                </p>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary mt-1 shrink-0" [formField]="form.send_reminder" />
-            </label>
-          </div>
+          <pc-toggle
+            label="Send reminder"
+            hint="Email everyone who registered 24 hours before the event."
+            [formField]="form.send_reminder"
+          ></pc-toggle>
         </pc-card>
       </div>
-
-      <!-- Right col: Fields & Public Link -->
-
-      @if (!isNew() && publicUrl()) {
-      <pc-public-link-panel
-        [url]="publicUrl()"
-        label="Public RSVP Link"
-        subtitle="Share this link so people can RSVP for the event."
-      ></pc-public-link-panel>
-      }
     </form>
   </div>
   }

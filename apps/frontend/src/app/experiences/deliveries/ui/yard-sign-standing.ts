@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CAN_WRITE } from '@uxcommon/write-access';
@@ -26,7 +27,7 @@ export type YardSignOpenElsewhere = NonNullable<RouterOutputs['deliveries']['get
  */
 @Component({
   selector: 'pc-yard-sign-standing',
-  imports: [RouterLink],
+  imports: [LoadFailed, RouterLink],
   templateUrl: './yard-sign-standing.html',
   host: { class: 'block min-w-0' },
 })

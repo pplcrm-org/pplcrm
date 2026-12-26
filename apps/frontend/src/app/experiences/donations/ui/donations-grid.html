@@ -1,35 +1,8 @@
 <div class="pc-page flex h-full min-h-0 flex-col">
-  <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
-  <pc-grid-header
-    title="Donations"
-    description="Every gift recorded here, whether it arrived through a donation page or was entered by hand."
-    helpArticle="donations"
-    [totalSentence]="headerSentence()"
-  >
-    <a routerLink="/forms" [queryParams]="{ show: 'donation-pages' }" class="btn btn-outline btn-primary btn-sm">
-      Donation pages
-    </a>
-    <button
-      *pcCanWrite
-      id="record-donation-btn"
-      class="btn btn-outline btn-primary btn-sm gap-2"
-      (click)="openRecordDonation()"
-    >
-      <pc-icon name="plus" [size]="4"></pc-icon>
-      Record donation
-    </button>
-    <button
-      *pcCanWrite
-      routerLink="/donation-pages/add"
-      class="btn btn-primary btn-sm gap-2"
-      title="Create a public page that charges cards through Stripe and records every gift here"
-    >
-      <pc-icon name="document-currency-dollar" [size]="4"></pc-icon>
-      New donation page
-    </button>
-  </pc-grid-header>
-
-  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
+  <pc-donations-header
+    description="Every gift recorded here, whether it came through a donation page or was entered by hand."
+    [sentence]="headerSentence()"
+  />
 
   <!-- A failed summary fetch is not a workspace that has raised nothing: say so instead of
        printing five tiles of zeros derived from a response that never arrived. -->
@@ -55,7 +28,7 @@
     <pc-stat-card
       title="Total raised"
       [value]="totalRaised()"
-      [description]="'all time · ' + totalGiftCount().toLocaleString() + (totalGiftCount() === 1 ? ' gift' : ' gifts')"
+      [description]="'all time · ' + countOf(totalGiftCount(), 'gift')"
     />
     <pc-stat-card title="This month" [value]="thisMonthTotal()">
       <span pc-stat-desc>
@@ -69,13 +42,13 @@
     <pc-stat-card
       title="Average gift this month"
       [value]="averageGift()"
-      [description]="'across ' + thisMonthCount().toLocaleString() + (thisMonthCount() === 1 ? ' gift' : ' gifts')"
+      [description]="'across ' + countOf(thisMonthCount(), 'gift')"
     />
     <pc-stat-card title="Monthly donors" [value]="monthlyDonorCount()" description="active pledges" />
     <pc-stat-card
-      title="Acknowledged"
-      [value]="acknowledgedThisMonth() + '/' + thisMonthCount()"
-      description="gifts thanked this month"
+      title="Thanked"
+      [value]="(acknowledgedThisMonth() | pcNumber) + ' of ' + (thisMonthCount() | pcNumber)"
+      description="gifts this month"
     />
   </div>
   }
@@ -94,7 +67,3 @@
     (reloading)="retrySummary()"
   ></pc-datagrid>
 </div>
-
-<!-- No (saved) handler: recording a gift ticks DonationsChangedService from inside the service call,
-     which reloads this page's totals and rows — and the sibling tab's, whenever it is shown next. -->
-<pc-record-donation-dialog></pc-record-donation-dialog>

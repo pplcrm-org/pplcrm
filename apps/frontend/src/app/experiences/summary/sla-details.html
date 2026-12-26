@@ -1,194 +1,99 @@
-<div class="card pc-panel overflow-hidden mt-6 transition-all animate-fade-in">
-  <div class="card-body p-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4 mb-4">
-      <div>
-        <h3 class="font-bold text-lg text-base-content flex items-center gap-2">
-          <pc-icon name="clock" class="text-primary" [size]="5"></pc-icon>
-          Past their target
-        </h3>
-      </div>
-
-      <!-- Tab Controls -->
-      <div class="join border border-base-300 bg-base-100 self-start sm:self-auto shadow-xs">
-        <button
-          type="button"
-          class="btn btn-xs join-item font-semibold transition-all"
-          [class.btn-active]="activeTab() === 'emails'"
-          [class.btn-neutral]="activeTab() === 'emails'"
-          [class.btn-ghost]="activeTab() !== 'emails'"
-          (click)="activeTab.set('emails')"
-        >
-          Conversations ({{ totalEmailBreaches() }})
-        </button>
-        <button
-          type="button"
-          class="btn btn-xs join-item font-semibold transition-all"
-          [class.btn-active]="activeTab() === 'tasks'"
-          [class.btn-neutral]="activeTab() === 'tasks'"
-          [class.btn-ghost]="activeTab() !== 'tasks'"
-          (click)="activeTab.set('tasks')"
-        >
-          Tasks ({{ totalTaskBreaches() }})
-        </button>
-      </div>
-    </div>
-
-    <!-- Emails Breached Tab Content -->
-    @if (activeTab() === 'emails') { @if (breachedEmails().length === 0) { @if (emailsState() === 'failed') {
-    <div class="flex flex-col items-center justify-center gap-3 py-10 text-center" role="alert">
-      <pc-icon name="exclamation-triangle" [size]="6" class="text-error"></pc-icon>
-      <h4 class="font-bold text-sm text-base-content">We couldn’t load overdue conversations.</h4>
-      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="retryEmails.emit()">Try again</button>
-    </div>
-    } @else if (emailsState() === 'loading') {
-    <div class="flex items-center justify-center gap-2 py-10 text-sm text-base-content/60" role="status">
-      <span class="loading loading-spinner loading-sm"></span>
-      Checking response times…
-    </div>
-    } @else {
-    <div class="flex flex-col items-center justify-center py-10 text-center space-y-2 animate-fade-in">
-      <div class="w-12 h-12 rounded-full bg-success/10 text-success flex items-center justify-center">
-        <pc-icon name="check-circle" [size]="6"></pc-icon>
-      </div>
-      <h4 class="font-bold text-sm text-base-content">No conversations are past their response target.</h4>
-    </div>
-    } } @else {
-    <div class="overflow-x-auto rounded-lg border border-line">
-      <table class="table pc-table w-full">
-        <thead>
-          <tr class="bg-base-200/50">
-            <th class="font-bold text-base-content/70">Sender / Contact</th>
-            <th class="font-bold text-base-content/70">Subject</th>
-            <th class="font-bold text-base-content/70">Assignee</th>
-            <th class="text-center font-bold text-base-content/70">Elapsed working time</th>
-            <th class="text-center font-bold text-base-content/70">Target</th>
-            <th class="text-right font-bold text-base-content/70 pr-4">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (email of breachedEmails(); track email.id) {
-          <tr class="hover:bg-base-200/35 transition-all">
-            <td class="font-semibold text-base-content align-middle">
-              <span class="flex items-center gap-1.5 truncate max-w-[180px]" [title]="email.from_email">
-                <pc-icon name="envelope" [size]="4" class="opacity-60 text-primary"></pc-icon>
-                {{ email.from_email || 'Unknown Sender' }}
-              </span>
-            </td>
-            <td class="truncate max-w-[200px] text-base-content/85 align-middle" [title]="email.subject">
-              {{ email.subject || '(No Subject)' }}
-            </td>
-            <td class="align-middle">
-              @if (email.assignee_name) {
-              <span class="badge badge-neutral badge-sm font-medium text-2xs">{{ email.assignee_name }}</span>
-              } @else {
-              <span class="badge badge-warning badge-sm text-2xs font-semibold">Unassigned</span>
-              }
-            </td>
-            <td class="text-center font-mono font-bold text-error text-2xs align-middle">
-              {{ email.working_time_hours }}h
-            </td>
-            <td class="text-center text-base-content/50 font-mono text-2xs align-middle">{{ emailSlaHours() }}h</td>
-            <td class="text-right pr-4 align-middle">
-              <a
-                [routerLink]="['/inbox']"
-                [queryParams]="{ email: email.id }"
-                class="btn btn-xs btn-outline btn-primary"
-              >
-                Open email
-              </a>
-            </td>
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    @if (hasMoreEmails()) {
-    <div class="flex justify-center mt-4">
-      <button
-        type="button"
-        class="btn btn-sm btn-outline btn-primary gap-2 cursor-pointer"
-        [disabled]="isLoadingEmails()"
-        (click)="loadMoreEmails.emit()"
-      >
-        @if (isLoadingEmails()) {
-        <span class="loading loading-spinner loading-xs"></span>
-        } Load more
-      </button>
-    </div>
-    } } }
-
-    <!-- Tasks Breached Tab Content -->
-    @if (activeTab() === 'tasks') { @if (breachedTasks().length === 0) { @if (tasksState() === 'failed') {
-    <div class="flex flex-col items-center justify-center gap-3 py-10 text-center" role="alert">
-      <pc-icon name="exclamation-triangle" [size]="6" class="text-error"></pc-icon>
-      <h4 class="font-bold text-sm text-base-content">We couldn’t load the tasks past their target.</h4>
-      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="retryTasks.emit()">Try again</button>
-    </div>
-    } @else if (tasksState() === 'loading') {
-    <div class="flex items-center justify-center gap-2 py-10 text-sm text-base-content/60" role="status">
-      <span class="loading loading-spinner loading-sm"></span>
-      Checking resolution times…
-    </div>
-    } @else {
-    <div class="flex flex-col items-center justify-center py-10 text-center space-y-2 animate-fade-in">
-      <div class="w-12 h-12 rounded-full bg-success/10 text-success flex items-center justify-center">
-        <pc-icon name="check-circle" [size]="6"></pc-icon>
-      </div>
-      <h4 class="font-bold text-sm text-base-content">No tasks are past their resolution target.</h4>
-    </div>
-    } } @else {
-    <div class="overflow-x-auto rounded-lg border border-line">
-      <table class="table pc-table w-full">
-        <thead>
-          <tr class="bg-base-200/50">
-            <th class="font-bold text-base-content/70">Task name</th>
-            <th class="font-bold text-base-content/70">Assignee</th>
-            <th class="text-center font-bold text-base-content/70">Elapsed working time</th>
-            <th class="text-center font-bold text-base-content/70">Target</th>
-            <th class="text-right font-bold text-base-content/70 pr-4">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (task of breachedTasks(); track task.id) {
-          <tr class="hover:bg-base-200/35 transition-all">
-            <td class="font-semibold text-base-content align-middle">
-              <span class="flex items-center gap-1.5 truncate max-w-[280px]" [title]="task.name">
-                <pc-icon name="document-check" [size]="4" class="opacity-60 text-primary"></pc-icon>
-                {{ task.name }}
-              </span>
-            </td>
-            <td class="align-middle">
-              @if (task.assignee_name) {
-              <span class="badge badge-neutral badge-sm font-medium text-2xs">{{ task.assignee_name }}</span>
-              } @else {
-              <span class="badge badge-warning badge-sm text-2xs font-semibold">Unassigned</span>
-              }
-            </td>
-            <td class="text-center font-mono font-bold text-error text-2xs align-middle">
-              {{ task.working_time_hours }}h
-            </td>
-            <td class="text-center text-base-content/50 font-mono text-2xs align-middle">{{ taskSlaHours() }}h</td>
-            <td class="text-right pr-4 align-middle">
-              <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-outline btn-primary"> Go to task </a>
-            </td>
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    @if (hasMoreTasks()) {
-    <div class="flex justify-center mt-4">
-      <button
-        type="button"
-        class="btn btn-sm btn-outline btn-primary gap-2 cursor-pointer"
-        [disabled]="isLoadingTasks()"
-        (click)="loadMoreTasks.emit()"
-      >
-        @if (isLoadingTasks()) {
-        <span class="loading loading-spinner loading-xs"></span>
-        } Load more
-      </button>
-    </div>
-    } } }
+<section aria-labelledby="past-target-title">
+  <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+    <h2 id="past-target-title" class="text-sm font-semibold">Past their target</h2>
+    <span class="text-xs text-base-content/60">Hours are working hours.</span>
   </div>
-</div>
+  <pc-tab-bar
+    class="mb-3 block"
+    label="What to show"
+    [tabs]="tabs()"
+    [activeTab]="activeTab()"
+    (activeTabChange)="activeTab.set($event === 'tasks' ? 'tasks' : 'emails')"
+  />
+
+  @if (activeTab() === 'emails') { @if (breachedEmails().length === 0) { @if (emailsState() === 'failed') {
+  <pc-load-failed message="We couldn’t load overdue conversations." [compact]="true" (retry)="retryEmails.emit()" />
+  } @else if (emailsState() === 'loading') {
+  <p class="flex items-center justify-center gap-2 py-6 text-xs text-base-content/60" role="status">
+    <span class="loading loading-spinner loading-xs"></span>
+    Checking response times…
+  </p>
+  } @else {
+  <pc-empty-state icon="check-circle" title="No conversations are past their response target." [compact]="true" />
+  } } @else {
+  <pc-table [columns]="6">
+    <ng-container pcTableHead>
+      <th>From</th>
+      <th>Subject</th>
+      <th>Owner</th>
+      <th class="text-right">Waited</th>
+      <th class="text-right">Target</th>
+      <th class="text-right"></th>
+    </ng-container>
+    @for (email of breachedEmails(); track email.id) {
+    <tr>
+      <td class="max-w-[180px] truncate font-semibold" [title]="email.from_email">
+        {{ email.from_email || 'Unknown sender' }}
+      </td>
+      <td class="max-w-[200px] truncate" [title]="email.subject">{{ email.subject || '(No subject)' }}</td>
+      <td [class.text-warning]="!email.assignee_name">{{ email.assignee_name || 'Unassigned' }}</td>
+      <td class="text-right font-semibold tabular-nums text-error">{{ email.working_time_hours }}h</td>
+      <td class="text-right tabular-nums text-base-content/60">{{ emailSlaHours() }}h</td>
+      <td class="text-right">
+        <a routerLink="/inbox" [queryParams]="{ email: email.id }" class="btn btn-xs btn-outline btn-primary"
+          >Open email</a
+        >
+      </td>
+    </tr>
+    }
+  </pc-table>
+  <pc-load-more
+    [shown]="breachedEmails().length"
+    [total]="totalEmailBreaches() > breachedEmails().length ? totalEmailBreaches() : null"
+    [hasMore]="hasMoreEmails()"
+    [busy]="isLoadingEmails()"
+    (more)="loadMoreEmails.emit()"
+  />
+  } } @if (activeTab() === 'tasks') { @if (breachedTasks().length === 0) { @if (tasksState() === 'failed') {
+  <pc-load-failed
+    message="We couldn’t load the tasks past their target."
+    [compact]="true"
+    (retry)="retryTasks.emit()"
+  />
+  } @else if (tasksState() === 'loading') {
+  <p class="flex items-center justify-center gap-2 py-6 text-xs text-base-content/60" role="status">
+    <span class="loading loading-spinner loading-xs"></span>
+    Checking resolution times…
+  </p>
+  } @else {
+  <pc-empty-state icon="check-circle" title="No tasks are past their resolution target." [compact]="true" />
+  } } @else {
+  <pc-table [columns]="5">
+    <ng-container pcTableHead>
+      <th>Task</th>
+      <th>Owner</th>
+      <th class="text-right">Open for</th>
+      <th class="text-right">Target</th>
+      <th class="text-right"></th>
+    </ng-container>
+    @for (task of breachedTasks(); track task.id) {
+    <tr>
+      <td class="max-w-[280px] truncate font-semibold" [title]="task.name">{{ task.name }}</td>
+      <td [class.text-warning]="!task.assignee_name">{{ task.assignee_name || 'Unassigned' }}</td>
+      <td class="text-right font-semibold tabular-nums text-error">{{ task.working_time_hours }}h</td>
+      <td class="text-right tabular-nums text-base-content/60">{{ taskSlaHours() }}h</td>
+      <td class="text-right">
+        <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-outline btn-primary">Open task</a>
+      </td>
+    </tr>
+    }
+  </pc-table>
+  <pc-load-more
+    [shown]="breachedTasks().length"
+    [total]="totalTaskBreaches() > breachedTasks().length ? totalTaskBreaches() : null"
+    [hasMore]="hasMoreTasks()"
+    [busy]="isLoadingTasks()"
+    (more)="loadMoreTasks.emit()"
+  />
+  } }
+</section>

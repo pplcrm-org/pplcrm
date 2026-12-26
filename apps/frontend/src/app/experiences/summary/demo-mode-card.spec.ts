@@ -47,7 +47,7 @@ describe('DemoModeCard', () => {
 
   it('is visible while the tenant demo flag is set', () => {
     expect(exitButton()).not.toBeNull();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Demo mode');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('You can’t send emails');
   });
 
   // The server lets only admins and owners remove the demo data and choose a plan.

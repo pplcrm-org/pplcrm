@@ -166,8 +166,10 @@ examples. **The trail must match the URL segment for segment**, root included: a
 
 **The first crumb doubles as the visible page title** — `pc-breadcrumbs` renders it
 `text-sm font-semibold text-base-content`. List pages therefore do NOT render a visible
-in-body title: `pc-grid-header`'s `title` is an `sr-only` h1 (kept for accessibility), and
-bespoke pages (canvassing, deliveries) use `<h1 class="sr-only">` the same way.
+in-body title on a desktop screen. On a phone the top bar has no room for the trail, so the page shows
+its name itself: `pc-grid-header` and the datagrid do this for their pages, and a bespoke page writes
+`<h1 pcPageTitle>` (`PageTitle`, `libs/uxcommon/src/components/page-title/page-title.ts`), which is
+visible on a phone and for screen readers only from `sm` up.
 Don't reintroduce a visible in-body page title, and don't hand-roll an in-page crumb row.
 
 **The breadcrumb is the only "back" affordance on routed pages.** The first crumb links to

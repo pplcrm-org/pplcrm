@@ -1,3 +1,4 @@
+import { PageTitle } from '@uxcommon/components/page-title/page-title';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -14,9 +15,10 @@ import { EmailList } from '../email-list/email-list';
 import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
 import { ALL_FOLDERS, EMAIL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
-import { effectivePlanKey, planAllowsFeature, isPrivilegedRole } from '@common';
+import { effectivePlanKey, planAllowsFeature } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
+import { PlanNotice } from '@frontend/shared/components/plan-notice';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { CampaignContextService } from '../../../../services/campaign-context.service';
 import {
@@ -29,7 +31,7 @@ import {
   replyTargets,
 } from '../../services/reply-builder';
 import { answerFieldsOf } from '../../services/answer-marker';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
 
@@ -49,15 +51,16 @@ const LIST_WIDTH = 'md:w-64 md:min-w-48 lg:w-80 xl:w-96';
 @Component({
   selector: 'pc-email-client',
   imports: [
+    ComposeEmailComponent,
+    EmailBody,
+    EmailDetails,
     EmailFolderList,
     EmailList,
-    EmailDetails,
-    EmailBody,
-    ComposeEmailComponent,
     EmailPersonRail,
     Icon,
     MailboxReconnectBanner,
-    RouterLink,
+    PageTitle,
+    PlanNotice,
   ],
   host: {
     class: 'block h-full',
@@ -110,9 +113,6 @@ export class EmailClient {
     const user = this.authService.getUserSignal()();
     return !planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
   });
-
-  /** The Billing page is for admins and owners. Everyone else is told whom to ask. */
-  protected readonly canUpgrade = computed(() => isPrivilegedRole(this.authService.getUserSignal()()?.role));
 
   protected folderPanelClass = computed(() =>
     this.mobileView() === 'folders' ? 'flex-1 min-w-0 md:flex-none' : 'hidden md:block',

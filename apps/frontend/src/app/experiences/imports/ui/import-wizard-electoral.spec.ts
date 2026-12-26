@@ -59,7 +59,7 @@ describe('ImportWizard maps a voter file’s district columns', () => {
    */
   interface ImportWizardInternals {
     parseCsv: (text: string) => Promise<ReturnType<typeof splitCsv>>;
-    onFileSelected: (event: Event) => void;
+    onFilePicked: (file: File) => void;
     runImport: () => Promise<void>;
     mappedRows: () => Record<string, string>[];
   }
@@ -123,9 +123,7 @@ describe('ImportWizard maps a voter file’s district columns', () => {
   /** Stub the private parseCsv (the shared worker is unavailable in jsdom) and upload through the real handler. */
   async function uploadFile(text: string): Promise<void> {
     internals().parseCsv = vi.fn().mockResolvedValue(splitCsv(text));
-    const input = document.createElement('input');
-    Object.defineProperty(input, 'files', { value: [new File([text], 'voterfile.csv', { type: 'text/csv' })] });
-    internals().onFileSelected({ target: input } as unknown as Event);
+    internals().onFilePicked(new File([text], 'voterfile.csv', { type: 'text/csv' }));
     await flushAsync();
   }
 

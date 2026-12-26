@@ -4,56 +4,63 @@
   <div
     class="text-xs text-base-content/70 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-3 bg-base-200/40 rounded-xl border border-line"
   >
-    <div class="min-w-0">
-      <span class="font-medium mr-1">Summary:</span>
-      <span class="font-mono break-all text-primary">{{ summarizeGroup(group()) }}</span>
-    </div>
+    <p class="min-w-0 wrap-anywhere">
+      <span class="font-medium">Summary:</span> <span class="text-base-content">{{ summarizeGroup(group()) }}</span>
+    </p>
     @if (summaryMatches() !== null || summaryCounting() || summaryError()) {
     <div class="whitespace-nowrap font-medium shrink-0">
       @if (summaryError()) {
-      <span class="text-warning">⚠️ {{ summaryError() }}</span>
+      <span class="text-warning">{{ summaryError() }}</span>
       } @else if (summaryCounting()) {
-      <span class="loading loading-spinner loading-xs vertical-middle mr-1"></span>
-      <span>Counting...</span>
+      <span class="loading loading-spinner loading-xs mr-1 align-middle"></span>
+      <span>Counting…</span>
       } @else {
-      <span class="text-success">Matches: {{ summaryMatches() }}</span>
+      <span class="tabular-nums text-base-content">{{ matchText() }}</span>
       }
     </div>
     }
   </div>
   }
 
-  <!-- Group Header / Conjunction Toggle & Controls -->
+  <!-- Group header: all or any of the conditions, and the buttons that add one -->
   <div
     class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-base-200/30 p-2 rounded-lg border border-line"
   >
     <div class="flex items-center gap-2">
-      <span class="pc-eyebrow">Conjunction:</span>
-      <div class="join border border-base-300">
+      <span class="pc-eyebrow">Must match</span>
+      <div class="join border border-base-300" role="group" aria-label="How many of the conditions must match">
         <button
           type="button"
           class="btn btn-xs join-item font-medium px-3"
           [class.btn-primary]="group().conjunction === 'AND'"
           [class.btn-ghost]="group().conjunction !== 'AND'"
+          [attr.aria-pressed]="group().conjunction === 'AND'"
           (click)="setConjunction('AND')"
         >
-          AND (All)
+          All of these
         </button>
         <button
           type="button"
           class="btn btn-xs join-item font-medium px-3"
           [class.btn-primary]="group().conjunction === 'OR'"
           [class.btn-ghost]="group().conjunction !== 'OR'"
+          [attr.aria-pressed]="group().conjunction === 'OR'"
           (click)="setConjunction('OR')"
         >
-          OR (Any)
+          Any of these
         </button>
       </div>
     </div>
 
-    <div class="flex items-center gap-1.5">
-      <button type="button" class="btn btn-outline btn-primary btn-xs px-2.5" (click)="addRule()">➕ Rule</button>
-      <button type="button" class="btn btn-outline btn-primary btn-xs px-2.5" (click)="addGroup()">➕ Group</button>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="addRule()">
+        <pc-icon name="plus" [size]="3"></pc-icon>
+        Add condition
+      </button>
+      <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="addGroup()">
+        <pc-icon name="plus" [size]="3"></pc-icon>
+        Add group
+      </button>
     </div>
   </div>
 
@@ -86,7 +93,7 @@
         title="Remove condition"
         (click)="removeItem(i)"
       >
-        ❌
+        <pc-icon name="x-mark" [size]="4"></pc-icon>
       </button>
 
       <!-- Operator Selector -->
@@ -110,7 +117,7 @@
           <pc-autocomplete
             [filterSvc]="tagSvc()!"
             ariaLabel="Tag"
-            placeholder="Type a tag..."
+            placeholder="Type a tag"
             (valueChange)="setRuleValue(i, $event)"
           />
         </div>
@@ -125,7 +132,7 @@
           [value]="item.value"
           (change)="setRuleValue(i, $any($event.target).value)"
         >
-          <option value="" disabled [selected]="!item.value">Select option...</option>
+          <option value="" disabled [selected]="!item.value">Choose a value</option>
           @for (choice of fieldDef?.choices; track choice.value) {
           <option [value]="choice.value" [selected]="item.value === choice.value">{{ choice.label }}</option>
           }
@@ -135,7 +142,7 @@
           aria-label="Value"
           type="number"
           class="input input-bordered input-sm w-full bg-base-100 text-xs sm:max-w-32"
-          placeholder="Number…"
+          placeholder="Type a number"
           [value]="item.value || ''"
           (input)="setRuleValue(i, $any($event.target).value)"
         />
@@ -144,7 +151,7 @@
           aria-label="Value"
           type="text"
           class="input input-bordered input-sm w-full bg-base-100 text-xs"
-          placeholder="Enter value..."
+          placeholder="Type a value"
           [value]="item.value || ''"
           (input)="setRuleValue(i, $any($event.target).value)"
         />
@@ -172,7 +179,8 @@
           class="btn btn-ghost btn-xs text-error hover:bg-error/10 font-semibold flex items-center gap-1"
           (click)="removeItem(i)"
         >
-          🗑️ Remove Group
+          <pc-icon name="trash" [size]="3"></pc-icon>
+          Remove group
         </button>
       </div>
     </div>

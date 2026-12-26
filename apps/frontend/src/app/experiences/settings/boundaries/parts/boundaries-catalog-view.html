@@ -7,7 +7,7 @@
 <pc-empty-state
   icon="map"
   title="No published maps in this version"
-  hint="Published maps are added to pplCRM release by release, as each publisher's licence is confirmed and their file is converted. Until one covers your race, upload a GeoJSON or draw the areas yourself — both work exactly as well."
+  hint="Published maps are added to pplCRM release by release, as each publisher's licence is confirmed and their file is converted. Until one covers your race, upload a GeoJSON or draw the areas yourself. Both work just as well."
 >
   <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
     <button
@@ -26,14 +26,11 @@
 } @else {
 
 <!-- Said before anybody adds one: what a published map is, and what it is not. -->
-<div class="flex items-start gap-2.5 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5">
-  <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
-  <p class="text-xs leading-relaxed text-base-content/80">
-    These are the official lines as their publisher drew them, loaded for you instead of downloaded and converted by
-    you. Adding one is free and calls no paid service. Municipal wards are not here — thousands of municipalities
-    publish nothing usable — so for those, upload a file or draw the areas.
-  </p>
-</div>
+<p class="text-xs leading-relaxed text-base-content/70">
+  These are the official lines as their publisher drew them, loaded for you instead of downloaded and converted by you.
+  Adding one is free and calls no paid service. Municipal wards are not here, because thousands of municipalities
+  publish nothing usable. For those, upload a file or draw the areas.
+</p>
 
 <pc-input
   label="Search"
@@ -62,7 +59,7 @@
     </div>
 
     <p class="grow text-xs text-base-content/60">
-      {{ row.entry.featureCount.toLocaleString() }} areas · {{ row.size }} · {{ row.entry.licence }}
+      {{ row.entry.featureCount | pcNumber }} areas · {{ row.size }} · {{ row.entry.licence }}
     </p>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -88,7 +85,7 @@
 }
 
 <p class="text-xs text-base-content/60">
-  A published map is loaded from its publisher's file and is not editable area by area — a new edition arrives as its
-  own map, so the lines an election was fought under never change underneath you.
+  A published map is loaded from its publisher’s file, and its areas cannot be edited. A new edition arrives as its own
+  map, so the lines an election was fought under never change underneath you.
 </p>
 }

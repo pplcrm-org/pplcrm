@@ -3,12 +3,18 @@ import { FormField } from '@angular/forms/signals';
 
 @Component({
   selector: 'pc-toggle',
+  host: { class: 'block' },
   imports: [FormField],
   template: `
     <div class="flex flex-col gap-1 w-full">
       <label class="label cursor-pointer justify-between gap-4 py-1">
         @if (label()) {
-          <span class="label-text text-sm font-medium text-base-content">{{ label() }}</span>
+          <span class="min-w-0 whitespace-normal">
+            <span class="label-text block text-xs font-semibold text-base-content">{{ label() }}</span>
+            @if (hint(); as text) {
+              <span class="mt-0.5 block text-xs font-normal text-base-content/60">{{ text }}</span>
+            }
+          </span>
         }
         <input
           type="checkbox"
@@ -28,5 +34,7 @@ import { FormField } from '@angular/forms/signals';
 })
 export class Toggle {
   public label = input<string>();
+  /** One line under the label that says what the switch does. */
+  public hint = input<string>();
   public formField = input.required<any>();
 }

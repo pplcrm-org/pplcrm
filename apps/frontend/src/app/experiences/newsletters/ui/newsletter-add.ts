@@ -17,9 +17,9 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { computeScore, lintNewsletterContent, preflightBand, preflightHashInput, type PreflightResult } from '@common';
 
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
-import { CanWriteDirective } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -44,6 +44,9 @@ import {
 } from './newsletter-add.helpers';
 import {
   DEMO_SEND_TOOLTIP,
+  FROM_ADDRESS_COACH,
+  FROM_NAME_COACH,
+  SUBJECT_COACH,
   type DetailField,
   type PreflightView,
   type SendQuota,
@@ -78,9 +81,7 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
     Stepper,
     LoadingBlock,
     EmptyState,
-    CanWriteDirective,
-    Menu,
-    MenuTrigger,
+    DetailHeader,
     RouterLink,
     Icon,
     NewsletterAddAudienceStepComponent,
@@ -158,14 +159,28 @@ export class NewsletterAddComponent implements OnInit {
   protected readonly regularPayload = this.compose.payload;
 
   protected readonly regularForm = form(this.regularPayload, (p) => {
-    required(p.subject);
-    required(p.fromName);
+    required(p.subject, { message: SUBJECT_COACH });
+    required(p.fromName, { message: FROM_NAME_COACH });
     // Required only while there is something to choose. A workspace that has verified a domain but
     // no individual address has an empty picker, and demanding a value the UI never offers would
     // make the details step impossible to pass. With no options the field stays empty, the
     // newsletter is stored with no From address, and the send uses the workspace default.
-    required(p.fromAddress, { when: () => this.fromOptions().length > 0 });
-    email(p.fromAddress);
+    required(p.fromAddress, { message: FROM_ADDRESS_COACH, when: () => this.fromOptions().length > 0 });
+    email(p.fromAddress, { message: FROM_ADDRESS_COACH });
+  });
+
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
+    const newsletters: PcBreadcrumb = { label: 'Newsletters', route: '/newsletters' };
+    if (!this.isEditing) return [newsletters, { label: 'New newsletter' }];
+    return [
+      newsletters,
+      { label: this.editName() || 'Untitled newsletter', route: ['/newsletters', this.editId() ?? ''] },
+      { label: 'Edit' },
+    ];
+  });
+  protected readonly startedFromText = computed(() => {
+    const list = this.startedFrom();
+    return list ? `Goes to the list “${list}”. Change this in the audience step.` : null;
   });
 
   /** The audience step while it is on screen; it owns the detail inputs the wizard focuses. */
@@ -266,7 +281,7 @@ export class NewsletterAddComponent implements OnInit {
     if (settingsBlocker) return settingsBlocker;
     const capBlock = this.subscriberCapBlock();
     if (capBlock && this.regularPayload().timingMode === 'now') {
-      return `Your workspace has ${this.numberFormatter.format(capBlock.emailableCount)} emailable subscribers — over the ${this.numberFormatter.format(capBlock.cap)} the Free plan includes`;
+      return `Your workspace has ${this.numberFormatter.format(capBlock.emailableCount)} emailable subscribers. The Free plan includes ${this.numberFormatter.format(capBlock.cap)}.`;
     }
     return null;
   });
@@ -474,7 +489,7 @@ export class NewsletterAddComponent implements OnInit {
       });
       this.serverPreflight.set({ key, result });
       if (this.currentStepId() !== 'review') {
-        this.alertSvc.showInfo(`Deliverability score ${result.score} — details on the review step.`);
+        this.alertSvc.showInfo(`Deliverability score ${result.score}. The details are in the Review & send step.`);
       }
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t run the deliverability check. Try again.'));

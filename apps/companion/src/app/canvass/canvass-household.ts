@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, type OnDestroy } from '@angular/co
 
 import type { CompanionDoorOutcome, CompanionHousehold, CompanionPerson, CompanionYardSign } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
 import { doorStatus, doorStatusLabel, householdStance, personHasVoted, personStance } from './canvass-derive';
@@ -33,7 +34,7 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-household',
-  imports: [Icon],
+  imports: [Notice, Icon],
   template: `
     @if (household(); as h) {
       <div class="flex flex-1 flex-col gap-4 p-4">
@@ -72,41 +73,45 @@ const CLOCK_TICK_MS = 30_000;
         <!-- The yard sign, and the one thing a canvasser carrying signs can do about it. -->
         @if (h.yard_sign; as sign) {
           @if (sign.status === 'delivered') {
-            <div class="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
-              <pc-icon name="yard-sign" [size]="5" class="text-success"></pc-icon>
-              <p class="flex-1 text-sm font-medium text-success">Sign delivered</p>
+            <pc-notice tone="success" icon="yard-sign">
+              <p class="text-sm font-medium">Sign delivered</p>
               @if (sign.delivered_by_you !== false) {
-                <button type="button" class="btn btn-ghost btn-xs" [disabled]="h.dnc" (click)="undoSign(h)">
+                <button
+                  pcNoticeAction
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  [disabled]="h.dnc"
+                  (click)="undoSign(h)"
+                >
                   Undo
                 </button>
               }
-            </div>
+            </pc-notice>
             @if (sign.delivered_by_you === false) {
               <p class="text-xs text-base-content/70">
                 Somebody else recorded this delivery. If it is wrong, tell your organizer.
               </p>
             }
           } @else {
-            <div class="flex flex-col gap-2 rounded-lg border border-info/30 bg-info/10 p-3">
-              <div class="flex items-center gap-2">
-                <pc-icon name="yard-sign" [size]="5" class="text-info"></pc-icon>
-                <p class="text-sm font-medium text-info">{{ signRequestedLabel(sign) }}</p>
-              </div>
-              <button type="button" class="btn btn-info btn-sm min-h-11" [disabled]="h.dnc" (click)="deliverSign(h)">
+            <pc-notice tone="info" icon="yard-sign">
+              <p class="text-sm font-medium">{{ signRequestedLabel(sign) }}</p>
+              <button
+                pcNoticeAction
+                type="button"
+                class="btn btn-outline btn-primary btn-sm min-h-11 w-full"
+                [disabled]="h.dnc"
+                (click)="deliverSign(h)"
+              >
                 I delivered the sign
               </button>
-            </div>
+            </pc-notice>
           }
         }
 
         @if (h.dnc) {
-          <div
-            class="flex items-center gap-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error"
-            role="alert"
-          >
-            <pc-icon name="shield-exclamation" [size]="5"></pc-icon>
+          <pc-notice tone="error" icon="shield-exclamation">
             <p class="text-sm font-medium">Skip this door. It still counts as done.</p>
-          </div>
+          </pc-notice>
         }
 
         <!-- The anonymous household-level conversation. -->
@@ -224,9 +229,7 @@ const CLOCK_TICK_MS = 30_000;
 
           <!-- Door-level outcomes. -->
           <div class="mt-auto flex flex-col gap-2 pt-2">
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-              No conversation at this door?
-            </p>
+            <p class="pc-eyebrow">No conversation at this door?</p>
             <div class="grid grid-cols-2 gap-2">
               @for (option of outcomeOptions; track option.outcome) {
                 <button

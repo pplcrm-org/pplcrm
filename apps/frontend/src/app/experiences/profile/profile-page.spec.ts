@@ -108,7 +108,6 @@ describe('ProfilePage', () => {
     expect(component['payload']().first_name).toBe('Jane');
     expect(component['avatarUrl']()).toBeNull();
     expect(component['displayName']()).toBe('Jane Doe');
-    expect(component['initials']()).toBe('JD');
   });
 
   it('should build the activity sentences from the loaded stats snapshot', async () => {

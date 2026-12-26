@@ -1,4 +1,5 @@
 import type { SettingsService } from '@experiences/settings/services/settings-service';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import type { TaskSummaryCounts } from './tasks-service';
 
 const DEFAULT_TARGET_HOURS = 24;
@@ -14,10 +15,10 @@ export function taskTargetHours(settings: Pick<SettingsService, 'getValue'>): nu
  */
 export function taskCountSentence(counts: TaskSummaryCounts, targetHours: number): string {
   const parts = [
-    `${counts.openTotal} open ${counts.openTotal === 1 ? 'task' : 'tasks'}`,
-    `${counts.overdue} overdue`,
-    `${counts.slaBreaches} past the ${Math.round(targetHours)}h target`,
-    `${counts.assignedToMe} assigned to you`,
+    countOf(counts.openTotal, 'open task'),
+    `${formatNumber(counts.overdue)} overdue`,
+    `${formatNumber(counts.slaBreaches)} past the ${Math.round(targetHours)}h target`,
+    `${formatNumber(counts.assignedToMe)} assigned to you`,
   ];
   return parts.join(' · ');
 }

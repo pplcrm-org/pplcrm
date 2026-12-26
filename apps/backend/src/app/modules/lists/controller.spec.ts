@@ -376,6 +376,10 @@ describe('ListsController Background Refresh', () => {
     const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
     expect(payload.type).toBe('refresh_list');
     expect(payload.list_id).toBe(listId);
+
+    // Nobody changed the list, so its history must not say that somebody did.
+    const logged = await db.selectFrom('user_activity').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(logged).toHaveLength(0);
   });
 
   it('getAll runs the real grid query (counts + LAST USED IN subquery + GROUP BY) without error', async () => {

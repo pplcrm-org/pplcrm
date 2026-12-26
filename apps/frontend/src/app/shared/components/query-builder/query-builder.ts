@@ -1,5 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { countOf } from '@uxcommon/number-text';
+import { Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Icon } from '@icons/icon';
 import { AutoComplete } from '@uxcommon/components/autocomplete/autocomplete';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { QueryBuilderGroupNode, QueryBuilderNode, QueryBuilderRuleNode } from '@common';
@@ -14,7 +16,7 @@ export interface QueryBuilderField {
 
 @Component({
   selector: 'pc-query-builder',
-  imports: [CommonModule, AutoComplete],
+  imports: [CommonModule, AutoComplete, Icon],
   templateUrl: 'query-builder.html',
 })
 export class QueryBuilderComponent {
@@ -122,28 +124,35 @@ export class QueryBuilderComponent {
     return !['empty', 'notempty', 'isEmpty', 'isNotEmpty'].includes(node.op);
   }
 
-  // Summary builder
+  /** "1,234 match", beside the summary. */
+  protected readonly matchText = computed<string>(() => {
+    const count = this.summaryMatches() ?? 0;
+    return countOf(count, 'match', 'matches');
+  });
+
+  /** The conditions as one sentence: "Tag is “Donor” and (City is “Ottawa” or City is “Gatineau”)". */
   public summarizeGroup(group: QueryBuilderGroupNode): string {
-    if (!group.rules?.length) return '(Everyone)';
-    const parts = group.rules.map((node: QueryBuilderNode) => this.summarizeNode(node));
-    const joiner = ` ${group.conjunction} `;
-    return `(${parts.join(joiner)})`;
+    if (!group.rules?.length) return 'Everyone';
+    return group.rules.map((node) => this.summarizeNode(node)).join(group.conjunction === 'OR' ? ' or ' : ' and ');
   }
 
   private summarizeNode(node: QueryBuilderNode): string {
     if (this.isRule(node)) {
       const fieldDef = this.getFieldDef(node.field);
       const fieldLabel = fieldDef?.label || node.field;
-      // Read the summary back in the words the pickers used ("is 'Active'"),
-      // not the wire values ("eq 'active'") — it is the same sentence the Lists
+      // Read the summary back in the words the pickers used ("is “Active”"),
+      // not the wire values ("eq active") — it is the same sentence the Lists
       // table shows under DEFINITION.
       const opLabel = fieldDef?.operators.find((o) => o.value === node.op)?.label ?? node.op;
       if (['empty', 'notempty', 'isEmpty', 'isNotEmpty'].includes(node.op)) {
-        return `(${fieldLabel} ${opLabel})`;
+        return `${fieldLabel} ${opLabel}`;
       }
-      const val = fieldDef?.choices?.find((c) => c.value === node.value)?.label ?? node.value ?? '…';
-      return `(${fieldLabel} ${opLabel} '${val}')`;
+      const val = fieldDef?.choices?.find((c) => c.value === node.value)?.label ?? (node.value || '…');
+      return `${fieldLabel} ${opLabel} “${val}”`;
     }
-    return this.summarizeGroup(node as QueryBuilderGroupNode);
+    // Only a group inside another one needs its brackets, and only when it holds more than one condition.
+    const group = this.asGroup(node);
+    const text = this.summarizeGroup(group);
+    return group.rules.length > 1 ? `(${text})` : text;
   }
 }

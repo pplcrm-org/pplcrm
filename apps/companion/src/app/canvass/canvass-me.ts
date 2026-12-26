@@ -20,7 +20,7 @@ const CLOCK_TICK_MS = 30_000;
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="pc-eyebrow">
           {{ store.payload()?.campaign_name }}
         </p>
         <h1 class="text-xl font-bold">{{ store.payload()?.canvasser_name }}</h1>
@@ -44,9 +44,7 @@ const CLOCK_TICK_MS = 30_000;
         <p class="mt-1 text-xs text-base-content/60">{{ shiftFootnote() }}</p>
       </div>
 
-      <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-        This {{ store.words().area }}, everyone together
-      </p>
+      <p class="pc-eyebrow">This {{ store.words().area }}, everyone together</p>
 
       <div class="grid grid-cols-2 gap-2">
         @for (card of statCards(); track card.label) {
@@ -59,9 +57,7 @@ const CLOCK_TICK_MS = 30_000;
 
       @if (store.mode() !== 'delivery') {
         <div class="pc-panel p-4">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-            Top issues heard on this {{ store.words().area }}
-          </p>
+          <p class="pc-eyebrow">Top issues heard on this {{ store.words().area }}</p>
           @if (stats().top_issues.length > 0) {
             <ul class="mt-2 flex flex-col gap-1.5">
               @for (item of topIssues(); track item.issue) {
@@ -81,7 +77,7 @@ const CLOCK_TICK_MS = 30_000;
 
       <div class="flex flex-col gap-3 pc-panel p-4">
         <div class="flex items-center justify-between">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Sync</p>
+          <p class="pc-eyebrow">Sync</p>
           <span [class]="syncChip().cls">{{ syncChip().label }}</span>
         </div>
         <p class="text-xs text-base-content/70">{{ lastSyncedLabel() }}</p>

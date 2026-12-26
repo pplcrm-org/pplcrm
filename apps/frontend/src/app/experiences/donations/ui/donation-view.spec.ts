@@ -119,7 +119,7 @@ describe('DonationViewComponent: a partly refunded gift', () => {
 
   it('tells staff who cannot reissue that an admin must', async () => {
     role = 'editor';
-    expect(await render()).toContain('An admin must reissue it for the amount that remains.');
+    expect(await render()).toContain('An administrator must reissue it for the amount that remains.');
   });
 
   it('says none of this for an ordinary gift', async () => {

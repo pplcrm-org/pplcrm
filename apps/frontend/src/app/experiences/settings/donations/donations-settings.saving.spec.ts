@@ -156,7 +156,7 @@ describe('Workspace → Donations: reading and saving settings', () => {
       await TestBed.inject(SettingsService).loadOptional(); // what the app shell does at sign-in
       server['donations.limit'] = 500;
       const fixture = await open();
-      expect(field(fixture, '#donation_limit').value).toBe('500');
+      expect(field(fixture, '#donation_limit input').value).toBe('500');
       expect(read).toHaveBeenCalledTimes(2); // the shell and the page, not once more for the section
     });
 
@@ -166,15 +166,15 @@ describe('Workspace → Donations: reading and saving settings', () => {
       server['donations.limit'] = 500;
       server['receipts.agent_name'] = 'Agent of the other admin';
       await goTo(fixture, 'donations');
-      expect(field(fixture, '#donation_limit').value).toBe('500');
+      expect(field(fixture, '#donation_limit input').value).toBe('500');
 
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       server['donations.limit'] = 600;
       server['receipts.agent_name'] = 'Newest agent';
       await TestBed.inject(SettingsService).load(true);
       await settle(fixture);
-      expect(field(fixture, '#donation_limit').value).toBe('750');
-      expect(field(fixture, '#receipt-agent').value).toBe('Newest agent');
+      expect(field(fixture, '#donation_limit input').value).toBe('750');
+      expect(field(fixture, '#receipt-agent input').value).toBe('Newest agent');
     });
 
     it('keeps showing what it has when the read for another section fails', async () => {
@@ -182,7 +182,7 @@ describe('Workspace → Donations: reading and saving settings', () => {
       const fixture = await open('organization');
       read.mockRejectedValueOnce(new Error('offline'));
       await goTo(fixture, 'donations');
-      expect(field(fixture, '#donation_limit').value).toBe('1000');
+      expect(field(fixture, '#donation_limit input').value).toBe('1000');
       expect(reported).toHaveBeenCalled();
       reported.mockRestore();
     });
@@ -194,20 +194,20 @@ describe('Workspace → Donations: reading and saving settings', () => {
       const fixture = await open();
       server['donations.limit'] = 500;
       server['donations.restrict_residency'] = true;
-      type(fixture, '#receipt-agent', 'New agent');
+      type(fixture, '#receipt-agent input', 'New agent');
       await pressSave(fixture);
       expect(server['receipts.agent_name']).toBe('New agent'); // control
       expect.soft(server['donations.restrict_residency']).toBe(true);
       expect.soft(server['donations.limit']).toBe(500);
       expect(savedKeys()).toEqual(['receipts.agent_name']);
       // The answer holds the other admin's values, so the page shows them now.
-      expect(field(fixture, '#donation_limit').value).toBe('500');
+      expect(field(fixture, '#donation_limit input').value).toBe('500');
       expect(field(fixture, '#restrict_residency').checked).toBe(true);
     });
 
     it('sends a cleared field', async () => {
       const fixture = await open();
-      type(fixture, '#receipt-agent', '');
+      type(fixture, '#receipt-agent input', '');
       await pressSave(fixture);
       expect(server['receipts.agent_name']).toBe('');
       expect(savedKeys()).toEqual(['receipts.agent_name']);
@@ -230,7 +230,7 @@ describe('Workspace → Donations: reading and saving settings', () => {
     it('does not store the default country while the rule is off', async () => {
       delete server['donations.allowed_countries'];
       const fixture = await open();
-      type(fixture, '#receipt-agent', 'New agent');
+      type(fixture, '#receipt-agent input', 'New agent');
       await pressSave(fixture);
       expect(savedKeys()).toEqual(['receipts.agent_name']);
     });
@@ -238,11 +238,11 @@ describe('Workspace → Donations: reading and saving settings', () => {
     // F1:ADM-9
     it('keeps text typed while the save is running, and sends it with the next save', async () => {
       const fixture = await open();
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       let answer: (stored: unknown) => void = () => undefined;
       upsert.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       clickSave(fixture);
-      type(fixture, '#receipt-agent', 'Typed during the save');
+      type(fixture, '#receipt-agent input', 'Typed during the save');
       expect(upsert).toHaveBeenCalledWith(
         { entries: [{ key: 'donations.limit', value: 750 }], reauth: undefined },
         expect.anything(),
@@ -250,7 +250,7 @@ describe('Workspace → Donations: reading and saving settings', () => {
       server['donations.limit'] = 750;
       answer({ ...server });
       await settle(fixture);
-      expect(field(fixture, '#receipt-agent').value).toBe('Typed during the save');
+      expect(field(fixture, '#receipt-agent input').value).toBe('Typed during the save');
 
       await pressSave(fixture);
       expect(savedKeys()).toEqual(['receipts.agent_name']);
@@ -260,16 +260,16 @@ describe('Workspace → Donations: reading and saving settings', () => {
     // F1:ADM-9: the value typed last equals the one stored before the save, and is an edit all the same.
     it('keeps a value put back while the save is running, and sends it with the next save', async () => {
       const fixture = await open();
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       let answer: (stored: unknown) => void = () => undefined;
       upsert.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       clickSave(fixture);
-      type(fixture, '#donation_limit', '1000');
+      type(fixture, '#donation_limit input', '1000');
       server['donations.limit'] = 750;
       answer({ ...server });
       await settle(fixture);
       expect(TestBed.inject(SettingsService).getValue('donations.limit')).toBe(750); // control: it was answered
-      expect(field(fixture, '#donation_limit').value).toBe('1000');
+      expect(field(fixture, '#donation_limit input').value).toBe('1000');
 
       await pressSave(fixture);
       expect(server['donations.limit']).toBe(1000);
@@ -305,15 +305,15 @@ describe('Workspace → Donations: reading and saving settings', () => {
       expect(confirm).not.toHaveBeenCalled(); // control: nothing changed, nothing asked
 
       confirm.mockResolvedValue(false);
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       expect(await page.canDeactivate()).toBe(false);
       expect(confirm).toHaveBeenCalledTimes(1);
-      expect(field(fixture, '#donation_limit').value).toBe('750'); // Keep editing
+      expect(field(fixture, '#donation_limit input').value).toBe('750'); // Keep editing
 
-      type(fixture, '#donation_limit', '1000');
+      type(fixture, '#donation_limit input', '1000');
       expect(await page.canDeactivate()).toBe(true);
 
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       await pressSave(fixture);
       expect(await page.canDeactivate()).toBe(true);
       expect(confirm).toHaveBeenCalledTimes(1);
@@ -328,17 +328,17 @@ describe('Workspace → Donations: reading and saving settings', () => {
         return event.defaultPrevented;
       };
       expect(closing()).toBe(false);
-      type(fixture, '#receipt-agent', 'New agent');
+      type(fixture, '#receipt-agent input', 'New agent');
       expect(closing()).toBe(true);
     });
 
     // F1:ADM-4
     it('puts the stored values back after Discard changes', async () => {
       const fixture = await open();
-      type(fixture, '#donation_limit', '750');
+      type(fixture, '#donation_limit input', '750');
       expect(await fixture.componentInstance.canDeactivate()).toBe(true);
       fixture.detectChanges();
-      expect(field(fixture, '#donation_limit').value).toBe('1000');
+      expect(field(fixture, '#donation_limit input').value).toBe('1000');
       expect(await fixture.componentInstance.canDeactivate()).toBe(true);
       expect(confirm).toHaveBeenCalledTimes(1);
     });

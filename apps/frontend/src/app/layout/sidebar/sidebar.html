@@ -32,10 +32,10 @@
         data-badge
         class="ml-auto pl-2 text-2xs font-medium tabular-nums text-base-content/60"
         [attr.title]="
-          nav.badgeCount +
+          (nav.badgeCount | pcNumber) +
           (nav.route === '/tasks' ? ' past their target' : nav.route === '/inbox' ? ' open assigned to you' : ' waiting')
         "
-        >{{ nav.badgeCount.toLocaleString() }}</span
+        >{{ nav.badgeCount | pcNumber }}</span
       >
       }
     </span>

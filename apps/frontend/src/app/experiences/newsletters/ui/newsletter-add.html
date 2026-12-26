@@ -1,42 +1,16 @@
 <div class="flex h-full flex-col bg-base-100">
   <header class="border-b border-line px-4 py-4 sm:px-6">
-    <div class="flex items-start justify-between gap-3">
-      <h1 class="text-xl font-semibold tracking-tight text-base-content">
-        {{ isEditing ? editName() || 'Untitled newsletter' : 'New newsletter' }}
-      </h1>
-      <!-- Once the draft is stored: opened from Newsletters, or saved here. -->
-      @if (editId() !== null && (!isEditing || editLoaded())) {
-      <ng-container *pcCanWrite>
-        <button
-          type="button"
-          class="btn btn-circle btn-ghost btn-sm"
-          [pcMenuTrigger]="draftMenu"
-          aria-label="More actions"
-          [disabled]="saving()"
-        >
-          <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
-        </button>
-        <ul
-          pcMenu
-          #draftMenu="pcMenu"
-          class="dropdown dropdown-end pc-dropdown-sheet menu border border-line bg-base-100 p-2 shadow-lg sm:mt-1 sm:w-56 sm:rounded-box"
-        >
-          <li>
-            <button type="button" class="text-error" (click)="deleteDraft()">
-              <pc-icon name="trash" [size]="4"></pc-icon>
-              Delete draft
-            </button>
-          </li>
-        </ul>
-      </ng-container>
-      }
-    </div>
-    @if (startedFrom(); as list) {
-    <p class="mt-1 text-xs text-base-content/70">
-      Goes to the list <span class="font-semibold text-base-content">{{ list }}</span>. Change this in the audience
-      step.
-    </p>
-    }
+    <!-- Delete is offered once the draft is stored: opened from Newsletters, or saved here. -->
+    <pc-detail-header
+      [title]="isEditing ? editName() || 'Untitled newsletter' : 'New newsletter'"
+      [subtitle]="startedFromText()"
+      [crumbs]="crumbs()"
+      [isLoading]="saving()"
+      [showActions]="false"
+      [showDelete]="editId() !== null && (!isEditing || editLoaded())"
+      deleteText="Delete draft"
+      (delete)="deleteDraft()"
+    />
 
     <!-- Every step already reached can be opened again, so stepping Back locks nothing. -->
     <pc-stepper

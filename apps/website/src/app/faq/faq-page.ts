@@ -68,7 +68,7 @@ export class FaqPage {
         },
         {
           q: 'How do I switch to my own data?',
-          a: 'Select Go live on the dashboard. Remove the sample data, choose Free or a paid plan, then add people or import a CSV file. You’ll have access to the features included in that plan.',
+          a: 'Select Set up my workspace on the dashboard. Remove the sample data, choose Free or a paid plan, then add people or import a CSV file. You’ll have access to the features included in that plan.',
         },
         {
           q: 'Can I stay on Free?',

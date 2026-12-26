@@ -34,7 +34,7 @@ import { LinkUnreachable } from './link-unreachable';
           @case ('pending') {
             <header class="flex flex-col gap-1 text-center">
               @if (p.organizationName) {
-                <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+                <p class="pc-eyebrow">
                   {{ p.organizationName }}
                 </p>
               }
@@ -79,7 +79,7 @@ import { LinkUnreachable } from './link-unreachable';
               Not this person
             </button>
             <p class="text-center text-xs text-base-content/50">
-              You can change this any time from Volunteer access in pplCRM.
+              You can change this any time on the Approvals page in pplCRM.
             </p>
           }
           @case ('decided') {
@@ -97,7 +97,7 @@ import { LinkUnreachable } from './link-unreachable';
             <div class="flex flex-col items-center gap-3 text-center">
               <h1 class="text-lg font-semibold">This approval link isn’t active</h1>
               <p class="text-base-content/70">
-                It may have expired or already been used. Open Volunteer access in pplCRM to approve anyone who is still
+                It may have expired or already been used. Open Approvals in pplCRM to approve anyone who is still
                 waiting.
               </p>
             </div>

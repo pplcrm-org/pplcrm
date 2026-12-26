@@ -9,6 +9,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -61,7 +62,7 @@ describe('the page of a list, when something could not be read', () => {
     // The grids need many services and have nothing to do with these numbers.
     TestBed.overrideComponent(ListView, {
       set: {
-        imports: [CanWriteDirective, EmptyState, LoadFailed, RouterLink, StatCard, TabPanel, Tabs],
+        imports: [CanWriteDirective, EmptyState, LoadFailed, PcNumberPipe, RouterLink, StatCard, TabPanel, Tabs],
         schemas: [NO_ERRORS_SCHEMA],
       },
     });

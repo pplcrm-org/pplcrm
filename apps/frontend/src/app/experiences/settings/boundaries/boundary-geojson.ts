@@ -7,6 +7,7 @@ import {
   type BoundaryGeometryType,
 } from '@common';
 import type { PcLatLng } from '@uxcommon/components/map/map-types';
+import { formatNumber } from '@uxcommon/number-text';
 
 /**
  * Pure helpers for the Boundaries settings page: reading an uploaded GeoJSON file well enough to
@@ -119,7 +120,7 @@ export function inspectBoundaryGeoJson(text: string): GeoJsonInspectionResult {
   if (collection.features.length > BOUNDARY_MAX_FEATURES_PER_SET) {
     return {
       ok: false,
-      message: `One map may hold at most ${BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString()} areas, and this file has ${collection.features.length.toLocaleString()}. Split it into more than one map, for example one file per region.`,
+      message: `One map may hold at most ${formatNumber(BOUNDARY_MAX_FEATURES_PER_SET)} areas, and this file has ${formatNumber(collection.features.length)}. Split it into more than one map, for example one file per region.`,
     };
   }
 
@@ -142,7 +143,7 @@ export function inspectBoundaryGeoJson(text: string): GeoJsonInspectionResult {
     if (vertices > BOUNDARY_MAX_VERTICES_PER_FEATURE) {
       return {
         ok: false,
-        message: `One area in that file has ${vertices.toLocaleString()} points, past the limit of ${BOUNDARY_MAX_VERTICES_PER_FEATURE.toLocaleString()} for a single area. Upload the simplified version of the map instead.`,
+        message: `One area in that file has ${formatNumber(vertices)} points, past the limit of ${formatNumber(BOUNDARY_MAX_VERTICES_PER_FEATURE)} for a single area. Upload the simplified version of the map instead.`,
       };
     }
     areaCount++;

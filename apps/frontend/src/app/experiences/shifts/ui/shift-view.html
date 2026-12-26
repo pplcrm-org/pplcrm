@@ -64,7 +64,7 @@
       <pc-stat-card
         title="Places left"
         [value]="remainingCapacity()"
-        [description]="event().capacity == null ? 'No limit set' : 'of ' + event().capacity"
+        [description]="event().capacity == null ? 'No limit set' : 'of ' + (event().capacity | pcNumber)"
       ></pc-stat-card>
     </div>
 
