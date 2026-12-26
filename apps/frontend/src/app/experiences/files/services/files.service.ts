@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Service } from '@angular/core';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../../libs/common/src';
@@ -11,14 +12,14 @@ export interface UploadCallOptions {
 const SKIP_ERROR_HANDLER = { context: { skipErrorHandler: true } };
 
 @Service()
-export class FilesService extends AbstractAPIService<'files', any> {
+export class FilesService extends AbstractAPIService<'files', unknown> {
   protected override readonly endpointName = 'files';
 
-  public add(_row: any) {
+  public add(_row: unknown) {
     return Promise.resolve({});
   }
 
-  public addMany(rows: any[]) {
+  public addMany(rows: unknown[]) {
     return Promise.resolve(rows);
   }
 
@@ -52,7 +53,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
     return Promise.resolve([]);
   }
 
-  public async update(_id: string, _data: any) {
+  public async update(_id: string, _data: unknown) {
     return Promise.resolve({});
   }
 
@@ -84,7 +85,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
       entityId?: string | null;
     },
     options?: UploadCallOptions,
-  ): Promise<any> {
+  ): Promise<RouterOutputs['files']['registerFile']> {
     return options?.skipErrorHandler
       ? await this.api.files.registerFile.mutate(data, SKIP_ERROR_HANDLER)
       : await this.api.files.registerFile.mutate(data);
@@ -103,7 +104,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
       attachedToLabel: string | null;
     }[];
   }> {
-    return (await this.api.files.getUsageSummary.query()) as any;
+    return this.api.files.getUsageSummary.query();
   }
 
   private async computeSha256(file: File): Promise<string> {
@@ -121,7 +122,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
     file: File,
     entity?: { entityType: string; entityId: string },
     options?: UploadCallOptions,
-  ): Promise<any> {
+  ): Promise<RouterOutputs['files']['registerFile']> {
     const { uploadUrl, uploadHandle } = await this.getUploadUrl(file.name, file.type, options);
 
     const sha256Hex = await this.computeSha256(file);

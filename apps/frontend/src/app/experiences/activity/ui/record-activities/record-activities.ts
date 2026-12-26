@@ -3,7 +3,7 @@ import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { DateFormatService, type DateValue } from '../../../../shared/services/date-format.service';
 import { connectionText } from '../../connection-text';
 import { changeText } from '../../change-text';
 import { isCalendarDayField, isEventTimeField } from '../../event-time-fields';
@@ -28,7 +28,7 @@ export class RecordActivities {
   public entity = input.required<string>();
   public entityId = input.required<string>();
 
-  protected readonly activities = signal<any[]>([]);
+  protected readonly activities = signal<ActivityRows>([]);
   protected readonly hasMore = signal(false);
   protected readonly pageSize = 10;
 
@@ -186,10 +186,10 @@ export class RecordActivities {
     }
   }
 
-  private formatValue(field: string, val: any): string {
+  private formatValue(field: string, val: unknown): string {
     if (val === null || val === undefined || val === '') return 'none';
-    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
-    if (isCalendarDayField(field)) return this.dates.formatDay(val, 'compact');
+    if (isEventTimeField(field)) return this.dates.formatDateTime(val as DateValue);
+    if (isCalendarDayField(field)) return this.dates.formatDay(val as DateValue, 'compact');
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -200,26 +200,26 @@ export class RecordActivities {
   }
 
   /** Append the free-text note of a logged interaction, if any. */
-  private getNoteSuffix(meta: any): string {
+  private getNoteSuffix(meta: Record<string, unknown>): string {
     const note = typeof meta?.['note'] === 'string' ? meta['note'].trim() : '';
     return note ? ` — “${note}”` : '';
   }
 
-  private getChangesSuffix(changes: any): string {
-    if (!changes) return '';
+  private getChangesSuffix(changes: Record<string, unknown>): string {
     const parts: string[] = [];
     const keys = Object.keys(changes);
     if (keys.length > 0) {
       for (const key of keys) {
-        parts.push(changeText(key, changes[key], (field, val) => this.formatValue(field, val)));
+        parts.push(changeText(key, asRecord(changes[key]), (field, val) => this.formatValue(field, val)));
       }
       return ` (changed ${parts.join(', ')})`;
     }
     return '';
   }
 
-  protected getActivityLabel(act: any): string {
-    const meta = act.metadata ?? {};
+  protected getActivityLabel(act: ActivityRows[number]): string {
+    const meta = asRecord(act.metadata);
+    const changes = asRecord(meta['changes']);
     const qty = act.quantity > 1 ? ` (${act.quantity} records)` : '';
     let ent = act.entity ?? 'record';
     const entLower = ent.toLowerCase();
@@ -302,11 +302,11 @@ export class RecordActivities {
             'country',
             'formatted_address',
           ];
-          if (meta.changes && Object.keys(meta.changes).some((k) => addressFields.includes(k))) {
-            return `updated the address of this household` + this.getChangesSuffix(meta.changes);
+          if (Object.keys(changes).some((k) => addressFields.includes(k))) {
+            return `updated the address of this household` + this.getChangesSuffix(changes);
           }
         }
-        return `updated this ${ent} record` + this.getChangesSuffix(meta.changes);
+        return `updated this ${ent} record` + this.getChangesSuffix(changes);
       }
       case 'delete':
         return `deleted ${ent} record${qty}`;
@@ -345,4 +345,9 @@ export class RecordActivities {
         return `performed ${act.activity} on this ${ent}`;
     }
   }
+}
+
+/** The metadata of an entry is stored as JSON, whose fields depend on the kind of entry. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {};
 }

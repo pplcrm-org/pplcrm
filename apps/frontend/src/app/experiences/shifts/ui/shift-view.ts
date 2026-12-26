@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -61,7 +62,7 @@ export class ShiftViewComponent {
   private readonly dialogs = inject(ConfirmDialogService);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly event = signal<any | null>(null);
+  protected readonly event = signal<RouterOutputs['volunteer']['getById'] | null>(null);
 
   /** The shift on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {

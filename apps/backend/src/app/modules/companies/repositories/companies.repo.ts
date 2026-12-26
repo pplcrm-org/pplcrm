@@ -157,10 +157,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
     return Number(countResult?.total ?? 0);
   }
 
-  public async getPotentialDuplicates(
-    tenant_id: string,
-    options?: { page?: number; pageSize?: number },
-  ): Promise<{ groups: any[]; total: number }> {
+  public async getPotentialDuplicates(tenant_id: string, options?: { page?: number; pageSize?: number }) {
     const page = options?.page ?? 1;
     const pageSize = options?.pageSize ?? 20;
 
@@ -235,7 +232,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       .where('company_id', 'in', companyIds)
       .execute();
 
-    const companyToPersons = new Map<string, any[]>();
+    const companyToPersons = new Map<string, typeof persons>();
     for (const p of persons) {
       const compId = String(p.company_id);
       let companyPersons = companyToPersons.get(compId);
@@ -246,7 +243,10 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       companyPersons.push(p);
     }
 
-    const groupsMap = new Map<string, { reason: string; companies: any[] }>();
+    const groupsMap = new Map<
+      string,
+      { reason: string; companies: ((typeof rows)[number] & { persons: typeof persons })[] }
+    >();
     for (const row of rows) {
       const groupKey = row.group_key;
       let group = groupsMap.get(groupKey);
@@ -288,7 +288,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       const { target, source } = pickMergePair(locked, input, 'company');
 
       // 1. Merge fields (copy null/empty fields from source to target)
-      const targetUpdate: Record<string, any> = {};
+      const targetUpdate: OperationDataType<'companies', 'update'> = {};
       const fields = ['name', 'description', 'website', 'email', 'phone', 'industry', 'notes'] as const;
 
       for (const field of fields) {
@@ -307,13 +307,16 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       // company carrying its id. So the kept company never takes the other one's id, and keeps its own
       // only when both came from the same import. The person and household merges follow the same rule.
       if (target.file_id != null && (source.file_id == null || String(source.file_id) !== String(target.file_id))) {
-        targetUpdate['file_id'] = null;
+        targetUpdate.file_id = null;
       }
 
       if (Object.keys(targetUpdate).length > 0) {
-        targetUpdate['updatedby_id'] = input.user_id;
-        targetUpdate['updated_at'] = sql`now()`;
-        await this.update({ tenant_id: input.tenant_id, id: input.target_id, row: targetUpdate }, trx);
+        const row = {
+          ...targetUpdate,
+          updatedby_id: input.user_id,
+          updated_at: sql`now()`,
+        } as unknown as OperationDataType<'companies', 'update'>;
+        await this.update({ tenant_id: input.tenant_id, id: input.target_id, row }, trx);
       }
 
       // 2. Reassign people (persons.company_id)

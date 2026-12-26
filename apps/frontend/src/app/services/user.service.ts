@@ -5,7 +5,7 @@ import { AuthService } from '../auth/auth-service';
 import { TRPCService } from './api/trpc-service';
 
 @Service()
-export class UserService extends TRPCService<any> {
+export class UserService extends TRPCService {
   private readonly authService = inject(AuthService);
 
   public getUsers() {

@@ -256,7 +256,7 @@ export class SignInPage implements OnInit, OnDestroy {
             const user = this.authService.getUser();
             const dismissed = !!user?.passkey_setup_dismissed_at;
             if (!dismissed) {
-              const passkeys = (await this.authService.listPasskeys().catch(() => [])) as any[];
+              const passkeys = await this.authService.listPasskeys().catch(() => []);
               if (passkeys.length === 0) {
                 this.step.set('passkey-setup');
                 return null;

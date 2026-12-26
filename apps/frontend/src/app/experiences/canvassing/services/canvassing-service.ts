@@ -39,7 +39,7 @@ export type PersonCanvassLive = RouterOutputs['canvassing']['getPersonLive'];
 export type TurfLive = RouterOutputs['canvassing']['getTurfLive'];
 
 @Service()
-export class CanvassingService extends TRPCService<unknown> {
+export class CanvassingService extends TRPCService {
   private readonly campaignContext = inject(CampaignContextService);
 
   /** Turfs are cut for the selected campaign (§15); the backend falls back to the office context. */

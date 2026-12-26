@@ -1,4 +1,4 @@
-import type { SelectQueryBuilder, Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 
 import { BaseRepository } from './base.repo';
 import { escapeLike } from './like-escape';
@@ -18,7 +18,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
   }
 
   public async getStats(input: { tenant_id: string; user_id: string }) {
-    const results = await (this.getSelect() as SelectQueryBuilder<Models, 'user_activity', any>)
+    const results = await this.getSelect()
       .select('activity')
       .select((eb) => [
         eb.fn.count('id').as('count'),
@@ -96,7 +96,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
       entities = ['volunteer_shift', 'volunteer_shifts'];
     }
 
-    let query = (this.getSelect() as SelectQueryBuilder<Models, 'user_activity', any>)
+    let query = this.getSelect()
       .innerJoin('authusers', 'authusers.id', 'user_activity.user_id')
       .select([
         'user_activity.id',
@@ -135,7 +135,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
 
   public async getAllWithUser(
     tenant_id: string,
-    options: QueryParams<'user_activity'> & { userId?: string; entity?: string; activity?: string; searchStr?: string },
+    options: JoinedQueryParams & { userId?: string; entity?: string; activity?: string; searchStr?: string },
   ) {
     let query = this.getSelect()
       .innerJoin('authusers', 'authusers.id', 'user_activity.user_id')
@@ -264,4 +264,4 @@ export type UserActivityType =
   | 'door_knock'
   | 'note'
   | 'meeting';
-import type { QueryParams } from './base.repo';
+import type { JoinedQueryParams } from './base.repo';

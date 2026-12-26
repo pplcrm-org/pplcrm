@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { ActivityService } from '@experiences/activity/services/activity.service';
@@ -68,6 +70,18 @@ describe('FormViewComponent when the record changes', () => {
     answer(true);
     await deleting;
     expect(forms.deleteDraft.mock.calls).toEqual([['1']]);
+  });
+
+  it.each([
+    ['published', 'success'],
+    ['archived', 'warning'],
+    ['draft', 'neutral'],
+  ])('shows a %s form with a %s badge', async (status, type) => {
+    forms.getById.mockResolvedValue({ id: '3', name: 'Form 3', slug: 'form-3', fields: [], status });
+    fixture.componentRef.setInput('id', '3');
+    await settle();
+    const badge = fixture.debugElement.query(By.directive(StatusBadge)).componentInstance as StatusBadge;
+    expect(badge.type()).toBe(type);
   });
 
   // Item 308: the names arrived in a plain variable, so the page kept "Created by ?".

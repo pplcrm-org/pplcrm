@@ -1,3 +1,5 @@
+import type { CellParams } from '../../../shared/components/datagrid/grid-defaults';
+import type { GridRow } from '../../../shared/components/datagrid/types';
 import { Component, ElementRef, OnInit, computed, inject, input, resource, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -44,6 +46,12 @@ const COUNT_TYPING_PAUSE_MS = 400;
 
 const COUNT_FAILED = 'We couldn’t count the matches.';
 
+/** What a list stores of its rules. Older lists keep them as a tag expression. */
+interface ListDefinition {
+  advancedFilterModel?: QueryBuilderGroupNode;
+  filterModel?: { tags_expression?: QueryBuilderGroupNode };
+}
+
 @Component({
   selector: 'pc-household-filter-grid',
   imports: [DataGrid],
@@ -71,14 +79,17 @@ export class HouseholdFilterGrid {
     {
       field: 'household',
       headerName: 'Address',
-      valueGetter: (params: any) => {
+      valueGetter: (params: CellParams) => {
         const data = params?.data;
         if (!data) return '';
         const parts: string[] = [];
-        const streetParts = [data.apt ? `Apt ${data.apt}` : null, data.street_num, data.street1, data.street2].filter(
-          Boolean,
-        );
-        const locationParts = [data.city, data.state, data.zip, data.country].filter(Boolean);
+        const streetParts = [
+          data['apt'] ? `Apt ${data['apt']}` : null,
+          data['street_num'],
+          data['street1'],
+          data['street2'],
+        ].filter(Boolean);
+        const locationParts = [data['city'], data['state'], data['zip'], data['country']].filter(Boolean);
         if (streetParts.length) parts.push(streetParts.join(' ').trim());
         if (locationParts.length) parts.push(locationParts.join(', ').trim());
         return parts.join(', ').trim() || 'No household assigned';
@@ -92,7 +103,7 @@ export class HouseholdFilterGrid {
   public showToolbar = input<boolean>(true);
   public enableSelection = input<boolean>(true);
   public disableView = input<boolean>(true);
-  public externalAdvancedFilterModel = input<any | null>(null);
+  public externalAdvancedFilterModel = input<QueryBuilderGroupNode | null>(null);
   public readonly tags = input<string[]>([]);
 
   public getCountRowSelected() {
@@ -135,14 +146,17 @@ export class PeopleFilterGrid {
     {
       field: 'address',
       headerName: 'Address',
-      valueGetter: (params: any) => {
+      valueGetter: (params: CellParams) => {
         const data = params?.data;
         if (!data) return '';
         const parts: string[] = [];
-        const streetParts = [data.apt ? `Apt ${data.apt}` : null, data.street_num, data.street1, data.street2].filter(
-          Boolean,
-        );
-        const locationParts = [data.city, data.state, data.zip, data.country].filter(Boolean);
+        const streetParts = [
+          data['apt'] ? `Apt ${data['apt']}` : null,
+          data['street_num'],
+          data['street1'],
+          data['street2'],
+        ].filter(Boolean);
+        const locationParts = [data['city'], data['state'], data['zip'], data['country']].filter(Boolean);
         if (streetParts.length) parts.push(streetParts.join(' ').trim());
         if (locationParts.length) parts.push(locationParts.join(', ').trim());
         return parts.join(', ').trim() || 'No household assigned';
@@ -154,7 +168,7 @@ export class PeopleFilterGrid {
   public showToolbar = input<boolean>(true);
   public enableSelection = input<boolean>(true);
   public disableView = input<boolean>(true);
-  public externalAdvancedFilterModel = input<any | null>(null);
+  public externalAdvancedFilterModel = input<QueryBuilderGroupNode | null>(null);
   public readonly tags = input<string[]>([]);
 
   public getCountRowSelected() {
@@ -344,7 +358,7 @@ export class ListForm implements OnInit {
     this.loadState.set('loading');
     const end = this._loading.begin();
     try {
-      const list = (await this.listsSvc.getById(id, QUIET)) as any;
+      const list = await this.listsSvc.getById(id, QUIET);
       if (list) {
         this.systemKey.set(list.system_key ?? null);
         this.payload.set({
@@ -355,7 +369,7 @@ export class ListForm implements OnInit {
         });
         this.stored = this.values();
 
-        const definition = list.definition as any;
+        const definition = list.definition as ListDefinition | null;
         if (definition) {
           if (definition.advancedFilterModel) {
             this.rulesRoot.set(definition.advancedFilterModel);
@@ -434,8 +448,8 @@ export class ListForm implements OnInit {
 
   protected readonly listFields = computed(() => listRuleFields(this.listType(), this.seatLabel()));
 
-  protected externalRowFilter = (row: any) => {
-    const tags: string[] = Array.isArray(row?.tags) ? row.tags.filter(Boolean) : [];
+  protected externalRowFilter = (row: GridRow) => {
+    const tags: string[] = Array.isArray(row['tags']) ? row['tags'].filter(Boolean) : [];
     return this.evalGroupWithRow(this.rulesRoot(), new Set(tags), row);
   };
   protected isLoading = this._loading.visible;
@@ -670,7 +684,7 @@ export class ListForm implements OnInit {
     }
   }
 
-  private evalGroupWithRow(group: QueryBuilderGroupNode, tagSet: Set<string>, row: any): boolean {
+  private evalGroupWithRow(group: QueryBuilderGroupNode, tagSet: Set<string>, row: GridRow): boolean {
     const results = group.rules.map((it) =>
       this.isRule(it)
         ? this.evalRule(it, tagSet, row)
@@ -680,14 +694,14 @@ export class ListForm implements OnInit {
     return results.some(Boolean);
   }
 
-  private evalRule(rule: { field: string; op: string; value?: any }, tagSet: Set<string>, row: any): boolean {
+  private evalRule(rule: { field: string; op: string; value?: unknown }, tagSet: Set<string>, row: GridRow): boolean {
     const field = rule.field;
     const op = rule.op;
     const val = rule.value;
 
     if (field === 'tag' || field === 'tags' || field === 'issues') {
       if (!val) return false;
-      const has = tagSet.has(val);
+      const has = tagSet.has(String(val));
       return op === 'eq' || op === 'equals' || op === 'contains' ? has : !has;
     }
 
@@ -763,7 +777,7 @@ export class ListForm implements OnInit {
     id: string;
     field: string;
     op: string;
-    value?: any;
+    value?: unknown;
   } {
     return item.kind === 'rule';
   }

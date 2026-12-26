@@ -453,7 +453,7 @@
             [attr.popovertarget]="recipientsMenuId"
             [style.anchor-name]="recipientsMenuAnchor"
           >
-            @if (getToRecipients().length > 0) { {{ getToRecipients()[0].name || getToRecipients()[0].email }} @if
+            @if (getToRecipients().length > 0) { {{ getToRecipients()[0]?.name || getToRecipients()[0]?.email }} @if
             (getToRecipients().length > 1) {
             <span class="text-base-content/40">+{{ getToRecipients().length - 1 }} more</span>
             } } @else { {{ email()!.to_email }} }

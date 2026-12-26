@@ -3,7 +3,7 @@ import { TRPCService } from './trpc-service';
 import type { AddConnectionType } from '../../../../../../libs/common/src';
 
 @Service()
-export class ConnectionsService extends TRPCService<'person_connections'> {
+export class ConnectionsService extends TRPCService {
   public getForPerson(personId: string, context?: { skipErrorHandler: boolean }) {
     return this.api.connections.getForPerson.query(personId, context ? { context } : undefined);
   }

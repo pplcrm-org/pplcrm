@@ -598,8 +598,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         .toLowerCase()
         .trim()
         .replace(/[_\s-]+/g, '');
-    const validStatuses: readonly string[] = TASK_STATUSES;
-    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const validStatuses = TASK_STATUSES;
+    const validPriorities = ['low', 'medium', 'high', 'urgent'] as const;
 
     // Map names to users for assigned_to
     const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
@@ -625,7 +625,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Normalize and filter valid rows upfront
-      const taskRows: any[] = [];
+      const taskRows: OperationDataType<'tasks', 'insert'>[] = [];
       // Index-aligned with taskRows: the file position each pending insert came from.
       const taskRowNumbers: number[] = [];
       for (const [chunkIdx, raw] of chunk.entries()) {
@@ -635,7 +635,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           continue;
         }
 
-        let status: string = 'todo';
+        let status: TaskStatus = 'todo';
         if (raw['status']) {
           const normStatus = normalize(raw['status']);
           const matchedStatus = validStatuses.find((s) => normalize(s) === normStatus);
@@ -650,7 +650,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           }
         }
 
-        let priority: string | null = null;
+        let priority: (typeof validPriorities)[number] | null = null;
         if (raw['priority']) {
           const normPriority = normalize(raw['priority']);
           const matchedPriority = validPriorities.find((p) => normalize(p) === normPriority);

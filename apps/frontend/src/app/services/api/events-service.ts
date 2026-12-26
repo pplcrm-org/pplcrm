@@ -8,7 +8,7 @@ import type {
 } from '../../../../../../libs/common/src';
 
 @Service()
-export class EventsService extends TRPCService<'events'> {
+export class EventsService extends TRPCService {
   public getTicketTypes(eventId: string) {
     return this.api.events.getTicketTypesForEvent.query(eventId);
   }

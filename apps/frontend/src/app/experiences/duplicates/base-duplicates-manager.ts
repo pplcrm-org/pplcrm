@@ -34,7 +34,10 @@ export function whyFlaggedFor(reason: string): string {
 }
 
 @Directive() // Needed for abstract classes using dependency injection in Angular
-export abstract class BaseDuplicateManager<T extends { id: string; created_at: string | Date }> {
+export abstract class BaseDuplicateManager<
+  T extends { id: string; created_at: string | Date },
+  TRawGroup extends { group_key: string; reason: string },
+> {
   private readonly dates = inject(DateFormatService);
   protected readonly alertSvc = inject(AlertService);
   protected readonly dialogs = inject(ConfirmDialogService);
@@ -77,8 +80,8 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   protected abstract fetchFromService(options: {
     page: number;
     pageSize: number;
-  }): Promise<{ groups: any[]; total: number }>;
-  protected abstract getItemsFromRawGroup(rawGroup: any): T[];
+  }): Promise<{ groups: TRawGroup[]; total: number }>;
+  protected abstract getItemsFromRawGroup(rawGroup: TRawGroup): T[];
   protected abstract mergeInService(targetId: string, sourceId: string): Promise<void>;
 
   /**

@@ -11,7 +11,18 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormField, email, form, pattern, required, validate } from '@angular/forms/signals';
+import {
+  FormField,
+  email,
+  form,
+  pattern,
+  required,
+  validate,
+  type FieldTree,
+  type SchemaPath,
+  type SchemaPathRules,
+  type PathKind,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -69,8 +80,8 @@ interface SectionFieldState {
 interface SectionState {
   config: SettingsSectionConfig;
   fields: SectionFieldState[];
-  form: any;
-  payload: WritableSignal<Record<string, any>>;
+  form: FieldTree<Record<string, unknown>>;
+  payload: WritableSignal<Record<string, unknown>>;
 }
 
 /** One sidebar nav entry, merged from either section source. `section` is set
@@ -474,6 +485,19 @@ export class SettingsPage implements OnInit {
     return this.parseDays(section.payload()[controlName]).has(day);
   }
 
+  /** The fields come from the settings list, so the type of one is known only from its `config.type`. */
+  protected textField(section: SectionState, controlName: string): FieldTree<string, string> {
+    return section.form[controlName] as FieldTree<string, string>;
+  }
+
+  protected toggleField(section: SectionState, controlName: string): FieldTree<boolean, string> {
+    return section.form[controlName] as FieldTree<boolean, string>;
+  }
+
+  protected numberField(section: SectionState, controlName: string): FieldTree<number | null, string> {
+    return section.form[controlName] as FieldTree<number | null, string>;
+  }
+
   protected toggleDay(section: SectionState, controlName: string, day: number): void {
     const days = this.parseDays(section.payload()[controlName]);
     if (days.has(day)) days.delete(day);
@@ -483,7 +507,7 @@ export class SettingsPage implements OnInit {
       .filter((d) => days.has(d))
       .join(',');
     section.payload.update((p) => ({ ...p, [controlName]: ordered }));
-    section.form[controlName]().markAsDirty();
+    section.form[controlName]?.().markAsDirty();
   }
 
   protected isEmailVerified(email: string | null | undefined): boolean {
@@ -581,8 +605,8 @@ export class SettingsPage implements OnInit {
 
     const entries: SettingsEntryType[] = [];
     for (const field of section.fields) {
-      const fieldSignal = (section.form as any)[field.controlName]();
-      if (!fieldSignal.dirty()) continue;
+      const fieldSignal = section.form[field.controlName]?.();
+      if (!fieldSignal?.dirty()) continue;
 
       const value = this.prepareOutgoingValue(field.config, fieldSignal.value());
       entries.push({ key: field.config.key, value });
@@ -705,8 +729,8 @@ export class SettingsPage implements OnInit {
       let changed = false;
 
       for (const field of state.fields) {
-        const fieldSignal = (state.form as any)[field.controlName]();
-        if (!resetDirty && fieldSignal.dirty()) continue;
+        const fieldSignal = state.form[field.controlName]?.();
+        if (!resetDirty && fieldSignal?.dirty()) continue;
 
         const incoming = this.normalizeIncomingValue(field.config, snapshot[field.config.key]);
         if (nextPayload[field.controlName] !== incoming) {
@@ -726,7 +750,7 @@ export class SettingsPage implements OnInit {
   }
 
   private buildSectionState(section: SettingsSectionConfig): SectionState {
-    const initialPayload: Record<string, any> = {};
+    const initialPayload: Record<string, unknown> = {};
     const fieldStates: SectionFieldState[] = [];
 
     for (const field of section.fields) {
@@ -741,19 +765,20 @@ export class SettingsPage implements OnInit {
     const payload = signal(initialPayload);
     const formSignal = form(payload, (p) => {
       for (const field of section.fields) {
-        const controlName = this.controlNameFor(field.key);
+        // The rules below are for text fields only, and those hold a string.
+        const path = p[this.controlNameFor(field.key)] as SchemaPath<string, SchemaPathRules.Supported, PathKind.Child>;
         if (field.type === 'email') {
-          email(p[controlName]);
+          email(path);
         }
         if (field.type === 'url') {
-          pattern(p[controlName], /^https?:\/\//i);
+          pattern(path, /^https?:\/\//i);
         }
         if (field.type === 'time') {
-          required(p[controlName], { message: 'Enter a time.' });
+          required(path, { message: 'Enter a time.' });
         }
         if (field.key === 'communications.default_from_email' || field.key === 'communications.reply_to') {
-          validate(p[controlName], (ctx) => {
-            const val = ((ctx.value() as string) || '').toLowerCase().trim();
+          validate(path, (ctx) => {
+            const val = (ctx.value() || '').toLowerCase().trim();
             if (!val) return null;
             // The pplCRM address is supplied by the server, not verified by the tenant. It can be a
             // From address but never a reply-to.

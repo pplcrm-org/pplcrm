@@ -1,9 +1,10 @@
+import type { RouterInputs } from './trpc-types';
 import { Service } from '@angular/core';
 import { TRPCService } from './trpc-service';
 
 @Service()
-export class VolunteerService extends TRPCService<'volunteer_events'> {
-  public getAll(options?: any) {
+export class VolunteerService extends TRPCService {
+  public getAll(options?: RouterInputs['volunteer']['getAll']) {
     return this.api.volunteer.getAll.query(options);
   }
 
@@ -11,11 +12,11 @@ export class VolunteerService extends TRPCService<'volunteer_events'> {
     return this.api.volunteer.getById.query(id);
   }
 
-  public add(row: any) {
+  public add(row: RouterInputs['volunteer']['add']) {
     return this.api.volunteer.add.mutate(row);
   }
 
-  public update(id: string, data: any) {
+  public update(id: string, data: RouterInputs['volunteer']['update']['data']) {
     return this.api.volunteer.update.mutate({ id, data });
   }
 

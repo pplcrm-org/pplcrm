@@ -1,5 +1,12 @@
+import type { FieldTree } from '@angular/forms/signals';
 import { Component, input } from '@angular/core';
 import { Input as PcInput } from '../input/input';
+
+/** The address fields of a form. The form around them may hold others too. */
+type AddressFieldTree = Record<
+  'apt' | 'city' | 'country' | 'state' | 'street1' | 'street_num' | 'zip',
+  FieldTree<string, string | number>
+> & { home_phone?: FieldTree<string, string | number> };
 
 @Component({
   selector: 'pc-address-form-group',
@@ -20,14 +27,8 @@ import { Input as PcInput } from '../input/input';
         </div>
         <div class="flex flex-col @md:flex-row gap-3">
           <pc-input class="flex-1" label="Zip / postal code" autocomplete="off" [formField]="form().zip"></pc-input>
-          @if (showPhone()) {
-            <pc-input
-              class="flex-1"
-              type="tel"
-              label="Home phone"
-              autocomplete="off"
-              [formField]="form().home_phone"
-            ></pc-input>
+          @if (showPhone() && form().home_phone; as phone) {
+            <pc-input class="flex-1" type="tel" label="Home phone" autocomplete="off" [formField]="phone"></pc-input>
           }
           <div class="flex-1"></div>
         </div>
@@ -36,7 +37,7 @@ import { Input as PcInput } from '../input/input';
   `,
 })
 export class AddressFormGroup {
-  public form = input.required<any>();
+  public form = input.required<AddressFieldTree>();
   /** Off where the household's phone number has no place, such as an address typed inside another form. */
   public readonly showPhone = input(true);
 }

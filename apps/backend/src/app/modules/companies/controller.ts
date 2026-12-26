@@ -1,3 +1,4 @@
+import type { getAllOptionsType } from '../../../../../../libs/common/src';
 import { BaseController } from '../../lib/base.controller';
 import { CompaniesRepo } from './repositories/companies.repo';
 import {
@@ -75,7 +76,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     return super.update(input);
   }
 
-  public override async getOneById(input: { tenant_id: string; id: string }): Promise<any> {
+  public override async getOneById(input: { tenant_id: string; id: string }) {
     const company = await super.getOneById(input);
     if (company) {
       await this.queueEnrichmentOnView(input.tenant_id, String(company.id), company.enrichment);
@@ -189,7 +190,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     return this.update({ tenant_id: auth.tenant_id, id, row: rowWithUpdatedBy });
   }
 
-  public async getAllCompanies(auth: IAuthKeyPayload, options?: any) {
+  public async getAllCompanies(auth: IAuthKeyPayload, options?: getAllOptionsType) {
     return this.getAllWithCounts(auth.tenant_id, options);
   }
 

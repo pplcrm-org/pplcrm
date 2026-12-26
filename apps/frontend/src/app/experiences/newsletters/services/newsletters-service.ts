@@ -62,7 +62,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
     const result = await this.api.newsletters.getAllWithCounts.query(scoped, { signal, ...CALLER_SHOWS_FAILURE });
-    const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));
+    const rows = (result?.rows ?? []).map((row) => this.normalize(row));
     const count = result?.count != null ? Number(result.count) : rows.length;
     return { rows, count };
   }
@@ -76,7 +76,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     const record = context
       ? await this.api.newsletters.getById.query(id, { context })
       : await this.api.newsletters.getById.query(id);
-    return this.normalize(record);
+    return record && this.normalize(record);
   }
 
   public getReport(id: string, context?: { skipErrorHandler: boolean }): Promise<NewsletterReportType> {
@@ -105,7 +105,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     );
   }
 
-  public send(id: string): Promise<any> {
+  public send(id: string) {
     return this.api.newsletters.send.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
@@ -206,9 +206,9 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     };
   }
 
-  private normalize(record: any) {
-    if (!record) return record;
-    const top_links = this.parseJsonArray<MarketingEmailTopLinkType>(record.top_links);
+  private normalize<R extends object>(record: R) {
+    const row = { ...record } as Record<string, unknown>;
+    const top_links = this.parseJsonArray<MarketingEmailTopLinkType>(row['top_links']);
     const asNumber = (value: unknown) => {
       if (value === null || value === undefined || value === '') return null;
       const num = Number(value);
@@ -222,25 +222,25 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     };
     return {
       ...record,
-      status: typeof record.status === 'string' ? record.status.toLowerCase() : record.status,
-      tenant_id: record.tenant_id != null ? String(record.tenant_id) : record.tenant_id,
-      resend_of_id: record.resend_of_id != null ? String(record.resend_of_id) : null,
-      createdby_id: record.createdby_id != null ? String(record.createdby_id) : record.createdby_id,
-      updatedby_id: record.updatedby_id != null ? String(record.updatedby_id) : record.updatedby_id,
-      total_recipients: asNumber(record.total_recipients) ?? 0,
-      send_offset: asNumber(record.send_offset) ?? 0,
-      delivered_count: asNumber(record.delivered_count) ?? 0,
-      bounce_count: asNumber(record.bounce_count) ?? 0,
-      open_rate: asNumber(record.open_rate) ?? 0,
-      click_rate: asNumber(record.click_rate) ?? 0,
-      unique_opens: asNumber(record.unique_opens) ?? 0,
-      unique_clicks: asNumber(record.unique_clicks) ?? 0,
-      unsubscribe_count: asNumber(record.unsubscribe_count) ?? 0,
-      spam_complaint_count: asNumber(record.spam_complaint_count) ?? 0,
-      send_date: asDate(record.send_date),
-      last_engagement_at: asDate(record.last_engagement_at),
-      created_at: asDate(record.created_at) ?? new Date(),
-      updated_at: asDate(record.updated_at) ?? new Date(),
+      status: typeof row['status'] === 'string' ? row['status'].toLowerCase() : row['status'],
+      tenant_id: row['tenant_id'] != null ? String(row['tenant_id']) : row['tenant_id'],
+      resend_of_id: row['resend_of_id'] != null ? String(row['resend_of_id']) : null,
+      createdby_id: row['createdby_id'] != null ? String(row['createdby_id']) : row['createdby_id'],
+      updatedby_id: row['updatedby_id'] != null ? String(row['updatedby_id']) : row['updatedby_id'],
+      total_recipients: asNumber(row['total_recipients']) ?? 0,
+      send_offset: asNumber(row['send_offset']) ?? 0,
+      delivered_count: asNumber(row['delivered_count']) ?? 0,
+      bounce_count: asNumber(row['bounce_count']) ?? 0,
+      open_rate: asNumber(row['open_rate']) ?? 0,
+      click_rate: asNumber(row['click_rate']) ?? 0,
+      unique_opens: asNumber(row['unique_opens']) ?? 0,
+      unique_clicks: asNumber(row['unique_clicks']) ?? 0,
+      unsubscribe_count: asNumber(row['unsubscribe_count']) ?? 0,
+      spam_complaint_count: asNumber(row['spam_complaint_count']) ?? 0,
+      send_date: asDate(row['send_date']),
+      last_engagement_at: asDate(row['last_engagement_at']),
+      created_at: asDate(row['created_at']) ?? new Date(),
+      updated_at: asDate(row['updated_at']) ?? new Date(),
       top_links,
     };
   }

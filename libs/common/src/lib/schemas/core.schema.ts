@@ -10,7 +10,7 @@ export interface QueryBuilderRuleNode {
   id: string;
   field: string;
   op: string;
-  value?: any;
+  value?: unknown;
 }
 
 export interface QueryBuilderGroupNode {

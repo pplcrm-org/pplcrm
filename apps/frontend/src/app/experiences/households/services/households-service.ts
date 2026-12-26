@@ -9,7 +9,7 @@ import {
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
 export class HouseholdsService extends AbstractAPIService<'households', never> {
@@ -164,14 +164,11 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return this.api.households.exportCsv.mutate(input);
   }
 
-  public getPotentialDuplicates(options?: {
-    page?: number;
-    pageSize?: number;
-  }): Promise<{ groups: any[]; total: number }> {
+  public getPotentialDuplicates(options?: { page?: number; pageSize?: number }) {
     return this.api.households.getPotentialDuplicates.query(options);
   }
 
-  public mergeHouseholds(targetId: string, sourceId: string): Promise<any> {
+  public mergeHouseholds(targetId: string, sourceId: string) {
     return this.api.households.mergeHouseholds.mutate({ target_id: targetId, source_id: sourceId });
   }
 

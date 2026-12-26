@@ -318,10 +318,20 @@ export class EmailFoldersStore {
 
 type SqlBool = boolean | 0 | 1 | '0' | '1' | 't' | 'f' | 'true' | 'false' | null | undefined;
 
-function normalizeServerEmailRow(r: any): ServerEmail {
+/** A row of a folder. A draft has only the fields it shares with an email. */
+type ServerEmailRow = Pick<ServerEmail, 'updated_at'> &
+  Partial<Omit<ServerEmail, 'attachment_count' | 'date_sent' | 'has_attachment' | 'is_read' | 'status'>> & {
+    attachment_count?: bigint | boolean | number | string | null;
+    date_sent?: Date | string | null;
+    has_attachment?: SqlBool;
+    is_read?: SqlBool;
+    status?: string | null;
+  };
+
+function normalizeServerEmailRow(r: ServerEmailRow): ServerEmail {
   // prefer explicit flag; otherwise derive from count
   const hasFlag = toBool(r.has_attachment);
-  const countNum = toNum(r.attachment_count ?? r.att_count);
+  const countNum = toNum(r.attachment_count);
 
   return {
     id: String(r.id),

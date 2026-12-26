@@ -24,8 +24,6 @@ const mockTeamData = {
     { id: 'p2', first_name: 'Jane', last_name: 'Smith', email: '' },
   ],
   lists: [{ id: 'l1', name: 'Donors', is_dynamic: true, object: 'persons' }],
-  createdby_id: 'u1',
-  updatedby_id: 'u1',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-02T00:00:00Z',
 };
@@ -230,36 +228,23 @@ describe('TeamViewComponent', () => {
     expect(component['activeTasksCount']()).toBe(1);
   });
 
-  it('should resolve the added-by/updated-by user name once users load', async () => {
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(component['getUserName']('u1')).toBe('Admin');
-    expect(component['getUserName'](null)).toBe('?');
-    expect(component['getUserName']('unknown-user')).toBe('?');
-  });
-
-  // Item 308: the names arrived in a plain variable, so the page kept "Created by ?".
-  it('shows who created and changed the team when the names arrive after the team', async () => {
-    let arrive: (users: object[]) => void = () => undefined;
-    mockUserService.getUsers.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+  // The server sends the names, not the ids. The page looked up ids that never came and showed "by ?".
+  it('shows who created and changed the team', async () => {
     mockTeamsSvc.getById.mockResolvedValue({
-      ...mockTeamData,
-      team_lead_user_id: null,
+      id: 'team-5',
+      name: 'Door team',
+      volunteers: [],
+      lists: [],
       created_at: '2026-12-01T12:00:00Z',
       updated_at: '2026-12-02T12:00:00Z',
+      created_by_name: 'Olive Owner',
+      updated_by_name: 'Sam Staff',
     });
-    fixture = TestBed.createComponent(TeamViewComponent);
-    fixture.componentRef.setInput('id', 'team-1');
+    fixture.componentRef.setInput('id', 'team-5');
     fixture.autoDetectChanges();
-    await fixture.whenStable();
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text()).toContain('Outreach Team');
-    expect(text()).toContain('Created');
-
-    arrive([{ id: 'u1', first_name: 'Olive' }]);
-    await vi.waitFor(() => expect(text()).toMatch(/Created\s+by Olive/));
-    expect(text()).not.toContain('by ?');
+    await vi.waitFor(() => expect(text()).toMatch(/by Olive Owner/));
+    expect(text()).toMatch(/by Sam Staff/);
   });
 
   it('should map created_at/updated_at strings to Date objects', async () => {

@@ -17,7 +17,7 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
   protected override readonly endpointName = 'authusers';
 
   public add(row: InviteAuthUserType) {
-    return (this.api.authusers.invite.mutate as unknown as (input: any, opts?: any) => Promise<IAuthUserRecord>)(row, {
+    return this.api.authusers.invite.mutate(row, {
       context: { skipErrorHandler: true },
     });
   }

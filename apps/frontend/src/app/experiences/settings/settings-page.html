@@ -175,7 +175,7 @@
                 [id]="field.controlName"
                 class="textarea textarea-bordered focus:textarea-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
                 rows="4"
               ></textarea>
               } @case ('toggle') {
@@ -184,17 +184,17 @@
                   [id]="field.controlName"
                   type="checkbox"
                   class="toggle toggle-primary toggle-md"
-                  [formField]="section.form[field.controlName]"
+                  [formField]="toggleField(section, field.controlName)"
                 />
                 <span class="text-xs font-normal text-base-content/70">
-                  {{ field.config.placeholder ?? (section.form[field.controlName]().value() ? 'On' : 'Off') }}
+                  {{ field.config.placeholder ?? (toggleField(section, field.controlName)().value() ? 'On' : 'Off') }}
                 </span>
               </label>
               } @case ('select') {
               <select
                 [id]="field.controlName"
                 class="select select-bordered focus:select-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               >
                 @for (option of field.config.options ?? []; track option.value ?? $index) {
                 <option class="bg-base-100 text-base-content" [value]="option.value">{{ option.label }}</option>
@@ -206,21 +206,21 @@
                 type="number"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="numberField(section, field.controlName)"
               />
               } @case ('date') {
               <input
                 [id]="field.controlName"
                 type="date"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } @case ('time') {
               <input
                 [id]="field.controlName"
                 type="time"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } @case ('day-toggles') {
               <div class="flex flex-wrap gap-1.5 pt-0.5" role="group" [attr.aria-label]="field.config.label">
@@ -244,14 +244,15 @@
                 [attr.type]="field.config.type === 'password' ? 'password' : field.config.type === 'url' ? 'url' : field.config.type === 'email' ? 'email' : field.config.type === 'tel' ? 'tel' : 'text'"
                 class="input input-bordered focus:input-primary w-full bg-base-200/30"
                 [attr.placeholder]="field.config.placeholder ?? ''"
-                [formField]="section.form[field.controlName]"
+                [formField]="textField(section, field.controlName)"
               />
               } } @if (field.config.helper) {
               <p class="text-xs text-base-content/50 mt-0.5">{{ field.config.helper }}</p>
-              } @if (section.form[field.controlName]().invalid() && section.form[field.controlName]().touched()) {
+              } @if (textField(section, field.controlName)().invalid() && textField(section,
+              field.controlName)().touched()) {
               <p class="text-xs text-error font-medium flex items-center gap-1 mt-0.5">
                 <pc-icon name="exclamation-circle"></pc-icon>
-                {{ section.form[field.controlName]().errors()?.[0]?.message || 'Check this value.' }}
+                {{ textField(section, field.controlName)().errors()?.[0]?.message || 'Check this value.' }}
               </p>
               }
             </div>

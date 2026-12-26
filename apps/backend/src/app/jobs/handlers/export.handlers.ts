@@ -361,8 +361,7 @@ async function buildExportQuery(
 
   // The export query is assembled dynamically across heterogeneous tables and joins,
   // which Kysely cannot express statically — the builder is intentionally untyped here.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let query: any;
+  let query: AnyQB;
 
   if (table === 'user_activity') {
     query = db

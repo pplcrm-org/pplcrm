@@ -19,7 +19,7 @@
   (nextRecord)="recordNav.goToNext()"
 >
   <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
-    @if (event()) { @if (event().is_private) {
+    @if (event()) { @if (event()!.is_private) {
     <pc-status-badge type="warning">Private</pc-status-badge>
     } @else {
     <pc-status-badge type="success">Public</pc-status-badge>
@@ -34,19 +34,19 @@
   <pc-record-columns [workFirst]="true">
     <div pc-record-aside>
       <pc-section title="Details">
-        <pc-detail-item label="Starts" [value]="event().start_time | pcDateTime"></pc-detail-item>
-        <pc-detail-item label="Ends" [value]="event().end_time | pcDateTime"></pc-detail-item>
-        <pc-detail-item label="Location" [value]="event().location_address"></pc-detail-item>
-        @if (event().contact_email) {
-        <pc-detail-item label="Contact email" [value]="event().contact_email" [copyable]="true"></pc-detail-item>
-        } @if (event().contact_phone) {
-        <pc-detail-item label="Contact phone" [value]="event().contact_phone" [copyable]="true"></pc-detail-item>
+        <pc-detail-item label="Starts" [value]="event()!.start_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Ends" [value]="event()!.end_time | pcDateTime"></pc-detail-item>
+        <pc-detail-item label="Location" [value]="event()!.location_address"></pc-detail-item>
+        @if (event()!.contact_email) {
+        <pc-detail-item label="Contact email" [value]="event()!.contact_email" [copyable]="true"></pc-detail-item>
+        } @if (event()!.contact_phone) {
+        <pc-detail-item label="Contact phone" [value]="event()!.contact_phone" [copyable]="true"></pc-detail-item>
         }
       </pc-section>
 
-      @if (event().description) {
+      @if (event()!.description) {
       <pc-section title="Description">
-        <p class="whitespace-pre-line text-xs text-base-content">{{ event().description }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ event()!.description }}</p>
       </pc-section>
       } @if (publicUrl(); as url) {
       <pc-public-link-panel
@@ -62,22 +62,22 @@
       <pc-stat-card
         title="Places left"
         [value]="remainingCapacity()"
-        [description]="event().capacity == null ? 'No limit set' : 'of ' + event().capacity"
+        [description]="event()!.capacity == null ? 'No limit set' : 'of ' + event()!.capacity"
       ></pc-stat-card>
     </div>
 
     <pc-tabs [tabs]="eventTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="roster" [activeTab]="tabs.tab()">
         <pc-shift-roster
-          [eventId]="event().id"
-          [start]="event().start_time"
-          [end]="event().end_time"
+          [eventId]="event()!.id"
+          [start]="event()!.start_time"
+          [end]="event()!.end_time"
           [(roster)]="roster"
         />
       </pc-tab-panel>
 
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'volunteer_events'" [entityId]="event().id"></pc-record-activities>
+        <pc-record-activities [entity]="'volunteer_events'" [entityId]="event()!.id"></pc-record-activities>
       </pc-tab-panel>
     </pc-tabs>
   </pc-record-columns>

@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   ElementRef,
@@ -65,6 +66,8 @@ interface TicketDraft {
   capacity: number | null;
 }
 
+type TicketType = Awaited<ReturnType<EventsService['getTicketTypes']>>[number];
+
 @Component({
   selector: 'pc-event-form',
   imports: [
@@ -119,7 +122,7 @@ export class EventFormComponent implements OnInit {
     if (!slug || this.isNew()) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `e/${slug}`);
   });
-  protected readonly detail = signal<any>(null);
+  protected readonly detail = signal<RouterOutputs['events']['getById'] | null>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
     const events: PcBreadcrumb = { label: 'Events', route: '/events' };
@@ -172,7 +175,7 @@ export class EventFormComponent implements OnInit {
   protected readonly slugUnique = signal<boolean | null>(null);
 
   // Ticket types
-  protected readonly ticketTypes = signal<any[]>([]);
+  protected readonly ticketTypes = signal<TicketType[]>([]);
   private readonly saveTicketOrder = createOrderSaver(this.ticketTypes);
 
   protected slugManuallyEdited = false;
@@ -341,7 +344,8 @@ export class EventFormComponent implements OnInit {
     }
 
     try {
-      const event = (await this.eventsFrontendSvc.getById(this.id()!)) as any;
+      const event = await this.eventsFrontendSvc.getById(this.id()!);
+      if (!event) throw new Error('We couldn’t find this event. It may have been deleted.');
       const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
@@ -463,7 +467,7 @@ export class EventFormComponent implements OnInit {
         this.alerts.showSuccess('Event created.');
         this.savedFields.set(data.fields);
         this.form().reset();
-        if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
+        if (!stayPut) await this.router.navigate(['/events/pages', res.id]);
       } else {
         const changes = changedValues(this.stored, data, TOGETHER);
         // With nothing to store, Save only closes the page.
@@ -547,7 +551,7 @@ export class EventFormComponent implements OnInit {
     return this.openTicketRow({ id: null, name: '', description: '', price: '', capacity: null });
   }
 
-  protected editTicket(ticket: any): Promise<void> {
+  protected editTicket(ticket: TicketType): Promise<void> {
     return this.openTicketRow({
       id: String(ticket.id),
       name: ticket.name ?? '',

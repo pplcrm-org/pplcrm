@@ -65,12 +65,12 @@ export class EmailHeader {
 
   protected personTags = computed(() => {
     const person = this.headerData()?.person;
-    return person?.tags?.map((t: any) => t.name) ?? [];
+    return person?.tags?.map((t) => t.name) ?? [];
   });
 
   protected personIssues = computed(() => {
     const person = this.headerData()?.person;
-    return person?.issues?.map((t: any) => t.name) ?? [];
+    return person?.issues?.map((t) => t.name) ?? [];
   });
 
   protected editingName = signal(false);
@@ -217,16 +217,16 @@ export class EmailHeader {
     }
   }
 
-  protected getAllRecipients(): any[] {
+  protected getAllRecipients() {
     return [...this.getToRecipients(), ...this.getCcRecipients(), ...this.getBccRecipients()];
   }
 
-  protected getBccRecipients(): any[] {
+  protected getBccRecipients() {
     const header = this.headerData();
     return header?.email?.bcc_list || [];
   }
 
-  protected getCcRecipients(): any[] {
+  protected getCcRecipients() {
     const header = this.headerData();
     return header?.email?.cc_list || [];
   }
@@ -239,22 +239,23 @@ export class EmailHeader {
   protected getHeaderInfo() {
     const header = this.headerData();
     const email = this.email();
+    const headers = headerFields(header?.email?.headers_json);
 
     return {
       subject: email.subject,
       date: this.getDateSent() || email.updated_at,
       from: email.from_email,
       to: email.to_email,
-      messageId: header?.email?.headers_json?.['message-id'] || 'N/A',
-      mailedBy: header?.email?.headers_json?.['x-mailer'] || header?.email?.headers_json?.['user-agent'] || 'N/A',
-      signedBy: header?.email?.headers_json?.['dkim-signature'] ? 'DKIM Verified' : 'Not signed',
-      security: header?.email?.headers_json?.['received-spf'] || 'N/A',
-      returnPath: header?.email?.headers_json?.['return-path'] || 'N/A',
-      replyTo: header?.email?.headers_json?.['reply-to'] || email.from_email,
+      messageId: headers['message-id'] || 'N/A',
+      mailedBy: headers['x-mailer'] || headers['user-agent'] || 'N/A',
+      signedBy: headers['dkim-signature'] ? 'DKIM Verified' : 'Not signed',
+      security: headers['received-spf'] || 'N/A',
+      returnPath: headers['return-path'] || 'N/A',
+      replyTo: headers['reply-to'] || email.from_email,
     };
   }
 
-  protected getToRecipients(): any[] {
+  protected getToRecipients() {
     const header = this.headerData();
     return header?.email?.to_list || [];
   }
@@ -368,4 +369,10 @@ export class EmailHeader {
     this.isFavourite.update((value) => !value);
     return this.store.toggleEmailFavoriteStatus(e.id, this.isFavourite());
   }
+}
+
+/** The raw headers are stored as JSON: a name with its text. */
+function headerFields(value: unknown): Record<string, string | undefined> {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry) => typeof entry[1] === 'string'));
 }

@@ -65,7 +65,7 @@ export class FormViewComponent {
   protected readonly recordNav = injectRecordNavigation('form', this.id);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly formRecord = signal<any | null>(null);
+  protected readonly formRecord = signal<Awaited<ReturnType<FormsService['getById']>> | null>(null);
 
   /** The form on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -99,7 +99,7 @@ export class FormViewComponent {
     const record = this.formRecord();
     if (!record) return [];
     if (record.fields) {
-      return Array.isArray(record.fields) ? record.fields : JSON.parse(record.fields);
+      return Array.isArray(record.fields) ? record.fields : JSON.parse(String(record.fields));
     }
     return ['first_name', 'last_name', 'email', 'mobile', 'notes'];
   });
@@ -255,9 +255,9 @@ ${
       if (!isCurrent()) return;
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.availableLists.set(
-        rows.map((row: any) => ({
-          id: String(row.id),
-          name: String(row.name),
+        rows.map((row) => ({
+          id: String(row['id']),
+          name: String(row['name']),
         })),
       );
 

@@ -232,7 +232,7 @@ export class EmailsStore {
 
     // Prefer IDs from the response; fallback to state if needed
     const ids =
-      (Array.isArray(rows) ? rows.map((e: any) => String(e.id)) : []) ||
+      (Array.isArray(rows) ? rows.map((e) => String(e.id)) : []) ||
       this.state.emailIdsByFolderId()[String(folderId)] ||
       [];
 

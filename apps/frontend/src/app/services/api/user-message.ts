@@ -170,3 +170,13 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/** The HTTP status a tRPC client error carries in `data.httpStatus`, or null. Codes are the
+ *  reliable channel — production replaces most backend error MESSAGES with a generic string. */
+export function errorHttpStatus(e: unknown): number | null {
+  if (typeof e !== 'object' || e === null) return null;
+  const data = (e as Record<string, unknown>)['data'];
+  if (typeof data !== 'object' || data === null) return null;
+  const status = (data as Record<string, unknown>)['httpStatus'];
+  return typeof status === 'number' ? status : null;
+}

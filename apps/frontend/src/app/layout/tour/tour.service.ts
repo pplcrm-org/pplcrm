@@ -31,7 +31,7 @@ const AUTO_START_PATH = '/dashboard';
  * deliberately did not repeat.
  */
 @Service()
-export class TourService extends TRPCService<any> {
+export class TourService extends TRPCService {
   private readonly auth = inject(AuthService);
   private readonly canWrite = inject(CAN_WRITE);
   private readonly appRouter = inject(Router);

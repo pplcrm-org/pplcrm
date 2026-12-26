@@ -64,7 +64,7 @@ export class ListView implements OnDestroy {
   protected memberCount = signal<number>(0);
   protected object = signal<'people' | 'households' | null>(null);
   protected listData = signal<ListsType | null>(null);
-  protected stats = signal<any>(null);
+  protected stats = signal<Awaited<ReturnType<ListsService['getListStats']>> | null>(null);
   // Active tab state
   /** The open tab, kept in the address. */
   protected readonly tabs = injectTabInAddress(['members', 'newsletters', 'activity']);

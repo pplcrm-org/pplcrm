@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { form, validateStandardSchema } from '@angular/forms/signals';
@@ -55,7 +56,7 @@ export class CompanyForm {
    *  300ms by design, which would leave a double-click window. */
   protected readonly saving = signal(false);
 
-  protected readonly company = signal<any | null>(null);
+  protected readonly company = signal<RouterOutputs['companies']['getById'] | null>(null);
   /**
    * The stored company this form shows, and the only one it may change. The router keeps the form when
    * the address changes to another company, so the address can already name one that has not loaded.

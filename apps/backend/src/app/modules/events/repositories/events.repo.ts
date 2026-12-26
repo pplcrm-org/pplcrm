@@ -29,9 +29,9 @@ export class EventsRepo extends BaseRepository<'events'> {
   }
 
   public async getAllEventsWithCount(
-    input: { tenant_id: string; options?: any },
+    input: { tenant_id: string; options?: JoinedQueryParams },
     trx?: Transaction<Models>,
-  ): Promise<{ rows: any[]; count: number }> {
+  ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
     const options: JoinedQueryParams = input.options || {};
     const tenantId = input.tenant_id;
     const searchStr = this.normalizeSearch(options.searchStr);

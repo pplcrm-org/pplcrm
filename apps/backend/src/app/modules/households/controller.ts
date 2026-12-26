@@ -171,12 +171,12 @@ export class HouseholdsController extends BaseController<'households', Household
 
   public async addHousehold(payload: UpdateHouseholdsType, auth: IAuthKeyPayload) {
     // The declared result stays untyped, as it was before the code moved to the service.
-    return (await this.householdsService.addHousehold(payload, auth)) as any;
+    return this.householdsService.addHousehold(payload, auth);
   }
 
   public override async getOneById(input: { tenant_id: string; id: string }) {
     // The declared result stays untyped, as it was before the code moved to the service.
-    return (await this.householdsService.getOneById(input)) as any;
+    return this.householdsService.getOneById(input);
   }
 
   /**

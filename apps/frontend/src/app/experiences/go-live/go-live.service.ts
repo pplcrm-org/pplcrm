@@ -46,7 +46,7 @@ const DEFAULT_STATE: GoLiveState = { step: 'demo', sendsEmail: null, deferred: [
  * branch question, and what was deliberately deferred.
  */
 @Service()
-export class GoLiveService extends TRPCService<any> {
+export class GoLiveService extends TRPCService {
   private readonly settings = inject(SettingsService);
   private readonly auth = inject(AuthService);
   private readonly persons = inject(PersonsService);

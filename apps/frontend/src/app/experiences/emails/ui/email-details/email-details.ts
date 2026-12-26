@@ -54,7 +54,7 @@ export class EmailDetails {
     const e = this.email();
     if (!e) return 0;
     const header = this.store.getEmailHeaderById(e.id)();
-    return (header as any)?.comments?.length ?? 0;
+    return header?.comments?.length ?? 0;
   });
   public activityCount = computed(() => {
     const e = this.email();

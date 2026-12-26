@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -8,39 +9,8 @@ import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summ
 import { BaseDuplicateManager, confidenceFor, whyFlaggedFor, type DuplicateGroup } from './base-duplicates-manager';
 import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
 
-interface PersonDuplicateItem {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-  mobile: string | null;
-  middle_names?: string | null;
-  email2?: string | null;
-  home_phone?: string | null;
-  notes?: string | null;
-  company_name?: string | null;
-  linkedin?: string | null;
-  twitter?: string | null;
-  facebook?: string | null;
-  instagram?: string | null;
-  volunteer_status?: string | null;
-  staff_status?: string | null;
-  deceased_at?: string | Date | null;
-  senior?: boolean | null;
-  assigned_to?: string | null;
-  preferred_contact?: string | null;
-  household_id?: string | null;
-  /**
-   * Every electoral boundary the person's household falls inside, joined into one string by the
-   * backend. It replaces the old single `ward` text column, because an address is normally inside a
-   * riding AND a ward AND a precinct at once and one column could only ever show one of them.
-   * Keyed `any_electoral_area` — everywhere in the app that key means "all boundaries, joined",
-   * while `electoral_area` means the single value from the campaign's seat set.
-   */
-  any_electoral_area: string | null;
-  tags: string[];
-  created_at: string | Date;
-}
+type Group = RouterOutputs['persons']['getPotentialDuplicates']['groups'][number];
+type PersonDuplicateItem = Group['persons'][number];
 
 interface ComparedField {
   key: keyof PersonDuplicateItem;
@@ -101,7 +71,7 @@ function joinWithAnd(items: string[]): string {
   imports: [CanWriteDirective, DuplicatePageShellComponent, MergeSummaryComponent, Icon, RouterLink, PcDateTimePipe],
   templateUrl: './duplicates-people.html',
 })
-export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem> implements OnInit {
+export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplicateItem, Group> implements OnInit {
   protected readonly recordKind = 'persons';
   private personsSvc = inject(PersonsService);
 
@@ -117,7 +87,7 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
     return this.personsSvc.getPotentialDuplicates(opts);
   }
 
-  protected getItemsFromRawGroup(raw: { persons?: PersonDuplicateItem[] }) {
+  protected getItemsFromRawGroup(raw: Group) {
     return raw.persons || [];
   }
 

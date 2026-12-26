@@ -7,7 +7,6 @@ import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { QueryParams } from '../../../lib/base.repo';
 
 /**
  * Whether an event is over or still to end. The Events page's query and the export of every event
@@ -59,7 +58,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   public async getAllEventsWithCount(
     input: {
       tenant_id: string;
-      options?: QueryParams<'volunteer_events'> & { includeArchived?: boolean };
+      options?: JoinedQueryParams & { includeArchived?: boolean };
     },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
