@@ -179,9 +179,9 @@
   <div class="flex flex-col gap-4">
     @if (checkingDuplicates()) {
     <div class="card pc-panel">
-      <div class="card-body items-center py-10">
-        <progress class="progress progress-primary w-64"></progress>
-        <p class="text-sm text-base-content/60 mt-2">Checking for people you already have…</p>
+      <div class="card-body">
+        <p class="text-xs text-base-content/60">Checking for people you already have…</p>
+        <pc-loading-block shape="rows" label="Checking for people you already have" [gated]="true" />
       </div>
     </div>
     } @else {
@@ -398,11 +398,15 @@
       } @case ('running') {
       <div class="flex flex-col items-center gap-3 py-10">
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
-        @if (previewMode()) {
-        <p class="text-base-content font-medium">Uploading and importing {{ fileName() }}…</p>
+        @if (uploading()) {
+        <p class="text-base-content font-medium">Uploading {{ fileName() }}…</p>
+        <p class="text-sm text-base-content/60">Keep this browser tab open until the file has been uploaded.</p>
+        } @else { @if (previewMode()) {
+        <p class="text-base-content font-medium">Importing {{ fileName() }}…</p>
         } @else {
         <p class="text-base-content font-medium">Importing {{ finalRowCount() }} rows…</p>
         }
+        <ng-container [ngTemplateOutlet]="rowsDoneBar" />
         <p class="text-sm text-base-content/60">{{ runningHint() }}</p>
         <p class="text-sm text-base-content/60">
           You can leave this page. The import keeps running in the background and its result lands in import history.
@@ -411,12 +415,14 @@
           <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
           Go to import history
         </button>
+        }
       </div>
       } @case ('still_running') {
       <!-- Not an error, and no "Try again": a second run would import the same rows twice. -->
       <div class="flex flex-col items-center gap-3 py-10 text-center" role="status">
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
         <p class="text-base-content font-medium">This import has not finished yet</p>
+        <ng-container [ngTemplateOutlet]="rowsDoneBar" />
         <p class="text-sm text-base-content/60 max-w-lg">
           It is taking longer than usual and continues in the background. You do not need to import the file again. The
           result appears here and in the import history.
@@ -547,4 +553,23 @@
       </span>
     </label>
   </div>
+</ng-template>
+
+<!-- How far the import is. The server counts the rows of the file first, so there is no total at the start. -->
+<ng-template #rowsDoneBar>
+  @if (rowsDone(); as rows) {
+  <div class="w-full max-w-sm">
+    <pc-progress-bar
+      label="Rows imported"
+      [value]="rows.done"
+      [max]="rows.total"
+      [valueText]="rows.done + ' of ' + rows.total + ' rows'"
+    />
+    <p class="mt-1 text-center text-xs tabular-nums text-base-content/60">
+      {{ rows.done.toLocaleString() }} of {{ rows.total.toLocaleString() }} rows
+    </p>
+  </div>
+  } @else {
+  <p class="text-xs text-base-content/60">Counting rows…</p>
+  }
 </ng-template>

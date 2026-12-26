@@ -27,6 +27,7 @@ import { environment } from '../../../../environments/environment';
 import { CanvassingService, type TurfDetail, type TurfDoor } from '../services/canvassing-service';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 type DoorStatus = TurfDoor['status'];
 
@@ -152,7 +153,7 @@ function isDoNotContact(door: TurfDoor): boolean {
 @Component({
   selector: 'pc-turf-walk-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Qr, PcDatePipe],
+  imports: [LoadingBlock, Qr, PcDatePipe],
   templateUrl: './turf-walk-sheet.html',
   styles: [
     `

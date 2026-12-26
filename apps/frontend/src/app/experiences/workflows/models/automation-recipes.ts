@@ -130,7 +130,7 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
   },
   {
     id: 'reengage-lapsed',
-    icon: 'file-calendar',
+    icon: 'calendar',
     title: 'Re-engage quiet supporters',
     description:
       'Check in after 90 days without a recorded open. Follow up five days later unless they open or click an email.',

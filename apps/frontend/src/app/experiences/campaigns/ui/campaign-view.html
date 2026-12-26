@@ -41,12 +41,12 @@
           <div class="p-3 bg-base-200/30 rounded-lg text-xs text-base-content/70">{{ description() }}</div>
           }
 
-          <pc-detail-row icon="file-calendar" iconClass="text-primary">
+          <pc-detail-row icon="calendar" iconClass="text-primary">
             <span i18n>Starts:</span>
             <span pc-row-action class="font-bold">{{ startdate() ? (startdate() | pcDay: 'compact') : '—' }}</span>
           </pc-detail-row>
 
-          <pc-detail-row icon="file-calendar" iconClass="text-primary">
+          <pc-detail-row icon="calendar" iconClass="text-primary">
             <span i18n>{{ isOffice() ? 'Ends:' : 'Election day:' }}</span>
             <span pc-row-action class="font-bold">{{ enddate() ? (enddate() | pcDay: 'compact') : '—' }}</span>
           </pc-detail-row>

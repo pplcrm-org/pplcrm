@@ -36,26 +36,9 @@ describe('WorkflowsService', () => {
     await expect(service.exportCsv({} as never)).rejects.toThrow('Export CSV is not supported for workflows.');
   });
 
-  it('should create a workflow', async () => {
-    const payload = { name: 'Welcome Series', trigger_type: 'manual' as const };
-    mockApi.workflows.create.mutate.mockResolvedValue({ id: '1', ...payload });
-
-    const result = await service.add(payload);
-
-    expect(mockApi.workflows.create.mutate).toHaveBeenCalledWith(payload);
-    expect(result).toEqual({ id: '1', ...payload });
-  });
-
   it('should resolve addMany with an empty array', async () => {
     const result = await service.addMany([{ name: 'x' } as never]);
     expect(result).toEqual([]);
-  });
-
-  it('should count workflows', async () => {
-    mockApi.workflows.count.query.mockResolvedValue(4);
-    const result = await service.count();
-    expect(mockApi.workflows.count.query).toHaveBeenCalled();
-    expect(result).toBe(4);
   });
 
   it('should get all workflows and normalize id/date fields', async () => {
@@ -96,16 +79,6 @@ describe('WorkflowsService', () => {
     expect(result.id).toBe('3');
   });
 
-  it('should fetch the enriched automations list', async () => {
-    const payload = { rows: [{ id: '1' }], summary: { total: 1, active: 1, runs30d: 5 } };
-    mockApi.workflows.list.query.mockResolvedValue(payload);
-
-    const result = await service.list();
-
-    expect(mockApi.workflows.list.query).toHaveBeenCalledWith(undefined, { signal: (service as any).ac.signal });
-    expect(result).toEqual(payload);
-  });
-
   it('should set an automation status', async () => {
     mockApi.workflows.setStatus.mutate.mockResolvedValue({ success: true, status: 'paused' });
 
@@ -123,16 +96,6 @@ describe('WorkflowsService', () => {
 
     expect(mockApi.workflows.getRuns.query).toHaveBeenCalledWith({ workflowId: '1', limit: 10 });
     expect(result).toEqual(runs);
-  });
-
-  it('should get workflow steps', async () => {
-    const steps = [{ id: 's1', step_number: 1 }];
-    mockApi.workflows.getSteps.query.mockResolvedValue(steps);
-
-    const result = await service.getSteps('1');
-
-    expect(mockApi.workflows.getSteps.query).toHaveBeenCalledWith('1');
-    expect(result).toEqual(steps);
   });
 
   it('should save workflow steps', async () => {

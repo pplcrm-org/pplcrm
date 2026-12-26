@@ -7,6 +7,7 @@ import { isAttempted, residentSummary } from './canvass-derive';
 import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
 import { CanvassStore } from './canvass-store';
 import { doorChipClass, doorChipLabel, lastVisitLabel, navigateUrl } from './canvass-ui';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /** Same cadence as the walk list: fresh enough for a group, kind to a pocketed phone. */
 const REFRESH_MS = 60_000;
@@ -32,7 +33,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 @Component({
   selector: 'pc-drive-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [ProgressBar, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -47,12 +48,13 @@ type ListFilter = 'all' | 'remaining' | 'visited';
 
       <div class="rounded-lg border border-base-300 bg-base-100 p-4">
         <p class="font-medium">{{ progressLine() }}</p>
-        <progress
-          class="progress progress-primary mt-2 w-full"
+        <pc-progress-bar
+          class="mt-2"
+          label="Progress on this outing"
           [value]="attempted()"
           [max]="stops().length"
-          aria-label="Progress on this outing"
-        ></progress>
+          [valueText]="progressLine()"
+        />
         <button
           type="button"
           class="mt-1 text-xs text-base-content/50 underline decoration-dotted underline-offset-2"

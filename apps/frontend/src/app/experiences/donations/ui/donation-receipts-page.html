@@ -53,9 +53,7 @@
       <a routerLink="/workspace/donations" class="link font-semibold">Workspace settings → Donations.</a>
     </span>
   </div>
-  } } @if (_loading.visible()) {
-  <progress class="progress w-full text-primary mb-6"></progress>
-  }
+  } }
 
   <!-- Year-end run panel -->
   <div class="card pc-panel mb-8">
@@ -112,7 +110,18 @@
                 <span class="badge badge-info badge-outline badge-sm font-semibold gap-1">
                   <span class="loading loading-spinner loading-xs"></span> Running
                 </span>
-                } @case ('completed') {
+                @if (run.donors_total; as donors) {
+                <pc-progress-bar
+                  class="mt-1 max-w-32"
+                  label="Year-end documents made"
+                  [value]="run.generated_count"
+                  [max]="donors"
+                  [valueText]="run.generated_count + ' of ' + donors + ' documents'"
+                />
+                <span class="text-xs tabular-nums text-base-content/60">
+                  {{ run.generated_count.toLocaleString() }} of {{ donors.toLocaleString() }} documents
+                </span>
+                } } @case ('completed') {
                 <span class="badge badge-success badge-outline badge-sm font-semibold">Completed</span>
                 } @default {
                 <span class="badge badge-error badge-outline badge-sm font-semibold" [title]="run.error || ''"
@@ -164,7 +173,7 @@
     </div>
   </div>
 
-  <pc-table [columns]="7">
+  <pc-table [columns]="7" [loading]="_loading.visible() && !_loading.loaded()">
     <ng-container pcTableHead>
       <th>Number</th>
       <th>Kind</th>

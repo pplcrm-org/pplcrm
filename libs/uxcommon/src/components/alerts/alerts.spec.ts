@@ -31,10 +31,6 @@ describe('Alerts Component', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should render newest nearest the pinned edge', () => {
     // Default position is bottom: newest-first list is reversed so the newest
     // toast sits at the bottom of the stack (spec §2).

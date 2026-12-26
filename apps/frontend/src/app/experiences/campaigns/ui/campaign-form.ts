@@ -37,6 +37,7 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { OrgModeService } from '../../../services/org-mode.service';
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /**
  * The office fields whose blank value means "not answered", plus the two dates.
@@ -150,7 +151,7 @@ function areasKey(areas: readonly SeatArea[]): string {
  */
 @Component({
   selector: 'pc-campaign-form',
-  imports: [FormField, RouterModule, Icon, PcDetailHeader, PcInput, PcSelect, PcTextarea, PcCard],
+  imports: [LoadingBlock, FormField, RouterModule, Icon, PcDetailHeader, PcInput, PcSelect, PcTextarea, PcCard],
   templateUrl: './campaign-form.html',
 })
 export class CampaignFormComponent implements OnInit {

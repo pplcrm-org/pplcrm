@@ -88,7 +88,7 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
   },
   {
     type: 'supporter_lapsed',
-    icon: 'file-calendar',
+    icon: 'calendar',
     title: 'Supporter goes quiet',
     description: 'Runs when a subscriber has not opened or clicked anything for a while (you pick how long).',
   },

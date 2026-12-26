@@ -814,6 +814,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public fitColumns = input<boolean>(false);
 
   private readonly countFormatter = new Intl.NumberFormat();
+  /** "5,012" */
+  protected formatCount(count: number): string {
+    return this.countFormatter.format(count);
+  }
 
   /** The "43 match your filters · 5,012 people total" sentence, rendered below the filter row in grain layout. */
   public readonly countSentence = computed<string | null>(() => {

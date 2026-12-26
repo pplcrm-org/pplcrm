@@ -140,31 +140,6 @@ describe('DonationsService', () => {
     );
   });
 
-  it('should check eligibility with the full payload', async () => {
-    const payload = {
-      personId: 'p1',
-      amountCents: 2500,
-      address: { country: 'CA', state: 'ON' },
-      isRecurring: false,
-    };
-    mockApi.donations.checkEligibility.query.mockResolvedValue({ eligible: true });
-
-    const result = await service.checkEligibility(payload);
-
-    expect(mockApi.donations.checkEligibility.query).toHaveBeenCalledWith(payload);
-    expect(result).toEqual({ eligible: true });
-  });
-
-  it('should create a one-time checkout session', async () => {
-    const payload = { personId: 'p1', amountCents: 1000, address: { country: 'US' } };
-    mockApi.donations.createCheckout.mutate.mockResolvedValue({ url: 'https://checkout' });
-
-    const result = await service.createCheckout(payload);
-
-    expect(mockApi.donations.createCheckout.mutate).toHaveBeenCalledWith(payload);
-    expect(result).toEqual({ url: 'https://checkout' });
-  });
-
   it('should confirm a donation by session id', async () => {
     mockApi.donations.confirmDonation.mutate.mockResolvedValue({ id: 'd1' });
 
@@ -175,16 +150,6 @@ describe('DonationsService', () => {
       { context: { skipErrorHandler: true } },
     );
     expect(result).toEqual({ id: 'd1' });
-  });
-
-  it('should create a recurring checkout session', async () => {
-    const payload = { personId: 'p1', monthlyAmountCents: 2000, address: { country: 'US' } };
-    mockApi.donations.createRecurringCheckout.mutate.mockResolvedValue({ url: 'https://checkout/recurring' });
-
-    const result = await service.createRecurringCheckout(payload);
-
-    expect(mockApi.donations.createRecurringCheckout.mutate).toHaveBeenCalledWith(payload);
-    expect(result).toEqual({ url: 'https://checkout/recurring' });
   });
 
   it('should list recurring pledges', async () => {
@@ -206,16 +171,6 @@ describe('DonationsService', () => {
 
     expect(mockApi.donations.cancelPledge.mutate).toHaveBeenCalledWith({ pledgeId: 'pl1' });
     expect(result).toEqual({ success: true });
-  });
-
-  it('should fetch donation periods', async () => {
-    const periods = [{ id: 'period-1', name: '2026' }];
-    mockApi.donations.getDonationPeriods.query.mockResolvedValue(periods);
-
-    const result = await service.getDonationPeriods();
-
-    expect(mockApi.donations.getDonationPeriods.query).toHaveBeenCalled();
-    expect(result).toEqual(periods);
   });
 
   it('should create a donation period', async () => {

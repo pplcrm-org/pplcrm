@@ -49,7 +49,8 @@ describe('the page of a list that has a rule without a value', () => {
     fixture.detectChanges();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(fixture.nativeElement.textContent).not.toContain('Loading list insights');
+      expect(fixture.nativeElement.textContent).toContain('Ottawa');
+      expect(fixture.nativeElement.querySelector('pc-loading-block')).toBeNull();
     });
     return fixture.nativeElement.textContent.replace(/\s+/g, ' ');
   }

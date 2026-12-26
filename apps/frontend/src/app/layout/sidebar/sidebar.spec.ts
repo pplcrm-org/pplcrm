@@ -73,10 +73,6 @@ describe('Sidebar Component', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should retrieve items from SidebarService', () => {
     fixture.detectChanges();
     expect(component['items']()).toEqual([{ label: 'Test Item' }]);

@@ -40,10 +40,6 @@ describe('Tags Component', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create the component', () => {
-    expect(component).toBeDefined();
-  });
-
   it('should initialize and display tags provided via input', () => {
     fixture.componentRef.setInput('tags', ['VIP', 'New']);
     fixture.detectChanges();

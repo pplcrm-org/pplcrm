@@ -6,6 +6,8 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface LargestFile {
   id: string;
@@ -16,7 +18,7 @@ interface LargestFile {
 
 @Component({
   selector: 'pc-storage-settings',
-  imports: [EmptyState, Icon],
+  imports: [LoadingBlock, ProgressBar, EmptyState, Icon],
   templateUrl: './storage-settings.html',
 })
 export class StorageSettingsComponent implements OnInit {
@@ -36,13 +38,6 @@ export class StorageSettingsComponent implements OnInit {
     const quota = this.quotaBytes();
     if (!quota) return 0;
     return Math.min(100, Math.round((this.usedBytes() / quota) * 100));
-  });
-
-  protected readonly barColorClass = computed(() => {
-    const pct = this.usedPct();
-    if (pct >= 100) return 'bg-error';
-    if (pct >= 90) return 'bg-warning';
-    return 'bg-primary';
   });
 
   ngOnInit(): void {

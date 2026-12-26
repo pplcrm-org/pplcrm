@@ -7,7 +7,7 @@ import { PcIconNameType } from '@icons/icons.index';
   imports: [Icon],
   template: `
     <div class="stats pc-panel flex flex-row items-center justify-between p-4 w-full">
-      <div class="stat p-0 leading-normal">
+      <div class="stat border-0 p-0 leading-normal">
         @if (title()) {
           <div class="stat-title pc-eyebrow">
             {{ title() }}

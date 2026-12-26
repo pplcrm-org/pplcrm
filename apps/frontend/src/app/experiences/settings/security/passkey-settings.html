@@ -7,7 +7,7 @@
       type="button"
       class="btn btn-sm btn-primary shrink-0"
       (click)="addPasskey()"
-      [disabled]="adding() || loading()"
+      [disabled]="adding() || !loaded()"
     >
       @if (adding()) {
       <span class="loading loading-spinner loading-xs"></span>
@@ -17,10 +17,8 @@
     </button>
   </div>
 
-  @if (loading()) {
-  <div class="flex justify-center py-8">
-    <span class="loading loading-spinner loading-md text-primary"></span>
-  </div>
+  @if (!loaded()) {
+  <pc-loading-block shape="rows" label="Loading your passkeys" [count]="2" />
   } @else if (passkeys().length === 0) {
   <div class="rounded-xl border border-dashed border-base-300 bg-base-50/50 p-8 text-center">
     <pc-icon name="lock-closed" [size]="10" class="flex justify-center text-base-content/20 mb-3"></pc-icon>

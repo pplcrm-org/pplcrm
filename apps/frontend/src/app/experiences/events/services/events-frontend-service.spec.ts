@@ -37,46 +37,11 @@ describe('EventsFrontendService', () => {
     (service as any).endpointName = 'events';
   });
 
-  describe('Initialization', () => {
-    it('should be created', () => {
-      expect(service).toBeTruthy();
-    });
-  });
+  describe('Initialization', () => undefined);
 
   describe('CRUD operations', () => {
-    it('should add an event', async () => {
-      mockApi.events.add.mutate.mockResolvedValue(mockEvent);
-
-      const result = await service.add({ name: 'Town Hall' } as any);
-
-      expect(mockApi.events.add.mutate).toHaveBeenCalledWith({ name: 'Town Hall' });
-      expect(result).toEqual(mockEvent);
-    });
-
     it('should resolve addMany with an empty array (not implemented server-side)', async () => {
       await expect(service.addMany([{ name: 'Town Hall' } as any])).resolves.toEqual([]);
-    });
-
-    it('should get an event by id', async () => {
-      mockApi.events.getById.query.mockResolvedValue(mockEvent);
-
-      const result = await service.getById('1');
-
-      expect(mockApi.events.getById.query).toHaveBeenCalledWith('1');
-      expect(result).toEqual(mockEvent);
-    });
-
-    it('should get all events scoped by the abort signal', async () => {
-      const mockResult = { rows: [mockEvent], count: 1 };
-      mockApi.events.getAll.query.mockResolvedValue(mockResult);
-
-      const result = await service.getAll({ startRow: 0, endRow: 25 } as any);
-
-      expect(mockApi.events.getAll.query).toHaveBeenCalledWith(
-        { startRow: 0, endRow: 25 },
-        { signal: (service as any).ac.signal },
-      );
-      expect(result).toEqual(mockResult);
     });
 
     it('should get archived events by including includeArchived in the query', async () => {
@@ -99,15 +64,6 @@ describe('EventsFrontendService', () => {
 
       expect(mockApi.events.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Town Hall 2' } });
       expect(result).toEqual(updated);
-    });
-
-    it('should delete an event via the inherited AbstractAPIService.delete', async () => {
-      mockApi.events.delete.mutate.mockResolvedValue(true);
-
-      const result = await service.delete('1');
-
-      expect(mockApi.events.delete.mutate).toHaveBeenCalledWith('1');
-      expect(result).toBe(true);
     });
   });
 

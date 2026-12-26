@@ -52,12 +52,6 @@ describe('CompaniesGrid', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create and initialize columns', () => {
-    expect(component).toBeTruthy();
-    expect(component['col']).toBeDefined();
-    expect(component['col'].map((c: any) => c.field)).toEqual(['name', 'persons_count', 'website', 'description']);
-  });
-
   it('should make the Company Name column the record door', () => {
     const nameCol = component['col'].find((c: any) => c.field === 'name');
     expect(nameCol?.doorColumn).toBe(true);

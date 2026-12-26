@@ -973,6 +973,34 @@ describe('ImportWizard', () => {
       expect(pageText()).toContain('Importing 2 rows');
     });
 
+    it('says that the file is being uploaded, and only then that the page can be left', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      mockImportsSvc.getUploadUrl.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await openMapStep();
+      await clickButton('Continue to review');
+      await clickButton('Continue to import');
+      await clickButton('Import 2');
+      expect(pageText()).toContain('Uploading');
+      expect(pageText()).not.toContain('You can leave this page');
+
+      mockImportsSvc.list.mockResolvedValue([{ id: 'imp-1', status: 'processing' }]);
+      answer({ uploadUrl: 'https://storage.example/put', uploadHandle: 'handle' });
+      await settle();
+      expect(pageText()).toContain('You can leave this page');
+    });
+
+    it('says how many rows are done, once the server has counted them', async () => {
+      const running = { id: 'imp-1', status: 'processing', insertedCount: 0, skippedCount: 0, errorCount: 0 };
+      mockImportsSvc.list.mockResolvedValue([{ ...running, rowCount: 0 }]);
+      await startImport();
+      expect(pageText()).toContain('Counting rows');
+
+      mockImportsSvc.list.mockResolvedValue([{ ...running, rowCount: 2, insertedCount: 1 }]);
+      await vi.advanceTimersByTimeAsync(5000);
+      fixture.detectChanges();
+      expect(pageText()).toContain('1 of 2 rows');
+    });
+
     // F1:ADM-11: when the answer to the start is lost, the import can be running.
     it('does not offer to import the file again when nobody knows whether the import started', async () => {
       const failure = TRPCClientError.from(new Error('Failed to fetch'));

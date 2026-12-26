@@ -38,10 +38,6 @@ describe('TeamsGridComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should map getAll rows into typed team cards on init', async () => {
     teamsSvc.getAll.mockResolvedValueOnce({
       rows: [

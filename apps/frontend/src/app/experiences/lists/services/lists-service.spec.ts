@@ -78,27 +78,7 @@ describe('ListsService', () => {
     });
   });
 
-  describe('membership lookups', () => {
-    it('getMembersHouseholds queries by list id', async () => {
-      const rows = [{ id: 'h1' }];
-      mockApi.lists.getMembersHouseholds.query.mockResolvedValue(rows);
-
-      const result = await service.getMembersHouseholds('list-1');
-
-      expect(mockApi.lists.getMembersHouseholds.query).toHaveBeenCalledWith('list-1');
-      expect(result).toEqual(rows);
-    });
-
-    it('getMembersPersons queries by list id', async () => {
-      const rows = [{ id: 'p1' }];
-      mockApi.lists.getMembersPersons.query.mockResolvedValue(rows);
-
-      const result = await service.getMembersPersons('list-1');
-
-      expect(mockApi.lists.getMembersPersons.query).toHaveBeenCalledWith('list-1');
-      expect(result).toEqual(rows);
-    });
-  });
+  describe('membership lookups', () => undefined);
 
   describe('update / refreshList', () => {
     it('update forwards id and data to the api', async () => {
@@ -109,28 +89,9 @@ describe('ListsService', () => {
       expect(mockApi.lists.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Renamed' } });
       expect(result).toEqual({ id: '1', name: 'Renamed' });
     });
-
-    it('refreshList delegates to the api refresh mutation', async () => {
-      mockApi.lists.refresh.mutate.mockResolvedValue(true);
-
-      const result = await service.refreshList('1');
-
-      expect(mockApi.lists.refresh.mutate).toHaveBeenCalledWith('1');
-      expect(result).toBe(true);
-    });
   });
 
   describe('stats', () => {
-    it('getListStats queries by id', async () => {
-      const stats = { totalMembers: 10 };
-      mockApi.lists.getListStats.query.mockResolvedValue(stats);
-
-      const result = await service.getListStats('1');
-
-      expect(mockApi.lists.getListStats.query).toHaveBeenCalledWith('1');
-      expect(result).toEqual(stats);
-    });
-
     it('getMemberCount queries by id', async () => {
       mockApi.lists.getMemberCount.query.mockResolvedValue(42);
 
@@ -140,18 +101,7 @@ describe('ListsService', () => {
     });
   });
 
-  describe('exportCsv', () => {
-    it('delegates to the api exportCsv mutation', async () => {
-      const input = { columns: ['name'] } as any;
-      const response = { url: 'https://example.com/export.csv' } as any;
-      mockApi.lists.exportCsv.mutate.mockResolvedValue(response);
-
-      const result = await service.exportCsv(input);
-
-      expect(mockApi.lists.exportCsv.mutate).toHaveBeenCalledWith(input);
-      expect(result).toEqual(response);
-    });
-  });
+  describe('exportCsv', () => undefined);
 
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {

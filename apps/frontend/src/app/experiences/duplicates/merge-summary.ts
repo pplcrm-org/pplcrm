@@ -5,10 +5,11 @@ import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 @Component({
   selector: 'pc-duplicate-page-shell',
-  imports: [EmptyState, RouterLink, Icon, LowerCasePipe],
+  imports: [LoadingBlock, EmptyState, RouterLink, Icon, LowerCasePipe],
   templateUrl: './merge-summary.html',
 })
 export class DuplicatePageShellComponent {

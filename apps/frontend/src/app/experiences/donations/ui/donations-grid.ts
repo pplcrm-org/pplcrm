@@ -176,6 +176,7 @@ export class DonationsGridComponent implements OnInit {
       headerName: 'Amount',
       editable: false,
       width: 130,
+      alignRight: true,
       cellClass: 'text-right font-bold tabular-nums',
       // The amount kept. A partly refunded gift says how much went back.
       cellRenderer: (params: CellParams) => {

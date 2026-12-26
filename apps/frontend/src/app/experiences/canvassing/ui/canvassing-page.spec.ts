@@ -165,6 +165,43 @@ describe('CanvassingPage', () => {
     expect(navigate.mock.calls.filter(([to]) => to[0] === '/canvassing/assign')).toHaveLength(visits);
   });
 
+  describe('before the turfs have been read', () => {
+    const pageText = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    it('does not say that there are no turfs', async () => {
+      const turfs = deferred<TurfListItem[]>();
+      svc.getTurfs.mockReturnValue(turfs.promise);
+      fixture = TestBed.createComponent(CanvassingPage);
+      fixture.detectChanges();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(pageText()).not.toContain('No turfs yet');
+
+      turfs.resolve([]);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(pageText()).toContain('No turfs yet');
+      });
+    });
+
+    it('says that they could not be read, and reads them again on request', async () => {
+      svc.getTurfs.mockRejectedValueOnce(new Error('offline'));
+      fixture = TestBed.createComponent(CanvassingPage);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(pageText()).toContain('We couldn’t load the turfs');
+      });
+      expect(pageText()).not.toContain('No turfs yet');
+
+      const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+      buttons.find((button) => button.textContent?.trim() === 'Try again')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(pageText()).toContain('No turfs yet');
+      });
+    });
+  });
+
   it('exports the field report as a file Excel reads as UTF-8', async () => {
     await openReport();
     const exportFieldReport = vi.fn().mockResolvedValue({ filename: 'field.csv', content: 'Team\nNord' });

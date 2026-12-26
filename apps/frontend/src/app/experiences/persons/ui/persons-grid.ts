@@ -39,10 +39,11 @@ import { seatStatusShortLabelFor } from '../../households/services/household-are
 import { injectListMemberActions } from '../../lists/services/list-member-actions';
 import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { DATA_TYPE, PersonsService } from '../services/persons-service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 @Component({
   selector: 'pc-persons-grid',
-  imports: [AddToListDialog, DataGrid, GrainTabs, Icon, ModalShell],
+  imports: [LoadingBlock, AddToListDialog, DataGrid, GrainTabs, Icon, ModalShell],
   templateUrl: './persons-grid.html',
   host: { class: 'block h-full' },
   providers: [

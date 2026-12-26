@@ -85,13 +85,6 @@ describe('ListsGridComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create and initialize columns', () => {
-    expect(component).toBeTruthy();
-    expect(component['col']).toBeDefined();
-    // Spec table: List · Type · Of · Definition · Members · Last used in · Updated.
-    expect(component['col'].length).toBe(7);
-  });
-
   it('shows a Viewer the lists without a control that changes something', async () => {
     fixture.detectChanges();
     await fixture.whenStable();

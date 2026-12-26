@@ -134,14 +134,15 @@ false for the first 300ms by design, so `!visible() && rows().length === 0` flas
 state before the first fetch lands) and never on a bare `rows().length === 0`. `loaded` flips
 true when the first operation completes, ungated by the delay. The idiom is
 `@if (loaded() && rows().length === 0) { <pc-empty-state …> }` — during first load the list body
-stays blank and the gated spinner/progress bar covers the slow case. The datagrid's version of
+shows `pc-loading-block` (`@if (!loaded()) { <pc-loading-block label="Loading the turfs" /> }`), which
+stays invisible for its first 300ms. The datagrid's version of
 this is its `isEmptyState` computed (`datagrid.ts`), which folds in `hasLoaded()`,
 `!isLoading()`, zero rows, and no active filters.
 
 **First-load skeletons are gated the same way** — `@if (!loaded()) { skeleton rows }`, never on
 `visible` (the 300ms delay would flash the empty state first; this bug shipped once on the
-Automations list). Skeletons render from the first frame; the delayed `visible` is only for
-spinners/progress bars. For surfaces that refetch after first load (folder switches, filters),
+Automations list). `pc-loading-block` waits 300ms by itself, so it needs no gate; set
+`[gated]="true"` where only `visible` is at hand. For surfaces that refetch after first load (folder switches, filters),
 the gate's `active` signal is the ungated "a fetch is in flight right now" flag: use
 `@if (active()) { skeleton } @else { empty state }` inside the empty branch so an empty
 mid-refetch list never claims "no data" (live example: the email list's `@empty` block).

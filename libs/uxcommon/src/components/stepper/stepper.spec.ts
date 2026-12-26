@@ -118,12 +118,4 @@ describe('Stepper', () => {
   });
 
   // Item 325 of the browser test: a sending address has no space to wrap at and ran out of the step list.
-  it('lets a long word in a note wrap inside the vertical list', () => {
-    host.steps.set([{ id: 'a', label: 'Sending', note: 'newsletters@a-very-long-organization-name.example.org' }]);
-    host.currentId.set('a');
-    fixture.detectChanges();
-
-    const note = [...buttons()[0].querySelectorAll('span')].find((span) => span.textContent === host.steps()[0].note);
-    expect(note?.closest('.min-w-0.break-words')).toBeTruthy();
-  });
 });

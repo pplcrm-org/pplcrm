@@ -32,11 +32,6 @@
   <!-- Tabs (the standard pill tab bar; route-linked) -->
   <pc-tab-bar class="mb-6" [tabs]="donationTabs" />
 
-  <!-- Totals on screen stay as they are while they are read again. -->
-  @if (_loading.visible() && (summaryFailed() || !summary())) {
-  <progress class="progress w-full text-primary mb-6"></progress>
-  }
-
   <!-- A failed summary fetch is not a workspace that has raised nothing: say so instead of
        printing five tiles of zeros derived from a response that never arrived. -->
   @if (summaryFailed()) {

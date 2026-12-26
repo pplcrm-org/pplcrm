@@ -28,6 +28,7 @@ import { ShiftsService } from '../services/shifts-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
 const TOGETHER = [['start_time', 'end_time']] as const;
@@ -41,6 +42,7 @@ function isZeroCapacity(capacity: number | null): boolean {
 @Component({
   selector: 'pc-shift-form',
   imports: [
+    LoadingBlock,
     PcDateTimePipe,
     TimeZoneLabelPipe,
     FormField,

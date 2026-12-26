@@ -11,6 +11,11 @@ const READABLE = read('readable.css');
 const TEXT_MINIMUM = 4.5;
 const BORDER_MINIMUM = 3;
 const BADGE_TINT = 0.14;
+/** How much of its color fills an outlined button under the pointer, as the style sheet has it. */
+const OUTLINE_HOVER_TINT =
+  Number(
+    READABLE.match(/background-color: color-mix\(in srgb, var\(--btn-color\) (\d+)%, var\(--color-base-100\)\)/)?.[1],
+  ) / 100;
 
 /** The tokens of one theme block, by name. */
 function tokensOf(theme: 'light' | 'dark'): Map<string, string> {
@@ -81,6 +86,15 @@ describe.each(['light', 'dark'] as const)('readable colours in the %s theme', (t
     const label = over(color(`--color-${name}`), color('--color-base-100'), BADGE_TINT);
     expect(contrast(ink, label)).toBeGreaterThanOrEqual(TEXT_MINIMUM);
   });
+
+  it.each(['primary', 'accent', 'success', 'warning', 'error'])(
+    'has a readable label on an outlined %s button under the pointer',
+    (name) => {
+      const ink = tokens.has(`--color-${name}-text`) && name !== 'error' ? `--color-${name}-text` : `--color-${name}`;
+      const tint = over(color(`--color-${name}`), color('--color-base-100'), OUTLINE_HOVER_TINT);
+      expect(contrast(color(ink), tint)).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+    },
+  );
 
   it.each(['primary', 'accent', 'success', 'warning', 'error'])(
     'has a readable label on a filled %s button',

@@ -88,13 +88,6 @@ describe('summary', () => {
     vi.useRealTimers();
   });
 
-  it('should be defined', () => {
-    fixture = TestBed.createComponent(Summary);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
-    expect(component).toBeTruthy();
-  });
-
   // S7:UI-6: the time was the browser's (here Toronto), without its zone.
   it("shows when a volunteer event starts on the workspace's clock, with the zone named", async () => {
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });

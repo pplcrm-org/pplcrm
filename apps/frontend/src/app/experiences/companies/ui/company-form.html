@@ -16,13 +16,13 @@
       (delete)="deleteCompany()"
     ></pc-detail-header>
 
-    <progress class="progress mt-6 w-full" [class.hidden]="!isLoading()"></progress>
-
     @if (loadFailed()) {
     <div class="pc-panel mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
       <p class="text-sm">This company could not be loaded.</p>
       <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
     </div>
+    } @else if (waitingForRecord()) {
+    <pc-loading-block class="mt-6" shape="form" label="Loading the company" [count]="6" />
     } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->

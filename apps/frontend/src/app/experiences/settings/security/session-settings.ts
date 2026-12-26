@@ -8,6 +8,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthService } from '../../../auth/auth-service';
 import { describeUserAgent } from './user-agent-label';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface SessionRow {
   id: string;
@@ -30,7 +31,7 @@ interface SessionRow {
  */
 @Component({
   selector: 'pc-session-settings',
-  imports: [Icon, EmptyState, PcDateTimePipe],
+  imports: [LoadingBlock, Icon, EmptyState, PcDateTimePipe],
   templateUrl: './session-settings.html',
 })
 export class SessionSettingsComponent implements OnInit {
@@ -39,7 +40,8 @@ export class SessionSettingsComponent implements OnInit {
   private readonly dialog = inject(ConfirmDialogService);
 
   private readonly _loading = createLoadingGate();
-  protected readonly loading = this._loading.visible;
+  /** The list has been read once. Before that an empty list means nothing. */
+  protected readonly loaded = this._loading.loaded;
   protected readonly pendingId = signal<string | null>(null);
   protected readonly revokingOthers = signal(false);
   protected readonly sessions = signal<SessionRow[]>([]);

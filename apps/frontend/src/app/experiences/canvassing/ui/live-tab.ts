@@ -11,6 +11,7 @@ import { CanvassingService } from '../services/canvassing-service';
 
 import type { CanvassLive, LiveCanvasser, LiveTurf, LiveWrappedShift, TurfDoor } from '../services/canvassing-service';
 import type { PcMapMarker, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** 30 s: pings arrive every 60 s, so one poll cycle halves the worst-case lag. */
 const POLL_MS = 30_000;
@@ -80,7 +81,7 @@ function tapeRuns(tape: boolean[]): TapeRun[] {
  */
 @Component({
   selector: 'pc-canvass-live-tab',
-  imports: [PcMap, RouterLink],
+  imports: [LoadingBlock, PcMap, RouterLink],
   templateUrl: './live-tab.html',
 })
 export class CanvassLiveTab {

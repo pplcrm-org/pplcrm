@@ -7,6 +7,7 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 
 import type { EmailFolderType } from '../../../../../../../../libs/common/src/lib/models';
 import { EmailsStore } from '../../services/store/emailstore';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const TRIAGE_COLLAPSED_KEY = 'pc-email-triage-collapsed';
 
@@ -17,7 +18,7 @@ function readStoredCollapsed(): boolean {
 
 @Component({
   selector: 'pc-email-folder-list',
-  imports: [CanWriteDirective, Swap, Icon, TimeAgoPipe],
+  imports: [LoadingBlock, CanWriteDirective, Swap, Icon, TimeAgoPipe],
   host: {
     // Holds the rail's place in the row. The rail itself lies on top of the email list when it
     // widens on hover, so the list and the email being read do not move under the pointer.
@@ -70,6 +71,9 @@ export class EmailFolderList implements OnInit {
     void this.loadOnInit();
   }
 
+  /** The folders are being read for this visit. */
+  protected readonly loading = signal(true);
+
   private async loadOnInit(): Promise<void> {
     try {
       // Also reloads the open folder's list: the stores outlive this page, so a return visit (or
@@ -77,6 +81,8 @@ export class EmailFolderList implements OnInit {
       await this.store.enterInbox();
     } catch (e) {
       console.error('Failed to load folders with counts', e);
+    } finally {
+      this.loading.set(false);
     }
   }
 

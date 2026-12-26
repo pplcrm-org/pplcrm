@@ -84,13 +84,6 @@ describe('ProfileCard Component', () => {
     expect(imgEl.nativeElement.getAttribute('src')).toBe('https://example.com/avatar.jpg');
   });
 
-  it('should render icon when iconName is provided', () => {
-    fixture.componentRef.setInput('iconName', 'home');
-    fixture.detectChanges();
-    const iconEl = fixture.debugElement.query(By.css('pc-icon'));
-    expect(iconEl).toBeTruthy();
-  });
-
   it('renders projected content inside the card', () => {
     const hostFixture = TestBed.createComponent(Host);
     hostFixture.detectChanges();

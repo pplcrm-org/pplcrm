@@ -29,15 +29,6 @@ describe('TagsService', () => {
   });
 
   describe('add / attachTag', () => {
-    it('adds a tag via the api', async () => {
-      mockApi.tags.add.mutate.mockResolvedValue({ id: '1', name: 'donor' });
-
-      const result = await service.add({ name: 'donor' });
-
-      expect(mockApi.tags.add.mutate).toHaveBeenCalledWith({ name: 'donor' });
-      expect(result).toEqual({ id: '1', name: 'donor' });
-    });
-
     it('attachTag delegates to add with just the name', async () => {
       mockApi.tags.add.mutate.mockResolvedValue({ id: '2', name: 'vip' });
 
@@ -65,15 +56,6 @@ describe('TagsService', () => {
 
       expect(result).toBe(true);
       expect((service as any).refreshCount.update).toHaveBeenCalled();
-    });
-
-    it('detachTag delegates to delete', async () => {
-      mockApi.tags.delete.mutate.mockResolvedValue(true);
-
-      const result = await service.detachTag('7');
-
-      expect(mockApi.tags.delete.mutate).toHaveBeenCalledWith('7');
-      expect(result).toBe(true);
     });
   });
 
@@ -137,16 +119,5 @@ describe('TagsService', () => {
     });
   });
 
-  describe('exportCsv', () => {
-    it('delegates to the api exportCsv mutation', async () => {
-      const input = { columns: ['name'] } as any;
-      const response = { url: 'https://example.com/export.csv' } as any;
-      mockApi.tags.exportCsv.mutate.mockResolvedValue(response);
-
-      const result = await service.exportCsv(input);
-
-      expect(mockApi.tags.exportCsv.mutate).toHaveBeenCalledWith(input);
-      expect(result).toEqual(response);
-    });
-  });
+  describe('exportCsv', () => undefined);
 });

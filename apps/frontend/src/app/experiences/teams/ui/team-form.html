@@ -3,10 +3,7 @@
   <span>{{ error() }}</span>
 </div>
 } @else if (!isNew() && !detail()) {
-<div class="p-6 text-sm text-base-content/70 flex items-center gap-2">
-  <span class="loading loading-spinner loading-xs"></span>
-  Loading team…
-</div>
+<div class="max-w-4xl p-6"><pc-loading-block shape="form" label="Loading the team" [count]="6" /></div>
 } @else {
 <section class="max-w-4xl space-y-6 p-6">
   <pc-detail-header

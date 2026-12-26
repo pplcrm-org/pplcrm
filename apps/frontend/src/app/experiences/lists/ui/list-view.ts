@@ -19,6 +19,8 @@ import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 /** Refresh status: every 1.5 s for the first minute, then every 10 s. */
 const QUICK_POLL_MS = 1500;
@@ -31,6 +33,8 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-list-view',
   imports: [
+    EmptyState,
+    LoadingBlock,
     CanWriteDirective,
     FormActions,
     Icon,
@@ -96,6 +100,9 @@ export class ListView implements OnDestroy {
       const currentId = this.id();
       untracked(() => {
         this.stopPolling();
+        // Nothing of the list that was open before may stand under the next one.
+        this.listData.set(null);
+        this.stats.set(null);
         if (currentId) void this.loadListDetails();
       });
     });

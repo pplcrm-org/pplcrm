@@ -10,6 +10,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { JoinCodesService } from '../services/join-codes-service';
 import { JoinLinkCard } from './join-link-card';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /**
  * "Join by QR" — the surface an organizer holds up at a canvass launch.
@@ -24,7 +25,7 @@ import { JoinLinkCard } from './join-link-card';
 @Component({
   selector: 'pc-join-code-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JoinLinkCard],
+  imports: [LoadingBlock, JoinLinkCard],
   template: `
     <section class="pc-panel flex flex-col gap-4 p-5">
       <header class="min-w-0">
@@ -34,7 +35,7 @@ import { JoinLinkCard } from './join-link-card';
       </header>
 
       @if (loading()) {
-        <progress class="progress w-full max-w-xs"></progress>
+        <pc-loading-block label="Loading the join links" [count]="3" />
       } @else if (links().length > 0) {
         <div class="flex flex-col gap-6">
           @for (link of links(); track link.id; let first = $first) {

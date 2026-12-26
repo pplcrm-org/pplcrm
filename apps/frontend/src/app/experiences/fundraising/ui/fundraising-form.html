@@ -264,7 +264,7 @@
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1">Add donors to Lists</label>
                 @if (listsState() === 'loading') {
-                <p class="text-xs text-base-content/50">Loading your lists…</p>
+                <pc-loading-block label="Loading your lists" [count]="1" />
                 } @else if (listsState() === 'failed') {
                 <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/70" role="alert">
                   <span>Your lists could not be loaded. Saving keeps the lists this page already has.</span>

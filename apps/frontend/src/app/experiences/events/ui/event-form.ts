@@ -43,6 +43,7 @@ import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved
 import { centsToPrice, priceToCents } from './ticket-price';
 import { changedValues } from '../../../shared/changed-values';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
 const TOGETHER = [['start_time', 'end_time']] as const;
@@ -68,6 +69,7 @@ interface TicketDraft {
 @Component({
   selector: 'pc-event-form',
   imports: [
+    LoadingBlock,
     PcDateTimePipe,
     NgTemplateOutlet,
     TimeZoneLabelPipe,

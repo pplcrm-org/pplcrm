@@ -24,10 +24,11 @@ import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { PersonsService } from '../../persons/services/persons-service';
 import { seatStatusShortLabelFor } from '../services/household-areas';
 import { HouseholdsService } from '../services/households-service';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 @Component({
   selector: 'pc-households-grid',
-  imports: [AddToListDialog, DataGrid, GrainTabs],
+  imports: [LoadingBlock, AddToListDialog, DataGrid, GrainTabs],
   host: { class: 'block h-full' },
   template: `
     <div class="flex h-full min-h-0 flex-col gap-6">
@@ -82,6 +83,8 @@ import { HouseholdsService } from '../services/households-service';
             </p>
           }
         </pc-datagrid>
+      } @else {
+        <pc-loading-block class="p-6" label="Loading the table" [count]="8" />
       }
       @if (listMembers.adding(); as ids) {
         <pc-add-to-list-dialog object="households" [ids]="ids" (done)="listMembers.closeAdding($event)" />

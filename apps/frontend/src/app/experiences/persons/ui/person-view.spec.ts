@@ -551,7 +551,7 @@ describe('PersonView', () => {
 
     component['tabs'].open('donations');
     fixture.detectChanges();
-    expect(text()).toContain('£100.00 / £500.00');
+    expect(text()).toContain('£100.00 of £500.00');
     expect(text()).toContain('£400.00');
     expect(text()).toContain('CA$10.00 refunded');
     // The amount field of the collect-donation dialog names the workspace currency too.

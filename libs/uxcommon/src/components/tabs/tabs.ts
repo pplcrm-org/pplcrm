@@ -27,9 +27,9 @@ export interface PcTabOption {
 /** Which of the two house tab looks a bar renders in. */
 export type PcTabVariant = 'pill' | 'underline';
 
-const PILL_ROW = 'flex flex-wrap gap-2';
+const PILL_ROW = 'flex flex-wrap gap-1.5';
 const PILL_BASE =
-  'inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors focus:outline-none';
+  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none';
 const PILL_ACTIVE = 'border-primary/30 bg-primary/10 text-primary';
 const PILL_INACTIVE = 'border-base-200 bg-base-100 text-base-content/70';
 const PILL_BADGE_ACTIVE = 'rounded-full px-1.5 text-xs font-semibold tabular-nums bg-primary/20 text-primary';

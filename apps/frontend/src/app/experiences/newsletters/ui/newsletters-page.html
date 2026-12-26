@@ -26,63 +26,38 @@
 
   <!-- All-time engagement stat tiles -->
   <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Sent newsletters</div>
-        <div class="stat-value mt-1 text-xl font-extrabold tabular-nums text-base-content sm:text-2xl">
-          {{ formatNumber(stats().sentCount) }}
-        </div>
-        <div class="stat-desc mt-1 text-2xs text-base-content/40">All time</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Delivered</div>
-        <div class="stat-value mt-1 text-xl font-extrabold tabular-nums text-base-content sm:text-2xl">
-          {{ formatNumber(stats().delivered) }}
-        </div>
-        <div class="stat-desc mt-1 text-2xs text-base-content/40">Successful deliveries</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Avg open rate</div>
-        <div
-          class="stat-value mt-1 text-xl font-extrabold tabular-nums sm:text-2xl"
-          [class.text-success]="stats().avgOpenRate > 0"
-          [class.text-base-content]="stats().avgOpenRate === 0"
-        >
-          {{ formatPercent(stats().avgOpenRate) }}
-        </div>
-        <div class="stat-desc mt-1 text-2xs text-base-content/40">Opens per delivery</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Avg click rate</div>
-        <div class="stat-value mt-1 text-xl font-extrabold tabular-nums text-base-content sm:text-2xl">
-          {{ formatPercent(stats().avgClickRate) }}
-        </div>
-        <div class="stat-desc mt-1 text-2xs text-base-content/40">Clicks per delivery</div>
-      </div>
-    </div>
-
-    <div class="stats border border-base-200 bg-base-100 shadow-sm">
-      <div class="stat p-4">
-        <div class="stat-title pc-eyebrow">Bounces</div>
-        <div
-          class="stat-value mt-1 text-xl font-extrabold tabular-nums sm:text-2xl"
-          [class.text-warning]="stats().bounces > 0"
-          [class.text-base-content]="stats().bounces === 0"
-        >
-          {{ formatNumber(stats().bounces) }}
-        </div>
-        <div class="stat-desc mt-1 text-2xs text-base-content/40">Auto-skipped on next send</div>
-      </div>
-    </div>
+    <pc-stat-card
+      title="Sent newsletters"
+      [value]="formatNumber(stats().sentCount)"
+      description="All time"
+      [loading]="!loaded()"
+    />
+    <pc-stat-card
+      title="Delivered"
+      [value]="formatNumber(stats().delivered)"
+      description="Successful deliveries"
+      [loading]="!loaded()"
+    />
+    <pc-stat-card
+      title="Avg open rate"
+      [value]="formatPercent(stats().avgOpenRate)"
+      description="Opens per delivery"
+      [loading]="!loaded()"
+      [valueColorClass]="stats().avgOpenRate > 0 ? 'text-success' : 'text-base-content'"
+    />
+    <pc-stat-card
+      title="Avg click rate"
+      [value]="formatPercent(stats().avgClickRate)"
+      description="Clicks per delivery"
+      [loading]="!loaded()"
+    />
+    <pc-stat-card
+      title="Bounces"
+      [value]="formatNumber(stats().bounces)"
+      description="Auto-skipped on next send"
+      [loading]="!loaded()"
+      [valueColorClass]="stats().bounces > 0 ? 'text-warning' : 'text-base-content'"
+    />
   </div>
 
   <!-- Campaign table -->

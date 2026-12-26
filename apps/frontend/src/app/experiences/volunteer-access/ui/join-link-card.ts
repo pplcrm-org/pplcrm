@@ -150,7 +150,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
         </div>
         <p class="font-mono text-3xl font-semibold tabular-nums tracking-[0.3em] text-black">{{ bitmap.code }}</p>
         <p class="text-sm text-black/60">{{ joinHost() }}</p>
-        <button type="button" class="btn btn-neutral" (click)="fullscreen.set(false)">Done</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="fullscreen.set(false)">Done</button>
       </div>
     }
   `,

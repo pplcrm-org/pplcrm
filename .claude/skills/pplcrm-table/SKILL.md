@@ -97,8 +97,7 @@ Inputs: `columns` (required — colspan for skeleton rows), `loading` (default f
 
 - **`columns` must equal the real column count** or the loading skeleton won't span the table.
 - **Don't render your own skeleton** in the default slot — pass `[loading]` and let `pc-table` do
-  it, or you get double indicators (§4). If a page already shows a top `progress` bar for load
-  (e.g. Donations), leave `loading` unset so you don't stack two indicators.
+  it, or you get double indicators (§4). Do not add a bar above the table.
 - **Saved-row flash** is the app-wide `animate-saved-flash` utility toggled by the consumer — not
   something `pc-table` owns. Reuse it for mutation feedback (§7).
 - **Conditional `<ng-content>` is fine** here (Angular 22 control flow) — that's how the body slot

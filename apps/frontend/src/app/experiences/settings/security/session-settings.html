@@ -4,10 +4,8 @@
     device you no longer have.
   </p>
 
-  @if (loading()) {
-  <div class="flex justify-center py-8">
-    <span class="loading loading-spinner loading-md text-primary"></span>
-  </div>
+  @if (!loaded()) {
+  <pc-loading-block shape="rows" label="Loading your sessions" [count]="2" />
   } @else if (sessions().length === 0) {
   <pc-empty-state
     [bordered]="false"

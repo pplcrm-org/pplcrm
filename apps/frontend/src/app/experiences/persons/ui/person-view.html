@@ -71,8 +71,8 @@
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
       <div class="flex flex-col gap-6 lg:col-span-2">
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <!-- Contact card -->
-          <pc-card>
+          <!-- Contact card. grid: both cards of the row are as tall as the taller one. -->
+          <pc-card class="grid">
             <h3 class="mb-3 block pc-eyebrow">Contact</h3>
 
             <div class="flex w-full flex-col text-xs">
@@ -146,7 +146,7 @@
           </pc-card>
 
           <!-- Tags, issues, notes & record metadata -->
-          <pc-card>
+          <pc-card class="grid">
             <div class="flex w-full flex-col gap-3">
               <div>
                 <span class="mb-1.5 block pc-eyebrow">Tags</span>
@@ -484,15 +484,17 @@
                   <div class="flex justify-between text-xs font-bold text-base-content/75">
                     <span>Annual limit progress</span>
                     <span
-                      >{{ money.formatUnits(donationStats()!.cumulativeAmount) }} / {{
+                      >{{ money.formatUnits(donationStats()!.cumulativeAmount) }} of {{
                       money.formatUnits(donationStats()!.limitAmount) }}</span
                     >
                   </div>
-                  <progress
-                    class="progress progress-success w-full h-2.5 bg-base-300"
+                  <pc-progress-bar
+                    label="Given this year"
                     [value]="donationStats()!.cumulativeAmount"
                     [max]="donationStats()!.limitAmount"
-                  ></progress>
+                    [valueText]="money.formatUnits(donationStats()!.cumulativeAmount) + ' of ' + money.formatUnits(donationStats()!.limitAmount)"
+                    [limit]="true"
+                  />
                   @if (donationStats()!.scheduledAmount > 0) {
                   <p class="text-xs text-base-content/50">
                     Still to come on monthly gifts:

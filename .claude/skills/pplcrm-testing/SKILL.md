@@ -15,6 +15,13 @@ Per-project Vitest config lives in `apps/backend/vite.config.ts`, `apps/frontend
 
 **There is no Jest.** The Jest packages, `jest.config.ts`, `jest.preset.cjs`, the per-project jest configs and the `globalThis.jest = vi` shims in the test-setup files were removed on 2026-12-20, and `nx.json` generators now default to `unitTestRunner: vitest`. Write Vitest (`vi.fn`, `vi.spyOn`), never `jest.fn`.
 
+## Write only tests that can catch a real problem
+
+Owner's rule (2026-12-25), details in `docs/TESTING.md` §7 and §10. Do not write, and delete when you meet them:
+"should create" tests; tests that a service hands its argument unchanged to a mock and returns what the mock
+returned; tests that a CSS class or an icon is present. Keep contrast, label and behaviour tests, and service
+tests where the service adds an option, reshapes data, chooses between calls or handles a failure.
+
 ## Where specs live and how to run them
 
 Specs sit **next to their source** as `<name>.spec.ts` (not in a separate `__tests__` dir). Vitest `include` glob is `{src,tests}/**/*.{test,spec}.{...ts...}` (`apps/backend/vite.config.ts`). Real examples:

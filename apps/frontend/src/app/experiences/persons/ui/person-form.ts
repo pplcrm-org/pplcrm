@@ -53,6 +53,7 @@ import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignsService } from '../../campaigns/services/campaigns-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** The household is null here after "Remove address", until the record is loaded again. */
 type LoadedPerson = Omit<Selectable<Persons>, 'household_id'> & { household_id: string | null };
@@ -78,6 +79,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    LoadingBlock,
     PcInput,
     PcSelect,
     PcTextarea,

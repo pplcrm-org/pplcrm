@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Textarea } from './textarea';
 
 describe('Textarea Component', () => {
-  let component: Textarea;
   let fixture: ComponentFixture<Textarea>;
   let testForm: any;
 
@@ -24,13 +23,8 @@ describe('Textarea Component', () => {
     });
 
     fixture = TestBed.createComponent(Textarea);
-    component = fixture.componentInstance;
     fixture.componentRef.setInput('formField', testForm.testField);
     fixture.detectChanges();
-  });
-
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
   });
 
   it('should render label when textarea is provided', () => {

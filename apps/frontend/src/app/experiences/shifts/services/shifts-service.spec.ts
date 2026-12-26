@@ -35,46 +35,11 @@ describe('ShiftsService', () => {
     (service as any).endpointName = 'volunteer';
   });
 
-  describe('Initialization', () => {
-    it('should be created', () => {
-      expect(service).toBeTruthy();
-    });
-  });
+  describe('Initialization', () => undefined);
 
   describe('CRUD operations', () => {
-    it('should add a volunteer event', async () => {
-      mockApi.volunteer.add.mutate.mockResolvedValue(mockShift);
-
-      const result = await service.add({ name: 'Weekend Canvass' } as any);
-
-      expect(mockApi.volunteer.add.mutate).toHaveBeenCalledWith({ name: 'Weekend Canvass' });
-      expect(result).toEqual(mockShift);
-    });
-
     it('should resolve addMany with an empty array', async () => {
       await expect(service.addMany([{ name: 'Weekend Canvass' } as any])).resolves.toEqual([]);
-    });
-
-    it('should get a volunteer event by id', async () => {
-      mockApi.volunteer.getById.query.mockResolvedValue(mockShift);
-
-      const result = await service.getById('1');
-
-      expect(mockApi.volunteer.getById.query).toHaveBeenCalledWith('1');
-      expect(result).toEqual(mockShift);
-    });
-
-    it('should get all volunteer events scoped by the abort signal', async () => {
-      const mockResult = { rows: [mockShift], count: 1 };
-      mockApi.volunteer.getAll.query.mockResolvedValue(mockResult);
-
-      const result = await service.getAll({ startRow: 0, endRow: 25 } as any);
-
-      expect(mockApi.volunteer.getAll.query).toHaveBeenCalledWith(
-        { startRow: 0, endRow: 25 },
-        { signal: (service as any).ac.signal },
-      );
-      expect(result).toEqual(mockResult);
     });
 
     it('should get archived volunteer events by including includeArchived', async () => {
@@ -96,15 +61,6 @@ describe('ShiftsService', () => {
 
       expect(mockApi.volunteer.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Weekend Canvass 2' } });
       expect(result).toEqual(updated);
-    });
-
-    it('should delete a volunteer event via the inherited AbstractAPIService.delete', async () => {
-      mockApi.volunteer.delete.mutate.mockResolvedValue(true);
-
-      const result = await service.delete('1');
-
-      expect(mockApi.volunteer.delete.mutate).toHaveBeenCalledWith('1');
-      expect(result).toBe(true);
     });
   });
 

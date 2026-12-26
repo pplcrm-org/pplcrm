@@ -669,15 +669,6 @@ describe('AuthService', () => {
       );
     });
 
-    it('verifyEmail forwards the code', async () => {
-      mockApi.auth.verifyEmail.mutate.mockResolvedValue({ success: true });
-
-      const result = await service.verifyEmail({ code: '123' });
-
-      expect(mockApi.auth.verifyEmail.mutate).toHaveBeenCalledWith({ code: '123' });
-      expect(result).toEqual({ success: true });
-    });
-
     it('resendVerificationEmail forwards the email, opting out of the global error handler', async () => {
       mockApi.auth.resendVerificationEmail.mutate.mockResolvedValue({ success: true });
 

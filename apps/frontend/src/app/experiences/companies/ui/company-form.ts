@@ -19,6 +19,7 @@ import { Card as PcCard } from '@uxcommon/components/card/card';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = {
   name: '',
@@ -32,7 +33,7 @@ const EMPTY_FORM = {
 
 @Component({
   selector: 'pc-company-form',
-  imports: [PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
+  imports: [LoadingBlock, PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
   templateUrl: './company-form.html',
 })
 export class CompanyForm {

@@ -65,6 +65,9 @@ Gotcha: your projected body should still guard its own render on the record exis
 `@if (company())` in `company-view.html`) — the layout decides _whether_ to project, but the
 body's own bindings still run.
 
+The header's buttons, and the avatar's initials, appear only once the record has been read; until then
+there is nothing they could act on.
+
 Gotcha: `showDelete` demotes Delete into an overflow (⋯) menu, not an inline button, and it
 suppresses the third form-action button to keep the layout stable (`detail-header.ts`).
 Set `showDelete=true` + `deleteText` and handle `(delete)` — don't add your own delete button.

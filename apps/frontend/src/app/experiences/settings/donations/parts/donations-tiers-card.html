@@ -22,13 +22,7 @@
           <span class="badge badge-success gap-1 font-semibold py-2 px-2.5"> {{ formatRatePercent(tier.rate) }}% </span>
         </td>
         <td class="text-right">
-          <button
-            type="button"
-            class="btn btn-xs btn-ghost text-error font-medium hover:bg-error/10"
-            (click)="removeTier($index)"
-          >
-            Delete
-          </button>
+          <button type="button" class="btn btn-xs btn-ghost text-error" (click)="removeTier($index)">Delete</button>
         </td>
       </tr>
       } @empty {

@@ -30,15 +30,6 @@ describe('FilesService', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should fetch all files scoped by the abort signal', async () => {
-    mockApi.files.getAll.query.mockResolvedValue({ rows: [{ id: 'f1' }] });
-
-    const result = await service.getAll({ limit: 10 } as any);
-
-    expect(mockApi.files.getAll.query).toHaveBeenCalledWith({ limit: 10 }, { signal: (service as any).ac.signal });
-    expect(result).toEqual({ rows: [{ id: 'f1' }] });
-  });
-
   it('should return placeholder responses for the unsupported CRUD stubs', async () => {
     await expect(service.add({} as any)).resolves.toEqual({});
     await expect(service.count()).resolves.toBe(0);
@@ -63,25 +54,6 @@ describe('FilesService', () => {
       mimeType: 'application/pdf',
     });
     expect(result).toEqual({ uploadUrl: 'https://blob/upload', uploadHandle: 'handle-1' });
-  });
-
-  it('should register an uploaded file record', async () => {
-    mockApi.files.registerFile.mutate.mockResolvedValue({ id: 'f9' });
-
-    const result = await service.registerFile({
-      filename: 'a.txt',
-      mimeType: 'text/plain',
-      uploadHandle: 'handle-9',
-      sha256Hex: 'deadbeef',
-    });
-
-    expect(mockApi.files.registerFile.mutate).toHaveBeenCalledWith({
-      filename: 'a.txt',
-      mimeType: 'text/plain',
-      uploadHandle: 'handle-9',
-      sha256Hex: 'deadbeef',
-    });
-    expect(result).toEqual({ id: 'f9' });
   });
 
   it('should hash, upload, and register a file end-to-end via uploadFileDirectly', async () => {

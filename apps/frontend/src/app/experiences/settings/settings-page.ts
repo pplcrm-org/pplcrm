@@ -58,6 +58,7 @@ import {
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 interface SectionFieldState {
   config: SettingsFieldConfig;
@@ -88,6 +89,7 @@ interface NavGroup {
 @Component({
   selector: 'pc-settings-page',
   imports: [
+    LoadingBlock,
     FormField,
     Icon,
     RouterLink,

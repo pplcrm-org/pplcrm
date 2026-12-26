@@ -29,6 +29,7 @@ import {
 import { NewslettersService } from '../services/newsletters-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
 interface NewsletterRow {
   bounce_count: number;
@@ -87,6 +88,7 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
   selector: 'pc-newsletters-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StatCard,
     CanWriteDirective,
     EmptyState,
     RouterLink,

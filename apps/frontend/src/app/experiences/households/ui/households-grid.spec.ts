@@ -147,11 +147,6 @@ describe('HouseholdsGrid', () => {
     component = fixture.componentInstance;
   });
 
-  it('should create and initialize columns', () => {
-    expect(component).toBeTruthy();
-    expect(component['col']).toBeDefined();
-  });
-
   // UX-02: on a list's page these acted on the records themselves, not on the list.
   describe('on the page of a list', () => {
     const actionsOf = async (staticListName: string | null) => {

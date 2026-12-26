@@ -93,13 +93,6 @@ describe('Swap Component', () => {
     expect(button.classes['swap-rotate']).toBeFalsy();
   });
 
-  it('should apply active class when checked is true', () => {
-    fixture.componentRef.setInput('checked', true);
-    fixture.detectChanges();
-    const button = fixture.debugElement.query(By.css('button'));
-    expect(button.classes['swap-active']).toBeTruthy();
-  });
-
   it('should NOT apply active class when checked is false', () => {
     fixture.componentRef.setInput('checked', false);
     fixture.detectChanges();

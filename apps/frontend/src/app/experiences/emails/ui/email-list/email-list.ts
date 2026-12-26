@@ -138,7 +138,8 @@ export class EmailList {
   protected readonly isSyncing = this.store.isSyncing;
 
   protected readonly isLoadingMore = this.store.isLoadingMore;
-  protected readonly isFetching = this.store.emailsFetching;
+  /** Emails are on their way, or no folder is open yet because the folders are still being read. */
+  protected readonly isFetching = computed(() => this.store.emailsFetching() || !this.currentFolderId());
   protected readonly ALL_FOLDERS = ALL_FOLDERS;
 
   /** Placeholder rows for the fetching skeleton (mirrors pc-table's default of 5). */

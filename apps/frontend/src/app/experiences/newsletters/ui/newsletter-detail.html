@@ -100,6 +100,18 @@
       <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
       <p class="text-base-content/80">{{ explanation }}</p>
     </div>
+    } @if (sendProgress(); as progress) {
+    <div class="mb-6">
+      <pc-progress-bar
+        label="Emails sent"
+        [value]="progress.sent"
+        [max]="progress.total"
+        [valueText]="formatNumber(progress.sent) + ' of ' + formatNumber(progress.total) + ' emails'"
+      />
+      <p class="mt-1 text-xs tabular-nums text-base-content/60">
+        {{ formatNumber(progress.sent) }} of {{ formatNumber(progress.total) }} emails sent
+      </p>
+    </div>
     }
     <!-- Stat tiles -->
     <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">

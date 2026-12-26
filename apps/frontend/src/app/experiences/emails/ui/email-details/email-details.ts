@@ -11,10 +11,11 @@ import { EmailHeader } from '../email-header/email-header';
 import { EmailActivities } from '../email-activities/email-activities';
 import { Icon } from '@icons/icon';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 @Component({
   selector: 'pc-email-details',
-  imports: [EmailHeader, EmailBody, EmailComments, EmailActivities, Icon],
+  imports: [LoadingBlock, EmailHeader, EmailBody, EmailComments, EmailActivities, Icon],
   templateUrl: 'email-details.html',
 })
 export class EmailDetails {

@@ -5,7 +5,7 @@
     [title]="pageTitle()"
     description="A turf is one walkable batch of doors, cut from a list. You hand each turf to volunteers, they knock with the Canvass Companion on their phone, and every answer lands back here."
     helpArticle="canvassing"
-    [totalSentence]="headline() || 'No turfs yet'"
+    [totalSentence]="loaded() ? headline() || 'No turfs yet' : null"
   >
     <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="settingsOpen.set(true)">
       <pc-icon name="cog" [size]="4" />
@@ -65,7 +65,19 @@
       <a class="text-primary hover:underline" routerLink="/lists">Build one under Lists</a>.
     </p>
   </pc-empty-state>
+  } @else if (!loaded()) {
+  <!-- Nothing is said about turfs before they have been read. A failed read is announced on its own. -->
+  @if (!loadFailed()) {
+  <pc-loading-block shape="page" label="Loading the turfs" />
   } @else {
+  <pc-empty-state
+    icon="exclamation-triangle"
+    title="We couldn’t load the turfs"
+    hint="Check your connection, then try again."
+  >
+    <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="loadTurfs()">Try again</button>
+  </pc-empty-state>
+  } } @else {
   <!-- In the field today -->
   <section class="card pc-panel mb-4">
     <div class="card-body p-4">
@@ -206,7 +218,13 @@
             </td>
             <td class="min-w-40">
               <div class="flex items-center gap-2">
-                <progress class="progress progress-primary w-24" [value]="progressPct(t)" max="100"></progress>
+                <pc-progress-bar
+                  class="max-w-24"
+                  label="Doors attempted"
+                  [value]="t.attempted"
+                  [max]="t.door_count"
+                  [valueText]="t.attempted + ' of ' + t.door_count + ' doors'"
+                />
                 <span class="text-xs text-base-content/60">{{ t.attempted }} of {{ t.door_count }}</span>
                 @if (t.status === 'in_field') {
                 <span

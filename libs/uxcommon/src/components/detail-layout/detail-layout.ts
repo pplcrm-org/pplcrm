@@ -56,11 +56,11 @@ import { EmptyState } from '../empty-state/empty-state';
           [statusChip]="statusChip()"
           [icon]="icon()"
           [iconSize]="iconSize()"
-          [avatarText]="avatarText()"
-          [isLoading]="busy()"
-          [disabled]="disabled()"
+          [avatarText]="shownAvatarText()"
+          [isLoading]="false"
+          [disabled]="disabled() || busy()"
           [showActions]="showActions()"
-          [hideActions]="recordMissing()"
+          [hideActions]="!hasRecord()"
           [showDelete]="showDelete()"
           [showCancel]="showCancel()"
           [deleteText]="deleteText()"
@@ -177,8 +177,10 @@ export class DetailLayout {
   /** True once a load has completed at least once, ungated by any timer. */
   protected readonly settled = computed(() => this.gate().loaded());
 
-  /** The load finished and there is no record, so no button on the page has anything to act on. */
-  protected readonly recordMissing = computed(() => this.settled() && !this.busy() && !this.hasRecord());
+  /** Initials of a record that has not been read are unknown: the circle stays, empty, so the title does not move. */
+  protected readonly shownAvatarText = computed(() =>
+    this.avatarText() === null || this.hasRecord() ? this.avatarText() : ' ',
+  );
   /** The list this record belongs to: the way out when the record cannot be opened. */
   protected readonly parentCrumb = computed(() => this.crumbs().find((crumb) => crumb.route != null) ?? null);
 

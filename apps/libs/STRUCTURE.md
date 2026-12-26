@@ -187,6 +187,8 @@ libs/
           icons.index.ts
         input/
           input.ts
+        loading-block/
+          loading-block.ts
         map/
           google-maps-loader.ts
           map-types.ts
@@ -199,6 +201,8 @@ libs/
           not-found.ts
         profile-card/
           profile-card.ts
+        progress-bar/
+          progress-bar.ts
         public-link-panel/
           public-link-panel.html
           public-link-panel.ts
