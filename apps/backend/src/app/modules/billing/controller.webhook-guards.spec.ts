@@ -41,6 +41,7 @@ vi.mock('stripe', () => ({
 
 import { BillingController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { clearDomainEventSubscribers, onDomainEvent } from '../../lib/domain-events';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 
 /**
@@ -402,4 +403,34 @@ describe('BillingController.processWebhookEvent — who receives the billing ema
     await controller.processWebhookEvent(deletedEvent(seeded.subscriptionId, seeded.customerId));
     expect(recipients()).toEqual([`billing-${formerId}@example.com`]);
   });
+
+  it.each(['invoice.paid', 'invoice.payment_failed'])(
+    'starts the automations on %s for the owner’s own contact record, and still emails when that fails',
+    async (type) => {
+      const by = { tenant_id: seeded.tenantId, createdby_id: formerId, updatedby_id: formerId };
+      const household = await db.insertInto('households').values(by).returning('id').executeTakeFirstOrThrow();
+      const contact = await db
+        .insertInto('persons')
+        .values({ ...by, household_id: household.id, email: `billing-${formerId}@example.com` })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const seen: unknown[] = [];
+      clearDomainEventSubscribers();
+      onDomainEvent('payment.event', async (event) => {
+        seen.push(event);
+        await Promise.reject(new Error('automations down'));
+      });
+      try {
+        await controller.processWebhookEvent(invoiceEvent(type));
+        expect(seen).toEqual([
+          expect.objectContaining({ tenantId: seeded.tenantId, personId: String(contact.id), stripeEventType: type }),
+        ]);
+        expect(recipients()).toEqual([`billing-${formerId}@example.com`]);
+      } finally {
+        clearDomainEventSubscribers();
+        await db.deleteFrom('persons').where('tenant_id', '=', seeded.tenantId).execute();
+        await db.deleteFrom('households').where('tenant_id', '=', seeded.tenantId).execute();
+      }
+    },
+  );
 });

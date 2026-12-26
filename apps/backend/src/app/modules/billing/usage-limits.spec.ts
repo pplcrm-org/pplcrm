@@ -194,14 +194,12 @@ describe('Usage Limits System', () => {
     await checkTenantUsage(tenantId, db);
 
     const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
-    const storageAlert = findEmailJob(jobs, (s) => s.includes('storage') || true);
     expect(
       jobs.find((j: any) => {
         const p = typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload;
         return p.type === 'send-transactional-email' && p.text?.includes('file storage');
       }),
     ).toBeDefined();
-    expect(storageAlert).toBeDefined();
   });
 
   it('should trigger alert at 90% and 100% capacity and reset flag on reduction', async () => {
