@@ -465,6 +465,46 @@ describe('handleImportCsvJob completion summary email', () => {
     expect(sendMail.mock.calls[0]?.[0].tenant_id).toBe('1');
   });
 
+  // The importer learns here, and nowhere else at that moment, that the workspace can no longer send.
+  it('says that sending is paused, and names the addresses that look misspelled, ten at most', async () => {
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+    const typo_suspects = Array.from({ length: 12 }, (_, i) => ({
+      email: `person${i + 1}@gmial.com`,
+      suggested_domain: 'gmail.com',
+    }));
+    const summary = {
+      checked: 40,
+      valid: 10,
+      dead_domain: 18,
+      disposable: 0,
+      already_suppressed: 0,
+      unverifiable: 0,
+      role_accounts: 0,
+      suppressed_new: 18,
+      typo_suspects,
+      tripwire: 'pause' as const,
+    };
+
+    vi.mocked(runImportEmailVerification).mockResolvedValueOnce(summary);
+    await handleImportCsvJob(csvPayload(), scripted());
+    vi.mocked(runImportEmailVerification).mockResolvedValueOnce({ ...summary, typo_suspects: [], tripwire: 'none' });
+    await handleImportCsvJob(csvPayload(), scripted());
+
+    const oneLine = (body: unknown): string => String(body).replace(/\s+/g, ' ');
+    const bodies = sendMail.mock.calls.map(([mail]) => [oneLine(mail.text), oneLine(mail.html)]);
+    const [bad, good] = bodies;
+    for (const body of bad ?? []) {
+      expect(body).toContain('sending is paused');
+      expect(body).toContain('person10@gmial.com');
+      expect(body).not.toContain('person11@gmial.com');
+      expect(body).toContain('…and 2 more');
+    }
+    for (const body of good ?? []) {
+      expect(body).not.toContain('paused');
+      expect(body).not.toContain('typos');
+    }
+  });
+
   it('completes the import even when the gate withholds the summary email', async () => {
     vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockRejectedValue(
       new TransactionalSendBlockedError('Tenant 1 is suspended — transactional mail withheld.'),
