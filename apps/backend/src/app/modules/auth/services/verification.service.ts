@@ -1,17 +1,16 @@
+import { passwordChangedEmail, resetPasswordEmail, verifyAddressEmail } from '../../../lib/mail/messages/account';
 import type { QueryResult } from 'kysely';
 import { DEFAULT_AUTH_ROLE, isAuthRole } from '../../../../../../../libs/common/src';
 import type { INow } from '../../../../../../../libs/common/src';
 import type { AuthUsersType } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../../env';
 import { BadRequestError, InternalError, NotFoundError, PreconditionFailedError } from '../../../errors/app-errors';
 import { COMMON_PASSWORDS } from '../../../lib/common-passwords';
-import { html } from '../../../lib/html-escape';
 import { getPwnedCount } from '../../../lib/hibp';
 import { hashPassword } from '../../../lib/password-hash';
 import { clearSignInAttempts } from '../../../lib/signin-attempts';
 import { authCodeLookupForms } from '../repositories/authusers.repo';
 import type { AuthCodePurpose } from '../repositories/authusers.repo';
-import { RESET_EFFECT_NOTE, PASSWORD_RESET_CODE_MAX_AGE_MS, INVITE_ACTIVATION_MAX_AGE_MS } from '../auth-constants';
+import { PASSWORD_RESET_CODE_MAX_AGE_MS, INVITE_ACTIVATION_MAX_AGE_MS } from '../auth-constants';
 import { AuthServiceBase } from './auth-service-base';
 
 /** The same minimum as the sign-up and new-password pages. */
@@ -42,17 +41,7 @@ export class AuthVerificationService extends AuthServiceBase {
           {
             to: email,
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-            subject: 'Verify your email address',
-            text: `We need to verify your email address so you can use your pplCRM account. Verify it using this link: ${env.appUrl}/verify-email?code=${code}`,
-            html: html`<h2>Verify your email address</h2>
-              <p>
-                We need to verify your email address so you can use your pplCRM account. Click the button below to
-                verify it:
-              </p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
-              </div>
-              <p class="warning">For security, this link expires in 24 hours.</p>`,
+            ...verifyAddressEmail({ code }),
           },
           trx,
         );
@@ -138,20 +127,11 @@ export class AuthVerificationService extends AuthServiceBase {
             .execute();
         }
 
-        const passkeyNote = passkeysRemoved
-          ? 'The passkeys saved on your account were removed. You can add them again in Settings after you sign in.'
-          : '';
         await this.mailService.enqueueMail(
           {
             to: user.email,
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-            subject: 'Your pplCRM password was changed',
-            text: `Hi ${user.first_name},\n\nThis is a confirmation that the password for your pplCRM account was recently changed.${passkeyNote ? ` ${passkeyNote}` : ''} If you did not make this change, please contact support immediately.`,
-            html: html`<h2>Password changed</h2>
-              <p>Hi ${user.first_name},</p>
-              <p>This is a confirmation that the password for your pplCRM account was recently changed.</p>
-              ${passkeyNote ? html`<p>${passkeyNote}</p>` : ''}
-              <p class="warning">If you did not make this change, please contact support immediately.</p>`,
+            ...passwordChangedEmail({ firstName: user.first_name, passkeysRemoved }),
           },
           trx,
         );
@@ -185,19 +165,7 @@ export class AuthVerificationService extends AuthServiceBase {
           {
             to: email,
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-            subject: 'Reset your pplCRM password',
-            text: `We received a request to reset the password for your pplCRM account. Reset it using this link: ${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}`,
-            html: html`<h2>Reset your password</h2>
-              <p>
-                We received a request to reset the password for your pplCRM account. Click the button below to choose a
-                new password:
-              </p>
-              <div class="btn-container">
-                <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
-              </div>
-              <p>${RESET_EFFECT_NOTE}</p>
-              <p>If you did not request a password reset, no further action is required.</p>
-              <p class="warning">This reset link is single-use and expires in 15 minutes.</p>`,
+            ...resetPasswordEmail({ code }),
           },
           trx,
         );

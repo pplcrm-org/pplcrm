@@ -348,6 +348,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     // required check would fail them at claim time. Missing = the restricted default.
     audience: z.enum(['account', 'staff', 'contact']).nullish(),
     notificationSettingsLink: z.boolean().nullish(),
+    preheader: z.string().nullish(),
+    fromOrganization: z.boolean().nullish(),
     /** Set on mail that waits out the hourly cap or a sending pause instead of being dropped. */
     retry_blocked_until: z.string().nullish(),
     /** Set on mail that waits out the hourly cap only. A sending pause drops it. */

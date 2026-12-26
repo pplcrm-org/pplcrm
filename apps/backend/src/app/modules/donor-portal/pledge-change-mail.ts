@@ -1,6 +1,7 @@
 import { formatMoney, toWorkspaceCurrency } from '@common';
 
-import { html, type TrustedHtml } from '../../lib/html-escape';
+import type { EmailContent } from '../../lib/mail/email-content';
+import { monthlyGiftChangedEmail } from '../../lib/mail/messages/supporter';
 
 /** What the donor changed on their own monthly gift. */
 export type PledgeChange =
@@ -10,7 +11,7 @@ export type PledgeChange =
   | { kind: 'cancelled'; amountCents: number };
 
 const PAYMENTS_STOPPED =
-  'Payments for this gift have stopped, and this change does not start them again. To keep giving, cancel this monthly gift on your giving page and start a new one.';
+  "Payments for this gift have stopped, and this change doesn't start them again. To keep giving, cancel this monthly gift on your giving page and start a new one.";
 
 export function formatPledgeAmount(cents: number, currency: string): string {
   return formatMoney(cents, toWorkspaceCurrency(currency));
@@ -32,7 +33,7 @@ function describe(change: PledgeChange, orgName: string, currency: string): { su
     case 'cancelled':
       return {
         subject: `Your monthly gift to ${orgName} was cancelled`,
-        sentence: `Your monthly gift of ${money(change.amountCents)} to ${orgName} was cancelled. You will not be charged again.`,
+        sentence: `Your monthly gift of ${money(change.amountCents)} to ${orgName} was cancelled. You won't be charged again.`,
       };
     default: {
       const _exhaustive: never = change;
@@ -49,16 +50,13 @@ export function pledgeChangeMail(input: {
   contacts: string[];
   currency: string;
   change: PledgeChange;
-}): { subject: string; text: string; html: TrustedHtml } {
+}): EmailContent {
   const { subject, sentence } = describe(input.change, input.orgName, input.currency);
-  const greeting = `Hi ${input.firstName || 'there'},`;
   const where = input.contacts.length > 0 ? ` at ${input.contacts.join(' or ')}` : '';
-  const notYou = `This change was made from your private giving page. If you did not make it, contact ${input.orgName}${where}.`;
-  return {
+  return monthlyGiftChangedEmail({
     subject,
-    text: `${greeting}\n\n${sentence}\n\n${notYou}`,
-    html: html`<p>${greeting}</p>
-      <p>${sentence}</p>
-      <p>${notYou}</p>`,
-  };
+    firstName: input.firstName,
+    paragraphs: [sentence],
+    notYou: `The change was made on your private giving page. If it wasn't you, contact ${input.orgName}${where}.`,
+  });
 }

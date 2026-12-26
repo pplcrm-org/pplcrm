@@ -1,13 +1,22 @@
 import * as Sentry from '@sentry/node';
 import type { Kysely } from 'kysely';
-import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
-import { html, joinHtml, trustedHtml, type TrustedHtml } from '../../lib/html-escape';
 import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone, localDateIn } from '../../lib/local-time';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
+import type { EmailContent } from '../../lib/mail/email-content';
+import { formAnsweredEmail, tasksDueEmail, volunteerSignedUpEmail } from '../../lib/mail/messages/staff';
+import {
+  confirmSubscriptionEmail,
+  eventReminderEmail,
+  type EventFacts,
+  formConfirmationEmail,
+  registrationConfirmedEmail,
+  shiftReminderEmail,
+  volunteerConfirmedEmail,
+} from '../../lib/mail/messages/supporter';
 import { MAX_MAIL_WAIT_MS, sendMailOrDrop, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
 import { processMentions } from '../../lib/mail/mentions-util';
@@ -57,6 +66,25 @@ async function eventTimeText(
 ): Promise<string> {
   const zone = await loadTenantTimeZone(db, tenantId);
   return formatZonedDateTimeRange(new Date(event.start_time), new Date(event.end_time), zone);
+}
+
+/** What the emails about an event tell the guest or volunteer. */
+function eventFacts(
+  event: {
+    name: string;
+    location_address: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+  },
+  when: string,
+): EventFacts {
+  return {
+    name: event.name,
+    when,
+    location: event.location_address,
+    contactEmail: event.contact_email,
+    contactPhone: event.contact_phone,
+  };
 }
 
 /**
@@ -136,6 +164,8 @@ async function fanOutMessages(db: Kysely<Models>, messages: QueuedMessage[], con
           tenant_id: message.tenant_id ?? null,
           audience: message.audience ?? DEFAULT_MAIL_AUDIENCE,
           notificationSettingsLink: message.notificationSettingsLink ?? null,
+          preheader: message.preheader ?? null,
+          fromOrganization: message.fromOrganization ?? null,
           retry_capped_until: message.retryCappedUntil?.toISOString() ?? null,
           send_before: message.sendBefore?.toISOString() ?? null,
         }),
@@ -185,35 +215,12 @@ export async function handleSendFormNotifications(
 
   // 1. Confirmation Email to the Constituent (if enabled)
   if (event.send_signup_confirmation !== false && deadline > new Date()) {
-    const coordEmailLine = event.contact_email ? `Email: ${event.contact_email}` : '';
-    const coordPhoneLine = event.contact_phone ? `Phone: ${event.contact_phone}` : '';
-    const coordinatorDetails = [coordEmailLine, coordPhoneLine].filter(Boolean).join('\n');
-
-    const coordEmailHtml = event.contact_email
-      ? html`Email: <a href="mailto:${event.contact_email}">${event.contact_email}</a>`
-      : '';
-    const coordPhoneHtml = event.contact_phone ? html`Phone: ${event.contact_phone}` : '';
-    const coordinatorDetailsHtml = [coordEmailHtml, coordPhoneHtml].filter(Boolean);
-
     messages.push({
       to: payload.email,
-      subject: `You're signed up to volunteer: ${event.name}`,
-      text: `Hi ${payload.firstName || 'there'},\n\nThank you for signing up to volunteer for "${event.name}"!\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}\n\nEvent coordinator:\n${coordinatorDetails || 'N/A'}\n\nWe look forward to seeing you there!`,
-      html: html`<h2>You're signed up to volunteer</h2>
-        <p>Hi ${payload.firstName || 'there'},</p>
-        <p>Thank you for signing up to volunteer for <strong>"${event.name}"</strong>!</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          <p>
-            <strong>Event coordinator:</strong><br />${
-              coordinatorDetailsHtml.length ? joinHtml(coordinatorDetailsHtml, trustedHtml('<br>')) : 'N/A'
-            }
-          </p>
-        </div>
-        <p>We look forward to seeing you there!</p>`.toString(),
+      ...volunteerConfirmedEmail({ firstName: payload.firstName ?? null, event: eventFacts(event, when) }),
       tenant_id: payload.tenantId,
       audience: 'contact',
+      fromOrganization: true,
       retryCappedUntil: lastRetryAt(signedUpAt, deadline),
       sendBefore: deadline,
     });
@@ -230,17 +237,16 @@ export async function handleSendFormNotifications(
     if (alertRecipient) {
       messages.push({
         to: alertRecipient,
-        subject: `New volunteer signup: ${event.name}`,
-        text: `Hi,\n\nA new constituent has signed up to volunteer for "${event.name}".\n\nName: ${payload.firstName || ''} ${payload.lastName || ''}\nEmail: ${payload.email}\nPhone: ${payload.mobile || 'N/A'}\nNotes: ${payload.notes || 'None'}`,
-        html: html`<h2>New volunteer signup</h2>
-          <p>Hi,</p>
-          <p>A new constituent has signed up to volunteer for <strong>"${event.name}"</strong>.</p>
-          <div class="panel">
-            <p><strong>Name:</strong> ${payload.firstName || ''} ${payload.lastName || ''}</p>
-            <p><strong>Email:</strong> ${payload.email}</p>
-            <p><strong>Phone:</strong> ${payload.mobile || 'N/A'}</p>
-            <p><strong>Notes:</strong> ${payload.notes || 'None'}</p>
-          </div>`,
+        ...volunteerSignedUpEmail({
+          eventName: event.name,
+          person: {
+            firstName: payload.firstName,
+            lastName: payload.lastName,
+            email: payload.email,
+            phone: payload.mobile,
+            notes: payload.notes,
+          },
+        }),
         tenant_id: payload.tenantId,
         audience: 'staff',
       });
@@ -325,33 +331,13 @@ export async function handleSendShiftReminder(
 
   const when = await eventTimeText(db, shift.tenant_id, event);
 
-  const mapsUrl = event.location_address
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
-    : null;
-
-  const mapsLinkText = mapsUrl ? `\nDirections & Maps: View on Google Maps (${mapsUrl})` : '';
-
-  const subject = `Volunteer shift reminder: ${event.name}`;
-  const text = `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you have an upcoming volunteer shift for "${event.name}".\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsLinkText}\n\nThank you for volunteering, and we look forward to seeing you there!`;
-
-  const body = html`<h2>Volunteer shift reminder</h2>
-    <p>Hi ${person.first_name || 'there'},</p>
-    <p>This is a reminder that you have an upcoming volunteer shift for <strong>"${event.name}"</strong>.</p>
-    <div class="panel">
-      <p><strong>Date &amp; time:</strong> ${when}</p>
-      <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-      ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
-    </div>
-    <p>Thank you for volunteering, and we look forward to seeing you there!</p>`;
-
   const sent = await sendOrPostpone(
     {
       to: person.email,
-      subject,
-      text,
-      html: body,
+      ...shiftReminderEmail({ firstName: person.first_name, event: eventFacts(event, when) }),
       tenant_id: shift.tenant_id,
       audience: 'contact',
+      fromOrganization: true,
     },
     'volunteer shift reminder',
     startTime,
@@ -369,31 +355,19 @@ export async function handleSendShiftReminder(
 function formConfirmation(
   form: { name: string; confirm_subject: string | null; confirm_body: string | null },
   firstName: string,
-): Pick<SendMailOptions, 'subject' | 'text' | 'html'> {
+): EmailContent {
   // A function as the replacement, because `$` in a plain replacement string has a special meaning.
   const personalize = (saved: string | null): string =>
     (saved ?? '')
       .trim()
       .replace(/\r\n?/g, '\n')
       .replace(/\[first name\]/gi, () => firstName);
-  const subject = personalize(form.confirm_subject) || `Thank you for your submission to ${form.name}`;
-  const text = personalize(form.confirm_body);
-  if (text) {
-    const paragraphs = text
-      .split(/\n{2,}/)
-      .map((paragraph) => html`<p>${joinHtml(paragraph.split('\n'), trustedHtml('<br />'))}</p>`);
-    return { subject, text, html: joinHtml(paragraphs, trustedHtml('')) };
-  }
-  return {
-    subject,
-    text: `Hi ${firstName},\n\nThank you for submitting our form "${form.name}". We have received your request and our team will follow up with you soon.`,
-    html: html`<h2>Thank you for your submission</h2>
-      <p>Hi ${firstName},</p>
-      <p>
-        Thank you for submitting our form <strong>"${form.name}"</strong>. We have received your request and our team
-        will follow up with you soon.
-      </p>`,
-  };
+  return formConfirmationEmail({
+    firstName,
+    formName: form.name,
+    subject: personalize(form.confirm_subject),
+    body: personalize(form.confirm_body),
+  });
 }
 
 export async function handleSendWebformNotifications(
@@ -430,6 +404,7 @@ export async function handleSendWebformNotifications(
       ...formConfirmation(form, (payload.firstName ?? '').replace(/\s+/g, ' ').trim() || 'there'),
       tenant_id: form.tenant_id,
       audience: 'contact',
+      fromOrganization: true,
       retryCappedUntil: lastRetryAt(new Date()),
     });
   }
@@ -441,17 +416,16 @@ export async function handleSendWebformNotifications(
     if (admin) {
       messages.push({
         to: admin.email,
-        subject: `New submission on ${form.name}`,
-        text: `Hi ${admin.first_name || 'there'},\n\nYou have received a new submission on form "${form.name}" from ${payload.firstName || ''} ${payload.lastName || ''} (${payload.email}).\n\nNotes:\n${payload.notes || 'None'}`,
-        html: html`<h2>New form submission</h2>
-          <p>Hi ${admin.first_name || 'there'},</p>
-          <p>
-            You have received a new submission on form <strong>"${form.name}"</strong> from
-            <strong>${payload.firstName || ''} ${payload.lastName || ''}</strong> (${payload.email}).
-          </p>
-          <div class="panel">
-            <p><strong>Notes:</strong><br />${payload.notes || 'None'}</p>
-          </div>`,
+        ...formAnsweredEmail({
+          firstName: admin.first_name,
+          formName: form.name,
+          person: {
+            firstName: payload.firstName,
+            lastName: payload.lastName,
+            email: payload.email,
+            notes: payload.notes,
+          },
+        }),
         tenant_id: form.tenant_id,
         audience: 'staff',
       });
@@ -522,36 +496,14 @@ export async function handleSendEventRegistrationConfirmation(
   }
 
   const when = await eventTimeText(db, registration.tenant_id, event);
-  const coordLine = [
-    event.contact_email ? `Email: ${event.contact_email}` : '',
-    event.contact_phone ? `Phone: ${event.contact_phone}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-  const coordHtml = joinHtml(
-    [
-      event.contact_email ? html`Email: <a href="mailto:${event.contact_email}">${event.contact_email}</a>` : '',
-      event.contact_phone ? html`Phone: ${event.contact_phone}` : '',
-    ],
-    trustedHtml('<br>'),
-  );
 
   const sent = await sendOrPostpone(
     {
       to: person.email,
-      subject: `Registration confirmed: ${event.name}`,
-      text: `Hi ${person.first_name || 'there'},\n\nYou're registered for "${event.name}"!\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${coordLine ? `\n\nContact:\n${coordLine}` : ''}\n\nWe look forward to seeing you there!`,
-      html: html`<h2>Registration confirmed</h2>
-        <p>Hi ${person.first_name || 'there'},</p>
-        <p>You're registered for <strong>"${event.name}"</strong>!</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          ${String(coordHtml) ? html`<p><strong>Contact:</strong><br />${coordHtml}</p>` : ''}
-        </div>
-        <p>We look forward to seeing you there!</p>`,
+      ...registrationConfirmedEmail({ firstName: person.first_name, event: eventFacts(event, when) }),
       tenant_id: registration.tenant_id,
       audience: 'contact',
+      fromOrganization: true,
     },
     'event registration confirmation',
     lastRetryAt(registeredAt, deadline),
@@ -622,26 +574,13 @@ export async function handleSendEventReminder(
   }
 
   const when = await eventTimeText(db, registration.tenant_id, event);
-  const mapsUrl = event.location_address
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
-    : null;
-
   const sent = await sendOrPostpone(
     {
       to: person.email,
-      subject: `Reminder: ${event.name}`,
-      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}".\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
-      html: html`<h2>Event reminder</h2>
-        <p>Hi ${person.first_name || 'there'},</p>
-        <p>This is a reminder that you're registered for <strong>"${event.name}"</strong>.</p>
-        <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${when}</p>
-          <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
-          ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
-        </div>
-        <p>We look forward to seeing you there!</p>`,
+      ...eventReminderEmail({ firstName: person.first_name, event: eventFacts(event, when) }),
       tenant_id: registration.tenant_id,
       audience: 'contact',
+      fromOrganization: true,
     },
     'event reminder',
     startTime,
@@ -668,6 +607,8 @@ export async function handleSendTransactionalEmail(
     tenant_id: payload.tenant_id ?? null,
     audience: payload.audience ?? undefined,
     notificationSettingsLink: payload.notificationSettingsLink ?? undefined,
+    preheader: payload.preheader ?? undefined,
+    fromOrganization: payload.fromOrganization ?? undefined,
   };
   if (payload.retry_capped_until) {
     await sendOrPostpone(message, 'queued transactional email', new Date(payload.retry_capped_until));
@@ -718,17 +659,10 @@ export async function handleSendSubscriptionConfirmation(
   await sendOrPostpone(
     {
       to: payload.email,
-      subject: 'Please confirm your subscription',
-      text: `Hi ${payload.firstName || 'there'},\n\nPlease confirm your subscription by visiting the link below:\n\n${payload.confirmUrl}\n\nIf you did not request this, you can safely ignore this email.`,
-      html: html`<h2>Confirm your subscription</h2>
-        <p>Hi ${payload.firstName || 'there'},</p>
-        <p>Please confirm your subscription by clicking the button below:</p>
-        <div class="btn-container">
-          <a href="${payload.confirmUrl}" class="btn">Confirm subscription</a>
-        </div>
-        <p class="warning">If you did not request this, you can safely ignore this email.</p>`,
+      ...confirmSubscriptionEmail({ firstName: payload.firstName ?? null, url: payload.confirmUrl }),
       tenant_id: payload.tenantId ?? null,
       audience: 'contact',
+      fromOrganization: true,
     },
     'subscription confirmation',
     lastRetryAt(await findJobCreatedAt(db, jobId)),
@@ -877,39 +811,20 @@ async function notifyUserOfDueTasks(
   }
 
   if (optedIn && userEmail) {
-    let textContent = `Hi ${firstName || 'there'},\n\nHere are your open tasks that are due or overdue:\n\n`;
-    // A task name is typed by whoever created the task, who is often not the person it is
-    // assigned to, and the first name is typed too: `html` escapes both. The text body is
-    // plain text, so it carries them as typed.
-    const taskItemsHtml: TrustedHtml[] = [];
-
-    for (const t of tasks) {
-      const dueDateStr = t.due_at ? formatZonedDate(new Date(t.due_at), TASK_DUE_DATE_ZONE) : 'No due date';
-      const taskUrl = `${env.appUrl}/tasks/${t.task_id}`;
-      textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${taskUrl}\n\n`;
-      taskItemsHtml.push(
-        html`<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${taskUrl}">View task</a></li>`,
-      );
-    }
-
-    const htmlContent = html`<h2>Tasks due or overdue</h2>
-      <p>Hi ${firstName || 'there'},</p>
-      <p>Here are your open tasks that are due or overdue:</p>
-      <div class="panel">
-        <ul>
-          ${taskItemsHtml}
-        </ul>
-      </div>`;
-
     // Classified and attributed: this is a notice to one of the workspace's own users, and
     // the tenant_id is what lets a bounce or complaint be traced back to a workspace at all.
     // A blocked one is dropped for this user rather than abandoning the remaining users.
     await sendOrDrop(
       {
         to: userEmail,
-        subject: `You have ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} due or overdue`,
-        text: textContent,
-        html: htmlContent,
+        ...tasksDueEmail({
+          firstName,
+          tasks: tasks.map((task) => ({
+            id: String(task.task_id),
+            name: task.task_name,
+            due: task.due_at ? formatZonedDate(new Date(task.due_at), TASK_DUE_DATE_ZONE) : null,
+          })),
+        }),
         tenant_id: String(firstRow.tenant_id),
         audience: 'staff',
         notificationSettingsLink: true,

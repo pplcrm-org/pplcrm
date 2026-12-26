@@ -209,9 +209,9 @@ describe('which owner is told', () => {
 
     const to = mailTo(users.owner);
     expect(await queuedMail()).toEqual([
-      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account deletion was canceled' }),
-      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account has been reactivated' }),
-      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your account deletion was canceled' }),
+      expect.objectContaining({ to, tenant_id: tenantId, subject: "Your pplCRM workspace won't be deleted" }),
+      expect.objectContaining({ to, tenant_id: tenantId, subject: 'Your pplCRM workspace is open again' }),
+      expect.objectContaining({ to, tenant_id: tenantId, subject: "Your pplCRM workspace won't be deleted" }),
     ]);
   });
 
@@ -233,7 +233,7 @@ describe('which owner is told', () => {
     await signInEveryone();
     await as('owner').pauseTenant();
     const [mail] = await queuedMail();
-    expect(mail).toMatchObject({ to: mailTo(users.owner), subject: 'Your account has been paused' });
+    expect(mail).toMatchObject({ to: mailTo(users.owner), subject: 'Your pplCRM workspace is paused' });
 
     await db.updateTable('tenants').set({ suspended_at: new Date() }).where('id', '=', tenantId).execute();
     try {

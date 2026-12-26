@@ -32,7 +32,7 @@ describe('notifyVolunteerOfLink', () => {
     expect(mail.html).toContain('Hi &lt;img src=x&gt;,');
     expect(mail.html).toContain('Smith &amp; Co assigned you');
     expect(mail.html).toContain('&lt;a href=&quot;https://evil.test&quot;&gt;Turf&lt;/a&gt;');
-    expect(mail.html).toContain('<a href="https://go.example.com/t/abc" class="btn">');
+    expect(mail.html).toContain('href="https://go.example.com/t/abc"');
     expect(mail.text).toContain('Hi <img src=x>,');
     // Over the workspace's hourly email limit the link waits; without a date here it would be dropped.
     expect(new Date(mail.retry_capped_until).getTime()).toBeGreaterThan(Date.now());
