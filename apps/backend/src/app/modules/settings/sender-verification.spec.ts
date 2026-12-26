@@ -1,28 +1,15 @@
 import { createSigner } from 'fast-jwt';
-import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
+import { waitForBlockedConnections } from '../../lib/test-utils/lock-waits';
 import { SettingsController } from './controller';
 
 /** REVIEW12 D4:8. Two sender addresses that are confirmed at the same moment must both be kept. */
 const db = (BaseRepository as any)._db;
 const rand = (): string => String(Math.floor(Math.random() * 100_000_000) + 10_000_000);
 const KEY = 'communications.verified_emails';
-const LOCK_POLL_MS = 25;
-const LOCK_POLLS = 120;
-
-async function waitForBlockedConnections(count: number): Promise<void> {
-  for (let i = 0; i < LOCK_POLLS; i += 1) {
-    const { rows } = await sql<{ blocked: number }>`
-      SELECT count(*)::int AS blocked FROM pg_stat_activity
-       WHERE datname = current_database() AND wait_event_type = 'Lock'`.execute(db);
-    if ((rows[0]?.blocked ?? 0) >= count) return;
-    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
-  }
-  throw new Error(`Fewer than ${count} connections waited for a lock`);
-}
 
 describe('confirming sender addresses', () => {
   let tenantId: string;
@@ -91,7 +78,7 @@ describe('confirming sender addresses', () => {
       // Both requests start before either can write.
       await holder.selectFrom('settings').select('id').where('tenant_id', '=', tenantId).forUpdate().execute();
       running = ['one@example.com', 'two@example.com'].map(confirm);
-      await waitForBlockedConnections(running.length);
+      await waitForBlockedConnections(running.length, holder);
     } finally {
       await holder.commit().execute();
     }
