@@ -352,6 +352,20 @@ describe('CompanionAccessController', () => {
     expect((await controller.getAccess('turf', s.token, confirm.sessionToken)).state).toBe('dead');
   });
 
+  it('a volunteer removed while a code is on its way cannot use it, and gets no other', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const code = await lastCodeFromOutbox(db, s.tenantId);
+    const [volunteer] = await controller.getAllVolunteers(s.tenantId);
+    await controller.revokeVolunteer(adminAuth, String(volunteer?.id));
+
+    await expect(controller.verifyConfirm('turf', s.token, code, null)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const sent = (await outboxTypes(db, s.tenantId)).length;
+    await expect(controller.verifyStart('turf', s.token, 'email')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await outboxTypes(db, s.tenantId)).toHaveLength(sent);
+    const [after] = await controller.getAllVolunteers(s.tenantId);
+    expect(after?.status).toBe('revoked');
+  });
+
   it('ending a shift revokes that device session and only that one', async () => {
     const link = { tenant_id: s.tenantId, volunteer_person_id: s.personId };
 
@@ -380,6 +394,59 @@ describe('CompanionAccessController', () => {
     await expect(controller.endSession('not-a-real-session')).resolves.toBeUndefined();
     await expect(controller.endSession(null)).resolves.toBeUndefined();
   });
+
+  it.each([
+    ['was ended', (token: string) => controller.endSession(token)],
+    [
+      'ran out',
+      () =>
+        db
+          .updateTable('companion_sessions')
+          .set({ expires_at: new Date(Date.now() - 1000) })
+          .where('tenant_id', '=', s.tenantId)
+          .execute(),
+    ],
+    [
+      'belongs to another volunteer',
+      async () => {
+        const other = await seedOtherVolunteer();
+        await db
+          .updateTable('companion_sessions')
+          .set({ volunteer_id: other })
+          .where('tenant_id', '=', s.tenantId)
+          .execute();
+      },
+    ],
+  ])('asks for a new code on a device whose session %s', async (_what, end) => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const device = await controller.verifyConfirm('turf', s.token, await lastCodeFromOutbox(db, s.tenantId), null);
+    const [volunteer] = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteer?.id));
+    const link = { tenant_id: s.tenantId, volunteer_person_id: s.personId };
+    await expect(controller.requireSession(device.sessionToken, link)).resolves.toBeUndefined();
+    expect((await controller.getAccess('turf', s.token, device.sessionToken)).state).toBe('ready');
+
+    await end(device.sessionToken);
+    await expect(controller.requireSession(device.sessionToken, link)).rejects.toThrow(/verification/i);
+    // "Ready" here would leave the volunteer on a page whose every request is refused.
+    expect((await controller.getAccess('turf', s.token, device.sessionToken)).state).toBe('need_verification');
+  });
+
+  async function seedOtherVolunteer(): Promise<string> {
+    const person = await db.selectFrom('persons').selectAll().where('id', '=', s.personId).executeTakeFirstOrThrow();
+    const { household_id, campaign_id, createdby_id, updatedby_id } = person;
+    const other = await db
+      .insertInto('persons')
+      .values({ tenant_id: s.tenantId, household_id, campaign_id, createdby_id, updatedby_id, first_name: 'Other' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const volunteer = await db
+      .insertInto('companion_volunteers')
+      .values({ tenant_id: s.tenantId, person_id: other.id, status: 'approved' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(volunteer.id);
+  }
 
   it('rejects sessions across tenants and expired assignments', async () => {
     await controller.verifyStart('turf', s.token, 'email');
@@ -627,6 +694,48 @@ describe('CompanionAccessController', () => {
 
     // One message for four very different causes — otherwise this is an oracle.
     expect(new Set(messages).size).toBe(1);
+  });
+
+  it.each([
+    ['turned off', (id: string) => controller.updateJoinCode(adminAuth, id, { status: 'revoked' })],
+    ['replaced', (id: string) => controller.rotateJoinCode(adminAuth, id)],
+  ])('nobody can join with a code that was %s', async (_what, retire) => {
+    await givePlaceholderHousehold();
+    const join = (code: string) =>
+      controller.joinStart({ code, first_name: 'Test', email: `t-${rand()}@example.com` }, `2001:db8::${rand()}`);
+    const created = await controller.createJoinCode(adminAuth, {});
+    expect(await join(created.code)).toMatchObject({ claim: expect.any(String) });
+
+    const now = await retire(created.id);
+    await expect(join(created.code)).rejects.toThrow();
+    // A replacement works; a code that is off has none.
+    if (now.code !== created.code) expect(await join(now.code)).toMatchObject({ claim: expect.any(String) });
+    else expect(now.status).toBe('revoked');
+  });
+
+  it.each([
+    [
+      'a volunteer who was removed',
+      async () => {
+        const [volunteer] = await controller.getAllVolunteers(s.tenantId);
+        await controller.revokeVolunteer(adminAuth, String(volunteer?.id));
+      },
+    ],
+    [
+      'anybody while the organization is suspended',
+      () => db.updateTable('tenants').set({ suspended_at: new Date() }).where('id', '=', s.tenantId).execute(),
+    ],
+  ])('a join code does not admit %s, and sends them nothing', async (_what, stop) => {
+    await givePlaceholderHousehold();
+    const code = await makeJoinCode();
+    const join = () =>
+      controller.joinStart({ code, first_name: 'Test', email: 'returning@example.com' }, `2001:db8::${rand()}`);
+    await join();
+    const sent = (await outboxTypes(db, s.tenantId)).length;
+
+    await stop();
+    await expect(join()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await outboxTypes(db, s.tenantId)).toHaveLength(sent);
   });
 
   /**
@@ -1097,6 +1206,16 @@ describe('CompanionAccessController', () => {
     // A second tap reports what happened; it never re-decides.
     const again = await controller.actOnApprovalRequest(token, 'decline');
     expect(again.decision).toBe('approved');
+  });
+
+  it('declines a volunteer from the texted link', async () => {
+    await optInviterIntoSms();
+    const token = await approvalTokenFromSms();
+    expect(await controller.actOnApprovalRequest(token, 'decline')).toMatchObject({
+      state: 'decided',
+      decision: 'revoked',
+    });
+    expect((await controller.getAllVolunteers(s.tenantId)).map((volunteer) => volunteer.status)).toEqual(['revoked']);
   });
 
   it('refuses an expired approval link', async () => {
