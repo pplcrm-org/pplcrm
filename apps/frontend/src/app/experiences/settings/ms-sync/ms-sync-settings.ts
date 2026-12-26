@@ -149,8 +149,8 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
 
   protected async disconnect() {
     const confirmed = await this.dialogs.confirm({
-      title: 'Disconnect Office 365',
-      message: 'Are you sure you want to disconnect your Office 365 account?',
+      title: 'Disconnect Microsoft account',
+      message: 'Are you sure you want to disconnect your Microsoft account?',
       variant: 'warning',
       confirmText: 'Disconnect',
     });
@@ -167,7 +167,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
       await this.api.msSync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: removeLocal });
       this.status.set({ connected: false, msEmail: null, syncedAt: null });
       this.lastSyncResult.set(null);
-      this.alertSvc.showSuccess('Office 365 account disconnected.');
+      this.alertSvc.showSuccess('Microsoft account disconnected.');
     } catch {
       this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');
     }
@@ -228,7 +228,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
             'The Microsoft mailbox sync had errors, so some email may be missing. Try again in a few minutes.',
           );
         } else {
-          this.alertSvc.showSuccess('Office 365 mailbox sync completed.');
+          this.alertSvc.showSuccess('Microsoft mailbox sync completed.');
         }
       }
     } catch (err) {

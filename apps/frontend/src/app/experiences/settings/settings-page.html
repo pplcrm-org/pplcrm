@@ -500,7 +500,7 @@
           <pc-modules-settings></pc-modules-settings>
           } @case ('email-sync') {
           <div class="grid gap-8 lg:grid-cols-2">
-            <!-- Microsoft Office 365 Card -->
+            <!-- Microsoft card -->
             <div class="space-y-4">
               <h3 class="flex items-center gap-2 text-sm font-semibold">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 23 23" fill="none">
@@ -510,12 +510,12 @@
                   <path fill="#05a6f0" d="M1 12h10v10H1z" />
                   <path fill="#ffba08" d="M12 12h10v10H12z" />
                 </svg>
-                Microsoft Office 365
+                Microsoft (Outlook)
               </h3>
               <pc-ms-sync-settings [campaign]="campaign()"></pc-ms-sync-settings>
             </div>
 
-            <!-- Google Suite Card -->
+            <!-- Google card -->
             <div class="space-y-4">
               <h3 class="flex items-center gap-2 text-sm font-semibold">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -536,7 +536,7 @@
                     fill="#EA4335"
                   />
                 </svg>
-                Google Suite (Gmail)
+                Google (Gmail)
               </h3>
               <pc-google-sync-settings [campaign]="campaign()"></pc-google-sync-settings>
             </div>

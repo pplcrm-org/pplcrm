@@ -100,6 +100,7 @@ const PREVIEW_HEAD_BYTES = 512 * 1024;
 const PREVIEW_ROW_LIMIT = 1000;
 /** What a text decoder writes for a byte that it cannot read. */
 const UNREADABLE_CHARACTER = '\uFFFD';
+const UNREADABLE_FILE = 'We couldn’t read that file. Check that it is a CSV file, then try again.';
 /** The file-size cap in the unit the error message quotes. */
 const MAX_IMPORT_FILE_MB = MAX_IMPORT_FILE_BYTES / (1024 * 1024);
 
@@ -482,7 +483,7 @@ export class ImportWizard {
       this.rawRows.set(preview ? rows.slice(0, PREVIEW_ROW_LIMIT) : rows);
       this.mapping.set(autoMapHeaders(this.config(), headers));
     } catch {
-      this.alerts.showError('We couldn’t read that file. Check that it is a CSV file, then try again.');
+      this.alerts.showError(UNREADABLE_FILE);
       this.fileName.set(null);
       this.sourceFile = null;
     } finally {
@@ -528,8 +529,7 @@ export class ImportWizard {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
-      reader.onerror = () =>
-        reject(reader.error ?? new Error('We couldn’t read that file. Check that it is a CSV file, then try again.'));
+      reader.onerror = () => reject(reader.error ?? new Error(UNREADABLE_FILE));
       start(reader);
     });
   }
@@ -574,18 +574,17 @@ export class ImportWizard {
           type: string;
           headers?: string[];
           rows?: string[][];
-          message?: string;
         };
         worker.terminate();
         if (data.type === 'result') {
           resolve({ headers: data.headers ?? [], rows: data.rows ?? [] });
         } else {
-          reject(new Error(data.message || 'We couldn’t read that file. Check that it is a CSV file, then try again.'));
+          reject(new Error(UNREADABLE_FILE));
         }
       };
       worker.onerror = () => {
         worker.terminate();
-        reject(new Error('We couldn’t read that file. Check that it is a CSV file, then try again.'));
+        reject(new Error(UNREADABLE_FILE));
       };
       worker.postMessage({ type: 'parse', text });
     });
