@@ -1,4 +1,4 @@
-import { type Type, signal } from '@angular/core';
+import { Component, type Type, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { email, form, required } from '@angular/forms/signals';
 import { describe, expect, it } from 'vitest';
@@ -94,4 +94,58 @@ describe.each(COMPONENTS)('%s', (_name, component) => {
     expect(render({ autocomplete: 'given-name' }).control.getAttribute('autocomplete')).toBe('given-name');
     expect(render().control.hasAttribute('autocomplete')).toBe(false);
   });
+});
+
+it.each([
+  ['pc-input', Input],
+  ['pc-textarea', Textarea],
+] as [string, Type<Input | Textarea>][])(
+  '%s shows what the form holds and gives it what is typed',
+  (_name, component) => {
+    const model = signal({ value: 'Ada' });
+    const fixture = TestBed.createComponent(component) as ComponentFixture<Input | Textarea>;
+    fixture.componentRef.setInput('formField', TestBed.runInInjectionContext(() => form(model)).value);
+    fixture.detectChanges();
+    const control = (fixture.nativeElement as HTMLElement).querySelector('input, textarea') as HTMLInputElement;
+    expect(control.value).toBe('Ada');
+
+    control.value = 'Grace';
+    control.dispatchEvent(new Event('input'));
+    expect(model()).toEqual({ value: 'Grace' });
+
+    model.set({ value: '' });
+    fixture.detectChanges();
+    expect(control.value).toBe('');
+  },
+);
+
+@Component({
+  imports: [Select],
+  template: `
+    <pc-select label="Office" placeholder="Choose an office" [formField]="office.value">
+      <option value="mayor">Mayor</option>
+      <option value="councillor">Councillor</option>
+    </pc-select>
+  `,
+})
+class OfficeHost {
+  public readonly model = signal({ value: 'mayor' });
+  protected readonly office = form(this.model);
+}
+
+it('pc-select shows what the form holds, gives it what is chosen, and offers no choice as empty', () => {
+  const fixture = TestBed.createComponent(OfficeHost);
+  fixture.detectChanges();
+  const { model } = fixture.componentInstance;
+  const select = (fixture.nativeElement as HTMLElement).querySelector('select') as HTMLSelectElement;
+  const choose = (text: string): void => {
+    select.selectedIndex = [...select.options].findIndex((option) => option.text === text);
+    select.dispatchEvent(new Event('input'));
+  };
+  expect(select.value).toBe('mayor');
+
+  choose('Councillor');
+  expect(model()).toEqual({ value: 'councillor' });
+  choose('Choose an office');
+  expect(model()).toEqual({ value: '' });
 });
